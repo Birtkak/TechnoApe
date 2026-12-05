@@ -589,3 +589,9 @@ data/models/dev laser.toml
 data/models/dev laser.png
 data/models/dev heat gun.toml
 data/models/dev heat gun.png
+data/models/water wheel.toml
+data/models/water wheel.png
+data/models/wooden shaft.toml
+data/models/wooden shaft.png
+data/models/crusher.toml
+data/models/crusher.png

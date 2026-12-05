@@ -1,0 +1,243 @@
+# A draft water wheel (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (an undershot wheel of oak, two rims, spokes and eight paddles); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 12.0, 12.0]
+size = [3, 8, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [29.0, 12.0, 12.0]
+size = [3, 8, 8]
+uv = [22, 0]
+
+[[part]]
+name = "wheel"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 14.5, 14.5]
+size = [32, 3, 3]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [12.0, 12.0, 12.0]
+size = [8, 8, 8]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [3.0, 26.363, 32.14]
+size = [2, 3, 25]
+turn = [67.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 43.14, 15.363]
+size = [2, 3, 25]
+turn = [22.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 43.14, -8.363]
+size = [2, 3, 25]
+turn = [-22.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 26.363, -25.14]
+size = [2, 3, 25]
+turn = [-67.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 2.637, -25.14]
+size = [2, 3, 25]
+turn = [-112.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, -14.14, -8.363]
+size = [2, 3, 25]
+turn = [-157.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, -14.14, 15.363]
+size = [2, 3, 25]
+turn = [-202.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 2.637, 32.14]
+size = [2, 3, 25]
+turn = [-247.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [3.0, 15.0, 18.0]
+size = [2, 2, 26]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [3.0, 30.0, 3.0]
+size = [2, 2, 26]
+turn = [-90.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [3.0, 15.0, -12.0]
+size = [2, 2, 26]
+turn = [-180.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [2, 2, 26]
+turn = [-270.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [27.0, 26.363, 32.14]
+size = [2, 3, 25]
+turn = [67.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 43.14, 15.363]
+size = [2, 3, 25]
+turn = [22.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 43.14, -8.363]
+size = [2, 3, 25]
+turn = [-22.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 26.363, -25.14]
+size = [2, 3, 25]
+turn = [-67.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 2.637, -25.14]
+size = [2, 3, 25]
+turn = [-112.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, -14.14, -8.363]
+size = [2, 3, 25]
+turn = [-157.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, -14.14, 15.363]
+size = [2, 3, 25]
+turn = [-202.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 2.637, 32.14]
+size = [2, 3, 25]
+turn = [-247.5, 0.0, 0.0]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [27.0, 15.0, 18.0]
+size = [2, 2, 26]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [27.0, 30.0, 3.0]
+size = [2, 2, 26]
+turn = [-90.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [27.0, 15.0, -12.0]
+size = [2, 2, 26]
+turn = [-180.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [27.0, 0.0, 3.0]
+size = [2, 2, 26]
+turn = [-270.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [3.0, 25.332, 34.945]
+size = [26, 2, 12]
+turn = [-22.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, 39.945, 20.332]
+size = [26, 2, 12]
+turn = [-67.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, 39.945, -0.332]
+size = [26, 2, 12]
+turn = [-112.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, 25.332, -14.945]
+size = [26, 2, 12]
+turn = [-157.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, 4.668, -14.945]
+size = [26, 2, 12]
+turn = [-202.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, -9.945, -0.332]
+size = [26, 2, 12]
+turn = [-247.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, -9.945, 20.332]
+size = [26, 2, 12]
+turn = [-292.5, 0.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [3.0, 4.668, 34.945]
+size = [26, 2, 12]
+turn = [-337.5, 0.0, 0.0]
+uv = [0, 28]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "wheel", t = 0.0, turn = [0, 0, 0] },
+  { part = "wheel", t = 1.0, turn = [90, 0, 0] },
+  { part = "wheel", t = 2.0, turn = [180, 0, 0] },
+  { part = "wheel", t = 3.0, turn = [270, 0, 0] },
+  { part = "wheel", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

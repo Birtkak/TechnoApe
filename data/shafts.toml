@@ -1,0 +1,40 @@
+# Shafts (docs/design/networks.md "Shafts and cogs"; schema and checks in crates/engine/src/shaft.rs). The parts of
+# a shaft network are joined rigidly, so they turn together at one speed: each tick the wheels' torque at that
+# speed, less the loads' and the friction's, over the network's inertia, is the change in speed.
+# shortcut: no gears or cogs yet (one speed, no ratios), no vertical shafts, no network across a face seam of the grid.
+# `block`: the block it is (data/blocks.toml); a block's turned twins (`turn` 1, `drops` this one) are the same part.
+# `kind`: wheel, shaft or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
+# wheel (an axle along its turn): `radius` (m) to its paddles' middle, `width` (m) of its paddles, and `dip` (m), how
+#   deep they reach into the stream at most. The stream pushes the paddles in it: force = rho A (v - u)^2 for paddles
+#   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
+#   Cd about 2); its torque that force times the radius.
+# shaft (an axle along its turn): joins parts along its axle.
+# load (joined on its four sides): while it works it takes `torque` (N m) from the shaft and works at full rate at
+#   `speed` (rad/s) or faster, slower in proportion below it.
+
+# An undershot wheel of oak paddles 2 m across: rim and spokes about 150 kg, most of it near the rim.
+[[part]]
+block = "water wheel"
+kind = "wheel"
+inertia = 150.0
+friction = 5.0
+radius = 1.0
+width = 1.0
+dip = 1.0
+
+# A squared oak axle, 1 m of it: about 20 kg.
+[[part]]
+block = "wooden shaft"
+kind = "shaft"
+inertia = 0.5
+friction = 1.0
+
+# A stamp crusher: the axle's cams lift two iron-shod stamps and let them fall on the ore. 300 N m at 0.5 rad/s is
+# 150 W (taste default: one good wheel in a brisk stream runs one at full rate).
+[[part]]
+block = "crusher"
+kind = "load"
+inertia = 40.0
+friction = 5.0
+torque = 300.0
+speed = 0.5

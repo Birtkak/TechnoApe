@@ -166,6 +166,10 @@ impl Server {
             if !self.pots.is_empty() {
                 link.send(ToClient::Pots(self.pots.iter().map(|k| (unkey(*k), true)).collect()));
             }
+            let turning = self.turning();
+            if !turning.is_empty() {
+                link.send(ToClient::Turning(turning));
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -700,6 +704,8 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
+        self.note_shafts(&changed);
+        self.note_chutes(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;
@@ -954,9 +960,13 @@ impl Server {
         }
         // the furnaces burn and work; one dug lays what it held (ADR 0141)
         lap.mark("changed");
+        // the shafts turn (the first machines): each crusher's drive for its furnace step
+        self.shafts();
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
+        // the chutes pass items down between chests and furnaces
+        self.chutes();
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick % TICK_HZ as u64 == 0 {
             let mut rigid = std::mem::take(&mut self.world.rigid);

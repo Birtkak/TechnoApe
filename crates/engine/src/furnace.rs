@@ -136,7 +136,7 @@ impl Furnace {
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if self.lit() || !(f.open || self.wants(f, r).is_some()) {
+        if f.driven || self.lit() || !(f.open || self.wants(f, r).is_some()) {
             return false;
         }
         self.light(r, moved);
@@ -157,12 +157,14 @@ impl Furnace {
     /// One step of `dt` seconds: a fuel item is lit when the fire is out and there is work (none is burned with
     /// nothing to work, but in an open fire, which burns for its warmth: ADR 0251); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
     /// air without a fire; the work counts its seconds while the heat is at its own, then takes its input and
-    /// gives its output. Returns each item it used (-) or made (+), for the items' ledger.
-    pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
+    /// gives its output. A driven machine (`FurnaceDef::driven`) has no fire: its work counts `drive` (its shaft's
+    /// share of its full rate, 0..1) of each second; every other furnace ignores `drive`. Returns each item it used
+    /// (-) or made (+), for the items' ledger.
+    pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32, drive: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        // a cold fire waits for a spark (`kindle`, ADR 0283)
-        let lights = (want.is_some() || f.open) && self.lit();
+        // a cold fire waits for a spark (`kindle`, ADR 0283); a driven machine has none
+        let lights = !f.driven && (want.is_some() || f.open) && self.lit();
         if lights {
             self.light(r, &mut moved);
         }
@@ -185,7 +187,7 @@ impl Furnace {
             (self.work, self.doing) = (0.0, Some(w.name.clone()));
         }
         if self.heat >= w.heat {
-            self.work += dt;
+            self.work += if f.driven { dt * drive.clamp(0.0, 1.0) } else { dt };
             // (a whole number of ticks makes the seconds; the sum of f32 steps lands a hair either side)
             if self.work >= w.secs - 1e-3 {
                 let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
@@ -208,7 +210,7 @@ impl Furnace {
 }
 
 /// Whether a move leaves the slots `new` (were `old`) as a furnace keeps them: six (either input slot any item); the fuel slot a fuel or
-/// nothing, the mould slot a mould or nothing, the crucible slot one of the crucible `f` takes
+/// nothing (nothing in a driven machine), the mould slot a mould or nothing, the crucible slot one of the crucible `f` takes
 /// (`FurnaceDef::crucible`; none takes nothing there) or nothing; nothing put into what comes out (only taken from it).
 /// What is put in an input slot a work of `f` can run with the new slots takes, and a mould put in casts there
 /// (ADR 0325: no tin in a campfire without a crucible, no dirt in a bloomery); what already lay there stays.
@@ -219,7 +221,7 @@ pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef) -> bool {
     let now = Furnace { slots: new.to_vec(), ..Furnace::default() };
     // (more of an item, or another item, than lay there: put in)
     let put = |k: usize| new[k].filter(|s| old[k].is_none_or(|o| o.item != s.item || o.n < s.n));
-    new[FUEL].is_none_or(|s| r.fuel(s.item).is_some())
+    new[FUEL].is_none_or(|s| !f.driven && r.fuel(s.item).is_some())
         && new[MOULD].is_none_or(|s| r.mould(s.item))
         && new[CRUCIBLE].is_none_or(|s| Some(s.item) == f.crucible.map(|c| c.0) && s.n == 1)
         && [IN, IN2].iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s.item)))
@@ -259,14 +261,14 @@ mod tests {
         assert!(f.open && f.top == 600.0 && !bloomery().open);
         let mut c = Furnace::default();
         c.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
-        assert!(c.step(f, &RECIPES, 0.05).is_empty() && !c.burning(), "unlit: nothing burns");
+        assert!(c.step(f, &RECIPES, 0.05, 1.0).is_empty() && !c.burning(), "unlit: nothing burns");
         let mut moved = Vec::new();
         assert!(c.kindle(f, &RECIPES, &mut moved) && c.burning() && moved == [(id("oak log"), -1)], "lit: {moved:?}");
         assert!(!c.kindle(f, &RECIPES, &mut moved), "a lit fire is not lit again");
         c.slots[IN] = Some(Stack::new(id("raw meat"), 1));
         let mut all = Vec::new();
         for _ in 0..(40.0 / 0.05) as u32 {
-            all.extend(c.step(f, &RECIPES, 0.05));
+            all.extend(c.step(f, &RECIPES, 0.05, 1.0));
         }
         assert_eq!(c.slots[OUT], Some(Stack::new(id("cooked meat"), 1)), "cooked");
         assert!(all.contains(&(id("raw meat"), -1)) && all.contains(&(id("cooked meat"), 1)), "{all:?}");
@@ -277,12 +279,12 @@ mod tests {
         two.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
         two.kindle(f, &RECIPES, &mut Vec::new());
         let steps = (60.0 / 0.05) as u32; // (60 s of the two logs' 80)
-        let lit = (0..steps).filter(|_| { two.step(f, &RECIPES, 0.05); two.burning() }).count() as u32;
+        let lit = (0..steps).filter(|_| { two.step(f, &RECIPES, 0.05, 1.0); two.burning() }).count() as u32;
         assert_eq!(lit, steps, "out a step between two logs");
         let mut idle = Furnace::default();
         idle.slots[FUEL] = Some(Stack::new(id("oak log"), 1));
         assert!(!idle.kindle(bloomery(), &RECIPES, &mut Vec::new()) && idle.slots[FUEL].is_some(), "a closed furnace with nothing to work does not catch");
-        idle.step(bloomery(), &RECIPES, 0.05);
+        idle.step(bloomery(), &RECIPES, 0.05, 1.0);
         assert!(!idle.burning(), "a closed furnace still burns nothing with nothing to work");
         let mut empty = Furnace::default();
         assert!(!empty.kindle(f, &RECIPES, &mut Vec::new()), "no fuel: no fire");
@@ -296,19 +298,19 @@ mod tests {
         let mut c = holding(&[(FUEL, "stick", 1)]);
         assert!(c.kindle(f, &RECIPES, &mut Vec::new()));
         for _ in 0..(10.0 / 0.05) as u32 {
-            c.step(f, &RECIPES, 0.05);
+            c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.burning() && c.lit() && c.heat > AIR_C, "embers: {c:?}");
         c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
-        c.step(f, &RECIPES, 0.05);
+        c.step(f, &RECIPES, 0.05, 1.0);
         assert!(c.burning(), "fuel on warm embers catches");
         for _ in 0..(60.0 / 0.05) as u32 {
-            c.step(f, &RECIPES, 0.05);
+            c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.lit() && c.heat == AIR_C && c.idle(), "out and cold: {c:?}");
         c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
         for _ in 0..100 {
-            c.step(f, &RECIPES, 0.05);
+            c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
     }
@@ -319,7 +321,7 @@ mod tests {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
         let mut c = Furnace { heat: 500.0, burn: 0.1, flame: 1150.0, ..holding(&[(FUEL, "oak log", 1)]) };
         for _ in 0..10 {
-            c.step(f, &RECIPES, 0.05);
+            c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
     }
@@ -338,7 +340,7 @@ mod tests {
         let mut led = Ledger::new();
         let mut sparked = Vec::new();
         assert!(c.kindle(f, &RECIPES, &mut sparked));
-        for (k, d) in sparked.into_iter().chain((0..(40.0 / 0.05) as u32).flat_map(|_| c.step(f, &RECIPES, 0.05))) {
+        for (k, d) in sparked.into_iter().chain((0..(40.0 / 0.05) as u32).flat_map(|_| c.step(f, &RECIPES, 0.05, 1.0))) {
             *led.entry(k).or_default() += d;
         }
         assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 2))), "{c:?}");
@@ -382,7 +384,7 @@ mod tests {
             *ledger.entry(k).or_default() += d;
         }
         for _ in 0..(secs * 20.0).round() as u32 {
-            for (k, d) in f.step(def, &RECIPES, 0.05) {
+            for (k, d) in f.step(def, &RECIPES, 0.05, 1.0) {
                 *ledger.entry(k).or_default() += d;
             }
         }
@@ -390,6 +392,43 @@ mod tests {
 
     fn bloomery() -> &'static FurnaceDef {
         RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).expect("the bloomery is a furnace")
+    }
+
+    /// The crusher (ADR 0374): no fire, no fuel slot, no spark; a rubble block becomes two
+    /// crushed ore in its work's seconds at full drive, twice that at half, never standing still; and the crushed
+    /// ore melts in a crucible as the rubble did, an ingot each.
+    #[test]
+    fn a_crusher_crushes_at_its_shafts_rate_and_burns_nothing() {
+        let def = RECIPES.furnace(crate::blocks::BLOCKS.id("crusher")).expect("the crusher is a furnace");
+        assert!(def.driven && RECIPES.machine(def.block));
+        let secs = RECIPES.works.iter().find(|w| w.name == "crush chalcopyrite").unwrap().secs;
+        let rubble = || Furnace { slots: { let mut s = vec![None; SLOTS]; s[IN] = Some(Stack::new(id("chalcopyrite rubble"), 1)); s }, ..Default::default() };
+        let ticks = |drive: f32| {
+            let mut f = rubble();
+            let mut moved = Vec::new();
+            assert!(!f.kindle(def, &RECIPES, &mut moved), "no spark catches in a crusher");
+            (1..=4000).find(|_| { moved.extend(f.step(def, &RECIPES, 0.05, drive)); f.slots[OUT].is_some() }).map(|n| (n, f, moved))
+        };
+        let (full, f, moved) = ticks(1.0).expect("crushed at full drive");
+        assert!((full as f32 * 0.05 - secs).abs() < 0.06, "{full} ticks for {secs} s");
+        assert_eq!(f.slots[OUT], Some(Stack::new(id("crushed chalcopyrite"), 2)));
+        assert!(f.slots[IN].is_none() && !f.burning() && f.heat == AIR_C);
+        assert_eq!(moved, vec![(id("chalcopyrite rubble"), -1), (id("crushed chalcopyrite"), 2)]);
+        let (half, ..) = ticks(0.5).unwrap();
+        assert!((half as i32 - 2 * full as i32).abs() <= 1, "half drive {half}, full {full}");
+        assert!(ticks(0.0).is_none(), "a crusher whose shaft stands crushes nothing");
+        // no fuel goes in it; the rubble does; ore goes in no other furnace's crush
+        let mut put = rubble().slots;
+        put[FUEL] = Some(Stack::new(id("charcoal"), 1));
+        assert!(!fits(&put, &rubble().slots, &RECIPES, def));
+        assert!(fits(&rubble().slots, &vec![None; SLOTS], &RECIPES, def));
+        assert!(!Furnace::default().takes(bloomery(), &RECIPES, id("chalcopyrite rubble")) || RECIPES.works.iter().filter(|w| w.input.0 == id("chalcopyrite rubble")).all(|w| w.machine != Some(bloomery().block)));
+        // a crushed sack in the crucible is an ingot, as the rubble was
+        let mut c = Furnace::default();
+        (c.slots[IN], c.slots[FUEL]) = (Some(Stack::new(id("crushed chalcopyrite"), 1)), Some(Stack::new(id("charcoal"), 8)));
+        let mut ledger = std::collections::BTreeMap::new();
+        run(&mut c, 120.0, &mut ledger);
+        assert_eq!(c.slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{ledger:?}");
     }
 
     /// ADR 0284: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the

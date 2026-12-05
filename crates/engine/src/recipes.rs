@@ -79,6 +79,9 @@ struct FurnaceRow {
     /// Its fire's heat release, W (what it breathes); none for an electric one.
     #[serde(default)]
     hrr: f64,
+    /// Turned by a shaft, not fired (`FurnaceDef::driven`).
+    #[serde(default)]
+    driven: bool,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +151,9 @@ pub struct FurnaceDef {
     pub electric: bool,
     /// Its fire's heat release while it burns, W: the oxygen it breathes out of the air (`fire::J_PER_KG_O2`).
     pub hrr: f64,
+    /// Turned by a shaft, not fired (the crusher, ADR 0374): it takes no fuel and burns
+    /// nothing; its works count their seconds at the share of its full rate its shaft gives (`Furnace::step`'s `drive`).
+    pub driven: bool,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -488,7 +494,7 @@ impl Recipes {
 
 /// Reads and checks the furnaces' rows (ADR 0141), refused with the row's name: an unknown item or
 /// block, an amount of 0, a heat or seconds out of range, a melt with a mould or a cast without, a work that
-/// makes its own input or mould, a name any other recipe or work has, two melts of one input (or one pair of
+/// makes its own input or mould, a name any other recipe or work has, two melts of one input in one machine (or one pair of
 /// inputs, either order), a second input on a cast or the same as the first, two casts of one mould and
 /// input, a fuel twice, a furnace whose block opens no crucible's window.
 fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fuel>, Vec<FurnaceDef>), String> {
@@ -524,9 +530,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if grid.iter().any(|g| named(&g.name)) || f.melt.iter().chain(&f.cast).filter(|o| named(&o.name)).count() > 1 {
             return bad("the name used twice");
         }
-        // a melt's inputs as a pair, either order: no two melts of one
+        let machine = match &r.machine {
+            Some(m) => Some(f.furnace.iter().any(|o| &o.block == m).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == m).map(|d| d.id)).flatten().ok_or(format!("{who}: machine '{m}' is no furnace"))?),
+            None => None,
+        };
+        // a melt's inputs as a pair, either order: no two melts of one in the same furnaces (a machine runs only its
+        // own works, so a crusher's crush and a crucible's melt of one rubble never meet)
         let pair = |a: u16, b: Option<u16>| b.map_or((a, None), |b| (a.min(b), Some(a.max(b))));
-        if !cast && works.iter().any(|w| w.mould.is_none() && pair(w.input.0, w.with.map(|x| x.0)) == pair(input.0, with.map(|x| x.0))) {
+        if !cast && works.iter().any(|w| w.mould.is_none() && w.machine == machine && pair(w.input.0, w.with.map(|x| x.0)) == pair(input.0, with.map(|x| x.0))) {
             return bad("two melts of one input");
         }
         if cast && works.iter().any(|w| w.mould == mould && w.input.0 == input.0) {
@@ -539,10 +550,6 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || !(own || tank)) {
             return bad("leaves only on a melt of one full container, its own empty one (or a tank of TANK_LEAVES)");
         }
-        let machine = match &r.machine {
-            Some(m) => Some(f.furnace.iter().any(|o| &o.block == m).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == m).map(|d| d.id)).flatten().ok_or(format!("{who}: machine '{m}' is no furnace"))?),
-            None => None,
-        };
         if !(r.energy >= 0.0 && r.energy.is_finite()) {
             return bad("energy is J, 0 or more");
         }
@@ -570,14 +577,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
-        if !r.electric && !(r.hrr > 0.0 && r.hrr <= 10e6) {
+        if !r.electric && !r.driven && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
         let crucible = match &r.crucible {
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven });
     }
     Ok((works, fuels, furnaces))
 }

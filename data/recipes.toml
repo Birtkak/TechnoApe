@@ -963,6 +963,109 @@ seconds = 120
 machine = "electrolyser"
 energy = 2.89e10
 
+# The first machines (ADR 0374): the water wheel, planks round a hub of sticks; the shaft,
+# two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its stamps shod with
+# copper; the chute, two plank troughs. All at a workbench.
+[[recipe]]
+name = "water wheel"
+grid = ["PSP", "SPS", "PSP"]
+key = { P = "planks", S = "stick" }
+out = ["water wheel", 1]
+
+[[recipe]]
+name = "wooden shaft"
+grid = ["L", "L"]
+key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
+out = ["wooden shaft", 4]
+
+[[recipe]]
+name = "crusher"
+grid = ["PCP", "P P", "SSS"]
+key = { P = "planks", C = "copper ingot", S = "stone" }
+out = ["crusher", 1]
+
+[[recipe]]
+name = "chute"
+grid = ["P P", "P P"]
+key = { P = "planks" }
+out = ["chute", 2]
+
+# The crusher (ADR 0374): no fire; its works run while its shaft turns, at the share of its
+# full rate its shaft's speed gives (data/shafts.toml). `driven`: it burns nothing and needs no air; its top is the
+# air's heat, and its works' heat the least there is.
+[[furnace]]
+block = "crusher"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+# Crushing (a stamp mill's work): a rubble block broken into two sacks of crushed ore, each giving up the metal a
+# whole rubble gave (taste default: the gangue sorted out by hand is lost with the metal in it; crushed, little is).
+
+[[melt]]
+name = "crush chalcopyrite"
+in = ["chalcopyrite rubble", 1]
+out = ["crushed chalcopyrite", 2]
+heat = 1
+seconds = 6
+machine = "crusher"
+
+[[melt]]
+name = "crush malachite"
+in = ["malachite rubble", 1]
+out = ["crushed malachite", 2]
+heat = 1
+seconds = 5
+machine = "crusher"
+
+[[melt]]
+name = "crush cassiterite"
+in = ["cassiterite rubble", 1]
+out = ["crushed cassiterite", 2]
+heat = 1
+seconds = 6
+machine = "crusher"
+
+[[melt]]
+name = "crush hematite"
+in = ["hematite rubble", 1]
+out = ["crushed hematite", 2]
+heat = 1
+seconds = 6
+machine = "crusher"
+
+[[melt]]
+name = "copper from crushed chalcopyrite"
+in = ["crushed chalcopyrite", 1]
+out = ["copper ingot", 1]
+heat = 1085
+seconds = 8
+crucible = true
+
+[[melt]]
+name = "copper from crushed malachite"
+in = ["crushed malachite", 1]
+out = ["copper ingot", 1]
+heat = 1085
+seconds = 8
+crucible = true
+
+[[melt]]
+name = "tin from crushed cassiterite"
+in = ["crushed cassiterite", 1]
+out = ["tin ingot", 1]
+heat = 232
+seconds = 4
+crucible = true
+
+[[melt]]
+name = "iron from crushed hematite"
+in = ["crushed hematite", 1]
+out = ["iron ingot", 1]
+heat = 1400
+seconds = 10
+
 # What each item is or holds, kmol (`recipes::elements`): the tests hold every work above to its elements. A block of
 # ice is 917 kg, 50.9 kmol, taken as 50; ilmenite rubble as 948 kg of the mineral; regolith as its silica alone
 # (45 % of a 1500 kg block, 751 kg: shortcut, its other oxides stay in the melt, not followed).

@@ -853,3 +853,26 @@ wear = "chest"
 warmth = 10.0
 suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0 }
 tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand"]
+
+# Crushed ore (the first machines, ADR 0374): a crusher breaks a rubble block into two
+# sacks of it, each giving the ingot a whole rubble gave by hand.
+
+[[item]]
+name = "crushed chalcopyrite"
+mass = 20.0
+look = "chalcopyrite"
+
+[[item]]
+name = "crushed malachite"
+mass = 20.0
+look = "malachite"
+
+[[item]]
+name = "crushed cassiterite"
+mass = 20.0
+look = "cassiterite"
+
+[[item]]
+name = "crushed hematite"
+mass = 20.0
+look = "hematite"

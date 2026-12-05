@@ -35,6 +35,7 @@ pub mod net;
 pub mod palette;
 pub mod phys;
 pub mod power;
+pub mod shaft;
 pub mod radiation;
 pub mod recipes;
 pub mod regolith;

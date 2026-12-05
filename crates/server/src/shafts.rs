@@ -1,0 +1,200 @@
+//! Server: shafts in the world (the first machines, ADR 0374; `engine::shaft`): the parts of
+//! `data/shafts.toml` by their cells, their networks kept between edits and stepped every tick, each wheel's stream
+//! looked at once a second (a sixtieth of them a tick), each crusher's share of its full rate handed to its furnace
+//! step, and which parts turn told to everyone.
+//! shortcut: the speeds are not saved (a line spins up again in seconds after a load); the parts are found again
+//! among the edits, as the crops are. A part on a body that is not loaded waits, left out of every network.
+use super::*;
+use engine::recipes::RECIPES;
+use engine::shaft::{self, Kind, Now, SHAFTS};
+use std::collections::HashMap;
+
+/// The speed a part is drawn turning at, rad/s, or faster.
+const SHOWN: f64 = 0.05;
+
+#[derive(Default)]
+pub(super) struct Shafts {
+    /// Every part, by its cell, and its inertia (kg m2); each part's speed after the last step, rad/s.
+    parts: BTreeMap<PileKey, f64>,
+    speed: HashMap<PileKey, f64>,
+    /// The networks of the parts on loaded bodies; None after an edit that adds or takes one, a load, or a body
+    /// coming in (`loaded`, how many were in at the last build).
+    nets: Option<Vec<Vec<Block>>>,
+    loaded: usize,
+    /// Each wheel's stream at its last look, speed and depth (m/s, m).
+    streams: HashMap<PileKey, (f64, f64)>,
+    /// Each load's share of its full rate after the last step.
+    drives: HashMap<PileKey, f32>,
+    /// The parts everyone was last told turn.
+    turning: BTreeSet<PileKey>,
+    /// Every step's work summed (and what joining or losing spinning parts took): put = used + friction + spin.
+    pub ledger: shaft::Ledger,
+    /// A test's stream for every wheel in place of the map's (no river to stand one in).
+    #[cfg(test)]
+    pub stream: Option<(f64, f64)>,
+}
+
+impl Shafts {
+    /// The share of its full rate the load at cell k runs at now (0 where none turns it): its furnace step's drive.
+    pub fn drive(&self, k: PileKey) -> f32 {
+        self.drives.get(&k).copied().unwrap_or(0.0)
+    }
+
+    /// Cell k is no part now: the spin it held is lost to friction.
+    fn forget(&mut self, k: PileKey) {
+        let inertia = self.parts.remove(&k);
+        if inertia.is_some() {
+            self.nets = None;
+        }
+        if let Some(w) = self.speed.remove(&k) {
+            let inertia = inertia.unwrap_or(0.0);
+            let e = 0.5 * inertia * w * w;
+            (self.ledger.friction, self.ledger.spin) = (self.ledger.friction + e, self.ledger.spin - e);
+        }
+        self.streams.remove(&k);
+        self.drives.remove(&k);
+    }
+
+    /// The parts that turn now.
+    fn turning_now(&self) -> BTreeSet<PileKey> {
+        self.speed.iter().filter(|(_, w)| **w >= SHOWN).map(|(k, _)| *k).collect()
+    }
+}
+
+impl Server {
+    /// What the edits did to the parts (`changed`, or a save's edits): one put down joins, one taken away or built
+    /// over leaves. A wheel turned to its twin is another block in the same cell: the networks are built again.
+    pub(super) fn note_shafts(&mut self, changed: &[(Block, u16)]) {
+        let s = &mut self.shafts;
+        for &(b, m) in changed {
+            let k = key(b);
+            match SHAFTS.of(m) {
+                Some(p) => {
+                    s.parts.insert(k, p.inertia);
+                    s.nets = None;
+                }
+                None if s.parts.contains_key(&k) => s.forget(k),
+                None => {}
+            }
+        }
+    }
+
+    /// The networks, built again when an edit, a load or a body coming in made them stale: a cell that is no part
+    /// now (built over by no edit this server saw) leaves. A network made of others turns at their angular
+    /// momentum over its inertia (a clutch: the spin energy that loses goes to friction).
+    fn shaft_nets(&mut self) {
+        let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
+        if self.shafts.nets.is_some() && loaded == self.shafts.loaded {
+            return;
+        }
+        let mut cells = Vec::new();
+        for k in self.shafts.parts.keys().copied().collect::<Vec<_>>() {
+            let b = unkey(k);
+            if !self.world.loaded(b.body as usize) {
+                continue;
+            }
+            let m = self.world.block(b);
+            if SHAFTS.of(m).is_none() {
+                self.shafts.forget(k);
+                continue;
+            }
+            cells.push((b, m));
+        }
+        let nets: Vec<Vec<Block>> = shaft::networks(&cells).into_iter().map(|n| n.into_iter().map(|i| cells[i].0).collect()).collect();
+        let s = &mut self.shafts;
+        for net in &nets {
+            let parts: Vec<(f64, f64)> = net.iter().map(|&b| (SHAFTS.of(self.world.block(b)).map_or(0.0, |p| p.inertia), s.speed.get(&key(b)).copied().unwrap_or(0.0))).collect();
+            let inertia: f64 = parts.iter().map(|p| p.0).sum();
+            let w = if inertia > 0.0 { parts.iter().map(|p| p.0 * p.1).sum::<f64>() / inertia } else { 0.0 };
+            let before: f64 = parts.iter().map(|p| 0.5 * p.0 * p.1 * p.1).sum();
+            let lost = before - 0.5 * inertia * w * w;
+            (s.ledger.friction, s.ledger.spin) = (s.ledger.friction + lost, s.ledger.spin - lost);
+            for &b in net {
+                s.speed.insert(key(b), w);
+            }
+        }
+        s.nets = Some(nets);
+        s.loaded = loaded;
+    }
+
+    /// Every network one tick on (`shaft::step`): its wheels' streams (each looked at once a second), its loads
+    /// working while their furnace has work, its speed and its loads' drives kept; the parts that started or stopped
+    /// turning told to everyone.
+    pub(super) fn shafts(&mut self) {
+        if self.shafts.parts.is_empty() && self.shafts.turning.is_empty() {
+            return;
+        }
+        self.shaft_nets();
+        let nets = self.shafts.nets.take().unwrap_or_default();
+        let hz = TICK_HZ as u64;
+        let mut stale = false;
+        self.shafts.drives.clear();
+        let mut n = 0u64;
+        for net in &nets {
+            let mut parts: Vec<(&shaft::Part, Now)> = Vec::new();
+            for &b in net {
+                let m = self.world.block(b);
+                let Some(p) = SHAFTS.of(m) else {
+                    stale = true;
+                    continue;
+                };
+                let k = key(b);
+                let now = match p.kind {
+                    Kind::Wheel { .. } => {
+                        if n % hz == self.tick % hz || !self.shafts.streams.contains_key(&k) {
+                            #[cfg(test)]
+                            let seen = self.shafts.stream.or_else(|| self.world.stream(b));
+                            #[cfg(not(test))]
+                            let seen = self.world.stream(b);
+                            self.shafts.streams.insert(k, seen.unwrap_or((0.0, 0.0)));
+                        }
+                        n += 1;
+                        let (v, depth) = self.shafts.streams[&k];
+                        Now::Wheel { v, depth }
+                    }
+                    Kind::Shaft => Now::Shaft,
+                    Kind::Load { .. } => {
+                        let working = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()));
+                        Now::Load { working }
+                    }
+                };
+                parts.push((p, now));
+            }
+            let w0 = net.first().and_then(|b| self.shafts.speed.get(&key(*b))).copied().unwrap_or(0.0);
+            let (w, l) = shaft::step(w0, &parts, self.dt);
+            self.shafts.ledger.add(l);
+            for &b in net {
+                let k = key(b);
+                self.shafts.speed.insert(k, w);
+                if let Some(p) = SHAFTS.of(self.world.block(b)).filter(|p| matches!(p.kind, Kind::Load { .. })) {
+                    self.shafts.drives.insert(k, shaft::rate(p, w) as f32);
+                }
+            }
+        }
+        self.shafts.nets = if stale { None } else { Some(nets) };
+        // the parts set turning or standing, to everyone
+        let now = self.shafts.turning_now();
+        if now != self.shafts.turning {
+            let changed: Vec<(Block, bool)> = now.symmetric_difference(&self.shafts.turning).map(|k| (unkey(*k), now.contains(k))).collect();
+            for c in &self.clients {
+                c.link.send(ToClient::Turning(changed.clone()));
+            }
+            self.shafts.turning = now;
+        }
+    }
+
+    /// The parts turning now: what a joining client is told.
+    pub(super) fn turning(&self) -> Vec<(Block, bool)> {
+        self.shafts.turning.iter().map(|k| (unkey(*k), true)).collect()
+    }
+
+    /// The speed the part at `at` turns at, rad/s (0 where none does).
+    pub fn shaft_speed(&self, at: Block) -> f64 {
+        self.shafts.speed.get(&key(at)).copied().unwrap_or(0.0)
+    }
+
+    /// Every step's work summed.
+    pub fn shaft_ledger(&self) -> shaft::Ledger {
+        self.shafts.ledger
+    }
+}

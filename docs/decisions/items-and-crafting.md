@@ -18,6 +18,8 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   craft that keeps it); no wear by hardness (the developer, 2026-11-27, asked with by-hardness as the default) [0247].
 - Crafting is a shaped grid: 2 x 2 in the inventory, 3 x 3 at a workbench (a placed, used block); a recipe viewer
   like "Just Enough Items" with Fill [0140, replacing the list of 0139].
+- The first machine line runs on a water wheel (the steam engine after it), moves its items by chutes (belts later)
+  and crushes ore (the developer, 2026-12-05, each asked with that as the recommendation) [0374].
 - The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
   own (a right click its uses), Back to the card before [0240, the developer 2026-11-26: "have it be like the JEI mod"].
 - The recipes in a window in the middle, as JEI's and GregTech's: rows of recipes to scroll, the stations that make
@@ -994,6 +996,46 @@ near gas at its own heat release (`hrr` on its row: the campfire 20 kW, the bloo
 beside it (packed among others, in a wall) draws the air at rest of its place, its chimney and draught. The electrolyser is exempt by a data flag on its furnace row (`electric = true` in recipes.toml, not a
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
+
+## The first machines
+
+### A water wheel, a shaft, a crusher and chutes [0374, 2026-12-05]
+The roadmap's "one line that turns ore into ingots with no ape touching it" (ADR 0301), on the developer's three calls.
+- **Shafts** (`data/shafts.toml`, `engine::shaft`; networks.md "Shafts and cogs"): a part is a block and a kind,
+  `wheel` (radius, paddle width, dip), `shaft` or `load` (torque, speed), each with its inertia and friction. Wheels
+  and shafts join only along their axle (their `turn`'s grid axis; a place turns them to run along the look,
+  `edit::facing`, twins `water wheel 1`, `wooden shaft 1`); a load joins on its four sides; nothing joins up or down.
+  A network has one speed: each tick (wheels' torque - working loads' torque - friction) / inertia is its change,
+  standing still until the drive passes what holds it, never backwards. Work balances exactly (powers at the step's
+  mean speed; a clutch's loss when networks join, and a removed part's spin, booked to friction):
+  put = used + friction + spin (`Server::shaft_ledger`).
+- **The wheel's torque** is the stream on its paddles: rho x width x min(depth, dip) x (v - u)|v - u| x radius, u
+  the paddles' speed (a flat plate's drag; most power near a third of the stream's speed, braking past it). The
+  stream comes from the map's river under the wheel's cell (`Body::river_at`: its flow per metre of width q and its
+  fall S) by Manning's formula for a wide channel (n 0.035): depth (q n / sqrt S)^(3/5), speed q / depth
+  (`World::stream`), where water stands in the block's lower half; still water, a lake or the dry give nothing.
+  Each wheel looks once a second.
+- **The crusher** is a furnace row with `driven = true` (`FurnaceDef::driven`): no fuel slot, no fire, no air; its works
+  (`machine = "crusher"`) count `drive` of each second, the shaft's speed over its own (0.5 rad/s), at most 1
+  (`shaft::rate`, `Furnace::step`'s new `drive`). It loads its shaft 300 N m while it has work (150 W at full rate;
+  taste default: one good wheel in a brisk stream runs one at full rate, a gentle stream a share, a slow one not at
+  all). Crushing a rubble block of chalcopyrite, malachite, cassiterite or hematite gives two `crushed <ore>` (20 kg
+  each), each melting into the ingot a whole rubble gave: **twice the metal** (taste default). One input may now melt
+  in two machines (the crusher and the crucible), never twice in one.
+- **Chutes**: every half second the top chute of each stack of chutes passes one item from the holder over it (a
+  chest, any slot in order; a furnace's out slot) to the holder under the stack (a chest: onto its stack, else an
+  empty slot; a furnace: a fuel into the fuel slot, else the first input, by `furnace::fits`). Nothing is made or lost.
+- **Wire**: `ToClient::Turning(Vec<(Block, bool)>)` (last of the variants): the parts that start or stop turning (from
+  0.05 rad/s), to everyone, and all turning to a joining client; the client draws them in their `working` state.
+  `PROTOCOL` 0x7A_0002. **New format:** `data/shafts.toml`.
+- **Rows**: blocks 346 to 351 (`water wheel` and twin, `wooden shaft` and twin, `crusher`, `chute`), their grid
+  recipes at a workbench, `driven` on the crusher's furnace row, eight melts, four items. Models by
+  `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's cams turn and its stamps drop.
+Shortcuts: networks are found again by a flood after an edit (as `power`'s), not the shared graph; no gears, vertical
+shafts or networks across a face seam; speeds are not saved; the rain's extra flow is not added to a wheel's stream;
+the clip turns at one speed whatever the shaft's; chutes pass down only, one item a pass, never into an alloy's
+second input, never from or to the ground's piles.
+Open: the steam engine (pipes, networks.md step 2); belts; gears and their ratios; whether crushing should double.
 
 ## No longer holds
 
