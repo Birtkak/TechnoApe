@@ -682,6 +682,7 @@ impl App {
                 Recv::Msg(ToClient::Journal(_)) => {}
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // furnaces' heat (ADR 0276): their light glows by it

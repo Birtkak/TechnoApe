@@ -339,8 +339,11 @@ pub enum ToClient {
     /// This player's radiation (`radiation`, Luna features 5 and 6), about once a second while what it shows changes
     /// and at once on a storm's change of phase: its dose, mSv, the
     /// rate, mSv an hour of the game's day, and a solar storm where they bite: (on, seconds to its start or its end).
-    /// Last of the variants.
     Radiation { dose: f32, rate: f32, storm: Option<(bool, u32)> },
+    /// The cells the dev heat gun has warmed near this player (`devtools`, bugs/2026-12-04_18-45-25: its heat is the
+    /// server's alone), K over the place's rest, once a second while there are any and once empty after: what the
+    /// look-at panel reads for those blocks (`World::dev_hot`). Last of the variants.
+    DevHot(Vec<(Block, f32)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -518,7 +521,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),

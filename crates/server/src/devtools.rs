@@ -34,6 +34,8 @@ pub(super) const HEAT_GUN: &str = "dev heat gun";
 /// Blocks the laser takes a second per unit of power: one a second at the least, 10,000 at the most (a chunk of
 /// 32,768 in some 3 s, `BEAM_EDITS` allowing).
 const LASER_RATE: f64 = 1.0;
+/// The laser's bowl reaches this far from the cell it meets at most, m (some 1,000 solid cells: two ticks' cap).
+const LASER_BOWL: f64 = 8.0;
 /// The heat gun's power at 1, W: a rock block (2.4 MJ/K, data/thermal.toml) warms some 4 K a second; at 10,000 (100 GW) a cubic metre
 /// of rock melts in under 0.05 s and some 38 m3 of water boil a second.
 pub(super) const HEAT_W: f64 = 1.0e7;
@@ -58,6 +60,9 @@ const ROCK_E: f64 = 0.9;
 /// gives the rock at rest beside it is the rest's, forgotten), so the held cells end where the heat has thinned out.
 const REST_K: f64 = 0.5;
 const SPREAD_K: f64 = 5.0;
+/// The heat gun's warmed cells a player is told (`send_dev_hot`): within this, m, and this many at most, nearest first.
+const HOT_SEEN: f64 = 48.0;
+const HOT_SENT: usize = 4096;
 
 /// The dev tool item `item` is, if any.
 pub(super) fn dev_of(item: u16) -> Option<Dev> {
@@ -308,6 +313,36 @@ impl Server {
             if let Some(b) = self.clients[i].beam.as_mut() {
                 b.due = due;
             }
+        }
+        if self.tick % TICK_HZ as u64 == 0 {
+            self.send_dev_hot();
+        }
+    }
+
+    /// Each client the cells the heat gun warmed within `HOT_SEEN` of it, K over the place's rest, nearest first and
+    /// `HOT_SENT` at most (`ToClient::DevHot`): while there are any, and once empty after.
+    fn send_dev_hot(&mut self) {
+        // (each block's asked once)
+        let mut props: FxMap<u16, (f64, f64, f64)> = FxMap::default();
+        let w = &self.world;
+        let hot: Vec<(Block, f32, DVec3)> = self
+            .dev_heat
+            .1
+            .iter()
+            .map(|(&b, &e)| {
+                let (_, c, most) = *props.entry(w.block(b)).or_insert_with_key(|&m| heat_props(m));
+                (b, (e / c).min(most) as f32, w.block_centre(b))
+            })
+            .filter(|h| h.1 >= REST_K as f32)
+            .collect();
+        for c in &mut self.clients {
+            let mut near: Vec<(f64, usize)> = hot.iter().enumerate().map(|(k, h)| ((h.2 - c.phys.pos).length(), k)).filter(|d| d.0 < HOT_SEEN).collect();
+            if near.is_empty() && !c.dev_hot_sent {
+                continue;
+            }
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            c.link.send(ToClient::DevHot(near.iter().take(HOT_SENT).map(|&(_, k)| (hot[k].0, hot[k].1)).collect()));
+            c.dev_hot_sent = !near.is_empty();
         }
     }
 
@@ -561,8 +596,16 @@ impl Server {
         }
         let Some(hit) = meet(&self.world, eye, beam.dir, false) else { return due.min(1.0) };
         let w = &self.world;
+        // a bowl, not a needle (bugs/2026-12-04_18-46-20): within a ball of a second's blocks (`LASER_BOWL` at most),
+        // the cells nearest a point backed off the hit toward the eye by half the ball's reach, so the hole widens
+        // before it deepens; the tick's few nearest the hit itself bored a shaft from the eye at 20 m/s at 200x, out
+        // of sight and reach in seconds. At 1x the point is a hair off the hit: the cell aimed at goes first.
         // (a ball of twice the cells: at the ground's face half of it is air)
-        let cells = ball(w, hit.at, ball_r(2.0 * n as f64), |b| BLOCKS.solid(w.block(b)));
+        let r = ball_r(2.0 * (beam.power as f64 * LASER_RATE).max(n as f64)).min(LASER_BOWL);
+        let p = w.block_centre(hit.at) - beam.dir * 0.5 * (r - 1.0);
+        let mut cells: Vec<(f64, Block)> = ball(w, hit.at, r, |b| BLOCKS.solid(w.block(b))).into_iter().map(|b| (w.block_centre(b).distance_squared(p), b)).collect();
+        cells.sort_by(|a, b| a.0.total_cmp(&b.0).then(key(a.1).cmp(&key(b.1))));
+        let cells: Vec<Block> = cells.into_iter().map(|c| c.1).collect();
         let took = cells.len().min(n);
         for &b in &cells[..took] {
             self.world.set_block(b, AIR);

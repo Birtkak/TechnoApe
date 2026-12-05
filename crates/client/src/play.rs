@@ -3219,6 +3219,10 @@ mod looked_tests {
         w.set_block(at(3), BLOCKS.id("granite"));
         let l = looked(&w, edit::Look::Block(at(3)), Some(21.5));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("granite", "21.5 °C, hardness 9, pick"));
+        // the dev heat gun's heat the server told (bugs/2026-12-04_18-45-25): over the place's rest
+        w.dev_hot.insert(at(3), 400.0);
+        assert_eq!(looked(&w, edit::Look::Block(at(3)), Some(21.5)).note, "421.5 °C, hardness 9, pick");
+        w.dev_hot.clear();
         let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
         w.set_block(at(-2), BLOCKS.id("stone"));
         w.set_block(at(-1), AIR);

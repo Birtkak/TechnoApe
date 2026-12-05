@@ -814,6 +814,9 @@ pub struct World {
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
     pub warm_air: FxMap<Block, f32>,
+    /// The blocks the dev heat gun has warmed near this client, K over the place's rest (`ToClient::DevHot`): what the
+    /// look-at panel adds to their temperature. Empty on the server, whose heat is `Server::dev_heat`.
+    pub dev_hot: FxMap<Block, f32>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.
     pub water: Liquids,
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189): the server's live columns; what every

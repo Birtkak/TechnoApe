@@ -155,9 +155,9 @@ fn a_laser_on_a_closed_floor_changes_nothing_and_sends_nothing() {
     let (pole, ground) = on_land(&s);
     let floor = Block { pos: glam::IVec3::new(ground.pos.x, ground.pos.y, 0), ..ground };
     assert!(s.world.closed_floor(floor), "the test body has no metal sea");
-    // a pit down to the floor, 9 x 9
-    for di in -4..=4 {
-        for dj in -4..=4 {
+    // a pit down to the floor, 13 x 13 (its walls out of the bowl's reach at 100x)
+    for di in -6..=6 {
+        for dj in -6..=6 {
             for z in 1..=ground.pos.z + 2 {
                 s.world.set_block(Block { pos: glam::IVec3::new(ground.pos.x + di, ground.pos.y + dj, z), ..ground }, AIR);
             }
@@ -839,4 +839,61 @@ fn conduction_melts_count_against_the_cap_and_a_failed_one_leaves_no_edit() {
     pour(&mut s, open, 16, engine::fluids::FLUIDS.now().kind("oil").unwrap());
     assert!(!s.melt_cell(deep, m, &mut Vec::new()), "no room");
     assert_eq!((s.world.block(deep), s.world.edit(deep)), (m, None), "as it was, no edit");
+}
+
+/// bugs/2026-12-04_18-46-20 ("laser is not hold click anymore"): a beam held for seconds, sent again each second as
+/// the client does, keeps taking its power in blocks a second, not only in its first second.
+#[test]
+fn a_laser_held_for_seconds_keeps_taking_blocks() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], LASER, pole);
+    let mut per_s = Vec::new();
+    for _ in 0..5 {
+        let t0 = s.dev_taken;
+        beam(&links[0], down, 200.0);
+        for _ in 0..TICK_HZ as u32 {
+            s.tick();
+        }
+        per_s.push(s.dev_taken - t0);
+    }
+    assert!(per_s.iter().all(|&n| n >= 150), "200 blocks a second asked, each second: {per_s:?}");
+}
+
+/// bugs/2026-12-04_18-45-25 ("this sand is not heating up"): the heat gun's heat is the server's alone, so the
+/// client's look-at panel showed sand at rest however hot it was. The player is told the cells warmed near it, K over
+/// the rest, once a second, and once empty when they have cooled.
+#[test]
+fn a_player_is_told_the_cells_its_heat_gun_warmed() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    drain(&links[0]);
+    beam(&links[0], down, 100.0);
+    for _ in 0..2 * TICK_HZ as u32 {
+        s.tick();
+    }
+    // let go: what the next second tells is the cell as the server holds it (a part of its cooling step aside)
+    links[0].send(ToServer::Beam(None));
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::DevHot(v) = m { Some(v) } else { None }).last();
+    told(&links[0]).expect("the warmed cells told while firing");
+    for _ in 0..TICK_HZ as u32 {
+        s.tick();
+    }
+    let hot = told(&links[0]).expect("the warmed cells told");
+    let k = hot.iter().find(|c| c.0 == hit).map(|c| c.1 as f64).expect("the cell aimed at among them");
+    let held = s.dev_heat_at(hit) - engine::liquid::AMBIENT as f64;
+    assert!(k > 100.0 && (k - held).abs() < 0.05 * held, "{k} K over the rest told, {held} K held");
+    // forgotten: told once empty, then nothing
+    s.dev_heat.1.clear();
+    for _ in 0..TICK_HZ as u32 {
+        s.tick();
+    }
+    assert_eq!(told(&links[0]), Some(Vec::new()));
+    for _ in 0..TICK_HZ as u32 {
+        s.tick();
+    }
+    assert_eq!(told(&links[0]), None);
 }

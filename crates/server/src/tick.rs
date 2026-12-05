@@ -220,6 +220,7 @@ impl Server {
                 sent_seat: None,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
+                dev_hot_sent: false,
                 prospected: None,
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),

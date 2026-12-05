@@ -436,6 +436,8 @@ impl World {
             return t;
         }
         let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
+        // what the dev heat gun put in, as the server told it
+        let t = t + self.dev_hot.get(&b).copied().unwrap_or(0.0) as f64;
         let freeze = crate::fluids::FLUIDS.now().rows.iter().filter_map(|r| r.freeze.as_ref()).find(|f| BLOCKS.id(&f.into) == m).map(|f| f.at as f64);
         freeze.map_or(t, |f| t.min(f))
     }

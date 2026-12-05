@@ -396,6 +396,8 @@ struct Client {
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
     beams_sent: (Vec<engine::net::Beam>, u64),
+    /// It was last told some cells the heat gun warmed (`ToClient::DevHot`). Not saved.
+    dev_hot_sent: bool,
 }
 
 impl Client {
