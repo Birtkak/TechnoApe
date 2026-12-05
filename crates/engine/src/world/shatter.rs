@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 
 /// The smallest piece made a body, m (radius): smaller ones are the unresolved budget.
 pub const R_MIN: f64 = 20.0;
-/// The most pieces one break makes (so one strike does not fill the world's 1024 bodies).
-pub const PER_BREAK: usize = 256;
+/// The most pieces one break makes (ADR 0370: the developer, laggy with 256; the rest of the law is the unresolved).
+pub const PER_BREAK: usize = 10;
+/// The fewest: a break makes this many even when the law has none over `R_MIN` (ADR 0370), room allowing.
+pub const LEAST: usize = 3;
 /// The pieces' cumulative size law N(>r) ~ r^-2.85 and the second-largest's share of the ejected mass (LS12).
 const SLOPE: f64 = 2.85;
 const SECOND: f64 = 0.026;
@@ -205,7 +207,7 @@ impl BreakJob {
         // the pieces' masses by the power law from the second largest down to R_MIN or the room
         let rho = m_t / (4.0 / 3.0 * PI * r.powi(3));
         let r2 = (3.0 * SECOND * m_ej / (4.0 * PI * rho)).cbrt();
-        let mut want: Vec<f64> = (1..=self.room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).take_while(|&rk| rk >= R_MIN).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
+        let mut want: Vec<f64> = (1..=self.room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).enumerate().take_while(|&(i, rk)| i < LEAST || rk >= R_MIN).map(|(_, rk)| rk).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
         while want.iter().sum::<f64>() > 0.9 * m_ej {
             want.pop();
         }

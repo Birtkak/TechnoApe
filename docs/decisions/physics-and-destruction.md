@@ -171,6 +171,15 @@ million m3 spread over the whole bowl, and 1,605 stacks left in the new rock wer
 Alternatives rejected: all the melt as hot rock under a thin pool (as many edits again as the lens); waking the stacks
 and lifting each onto the new ground (a stack 700 m over a bowl still falls at once, all together).
 
+### A break makes 3 to 10 pieces [0370, 2026-12-05]
+The developer, 2026-12-05: breaks were laggy; a planet or moon struck past its binding energy makes 3 to 10 pieces, so
+there is less to calculate but it is still a show. `PER_BREAK` is 10 (was 256): the law's largest ten are kept and the
+rest of its mass is the unresolved (back into the body by the speed law, or gone), as the pieces under `R_MIN` were.
+`LEAST` (3): a break whose law has fewer pieces over 20 m still makes three, the room allowing. The destroyer on the
+768 planet made 163 pieces, a strike just past the threshold 127; both make 10 now. Alternatives rejected: scaling the
+ten pieces up to carry the mass the 256 held (the law's sizes no longer real); a setting (the developer asked for a
+rule).
+
 ### A strike past binding energy breaks the body [0362, 2026-12-02]
 Stage 4b of 0340 (the developer's calls, 2026-12-02: a strike past the body's binding energy breaks it; the biggest
 piece stays Terra, same index and grid, lighter by `set_mass`; the pieces settle round each other by 0358's live
@@ -187,7 +196,7 @@ tilted land on shards accepted; real physics). The method is `reports/Planet bre
   home's escape speed from that radius (20 km/s on the 4 km planet), 60 degrees up: Q_R = 1.30 Q_RD* on every
   planet size (G goes as 1 / R), Terra keeps 35% as its remnant.
 - **The pieces** (`World::plan_break`): the ejected mass M_tot - M_lr is split by N(>r) ~ r^-2.85, the second-largest
-  piece 0.026 of it, down to `R_MIN` (20 m radius) or `PER_BREAK` (256) or the world's room. What is under the cut
+  piece 0.026 of it, down to `R_MIN` (20 m radius) or `PER_BREAK` (10 since 0370, at least 3) or the world's room. What is under the cut
   (the unresolved: on the 4 km planet's film 57% of M_tot, some 87% of the ejected mass) goes explicitly: the share slower than escape (by the
   speed law below, 63%) back into Terra's mass, the rest gone with its momentum. Pieces' mass + M_lr + returned +
   lost = M_tot (tested).
@@ -490,6 +499,7 @@ Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so
 
 ## No longer holds
 
+- ADR 0362's up to 256 pieces a break: 3 to 10 since 0370.
 - ADR 0338's destroyer row as the dinosaurs' impactor at the body's size (6.7 m on the 4 km planet, a 355 m
   crater): it breaks the planet since 0362.
 - ADR 0286's "a burning cell is the new block `fire`" (and its client effect on the floor of the cell over it): a

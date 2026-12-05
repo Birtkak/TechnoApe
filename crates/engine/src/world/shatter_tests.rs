@@ -248,3 +248,16 @@ fn a_breaks_seeds_are_distinct_points() {
         assert_eq!(k.len(), ns, "{ns} seeds of {np} points");
     }
 }
+
+/// A break makes 3 to `PER_BREAK` (10) pieces (ADR 0370: fewer bodies to step and draw): the destroyer's at most 10,
+/// a strike just past the threshold, whose law has no piece over `R_MIN`, still 3.
+#[test]
+fn a_break_makes_three_to_ten_pieces() {
+    let w = world();
+    let s = strike(&w);
+    let at = |s: &Strike| w.plan_break(0, DVec3::Y * w.bodies[0].radius, s, DVec3::NEG_Y, 99, PER_BREAK).expect("it breaks").pieces.len();
+    let d1 = disruption(w.mass(0), w.bodies[0].radius, impactor_kg(&s), 1.0, w.big_g());
+    let just = Strike { speed: (d1.q_rd / d1.q_r).sqrt() * 1.01, ..s };
+    let (big, small) = (at(&s), at(&just));
+    assert!(PER_BREAK == 10 && (3..=10).contains(&big) && (3..=10).contains(&small), "{big} and {small} pieces");
+}
