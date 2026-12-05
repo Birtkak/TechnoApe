@@ -86,7 +86,7 @@ clip = "turn"
 
 
 def water_wheel():
-    """An undershot wheel 2 m across on an axle along x: two rims of twelve felloes, six spokes to each, twelve
+    """An undershot wheel 2 m across on an axle along x: two rims of eight felloes, four spokes to each, eight
     paddles between the rims, and an iron-banded hub; a bearing block at each end of the axle stands still."""
     m = Parts("water wheel", w=256)
     for k, x in enumerate([0, 29]):
@@ -95,13 +95,13 @@ def water_wheel():
     m.box((0, 14.5, 14.5), (32, 3, 3), pc.wood("axle"))
     m.box((12, 12, 12), (8, 8, 8), pc.metal("hub", ramp="wrought iron"))
     for side, x in enumerate([3, 27]):
-        for k in range(12):
-            about_x(m, (2, 3, 17), 31, 30 * k + 15, pc.wood(("felloe", side, k)), x, radial=False, share="felloe")
-        for k in range(6):
-            about_x(m, (2, 2, 26), 15, 60 * k, pc.wood(("spoke", side, k)), x, share="spoke")
-    for k in range(12):
-        about_x(m, (26, 2, 12), 27, 30 * k + 15, pc.wood(("paddle", k), 4), 3, share="paddle")
-    return m.write("log", "an undershot wheel of oak, two rims, spokes and twelve paddles", more=TURNING % (("wheel",) * 5))
+        for k in range(8):
+            about_x(m, (2, 3, 25), 31, 45 * k + 22.5, pc.wood(("felloe", side, k)), x, radial=False, share="felloe")
+        for k in range(4):
+            about_x(m, (2, 2, 26), 15, 90 * k, pc.wood(("spoke", side, k)), x, share="spoke")
+    for k in range(8):
+        about_x(m, (26, 2, 12), 27, 45 * k + 22.5, pc.wood(("paddle", k), 4), 3, share="paddle")
+    return m.write("log", "an undershot wheel of oak, two rims, spokes and eight paddles", more=TURNING % (("wheel",) * 5))
 
 
 def wooden_shaft():
