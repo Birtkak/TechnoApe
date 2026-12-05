@@ -210,9 +210,11 @@ impl Body {
     pub fn spawn_point(&self) -> DVec3 {
         self.stand_point(self.spawn)
     }
-    /// Feet on the surface over direction d (from the centre): over the highest ground a step around.
+    /// Feet on the surface over direction d (from the centre): over the highest ground a step around. Where a break
+    /// took all the ground over d (or left only a cut face deep down), over the nearest direction that has ground a
+    /// quarter of the radius out or more (bugs/2026-12-05_04-31-50: the spawn put the player at Terra's old core).
     pub fn stand_point(&self, d: DVec3) -> DVec3 {
-        let d = d.normalize();
+        let d = self.ground_near(d.normalize());
         let a = d.any_orthonormal_vector();
         let b = d.cross(a);
         let mut top: f64 = 0.0;
@@ -221,6 +223,26 @@ impl Body {
         }
         // (a block's top stands up to half a block over its column's height)
         self.centre + d * (top + 0.6 + 0.5 * BLOCK)
+    }
+    /// `d`, or past a break's hole the nearest direction with ground `radius / 4` out or more: rings 1 degree apart,
+    /// 24 directions each (d itself where no direction has it).
+    fn ground_near(&self, d: DVec3) -> DVec3 {
+        let deep = 0.25 * self.radius;
+        if !self.has_removed() || self.height(d) >= deep {
+            return d;
+        }
+        let a = d.any_orthonormal_vector();
+        let b = d.cross(a);
+        (1..=180)
+            .flat_map(|k| {
+                let t = (k as f64).to_radians();
+                (0..24).map(move |j| {
+                    let p = (j as f64) * std::f64::consts::TAU / 24.0;
+                    d * t.cos() + (a * p.cos() + b * p.sin()) * t.sin()
+                })
+            })
+            .find(|&e| self.height(e) >= deep)
+            .unwrap_or(d)
     }
     /// The tide at body-frame direction d in layers over the mean sea (the sea's layers are a metre thick to
     /// within a part in a thousand).

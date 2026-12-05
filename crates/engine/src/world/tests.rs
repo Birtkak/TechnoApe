@@ -2097,3 +2097,23 @@ fn the_plain_world_is_of_the_newest_generation() {
     let w = World::new(256, 32, 1);
     assert_eq!((w.bodies[0].gen, w.rows.len()), (GENERATION, crate::bodies::of(GENERATION).len()));
 }
+
+/// Where a break took the ground away, a stand point is on the nearest ground still there (bugs/2026-12-05_04-31-50:
+/// `/goto terra` after the destroyer put the player where the spawn's land had been, among the pieces, 1,586 m under
+/// the sea in bridgmanite; a respawn does the same): solid ground under the feet, the feet in the open, the spawn's
+/// stand point too.
+#[test]
+fn a_stand_point_over_ground_a_break_took_is_on_the_ground_left() {
+    let w = World::new(256, 32, 1);
+    let b = &w.bodies[0];
+    let d = b.spawn.normalize();
+    // a cap past the centre, as the destroyer's (35% kept): no ground at all along the spawn's direction
+    b.remove(Cell::new([Plane { n: -d, d: 0.2 * b.radius }], 7, 0.0));
+    assert!(b.in_removed(d * (b.radius - 1.0)) && b.height(d) < 1.0, "the cap takes all the ground over the spawn");
+    for p in [b.spawn_point(), b.stand_point(d)] {
+        let (q, up) = (p - b.centre, (p - b.centre).normalize());
+        let top = b.height(up);
+        assert!(!b.in_removed(up * (top - 1.0)), "{q}: no ground under the feet");
+        assert!(q.length() > top && q.length() < top + 2.0, "{q}: the feet {:.1} m over the ground's top", q.length() - top);
+    }
+}
