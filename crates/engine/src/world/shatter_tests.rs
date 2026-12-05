@@ -261,3 +261,17 @@ fn a_break_makes_three_to_ten_pieces() {
     let (big, small) = (at(&s), at(&just));
     assert!(PER_BREAK == 10 && (3..=10).contains(&big) && (3..=10).contains(&small), "{big} and {small} pieces");
 }
+
+
+/// A break reads its body's turning the short way (bugs/2026-12-05_04-31-22, "terra is leaving without luna"): on the
+/// 8 km planet the poses half a second either side of the break came out as opposite quaternions, the turn of
+/// 0.0035 rad read as 6.28, Terra spinning once a second, its pieces flung at km/s and Terra kicked 3,950 m/s. The
+/// kick is the impactor's momentum over the masses and the ejecta's recoil: under 3 times the first.
+#[test]
+fn a_break_on_the_huge_planet_reads_its_turning_the_short_way() {
+    let w = World::with_grid(12288, 3328, 7, None, None, 0.0, crate::world::GENERATION);
+    let s = strike(&w);
+    let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &s, DVec3::NEG_Y, 99, PER_BREAK).unwrap();
+    let push = s.speed * impactor_kg(&s) / (w.mass(0) + impactor_kg(&s));
+    assert!(p.dv.length() < 3.0 * push, "Terra kicked {:.0} m/s, the impactor's momentum {push:.0} m/s", p.dv.length());
+}

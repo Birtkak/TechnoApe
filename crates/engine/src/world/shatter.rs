@@ -124,7 +124,6 @@ impl World {
         }
         const H: f64 = 0.5;
         let rot = self.pose(body, at).rot;
-        let (ax, ang) = (self.pose(body, at + H).rot * self.pose(body, at - H).rot.inverse()).to_axis_angle();
         Some(BreakJob {
             body,
             parent: b.clone(),
@@ -137,7 +136,7 @@ impl World {
             room,
             big_g: self.big_g(),
             rot,
-            omega: ax * (ang / (2.0 * H)),
+            omega: super::free::turn_rate(self.pose(body, at - H).rot, self.pose(body, at + H).rot, 2.0 * H),
             t: at,
             name: self.rows[body].name.clone(),
             made: self.fragments.iter().filter(|f| f.from as usize == body).count(),

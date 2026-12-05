@@ -21,6 +21,14 @@ const CLOSE_S: f64 = 1.0 / (8.0 * crate::net::TICK_HZ);
 /// warp takes it (ADR 0358, amended 2026-12-03). A step of a tick has no budget.
 pub(super) const WORK: f64 = 1e6;
 
+/// The turning rate, rad/s about its axis, that takes `from` to `to` in `dt` s, the short way: q and -q are one
+/// rotation, and read from the negative one a turn of 0.0035 rad was 6.28 (bugs/2026-12-05_04-31-22).
+pub(super) fn turn_rate(from: glam::DQuat, to: glam::DQuat, dt: f64) -> DVec3 {
+    let q = to * from.inverse();
+    let (axis, a) = if q.w < 0.0 { -q } else { q }.to_axis_angle();
+    axis * (a / dt)
+}
+
 impl World {
     /// The body named `w` (any case; a row's name or word, or a fragment's name, ADR 0358): `/goto`'s.
     pub fn find(&self, w: &str) -> Option<usize> {
@@ -324,8 +332,7 @@ impl World {
                 if self.is_fragment(i) {
                     (s.base * DVec3::Z) * s.spin
                 } else {
-                    let (axis, a) = (self.pose(i, t + 1.0).rot * self.pose(i, t).rot.inverse()).to_axis_angle();
-                    axis * a
+                    turn_rate(self.pose(i, t).rot, self.pose(i, t + 1.0).rot, 1.0)
                 }
             })
             .collect();
