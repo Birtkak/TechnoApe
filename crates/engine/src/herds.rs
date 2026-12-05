@@ -234,9 +234,13 @@ impl Herds {
         let hs = h64(&[self.seed as u64, s.0 as u64, s.1 as u64, s.2 as u64]);
         let (i, j) = ((s.1 * SITE) as f64 + unit(h64(&[hs, 1])) * SITE as f64, (s.2 * SITE) as f64 + unit(h64(&[hs, 2])) * SITE as f64);
         let d = b.dir(s.0 as usize, i, j);
-        let home = b.centre + d * b.height(d);
+        let ground = b.height(d);
+        // where a break took the ground (none left over the inner quarter of the radius, as `Body::stand_point`
+        // reads it) no herd lives: its home stays on the old surface, not at the centre, whose direction is no number
+        let gone = b.has_removed() && ground < 0.25 * b.radius;
+        let home = b.centre + d * if gone { b.radius } else { ground };
         let mut herd = Herd { home, animals: Vec::new(), near: tick };
-        if i >= b.n as f64 || j >= b.n as f64 || i < 0.0 || j < 0.0 {
+        if gone || i >= b.n as f64 || j >= b.n as f64 || i < 0.0 || j < 0.0 {
             return herd;
         }
         // the noise land has no biomes: it counts as grassland
@@ -530,7 +534,8 @@ fn drift(world: &World, h: &mut Herd, kinds: &[Kind], seed: u64, tick: u64) {
         let (f, i, j) = b.locate(d);
         b.biome_at(f, i, j, d)
     };
-    let up = (h.home - b.centre).normalize();
+    // (a herd saved with its home at the centre, made on ground a break took before `generate` knew: it stays)
+    let Some(up) = (h.home - b.centre).try_normalize() else { return };
     let home_biome = biome(up);
     // the herds ran on for SLEEP_TICKS after the last player left
     let away = (tick - h.near - SLEEP_TICKS) as f64 / crate::net::TICK_HZ;
@@ -868,6 +873,34 @@ mod tests {
         let gone = format!("{}{}", &c[..cut], &c[cut + c[cut + 1..].find("[[creature]]").unwrap() + 1..]);
         let e = h.reload(&gone, hf).unwrap_err();
         assert!(e.contains("boar") && h.kinds[boar].run == 9.5, "{e}");
+    }
+
+    /// No herd is made where a break took the ground (the game hung on a broken Terra: such a site's home was the
+    /// body's centre, its animals stood beside it, and a drift from there went the way of a zero vector, NaN).
+    #[test]
+    fn no_herd_is_made_where_a_break_took_the_ground() {
+        use crate::world::{Cell, Plane};
+        let w = world();
+        let b = &w.bodies[0];
+        let d = b.spawn.normalize();
+        b.remove(Cell::new([Plane { n: -d, d: 0.2 * b.radius }], 7, 0.0));
+        let h = herds();
+        let (mut gone, mut made) = (0, 0);
+        for f in 0..6u8 {
+            for i in 0..(b.n + SITE - 1) / SITE {
+                for j in 0..(b.n + SITE - 1) / SITE {
+                    let herd = h.generate(&w, (f, i, j), &mut 1, 0);
+                    let up = (herd.home - b.centre).normalize();
+                    assert!(up.is_finite(), "site {f} {i} {j}: home {} at the centre", herd.home);
+                    let bare = b.height(up) < 0.25 * b.radius;
+                    gone += bare as usize;
+                    made += (!bare && !herd.animals.is_empty()) as usize;
+                    assert!(!bare || herd.animals.is_empty(), "site {f} {i} {j}: {} animals over no ground", herd.animals.len());
+                    assert!(herd.animals.iter().all(|a| a.p.pos.is_finite()));
+                }
+            }
+        }
+        assert!(gone > 20 && made > 0, "{gone} sites without ground, {made} with a herd");
     }
 
     /// Herds live on the ground: a player far under it or high over it wakes none (bugs/2026-12-04_18-48-59: flying near
