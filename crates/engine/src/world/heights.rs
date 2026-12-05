@@ -27,11 +27,16 @@ impl Body {
     }
     /// The first generated air layer over a surface at radius h: `material`'s own test.
     pub fn first_air(&self, h: f64) -> i32 {
+        // (a height of no number, a NaN or an infinity from a direction gone bad, is never under the air: climbed
+        // for billions of layers it hung the server)
+        if !h.is_finite() {
+            return 0;
+        }
         let mut z = ((self.layer_of(h) - 0.5).floor() as i32 + 1).max(0);
         while z > 0 && material(h - self.layer_r(z as f64 - 0.5), &self.ground) == AIR {
             z -= 1;
         }
-        while material(h - self.layer_r(z as f64 + 0.5), &self.ground) != AIR {
+        while z < self.layers && material(h - self.layer_r(z as f64 + 0.5), &self.ground) != AIR {
             z += 1;
         }
         z

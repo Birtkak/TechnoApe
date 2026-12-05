@@ -3060,3 +3060,23 @@ fn a_removed_cells_face_on_a_map_is_bare_dry_rock_and_its_fragment_keeps_the_pla
         assert_eq!(w.generated_block(w.block_at(b.centre + q)), AIR, "{q}");
     }
 }
+
+/// A height that is no number (a NaN or an infinity, from a direction gone bad) is answered at once, not climbed for
+/// minutes: `first_air` went up layer by layer till the ground ended, which such a height never does (the server
+/// thread hung in `Herds::wake` on a broken Terra, the game "not responding").
+#[test]
+fn a_height_that_is_no_number_is_answered_at_once() {
+    let _ = MAP.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, grid_warp(GENERATION), GENERATION);
+        let b = &w.bodies[0];
+        for h in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(b.first_air(h), 0, "{h}");
+        }
+        b.height(DVec3::NAN);
+        w.air_over_ground(0, DVec3::NAN);
+        tx.send(()).ok();
+    });
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "a height of no number still climbs");
+}
