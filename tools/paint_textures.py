@@ -1262,39 +1262,49 @@ def envelope(rng, w, peaks=(2, 4), low=0.04):
     return low + (1 - low) * env / env.max()
 
 
-def blades_hd(rng, w, h, n, lo, hi, lean=0.35, wide=0.25, low=0.04):
-    """`n` blades over the whole width, their heights following the tuft's own outline (`envelope`): a back
-    layer, darker, and a lighter front layer; each blade from a dark root to a bright tip; outer blades lean
-    out, so the sides are not straight; a quarter two texels wide at the root."""
+def blades_hd(rng, w, h, n, lo, hi, lean=0.35, wide=0.25, low=0.04, heads=0):
+    """`n` blades over the whole width, their heights following the tuft's own outline (`envelope`): three depths,
+    the back a shade darker, each blade two texels wide at its root tapering to one, lit on its left and shaded on
+    its right, so a stand reads blade by blade rather than as one mass; the outer blades lean out and every tip
+    bends, so no side is cut straight. `heads`: that many seed heads on the front blades, a pale ear on a thin awn."""
     c = np.full((h, w), None, object)
     env = envelope(rng, w, low=low)
-    # roots in the middle 80 %: the outer blades lean out to the sides, so no side is cut straight
-    xs = [int(round(w * 0.1 + x * 0.8)) for x in range(w)] + [int(rng.integers(w // 10, w - w // 10)) for _ in range(max(0, n - w))]
+    xs = [int(round(w * 0.08 + x * w * 0.84)) for x in np.linspace(0, 1, max(3, n))]
     rng.shuffle(xs)
-    half = len(xs) // 2
     for k, x in enumerate(xs):
-        front = k >= half  # the back layer first, the front over it
-        bh = max(2, int(round((lo * env[x] ** 0.5 + (hi - lo) * env[x]) * rng.uniform(0.6, 1.0))))  # low at the sides too
-        lift = rng.uniform(-0.3, 1.2) if front else rng.uniform(-1.8, -0.6)
+        layer = k % 3  # 0 the back, 2 the front at the eye
+        x = int(np.clip(x, 1, w - 3))
+        hh = lo * env[x] ** 0.5 + (hi - lo) * env[x]
+        bh = max(3, int(round(hh * rng.uniform(0.62, 1.0) * (0.8 + 0.1 * layer))))
         out = (x - (w - 1) / 2) / (w / 2)  # -1 at the left side, 1 at the right
-        d, fx = out * lean * 1.4 + rng.uniform(-lean, lean) * 0.5, float(x)
-        two = rng.random() < wide
+        bend = (out * lean * 2.0 + rng.uniform(-lean, lean)) * rng.uniform(0.6, 1.2)
+        two = rng.random() < 0.45 + 0.25 * layer  # a wider blade at the root
+        depth = layer * 1.05  # the back in shade, the front lit
+        fx = float(x)
+        tip = (x, h - 1 - (bh - 1))
         for i in range(bh):
             t = i / max(1, bh - 1)
-            # mostly mid green, the tip lit; the root only a step down, as the plants' shader darkens it to x0.45
-            tone = int(round(2 + t ** 1.7 * 5 + lift * (0.4 + t * 0.6)))
+            tone = int(round(1.7 + depth + t ** 1.6 * (4.5 - 0.4 * layer) + (rng.random() - 0.5) * 0.5))
+            tone = max(1, min(7, tone))
             px = int(round(fx))
-            hd_put(c, px, h - 1 - i, max(1, min(7, tone)), False)
-            if two and i < bh * 0.4:
-                hd_put(c, px + 1, h - 1 - i, max(1, min(7, tone - 1)), False)
-            fx += d * t * 1.8
+            hd_put(c, px, h - 1 - i, tone, False)  # the lit left edge
+            if two and t < 0.65:
+                hd_put(c, px + 1, h - 1 - i, max(1, tone - 2), False)  # its shaded right
+            tip = (px, h - 1 - i)
+            fx += bend * (0.25 + t * 1.1) * 0.3
+        if heads and layer == 2 and k % max(1, len(xs) // max(1, heads)) == 0:
+            tx, ty = tip  # a seed head: a pale ear leaning off the tip, on a thin awn
+            for j in range(3):
+                hd_put(c, tx, ty - 1 - j, 6 if j else 5, False)
+            hd_put(c, tx - 1, ty - 2, 5, False)
+            hd_put(c, tx + 1, ty - 3, 6, False)
     return c
 
 
 def ears_hd(rng, w, h):
     """Wild wheat: a bushy tuft, green blades low with dry straw blades among them, over it many stems arching
     out, each nodding ear a run of grains left and right with awns up (the gold ramp, tones + 10)."""
-    c = blades_hd(rng, w, h, w * 2, h // 5, h // 2)
+    c = blades_hd(rng, w, h, 18, h // 5, h // 2)
     for x in rng.choice(np.arange(w), w // 2, replace=False):  # dry blades among the green
         bh, fx, d = int(rng.integers(h // 4, h * 2 // 3)), float(x), rng.uniform(-0.5, 0.5)
         for i in range(bh):
@@ -1349,7 +1359,7 @@ def fern_hd(rng, w, h):
 def flowers_hd(rng, w, h, n=6):
     """Low leaves and stems in green, each stem with a flower head of petals (tones + 10): a ring round a dark
     centre, the upper-left petals lit."""
-    c = blades_hd(rng, w, h, w * 2, 2, h * 2 // 3, 0.4)
+    c = blades_hd(rng, w, h, 16, 2, h * 2 // 3, 0.4)
     for k in sorted(range(n), key=lambda _: rng.random()):  # big and small heads at their own heights
         x = 2 + (k * (w - 4)) // n + int(rng.integers(max(1, (w - 4) // n)))
         sh = int(rng.integers(h // 2, h - 2))
@@ -1379,7 +1389,7 @@ def reeds_hd(rng, w, h, kind=0):
     c = np.full((h, w), None, object)
     tall = kind in (0, 1)
     if kind != 3:  # an under-layer of short blades behind the stalks
-        under = blades_hd(rng, w, h, w * 2, 2, h // (4 if tall else 3), 0.3)
+        under = blades_hd(rng, w, h, 16, 2, h // (4 if tall else 3), 0.3)
         c[under != None] = [max(1, t - 1) for t in under[under != None]]  # noqa: E711
     n = {0: 9, 1: 10, 2: 9, 3: 5}[kind]
     lean_all = rng.choice((-1, 1)) * rng.uniform(0.18, 0.3) if kind == 2 else 0.0
@@ -1408,11 +1418,13 @@ def reeds_hd(rng, w, h, kind=0):
             fx += dx
             fy += dy
         top = (int(round(fx)), int(round(fy)))
-        if kind == 0 and sh > h * 0.75 and not dry:  # a cattail on the tallest
-            for j in range(2, 2 + int(h * 0.13)):
-                hd_put(c, top[0], top[1] + j, 20 + (5 if j < 4 else 3), False)
+        if kind == 0 and sh > h * 0.75 and not dry:  # a cattail on the tallest: a thick brown head, lit on its left
+            for j in range(0, int(h * 0.16)):
+                hd_put(c, top[0] - 1, top[1] + j, 20 + (6 if j == 0 else 4), False)
+                hd_put(c, top[0], top[1] + j, 20 + (5 if j < 3 else 3), False)
                 hd_put(c, top[0] + 1, top[1] + j, 20 + 2, False)
-            hd_put(c, top[0], top[1] + 1, 20 + 6, False)
+            hd_put(c, top[0], top[1] - 1, 20 + 6, False)  # the spike above it
+            hd_put(c, top[0], top[1] - 2, 5, False)
         for _ in range(int(rng.integers(1, 3))):  # long leaves arching off the stalk
             y0 = h - 1 - int(sh * rng.uniform(0.15, 0.5))
             side = rng.choice((-1, 1))
@@ -1882,14 +1894,14 @@ def build(pal, blocks):
     for k, d in enumerate(hues):
         sfx = f".{k}" if k else ""
         G = RR("meadow green" + (f" {k}" if k else ""), 0, rgb=turned(MEADOW, d))
-        plant(f"short grass{sfx}", lambda g, w, h, G=G: named_canvas(blades_hd(g, w, h, w * 4, 3, h, 0.45, 0.15), [G]))
-        plant(f"tall grass{sfx}", lambda g, w, h, G=G: named_canvas(blades_hd(g, w, h, w * 3, h // 3, h, 0.45), [G]))
+        plant(f"short grass{sfx}", lambda g, w, h, G=G: named_canvas(blades_hd(g, w, h, 56, 3, h, 0.5, 0.65), [G]))
+        plant(f"tall grass{sfx}", lambda g, w, h, G=G: named_canvas(blades_hd(g, w, h, 64, h // 3, h, 0.5, 0.6, heads=3), [G]))
         plant(f"wild wheat{sfx}", lambda g, w, h, G=G, S=straw[k]: named_canvas(ears_hd(g, w, h), [G, S]))
         plant(f"fern{sfx}", lambda g, w, h, F=RR("fern" + (f" {k}" if k else ""), 104 + d, 0.9, -0.04):
               named_canvas(fern_hd(g, w, h), [F]))
         plant(f"reeds{sfx}", lambda g, w, h, G=G, k=k: named_canvas(reeds_hd(g, w, h, k), [G, straw[0], cattail]))
-    for name, (lo, lean) in (("short grass", (3, 0.45)), ("tall grass", (32 // 3, 0.45))):  # a fourth outline where stands repeat
-        plant(f"{name}.3", lambda g, w, h, lo=lo, lean=lean: named_canvas(blades_hd(g, w, h, w * 3, lo, h, lean, 0.15),
+    for name, (lo, lean) in (("short grass", (3, 0.5)), ("tall grass", (32 // 3, 0.5))):  # a fourth outline where stands repeat
+        plant(f"{name}.3", lambda g, w, h, lo=lo, lean=lean: named_canvas(blades_hd(g, w, h, 13, lo, h, lean, 0.3),
                                                                       [RR("meadow green 2", 0, rgb=turned(MEADOW, 6))]))
     def meadow_ground(g, w, h, G, P, S):
         """The grass top where plants thin out (three tiles side by side, each tiling): mottled clumps of the
@@ -2435,3 +2447,6 @@ def main(argv):
 
 if __name__ == "__main__":
     main(sys.argv[1:])
+
+
+
