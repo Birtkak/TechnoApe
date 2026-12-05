@@ -1331,8 +1331,9 @@ def ears_hd(rng, w, h):
 
 
 def fern_hd(rng, w, h):
-    """Fronds arching out of the middle, each rib rising and drooping to its tip, leaflets in pairs that shorten
-    toward the tip, upper leaflets lit, lower in shade; the outer fronds behind."""
+    """Fronds arching out of the middle, each rib rising and drooping to its tip; leaflets in pairs that shorten
+    toward the tip and leave air between them (a pinna, not a solid blade), upper leaflets lit, lower in shade; the
+    outer fronds behind."""
     c = np.full((h, w), None, object)
     fronds = [(-1, 0.5, 0.5), (1, 0.5, 0.5), (-1, 0.36, 0.78), (1, 0.36, 0.78), (-1, 0.18, 0.95), (1, 0.18, 0.95),
               (-1, 0.05, 1.0)]
@@ -1347,11 +1348,11 @@ def fern_hd(rng, w, h):
             x, y = (w - 1) / 2 + side * span * t, h - 1 - top * (1 - ((t - 0.55) / 0.55) ** 2)
             pts.append((int(round(x)), int(round(y)), t))
         for k, (x, y, t) in enumerate(pts):
-            if k % 2 == 0:
-                leaf = int(round(4.5 * (1 - t) + 0.5))
+            if k % 3 == 0 and t > 0.06:  # a pair of leaflets, air between one pair and the next
+                leaf = int(round(3.6 * (1 - t) + 0.6))
                 for j in range(1, leaf + 1):
-                    hd_put(c, x + side * (j // 3), y - j, 4 + (2 if j > leaf - 2 else 1) + (1 if top > h * 0.7 else 0) - 1, False)
-                    hd_put(c, x - side * (j // 3), y + j, 3 + (1 if j < leaf else 0), False)
+                    hd_put(c, x + side * j, y - (j + 1) // 2, 4 + (1 if j > leaf - 2 else 0) + (1 if top > h * 0.7 else 0) - 1, False)
+                    hd_put(c, x + side * j, y + (j + 1) // 2, 3 + (1 if j < leaf else 0), False)
             hd_put(c, x, y, 2 if t < 0.15 else 3, False)  # the rib dark only at the root: no outline against the light
     return c
 
@@ -1455,15 +1456,15 @@ def bush_hd(rng, w, h, look=None):
         cy = h - r * rng.uniform(0.95, 1.35)
         mask |= np.hypot(xs - cx, (ys - cy) * 1.1) + (edge - 0.5) * 6 <= r
     mask[h - 1] = mask[h - 2]  # stands on the ground
-    c = leaf_mass(rng, LEAF_SHAPES["oval"], (h, w), 9, (6, 10), 1.0, 3, False, mask)
+    c = leaf_mass(rng, LEAF_SHAPES["oval"], (h, w), 9, (6, 10), 1.0, 3, False, mask, holes=0.05)
     for y, x in zip(*np.nonzero(mask)):  # the rim against the air takes a mid tone: no painted outline
         if c[y, x] is not None and c[y, x] < 3 and any(
                 not (0 <= y + dy < h and 0 <= x + dx < w) or c[y + dy, x + dx] is None
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
             c[y, x] = 3
-    for y, x in zip(*np.nonzero(mask)):  # clearly darker underneath and inside: the lower third loses up to two tones
+    for y, x in zip(*np.nonzero(mask)):  # clearly darker underneath and inside, but never a hole of black
         if c[y, x] is not None:
-            c[y, x] = max(1, c[y, x] - int(round(2.2 * max(0.0, (y / h - 0.45) / 0.55) ** 1.3)))
+            c[y, x] = max(2, c[y, x] - int(round(1.8 * max(0.0, (y / h - 0.45) / 0.55) ** 1.3)))
     k = np.random.default_rng(int(rng.integers(1 << 30)))
     if look:
         for _ in range(w * h // 30):
