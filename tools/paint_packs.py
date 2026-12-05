@@ -260,13 +260,13 @@ def basket():
     m.box((7, 14, 10), (18, 2, 12), rim("basket rim"))
     m.box((8, 16, 11), (16, 2, 10), wicker("basket lid", lid=True))
     m.box((14, 18, 15), (4, 1, 3), wood("basket knob"))
-    m.box((15, 15, 20), (2, 3, 1), cord("basket tie"))
-    m.box((14, 14, 21), (4, 1, 1), wood("basket toggle"))
+    m.box((15, 15, 21.5), (2, 3, 1), cord("basket tie"))
+    m.box((14, 14, 22.5), (4, 1, 1), wood("basket toggle"))
     for k, x in enumerate([9, 21]):
         m.box((x, 18, 15), (2, 6, 1), wicker(("basket handle", k)))
     m.box((11, 23, 15), (10, 2, 1), cord("basket grip", horizontal=True))
     for k, x in enumerate([11, 20]):
-        m.box((x, 2, 11), (1, 13, 1), cord(("basket back cord", k)))
+        m.box((x, 2, 10.5), (1, 13, 1), cord(("basket back cord", k)))
     m.write("reed", "A gathering basket: woven body, bound rim, coiled lid, a handle with a grip and shoulder cords", item=0.62)
 
 
@@ -288,7 +288,7 @@ def hide_pack():
     for k, x in enumerate([12, 19]):
         m.box((x, 16, 20), (1, 4, 1), cord(("pack roll tie", k)))
     for k, x in enumerate([11, 19]):
-        m.box((x, 2, 11), (2, 13, 1), strap(("pack back strap", k)))
+        m.box((x, 2, 10.5), (2, 13, 1), strap(("pack back strap", k)))
     m.write("mud", "A hide backpack: barrel body laced up the middle, a stitched flap with two bronze buckles, side pockets, a bedroll and a handle on top", item=0.72)
 
 
@@ -308,9 +308,9 @@ def frame_pack():
     m.box((10, 21, 21.2), (12, 1, 1), cord("frame lash high"))
     m.box((9, 24, 11), (14, 4, 6), roll("frame bedroll"))
     for k, x in enumerate([11, 21]):
-        m.box((x, 24, 10.6), (1, 4, 1), cord(("frame bedroll tie", k)))
-    m.box((24, 0, 12), (4, 4, 6), leather("frame sack", tone=2.8, bevel=1.6))
-    m.box((25, 4, 13), (1, 2, 1), cord("frame sack tie"))
+        m.box((x, 23.5, 10.6), (1, 5, 1), cord(("frame bedroll tie", k)))
+    m.box((25, 0, 12), (4, 4, 6), leather("frame sack", tone=2.8, bevel=1.6))
+    m.box((26, 4, 13), (1, 2, 1), cord("frame sack tie"))
     m.box((7, 18, 15), (1, 2, 1), buckle("frame hook"))
     m.write("log", "A frame pack: sawn frame and shelf, a hide load cross-lashed, a bedroll, a hanging sack, a hook", item=0.9)
 
