@@ -610,7 +610,7 @@ mod tests {
     /// the air rule's own.
     #[test]
     fn open_air_far_from_any_source_feels_as_the_air() {
-        let w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let w = World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let eye = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
         let f = w.felt(eye, Some(12.5));
@@ -624,7 +624,7 @@ mod tests {
     /// cold at night (bug 2026-11-25_20-10-39: Luna read a fixed 15 C), the rock under it at the day's mean.
     #[test]
     fn on_a_body_without_air_it_is_the_dusts_balance_with_the_sun() {
-        let w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let w = World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0);
         let b = &w.bodies[1];
         assert!(!b.air);
         let pose = w.pose(1, w.time);
@@ -643,7 +643,7 @@ mod tests {
         // whichever way it turns): before dawn colder than midnight, and that colder than just after dusk
         let dark = w.block_at(eye(night));
         let at = |w: &World, b: Block| w.dust_temp_wait(b, 0.0, true);
-        let mut then = World::new(768, crate::bodies::moon_columns(768), 1);
+        let mut then = World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0);
         let hour = crate::sky::MONTH / 24.0;
         then.time = w.time + 5.5 * hour;
         let dawn = at(&then, dark);
@@ -662,7 +662,7 @@ mod tests {
     /// day's mean, not the surface's swing: the same at noon and at midnight, between the two (Luna features 5).
     #[test]
     fn under_an_airless_bodys_ground_it_is_the_rocks_steady_heat() {
-        let w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let w = World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0);
         let b = &w.bodies[1];
         let pose = w.pose(1, w.time);
         let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
@@ -682,7 +682,7 @@ mod tests {
     /// An open pit dug in the sun is the sun's dust's heat at its floor (nothing over it); roofed over, the rock's.
     #[test]
     fn an_open_pit_on_an_airless_body_is_the_suns_until_roofed() {
-        let mut w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0);
         let pose = w.pose(1, w.time);
         let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
         let noon = (sun + DVec3::Z * 1e-3).normalize();
@@ -789,7 +789,7 @@ mod tests {
     }
 
     fn lava_world() -> World {
-        World::new(768, crate::bodies::moon_columns(768), 1)
+        World::with_grid(768, crate::bodies::moon_columns(768), 1, None, None, 0.0, 0)
     }
 
     /// Over a floor of lava filling the whole lower half of the view (104 x 104 m, the eye half a metre over its

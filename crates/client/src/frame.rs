@@ -2694,7 +2694,7 @@ mod tests {
     /// holds the new one, and asking them of it does not panic.
     #[test]
     fn a_fragment_told_grows_the_clients_lists() {
-        let mut w = World::new(1536, 64, 1337);
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
         let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);

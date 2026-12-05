@@ -9,7 +9,7 @@ use crate::liquid::Ground;
 fn tide_cost() {
     use std::hint::black_box;
     use std::time::Instant;
-    let w = World::with_map(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144)));
+    let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144)), None, 0.0, 0);
     let b = &w.bodies[0];
     let tide = w.tide();
     let n = 2_000_000;
@@ -94,7 +94,7 @@ fn tide_cost() {
 /// hollow under it is a closed gap, a placed block splits the open air.
 #[test]
 fn gaps_follow_terrain_and_edits() {
-    let mut w = World::new(1536, 512, 1337);
+    let mut w = World::with_grid(1536, 512, 1337, None, None, 0.0, 0);
     let b0 = Block { body: 0, face: 2, pos: IVec3::new(700, 700, 0) };
     let c = World::col(b0);
     let zs = w.ground().gen_floor(c);
@@ -111,7 +111,7 @@ fn gaps_follow_terrain_and_edits() {
 /// The sea: a low column is water up to sea level from generation, and a point in it is under water.
 #[test]
 fn the_sea_is_generated_where_the_ground_is_low() {
-    let mut w = World::new(1536, 512, 1337);
+    let mut w = World::with_grid(1536, 512, 1337, None, None, 0.0, 0);
     let b = &w.bodies[0];
     // find a low column on face 2
     let (i, j) = (0..b.n).step_by(7).flat_map(|i| (0..b.n).step_by(7).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 10.0).unwrap();
@@ -144,7 +144,7 @@ fn the_sea_is_generated_where_the_ground_is_low() {
 #[test]
 fn continents_leave_the_chosen_share_to_the_sea() {
     for seed in [1, 1337] {
-        let w = World::new(12288, 512, seed);
+        let w = World::with_grid(12288, 512, seed, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let sea = b.layer_r(b.sea.unwrap());
         let hs: Vec<f64> = lattice(20000).map(|d| b.height(d)).collect();
@@ -161,7 +161,7 @@ fn continents_leave_the_chosen_share_to_the_sea() {
 /// sea), dies down, and nothing stays stored; every unit is counted.
 #[test]
 fn a_bucket_in_the_sea_stays_local() {
-    let mut w = World::new(1536, 512, 1);
+    let mut w = World::with_grid(1536, 512, 1, None, None, 0.0, 0);
     let b = &w.bodies[0];
     let (i, j) = (0..b.n).step_by(2).flat_map(|i| (0..b.n).step_by(2).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 7.0).unwrap();
     let c = Col::new(0, 2, i, j);
@@ -208,7 +208,7 @@ fn a_block_placed_in_the_sea_books_nothing_and_leaves_no_puddle() {
 /// the column again: as generation has it, nothing left stored.
 #[test]
 fn a_block_placed_in_the_sea_and_dug_leaves_the_sea_as_it_was() {
-    let mut w = World::new(1536, 512, 1);
+    let mut w = World::with_grid(1536, 512, 1, None, None, 0.0, 0);
     let b = &w.bodies[0];
     let (i, j) = (0..b.n).step_by(2).flat_map(|i| (0..b.n).step_by(2).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 7.0).unwrap();
     let c = Col::new(0, 2, i, j);
@@ -256,7 +256,7 @@ fn the_metal_sea_lies_at_the_mantles_floor_and_only_there() {
     let b = &w.bodies[0];
     assert_eq!(b.core.map(|c| b.layer_r(c)), Some(b.r0), "at the bottom of layer 0");
     assert_eq!(w.bodies[1].core, None, "Luna has none");
-    assert_eq!(World::new(1536, 512, 1).bodies[0].core, None, "nor a world without the mantle");
+    assert_eq!(World::with_grid(1536, 512, 1, None, None, 0.0, 0).bodies[0].core, None, "nor a world without the mantle");
     assert_eq!(Body::new(DVec3::ZERO, 512, 1).with_mantle().core, None, "nor a planet too small for a mantle");
 }
 
@@ -277,14 +277,14 @@ fn the_metal_shows_only_down_a_hole_in_the_floor() {
     want.sort();
     assert_eq!(got, want);
     assert!(quads(&w, 1).is_empty(), "a chunk over the floor");
-    assert!(quads(&World::new(1536, 32, 1), 0).is_empty(), "a world without the mantle");
+    assert!(quads(&World::with_grid(1536, 32, 1, None, None, 0.0, 0), 0).is_empty(), "a world without the mantle");
 }
 
 /// A glowing fluid's lamps are found over a face's seam (ADR 0250): lava stored on the edge of face 2 lights a camera
 /// standing a few metres over the seam on the next face; they were looked for on the camera's face only.
 #[test]
 fn stored_lava_lights_a_camera_over_the_seam() {
-    let mut w = World::new(256, 32, 1);
+    let mut w = World::with_grid(256, 32, 1, None, None, 0.0, 0);
     let n = w.bodies[0].n;
     let lava = crate::fluids::FLUIDS.kind("lava").unwrap();
     let c = crate::liquid::Col::new(0, 2, n - 1, n / 2);
@@ -302,7 +302,7 @@ fn stored_lava_lights_a_camera_over_the_seam() {
 /// more than the sun gives, some of each piece's ground lit and none of it twice, and asking for ice there is sane.
 #[test]
 fn ice_on_a_broken_terras_piece_takes_its_sun_sanely() {
-    let mut w = World::new(768, 256, 7);
+    let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
     let s = crate::impact::destroyer(w.bodies[0].radius);
     let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &s, DVec3::NEG_Y, 99, 4).expect("the destroyer breaks it");
     let range = w.shatter(&p).unwrap();
@@ -339,7 +339,7 @@ fn ice_on_a_broken_terras_piece_takes_its_sun_sanely() {
 #[test]
 fn solid_ice_cost_on_an_airless_body() {
     use std::time::Instant;
-    let w = World::new(1536, 512, 1);
+    let w = World::with_grid(1536, 512, 1, None, None, 0.0, 0);
     let g = w.ground();
     let per = |body: usize| {
         let b = &w.bodies[body];
@@ -364,7 +364,7 @@ fn solid_ice_cost_on_an_airless_body() {
 /// the removed cap (the far view drew the whole ball back in water, the hole unseen: overnight 2026-12-03).
 #[test]
 fn a_breaks_hole_draws_no_sea() {
-    let mut w = World::new(768, 256, 7);
+    let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
     let r = w.bodies[0].radius;
     let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
     w.shatter(&p).unwrap();

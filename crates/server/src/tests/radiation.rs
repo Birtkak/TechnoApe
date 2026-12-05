@@ -18,7 +18,7 @@ fn run(s: &mut Server, secs: f64) {
 /// 5 m of rock (the rays up through the rock, nothing special-cased); the client is told the dose and the rate.
 #[test]
 fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
-    let (mut s, links) = server_with(1);
+    let (mut s, links) = server_of(1, 0);
     let l = &links[0];
     l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));

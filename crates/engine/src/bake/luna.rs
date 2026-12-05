@@ -962,7 +962,7 @@ mod tests {
         use crate::blocks::{AIR, BLOCKS};
         use crate::world::{Block, World};
         let map = Arc::new(bake(7, 416));
-        let w = World::with_maps(256, 416, 7, None, Some(map.clone()));
+        let w = World::with_grid(256, 416, 7, None, Some(map.clone()), 0.0, 0);
         let b = &w.bodies[1];
         assert!(b.sea.is_none() && b.map().is_some());
         assert_eq!(b.caves.len(), map.tubes.len());

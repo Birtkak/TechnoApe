@@ -709,7 +709,7 @@ mod tests {
     #[test]
     fn every_river_walks_downhill_from_spring_to_sea() {
         let map = MAP.clone();
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let sea = b.layer_r(b.sea.unwrap());
         let (mut walked, mut climbs, mut worst, mut steps_up) = (0.0, 0, 0f64, 0);
@@ -777,7 +777,7 @@ mod tests {
     fn rivers_and_lakes_hold_generated_water() {
         let map = MAP.clone();
         assert!(!map.lakes.is_empty(), "the test planet has lakes");
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let base = b.radius - crate::world::SEA_DEPTH;
         let (mut wet, mut dry, mut tried) = (0, 0, 0);
@@ -840,7 +840,7 @@ mod tests {
         use crate::world::{generate, river_quads, Key, CS};
         use glam::IVec3;
         let map = MAP.clone();
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let (mut hit, mut tried) = (0, 0);
         let pts = map.lines.segs.iter().filter(|g| !g.lake && g.fill[0] > 0.3).step_by(5).map(|g| g.a.normalize());
@@ -878,7 +878,7 @@ mod tests {
         use crate::world::{generate, pidx, river_quads, Gen, Key, CS, THICK};
         use glam::IVec3;
         let map = MAP.clone();
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let (mut floors, mut low) = (0, Vec::new());
         for d in map.lines.segs.iter().filter(|g| g.fill[0] > 0.1).step_by(3).map(|g| g.a.normalize()).take(200) {
@@ -917,7 +917,7 @@ mod tests {
         // (on the land before hill country, ADR 0207: on the hilly `MAP` the longest river's bed is two blocks wide a
         // third of the way down and a tree stands at its edge, which this walker's sidestep does not get round)
         let map = Arc::new(Map::bake_with(2, 1536, &crate::bake::land::Params { river_area_m2: 2e4, ..crate::bake::land::Params::before_hills() }));
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let segs = &map.lines.segs;
         let mut fed = vec![false; segs.len()];
         for g in segs {
@@ -984,7 +984,7 @@ mod tests {
     fn no_plant_stands_in_a_river() {
         use crate::biomes::SPACING;
         let map = MAP.clone();
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let (mut feet, mut near) = (0, 0);
         for g in map.lines.segs.iter().filter(|g| !g.lake && g.fill[0] > 0.3).step_by(3) {
@@ -1027,7 +1027,7 @@ mod tests {
         segs.iter().filter(|g| g.lake && g.next != NONE && !segs[g.next as usize].lake).take(4).for_each(|g| { let d = g.b.normalize(); println!("  at={:.6},{:.6},{:.6} level {:.1}", d.x, d.y, d.z, g.wl[0]); });
         // the cost of a chunk job's river quads, on chunks of level 0 to 3 that hold a river's level
         use crate::world::{generate, river_quads, sea_quads, Key, CS};
-        let w = World::with_map(6144, 32, 1337, Some(map.clone()));
+        let w = World::with_grid(6144, 32, 1337, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let mut keys = Vec::new();
         for g in v.iter().step_by(v.len() / 200 + 1) {
@@ -1085,7 +1085,7 @@ mod tests {
     #[test]
     fn steep_ground_is_rougher_than_flat() {
         let map = MAP.clone();
-        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
         let b = &w.bodies[0];
         let s = map.m as f64 / b.n as f64;
         let cell = b.n as f64 / map.m as f64;
@@ -1156,10 +1156,10 @@ mod tests {
         let mut rng = crate::bake::land::Rng::new(3);
         let pts: Vec<DVec3> = (0..1_000_000).map(|_| rng.dir()).collect();
         let near: Vec<DVec3> = (0..1_000_000).map(|k| { let g = &lines.segs[k % lines.segs.len()]; (g.a + (g.b - g.a) * rng.f() + rng.dir() * 6.0).normalize() }).collect();
-        let w = World::with_map(map.n, 32, map.seed, Some(Arc::new(Map::from_bytes(&map.to_bytes()).unwrap())));
+        let w = World::with_grid(map.n, 32, map.seed, Some(Arc::new(Map::from_bytes(&map.to_bytes()).unwrap())), None, 0.0, 0);
         let mut dry = Map::from_bytes(&map.to_bytes()).unwrap();
         dry.lines = Lines::default();
-        let w0 = World::with_map(map.n, 32, map.seed, Some(Arc::new(dry)));
+        let w0 = World::with_grid(map.n, 32, map.seed, Some(Arc::new(dry)), None, 0.0, 0);
         for (name, ps) in [("anywhere", &pts), ("near rivers", &near)] {
             let mut ns = [0.0; 2];
             for _ in 0..2 {

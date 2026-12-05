@@ -1991,7 +1991,7 @@ mod tests {
     }
 
     fn world() -> World {
-        World::new(768, 256, 1)
+        World::with_grid(768, 256, 1, None, None, 0.0, 0)
     }
 
     /// ADR 0101: a loose block's move glides from the cell it left to its new one over `GLIDE_S`, eased, drawn as

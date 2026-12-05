@@ -171,6 +171,14 @@ million m3 spread over the whole bowl, and 1,605 stacks left in the new rock wer
 Alternatives rejected: all the melt as hot rock under a thin pool (as many edits again as the lens); waking the stacks
 and lifting each onto the new ground (a stack 700 m over a bowl still falls at once, all together).
 
+### A break may part a moon from its planet [0372, 2026-12-05]
+The developer, 2026-12-05: keep real physics. A strike that breaks Terra kicks what is left of her by the
+impactor's momentum and the ejecta's recoil (489 m/s on the 8 km planet, 346 on the 4 km one), far past the
+speed that keeps Luna bound (65 and 46 m/s), so Luna goes her own way round the sun; nothing holds her. (Real
+too: a moon 60 radii out circles at a tenth of its planet's escape speed, and any strike that shatters the
+planet kicks it by more.) Found by bugs/2026-12-05_04-31-22, whose 3,950 m/s was a misread turning rate
+(fixed: `free::turn_rate`). Alternative rejected: a strike that keeps the momentum out of the remnant.
+
 ### A piece shines as bare rock [0371, 2026-12-05]
 A piece of a broken body copied its parent's row, its colour too, so every piece of Terra shone as a point of
 Terra's sea-and-air blue and a swarm of them read as a blue haze (bugs/2026-12-05_04-31-03, "too much blue

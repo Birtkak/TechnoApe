@@ -978,7 +978,7 @@ mod frame_tests {
     /// Positions go to the inertial frame and back exactly; `place` agrees; leaving a body keeps its motion.
     #[test]
     fn frames_round_trip_and_carry_their_motion() {
-        let mut w = World::new(12288, 512, 1337);
+        let mut w = World::with_grid(12288, 512, 1337, None, None, 0.0, 0);
         w.time = 777.0;
         let (p0, m0) = (w.bodies[0].centre, w.bodies[1].centre);
         let near_moon = m0 + DVec3::new(0.0, 250.0, 40.0);

@@ -855,7 +855,7 @@ mod tests {
     /// the eye low over it; a chair is sat on as before, in the middle, the eye a sitter's.
     #[test]
     fn a_bed_is_lain_on_and_a_chair_sat_on() {
-        let mut w = World::new(256, 32, 1337);
+        let mut w = World::with_grid(256, 32, 1337, None, None, 0.0, 0);
         let b = w.block_at(w.bodies[0].spawn_point());
         for (name, lies) in [("chair", false), ("bed", true)] {
             w.set_block(b, crate::blocks::BLOCKS.id(name));
@@ -886,7 +886,7 @@ mod tests {
     #[ignore]
     fn grid_cost() {
         for warp in [0.0, 1.0] {
-            let w = World::with_maps_warp(768, 64, 5, None, None, warp);
+            let w = World::with_grid(768, 64, 5, None, None, warp, 0);
             let b = w.bodies[0].clone();
             let at = b.spawn_point();
             let u = up(&w, at);
@@ -905,7 +905,7 @@ mod tests {
             let blk = time(&mut |p| { std::hint::black_box(blocked(&w, p)); });
             let dir = time(&mut |p| { std::hint::black_box(b.dir(2, p.x.abs() % 700.0, p.z.abs() % 700.0)); });
             let mut pl = Player::at(at + u * 0.5, tangent(side, u, DVec3::X));
-            let mut wm = World::with_maps_warp(768, 64, 5, None, None, warp);
+            let mut wm = World::with_grid(768, 64, 5, None, None, warp, 0);
             let t = std::time::Instant::now();
             let steps = 20_000;
             for k in 0..steps {
@@ -981,7 +981,7 @@ mod tests {
     /// (the review of generation 13).
     #[test]
     fn a_wall_one_column_past_a_seam_near_a_corner_blocks() {
-        let mut w = World::with_maps_warp(768, 64, 5, None, None, 1.0);
+        let mut w = World::with_grid(768, 64, 5, None, None, 1.0, 0);
         let b = w.bodies[0].clone();
         let face = 0;
         // a column at the face's edge whose box reaches over the seam, where the column just over it is not the
@@ -1004,7 +1004,7 @@ mod tests {
     }
 
     fn world() -> World {
-        World::new(256, 32, 1337)
+        World::with_grid(256, 32, 1337, None, None, 0.0, 0)
     }
 
     /// What rigid bodies add to `blocked` (perf-debt.md): none, 160 far off (a meteorite's ejecta), one 3-cube at the
@@ -1344,7 +1344,7 @@ mod tests {
     /// it, a player lands there and stands on a solid block, not falling on into the core.
     #[test]
     fn lands_on_a_holes_floor_in_the_core() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let r = w.bodies[0].radius;
         // the cap over the plane 0.3 R up +y: its floor is under layer 0 and faces away from the centre
         w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.3 * r }], noise_seed: 1, noise_amp: 0.0 });
@@ -1376,7 +1376,7 @@ mod tests {
     /// Dropped into the sea, a player floats with the head out, and swims up with jump held.
     #[test]
     fn floats_in_the_sea_and_swims_up() {
-        let w = World::new(1536, 32, 1);
+        let w = World::with_grid(1536, 32, 1, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let (i, j) = (0..b.n).step_by(3).flat_map(|i| (0..b.n).step_by(3).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 8.0).unwrap();
         let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);
@@ -1496,7 +1496,7 @@ mod tests {
     /// smaller body, with less gravity, goes higher.
     #[test]
     fn a_jump_is_a_block_and_a_quarter_on_terra_and_higher_on_luna() {
-        let w = World::new(6144, crate::bodies::moon_columns(6144), 1337);
+        let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, None, None, 0.0, 0);
         let (h, g) = peak(&w, 0);
         // at the spawn the ground is a little off sea level, so the pull is a little off G
         let want = 1.25 * G / g;
@@ -1511,7 +1511,7 @@ mod tests {
     #[test]
     fn terra_pulls_twice_the_earths_and_a_jump_is_quicker() {
         assert!((G - 2.0 * 9.81).abs() < 1e-9, "{G}");
-        let w = World::new(6144, crate::bodies::moon_columns(6144), 1337);
+        let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let mut p = Player::at(b.centre + b.spawn * (b.height(b.spawn) + 3.0), DVec3::X);
         for _ in 0..240 {
@@ -1532,7 +1532,7 @@ mod tests {
     #[test]
     fn gravity_scales_with_the_body_and_falls_towards_the_core() {
         for (n, m) in [(6144, 256), (768, 32)] {
-            let w = World::new(n, m, 1);
+            let w = World::with_grid(n, m, 1, None, None, 0.0, 0);
             let (t, l) = (&w.bodies[0], &w.bodies[1]);
             let at = |b: &crate::world::Body, r: f64| w.gravity(b.centre + DVec3::Y * r).length();
             assert!((at(t, t.radius) - G).abs() < 1e-3, "{}", at(t, t.radius));
@@ -1670,7 +1670,7 @@ mod tests {
     /// 2026-11-25_20-05-44): the move is met along the grid's own axes, not the look's.
     #[test]
     fn a_slanted_walk_or_flight_into_a_wall_slides_along_it() {
-        let mut w = World::new(6144, 256, 1337);
+        let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
         let d = w.bodies[0].spawn;
         let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
         let at = |dx: i32, dy: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, 0), ..b0 };
@@ -1706,7 +1706,7 @@ mod tests {
     /// (the other body tilts it), so a level move can point into the floor (found in play, ADR 0033).
     #[test]
     fn a_level_floor_is_walked_every_way() {
-        let mut w = World::new(6144, 256, 1337);
+        let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
         let d = w.bodies[0].spawn;
         let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
         for dx in -8..=8 {
@@ -1736,7 +1736,7 @@ mod tests {
     /// grid's up and the pull's lie further apart.
     #[test]
     fn a_dug_room_is_walked_every_way() {
-        let mut w = World::new(6144, 256, 1337);
+        let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
         for d in [w.bodies[0].spawn, (w.bodies[0].spawn + DVec3::new(0.4, 0.1, 0.3)).normalize()] {
             let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 6.5));
             for dx in -5..=5 {
@@ -1766,7 +1766,7 @@ mod tests {
     /// backward stay at the walk, and so do swimming and flight.
     #[test]
     fn sprint_is_half_as_fast_again_forward_only() {
-        let mut w = World::new(6144, 256, 1337);
+        let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
         let d = w.bodies[0].spawn;
         let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
         for dx in -12..=12 {
@@ -1813,7 +1813,7 @@ mod tests {
     /// A deep spot of the sea on a small planet: the world, the way up there, the sea's surface radius and a
     /// level way ahead.
     fn sea() -> (World, DVec3, f64, DVec3) {
-        let w = World::new(1536, 32, 1);
+        let w = World::with_grid(1536, 32, 1, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let (i, j) = (0..b.n).step_by(3).flat_map(|i| (0..b.n).step_by(3).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 12.0).unwrap();
         let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);
@@ -2057,7 +2057,7 @@ mod tests {
     fn a_jump_at_a_ledge_in_a_puddle_is_the_old_jump() {
         // on land: a channel two cells long, a block deep, walled round, a ledge a block high at its end, and
         // water poured into it an eighth of a block deep
-        let mut w = World::new(1536, 32, 1);
+        let mut w = World::with_grid(1536, 32, 1, None, None, 0.0, 0);
         let d = w.bodies[0].spawn;
         let g = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
         let at = |dx: i32, dy: i32, dz: i32| Block { pos: g.pos + glam::IVec3::new(dx, dy, dz), ..g };
@@ -2148,7 +2148,7 @@ mod tests {
     /// not in the sea (its hunger and view go by this).
     #[test]
     fn a_sprint_into_a_wall_is_no_sprint_and_a_stroke_is_one() {
-        let mut w = World::new(6144, 256, 1337);
+        let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
         let d = w.bodies[0].spawn;
         let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
         let at = |dx: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, 0, dz), ..b0 };
@@ -2173,7 +2173,7 @@ mod tests {
         assert!(!step(&w, &mut p, &inp, DT), "pressed against the wall it does not");
         assert!(!step(&w, &mut p, &Input { sprint: false, ..inp }, DT) && !step(&w, &mut p, &Input { mv: [0.0, 1.0], ..inp }, DT), "nor walking, nor strafing");
         // in the sea
-        let w = World::new(1536, 32, 1);
+        let w = World::with_grid(1536, 32, 1, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let (i, j) = (0..b.n).step_by(3).flat_map(|i| (0..b.n).step_by(3).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 8.0).unwrap();
         let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);

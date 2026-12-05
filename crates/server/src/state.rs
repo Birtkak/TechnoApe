@@ -21,13 +21,13 @@ impl Server {
     /// each body on the map of its hash (None: the seed's noise); a bake is redone if it is not kept. A map
     /// that comes out other than the hash stops the game, as a save this build cannot read does: its edits
     /// belong to other ground, and the next autosave would write over the old map's name.
-    /// `gen`: the world's generation (`Body::gen`), as the save says; a world whose home is on the noise land
-    /// (from before the bake) is of generation 0, as it always was. `fragments`: the bodies added at runtime (ADR 0357),
+    /// `gen`: the world's generation (`Body::gen`), as the save says (a save from before it had one says 0), on
+    /// the noise land too since `World::new` makes the newest (2026-12-05). `fragments`: the bodies added at runtime (ADR 0357),
     /// the last of `bodies`, added again in order.
     pub fn on_map(bodies: &[(i32, Option<u64>)], fragments: &[engine::bodies::Fragment], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
         // a world has the rows of its generation (a world from before generation 5 has no Mars)
         let baked = bodies.first().is_some_and(|b| b.1.is_some());
-        let rows = engine::bodies::of(if baked { gen } else { 0 });
+        let rows = engine::bodies::of(gen);
         assert_eq!(bodies.len(), rows.len() + fragments.len(), "this world has {} bodies and data/bodies.toml {} of its generation {gen} and {} fragments: it cannot be carried on", bodies.len(), rows.len(), fragments.len());
         let bodies = &bodies[..rows.len()];
         let add = |mut w: World| {
@@ -41,7 +41,7 @@ impl Server {
             w
         };
         if !baked {
-            return Server::with_world(add(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, 0)), seed, accept);
+            return Server::with_world(add(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, gen)), seed, accept);
         }
         // (a body loaded on approach is checked against its hash when it comes in, `World::loader`)
         let list = bodies

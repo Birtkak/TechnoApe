@@ -12,8 +12,14 @@ mod power;
 mod radiation;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
+    server_of(n, engine::world::GENERATION)
+}
+
+/// `server_with` on a world of generation `gen`: a test whose numbers were taken from generation 0's sky, air or
+/// ground names it (`World::new` makes the newest since 2026-12-05).
+fn server_of(n: usize, gen: u8) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();
-    let mut s = Server::new(256, 32, 1, rx);
+    let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, gen), 1, rx);
     let links = (0..n)
         .map(|_| {
             let (c, sv) = local();
@@ -2790,7 +2796,7 @@ fn lava_poured_on_land_reaches_the_client_and_the_save() {
 /// and water's ledger, its steam counted, holds through a save.
 #[test]
 fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
-    let (mut s, links) = server_with(1);
+    let (mut s, links) = server_of(1, 0);
     let l = &links[0];
     let b = s.world.bodies.clone();
     let b = &b[0];
@@ -3112,7 +3118,7 @@ fn a_client_whose_clock_is_off_lands_where_it_predicted_in_space() {
 
 #[test]
 fn chat_reaches_everyone_and_commands_answer_their_sender() {
-    let (mut s, links) = server_with(2);
+    let (mut s, links) = server_of(2, 0);
     links[0].send(ToServer::hello("ape".into()));
     links[1].send(ToServer::hello("bot".into()));
     s.tick();
@@ -4812,7 +4818,12 @@ fn a_block_that_does_not_exist_is_refused_not_indexed() {
 /// The crucible's tests (ADR 0141): `n` survival players on land beside a campfire two cells off
 /// (within `BENCH_REACH`) with a crucible in it (ADR 0324), and its cell.
 fn at_crucible(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3) {
-    let (mut s, links) = server_with(n);
+    at_crucible_of(n, engine::world::GENERATION)
+}
+
+/// `at_crucible` on a world of generation `gen` (`server_of`).
+fn at_crucible_of(n: usize, gen: u8) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3) {
+    let (mut s, links) = server_of(n, gen);
     let (pole, under) = on_land(&s);
     for l in &links {
         l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });

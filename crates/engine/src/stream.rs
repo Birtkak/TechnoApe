@@ -1625,7 +1625,7 @@ mod tests {
     #[test]
     fn exposed_rock_gets_its_joints_and_bedding_lines() {
         use crate::crack::{MJ, PJ};
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let k = Key { body: 0, face: 2, level: 0, pos: IVec3::new(5, 9, 2) };
         let row = |m: u16| {
             let mut c = Box::new([0u16; P * P * P]);
@@ -1653,7 +1653,7 @@ mod tests {
     fn far_edit_cost() {
         use crate::blocks::{AIR, BLOCKS};
         use std::time::Instant;
-        let mut w = World::new(6144, 1664, 1337);
+        let mut w = World::with_grid(6144, 1664, 1337, None, None, 0.0, 0);
         w.open_far();
         let top = w.air_over_ground(0, w.bodies[0].spawn);
         let (granite, rubble, lamp) = (BLOCKS.id("granite"), BLOCKS.id("gravel"), BLOCKS.id("lamp"));
@@ -1745,7 +1745,7 @@ mod tests {
     #[test]
     fn an_edit_bumps_only_the_coarse_slots_whose_cells_changed() {
         let lamp = crate::blocks::BLOCKS.id("lamp");
-        let mut w = World::new(1536, 64, 1337);
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         w.open_far();
         let top = w.air_over_ground(0, w.bodies[0].spawn);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
@@ -1777,7 +1777,7 @@ mod tests {
     #[test]
     fn every_chunk_an_edit_changes_is_sampled() {
         let lamp = crate::blocks::BLOCKS.id("lamp");
-        let mut w = World::new(1536, 64, 1337);
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         // (level 4's corner cell is layer 0: open it as over a metal sea, or the closed floor takes no edit)
         w.body_mut(0).core = Some(0.0);
         w.open_far();
@@ -1817,7 +1817,7 @@ mod tests {
     /// off the middle can change a far cell, so that chunk is meshed again.
     #[test]
     fn a_block_off_the_middle_is_sampled_at_every_level() {
-        let w = World::new(256, 32, 1337);
+        let w = World::with_grid(256, 32, 1337, None, None, 0.0, 0);
         let b = Block { body: 0, face: 0, pos: IVec3::new(100, 98, 3000) };
         let keys = sampling(&w, b, !0);
         for l in 0..=w.bodies[0].root_level {
@@ -1830,7 +1830,7 @@ mod tests {
     /// diagonal ones read it for their corner shading.
     #[test]
     fn a_corner_block_is_sampled_by_the_diagonal_chunks() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let b = Block { body: 0, face: 2, pos: IVec3::new(5 * CS, 9 * CS, 2 * CS) };
         let keys = sampling(&w, b, 1);
         for (x, y, z) in (4..=5).flat_map(|x| (8..=9).flat_map(move |y| (1..=2).map(move |z| (x, y, z)))) {
@@ -1871,7 +1871,7 @@ mod tests {
     /// streamer's lists hold it.
     #[test]
     fn a_fragment_added_streams_in() {
-        let mut w = World::new(1536, 64, 1337);
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let b = w.add_fragment(crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap();
@@ -1890,7 +1890,7 @@ mod tests {
     /// camera over a piece draws its chunks (the client crashed taking them in: "the last body").
     #[test]
     fn a_breaks_pieces_stream_in() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), DVec3::NEG_Y, 5, 3).unwrap();
@@ -1913,7 +1913,7 @@ mod tests {
     /// before, as the client cuts the cap out (`cut_out`): the same chunks a fresh streamer draws.
     #[test]
     fn a_breaks_hole_is_drawn_by_a_streamer_that_saw_the_ground_before() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let r = w.bodies[0].radius;
         let cam = w.bodies[0].centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (r * 4.0);
@@ -1967,14 +1967,14 @@ mod tests {
     /// chunk that is not hidden, whether the streamer saw the break come (`cut_out`) or began after it.
     #[test]
     fn a_breaks_floor_in_the_core_is_drawn() {
-        floor_drawn(World::new(768, 256, 7));
+        floor_drawn(World::with_grid(768, 256, 7, None, None, 0.0, 0));
     }
 
     /// `a_breaks_floor_in_the_core_is_drawn` on the baked 4 km Terra (the bake cached in saves/bakes; `--ignored`).
     #[test]
     #[ignore]
     fn a_breaks_floor_in_the_core_is_drawn_baked() {
-        floor_drawn(World::with_map(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144))));
+        floor_drawn(World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144)), None, 0.0, 0));
     }
 
     fn floor_drawn(mut w: World) {
@@ -2025,7 +2025,7 @@ mod tests {
     /// in a drawn chunk (there the core's walk stopped before).
     #[test]
     fn a_floor_through_the_centre_is_drawn_near_it() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let r = w.bodies[0].radius;
         // the cap over the plane 0.001 R under the centre
@@ -2061,7 +2061,7 @@ mod tests {
     #[test]
     #[ignore]
     fn a_floor_through_the_centre_walk_cost() {
-        let mut w = World::new(1536, 256, 7);
+        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let r = w.bodies[0].radius;
         w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.001 * r }], noise_seed: 1, noise_amp: 0.0 });
@@ -2085,7 +2085,7 @@ mod tests {
     /// from its centre under that layer lies in a drawn chunk that is not hidden.
     #[test]
     fn a_pieces_ground_under_its_layer_0_is_drawn() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let r = w.bodies[0].radius;
         let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
@@ -2133,7 +2133,7 @@ mod tests {
     /// solid rock and shows nothing, unless it was dug.
     #[test]
     fn a_camera_inside_a_pieces_rock_walks_only_its_faces() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let r = w.bodies[0].radius;
         let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
@@ -2199,7 +2199,7 @@ mod tests {
     /// path, the reference) is air too.
     #[test]
     fn a_pieces_chunk_out_of_its_cell_is_air_as_its_cells_say() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let r = w.bodies[0].radius;
         let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
         let added: Vec<usize> = w.shatter(&p).unwrap().collect();
@@ -2228,7 +2228,7 @@ mod tests {
     /// body draws, and visits a fraction of its chunks.
     #[test]
     fn moving_pieces_walk_alone_and_draw_as_a_full_walk() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
@@ -2272,7 +2272,7 @@ mod tests {
     /// took slots from, not all of them.
     #[test]
     fn moving_pieces_spend_a_walk_budget_and_none_starves() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
@@ -2332,7 +2332,7 @@ mod tests {
     /// carried, and it draws and asks what a walk of every body does.
     #[test]
     fn riding_a_piece_walks_it_alone_while_the_others_still_ask() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
@@ -2394,7 +2394,7 @@ mod tests {
     /// split distance (the home's roots are larger and stay walked).
     #[test]
     fn the_look_ahead_passes_over_far_pieces() {
-        let mut w = World::new(1536, 256, 7);
+        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
@@ -2451,7 +2451,7 @@ mod tests {
     #[test]
     #[ignore]
     fn a_walk_over_a_breaks_pieces_cost() {
-        let mut w = World::new(1536, 256, 7);
+        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
@@ -2488,7 +2488,7 @@ mod tests {
     /// cave's walls, though the surface is far above (ADR 0062's open question).
     #[test]
     fn a_cave_deep_under_the_ground_streams_in_around_the_player() {
-        let mut w = World::new(1536, 64, 1337);
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let top = w.air_over_ground(0, w.bodies[0].spawn);
         let at = DVec3::new(top.pos.x as f64 + 0.5, top.pos.y as f64 + 0.5, top.pos.z as f64 - 40.0);
         w.body_mut(0).set_caves(vec![crate::world::Cave::ball(top.face, at, 4.0)]);
@@ -2506,7 +2506,7 @@ mod tests {
     /// A NaN distance (a NaN camera) sorts somewhere instead of aborting the client.
     #[test]
     fn a_nan_distance_does_not_stop_dispatch() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 4 };
         let mut s = Streamer::new(&w, 1 << 20, opts);
         let mut reqs: Vec<(f64, Key)> = (0..300).map(|i| (if i % 3 == 0 { f64::NAN } else { i as f64 }, Key { body: 0, face: 2, level: 0, pos: IVec3::new(i, 0, 0) })).collect();
@@ -2521,7 +2521,7 @@ mod tests {
     /// goes out for a chunk still waiting for a mesh until the buffer releases space, then they do.
     #[test]
     fn a_full_quad_buffer_waits_for_space_before_meshing_again() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 20, opts);
         let all = s.alloc.alloc(1 << 20).unwrap(); // the buffer taken up by others
@@ -2558,7 +2558,7 @@ mod tests {
     fn coming_back_from_far_away_draws_the_fine_chunks_again() {
         // far away the near chunks' coarse ancestors are the leaves and get meshes; back on the ground those
         // ancestors split again, and their children, which never get meshes, must not keep them covering
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let ground = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
@@ -2573,7 +2573,7 @@ mod tests {
         // F9 report 2026-11-11_13-02-00: at 1000 m/s, 200 m up, the ground ahead vanished for a moment. A chunk
         // drawn from far away splits as the camera nears; if the camera nears its children before they are
         // meshed, they split too, never get meshes of their own, and the coarse chunk stopped covering them
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 };
         let mut s = Streamer::new(&w, 1 << 23, opts);
         let b = &w.bodies[0];
@@ -2608,7 +2608,7 @@ mod tests {
     /// The guess stops where the line meets the body's radius, or stays as deep as the camera already is.
     #[test]
     fn the_look_ahead_stops_at_the_ground() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         let height = |v: &View| (v.cam_in(0) - b.centre).length() - b.radius;
@@ -2641,7 +2641,7 @@ mod tests {
         // F9 report 2026-11-12_21-00-30: flying 100 to 1000 m/s about 125 m up, a large near area stayed at a
         // coarse level. The client's frame as frame.rs runs it: a walk, the look-ahead every 4th frame, jobs
         // landing a few a frame; then the camera stops, and within a second every near chunk is at its level.
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 1.0, max_inflight: 10 };
         let mut s = Streamer::new(&w, 1 << 23, opts);
         let b = &w.bodies[0];
@@ -2698,7 +2698,7 @@ mod tests {
         // F9 report 2026-11-12_21-00-30: a huge coarse chunk drawn over the near ground. A chunk covers while a
         // child is not meshed; children out of view rank last, so once every visible child was in, the coarse
         // chunk still covered (and stood over the fine ground) until the hidden ones came, long after
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 4 };
         let mut s = Streamer::new(&w, 1 << 23, opts);
         let b = &w.bodies[0];
@@ -2747,7 +2747,7 @@ mod tests {
     /// again in another order, a walk asks for what the walk by keys does.
     #[test]
     fn a_walk_after_the_slots_are_evicted_asks_for_what_the_walk_by_keys_does() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let b = &w.bodies[0];
@@ -2771,7 +2771,7 @@ mod tests {
     /// visited one by one: the walk draws, asks for and counts what the slow walk does, in far fewer visits.
     #[test]
     fn the_walk_passes_over_empty_leaves_and_picks_the_same() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         // (only the home: the look-ahead now passes bodies beyond its split distance over, which the far-pieces test
@@ -2821,7 +2821,7 @@ mod tests {
     /// one, in order, each chunk once though both walks asked for it, and none while no worker is free.
     #[test]
     fn dispatch_sends_the_nearest_that_need_a_job_once_each() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let view = View::new(w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
@@ -2903,7 +2903,7 @@ mod tests {
     /// run, 2026-11-25; it showed in one on 2026-11-12, before the deep grid's chunks kept the workers busy.)
     #[test]
     fn an_edits_mesh_goes_before_the_chunks_still_to_come() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let b = &w.bodies[0];
@@ -2940,7 +2940,7 @@ mod tests {
     #[test]
     #[ignore]
     fn walk_cost() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let b = &w.bodies[0];
         let ground = b.spawn_point() + b.spawn * 1.7;
         for k in [4.0, 8.0] {
@@ -3024,8 +3024,8 @@ mod tests {
     /// just what it drew without it, on the noise land and on a baked map, standing and 120 m up.
     #[test]
     fn the_walk_makes_no_slots_over_the_ground() {
-        let baked = World::with_map(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))));
-        for (name, w) in [("noise", World::new(1536, 64, 1337)), ("baked", baked)] {
+        let baked = World::with_grid(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))), None, 0.0, 0);
+        for (name, w) in [("noise", World::with_grid(1536, 64, 1337, None, None, 0.0, 0)), ("baked", baked)] {
             let b = &w.bodies[0];
             for up in [1.7, 120.0] {
                 let cam = b.spawn_point() + b.spawn * up;
@@ -3051,7 +3051,7 @@ mod tests {
     /// walked whatever the ceiling says.
     #[test]
     fn a_block_placed_high_over_the_ground_is_drawn() {
-        let mut w = World::with_map(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))));
+        let mut w = World::with_grid(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))), None, 0.0, 0);
         let (up, ground) = (w.bodies[0].spawn, w.bodies[0].spawn_point());
         let at = w.block_at(ground + up * 300.0);
         w.set_block(at, crate::blocks::BLOCKS.id("granite"));
@@ -3066,7 +3066,7 @@ mod tests {
 
     #[test]
     fn after_a_move_requests_radiate_out_from_the_camera() {
-        let w = World::new(1536, 64, 1337);
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: false, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let b = &w.bodies[0];
@@ -3095,7 +3095,7 @@ mod tests {
 
     #[test]
     fn horizon_hides_only_what_is_behind_the_core() {
-        let w = World::new(1536, 512, 1337);
+        let w = World::with_grid(1536, 512, 1337, None, None, 0.0, 0);
         let r0 = w.bodies[0].r0;
         let v = View::new(DVec3::new(0.0, r0 + 100.0, 0.0), [Vec4::ZERO; 6], &w);
         let h = &v.hz[0];

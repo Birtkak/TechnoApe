@@ -598,7 +598,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
 /// without its products, measured 2026-12-01), far under its cap, and does not keep growing.
 #[test]
 fn a_fire_in_the_open_keeps_the_near_gas_small() {
-    let (mut s, _links, at, _) = at_crucible(1);
+    let (mut s, _links, at, _) = at_crucible_of(1, 0);
     s.world.set_block(at, BLOCKS.id("log"));
     let (seed, tick) = (s.seed, s.tick);
     s.burning.light(&mut s.world, at, seed, tick);

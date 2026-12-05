@@ -422,6 +422,17 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
   0262's operators-only play. The console's `op`/`deop`/`ops` and `<save>.ops` stay and still work under `roles=1`.
 - Rejected: writing every name into `<save>.ops` on join (it would leave them operators after the switch back).
 
+## A plain world is of the newest generation [0373, 2026-12-05]
+The developer, 2026-12-05: "it should always be newest gen". `World::new` and its family (`with_map`, `with_maps`,
+`with_maps_warp`, and so `Server::new`) build a world of `GENERATION` (29 today), not generation 0: a probe of
+the break measured Luna on generation 0's hand-set month (28,800 s) where every played world has Kepler's
+(60,345 s on the 8 km planet) and read a mismatch that was not there. A save on the noise land is loaded at the
+generation it says (`Server::on_map`; a save from before it had one says 0, as before). A test whose numbers
+were taken from generation 0's ground, sky or bodies names it (`World::with_grid(.., 0)`, `server_of(n, 0)`);
+the files where a test failed had all their test worlds named so (117 calls; 3 client, 4 server, 24 engine tests
+failed); every other test, and every new one, sees the newest. Alternative rejected: moving the tests on old
+numbers to new ones (each a check of its own against a new world, for no new behaviour).
+
 ## Open
 
 - `Body::col_caves` cost at real cave counts: bucket caves by face and tile and cache spans per column; sea over open

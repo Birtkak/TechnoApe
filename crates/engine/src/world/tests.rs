@@ -2089,3 +2089,11 @@ fn a_point_at_rest_on_a_body_has_no_ground_velocity() {
     // (it rides the body: 87 km/s here, and what is left is the finite differences' quadrature, a part in 10,000)
     assert!(v.length() < raw.length() * 1e-3, "a point at rest on body {f} reads {v} m/s against the {:.0} m/s it rides", raw.length());
 }
+
+/// `World::new` and its family build the newest generation (the developer, 2026-12-05: "it should always be newest
+/// gen"), so tests and probes see the worlds players play, not generation 0's hand-set months.
+#[test]
+fn the_plain_world_is_of_the_newest_generation() {
+    let w = World::new(256, 32, 1);
+    assert_eq!((w.bodies[0].gen, w.rows.len()), (GENERATION, crate::bodies::of(GENERATION).len()));
+}

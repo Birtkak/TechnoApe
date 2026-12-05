@@ -2,8 +2,8 @@
 use super::*;
 
 impl World {
-    /// The bodies of `data/bodies.toml` in a world of generation 0 (Terra and Luna), with `planet_n` and `moon_n`
-    /// columns per face edge.
+    /// The bodies of `data/bodies.toml` in a world of the newest generation (`GENERATION`, the developer 2026-12-05),
+    /// on the noise land, with `planet_n` and `moon_n` columns per face edge.
     pub fn new(planet_n: i32, moon_n: i32, seed: i32) -> Self {
         World::with_map(planet_n, moon_n, seed, None)
     }
@@ -25,9 +25,9 @@ impl World {
     pub fn with_maps(planet_n: i32, moon_n: i32, seed: i32, map: Option<Arc<Map>>, luna: Option<Arc<Map>>) -> Self {
         World::with_maps_warp(planet_n, moon_n, seed, map, luna, 0.0)
     }
-    /// `with_maps` with every body's block grid warped by `warp` (ADR 0131): 0 is today's grid.
+    /// `with_maps` with every body's block grid warped by `warp` (ADR 0131), of the newest generation.
     pub fn with_maps_warp(planet_n: i32, moon_n: i32, seed: i32, map: Option<Arc<Map>>, luna: Option<Arc<Map>>, warp: f64) -> Self {
-        World::with_grid(planet_n, moon_n, seed, map, luna, warp, 0)
+        World::with_grid(planet_n, moon_n, seed, map, luna, warp, GENERATION)
     }
     /// `with_maps_warp`, the planet of generation `gen` (`Body::gen`): from 1 its grid goes down through the
     /// mantle (ADR 0152; generation 0, a save from before, keeps its 192 m floor); every other body with blocks from

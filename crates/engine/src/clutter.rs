@@ -1015,7 +1015,7 @@ mod tests {
     fn a_thing_is_aimed_at_by_its_own_faces() {
         use glam::DVec3;
         let map = crate::bake::shared(5, 1536);
-        let w = World::with_map(1536, 32, 5, Some(map.clone()));
+        let w = World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, 0);
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
@@ -1056,7 +1056,7 @@ mod tests {
             let at_it = (mid - eye).normalize();
             // the aim builds no height tile (it runs on the frame thread): in a world that has built none yet it
             // finds nothing, and once the tile is there it finds the thing
-            let fresh = World::with_map(1536, 32, 5, Some(map.clone()));
+            let fresh = World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, 0);
             assert!(aim_thing(&fresh, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).is_none(), "no tile built: nothing aimed at");
             assert!(fresh.bodies[0].tile_if_built(f, 0, i.div_euclid(CS), j.div_euclid(CS)).is_none(), "the aim built no tile");
             assert_eq!(
@@ -1091,7 +1091,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn a_plant_is_aimed_at_by_its_box() {
         use glam::DVec3;
-        let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+        let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
@@ -1145,7 +1145,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     /// the next column; looked at from above where it overhangs, it is aimed at, not the ground under it.
     #[test]
     fn a_plant_is_aimed_at_where_it_overhangs_the_next_column() {
-        let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+        let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
@@ -1194,7 +1194,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn a_plants_box_stands_where_its_planes_are_drawn() {
         use glam::{DVec2, DVec3};
-        let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+        let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
@@ -1258,7 +1258,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         const NEAR: usize = 30;
         let flint = CLUTTER.iter().position(|r| r.name == "flint").unwrap();
         for seed in [5, 11, 23] {
-            let w = World::with_map(1536, 32, seed, Some(crate::bake::shared(seed, 1536)));
+            let w = World::with_grid(1536, 32, seed, Some(crate::bake::shared(seed, 1536)), None, 0.0, 0);
             let b = &w.bodies[0];
             let (f, si, sj) = b.locate(b.spawn);
             let (f, si, sj) = (f as u8, si as i32, sj as i32);

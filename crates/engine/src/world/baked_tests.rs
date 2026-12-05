@@ -6,7 +6,7 @@ use crate::liquid::{Ground, DEAD, OPEN};
 static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake(5, 512)));
 
 fn world() -> World {
-    World::with_map(512, 32, 5, Some(MAP.clone()))
+    World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, 0)
 }
 
 /// The same planet's map with the wind by the bands (version 14, generation 22's): under the forces (ADR 0264) this
@@ -15,7 +15,7 @@ fn world() -> World {
 static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_v14(5, 512)));
 
 fn world_bands() -> World {
-    World::with_map(512, 32, 5, Some(MAP_BANDS.clone()))
+    World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, 0)
 }
 
 /// The table's solve settles under its cap on the 512 planet of seed 5 too (ADR 0190; it swung there once).
@@ -71,7 +71,7 @@ fn a_cave_on_the_warped_grid_is_as_wide_in_metres_as_it_was_in_columns() {
 /// column's ground on the warped grid is the unwarped world's ground along that column's direction.
 #[test]
 fn the_warp_moves_the_blocks_not_the_land() {
-    let (w0, w1) = (world(), World::with_maps_warp(512, 32, 5, Some(MAP.clone()), None, 1.0));
+    let (w0, w1) = (world(), World::with_grid(512, 32, 5, Some(MAP.clone()), None, 1.0, 0));
     let (b0, b1) = (&w0.bodies[0], &w1.bodies[0]);
     let n = b1.n;
     let mut worst: f64 = 0.0;
@@ -115,7 +115,7 @@ fn the_conformal_generation_keeps_the_land() {
 fn tree_spots() {
     let path = std::env::var("TECHNOAPE_BAKE").map(std::path::PathBuf::from).unwrap_or(std::path::Path::new("../..").join(crate::bake::file(1337, 6144)));
     let map = Arc::new(Map::from_bytes(&std::fs::read(&path).unwrap()).unwrap());
-    let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+    let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
     let b = &w.bodies[0];
     // every spot by species and size, nearest the spawn first
     let mut all: Vec<Vec<(f64, usize, Foot)>> = vec![Vec::new(); ROWS.plants.len() * 3];
@@ -255,7 +255,7 @@ fn tree_chunk_cost() {
 #[test]
 fn the_beds_under_water_are_sand_clay_gravel_stone_or_dirt() {
     // a planet big enough for rivers (the 512 one has none), baked in seconds
-    let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+    let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
     let b = &w.bodies[0];
     let soil = |m: u16| {
         let n = &BLOCKS.get(m).unwrap().name;
@@ -299,7 +299,7 @@ fn the_beds_under_water_are_sand_clay_gravel_stone_or_dirt() {
 /// land: the terrain's height falls inside its top block, or over a lower neighbour's on a slope.
 #[test]
 fn the_air_over_the_ground_stands_on_it() {
-    for (name, w) in [("baked", world()), ("noise", World::new(512, 32, 5))] {
+    for (name, w) in [("baked", world()), ("noise", World::with_grid(512, 32, 5, None, None, 0.0, 0))] {
         let pl = &w.bodies[0];
         let land: Vec<DVec3> = lattice(2000).filter(|d| pl.sea.is_none_or(|s| pl.height(*d) > pl.layer_r(s) + 1.0)).take(300).collect();
         assert!(land.len() >= 100, "{name}: {} land spots", land.len());
@@ -938,7 +938,7 @@ fn a_generation_15_spawn_stands_clear_of_the_sea() {
 /// open water, and the far tiles show it; nowhere else is there ice over air (no sheet over land or in a cave).
 #[test]
 fn the_polar_sea_carries_a_sheet_of_ice_over_open_water() {
-    let w = World::with_map(6144, 32, 933105400, Some(crate::bake::get(933105400, 6144)));
+    let w = World::with_grid(6144, 32, 933105400, Some(crate::bake::get(933105400, 6144)), None, 0.0, 0);
     let b = &w.bodies[0];
     // the sheet is the ice biome's top: snow, or a patch of bare ice
     let (snow, ice) = (BLOCKS.id("snow"), BLOCKS.id("ice"));
@@ -969,7 +969,7 @@ fn the_polar_sea_carries_a_sheet_of_ice_over_open_water() {
     // a map from before the caps grows no sheet, even where its biome is ice (its icy lakes): its ground holds
     let mut old = Map::from_bytes(&crate::bake::get(933105400, 6144).to_bytes()).unwrap();
     old.version = 6;
-    let w6 = World::with_map(6144, 32, 933105400, Some(Arc::new(old)));
+    let w6 = World::with_grid(6144, 32, 933105400, Some(Arc::new(old)), None, 0.0, 0);
     assert_eq!(w6.bodies[0].ice_sheet(4, i, j), None, "a version 6 map");
 }
 
@@ -979,7 +979,7 @@ fn the_polar_sea_carries_a_sheet_of_ice_over_open_water() {
 fn a_version_1_map_keeps_its_ground_to_the_bit() {
     let m = &*MAP;
     let v1 = Map::from_bytes(&postcard::to_stdvec(&(1u32, m.seed, m.n, m.m, &m.h, &m.biome, m.spawn)).unwrap()).unwrap();
-    let w = World::with_map(512, 32, 5, Some(Arc::new(v1)));
+    let w = World::with_grid(512, 32, 5, Some(Arc::new(v1)), None, 0.0, 0);
     let b = &w.bodies[0];
     let bk = b.baked.as_ref().unwrap();
     let s = bk.map.m as f64 / b.n as f64;
@@ -1037,7 +1037,7 @@ fn detail_spot() {
     land.sort_by(f32::total_cmp);
     let q = |p: f64| land[((land.len() - 1) as f64 * p) as usize];
     println!("land slopes: p10 {:.3} p50 {:.3} p90 {:.3} p99 {:.3} max {:.3}", q(0.1), q(0.5), q(0.9), q(0.99), q(1.0));
-    let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+    let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
     let b = &w.bodies[0];
     let d = |f: usize, i: i32, j: i32| b.dir(f, (i as f64 + 0.5) * cell as f64, (j as f64 + 0.5) * cell as f64);
     let near_spawn = |f: usize, i: i32, j: i32| d(f, i, j).dot(b.spawn);
@@ -1086,7 +1086,7 @@ fn the_mantle_carries_the_grid_down_to_r_over_root_2() {
     let w = World::with_grid(1536, 512, 1, None, None, 0.0, 1);
     let luna = Body::new(DVec3::ZERO, 512, 2);
     assert_eq!((w.bodies[1].mantle, w.bodies[1].r0.to_bits(), w.bodies[1].layers), (0, luna.r0.to_bits(), luna.layers), "Luna keeps hers");
-    let flat = World::new(1536, 512, 1);
+    let flat = World::with_grid(1536, 512, 1, None, None, 0.0, 0);
     assert_eq!((flat.bodies[0].mantle, flat.bodies[0].r0.to_bits()), (0, Body::new(DVec3::ZERO, 1536, 1).r0.to_bits()));
 }
 
@@ -1179,7 +1179,7 @@ fn the_surface_is_the_same_with_and_without_the_mantle() {
 /// it is unchanged.
 #[test]
 fn gravity_grows_down_to_the_core_and_falls_to_nothing_at_the_centre() {
-    let w = World::new(6144, crate::bodies::moon_columns(6144), 1);
+    let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, 0);
     let (r, g) = (w.bodies[0].radius, w.surface_g(0));
     let a = std::f64::consts::FRAC_1_SQRT_2;
     let at = |x: f64| {
@@ -1201,7 +1201,7 @@ fn gravity_grows_down_to_the_core_and_falls_to_nothing_at_the_centre() {
 /// column at sea level within 1 %, and the same in closed form part way down.
 #[test]
 fn the_rock_weighs_what_the_gravity_inside_says_down_to_the_mantles_floor() {
-    let w = World::new(6144, crate::bodies::moon_columns(6144), 1);
+    let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, 0);
     let b = Body::new(DVec3::ZERO, 6144, 1).with_mantle();
     let sea = b.radius - SEA_DEPTH;
     let d = DVec3::new(0.3, 1.0, -0.2).normalize();
@@ -2943,7 +2943,7 @@ fn the_far_canopy_lies_on_its_ground() {
 #[test]
 fn the_heights_are_turf_scree_snow_and_bare_crags() {
     // the small test planets have no heights: the 4 km planet's map, its columns sampled
-    let w = World::with_map(6144, 32, 1337, Some(crate::bake::shared(1337, 6144)));
+    let w = World::with_grid(6144, 32, 1337, Some(crate::bake::shared(1337, 6144)), None, 0.0, 0);
     let b = &w.bodies[0];
     let baked = b.baked.as_ref().unwrap();
     let s = baked.map.m as f64 / b.n as f64;

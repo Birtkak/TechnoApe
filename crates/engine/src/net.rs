@@ -1073,7 +1073,7 @@ mod tests {
     /// A fragment (ADR 0357) fits when it comes from a rocky body the world has, its numbers finite and over 0.
     #[test]
     fn a_fragment_of_no_body_or_bad_numbers_does_not_fit() {
-        let w = crate::world::World::new(1536, 64, 1337);
+        let w = crate::world::World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
         assert!(fits(&w, &ToClient::Fragment(f.clone())));
         use crate::bodies::Fragment as F;

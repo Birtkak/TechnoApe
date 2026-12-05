@@ -300,7 +300,7 @@ mod tests {
     fn luna_s_phases_follow_her_elongation() {
         assert_eq!([0.0, 44.0, 70.0, 90.0, 180.0, 270.0, 300.0, 359.0].map(phase_name), ["new", "waxing crescent", "first quarter", "first quarter", "full", "last quarter", "waning crescent", "new"]);
         // in the sky she goes round once a month, the way her elongation is counted: forward a day, it grows
-        let w = engine::world::World::new(256, 32, 1);
+        let w = engine::world::World::with_grid(256, 32, 1, None, None, 0.0, 0);
         let s = w.sky;
         let (a, b) = (elongation(&s, 1000.0), elongation(&s, 1000.0 + engine::sky::DAY));
         assert!((b - a).rem_euclid(360.0) > 5.0 && (b - a).rem_euclid(360.0) < 60.0, "{a} then {b}");
