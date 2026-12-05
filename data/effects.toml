@@ -627,17 +627,20 @@ colour = [0.95, 0.96, 1.0]
 # a meteorite coming in (ADR 0230): a burst a frame where it is, its glow and the smoke it leaves
 [[effect]]
 name = "meteor fireball"
-count = 4
+# (bugs/2026-12-05_04-29-10: a flat white square) round billows, a white-hot core in an orange sheath
+count = 6
 start = "point"
 speed = [0.0, 3.0]
 gravity = 0.0
 drag = 3.0
-life = [0.04, 0.12]
-size = [3.0, 6.0]
-size_curve = [[0.0, 1.0], [1.0, 0.3]]
+life = [0.06, 0.16]
+size = [2.0, 6.5]
+size_curve = [[0.0, 1.0], [1.0, 0.4]]
 look = "square"
-gradient = [[0.0, "lamp"], [0.3, "copper"], [1.0, "copper dark"]]
-glow = 2.0
+face = "puff"
+gradient = [[0.0, "lamp light"], [0.12, "lamp"], [0.45, "copper"], [1.0, "copper dark"]]
+glow = 0.7
+spin = 2.0
 
 [[effect]]
 name = "meteor glow"
@@ -660,11 +663,13 @@ gravity = 0.0
 rise = 0.2
 drag = 1.0
 life = [4.0, 7.0]
-size = [0.8, 1.6]
+size = [1.6, 3.0]
 size_curve = [[0.0, 0.6], [0.2, 1.0], [1.0, 3.0]]
 shrink = 0.4
 look = "square"
-gradient = [[0.0, "copper dark"], [0.1, "stone dark"], [0.5, "stone"], [1.0, "stone light"]]
+face = "puff"
+# the trail glows where the head just passed and cools to smoke
+gradient = [[0.0, "lamp"], [0.03, "copper"], [0.1, "copper dark"], [0.2, "stone dark"], [0.5, "stone"], [1.0, "stone light"]]
 noise = { strength = 1.5, scale = 6.0, speed = 0.4 }
 
 # its impact (ADR 0230): the flash, the rock flung out, the dust

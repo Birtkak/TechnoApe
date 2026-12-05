@@ -171,6 +171,17 @@ million m3 spread over the whole bowl, and 1,605 stacks left in the new rock wer
 Alternatives rejected: all the melt as hot rock under a thin pool (as many edits again as the lens); waking the stacks
 and lifting each onto the new ground (a stack 700 m over a bowl still falls at once, all together).
 
+### A piece shines as bare rock [0371, 2026-12-05]
+A piece of a broken body copied its parent's row, its colour too, so every piece of Terra shone as a point of
+Terra's sea-and-air blue and a swarm of them read as a blue haze (bugs/2026-12-05_04-31-03, "too much blue
+atmosphere"). A piece is airless rock: `Row::fragment` gives a piece of a body with air `PIECE_ROCK` (0.52, 0.49,
+0.46, weathered granite and basalt), a piece of an airless body (Luna) its parent's own colour. Taken with it, a data
+change (bugs/2026-12-05_04-29-10, "make meteor look better"): a meteor's head and trail are round billows
+(`face = "puff"`, as the impact's fireball) instead of flat squares, the head a white-hot core in an orange sheath,
+the trail glowing just behind it and cooling to smoke. Alternatives rejected: each piece's colour from its own
+ground's blocks (a pass over its cell for a point a few pixels wide); dimming the pieces' points (they are real
+sunlit rock, as bright as Luna's).
+
 ### A break makes 3 to 10 pieces [0370, 2026-12-05]
 The developer, 2026-12-05: breaks were laggy; a planet or moon struck past its binding energy makes 3 to 10 pieces, so
 there is less to calculate but it is still a show. `PER_BREAK` is 10 (was 256): the law's largest ten are kept and the

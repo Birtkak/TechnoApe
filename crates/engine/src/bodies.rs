@@ -396,6 +396,9 @@ pub fn free_states_ok(n: usize, v: &[(u16, Free)]) -> bool {
 /// The real Sun's mean density, kg/m3: the sun's when the home's row names none.
 pub const SUN_DENSITY: f64 = 1408.0;
 
+/// The colour a piece of a body with air shines in (ADR 0371): weathered granite and basalt, a little warm.
+const PIECE_ROCK: [f32; 3] = [0.52, 0.49, 0.46];
+
 impl Row {
     /// Its make-up in a world of generation `gen`: its `old` one before real gravity, else its row's.
     pub fn makeup_at(&self, gen: u8) -> &Makeup {
@@ -412,7 +415,10 @@ impl Row {
     /// from the seed (no bake, no words, no day of its own). shortcut: a fragment is airless; give it its share of
     /// the parent's air when the break is played (step 4).
     pub fn fragment(rows: &[Row], f: &Fragment) -> Row {
-        Row { name: f.name.clone(), home: false, parent: Some(f.from as usize), orbit: Some(f.orbit), size: Some(f.size), sun: None, bake: None, words: Vec::new(), since: 0, day: None, sun_density: None, air: false, gases: None, ..rows[f.from as usize].clone() }
+        // bare rock: a parent's colour with air in it (Terra's blue) is not its ground's (ADR 0371)
+        let parent = &rows[f.from as usize];
+        let colour = if parent.air { PIECE_ROCK } else { parent.colour };
+        Row { colour, name: f.name.clone(), home: false, parent: Some(f.from as usize), orbit: Some(f.orbit), size: Some(f.size), sun: None, bake: None, words: Vec::new(), since: 0, day: None, sun_density: None, air: false, gases: None, ..rows[f.from as usize].clone() }
     }
     /// Whether /goto `w` (any case) means this body.
     pub fn named(&self, w: &str) -> bool {
@@ -655,6 +661,16 @@ pub fn find(w: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A piece is bare rock (bugs/2026-12-05_04-31-03, "too much blue atmosphere"): a piece of Terra shines a rock's
+    /// grey, not Terra's air-and-sea blue; a piece of airless Luna keeps Luna's own grey.
+    #[test]
+    fn a_piece_shines_as_rock_not_as_its_parents_air() {
+        let piece = |from: u16| Row::fragment(&BODIES, &Fragment { name: "p".into(), from, size: 8.0, orbit: (3.0, 0.0), cut: None }).colour;
+        let (t, l) = (piece(0), piece(1));
+        assert!(t[2] <= t[0] && t != BODIES[0].colour, "Terra's piece {t:?}");
+        assert_eq!(l, BODIES[1].colour, "Luna's piece");
+    }
 
     /// A new world's making as the title's Create world bakes it (`get_all`), seconds and each map's hash: the 8 km
     /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation; maps kept under crates/engine/saves/bakes)
