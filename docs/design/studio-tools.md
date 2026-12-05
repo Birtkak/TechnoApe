@@ -186,7 +186,8 @@ parts are a tree in the files column of the page with their pivots shown as cros
 view has one row per part with its keys, a play button and a clip chooser; moving or turning a part while
 the timeline stands on a time sets a key there. **Ready-made motions** fill a clip from one choice (spin
 about the pivot, swing, bob, shake, open and shut), then the keys are ordinary keys. A 1 m block and a
-player's outline can stand beside the model for scale.
+player's outline can stand beside the model for scale; **Boxes** (B) takes the chosen part's blue outlines off,
+so the view is the model as the game draws it.
 
 ## Sounds (wave 2)
 Today a row of `data/sounds.toml` is made in code from layers, or replaced by a recording. The page keeps
