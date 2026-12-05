@@ -120,10 +120,10 @@ def crusher():
     """A stamp crusher: a stone bed in a frame of four oak posts under a beam, two oak stamps shod with copper that
     rise and drop, and the cam axle along x behind them that lifts them, turning."""
     m = Parts("crusher", w=256)
-    m.box((3, 0, 4), (26, 6, 24), pc.stone("bed"))
+    m.box((3, 1, 4), (26, 5, 24), pc.stone("bed"))
     m.box((7, 6, 10), (18, 1, 12), pc.stone("bed top", "pebble"))
     for k, (x, z) in enumerate([(1, 3), (27, 3), (1, 25), (27, 25)]):
-        m.box((x, 0, z), (4, 32, 4), pc.wood(("post", k)))
+        m.box((x, 0, z), (4, 28, 4), pc.wood(("post", k)))
     for k, z in enumerate([3, 25]):
         m.box((1, 28, z), (30, 4, 4), pc.wood(("beam", k)))
     m.box((5, 24, 13), (22, 2, 6), pc.wood("guide"))

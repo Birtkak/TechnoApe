@@ -8,8 +8,8 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [3.0, 0.0, 4.0]
-size = [26, 6, 24]
+at = [3.0, 1.0, 4.0]
+size = [26, 5, 24]
 uv = [0, 0]
 
 [[part.boxes]]
@@ -19,38 +19,38 @@ uv = [100, 0]
 
 [[part.boxes]]
 at = [1.0, 0.0, 3.0]
-size = [4, 32, 4]
+size = [4, 28, 4]
 uv = [160, 0]
 
 [[part.boxes]]
 at = [27.0, 0.0, 3.0]
-size = [4, 32, 4]
+size = [4, 28, 4]
 uv = [176, 0]
 
 [[part.boxes]]
 at = [1.0, 0.0, 25.0]
-size = [4, 32, 4]
+size = [4, 28, 4]
 uv = [192, 0]
 
 [[part.boxes]]
 at = [27.0, 0.0, 25.0]
-size = [4, 32, 4]
+size = [4, 28, 4]
 uv = [208, 0]
 
 [[part.boxes]]
 at = [1.0, 28.0, 3.0]
 size = [30, 4, 4]
-uv = [0, 36]
+uv = [0, 32]
 
 [[part.boxes]]
 at = [1.0, 28.0, 25.0]
 size = [30, 4, 4]
-uv = [68, 36]
+uv = [68, 32]
 
 [[part.boxes]]
 at = [5.0, 24.0, 13.0]
 size = [22, 2, 6]
-uv = [136, 36]
+uv = [136, 32]
 
 [[part]]
 name = "stamps"
@@ -63,32 +63,32 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 10.0, 14.0]
 size = [4, 20, 4]
-uv = [192, 36]
+uv = [192, 32]
 
 [[part.boxes]]
 at = [8.5, 7.0, 13.5]
 size = [5, 4, 5]
-uv = [208, 36]
+uv = [208, 32]
 
 [[part.boxes]]
 at = [9.0, 22.0, 18.0]
 size = [4, 2, 3]
-uv = [228, 36]
+uv = [228, 32]
 
 [[part.boxes]]
 at = [18.0, 10.0, 14.0]
 size = [4, 20, 4]
-uv = [0, 60]
+uv = [0, 56]
 
 [[part.boxes]]
 at = [17.5, 7.0, 13.5]
 size = [5, 4, 5]
-uv = [16, 60]
+uv = [16, 56]
 
 [[part.boxes]]
 at = [18.0, 22.0, 18.0]
 size = [4, 2, 3]
-uv = [36, 60]
+uv = [36, 56]
 
 [[part]]
 name = "cams"
@@ -101,18 +101,18 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 20.5, 20.5]
 size = [32, 3, 3]
-uv = [50, 60]
+uv = [50, 56]
 
 [[part.boxes]]
 at = [9.0, 19.0, 19.0]
 size = [4, 6, 6]
-uv = [120, 60]
+uv = [120, 56]
 
 [[part.boxes]]
 at = [18.0, 19.0, 19.0]
 size = [4, 6, 6]
 turn = [45.0, 0.0, 0.0]
-uv = [140, 60]
+uv = [140, 56]
 
 # working: the cams turn and the stamps rise slowly and drop
 [[clip]]
