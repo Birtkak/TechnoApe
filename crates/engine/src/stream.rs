@@ -2194,6 +2194,36 @@ mod tests {
         assert!(asked <= 25_000, "buried near the piece's floor: {asked} asks, {visits} visits");
     }
 
+    /// A piece's chunk wholly out of its cell is air at once, before its height tile (bugs/2026-12-04_18-48-59: nine in ten
+    /// of a break's jobs came out empty, 40 ms each): every cell of it read one by one (an edit of air forces that
+    /// path, the reference) is air too.
+    #[test]
+    fn a_pieces_chunk_out_of_its_cell_is_air_as_its_cells_say() {
+        let mut w = World::new(768, 256, 7);
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
+        let added: Vec<usize> = w.shatter(&p).unwrap().collect();
+        let mut seen = 0;
+        for &bi in &added {
+            let b = &w.bodies[bi];
+            for level in 0..3u8 {
+                let e = b.n >> (5 + level);
+                for (face, x, y) in (0..6u8).flat_map(|f| (0..e).flat_map(move |x| (0..e).map(move |y| (f, x, y)))).step_by(7) {
+                    for z in 0..(b.layers >> (5 + level)).max(1) {
+                        let k = Key { body: bi as u16, face, level, pos: IVec3::new(x, y, z) };
+                        if !b.piece_misses(k) || seen >= 400 {
+                            continue;
+                        }
+                        seen += 1;
+                        assert!(matches!(crate::world::generate_raw(b, k, &[]), Gen::Empty), "{k:?} out of its cell is not air");
+                        assert!(matches!(crate::world::generate_raw(b, k, &[(0, crate::blocks::AIR)]), Gen::Empty), "{k:?}: its cells hold ground");
+                    }
+                }
+            }
+        }
+        assert!(seen > 50, "only {seen} chunks out of a cell looked at");
+    }
+
     /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every
     /// body draws, and visits a fraction of its chunks.
     #[test]

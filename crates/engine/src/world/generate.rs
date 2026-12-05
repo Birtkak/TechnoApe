@@ -186,9 +186,11 @@ fn generate_piece(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
     let pc = body.piece.as_ref().expect("a fragment");
     let (s, nl) = ((1i32 << key.level) as f64, body.n >> key.level);
     let c0 = key.pos * CS - 1;
-    let tile = body.tile(key.face, key.level, key.pos.x, key.pos.y);
     if edits.is_empty() {
-        if body.layer_r(c0.z as f64 * s) as f32 > tile.max {
+        // wholly out of its cell (most of the ball round a slab's centre): air, asked before its height tile, whose
+        // 34 x 34 columns each search the parent's ground along a ray (bugs/2026-12-04_18-48-59: nine in ten of a
+        // break's jobs came out empty, 40 ms each)
+        if body.piece_misses(key) {
             return Gen::Empty;
         }
         // deep in its cell and under the parent's lowest ground: rock through. shortcut: its caves and ores show only
@@ -197,6 +199,9 @@ fn generate_piece(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
         let q = pc.inv.transform_point3(b.c - body.centre);
         if pc.cell.margin(q) < -(b.rad + pc.cell.noise_amp * 2.0) && q.length() + b.rad < pc.parent.radius - AMP {
             return Gen::Solid;
+        }
+        if body.layer_r(c0.z as f64 * s) as f32 > body.tile(key.face, key.level, key.pos.x, key.pos.y).max {
+            return Gen::Empty;
         }
     }
     let mut memo = cells::Memo::default();

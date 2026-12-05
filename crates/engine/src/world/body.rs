@@ -414,6 +414,11 @@ impl Body {
         // (a lake's cells round it standing over it: a river's bank is never a fall's face)
         let m = b.map.m as i32;
         let l = &b.map.lines;
+        // a map cell with no lake among its eight (not wet, `Lines::wet_cell`) has none: its nine lookups were half of
+        // every baked height's cost, a break's pieces asking 500 million of them in 25 s (bugs/2026-12-04_18-48-59)
+        if (0..m).contains(&cx) && (0..m).contains(&cy) && !l.wet_cell(((face as i32 * m + cy) * m + cx) as u32) {
+            return None;
+        }
         let hi = (cx - 1..=cx + 1).flat_map(|x| (cy - 1..=cy + 1).map(move |y| (x, y))).filter_map(|(x, y)| {
             let (f, x, y) = fold(face, x, y, m);
             l.lake_of.get(&((f as u32 * b.map.m + y as u32) * b.map.m + x as u32)).map(|&k| l.lake_level[k as usize])

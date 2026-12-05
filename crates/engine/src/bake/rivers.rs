@@ -187,6 +187,11 @@ fn locate(m: u32, d: DVec3) -> (usize, f64, f64) {
 }
 
 impl Lines {
+    /// Whether map cell c (`(face * m + y) * m + x`) is wet (`wet`): a lake's cells and the ring of eight round each
+    /// are, so a cell that is not has no lake cell among its own eight.
+    pub fn wet_cell(&self, c: u32) -> bool {
+        self.wet.get(c as usize / 64).is_some_and(|w| w & (1 << (c % 64)) != 0)
+    }
     pub fn new(map: &Map) -> Lines {
         let m = map.m;
         let r = map.radius();
@@ -603,6 +608,32 @@ mod tests {
 
     /// The 1 km planet (Luna's size from W6) with smaller rivers counted, as the prototype's test has them.
     static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_with(2, 1536, &crate::bake::land::Params { river_area_m2: 2e4, ..Default::default() })));
+
+    /// `Body::sill_face` skips its nine lake lookups on a map cell that is not wet (bugs/2026-12-04_18-48-59): every
+    /// cell with a lake cell among its eight, across a face's seam and at a cube's corner too, is wet.
+    #[test]
+    fn every_cell_beside_a_lake_cell_is_wet() {
+        let m = 8u32;
+        let c = |f: u32, i: u32, j: u32| (f * m + j) * m + i;
+        // a lake in a face's middle, one on a seam, one at a cube's corner
+        let lakes = vec![(c(0, 3, 4), 10.0), (c(0, 4, 4), 10.0), (c(1, 0, 5), 12.0), (c(2, 7, 7), 8.0)];
+        let map = Map { m, n: 64, h: vec![0.0; (6 * m * m) as usize], lakes, ..Default::default() };
+        let l = Lines::new(&map);
+        let mut beside = 0;
+        for f in 0..6 {
+            for j in 0..m as i32 {
+                for i in 0..m as i32 {
+                    let lake = (i - 1..=i + 1).flat_map(|x| (j - 1..=j + 1).map(move |y| (x, y))).any(|(x, y)| {
+                        let (g, x, y) = fold(f, x, y, m as i32);
+                        l.lake_of.contains_key(&c(g as u32, x as u32, y as u32))
+                    });
+                    beside += lake as u32;
+                    assert!(!lake || l.wet_cell(c(f as u32, i as u32, j as u32)), "face {f} cell {i} {j}: a lake cell beside it, not wet");
+                }
+            }
+        }
+        assert!(beside > 20, "only {beside} cells beside a lake");
+    }
 
     /// A map of version 3 (W3's: lakes are flats, no flows) keeps dry beds: no river or lake water, even where
     /// a bed by the coast is carved under the sea's level.
