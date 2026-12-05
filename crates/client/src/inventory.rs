@@ -79,12 +79,14 @@ const HINT_CREATIVE: &str = "Click: stack, put  Right: one, put one  Shift: hotb
 
 /// A furnace's crucible slot (ADR 0324): none (the bloomery: in, fuel, out), empty (a campfire: those and the
 /// crucible), or a crucible in it (and the second input and the mould: it melts and casts the metals). Full too
-/// while the second input or the mould holds something, so it can be taken out.
+/// while the second input or the mould holds something, so it can be taken out. Driven: a shaft's machine (the
+/// crusher), in and out alone.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Pot {
     None,
     Empty,
     Full,
+    Driven,
 }
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
@@ -196,7 +198,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
             // and the mould under it (the second input and the mould only with a crucible in: ADR 0324)
             let full = pot == Pot::Full;
-            for (k, at, shown) in [(IN, [x, y0], true), (IN2, [x + step, y0], full), (CRUCIBLE, [l.out[0], y0 + step], pot != Pot::None), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], true), (OUT, [l.out[0], l.out[1]], true)] {
+            for (k, at, shown) in [(IN, [x, y0], true), (IN2, [x + step, y0], full), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], true)] {
                 if shown {
                     l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
                 }
@@ -1535,6 +1537,7 @@ impl App {
                 // taken out, or a save from before ADR 0324 with things there)
                 let held = f.1.slots[IN2].is_some() || f.1.slots[MOULD].is_some();
                 let pot = match self.furnace_def().map(|d| (d.crucible.is_some(), f.1.crucible(d))) {
+                    _ if self.furnace_def().is_some_and(|d| d.driven) => Pot::Driven,
                     Some((true, true)) => Pot::Full,
                     _ if held => Pot::Full,
                     Some((true, false)) => Pot::Empty,
@@ -2459,8 +2462,25 @@ impl App {
             head(p, c[0], c[1], "Crucible");
         }
         head(p, l.out[0], l.out[1], "Out");
-        head(p, u[0], u[1], "Fuel");
         let want = f.wants(def, &RECIPES);
+        // a shaft's machine (the crusher): no fuel or heat, its shaft turning or not
+        if def.driven {
+            let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.turning.contains(b));
+            let (ax, ay, aw) = (i[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (i[0] + SIZE + 12.0));
+            p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
+            let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
+            p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
+            let (doing, c) = match (want, turns) {
+                (Some(_), true) => (format!("Crushing {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                (Some(_), false) => ("Needs a turning shaft".to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (None, _) => ("Nothing to crush".to_string(), dim),
+            };
+            p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
+            let shaft = if turns { "The shaft turns" } else { "The shaft stands" };
+            p.text_px(i[0], i[1] + SIZE + 30.0, shaft, if turns { dim } else { faint }, small);
+            return;
+        }
+        head(p, u[0], u[1], "Fuel");
         // the arrow from the second input to what comes out, filling with the work's seconds
         let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);

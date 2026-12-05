@@ -10,6 +10,7 @@ mod farm;
 mod devtools;
 mod power;
 mod radiation;
+mod machines;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)

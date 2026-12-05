@@ -683,6 +683,17 @@ impl App {
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
+                // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
+                Recv::Msg(ToClient::Turning(v)) => {
+                    for (b, on) in v {
+                        self.models.set_state(b, on.then_some("working"));
+                        if on {
+                            self.turning.insert(b);
+                        } else {
+                            self.turning.remove(&b);
+                        }
+                    }
+                }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // furnaces' heat (ADR 0276): their light glows by it

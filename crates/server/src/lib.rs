@@ -37,6 +37,8 @@ mod farm;
 mod roles;
 mod furnaces;
 mod power;
+mod shafts;
+mod chutes;
 mod gas;
 mod atmos;
 mod fire;
@@ -600,6 +602,11 @@ pub struct Server {
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,
+    /// Every shaft network's part, by its cell, found as the crops are; their networks and speeds
+    /// (`shafts::Shafts`, the first machines).
+    shafts: shafts::Shafts,
+    /// Every chute, by its cell, found as the crops are (`chutes`).
+    chutes: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

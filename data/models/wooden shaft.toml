@@ -1,0 +1,54 @@
+# A draft wooden shaft (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a squared oak axle with an iron band at each end); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 14.0, 14.0]
+size = [32, 4, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 14.0, 14.0]
+size = [32, 4, 4]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 8]
+
+[[part.boxes]]
+at = [1.0, 13.5, 13.5]
+size = [2, 5, 5]
+uv = [72, 8]
+
+[[part.boxes]]
+at = [29.0, 13.5, 13.5]
+size = [2, 5, 5]
+uv = [86, 8]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 1.0, turn = [90, 0, 0] },
+  { part = "shaft", t = 2.0, turn = [180, 0, 0] },
+  { part = "shaft", t = 3.0, turn = [270, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

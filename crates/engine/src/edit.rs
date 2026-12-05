@@ -371,6 +371,10 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
     if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
         return m;
     }
+    // a wheel or a shaft runs along the look: its twin of that axis (two, a turn and its opposite are one axle)
+    if let Some(base) = crate::shaft::SHAFTS.of(m).filter(|p| p.axle()).map(|p| p.block) {
+        return BLOCKS.placeable().find(|d| (d.id == base || d.drops == Some(base)) && d.turn as usize == k % 2).map_or(m, |d| d.id);
+    }
     BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
 }
 

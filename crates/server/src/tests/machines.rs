@@ -1,0 +1,106 @@
+//! The first machines (ADR 0374): a water wheel turns a shaft that drives a crusher, and
+//! chutes carry ore from a chest through the crusher and a crucible's fire into another chest, no hand touching it.
+use super::*;
+use engine::furnace::{Furnace, CRUCIBLE, FUEL, OUT};
+
+/// The line, stacked on land: a chest of `ore` chalcopyrite rubble at the top, a chute, the crusher (a shaft along
+/// +i beside it, a wheel past the shaft), a chute, a campfire with a crucible in it, charcoal and its embers hot, a
+/// chute, a chest at the bottom. Every wheel is given `stream` (speed, depth) in place of a river's. Returns the top
+/// chest, the crusher, the wheel, the campfire and the bottom chest.
+fn line(s: &mut Server, ore: u16, stream: (f64, f64)) -> (Block, Block, Block, Block, Block) {
+    let (_, air) = on_land(s);
+    let at = |di: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, dz), ..air };
+    let (bottom, fire, crusher, top) = (at(0, 0), at(0, 2), at(0, 4), at(0, 6));
+    let (shaft, wheel) = (at(1, 4), at(2, 4));
+    let edits = [
+        (bottom, BLOCKS.id("chest")),
+        (at(0, 1), BLOCKS.id("chute")),
+        (fire, BLOCKS.id("campfire")),
+        (at(0, 3), BLOCKS.id("chute")),
+        (crusher, BLOCKS.id("crusher")),
+        (at(0, 5), BLOCKS.id("chute")),
+        (top, BLOCKS.id("chest")),
+        // (turn 0 runs along the grid's +i, `edit::TURNS`)
+        (shaft, BLOCKS.id("wooden shaft")),
+        (wheel, BLOCKS.id("water wheel")),
+    ];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.note_chutes(&edits);
+    s.shafts.stream = Some(stream);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    chest[0] = Some(Stack::new(id("chalcopyrite rubble"), ore));
+    s.chests.insert(key(top), chest);
+    let mut f = Furnace { heat: 1100.0, ..Default::default() };
+    f.slots[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
+    f.slots[FUEL] = Some(Stack::new(id("charcoal"), 32));
+    s.furnaces.insert(key(fire), f);
+    (top, crusher, wheel, fire, bottom)
+}
+
+fn count(slots: &[Slot], item: &str) -> u32 {
+    let id = ITEMS.named(item).unwrap();
+    slots.iter().flatten().filter(|s| s.item == id).map(|s| s.n as u32).sum()
+}
+
+/// A wheel in a brisk stream spins the line up; every rubble block goes down the chutes, is crushed into two sacks
+/// and each sack melted into an ingot, which comes down into the bottom chest: twice the copper the rubble gave by
+/// hand. The shaft's work balances, and every player is told the wheel turns.
+#[test]
+fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
+    let (mut s, links) = server_with(1);
+    let (top, crusher, wheel, fire, bottom) = line(&mut s, 3, engine::shaft::stream(2.0, 0.002));
+    wait(&mut s, 2.0);
+    assert!(s.shaft_speed(wheel) > 0.1 && s.shaft_speed(crusher) == s.shaft_speed(wheel), "turning {}", s.shaft_speed(wheel));
+    let told = drain(&links[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if v.contains(&(wheel, true)) && v.contains(&(crusher, true))));
+    assert!(told, "the turning parts told");
+    wait(&mut s, 120.0);
+    let got = s.chests.get(&key(bottom)).cloned().unwrap_or_default();
+    assert_eq!(count(&got, "copper ingot"), 6, "{got:?}; the fire {:?}", s.furnaces.get(&key(fire)));
+    assert_eq!(count(&s.chests.get(&key(top)).cloned().unwrap_or_default(), "chalcopyrite rubble"), 0);
+    let f = s.furnaces.get(&key(fire)).cloned().unwrap_or_default();
+    assert!(f.slots[OUT].is_none() && s.furnaces.get(&key(crusher)).is_none_or(|c| c.slots.iter().all(Option::is_none)), "nothing left on the way");
+    let l = s.shaft_ledger();
+    assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
+}
+
+/// The same line with still water under the wheel: nothing turns, the ore the chute brought waits in the crusher
+/// uncrushed, and nothing reaches the fire.
+#[test]
+fn a_line_with_no_stream_crushes_nothing() {
+    let (mut s, _l) = server_with(0);
+    let (_, crusher, wheel, fire, _) = line(&mut s, 3, (0.0, 0.0));
+    wait(&mut s, 20.0);
+    assert_eq!(s.shaft_speed(wheel), 0.0);
+    let c = s.furnaces.get(&key(crusher)).cloned().unwrap_or_default();
+    assert!(count(&c.slots, "chalcopyrite rubble") > 0 && count(&c.slots, "crushed chalcopyrite") == 0, "{c:?}");
+    assert_eq!(count(&s.furnaces.get(&key(fire)).cloned().unwrap_or_default().slots, "copper ingot"), 0);
+}
+
+/// A chute gives a fuel to a furnace's fuel slot and anything else to its input, by its rules: charcoal under a
+/// chest goes to the campfire's fire, dirt (which no work takes) stays in the chest; none goes into a crusher's fuel.
+#[test]
+fn a_chute_puts_fuel_in_the_fire_and_refuses_what_a_furnace_cannot_work() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dz: i32| Block { pos: air.pos + glam::IVec3::new(5, 0, dz), ..air };
+    let edits = [(at(0), BLOCKS.id("crusher")), (at(1), BLOCKS.id("chute")), (at(2), BLOCKS.id("chest"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_chutes(&edits);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    (chest[0], chest[1]) = (Some(Stack::new(id("charcoal"), 4)), Some(Stack::new(BLOCKS.id("dirt"), 4)));
+    s.chests.insert(key(at(2)), chest.clone());
+    wait(&mut s, 3.0);
+    assert_eq!(s.chests.get(&key(at(2))), Some(&chest), "a crusher takes neither charcoal nor dirt");
+    s.world.set_block(at(0), BLOCKS.id("campfire"));
+    wait(&mut s, 3.0);
+    let f = s.furnaces.get(&key(at(0))).cloned().unwrap_or_default();
+    assert_eq!(f.slots[FUEL], Some(Stack::new(id("charcoal"), 4)), "{f:?}");
+    assert_eq!(count(&s.chests[&key(at(2))], "dirt"), 4);
+}

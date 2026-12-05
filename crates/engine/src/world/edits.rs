@@ -175,6 +175,15 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         water.regap(&Solid::at(bodies, edits, sky, *time), World::col(b));
     }
+    /// The stream through block b, its speed and depth (m/s, m; `shaft::stream` from the map's river), where water
+    /// stands in the block's lower half; None in still water, a lake or the dry (the water wheel's read, ADR
+    /// 0374).
+    pub fn stream(&self, b: Block) -> Option<(f64, f64)> {
+        let w = self.bodies.get(b.body as usize)?.river_at(b.face, b.pos.x, b.pos.y)?;
+        let c = self.block_centre(b);
+        self.water_surface(c - crate::phys::up(self, c) * 0.25)?;
+        Some(crate::shaft::stream(w.q as f64, w.fall as f64))
+    }
     /// The radius of the water surface over world point p, if p is under water.
     pub fn water_surface(&self, p: DVec3) -> Option<f64> {
         let at = self.grid_at(p);

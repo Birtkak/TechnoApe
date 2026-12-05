@@ -324,6 +324,22 @@ impl Body {
     fn cut_dry(&self, face: u8, i: i32, j: i32, top: f64) -> bool {
         self.has_removed() && self.in_removed(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(top))
     }
+    /// The river over column (i, j) as the map has it: its flow per metre of width (m2/s, the dry weather's) and its
+    /// surface's fall; None off a river, on a lake or where a scar lowered the ground (the water wheel's read, ADR
+    /// 0374). shortcut: the rain's extra flow (`Liquids::reach_flow`) is not added.
+    pub fn river_at(&self, face: u8, i: i32, j: i32) -> Option<crate::bake::rivers::Water> {
+        let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+        let b = self.baked.as_ref()?;
+        if self.scar_offset(self.dir(face as usize, ci, cj)) < -1.0 {
+            return None;
+        }
+        let s = b.map.m as f64 / self.n as f64;
+        let (mx, my) = self.map_xy(s, ci, cj);
+        if !b.map.maybe_wet(face as usize, mx, my) {
+            return None;
+        }
+        b.map.water(face as usize, mx, my, self.dir(face as usize, ci, cj)).filter(|w| w.q > 0.0)
+    }
     fn land_water_uncut(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;

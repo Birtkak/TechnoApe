@@ -2249,3 +2249,100 @@ sound = "metal"
 colour = [0.46, 0.50, 0.54]
 colour2 = [0.30, 0.33, 0.36]
 pattern = "bricks"
+
+# The first machines (ADR 0374; data/shafts.toml): a water wheel set in a river turns the
+# shaft joined along its axle, and the shaft a crusher. A place turns a wheel or a shaft to run along the look
+# (`edit::facing`: the turned twin, `turn` 1, drops the first). Neither is solid: the wheel's paddles dip into the
+# stream under it, the shaft is a thin axle.
+[[block]]
+id = 346
+name = "water wheel"
+solid = false
+model = "water wheel"
+hardness = 2.0
+tool = "axe"
+loose = true
+burns = 40.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 347
+name = "water wheel 1"
+solid = false
+model = "water wheel"
+turn = 1
+drops = "water wheel"
+hardness = 2.0
+tool = "axe"
+loose = true
+burns = 40.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 348
+name = "wooden shaft"
+solid = false
+model = "wooden shaft"
+hardness = 1.0
+tool = "axe"
+loose = true
+burns = 30.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 349
+name = "wooden shaft 1"
+solid = false
+model = "wooden shaft"
+turn = 1
+drops = "wooden shaft"
+hardness = 1.0
+tool = "axe"
+loose = true
+burns = 30.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+# The crusher: a stamp mill, two iron-shod stamps lifted by the cams of a shaft joined to any of its four sides. Its
+# window is a furnace's (in, out): it crushes ore rubble into twice its weight in crushed ore while its shaft turns
+# (data/recipes.toml `machine = "crusher"`), faster the faster it turns, up to its full rate.
+[[block]]
+id = 350
+name = "crusher"
+window = "crucible"
+model = "crusher"
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.46, 0.50, 0.54]
+pattern = "planks"
+
+# The chute: a plank trough that passes what it can from the holder over it (a chest, a furnace's or a crusher's
+# out slot) into the holder under it, one item every half second; chutes stacked pass it through. Into a furnace a
+# fuel goes to the fuel slot, anything else to an input that takes it.
+[[block]]
+id = 351
+name = "chute"
+hardness = 1.5
+tool = "axe"
+loose = true
+burns = 30.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "frame"
