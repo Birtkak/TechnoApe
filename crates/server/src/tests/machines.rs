@@ -104,3 +104,31 @@ fn a_chute_puts_fuel_in_the_fire_and_refuses_what_a_furnace_cannot_work() {
     assert_eq!(f.slots[FUEL], Some(Stack::new(id("charcoal"), 4)), "{f:?}");
     assert_eq!(count(&s.chests[&key(at(2))], "dirt"), 4);
 }
+
+/// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
+/// shafts' and the chutes' part of 600 ticks timed. Prints; asserts nothing but that the lines run.
+#[test]
+fn twenty_lines_cost() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let mut edits = Vec::new();
+    for n in 0..20 {
+        let at = |di: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, 3 * n, dz), ..air };
+        edits.extend([(at(0, 1), BLOCKS.id("chute")), (at(0, 3), BLOCKS.id("chute")), (at(0, 5), BLOCKS.id("chute")), (at(0, 4), BLOCKS.id("crusher")), (at(1, 4), BLOCKS.id("wooden shaft")), (at(2, 4), BLOCKS.id("water wheel"))]);
+    }
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.note_chutes(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let t = std::time::Instant::now();
+    for _ in 0..600 {
+        s.shafts();
+        s.chutes();
+        s.tick += 1;
+    }
+    let us = t.elapsed().as_secs_f64() * 1e6 / 600.0;
+    println!("{{\"lines\":20,\"shafts_and_chutes_us_a_tick\":{us:.1}}}");
+    assert!(s.shaft_speed(edits[5].0) > 0.0);
+}

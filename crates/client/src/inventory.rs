@@ -1793,7 +1793,8 @@ impl App {
             let fits = |k: usize| f.slots[k].is_none_or(|t| t.item == st.item);
             // (only the slots the window shows: ADR 0324)
             let full = matches!(self.screen(), Screen::Furnace(_, Pot::Full));
-            let k = if RECIPES.fuel(st.item).is_some() {
+            // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
+            let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));

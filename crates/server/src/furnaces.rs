@@ -37,6 +37,9 @@ impl Server {
             return;
         }
         // no flame where the air holds too little oxygen (ADR 0311: Luna, a room burnt out), but in an electric machine
+        if def.driven {
+            return;
+        }
         if !def.electric && super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
             self.clients[i].link.send(ToClient::Chat("It will not catch: too little oxygen here".into()));
             return;
