@@ -57,6 +57,7 @@ impl World {
         if std::env::var_os("WORLD_LAPS").is_some() {
             eprintln!("[world] the maps (from memory or the disk): {:.2} s", t.elapsed().as_secs_f64());
         }
+        crate::bake::report("reading the maps", 0.02);
         World::of_sources(rows, list, seed, warp, gen)
     }
     /// The world of `rows` (`data/bodies.toml`'s, or a test's), each body of the columns and map given in row
@@ -95,7 +96,14 @@ impl World {
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
         let laps = std::env::var_os("WORLD_LAPS").is_some();
+        // the load's bar: the bodies are most of it, and each body's own parts move it within its window (the caves
+        // are most of a body's work, so they report from `caves::make`)
+        let count = list.len().max(1);
+        let step = 0.75 / count as f32;
+        crate::bake::window(0.05, 0.8);
         for (i, (n, map)) in list.into_iter().enumerate() {
+            crate::bake::window(0.05 + step * i as f32, 0.05 + step * (i + 1) as f32);
+            crate::bake::part("building the world", 0.0);
             let t = std::time::Instant::now();
             let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
             if laps {

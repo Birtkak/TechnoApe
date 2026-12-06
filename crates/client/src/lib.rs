@@ -707,6 +707,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         };
         // the far chunks' summary of the edits is the client's (ADR 0109)
         world.open_far();
+        engine::bake::report("the client's world", 0.95);
         // a run that stands on a body loaded on approach (body=2, Mars; step 6b) has its ground before it stands: at
         // the load, not in a frame
         if run == "stand" {
@@ -723,7 +724,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // way off-screen too, to check it)
     let started = if run == "play" && (args.get("onscreen", 0) == 1 || args.get("boot", 0) == 1) {
         let settings = Settings::parse(&std::fs::read_to_string(args.s("settings", "settings.txt")).unwrap_or_default());
-        let what = if args.get("title", 0) == 1 { "Starting the game" } else { "Loading the world" };
+        let what = if args.get("title", 0) == 1 { "Starting the game" } else { "Loading the universe" };
         boot::wait(el, &mut window, &settings, what, args.get("onscreen", 0) == 1, start)
     } else {
         start()
@@ -989,6 +990,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pieces: Default::default(),
         shade_n: 0,
         dip: fx::Track { tween: fx::Tween::new(-10.0, 0.18, fx::Curve::Pulse), from: [0.0; 2], to: [0.0; 2] },
+        swing: (engine::hand::Swing::Dig, -10.0),
+        hand_off: [0.0; 2],
+        hand_look: None,
         growing: Vec::new(),
         glides: Vec::new(),
         slump_quiet: 0.0,

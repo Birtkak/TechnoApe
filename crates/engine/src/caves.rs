@@ -253,12 +253,23 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     let mut order: Vec<usize> = (0..walks.len()).collect();
     order.sort_by_key(|&w| (kinds[walks[w].0].spacing, kinds[walks[w].0].shape != Shape::Hill));
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    // (the walks run on the pool, which cannot see this thread's sink: they take it and the bar's window here)
+    let sink = crate::bake::sink();
+    let (wa, wb) = crate::bake::window_now();
+    let total = walks.len().max(1) as f32;
     let lists: Vec<std::sync::Mutex<Vec<System>>> = walks.iter().map(|_| Default::default()).collect();
     (0..rayon::current_num_threads().min(walks.len())).into_par_iter().for_each(|_| loop {
         let Some(&w) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
         let (k, face) = walks[w];
         let t = std::time::Instant::now();
         walk_face(b, seed, k, &kinds[k], face, false, &mut lists[w].lock().unwrap());
+        // the load's bar: the walks are most of a body's work, so it moves as each one ends
+        let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if let Some(p) = &sink {
+            let f = 0.05 + 0.9 * n as f32 / total;
+            p.set("the caves", wa + (wb - wa) * f);
+        }
         if std::env::var_os("WORLD_LAPS").is_some() {
             eprintln!("[world]   the caves' walk {} face {face}: {:.2} s", kinds[k].name, t.elapsed().as_secs_f64());
         }

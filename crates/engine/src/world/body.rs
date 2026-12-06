@@ -171,7 +171,11 @@ impl Body {
         if self.map().is_some_and(|m| m.crust()) {
             self.sea = None;
         }
+        // the caves are most of a body's build (and the bar's window for it, `bake::part`): they report from
+        // `caves::make` as their walks end
+        crate::bake::part("the caves", 0.0);
         let mut caves = crate::caves::make_cached(&self, self.baked.as_ref().unwrap().seed);
+        crate::bake::part("the caves", 1.0);
         // a volcano's foot holds its own hollows alone: its lava lies in them and nowhere else
         let craters = self.craters().to_vec();
         if !craters.is_empty() {

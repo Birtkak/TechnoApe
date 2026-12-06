@@ -91,7 +91,7 @@ impl Boot<'_> {
         }
         let (stage, f) = self.progress.get();
         let mut p = hud::Paint::new(size.width as f32, size.height as f32);
-        self.quit = hud::loading(&mut p, self.what, if stage.is_empty() { "reading the world" } else { stage }, f);
+        self.quit = hud::loading(&mut p, self.what, if stage.is_empty() { "reading the universe" } else { stage }, f);
         let px = paint(&p, size.width as usize, size.height as usize);
         blit(win, &px, size.width as i32, size.height as i32);
     }
@@ -162,7 +162,7 @@ fn blit(win: &Window, px: &[u32], w: i32, h: i32) {
 fn the_painted_loading_screen_has_its_bar_and_its_text() {
     let (w, h) = (1280, 720);
     let mut p = hud::Paint::new(w as f32, h as f32);
-    let q = hud::loading(&mut p, "Loading the world", "reading the world", 0.5);
+    let q = hud::loading(&mut p, "Loading the universe", "reading the universe", 0.5);
     let px = paint(&p, w, h);
     // the bar's left half green, its right half not; the Quit button's text has light dots
     let (bw, y) = ((w as f32 * 0.5).min(720.0), (h as f32 * 0.55 + 7.0) as usize);

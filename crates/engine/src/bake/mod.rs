@@ -815,6 +815,32 @@ pub fn report(stage: &'static str, f: f32) {
     SINK.with(|s| s.borrow().as_ref().map(|(p, _)| p.set(stage, f)));
 }
 
+thread_local!(static WINDOW: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 1.0)) });
+
+/// The bar this thread's work reports to, if any: for work it hands to other threads (the caves' walks on the pool),
+/// which cannot see this thread's own sink.
+pub fn sink() -> Option<Arc<Progress>> {
+    SINK.with(|s| s.borrow().as_ref().map(|(p, _)| p.clone()))
+}
+
+/// The current [`window`], for the same reason: a part reported from another thread maps its fraction here itself.
+pub fn window_now() -> (f32, f32) {
+    WINDOW.with(|w| w.get())
+}
+
+/// The part of the bar the work of this thread takes: [`part`]'s fractions are mapped into it. The load sets it
+/// around each body it builds, so the caves inside a body move the bar instead of jumping it at the end.
+pub fn window(start: f32, end: f32) {
+    WINDOW.with(|w| w.set((start, end)));
+}
+
+/// A report inside the current [`window`]: a phase's own fraction, mapped onto the bar (the bake's own stages use
+/// `within`, which needs no window).
+pub fn part(stage: &'static str, f: f32) {
+    let (a, b) = WINDOW.with(|w| w.get());
+    report(stage, a + (b - a) * f.clamp(0.0, 1.0));
+}
+
 /// The bake's stage `name` has ended (its `lap`): the next one is under way.
 pub(crate) fn lap(name: &str) {
     // BAKE_LAPS=1: each stage's seconds on stderr, as it ends (what to speed up: `bake_laps`, ignored)
@@ -1068,6 +1094,35 @@ pub(crate) fn shared(seed: i32, n: i32) -> Arc<Map> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A load's parts map into the window set around them, and the bar never falls: the caves' walks report inside
+    /// the body's window (the loading screen's bar, bugs/2026-12-06: "the loading bar progress always stays stuck on
+    /// 0").
+    #[test]
+    fn a_loads_parts_move_the_bar_inside_its_window() {
+        let p = std::sync::Arc::new(Progress::default());
+        let q = p.clone();
+        let bar = |p: &Progress, want: (&'static str, f32)| {
+            let (stage, f) = p.get();
+            assert_eq!(stage, want.0);
+            assert!((f - want.1).abs() < 1e-4, "{f} for {}", want.1);
+        };
+        reporting(q, || {
+            report("reading the maps", 0.02);
+            bar(&p, ("reading the maps", 0.02));
+            window(0.2, 0.6);
+            part("the caves", 0.0);
+            bar(&p, ("the caves", 0.2));
+            part("the caves", 0.5);
+            bar(&p, ("the caves", 0.4));
+            // a part past its window is held at its end, and the bar never falls back
+            part("the caves", 3.0);
+            bar(&p, ("the caves", 0.6));
+            part("the caves", 0.1);
+            bar(&p, ("the caves", 0.6));
+        });
+        assert_eq!(p.get().1, 1.0, "the load ends at the bar's end");
+    }
 
     /// A map of every version `for_hash` bakes back is kept on disk and read again by `find`: one that does not read
     /// is baked again on every start (the Tower, on a version 7 map, baked eleven maps a start; 2026-11-29).

@@ -67,6 +67,7 @@ impl Server {
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
         // (a world handed over with its ledger open, as a test's edited one, keeps it)
+        engine::bake::report("the ore ledger", 0.82);
         if world.ore_left.is_none() {
             world.open_ledger();
         }
@@ -76,6 +77,7 @@ impl Server {
         }
         let ore_open = world.ore_left.clone().unwrap_or_default();
         let cycle = world.bodies[0].gen >= engine::world::WATER_CYCLE;
+        engine::bake::report("the weather and its cycle", 0.86);
         let weather = world.bodies[0].map().and_then(|m| {
             let w = engine::weather::Weather::new(m.climate.as_ref()?, None, world.sky.year).expect("a map's climate was checked on load");
             // the water cycle (ADR 0236 stage 3): the coarse land under the air; before it, the reaches fed by the runoff
@@ -86,6 +88,7 @@ impl Server {
             t = std::time::Instant::now();
         }
         let seas = Server::seas(&world, weather.as_ref());
+        engine::bake::report("the seas", 0.9);
         if laps {
             eprintln!("[world] the seas: {:.2} s", t.elapsed().as_secs_f64());
         }
