@@ -120,19 +120,22 @@ def water_wheel():
 
 
 def wooden_shaft():
-    """A squared oak axle a metre long along x, its corners taken off (two boxes, one turned 45 degrees), with an
-    iron band at each end where it meets the next."""
+    """An octagonal oak axle along x (two boxes, one turned 45 degrees, so its corners are taken off), an iron key
+    laid along its top, an iron collar with its bolts at each end where it meets the next, and a bolted coupling
+    flange at either end."""
     m = Parts("wooden shaft", turn=[0, -90, 0])
     m.part("shaft", [4, 4, 4])
-    m.box((0, 14, 14), (32, 4, 4), pc.wood("shaft"))
-    m.box((0, 14, 14), (32, 4, 4), pc.wood("shaft corners"), (45, 0, 0))
-    for k, x in enumerate([1, 29]):
-        m.box((x, 13.5, 13.5), (2, 5, 5), pc.metal(("band", k), ramp="wrought iron"))
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft"))
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
+    # the key: a slim iron bar in the axle's top, its ends under the collars
+    m.box((4, 19, 15), (24, 1, 2), pc.metal("key", ramp="wrought iron"))
+    for k, x in enumerate([0, 29]):
+        m.box((x, 12, 12), (3, 8, 8), pc.metal(("collar", k), ramp="wrought iron"))
     # joined: a bolted coupling flange at that end, turning with the shaft
     for side, x in [("-z", 0), ("+z", 31)]:
         m.part(f"link{side}", [4, 4, 4], parent="shaft")
         coupling(m, x, ("shaft coupling", side))
-    return m.write("log", "a squared oak axle with an iron band at each end", more=TURNING % (("shaft",) * 5))
+    return m.write("log", "an octagonal oak axle with a key, iron collars and a coupling", more=TURNING % (("shaft",) * 5))
 
 
 def coupling(m, x, key):
@@ -142,16 +145,23 @@ def coupling(m, x, key):
 
 
 def crusher():
-    """A stamp crusher: a stone bed in a frame of four oak posts under a beam, two oak stamps shod with copper that
-    rise and drop, and the cam axle along x behind them that lifts them, turning."""
+    """A stamp crusher, a hand taller than its cell so its works show: a stone bed under an open oak frame, two
+    copper-shod oak stamps rising and dropping on the cam axle above them half a cycle apart, the axle's flywheel at
+    one end, and a hopper feeding the bed."""
     m = Parts("crusher", w=256)
-    m.box((3, 1, 4), (26, 5, 24), pc.stone("bed"))
-    m.box((7, 6, 10), (18, 1, 12), pc.stone("bed top", "pebble"))
-    for k, (x, z) in enumerate([(1, 3), (27, 3), (1, 25), (27, 25)]):
-        m.box((x, 0, z), (4, 28, 4), pc.wood(("post", k)))
-    for k, z in enumerate([3, 25]):
-        m.box((1, 28, z), (30, 4, 4), pc.wood(("beam", k)))
-    m.box((5, 24, 13), (22, 2, 6), pc.wood("guide"))
+    m.box((3, 1, 4), (26, 6, 24), pc.stone("bed"))
+    m.box((7, 7, 9), (18, 1, 14), pc.stone("bed top", "pebble"))
+    # the frame: four corner posts and two top beams, open front and back so the stamps show
+    for k, (x, z) in enumerate([(1, 2), (28, 2), (1, 26), (28, 26)]):
+        m.box((x, 0, z), (3, 36, 3), pc.wood(("post", k)))
+    for k, x in enumerate([1, 28]):
+        m.box((x, 36, 2), (3, 3, 27), pc.wood(("beam", k)))
+    for k, z in enumerate([6, 23]):
+        m.box((2, 32, z), (28, 3, 3), pc.wood(("cross beam", k)))
+    # the hopper behind the stamps: oak walls about an open mouth, and a chute down into the bed
+    for k, (x, z, sx, sz) in enumerate([(6, 12, 20, 2), (6, 20, 20, 2), (6, 14, 2, 6), (24, 14, 2, 6)]):
+        m.box((x, 20, z), (sx, 10, sz), pc.wood(("hopper", k)))
+    m.box((11, 16, 13), (10, 4, 6), pc.wood("chute"))
     # joined: where a shaft drives it, at the shaft's height (y 16, the cell's middle), a bearing block on the frame
     for side, x in [("-x", 0), ("+x", 30)]:
         m.part(f"link{side}", [4, 4, 4])
@@ -159,17 +169,22 @@ def crusher():
     for side, z in [("-z", 0), ("+z", 30)]:
         m.part(f"link{side}", [4, 4, 4])
         m.box((13, 13, z), (6, 6, 2), pc.wood(("z bearing", side)))
-    m.part("stamps", [4, 4, 4])
+    # the two stamps: a beam with an iron band, its copper shoe, and the tappet a cam lifts
     for k, x in enumerate([9, 18]):
-        m.box((x, 10, 14), (4, 20, 4), pc.wood(("stamp", k)))
-        m.box((x - 0.5, 7, 13.5), (5, 4, 5), pc.metal(("shoe", k)))
-        m.box((x, 22, 18), (4, 2, 3), pc.wood(("tappet", k)))
-    m.part("cams", [4, 2.75, 2.75])
-    m.box((0, 20.5, 20.5), (32, 3, 3), pc.wood("cam axle"))
+        m.part(f"stamp{k}", [4, 4, 4])
+        m.box((x, 7, 15), (5, 26, 5), pc.wood(("stamp", k)))
+        m.box((x, 13, 15), (5, 2, 5), pc.metal(("stamp band", k), ramp="wrought iron"))
+        m.box((x - 1, 5, 14), (7, 4, 7), pc.metal(("shoe", k), ramp="copper nugget"))
+        m.box((x, 31, 19), (5, 2, 5), pc.wood(("tappet", k)))
+    # the cams above: the axle and two lobes, each a square turned 45 degrees set off its middle, with the flywheel
+    m.part("cams", [4, 2.75, 2.5])
+    m.box((0, 35, 20), (32, 3, 3), pc.wood("cam axle"))
     for k, x in enumerate([9, 18]):
-        m.box((x, 19, 19), (4, 6, 6), pc.wood(("cam", k)), (45 * k, 0, 0))
+        m.box((x, 33, 18), (5, 7, 7), pc.metal(("cam", k), ramp="wrought iron"), (45, 0, 0))
+        m.box((x, 30, 19), (5, 2, 5), pc.metal(("lobe", k), ramp="wrought iron"))
+    m.box((29, 25, 25), (3, 20, 20), pc.wood("flywheel"))
     more = """
-# working: the cams turn and the stamps rise slowly and drop
+# working: the cams turn, and the stamps rise on them and drop, one half a turn after the other
 [[clip]]
 name = "work"
 length = 1.0
@@ -177,17 +192,21 @@ loop = true
 key = [
   { part = "cams", t = 0.0, turn = [0, 0, 0] },
   { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamps", t = 0.0, move = [0, 0, 0] },
-  { part = "stamps", t = 0.7, move = [0, 1, 0], ease = "smooth" },
-  { part = "stamps", t = 0.8, move = [0, 0, 0] },
-  { part = "stamps", t = 1.0, move = [0, 0, 0] },
+  { part = "stamp0", t = 0.0, move = [0, 0, 0] },
+  { part = "stamp0", t = 0.55, move = [0, 3, 0], ease = "smooth" },
+  { part = "stamp0", t = 0.62, move = [0, 0, 0] },
+  { part = "stamp0", t = 1.0, move = [0, 0, 0] },
+  { part = "stamp1", t = 0.0, move = [0, 3, 0] },
+  { part = "stamp1", t = 0.07, move = [0, 0, 0] },
+  { part = "stamp1", t = 0.55, move = [0, 0, 0] },
+  { part = "stamp1", t = 1.0, move = [0, 3, 0], ease = "smooth" },
 ]
 
 [[state]]
 name = "working"
 clip = "work"
 """
-    return m.write("log", "a stone bed in an oak frame, two copper-shod stamps and the cam axle", more=more)
+    return m.write("log", "a stone bed under an open oak frame, two copper-shod stamps and a cam axle with its flywheel", more=more)
 
 
 if __name__ == "__main__":

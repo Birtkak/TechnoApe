@@ -1,5 +1,5 @@
 # A draft crusher (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a stone bed in an oak frame, two copper-shod stamps and the cam axle); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a stone bed under an open oak frame, two copper-shod stamps and a cam axle with its flywheel); made by tools/paint_machines.py.
 colours = ["log"]
 
 [[part]]
@@ -9,48 +9,78 @@ voxels = "."
 
 [[part.boxes]]
 at = [3.0, 1.0, 4.0]
-size = [26, 5, 24]
+size = [26, 6, 24]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 6.0, 10.0]
-size = [18, 1, 12]
+at = [7.0, 7.0, 9.0]
+size = [18, 1, 14]
 uv = [100, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 3.0]
-size = [4, 28, 4]
-uv = [160, 0]
+at = [1.0, 0.0, 2.0]
+size = [3, 36, 3]
+uv = [164, 0]
 
 [[part.boxes]]
-at = [27.0, 0.0, 3.0]
-size = [4, 28, 4]
+at = [28.0, 0.0, 2.0]
+size = [3, 36, 3]
 uv = [176, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 25.0]
-size = [4, 28, 4]
-uv = [192, 0]
+at = [1.0, 0.0, 26.0]
+size = [3, 36, 3]
+uv = [188, 0]
 
 [[part.boxes]]
-at = [27.0, 0.0, 25.0]
-size = [4, 28, 4]
-uv = [208, 0]
+at = [28.0, 0.0, 26.0]
+size = [3, 36, 3]
+uv = [200, 0]
 
 [[part.boxes]]
-at = [1.0, 28.0, 3.0]
-size = [30, 4, 4]
-uv = [0, 32]
+at = [1.0, 36.0, 2.0]
+size = [3, 3, 27]
+uv = [0, 39]
 
 [[part.boxes]]
-at = [1.0, 28.0, 25.0]
-size = [30, 4, 4]
-uv = [68, 32]
+at = [28.0, 36.0, 2.0]
+size = [3, 3, 27]
+uv = [60, 39]
 
 [[part.boxes]]
-at = [5.0, 24.0, 13.0]
-size = [22, 2, 6]
-uv = [136, 32]
+at = [2.0, 32.0, 6.0]
+size = [28, 3, 3]
+uv = [120, 39]
+
+[[part.boxes]]
+at = [2.0, 32.0, 23.0]
+size = [28, 3, 3]
+uv = [182, 39]
+
+[[part.boxes]]
+at = [6.0, 20.0, 12.0]
+size = [20, 10, 2]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [6.0, 20.0, 20.0]
+size = [20, 10, 2]
+uv = [44, 69]
+
+[[part.boxes]]
+at = [6.0, 20.0, 14.0]
+size = [2, 10, 6]
+uv = [88, 69]
+
+[[part.boxes]]
+at = [24.0, 20.0, 14.0]
+size = [2, 10, 6]
+uv = [104, 69]
+
+[[part.boxes]]
+at = [11.0, 16.0, 13.0]
+size = [10, 4, 6]
+uv = [120, 69]
 
 [[part]]
 name = "link-x"
@@ -63,7 +93,7 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.0, 13.0]
 size = [2, 6, 6]
-uv = [192, 32]
+uv = [152, 69]
 
 [[part]]
 name = "link+x"
@@ -76,7 +106,7 @@ voxels = "."
 [[part.boxes]]
 at = [30.0, 13.0, 13.0]
 size = [2, 6, 6]
-uv = [208, 32]
+uv = [168, 69]
 
 [[part]]
 name = "link-z"
@@ -89,7 +119,7 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 13.0, 0.0]
 size = [6, 6, 2]
-uv = [224, 32]
+uv = [184, 69]
 
 [[part]]
 name = "link+z"
@@ -102,10 +132,10 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 13.0, 30.0]
 size = [6, 6, 2]
-uv = [240, 32]
+uv = [200, 69]
 
 [[part]]
-name = "stamps"
+name = "stamp0"
 parent = "body"
 at = [0, 0, 0]
 pivot = [4.0, 4.0, 4.0]
@@ -113,60 +143,94 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 10.0, 14.0]
-size = [4, 20, 4]
-uv = [0, 44]
+at = [9.0, 7.0, 15.0]
+size = [5, 26, 5]
+uv = [216, 69]
 
 [[part.boxes]]
-at = [8.5, 7.0, 13.5]
-size = [5, 4, 5]
-uv = [16, 44]
+at = [9.0, 13.0, 15.0]
+size = [5, 2, 5]
+uv = [236, 69]
 
 [[part.boxes]]
-at = [9.0, 22.0, 18.0]
-size = [4, 2, 3]
-uv = [36, 44]
+at = [8.0, 5.0, 14.0]
+size = [7, 4, 7]
+uv = [0, 100]
 
 [[part.boxes]]
-at = [18.0, 10.0, 14.0]
-size = [4, 20, 4]
-uv = [50, 44]
+at = [9.0, 31.0, 19.0]
+size = [5, 2, 5]
+uv = [28, 100]
+
+[[part]]
+name = "stamp1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [17.5, 7.0, 13.5]
-size = [5, 4, 5]
-uv = [66, 44]
+at = [18.0, 7.0, 15.0]
+size = [5, 26, 5]
+uv = [48, 100]
 
 [[part.boxes]]
-at = [18.0, 22.0, 18.0]
-size = [4, 2, 3]
-uv = [86, 44]
+at = [18.0, 13.0, 15.0]
+size = [5, 2, 5]
+uv = [68, 100]
+
+[[part.boxes]]
+at = [17.0, 5.0, 14.0]
+size = [7, 4, 7]
+uv = [88, 100]
+
+[[part.boxes]]
+at = [18.0, 31.0, 19.0]
+size = [5, 2, 5]
+uv = [116, 100]
 
 [[part]]
 name = "cams"
 parent = "body"
 at = [0, 0, 0]
-pivot = [4.0, 2.75, 2.75]
+pivot = [4.0, 2.75, 2.5]
 box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 20.5, 20.5]
+at = [0.0, 35.0, 20.0]
 size = [32, 3, 3]
-uv = [100, 44]
+uv = [136, 100]
 
 [[part.boxes]]
-at = [9.0, 19.0, 19.0]
-size = [4, 6, 6]
-uv = [170, 44]
-
-[[part.boxes]]
-at = [18.0, 19.0, 19.0]
-size = [4, 6, 6]
+at = [9.0, 33.0, 18.0]
+size = [5, 7, 7]
 turn = [45.0, 0.0, 0.0]
-uv = [190, 44]
+uv = [206, 100]
 
-# working: the cams turn and the stamps rise slowly and drop
+[[part.boxes]]
+at = [9.0, 30.0, 19.0]
+size = [5, 2, 5]
+uv = [230, 100]
+
+[[part.boxes]]
+at = [18.0, 33.0, 18.0]
+size = [5, 7, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 131]
+
+[[part.boxes]]
+at = [18.0, 30.0, 19.0]
+size = [5, 2, 5]
+uv = [24, 131]
+
+[[part.boxes]]
+at = [29.0, 25.0, 25.0]
+size = [3, 20, 20]
+uv = [44, 131]
+
+# working: the cams turn, and the stamps rise on them and drop, one half a turn after the other
 [[clip]]
 name = "work"
 length = 1.0
@@ -174,10 +238,14 @@ loop = true
 key = [
   { part = "cams", t = 0.0, turn = [0, 0, 0] },
   { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamps", t = 0.0, move = [0, 0, 0] },
-  { part = "stamps", t = 0.7, move = [0, 1, 0], ease = "smooth" },
-  { part = "stamps", t = 0.8, move = [0, 0, 0] },
-  { part = "stamps", t = 1.0, move = [0, 0, 0] },
+  { part = "stamp0", t = 0.0, move = [0, 0, 0] },
+  { part = "stamp0", t = 0.55, move = [0, 3, 0], ease = "smooth" },
+  { part = "stamp0", t = 0.62, move = [0, 0, 0] },
+  { part = "stamp0", t = 1.0, move = [0, 0, 0] },
+  { part = "stamp1", t = 0.0, move = [0, 3, 0] },
+  { part = "stamp1", t = 0.07, move = [0, 0, 0] },
+  { part = "stamp1", t = 0.55, move = [0, 0, 0] },
+  { part = "stamp1", t = 1.0, move = [0, 3, 0], ease = "smooth" },
 ]
 
 [[state]]
