@@ -1390,8 +1390,9 @@ impl App {
         self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
         self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(&self.sky, self.seed, &self.world, p.pos, wt, &mut self.audio) };
-        self.audio.hold("music.menu", if title { 1.0 } else { 0.0 });
-        self.audio.music(!title);
+        let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
+        self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
+        self.audio.music(world_music);
         // a grey sky under cloud, darker in rain (ADR 0076)
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
@@ -2430,6 +2431,14 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
 }
 
+/// The music's two voices: the title's (`music.menu`) and a world's. They play only where someone is at the window
+/// and has not scripted the run: a test, a benchmark, a shot or the gate's runs go off screen (or are `acts=`
+/// scripted) and must not start music on the developer's machine.
+fn music_voices(title: bool, onscreen: bool, scripted: bool) -> (bool, bool) {
+    let listen = onscreen && !scripted;
+    (listen && title, listen && !title)
+}
+
 /// The `field=` argument: the home's field is scaled by it for this run (0164-magnetic-field).
 /// Not a finite number reads as none given (1); a number is held to 0..10 (at 10 the oval is 6 degrees from the
 /// pole, its band clear of it).
@@ -2904,6 +2913,18 @@ mod tests {
         assert_eq!(aurora_post(&w, 0.0, 0.0, 0.0)[1], 0.0, "field=0: none");
         assert_eq!(aurora_post(&w, 1.0, 1.0, 0.0)[1], 0.0, "by day: none");
         assert!(aurora_post(&w, 1.0, 0.1, 0.0)[1] < aurora_post(&w, 1.0, 0.0, 0.0)[1], "fading through twilight");
+    }
+
+    /// The music starts only where someone is at the window: the gate's runs, a benchmark, a shot and every test run
+    /// off screen, and music on the developer's machine for each of them is what they asked to stop.
+    #[test]
+    fn the_music_plays_only_with_someone_at_the_window() {
+        assert_eq!(music_voices(true, true, false), (true, false), "the title's, on screen");
+        assert_eq!(music_voices(false, true, false), (false, true), "a world's, on screen");
+        assert_eq!(music_voices(true, false, false), (false, false), "none on the title's run off screen");
+        assert_eq!(music_voices(false, false, false), (false, false), "none in a benchmark's or a shot's");
+        assert_eq!(music_voices(false, true, true), (false, false), "none in a run acts= scripts, on screen or not");
+        assert_eq!(music_voices(true, true, true), (false, false), "nor on its title");
     }
 
     /// ADR 0115: the hand (an item or the bare arm) shows in play, not with a tool of its own up, the numbers'
