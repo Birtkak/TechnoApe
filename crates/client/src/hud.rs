@@ -372,15 +372,30 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
     for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
         p.rect(4.0, y, width, LINE, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
-        // a line with a place to go to (x,y,z) is marked while the chat is open: a click there goes
+        // a line with a place to go to (x,y,z), or one that names a folder of ours (a save, a bug report, a clip), is
+        // marked while the chat is open: a click there goes or opens it. The place is green-marked; a folder's path
+        // is written in the same green and underlined, so a line that can be clicked reads as a link (the developer,
+        // 2026-12-06: "that location is not colour coded so its not clear u can click it").
         let place = typing.is_some() && engine::net::place_in(lines[*line].1).is_some();
-        p.rect(4.0, y, 3.0, LINE, if place { [0.42, 0.86, 0.45, 1.0] } else { [CYAN[0], CYAN[1], CYAN[2], 0.8 * a] }, 0);
-        p.text(12.0, y + 2.0, r, [c[0], c[1], c[2], *a]);
+        let folder = typing.is_some() && crate::play::opens_a_folder(lines[*line].1);
+        let link = place || folder;
+        p.rect(4.0, y, 3.0, LINE, if link { [0.42, 0.86, 0.45, 1.0] } else { [CYAN[0], CYAN[1], CYAN[2], 0.8 * a] }, 0);
+        if let Some((at, len)) = folder.then(|| crate::play::folder_word(r)).flatten() {
+            // the path in the link's green, the words round it in the line's own colour
+            let (before, path, after) = (&r[..at], &r[at..at + len], &r[at + len..]);
+            let mut x = 12.0;
+            for (s, col) in [(before, *c), (path, [0.42, 0.86, 0.45]), (after, *c)] {
+                p.text(x, y + 2.0, s, [col[0], col[1], col[2], *a]);
+                x += text_width(s);
+            }
+        } else {
+            p.text(12.0, y + 2.0, r, [c[0], c[1], c[2], *a]);
+        }
         // who said it, in the accent, over the line's own white
         if let Some(end) = r.find('>').filter(|_| r.starts_with('<')) {
             p.text(12.0, y + 2.0, &r[..=end], [CYAN[0], CYAN[1], CYAN[2], *a]);
         }
-        if place {
+        if link {
             p.rect(12.0, y + LINE - 3.0, text_width(r), 1.0, [0.42, 0.86, 0.45, 0.8], 0);
         }
         if typing.is_some() {

@@ -184,31 +184,79 @@ fn capital(s: &str) -> String {
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
-/// The folder a chat line names, if it names one of ours: a word that starts with one of `FOLDERS` (a bug report's
-/// `bugs/<time>/`, a save's `saves/...`), resolved against the working folder, that exists and lies inside it --
-/// a line from another player can name any path, so nothing outside our own folders is ever opened. The developer
-/// (bugs/2026-12-06_14-08-21): "make it so u can click the save location in chat and it opens it up in explorer".
+/// The folders a chat line may name and have opened: our own (a bug report's `bugs/<time>/`, a save's `saves/...`, a
+/// clip's `clips/...`). Nothing else is ever opened.
+const OPEN_FOLDERS: [&str; 5] = ["bugs/", "saves/", "out/", "clips/", "data/"];
+
+/// The first word of `line` that names one of `OPEN_FOLDERS`, with its byte range in `line`: what the chat colours
+/// as a link, and what a click opens.
+pub(crate) fn folder_word(line: &str) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let w = &line[start..i];
+        if OPEN_FOLDERS.iter().any(|f| w.starts_with(f)) {
+            return Some((start, i - start));
+        }
+    }
+    None
+}
+
+/// Whether `line` names one of `OPEN_FOLDERS`: the chat marks such a line as clickable (a colour, so it reads as a
+/// link), without touching the disk on every frame.
+pub(crate) fn opens_a_folder(line: &str) -> bool {
+    folder_word(line).is_some()
+}
+
+/// The folder a chat line names, if it names one of ours: a word that starts with one of `OPEN_FOLDERS` (a bug
+/// report's `bugs/<time>/`, a save's `saves/...`), resolved against the working folder, that exists and lies inside
+/// it -- a line from another player can name any path, so nothing outside our own folders is ever opened. The
+/// developer (bugs/2026-12-06_14-08-21): "make it so u can click the save location in chat and it opens it up in
+/// explorer".
 fn openable_path(line: &str) -> Option<std::path::PathBuf> {
-    const FOLDERS: [&str; 5] = ["bugs/", "saves/", "out/", "clips/", "data/"];
-    let word = line.split_whitespace().find(|w| FOLDERS.iter().any(|f| w.starts_with(f)))?;
+    let (at, len) = folder_word(line)?;
     // (a full stop after a path is part of a sentence, but a path's own `..` is a step up: only the other marks
     // are trimmed, and the prefix check below refuses one that climbs out)
-    let word = word.trim_end_matches([',', ';', ')', ']', '"', '\'']);
+    let word = line[at..at + len].trim_end_matches([',', ';', ')', ']', '"', '\'']);
     let here = std::env::current_dir().ok()?.canonicalize().ok()?;
     let path = here.join(word).canonicalize().ok()?;
     path.starts_with(&here).then_some(path)
 }
 
-/// Opens `path` in the platform's file manager, best effort: a run off screen has no one to show it to.
-fn open_in_file_manager(path: &std::path::Path) {
+/// Opens `path`'s location in the platform's file manager (a folder as itself, a file as the folder it lies in), best
+/// effort: a run off screen has no one to show it to.
+///
+/// Windows opens it with `cmd /C start "" <path>`, not by spawning `explorer` itself: spawned directly from the game,
+/// explorer came up with "Application Error 0xc0000142" (the developer, bugs/2026-12-06_14-08-21's follow-up), while
+/// the shell's own `start` opens a folder as the desktop does.
+fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
+    let folder = if path.is_dir() { path.to_path_buf() } else { path.parent().map_or_else(|| path.to_path_buf(), std::path::Path::to_path_buf) };
     #[cfg(target_os = "windows")]
-    let (cmd, arg) = ("explorer", path.as_os_str());
-    #[cfg(target_os = "macos")]
-    let (cmd, arg) = ("open", path.as_os_str());
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let (cmd, arg) = ("xdg-open", path.as_os_str());
-    if let Err(e) = std::process::Command::new(cmd).arg(arg).spawn() {
-        eprintln!("[technoape] could not open {}: {e}", path.display());
+    {
+        use std::os::windows::process::CommandExt;
+        // (no console window: this is a GUI game)
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &folder.to_string_lossy()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("cmd /C start: {e}"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let cmd = "open";
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        let cmd = "xdg-open";
+        std::process::Command::new(cmd).arg(&folder).spawn().map(|_| ()).map_err(|e| format!("{cmd}: {e}"))
     }
 }
 
@@ -804,7 +852,7 @@ impl App {
                 let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
                 if a == "L" || material != AIR {
                     self.link.send(ToServer::Body { seq: self.pred.fresh(), id, at: at.to_array(), material });
-                    self.swung(self.start.elapsed().as_secs_f64());
+                    self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
                 }
             }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
@@ -817,7 +865,7 @@ impl App {
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
-                self.swung(self.start.elapsed().as_secs_f64());
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
             // no dig rule), the place button held `PICK_HOLD` with no block in hand picks it up (`picks_with`)
@@ -858,7 +906,7 @@ impl App {
             "R" if self.put_down_target().is_some() => {
                 let at = self.put_down_target().unwrap();
                 self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Pile(at), 0), 1);
-                self.swung(self.start.elapsed().as_secs_f64());
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
             }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
@@ -873,7 +921,7 @@ impl App {
                     self.held = Some((dig, at, at));
                 } else if dig {
                     // a swing at the air (bugs/2026-11-29_15-07-10): every left click is seen
-                    self.swung(self.start.elapsed().as_secs_f64());
+                    self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Dig);
                 }
             }
             "l" | "r" => {
@@ -1027,7 +1075,7 @@ impl App {
                 let n = drops(self.inv.get(self.slot).copied().flatten(), all, phys::free(&self.world, &self.me, self.flying));
                 if n > 0 {
                     self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ground, 0), n);
-                    self.swung(self.start.elapsed().as_secs_f64());
+                    self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }
             // F swaps the hand's stack and the offhand's (ADR 0321)
@@ -1229,10 +1277,13 @@ impl App {
                     self.link.send(ToServer::Chat(format!("/goto {:.4},{:.4},{:.4}", d.x, d.y, d.z)));
                     self.typing = None;
                 } else if let Some(p) = text.as_deref().and_then(openable_path) {
-                    // a line that names a folder of ours (a bug report's, a save's): a click opens it in the file
-                    // manager (the developer, bugs/2026-12-06_14-08-21)
+                    // a line that names a folder of ours (a bug report's, a save's, a clip's): a click opens it in
+                    // the file manager (the developer, bugs/2026-12-06_14-08-21)
                     self.audio.play("ui.click", None, 1.0, 1.0, false);
-                    open_in_file_manager(&p);
+                    if let Err(e) = open_in_file_manager(&p) {
+                        let shown = p.display().to_string();
+                        self.chat_line(format!("could not open {shown}: {e}"));
+                    }
                     self.typing = None;
                 }
             }
@@ -2046,7 +2097,7 @@ impl App {
         let sound = if self.aim_plant() { "dig.plant" } else { "pickup" };
         self.audio.play(sound, Some(self.world.block_centre(at)), 1.0, 1.0, true);
         self.taking = Some((at, seq));
-        self.swung(self.start.elapsed().as_secs_f64());
+        self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Take);
     }
 
     /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
@@ -2110,7 +2161,7 @@ impl App {
     pub(crate) fn creative_hit(&mut self, dig: bool) {
         if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
             self.apply(&s, dig);
-            self.swung(self.start.elapsed().as_secs_f64());
+            self.swung(self.start.elapsed().as_secs_f64(), if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
         }
     }
 
@@ -2254,14 +2305,15 @@ impl App {
         if prospect.is_none() && farm.is_none() {
             self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);
         }
-        self.swung(now);
+        self.swung(now, engine::hand::Swing::Strike);
     }
 
-    /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, each hit of a held dig; the block
-    /// drawn in hand dips on it (ADR 0031), a model in hand or the bare arm strikes in toward the aim (models.rs). A new one
-    /// starts it over.
-    pub(crate) fn swung(&mut self, now: f64) {
-        self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
+    /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
+    /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
+    /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
+    pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
+        self.swing = (kind, now);
+        self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
 
     pub(crate) fn held_count(&self, m: u16) -> u32 {
@@ -2291,7 +2343,7 @@ impl App {
         }
         // what the player sees of it at once (ADR 0031): the hand dips, the cells break or place with their effects
         let now = self.start.elapsed().as_secs_f64();
-        self.swung(now);
+        self.swung(now, if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
         // the cells' deltas, as the server's are (frame.rs): each its effect, the first its sound, heard the
         // frame of the click (fundamentals.md)
         // the bed item puts a bed's foot turned the way the player looks, as the server does (ADR 0287); its head
@@ -2364,7 +2416,7 @@ impl App {
         // (finished, or at once when shorter than the network's allowance: nothing more until the aim moves on)
         let done = begun.is_some() || need <= engine::edit::DIG_LAG_S as f64;
         self.body_dig = Some((id, hit, if done { f64::INFINITY } else { now }));
-        self.swung(now);
+        self.swung(now, engine::hand::Swing::Dig);
     }
 
     pub(crate) fn dig_step(&mut self, now: f64) {
@@ -2383,7 +2435,7 @@ impl App {
         if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.aim.is_some()) {
             if let Some(s) = self.shape(true, at, end).filter(|s| s.fits(&self.world) && edit::dig_time(&self.world, s) == 0.0 && s.cells().any(|c| self.world.block(c) != AIR)) {
                 self.apply(&s, true);
-                self.swung(now);
+                self.swung(now, engine::hand::Swing::Dig);
                 (self.held, self.dig_again) = (None, false);
                 return;
             }
@@ -2410,7 +2462,7 @@ impl App {
         if now - self.dig_hit >= HIT_S {
             self.dig_hit = now;
             self.hit(&s);
-            self.swung(now);
+            self.swung(now, engine::hand::Swing::Dig);
         }
         if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
             self.hold.done();
@@ -2876,7 +2928,7 @@ impl App {
                 let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
             // the offhand's block, its mirror at the lower left, still (ADR 0321)
             if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -2884,7 +2936,7 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {
@@ -3148,6 +3200,19 @@ mod complete_tests {
         assert!(openable_path("saved to saves/../..").is_none(), "climbing out of the folder is refused");
         assert!(openable_path("nothing to open here").is_none());
         let _ = std::fs::remove_dir("out/path-test");
+    }
+
+    /// The chat marks the path it would open, and only one in our own folders: a line about the weather or another
+    /// machine's path reads as plain text.
+    #[test]
+    fn the_chat_finds_the_folder_a_click_would_open() {
+        let line = "bug report saved to bugs/2026-12-06_14-08-21/";
+        let (at, len) = folder_word(line).unwrap();
+        assert_eq!(&line[at..at + len], "bugs/2026-12-06_14-08-21/");
+        assert!(opens_a_folder("clip saved: clips/2026-12-06_14-08-00.gif"));
+        assert!(!opens_a_folder("nothing at all here"));
+        assert!(!opens_a_folder("saved to C:/Windows/System32/"), "not one of ours");
+        assert!(!opens_a_folder("out of the rain"), "a word that starts like a folder is not one");
     }
 
     #[test]
