@@ -1,0 +1,60 @@
+# A draft reeds (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (four stalks of reed and two crossed clumps, heads and leaves); made by tools/paint_reeds_model.py.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 9.0]
+size = [2, 38, 2]
+turn = [4.0, 0.0, 2.4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 38.0, 9.0]
+size = [2, 6, 2]
+turn = [4.0, 0.0, 2.4]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [18.0, 0.0, 12.0]
+size = [2, 46, 2]
+turn = [-3.0, 0.0, -1.7999999999999998]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [18.0, 46.0, 12.0]
+size = [2, 6, 2]
+turn = [-3.0, 0.0, -1.7999999999999998]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 22.0]
+size = [2, 34, 2]
+turn = [3.5, 0.0, 2.1]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 21.0]
+size = [2, 42, 2]
+turn = [-4.0, 0.0, -2.4]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [23.0, 42.0, 21.0]
+size = [2, 6, 2]
+turn = [-4.0, 0.0, -2.4]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [1.0, 0.0, 14.0]
+size = [30, 42, 0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [14.0, 0.0, 1.0]
+size = [0, 42, 30]
+uv = [116, 0]

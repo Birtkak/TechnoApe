@@ -767,6 +767,28 @@ impl Still {
             let mut alts = Vec::new();
             let mut looks = Vec::new();
             if r.kind == Kind::Plant {
+                // a plant with a model of its own (the reeds: bugs/2026-12-06_14-06-25, "still ugly and flat
+                // looking" -- two crossed painted planes are flat from every side) is drawn as its boxes, still
+                // swayed and tinted as a plant
+                let toml = dir.join(format!("{}.toml", r.name));
+                if toml.exists() {
+                    let png = dir.join(format!("{}.png", r.name));
+                    let read = || -> Result<(Model, crate::models::Painting), String> {
+                        let text = std::fs::read_to_string(&toml).map_err(|e| e.to_string())?;
+                        let m = Model::parse(&r.name, &text, palette)?;
+                        let p = crate::models::painting(&std::fs::read(&png).map_err(|e| format!("{}.png: {e}", r.name))?, palette).map_err(|e| format!("{}.png: {e}", r.name))?;
+                        m.check_painting(&p)?;
+                        Ok((m, p))
+                    };
+                    match read().and_then(|(m, p)| s.push(&r.name, &p, m.rest_faces(), PLANT)) {
+                        Ok(f) => alts.push(f),
+                        Err(e) => bad.push(format!("data/models/{}: {e}", r.name)),
+                    }
+                    s.rows.push(alts);
+                    s.looks.push(looks);
+                    s.back.push(None);
+                    continue;
+                }
                 // a plant: its painting, alternates <name>.1.png to .4, and a painting per look
                 let one = |base: &str, s: &mut Still| -> Option<Result<(u32, u32), String>> {
                     let png = plants.join(format!("{base}.png"));
@@ -1376,10 +1398,15 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             let shrub = s.faces[s.rows[r][0].0 as usize][13] & SHRUB != 0;
             assert_eq!(shrub, plant && row.planes >= 4, "{}", row.name);
         }
-        // a reed bed has depth: its inside a darker painting, and four outlines so no stand looks stamped
+        // a reed bed has depth: its inside a darker painting, and four outlines so no stand looks stamped -- or, a
+        // plant drawn from a model (the reeds since 2026-12-06), its own boxes, which need no darker inside
         let reeds = CLUTTER.iter().position(|r| r.name == "reeds").unwrap();
-        assert!(s.back[reeds].is_some(), "reeds.back.png");
-        assert_eq!(s.rows[reeds].len(), 4, "reeds and .1 to .3");
+        if s.back[reeds].is_none() {
+            assert_eq!(s.rows[reeds].len(), 1, "a plant with a model draws its boxes");
+        } else {
+            assert!(s.back[reeds].is_some(), "reeds.back.png");
+            assert_eq!(s.rows[reeds].len(), 4, "reeds and .1 to .3");
+        }
         assert!(CLUTTER[reeds].wades, "reeds stand in shallow water");
     }
 

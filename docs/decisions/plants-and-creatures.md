@@ -317,6 +317,17 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
   grassland river's bank (`near = "water"`); a meadow's edge fraying into tufts on a biome border; a covered grass
   block still shows the fringe far away [0091].
 
+### The reeds are a model [0379, 2026-12-06]
+The developer (bugs/2026-12-06_14-06-25: "reeds still ugly and flat looking"): a plant drawn as two crossed painted
+planes is paper-thin from every side, and repainting the reeds' blades did not fix it. A plant row may now have a
+**model** like a clutter row (`data/models/<name>.toml`): `clutter::Still::load` loads it, pushes its boxes with the
+plant flag (so they sway, fade and take the climate tint as a plant does), and skips the paintings -- the row is still
+a plant (cut for plant fibre, seasonal, wading). `reeds` has one: four voxel stalks with joints, cattail heads and
+leaves, and two crossed painted clumps between them (`tools/paint_reeds_model.py`), so the bed has real stalks and
+painted foliage. Its `data/plants/reeds*` paintings and `tools/paint_reeds.py` are no longer read; they stay as
+paintings for a far view that does not exist yet. The test `every_row_has_a_model_that_loads` holds a plant with a
+model to its boxes (1 alternate, no darker inside).
+
 ### No fake clutter: a plant gives what it is cut for [0376, 2026-12-06]
 The developer (2026-12-06): "There are fake grasses again u cannot mine ... Remove fake clutter". Three plant rows
 gave nothing (`wild wheat`, `flowers`, `berry bush`), and the server refuses to cut a plant for nothing (`piles::take`:

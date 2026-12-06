@@ -595,3 +595,5 @@ data/models/wooden shaft.toml
 data/models/wooden shaft.png
 data/models/crusher.toml
 data/models/crusher.png
+data/models/reeds.toml
+data/models/reeds.png
