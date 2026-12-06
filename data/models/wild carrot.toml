@@ -1,5 +1,5 @@
 # A draft wild carrot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (feathery leaves under white flower heads); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (feathery leaves, white umbels and the orange root's shoulder); made by tools/paint_crops_flint.py.
 colours = ["grass"]
 
 [[part]]
@@ -19,31 +19,72 @@ turn = [0.0, 90.0, 0.0]
 uv = [28, 0]
 
 [[part.boxes]]
-at = [14.0, 0.0, 14.0]
-size = [1, 22, 1]
+at = [9.0, 1.0820134396199137, 15.390457856468856]
+size = [2, 1, 5]
+turn = [0.0, 0.0, -1.9671951211057603]
 uv = [56, 0]
 
 [[part.boxes]]
-at = [11.0, 22.0, 11.0]
+at = [11.8, 2.612717669690028, 17.291507387766615]
+size = [2, 1, 5]
+turn = [0.0, 0.0, -30.980769763700664]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [14.6, 1.3652097329031676, 16.81090473313816]
+size = [2, 1, 5]
+turn = [0.0, 0.0, 23.1019608839415]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [17.4, 0.8043871417175978, 19.095105627318844]
+size = [2, 1, 5]
+turn = [0.0, 0.0, -32.48949677683413]
+uv = [14, 10]
+
+[[part.boxes]]
+at = [20.200000000000003, 2.4745526381302625, 12.941530294949189]
+size = [2, 1, 5]
+turn = [0.0, 0.0, 30.930663105100393]
+uv = [28, 10]
+
+[[part.boxes]]
+at = [23.0, 2.97768211690709, 16.70089647686109]
+size = [2, 1, 5]
+turn = [0.0, 0.0, -2.4090623459778726]
+uv = [42, 10]
+
+[[part.boxes]]
+at = [13.0, 0.0, 14.0]
+size = [1, 23, 1]
+uv = [56, 10]
+
+[[part.boxes]]
+at = [10.0, 23.0, 11.0]
 size = [7, 1, 7]
-uv = [0, 23]
+uv = [60, 10]
 
 [[part.boxes]]
 at = [18.0, 0.0, 17.0]
-size = [1, 18, 1]
-uv = [28, 23]
+size = [1, 19, 1]
+uv = [88, 10]
 
 [[part.boxes]]
-at = [15.0, 18.0, 14.0]
+at = [15.0, 19.0, 14.0]
 size = [7, 1, 7]
-uv = [32, 23]
+uv = [0, 34]
 
 [[part.boxes]]
-at = [12.0, 0.0, 18.0]
-size = [1, 16, 1]
-uv = [60, 23]
+at = [12.0, 0.0, 19.0]
+size = [1, 17, 1]
+uv = [28, 34]
 
 [[part.boxes]]
-at = [9.0, 16.0, 15.0]
+at = [9.0, 17.0, 16.0]
 size = [7, 1, 7]
-uv = [0, 42]
+uv = [32, 34]
+
+[[part.boxes]]
+at = [14.0, 0.0, 15.0]
+size = [4, 2, 4]
+uv = [60, 34]

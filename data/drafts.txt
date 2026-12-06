@@ -597,3 +597,5 @@ data/models/crusher.toml
 data/models/crusher.png
 data/models/reeds.toml
 data/models/reeds.png
+data/models/flowers.toml
+data/models/flowers.png

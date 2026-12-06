@@ -1,5 +1,5 @@
 # A draft wild potato (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a leafy potato plant in flower, a tuber showing); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a potato plant in flower, its leaves and blooms round the clump, a tuber showing); made by tools/paint_crops_flint.py.
 colours = ["grass"]
 
 [[part]]
@@ -16,15 +16,81 @@ uv = [0, 0]
 at = [5.0, 0.0, 16.0]
 size = [22, 16, 0]
 turn = [0.0, 60.0, 0.0]
-uv = [0, 16]
+uv = [44, 0]
 
 [[part.boxes]]
 at = [5.0, 0.0, 16.0]
 size = [22, 16, 0]
 turn = [0.0, 120.0, 0.0]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [8.0, 0.8100461759604514, 14.229759210720658]
+size = [5, 1, 3]
+turn = [0.0, 0.0, 9.291649407241493]
+uv = [44, 16]
+
+[[part.boxes]]
+at = [11.2, 2.4093997681047767, 13.59641776047647]
+size = [5, 1, 3]
+turn = [0.0, 0.0, -0.3730397345498204]
+uv = [60, 16]
+
+[[part.boxes]]
+at = [14.4, 0.036550777265802026, 16.612375900149345]
+size = [5, 1, 3]
+turn = [0.0, 0.0, -26.29319217056036]
+uv = [76, 16]
+
+[[part.boxes]]
+at = [17.6, 0.9826279452536255, 13.624476209282875]
+size = [5, 1, 3]
+turn = [0.0, 0.0, 34.74001446738839]
 uv = [0, 32]
+
+[[part.boxes]]
+at = [20.8, 1.1363322604447603, 12.718602061271667]
+size = [5, 1, 3]
+turn = [0.0, 0.0, 9.269408436957747]
+uv = [16, 32]
+
+[[part.boxes]]
+at = [24.0, 0.22017494961619377, 13.579041996970773]
+size = [5, 1, 3]
+turn = [0.0, 0.0, 32.94598609441891]
+uv = [32, 32]
+
+[[part.boxes]]
+at = [11.0, 0.0, 12.0]
+size = [1, 9, 1]
+uv = [48, 32]
+
+[[part.boxes]]
+at = [10.0, 9.0, 12.0]
+size = [3, 2, 3]
+uv = [52, 32]
+
+[[part.boxes]]
+at = [20.0, 0.0, 14.0]
+size = [1, 8, 1]
+uv = [64, 32]
+
+[[part.boxes]]
+at = [19.0, 8.0, 14.0]
+size = [3, 2, 3]
+uv = [68, 32]
+
+[[part.boxes]]
+at = [15.0, 0.0, 21.0]
+size = [1, 7, 1]
+uv = [80, 32]
+
+[[part.boxes]]
+at = [14.0, 7.0, 21.0]
+size = [3, 2, 3]
+uv = [84, 32]
 
 [[part.boxes]]
 at = [10.0, 0.0, 18.0]
 size = [4, 3, 4]
-uv = [44, 32]
+uv = [0, 42]

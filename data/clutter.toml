@@ -158,6 +158,17 @@ season = ["spring", "summer", "autumn"]
 
 
 
+
+# Flowers: stems and heads, a model now (2026-12-06) like the reeds; cut for plant fibre as the grasses are, so a
+# meadow's flowers are real clutter and not a painted sheet
+[[clutter]]
+name = "flowers"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["grass", "meadow grass", "tundra grass", "savanna grass"]
+near = "open"
+season = ["spring", "summer"]
+
 # Simple farming (ADR 0285): wild potatoes and carrots, rare, in the climates each likes (data/biomes.toml lists
 # them: potatoes in the temperate forest and the grassland, carrots in the cold forest, the grassland and the
 # tundra). `least`: a pick-up gives between this many and `gives`' count, by its own roll. `wild`: rolled
