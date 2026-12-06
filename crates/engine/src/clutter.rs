@@ -116,6 +116,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let on = r.on.iter().map(|n| crate::blocks::BLOCKS.placeable().find(|d| &d.name == n).map(|d| d.id).ok_or(format!("{who}: no block '{n}'"))).collect::<Result<Vec<_>, _>>()?;
         let gives = match (&r.gives, r.kind) {
             (Some((n, k)), Kind::Pickup | Kind::Plant) if *k >= 1 => Some((n.clone(), *k)),
+            // (no fake clutter: a plant is cut for what it gives, so a plant that gives nothing is not in the data)
+            (None, Kind::Plant) => return Err(format!("{who}: a plant gives an item and at least one")),
             (None, _) => None,
             _ => return Err(format!("{who}: gives an item and at least one")),
         };
@@ -1453,7 +1455,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn plant_rows_are_checked() {
         let bad = |t: &str| parse(t).is_err();
-        let row = |extra: &str| format!("[[clutter]]\nname = \"x\"\nkind = \"plant\"\non = [\"grass\"]\n{extra}");
+        let row = |extra: &str| format!("[[clutter]]\nname = \"x\"\nkind = \"plant\"\ngives = [\"plant fibre\", 1]\non = [\"grass\"]\n{extra}");
         assert!(!bad(&row("")));
         assert_eq!(parse(&row("")).unwrap()[0].planes, 2, "two planes unless it says");
         assert!(!bad(&row("planes = 4\nlooks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")));
@@ -1463,14 +1465,15 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nwades = true\n"), "wading is a plant's");
         assert!(bad(&row("looks = { fruit = [\"midsummer\"] }\n")));
         assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nplanes = 2\n"), "planes are a plant's");
+        // no fake clutter: a plant gives what it is cut for
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"plant\"\non = [\"grass\"]\n"), "a plant that gives nothing");
         assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nlooks = { a = [\"spring\"] }\n"));
         let r = &parse(&row("looks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")).unwrap()[0];
         assert_eq!(r.looks, vec![("bloom".to_string(), 0b11), ("fruit".to_string(), 0b1000)]);
-        assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).count() >= 7, "short and tall grass, fern, reeds, flowers, meadow grass, berry bush");
-        let bush = CLUTTER.iter().find(|r| r.name == "berry bush").expect("a berry bush");
-        assert!(bush.looks.iter().any(|l| l.1 >> 3 & 1 == 1), "berries in late summer");
-        let flowers = CLUTTER.iter().find(|r| r.name == "flowers").unwrap();
-        assert_eq!((flowers.kind, flowers.seasons), (Kind::Plant, 0b11), "flowers in spring and summer");
+        assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).count() >= 4, "short and tall grass, fern, reeds");
+        // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
+        assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
+        assert!(CLUTTER.iter().any(|r| r.name == "berries"), "the berries are a pick-up");
     }
 
     /// The parts of the year: eighths, early and late halves of `season`'s seasons (ADR 0091).
