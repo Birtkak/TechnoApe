@@ -693,9 +693,9 @@ fn the_fast_canopy_matches_the_plants() {
     let (i, j) = (n / 2, n / 2);
     let leafy = Foot { plant: spruce, h: 8, v: 7, i, j, z: 40 };
     let wood = Foot { plant: cactus, h: 4, v: 9, i, j, z: 45 };
-    let reed = Foot { plant: ROWS.plants.iter().position(|p| p.name == "reed").unwrap(), ..wood };
-    assert_ne!(ROWS.plants[reed.plant].trunk, ROWS.plants[cactus].trunk);
-    for pair in [[leafy, wood], [wood, leafy], [leafy, Foot { z: 41, ..leafy }], [wood, reed], [reed, wood]] {
+    let other = Foot { plant: ROWS.plants.iter().position(|p| p.name == "birch").unwrap(), ..wood };
+    assert_ne!(ROWS.plants[other.plant].trunk, ROWS.plants[cactus].trunk);
+    for pair in [[leafy, wood], [wood, leafy], [leafy, Foot { z: 41, ..leafy }], [wood, other], [other, wood]] {
         let feed = || {
             let mut k = 0;
             move |_: usize, _: i32, _: i32| {

@@ -77,13 +77,6 @@ height = [2, 4]
 radius = 0
 
 [[plant]]
-name = "reed"
-shape = "column"
-trunk = "reed"
-height = [1, 2]
-radius = 0
-
-[[plant]]
 name = "birch"
 shape = "round"
 trunk = "birch log"
@@ -230,7 +223,7 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["marsh grass", 0.5]]
-plants = [["reed", 0.3], ["willow", 0.05], ["oak", 0.01], ["shrub", 0.05]]
+plants = [["willow", 0.05], ["oak", 0.01], ["shrub", 0.05]]
 clutter = [["flint", 2.1]]
 undergrowth = [["reeds", 35.0], ["short grass", 20.0]]
 
@@ -438,7 +431,7 @@ top = "mud"
 band = "dirt"
 rock = "stone"
 patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
-plants = [["reed", 0.15], ["spruce", 0.04], ["shrub", 0.08]]
+plants = [["spruce", 0.04], ["shrub", 0.08]]
 clutter = [["twigs", 2], ["mushroom", 0.7], ["berries", 0.42], ["flint", 2.1]]
 undergrowth = [["reeds", 31.1], ["short grass", 25.9]]
 
@@ -449,7 +442,7 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["marsh grass", 0.3], ["jungle grass", 0.15]]
-plants = [["willow", 0.12], ["jungle tree", 0.06], ["reed", 0.15], ["shrub", 0.05]]
+plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05]]
 clutter = [["twigs", 4], ["stick", 1.4], ["mushroom", 1.05], ["flint", 2.1]]
 undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 10.0]]
 
@@ -460,7 +453,7 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["sand", 0.15], ["marsh grass", 0.1]]
-plants = [["willow", 0.2], ["palm", 0.02], ["reed", 0.05]]
+plants = [["willow", 0.2], ["palm", 0.02]]
 clutter = [["twigs", 3], ["stick", 1.05], ["pebbles", 1], ["flint", 2.1]]
 undergrowth = [["reeds", 15.0]]
 
@@ -526,7 +519,7 @@ top = "grass"
 band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2], ["sand", 0.1]]
-plants = [["palm", 0.12], ["shrub", 0.08], ["reed", 0.05]]
+plants = [["palm", 0.12], ["shrub", 0.08]]
 clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["berries", 0.28], ["flint", 2.1]]
 undergrowth = [["tall grass", 31.3], ["short grass", 26.2], ["reeds", 10.5]]
 
@@ -537,7 +530,7 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["marsh grass", 0.55], ["sand", 0.1]]
-plants = [["reed", 0.15], ["shrub", 0.03]]
+plants = [["shrub", 0.03]]
 clutter = [["pebbles", 1], ["flint", 2.1]]
 undergrowth = [["reeds", 30.0], ["short grass", 15.0]]
 
