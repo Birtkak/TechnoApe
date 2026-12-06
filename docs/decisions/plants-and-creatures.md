@@ -261,22 +261,21 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
   `undergrowth` list in `data/biomes.toml` (voxel models stay in `clutter`). Plants roll on their own (`PLANT_ROLL`);
   three in four take their patch's roll (cells about 12 columns across, ragged), so a kind grows in drifts; four
   plants in five follow their patch's flower colour. Open grassland is at least 85 % covered at normal (tested). Dry
-  scrub is about two thirds covered, tall grass and wild wheat in drifts, which the climate tint turns straw [0091].
+  scrub is about two thirds covered, tall grass in drifts, which the climate tint turns straw [0091].
 - **Shape**: each plane leans `PLANT_LEAN` (0.26 rad, 15 degrees) to its own side by turns; tall grass has three
   planes. Each plant turns to any angle, stands up to a third of a block off its cell's middle, and has its own width
   and height, all from the column's hash in the shader (`still_local`, shared with the BLAS so its shadow matches)
   [0091].
 - **Painting sizes** at 32 px a metre, a column's painting 32 px wide so neighbours merge: short grass 32x13, tall
-  grass 32x32, wild wheat 32x40, fern 48x22, reeds 32x64, flowers 32x16, berry bush 40x40. A painting is at most
-  64 x 80 px (2 m wide, 2.5 m high). Variants `.1`, `.2` and so on by the place's hash; the bush's `.bloom` (late
-  spring) and `.fruit` (late summer). Files are in `data/plants/` (placeholders from `tools/paint_plants.py` until
+  grass 32x32, fern 48x22, reeds 32x64. A painting is at most 64 x 80 px (2 m wide, 2.5 m high). Variants `.1`,
+  `.2` and so on by the place's hash. Files are in `data/plants/` (placeholders from `tools/paint_plants.py` until
   repainted) [0091, 0133].
 - **Short grass**: three outlines 0.75 m high with a third more blades; the fourth (`.3`, one in four by hash) stays
   the 0.4 m young tuft [0099].
-- **Shrubs** (four planes, the berry bush; `SHRUB` flag): three leaning crosses of three planes at fixed offsets and
-  sizes (`plant_faces`), a lobed clump wider than tall, lopsided by the hash; seen twice as far as the grass (up to
-  120 m); about one in forty plants in grassland; spring to autumn only [0091]. (The leaf-block shrub of the trees is
-  a separate thing and takes the crowns' fluff.)
+- **Shrubs** (four planes, `SHRUB` flag): three leaning crosses of three planes at fixed offsets and sizes
+  (`plant_faces`), a lobed clump wider than tall, lopsided by the hash; seen twice as far as the grass (up to 120 m).
+  No row is a shrub since 0376 (the berry bush gave nothing); the shape stays for a shrub that does [0091]. (The
+  leaf-block shrub of the trees is a separate thing and takes the crowns' fluff.)
 - **Vegetation setting** (Graphics: few / normal / many = 0.4 / 1.0 / 1.6 of the density; `vegetation=`), far
   distance 48 / 80 / 112 m. Each plant shrinks into the ground over the last fifth of its own reach (55 to 100 % of
   the far one, by its hash). A plant past its reach is not drawn [0091, 0103].
@@ -317,6 +316,18 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
 - **Not done**: far plane cards from the `.far` paintings; a reed bed in the open at a lake's edge and reeds on a
   grassland river's bank (`near = "water"`); a meadow's edge fraying into tufts on a biome border; a covered grass
   block still shows the fringe far away [0091].
+
+### No fake clutter: a plant gives what it is cut for [0376, 2026-12-06]
+The developer (2026-12-06): "There are fake grasses again u cannot mine ... Remove fake clutter". Three plant rows
+gave nothing (`wild wheat`, `flowers`, `berry bush`), and the server refuses to cut a plant for nothing (`piles::take`:
+"a plant is never cut for nothing"), so they were drawn all over the meadows and could not be cleared. They are gone
+from `data/clutter.toml` and from every biome's `undergrowth`; the share each had on its biome went to the rows that
+stay, so each biome's cover is what it was (the `undergrowth` weights are the column's chance in hundredths, not a
+sum of 100: grassland keeps 99.5). `clutter::parse` now refuses a `plant` with no `gives`, so no fake clutter can come
+back as data, and the server test `a_plant_over_a_pick_up_is_not_cut` holds that every plant gives. The paintings
+`data/plants/flowers.*`, `wild wheat.*` and `berry bush.*` are left in place, unused; the shrub shape (`SHRUB`,
+`plant_faces`) stays for a shrub that gives something. A world's clutter differs from before (the roll's weights moved),
+which is accepted; nothing is stored for clutter, so saves carry over.
 
 ### Simple farming [ADR 0285, 2026-11-28]
 - The developer's ask: "simple farming for now so i can do playthroughs": wild potatoes and carrots, rare, breaking

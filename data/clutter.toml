@@ -138,12 +138,6 @@ on = ["grass", "meadow grass", "cold grass", "scrub grass", "savanna grass"]
 near = "open"
 season = ["spring", "summer", "autumn"]
 
-[[clutter]]
-name = "wild wheat"
-kind = "plant"
-on = ["meadow grass", "savanna grass", "scrub grass"]
-near = "open"
-season = ["summer", "autumn"]
 
 [[clutter]]
 name = "fern"
@@ -162,21 +156,7 @@ on = ["mud", "marsh grass", "sand", "gravel", "dirt"]
 wades = true
 season = ["spring", "summer", "autumn"]
 
-[[clutter]]
-name = "flowers"
-kind = "plant"
-on = ["grass", "meadow grass", "tundra grass", "savanna grass"]
-near = "open"
-season = ["spring", "summer"]
 
-[[clutter]]
-name = "berry bush"
-kind = "plant"
-planes = 4
-on = ["grass", "meadow grass", "cold grass"]
-near = "open"
-season = ["spring", "summer", "autumn"]
-looks = { bloom = ["late spring"], fruit = ["late summer"] }
 
 # Simple farming (ADR 0285): wild potatoes and carrots, rare, in the climates each likes (data/biomes.toml lists
 # them: potatoes in the temperate forest and the grassland, carrots in the cold forest, the grassland and the

@@ -2310,11 +2310,12 @@ fn take_once(s: &mut Server, l: &Link<ToServer, ToClient>, seq: u32, at: Block) 
 
 /// A plant on a column that holds a pick-up in any season is not cut (ADR 0147): the cut's air edit would
 /// hide the pick-up for good. The stone under the grass is taken, and the grass then refused; a grass whose
-/// column's pick-up is out in another season is refused now. A plant that gives nothing (flowers, wild wheat, a
-/// berry bush) is not cut either: no edit, nothing in the slots.
+/// column's pick-up is out in another season is refused now. No plant gives nothing (ADR 0376: no fake clutter).
 #[test]
-fn a_plant_over_a_pick_up_or_giving_nothing_is_not_cut() {
+fn a_plant_over_a_pick_up_is_not_cut() {
     use engine::clutter::CLUTTER;
+    // (every plant gives, so a column with a plant is one whose plant gives; `parse` holds it)
+    assert!(CLUTTER.iter().filter(|r| r.kind == engine::clutter::Kind::Plant).all(|r| r.item().is_some()), "no fake clutter");
     let gives = |c: &Col0| c.plant.is_some_and(|p| CLUTTER[p.row].item().is_some());
     // the stone under the grass: taken, then the grass is refused
     let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_some() && gives(c)).expect("a pick-up under a plant that gives").at);
@@ -2323,9 +2324,6 @@ fn a_plant_over_a_pick_up_or_giving_nothing_is_not_cut() {
     // a pick-up of another season: the plant is refused now
     let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_none() && c.any && gives(c)).expect("a plant on a column with a pick-up in another season").at);
     assert_eq!(take_once(&mut s, &l, 1, at), (false, false), "a column whose pick-up is out in another season keeps its plant");
-    // a plant that gives nothing
-    let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| !c.any && c.plant.is_some() && !gives(c)).expect("a plant that gives nothing").at);
-    assert_eq!(take_once(&mut s, &l, 1, at), (false, false), "a plant that gives nothing is not cut");
     assert!(s.clients[0].slots.iter().all(|x| x.is_none()), "nothing given");
 }
 
