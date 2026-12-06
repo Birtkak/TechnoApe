@@ -184,6 +184,34 @@ fn capital(s: &str) -> String {
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
+/// The folder a chat line names, if it names one of ours: a word that starts with one of `FOLDERS` (a bug report's
+/// `bugs/<time>/`, a save's `saves/...`), resolved against the working folder, that exists and lies inside it --
+/// a line from another player can name any path, so nothing outside our own folders is ever opened. The developer
+/// (bugs/2026-12-06_14-08-21): "make it so u can click the save location in chat and it opens it up in explorer".
+fn openable_path(line: &str) -> Option<std::path::PathBuf> {
+    const FOLDERS: [&str; 5] = ["bugs/", "saves/", "out/", "clips/", "data/"];
+    let word = line.split_whitespace().find(|w| FOLDERS.iter().any(|f| w.starts_with(f)))?;
+    // (a full stop after a path is part of a sentence, but a path's own `..` is a step up: only the other marks
+    // are trimmed, and the prefix check below refuses one that climbs out)
+    let word = word.trim_end_matches([',', ';', ')', ']', '"', '\'']);
+    let here = std::env::current_dir().ok()?.canonicalize().ok()?;
+    let path = here.join(word).canonicalize().ok()?;
+    path.starts_with(&here).then_some(path)
+}
+
+/// Opens `path` in the platform's file manager, best effort: a run off screen has no one to show it to.
+fn open_in_file_manager(path: &std::path::Path) {
+    #[cfg(target_os = "windows")]
+    let (cmd, arg) = ("explorer", path.as_os_str());
+    #[cfg(target_os = "macos")]
+    let (cmd, arg) = ("open", path.as_os_str());
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let (cmd, arg) = ("xdg-open", path.as_os_str());
+    if let Err(e) = std::process::Command::new(cmd).arg(arg).spawn() {
+        eprintln!("[technoape] could not open {}: {e}", path.display());
+    }
+}
+
 impl App {
     /// The felt temperature at the eye and the look-at target's lines (run=play, where the HUD shows them): the
     /// rays a few a frame under `FRAME_PROBES` cells, the value from the last whole set; the lines again when the
@@ -1194,10 +1222,17 @@ impl App {
                     Some(k) => self.chat_rows.get(k).map(|r| r.1),
                     None => self.chat_rows.iter().find(|(b, _)| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|r| r.1),
                 };
-                if let Some(d) = line.and_then(|k| self.chat.get(k)).and_then(|l| engine::net::place_in(&l.1)) {
+                let text = line.and_then(|k| self.chat.get(k)).map(|l| l.1.clone());
+                if let Some(d) = text.as_deref().and_then(engine::net::place_in) {
                     self.audio.play("ui.click", None, 1.0, 1.0, false);
                     // the server says why not in survival
                     self.link.send(ToServer::Chat(format!("/goto {:.4},{:.4},{:.4}", d.x, d.y, d.z)));
+                    self.typing = None;
+                } else if let Some(p) = text.as_deref().and_then(openable_path) {
+                    // a line that names a folder of ours (a bug report's, a save's): a click opens it in the file
+                    // manager (the developer, bugs/2026-12-06_14-08-21)
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    open_in_file_manager(&p);
                     self.typing = None;
                 }
             }
@@ -3101,6 +3136,19 @@ fn creature_names(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod complete_tests {
     use super::*;
+
+    /// A chat line's folder is opened only when it is one of ours and lies inside the working folder: a line from
+    /// another player can name any path, and one climbing out of our folders is refused too.
+    #[test]
+    fn only_our_own_folders_are_opened_from_a_chat_line() {
+        std::fs::create_dir_all("out/path-test").unwrap();
+        assert!(openable_path("bug report saved to out/path-test/").is_some());
+        assert!(openable_path("saved to C:/Windows/System32/").is_none());
+        assert!(openable_path("saved to ../../etc/").is_none());
+        assert!(openable_path("saved to saves/../..").is_none(), "climbing out of the folder is refused");
+        assert!(openable_path("nothing to open here").is_none());
+        let _ = std::fs::remove_dir("out/path-test");
+    }
 
     #[test]
     fn structure_and_spawn_complete_to_the_files_names() {
