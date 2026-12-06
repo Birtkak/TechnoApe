@@ -11,6 +11,9 @@ pub const EVERY: f32 = 0.12;
 pub const FALL: f32 = 0.3;
 /// The most cells a diorama is on an axis.
 pub const MAX_SIDE: i32 = 16;
+/// The id of a guide's water cell (`block = "water"`): water is not a block (it is the liquid's), so the guide
+/// screen draws this cell itself; no block has this id.
+pub const WATER: u16 = u16::MAX;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,7 +45,7 @@ struct RawStep {
     wait: Option<f32>,
 }
 
-/// A cell, or with `to` the box of cells from `at` to `to` (both in), of a block.
+/// A cell, or with `to` the box of cells from `at` to `to` (both in), of a block (or `water`, `WATER`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawPut {
@@ -111,7 +114,7 @@ impl Guide {
         if raw.step.is_empty() {
             return Err("no [[step]]".into());
         }
-        let block = |n: &str| blocks.placeable().find(|d| d.name == n).map(|d| d.id).ok_or_else(|| format!("no block '{n}' in data/blocks.toml"));
+        let block = |n: &str| if n == "water" { Ok(WATER) } else { blocks.placeable().find(|d| d.name == n).map(|d| d.id).ok_or_else(|| format!("no block '{n}' in data/blocks.toml")) };
         let inside = |c: [i32; 3], what: &str| (0..3).all(|a| (0..raw.size[a]).contains(&c[a])).then_some(()).ok_or_else(|| format!("{what} at {c:?}: outside the size {:?}", raw.size));
         let floor = raw.floor.as_deref().map(block).transpose()?;
         let mut steps = Vec::new();
@@ -262,6 +265,14 @@ wait = 1.0
         assert!(bad("wait = 1.0", "wiat = 1.0").contains("wiat"), "an unknown key is an error");
         assert!(bad("wait = 1.0", "wait = -1.0").contains("wait"), "a wait under 0 is refused");
         assert!(bad("wait = 1.0", "wait = nan").contains("wait"), "and not a number");
+    }
+
+    /// Water is not a block, but a guide may draw it: `block = "water"` puts the guide's own water cell.
+    #[test]
+    fn a_guide_may_put_water() {
+        let g = Guide::parse("w", &SMALL.replace("block = \"granite\"", "block = \"water\""), &BLOCKS).unwrap();
+        assert_eq!(g.steps[0].changes[0], ([0, 0, 1], WATER));
+        assert!(BLOCKS.get(WATER).is_none(), "no real block has the water cell's id");
     }
 
     #[test]
