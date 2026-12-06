@@ -8,7 +8,7 @@ use crate::hud;
 use crate::menu::Menu;
 use crate::settings;
 use engine::blocks::BLOCKS;
-use engine::guides::{Guide, Guides, Scene};
+use engine::guides::{Guide, Guides, Scene, WATER};
 use glam::{Mat4, Vec3};
 use std::time::Instant;
 
@@ -246,14 +246,19 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
     }
     let model_of = |id: u16| BLOCKS.get(id).and_then(|d| d.model.as_deref()).and_then(|n| looks.models.iter().find(|m| m.name == n).copied());
     // a cell hides its neighbour's face when it is a whole opaque cube in its place
-    let solid: std::collections::HashSet<[i32; 3]> = cells.iter().filter(|&&(_, id, f)| f >= 1.0 && BLOCKS.opaque(id) && model_of(id).is_none()).map(|c| c.0).collect();
+    let solid: std::collections::HashSet<[i32; 3]> = cells.iter().filter(|&&(_, id, f)| f >= 1.0 && id != WATER && BLOCKS.opaque(id) && model_of(id).is_none()).map(|c| c.0).collect();
     let whole = |k: [i32; 3]| solid.contains(&k);
+    let wet: std::collections::HashSet<[i32; 3]> = cells.iter().filter(|&&(_, id, f)| f >= 1.0 && id == WATER).map(|c| c.0).collect();
     for &(cell, id, fallen) in &cells {
-        let Some(d) = BLOCKS.get(id) else { continue };
         let lift = (1.0 - fallen) * (1.0 - fallen) * 1.2;
         let base = Vec3::new(cell[0] as f32, cell[1] as f32 + lift, cell[2] as f32);
         let lit = if highlights.contains(&cell) { pulse } else { 0.0 };
         let tint = |c: [u8; 3], warm: f32| c.map(|v| v as f32).map(|v| v + (255.0 - v) * lit).zip3([warm * 60.0, warm * 25.0, 0.0]).map(|(v, w)| (v + w).min(255.0) as u8);
+        if id == WATER {
+            water(c, cam, cell, base, fallen, clock, &whole, &wet, &tint);
+            continue;
+        }
+        let Some(d) = BLOCKS.get(id) else { continue };
         if let Some(m) = model_of(id) {
             let warm = if scene.states.contains_key(&cell) { 0.5 + 0.5 * (clock * 11.0).sin().abs() } else { 0.0 };
             // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
@@ -293,6 +298,41 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
             };
             c.quad(cam, base + Vec3::from(*o), Vec3::from(*eu), Vec3::from(*ev), Vec3::from(*n), &tex);
         }
+    }
+}
+
+/// The surface of a guide's water cell, under its top as a pond's is; it ripples with `clock`.
+const WATER_TOP: f32 = 0.85;
+
+/// A water cell at `cell` (drawn from `base`): its surface, unless water lies over it, and its sides where neither
+/// water nor a whole cube is beside it; blue, a ripple's light crossing the surface, the sides darker.
+#[allow(clippy::too_many_arguments)]
+fn water(c: &mut Canvas, cam: &Cam, cell: [i32; 3], base: Vec3, fallen: f32, clock: f32, whole: &dyn Fn([i32; 3]) -> bool, wet: &std::collections::HashSet<[i32; 3]>, tint: &dyn Fn([u8; 3], f32) -> [u8; 3]) {
+    let held = fallen >= 1.0;
+    let beside = |n: [f32; 3]| [cell[0] + n[0] as i32, cell[1] + n[1] as i32, cell[2] + n[2] as i32];
+    // under water or a whole cube it fills its cell, so no gap shows under what lies on it
+    let full = wet.contains(&beside([0.0, 1.0, 0.0])) || whole(beside([0.0, 1.0, 0.0]));
+    let top = if full { 1.0 } else { WATER_TOP };
+    for (k, (n, o, eu, ev)) in FACES.iter().enumerate() {
+        let next = beside(*n);
+        if held && (wet.contains(&next) || whole(next)) {
+            continue;
+        }
+        if Vec3::from(*n).dot(cam.e) <= 0.0 {
+            continue;
+        }
+        // squash the cube's faces to the surface's height (a face from y 0 to 1 becomes 0 to top)
+        let sq = |v: [f32; 3]| Vec3::new(v[0], v[1] * top, v[2]);
+        let (wx, wz) = (cell[0] as f32, cell[2] as f32);
+        let shade = if k == 2 { 1.0 } else { 0.75 };
+        let tex = |s: f32, t: f32| -> Option<[u8; 3]> {
+            let (i, j) = ((s * 16.0).floor() / 16.0, (t * 16.0).floor() / 16.0);
+            let ripple = if k == 2 { (((wx + i) * 5.0 + clock * 2.0).sin() + ((wz + j) * 4.0 - clock * 1.6).sin()) * 0.5 } else { 0.0 };
+            let glint = (ripple - 0.6).max(0.0) * 2.5;
+            let col = [40.0 + 150.0 * glint, 105.0 + 110.0 * glint, 190.0 + 50.0 * glint].map(|v| (v * shade).min(255.0) as u8);
+            Some(tint(col, 0.0))
+        };
+        c.quad(cam, base + sq(*o), sq(*eu), sq(*ev), Vec3::from(*n), &tex);
     }
 }
 
@@ -691,6 +731,26 @@ mod tests {
         let s = settings::Settings::default();
         assert_eq!(keyed("walk {forward}, dig {dig} {nope}", &s), "walk W, dig Left click ?");
         assert_eq!(keyed("no keys", &s), "no keys");
+    }
+
+    /// A guide's water cell is drawn, as water: blue, its surface below the bank's top.
+    #[test]
+    fn a_water_cell_is_drawn_blue() {
+        let text = "title = \"w\"
+size = [3, 1, 3]
+floor = \"dirt\"
+[[step]]
+text = \"a pond\"
+place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
+";
+        let g = engine::guides::Guide::parse("w", text, &BLOCKS).unwrap();
+        let looks = Looks { models: vec![], season: (0.0, 0.0) };
+        let l = layout(1280.0, 720.0, 1);
+        let cam = Cam::new(35.0, 32.0, Vec3::new(1.5, 0.5, 1.5), 30.0, l.pic.2, l.pic.3);
+        let mut c = Canvas::new(l.pic.2, l.pic.3);
+        draw(&mut c, &cam, &g, &g.scene(0, f32::INFINITY), &[], 0.0, &looks);
+        let blue = c.px.iter().filter(|p| p[3] != 0 && p[2] as i32 > p[0] as i32 + 40).count();
+        assert!(blue > 1000, "{blue} blue pixels");
     }
 
     /// The crucible's guide drawn: something on the picture at every step, the clay ring's step changes it, and
