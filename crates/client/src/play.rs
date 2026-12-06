@@ -2551,19 +2551,33 @@ impl App {
         self.growing.push((self.start.elapsed().as_secs_f64() + GROW_S, b, m, tag, false));
     }
 
+    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the
+    /// chunks the load began with that have arrived. `peak` is the count of the first frame that wanted any (set once,
+    /// so the bar fills as they come instead of chasing a count that grows as the view asks for more) -- it used to
+    /// take the running maximum, which left the bar at 0 until the end (the developer, 2026-12-06: "the loading bar
+    /// progress always stays stuck on 0 procent").
+    fn load_fill(missing: u32, peak: &mut u32) -> f32 {
+        if *peak == 0 {
+            *peak = missing;
+        }
+        if *peak == 0 {
+            return 0.0;
+        }
+        (1.0 - missing.min(*peak) as f32 / *peak as f32).clamp(0.0, 1.0)
+    }
+
     /// Until the world is in (ADR 0073): the loading screen over it in the same window, its bar the chunks
-    /// still missing against the most there were (the bake's own bar is the title's, ADR 0057).
+    /// still missing against the chunks the load began with (the bake's own bar is the title's, ADR 0057).
     pub(crate) fn loading_screen(&mut self) {
         let (lw, lh) = self.ui_size();
         let missing = self.drawn.streaming.0;
-        self.load_peak = self.load_peak.max(missing);
-        let f = if self.load_peak == 0 { 0.0 } else { 1.0 - missing as f32 / self.load_peak as f32 };
+        let f = Self::load_fill(missing, &mut self.load_peak);
         let mut paint = hud::Paint::new(lw, lh);
         paint.rect(0.0, 0.0, lw, lh, [0.015, 0.02, 0.035, 1.0], 0);
         let (bw, bh, y) = ((lw * 0.5).min(720.0), 14.0, lh * 0.55);
         let x = (lw - bw) / 2.0;
         paint.text(x, y - 2.0 * hud::LINE - 6.0, "TechnoApe", [1.0, 1.0, 1.0, 0.95]);
-        paint.text(x, y - hud::LINE - 6.0, &format!("Loading the world: {missing} chunks to go  {:.0}%", f * 100.0), [0.8, 0.85, 0.9, 0.95]);
+        paint.text(x, y - hud::LINE - 6.0, &format!("Loading the universe: {missing} chunks to go  {:.0}%", f * 100.0), [0.8, 0.85, 0.9, 0.95]);
         paint.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, [0.0, 0.0, 0.0, 0.6], 0);
         paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
         let n = paint.out.len().min(hud::RECTS_MAX);
@@ -3213,6 +3227,19 @@ mod complete_tests {
         assert!(!opens_a_folder("nothing at all here"));
         assert!(!opens_a_folder("saved to C:/Windows/System32/"), "not one of ours");
         assert!(!opens_a_folder("out of the rain"), "a word that starts like a folder is not one");
+    }
+
+    /// The in-game loading bar fills as the chunks arrive, never falls, and ends full: it used to sit at 0 until the
+    /// end, the fraction chasing a maximum that grew with the view.
+    #[test]
+    fn the_ingame_loading_bar_fills_as_the_chunks_arrive() {
+        let mut peak = 0;
+        let seen: Vec<f32> = [0u32, 300, 240, 180, 60, 0].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
+        assert_eq!(seen[0], 0.0, "nothing wanted yet: no bar");
+        assert!(seen.windows(2).all(|w| w[0] <= w[1] + 1e-6), "the bar never falls: {seen:?}");
+        assert!((seen[2] - 0.2).abs() < 1e-6, "240 of 300 left is a fifth done: {seen:?}");
+        assert_eq!(*seen.last().unwrap(), 1.0, "and ends full");
+        assert_eq!(peak, 300, "the count is the load's first, not the largest seen");
     }
 
     #[test]

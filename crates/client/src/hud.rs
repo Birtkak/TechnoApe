@@ -1830,6 +1830,33 @@ pub(crate) mod tests {
     use super::*;
     use engine::edit::Kind;
 
+    /// A chat line that names one of our folders writes its path in the link green, underlines the row and edges it
+    /// green, so a line that a click opens reads as a link; a line with no folder stays plain (the developer,
+    /// 2026-12-06: "that location is not colour coded so its not clear u can click it").
+    #[test]
+    fn a_chat_line_with_a_folder_is_marked_as_a_link() {
+        let (w, h) = (900u32, 620u32);
+        let draw = |line: &str| {
+            let mut p = Paint::new(w as f32, h as f32);
+            chat(&mut p, &[(0.0, line)], Some(""), None, 0, &[], None, 0);
+            crate::boot::paint(&p, w as usize, h as usize)
+        };
+        // the link's green (0.42, 0.86, 0.45) as 8 bits: bright green, a little red, a middling blue (cyan, which the
+        // edge of a plain line is, has twice the blue)
+        let green = |px: &[u32]| {
+            px.iter()
+                .filter(|v| {
+                    let (r, g, b) = (**v >> 16 & 0xff, **v >> 8 & 0xff, **v & 0xff);
+                    g > 150 && r < 150 && (60..180).contains(&b)
+                })
+                .count()
+        };
+        let link = green(&draw("clip saved: clips/2026-12-06_14-08-00.gif"));
+        let plain = green(&draw("clip saved: nowhere at all to go"));
+        assert!(link > 20, "the path and the row's mark are green: {link}");
+        assert_eq!(plain, 0, "a line without a folder has no link green: {plain}");
+    }
+
     /// A look drawn through `Looks` lies where drawing it there directly puts it, to a thousandth of a pixel, the
     /// first time and from the kept rects; another key is another look; it is made once.
     #[test]
