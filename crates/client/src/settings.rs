@@ -508,7 +508,10 @@ impl Settings {
         let name = |x: Option<Bind>| x.map_or("-".to_string(), |x| x.label());
         let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a && !apart(a, *o)));
         let also = clash.map_or(String::new(), |o| format!("  (also {})", ACTS[o as usize].label));
-        format!("{:<23}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
+        // the action's column is 26 wide and the keys follow it; a longer label is cut rather than run into the
+        // keys' column (bugs/2026-12-06_14-07-38: "keys settings layout wrong": "Save the last 30 s as a gif" ran
+        // over the key column, which moved for each long name)
+        format!("{:<26.26}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
     }
     /// A key of `a` is also another action's: the menu shows its row in red.
     pub fn clashes(&self, a: Act) -> bool {
