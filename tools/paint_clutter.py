@@ -74,8 +74,10 @@ class Model:
         self.boxes, self.cells, self.shared = [], {}, {}
         self.x = self.y = self.row = 0
 
-    def box(self, at, size, paint, turn=(0, 0, 0), share=None):
-        """`share`: boxes of one key and size use one net of the painting (painted by the first)."""
+    def box(self, at, size, paint, turn=(0, 0, 0), share=None, sides=None):
+        """`share`: boxes of one key and size use one net of the painting (painted by the first). `sides`: a paint
+        for a face by its direction ("+x", "-x", "top", "bottom", "+z", "-z"), the others as `paint`: a hollow
+        thing's inside darker than its outside."""
         if share in self.shared:
             assert self.shared[share][1] == tuple(size), share
             self.boxes.append((at, size, turn, self.shared[share][0]))
@@ -93,12 +95,14 @@ class Model:
         # the net (crates/engine/src/models.rs `Bx::rects`): +x, -x, +y, -y, +z, -z; a plane uses its positive face's
         rects = [(u + sz + sx, v + sz, sz, sy, "side"), (u, v + sz, sz, sy, "side"), (u + sz, v, sx, sz, "top"), (u + sz + sx, v, sx, sz, "bottom"), (u + sz, v + sz, sx, sy, "side"), (u + 2 * sz + sx, v + sz, sx, sy, "side")]
         thin = [a for a in range(3) if size[a] == 0]
+        dirs = ("+x", "-x", "top", "bottom", "+z", "-z")
         for k, (x0, y0, w, h, face) in enumerate(rects):
             if thin and k != 2 * thin[0]:
                 continue
+            p = sides.get(dirs[k], paint) if sides else paint
             for y in range(h):
                 for x in range(w):
-                    c = paint(face, x, y, w, h)
+                    c = p(face, x, y, w, h)
                     if c:
                         self.cells[(x0 + x, y0 + y)] = rgb(c)
 
