@@ -1579,9 +1579,24 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
+        // a full bucket is drawn at its fill: a quarter, half or three quarters of its water (its model's mouth at
+        // that height), the full one its own (the developer, 2026-12-06: "make it so u can visualy see how full the
+        // bucket is")
+        let fill_name = |s: Option<engine::items::Stack>| {
+            s.map(|s| {
+                let n = engine::items::ITEMS.name(s.item);
+                match engine::items::ITEMS.get(s.item).filter(|d| d.full.is_some()) {
+                    Some(_) if (s.payload as i64) < engine::liquid::U => {
+                        let band = (((s.payload as i64).max(0) as u64) * 3 / engine::liquid::U as u64) as usize + 1;
+                        format!("{n} {band}")
+                    }
+                    _ => n.to_string(),
+                }
+            })
+        };
         let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
-            .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
-        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string());
+            .then(|| fill_name(self.inv.get(self.slot).copied().flatten()));
+        let off_name = fill_name(self.inv.get(engine::items::OFFHAND).copied().flatten());
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
