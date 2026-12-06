@@ -13,9 +13,9 @@ use engine::world::{Block, World};
 use glam::{DMat3, DMat4, DVec3, Mat4, Vec3};
 use std::sync::mpsc::Receiver;
 
-/// The quads of every model at once, 16 bytes each (8 MB: 2 MB until the players' looks, ADR 0209, twenty painted
-/// figures).
-pub const MAX_MQUADS: usize = 1 << 19;
+/// The quads of every model at once, 16 bytes each (16 MB: 2 MB until the players' looks, ADR 0209, twenty painted
+/// figures; 8 MB until the machines' painted models, 2026-12-06, filled it past its 30 % to spare).
+pub const MAX_MQUADS: usize = 1 << 20;
 /// One transform per part of every model drawn in a frame, 64 bytes each (4 MB). (shortcut: every instance is
 /// posed on the frame thread, about 0.3 us each; pose on rayon or the GPU when thousands run at once, ADR 0047)
 pub const MAX_PIECES: usize = 1 << 16;
