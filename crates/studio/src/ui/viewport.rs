@@ -153,6 +153,11 @@ pub struct Viewport {
     fov: f32,
     /// What the renderer was last told, by kind, so only changes go.
     told: HashMap<&'static str, String>,
+    /// What the page set before the renderer was up (its model, the models folder it wrote, the camera and the
+    /// scene): sent the moment it starts, before the first frame is asked for. Until then a command has nowhere
+    /// to go; a shot's settle pumps frames without the page's own work, so a line kept for the next page frame
+    /// would come after the picture was taken (2026-12-06: a shot of a model showed an empty view).
+    queued: Vec<String>,
     /// The page's own blocks around the stand cell.
     pub place: String,
     next_id: u64,
@@ -193,6 +198,7 @@ impl Viewport {
             img: [0, 0],
             fov: 70.0,
             told: HashMap::new(),
+            queued: Vec::new(),
             place: String::new(),
             next_id: 1,
             pending: None,
@@ -297,12 +303,20 @@ impl Viewport {
         self.proc = Some(Proc { child, stdin, rx, log });
         self.state = State::Starting;
         self.started = Some(Instant::now());
-        self.told.clear();
+        // what the page set while there was no renderer: it goes now, in the order it was set, so the models
+        // folder is read while the world still loads and the first frame already holds the page's model
+        let queued = std::mem::take(&mut self.queued);
         self.told.insert("size", format!("{w} {h}"));
+        for line in queued {
+            self.write(&line);
+        }
     }
 
     fn write(&mut self, line: &str) {
-        let Some(p) = &mut self.proc else { return };
+        let Some(p) = &mut self.proc else {
+            self.queued.push(line.to_string());
+            return;
+        };
         if writeln!(p.stdin, "{line}").and_then(|_| p.stdin.flush()).is_err() {
             self.fail();
         }
