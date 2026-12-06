@@ -1309,6 +1309,36 @@ mod tests {
     }
 
     #[test]
+    fn the_caves_cache_gives_back_what_the_walk_gave() {
+        let w = crate::world::World::baked(768, crate::bodies::moon_columns(768), 9091);
+        let b = &w.bodies[0];
+        let seed = b.baked_seed().unwrap();
+        let map_hash = b.map().unwrap().hash;
+        let path = cache_file(seed, b.n, b.gen, map_hash);
+        let _ = std::fs::remove_file(&path);
+        let fresh = make(b, seed);
+        // the walk's caves kept, and the same ones read back
+        let kept = make_cached(b, seed);
+        assert!(path.exists(), "the walk's caves are kept beside the maps");
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let again = make_cached(b, seed);
+        let after = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert_eq!(before, after, "the second load reads the cache, it does not walk again");
+        for got in [&kept, &again] {
+            assert_eq!(got.len(), fresh.len(), "{} caves as walked", fresh.len());
+            assert!(got.iter().zip(&fresh).all(|(a, b)| a.face == b.face && a.at == b.at && a.r == b.r && a.h == b.h && a.floor == b.floor && a.kind == b.kind), "the caves to the bit");
+        }
+        // a cache of another map (or a torn one) is walked past, not trusted
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[13] ^= 0xff;
+        std::fs::write(&path, &bytes).unwrap();
+        let rebuilt = make_cached(b, seed);
+        assert_eq!(rebuilt.len(), fresh.len(), "a cache of another map is not read");
+        assert_eq!(std::fs::metadata(&path).unwrap().len() as usize, HEADER + PER * fresh.len(), "and is written anew");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn two_widest_round_tubes_converging_keep_the_full_wall() {
         let b = Body::new(DVec3::ZERO, 256, 1);
         let mut p = Probe { b: &b, face: 0, home: true, cols: FxMap::default(), axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow: false };
@@ -1462,6 +1492,114 @@ pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
 enum Worm {
     Limestone,
     Tube,
+}
+
+/// The caves' cache's version: a walk's rule changed in code is a new number (the data files' own text is hashed
+/// with it, so a row added to `data/caves.toml` or `data/rocks.toml` misses the cache without a bump).
+pub const CACHE_VERSION: u32 = 1;
+
+/// The caves of a baked body, read from the cache beside the maps when it is there, else walked and kept for the
+/// next load: the walk is 30 s of the 8 km planet's load (measured 2026-12-06: 250 s of walking on the pool) and the
+/// caves are the same function of the map, its generation and the data files, so a load after the first reads them.
+/// A cache, not a format: any mismatch of the map, the generation, the data or this code walks them again.
+pub fn make_cached(b: &Body, seed: u64) -> Vec<Cave> {
+    if !b.rock_field() {
+        return Vec::new();
+    }
+    let Some(map_hash) = b.map().map(|m| m.hash) else { return make(b, seed) };
+    let path = cache_file(seed, b.n, b.gen, map_hash);
+    if let Some(caves) = read_cache(&path, b.n, b.gen, map_hash) {
+        return caves;
+    }
+    let caves = make(b, seed);
+    write_cache(&path, b.n, b.gen, map_hash, &caves);
+    caves
+}
+
+/// Where a body's caves are kept (`saves/bakes`, beside the maps; a cache).
+pub fn cache_file(seed: u64, n: i32, gen: u8, map_hash: u64) -> std::path::PathBuf {
+    std::path::PathBuf::from(crate::bake::DIR).join(format!("caves-{seed}-{n}-g{gen}-{map_hash:016x}-r{:016x}-v{CACHE_VERSION}.bin", rules_hash()))
+}
+
+const MAGIC: &[u8; 4] = b"TAVC";
+/// magic, version, n, gen, the map's hash, the rules' hash, the count: `MAGIC.len() + 4 + 4 + 1 + 8 + 8 + 8`
+const HEADER: usize = 4 + 4 + 4 + 1 + 8 + 8 + 8;
+/// face, at, r, h, floor, kind
+const PER: usize = 1 + 3 * 8 + 3 * 8 + 1;
+
+/// The text the walk reads, hashed: `data/caves.toml`, `data/rocks.toml` and `CACHE_VERSION`.
+fn rules_hash() -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for s in [include_str!("../../../data/caves.toml"), include_str!("../../../data/rocks.toml")] {
+        for &byte in s.as_bytes() {
+            h ^= byte as u64;
+            h = h.wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    for &byte in &CACHE_VERSION.to_le_bytes() {
+        h ^= byte as u64;
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
+    h
+}
+
+fn read_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64) -> Option<Vec<Cave>> {
+    if std::env::var_os("NO_CAVE_CACHE").is_some() {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < HEADER || &bytes[0..4] != MAGIC {
+        return None;
+    }
+    let u32_at = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
+    let u64_at = |o: usize| u64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
+    if u32_at(4) != CACHE_VERSION || u32_at(8) != n as u32 || bytes[12] != gen || u64_at(13) != map_hash || u64_at(21) != rules_hash() {
+        return None;
+    }
+    let count = u64_at(29);
+    if count > 1 << 28 || bytes.len() < HEADER + PER * count as usize {
+        return None;
+    }
+    let f64_at = |o: usize| f64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
+    let mut out = Vec::with_capacity(count as usize);
+    for k in 0..count as usize {
+        let at = HEADER + k * PER;
+        out.push(Cave {
+            face: bytes[at],
+            at: DVec3::new(f64_at(at + 1), f64_at(at + 9), f64_at(at + 17)),
+            r: f64_at(at + 25),
+            h: f64_at(at + 33),
+            floor: f64_at(at + 41),
+            kind: bytes[at + 49],
+        });
+    }
+    Some(out)
+}
+
+/// Keeps the caves for the next load (a failed write is no error: the next load walks them again).
+fn write_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64, caves: &[Cave]) {
+    let mut out = Vec::with_capacity(HEADER + PER * caves.len());
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&CACHE_VERSION.to_le_bytes());
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    out.push(gen);
+    out.extend_from_slice(&map_hash.to_le_bytes());
+    out.extend_from_slice(&rules_hash().to_le_bytes());
+    out.extend_from_slice(&(caves.len() as u64).to_le_bytes());
+    for c in caves {
+        out.push(c.face);
+        for v in [c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.push(c.kind);
+    }
+    if std::fs::create_dir_all(crate::bake::DIR).is_err() {
+        return;
+    }
+    let tmp = path.with_extension("bin.tmp");
+    if std::fs::write(&tmp, &out).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 /// The water table under face point (i, j), metres over the sea: the ground's height over the sea, smoothed
