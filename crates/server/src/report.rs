@@ -540,26 +540,30 @@ fn minerals(b: &engine::world::Body) -> Vec<String> {
 fn near_spawn(b: &engine::world::Body) -> String {
     use engine::world::CS;
     const NEAR: i32 = 64;
+    // the wild crops are rare (5 to 60 a km2): a wider look, so the report says whether a playthrough can meet one
+    const NEAR_WILD: i32 = 400;
     let Some(seed) = b.baked_seed() else { return "null".into() };
     let (f, si, sj) = b.locate(b.spawn);
     let (f, si, sj) = (f as u8, si as i32, sj as i32);
     let rows = &*engine::clutter::CLUTTER;
-    let names = ["flint", "loose stone", "pebbles"];
+    let names = ["flint", "loose stone", "pebbles", "wild potato", "wild carrot"];
     let mut found = vec![(0usize, i32::MAX); names.len()];
     let mut tiles = std::collections::HashMap::new();
-    for (i, j) in (si - NEAR..=si + NEAR).flat_map(|i| (sj - NEAR..=sj + NEAR).map(move |j| (i, j))) {
+    for (i, j) in (si - NEAR_WILD..=si + NEAR_WILD).flat_map(|i| (sj - NEAR_WILD..=sj + NEAR_WILD).map(move |j| (i, j))) {
         if !(0..b.n).contains(&i) || !(0..b.n).contains(&j) {
             continue;
         }
         let tile = tiles.entry((i.div_euclid(CS), j.div_euclid(CS))).or_insert_with(|| b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS)));
         let Some((_, top, biome)) = engine::clutter::ground(b, tile, f, i, j) else { continue };
         let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, &tile.trees) else { continue };
-        if let Some(k) = names.iter().position(|n| rows[t.row].name == *n) {
+        let Some(k) = names.iter().position(|n| rows[t.row].name == *n) else { continue };
+        // (the common three are counted within reach of a spawn; the wild crops over the wider look)
+        if k >= 3 || (i - si).abs().max((j - sj).abs()) <= NEAR {
             found[k] = (found[k].0 + 1, found[k].1.min((i - si).abs().max((j - sj).abs())));
         }
     }
     let parts: Vec<String> = names.iter().zip(found).map(|(n, (c, d))| format!("\"{n}\": {{\"columns\": {c}, \"nearest\": {}}}", if c > 0 { d.to_string() } else { "null".into() })).collect();
-    format!("{{\"within\": {NEAR}, {}}}", parts.join(", "))
+    format!("{{\"within\": {NEAR}, \"wild_within\": {NEAR_WILD}, {}}}", parts.join(", "))
 }
 
 /// The samples of kind k lying on the generated ground over its bodies' spreads (`clutter::sample`), each column

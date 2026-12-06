@@ -329,6 +329,15 @@ back as data, and the server test `a_plant_over_a_pick_up_is_not_cut` holds that
 `plant_faces`) stays for a shrub that gives something. A world's clutter differs from before (the roll's weights moved),
 which is accepted; nothing is stored for clutter, so saves carry over.
 
+### Wild crops are findable [0378, 2026-12-06]
+The developer (2026-12-06): "I have also not seen any wild carrots or potatoes spawn". They did spawn: the report of
+a test seed found a wild potato 10 m from its spawn, drawn from `data/models/wild potato.toml` and `wild carrot.toml`.
+At 25 a square kilometre of grassland they were easy to miss, and they are spring to autumn only (a world's clock in
+winter shows none). Their weight in the biomes' `clutter` lists is up fourfold (`wild potato` 0.01, `wild carrot`
+0.007: about 100 and 70 a km2 of the ground each one likes, still "rare"), and `report=1`'s `near_the_spawn` now
+counts them (`wild_within`, 400 columns, with each one's nearest), so a seed's crops can be found without roaming the
+world. No save change: clutter is not stored.
+
 ### Simple farming [ADR 0285, 2026-11-28]
 - The developer's ask: "simple farming for now so i can do playthroughs": wild potatoes and carrots, rare, breaking
   one for 1 to 3; a hoe tills dirt or grass into farmland; a crop right clicked on it plants it, as Minecraft's. Each
