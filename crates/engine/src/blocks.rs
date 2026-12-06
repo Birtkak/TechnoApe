@@ -136,6 +136,10 @@ struct Raw {
     seat: bool,
     #[serde(default)]
     lie: bool,
+    /// A block that lies on its side (a log's twin turned along the ground, `turn` 0 along i and 1 along j):
+    /// placed so by `edit::facing` when the look crosses the ground, and its upright row when the look is down or up.
+    #[serde(default)]
+    lays: bool,
     #[serde(default)]
     climb: bool,
     #[serde(default)]
@@ -361,6 +365,9 @@ pub struct Def {
     pub seat: bool,
     /// A seat lain on, not sat on (a bed, the developer 2026-11-28): `phys::lie_dir`.
     pub lie: bool,
+    /// A block that lies on its side (a log's twin): `edit::facing` puts it down when the look crosses the ground,
+    /// `turn` 0 its length along the grid's i and 1 along its j. It is solid and lain on as its upright row.
+    pub lays: bool,
     /// Climbed (a ladder, ADR 0307): a box in its cell does not fall, rises with forward or jump
     /// and goes down with the down key (`phys::step`); placed turned to face the look (`edit::facing`).
     pub climb: bool,
@@ -531,7 +538,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -574,6 +581,10 @@ impl Registry {
             }
             if r.turn > 3 {
                 return Err(format!("block '{}': turn is 0 to 3 quarter turns", r.name));
+            }
+            // a block that lays has its upright row as `drops` and one twin a ground axis (`edit::facing`)
+            if r.lays && (r.turn > 1 || r.drops.is_none()) {
+                return Err(format!("block '{}': a block that lays drops its upright row and turns 0 or 1 (i or j)", r.name));
             }
             if above == Some(r.id) {
                 return Err(format!("block '{}': above names itself", r.name));

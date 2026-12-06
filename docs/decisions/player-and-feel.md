@@ -245,6 +245,18 @@ no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched
 A recording where a player held Down walking replays differently (recordings are throwaway).
 Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
 
+### A place follows the look [0375, 2026-12-06]
+A single-cell place reads the look for the way the block goes down (`edit::facing`), Minecraft's: a log is laid on its
+side along the ground when the look crosses the ground, and stands when the look is down at the ground or up at the
+sky; a bed's foot and a ladder turn as before. A block row may be `lays` (its `turn` 0 along the grid's i, 1 along
+its j), which must drop its upright row and turn 0 or 1 (`blocks::Registry`'s check); `log`, `birch log`, `oak log`,
+`pine log`, `willow log` and `palm log` each have two (`log side`, `log side 1`, ...): solid, digging and dropping as
+the upright log, not items, drawn as a squared beam (the `planks` pattern in the log's colours). The look, not the
+clicked face, decides: a click through a face's edge turns with the view (the client reads it as it aims, the server
+from the player's facing, `piles::edit`). No wire or save change beyond the new ids.
+Open: the ends of a laid log show the beam's planks, not the log's rings (per-face texture rotation in the mesher);
+the click's face for a place at a corner; the other logs' twins.
+
 ### Ladders [0307, 2026-11-30]
 A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
 to `ladder 3` (319 to 321, `drops = "ladder"`), not solid, cut out, drawn by the `ladder` model (two stick rails and

@@ -359,7 +359,8 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
 
 /// What a place of `m` puts in cell `b` for a player looking along `fwd`: the bed item a bed's foot turned the
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
-/// wall ahead (ADR 0307); anything else itself.
+/// wall ahead (ADR 0307); a log lying the way the look crosses the ground, upright when the look is down or up at it
+/// (Minecraft's, its `lays` twins); a wheel or a shaft along the look; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
@@ -369,6 +370,17 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
     };
     let Some(k) = (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))) else { return m };
     if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
+        return m;
+    }
+    // a block that lays (a log): the twin turned the way the look crosses the ground, its upright row when the look
+    // is down at the ground or up at the sky (Minecraft's: a log on the side of a block lies, on its top it stands)
+    let lays = BLOCKS.get(m).is_some_and(|d| d.lays);
+    if !lays && BLOCKS.placeable().any(|d| d.lays && d.drops == Some(m)) {
+        let up = fwd.dot(body.dir(b.face as usize, c.x, c.y));
+        let ground = (0..4).map(|t| along(TURNS[t]).abs()).fold(0.0, f64::max);
+        if up.abs() < ground {
+            return BLOCKS.placeable().find(|d| d.lays && d.drops == Some(m) && d.turn as usize == k % 2).map_or(m, |d| d.id);
+        }
         return m;
     }
     // a wheel or a shaft runs along the look: its twin of that axis (two, a turn and its opposite are one axle)
@@ -472,6 +484,33 @@ mod tests {
         assert!(!Shape::one(b).fits(&World::new(768, 256, 7)), "a whole body's core does not");
         w.set_block(b, crate::blocks::AIR);
         assert_eq!(w.block(b), crate::blocks::AIR, "dug");
+    }
+
+    /// A log follows the look, Minecraft's way (the developer, 2026-12-06): looking across the ground it goes down
+    /// on its side along the look's own axis (the `lays` twin of that turn), and looking down at the ground or up at
+    /// the sky it stands.
+    #[test]
+    fn a_log_lies_with_the_look_and_stands_when_the_look_is_up_or_down() {
+        use super::*;
+        let mut w = World::new(256, 32, 1337);
+        let cell = w.block_at(w.bodies[0].spawn_point());
+        let log = BLOCKS.id("log");
+        let c = w.block_centre(cell);
+        let up = (c - w.bodies[0].centre).normalize();
+        // down at the ground and up at the sky: it stands
+        for fwd in [-up, up] {
+            assert_eq!(facing(&w, cell, log, fwd), log, "a log standing");
+        }
+        // across the ground: the twin laid along the look's axis, i or j
+        for (k, [i, j]) in TURNS.into_iter().enumerate() {
+            let next = Block { pos: cell.pos + IVec3::new(i, j, 0), ..cell };
+            let fwd = (w.block_centre(next) - c).normalize();
+            let put = facing(&w, cell, log, fwd);
+            let d = BLOCKS.get(put).unwrap();
+            assert_eq!((d.lays, d.turn as usize, d.drops), (true, k % 2, Some(log)), "{}", d.name);
+            assert_eq!(BLOCKS.get(facing(&w, cell, put, fwd)).unwrap().id, put, "a laid log stays laid");
+        }
+        let _ = &mut w;
     }
 
     /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
