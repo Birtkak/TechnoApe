@@ -1,0 +1,42 @@
+# The first machines' guide (ADR 0239; the machines ADR 0374; their numbers data/shafts.toml and data/recipes.toml).
+# The wheel and the shafts lie with their axles along x (turn 0); the stream runs along z in the open cells at x = 1
+# under the wheel (water is not a block, so the guide only names it).
+title = "Water wheel, shafts and crusher"
+of = ["water wheel", "wooden shaft", "crusher"]
+size = [7, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "A water wheel turns a shaft, and the shaft turns a machine: the first is the crusher. All three are made at a workbench."
+place = [
+    { at = [0, 0, 0], to = [0, 0, 4], block = "dirt" },
+    { at = [2, 0, 0], to = [6, 0, 4], block = "dirt" },
+]
+callout = [{ at = [1, 0, 2], text = "a stream runs here" }]
+
+[[step]]
+text = "Set the wheel over flowing water, its axle across the stream: the current pushes the paddles dipping under it. Faster and deeper water turns it harder."
+place = [{ at = [1, 1, 2], block = "water wheel" }]
+callout = [{ at = [1, 1, 2], text = "water wheel: planks round sticks" }]
+
+[[step]]
+text = "Shafts join end to end along their axle, never from the side. A place lays a wheel or a shaft along the way you look."
+place = [{ at = [2, 1, 2], to = [4, 1, 2], block = "wooden shaft" }]
+callout = [{ at = [3, 1, 2], text = "wooden shaft: two logs make four" }]
+
+[[step]]
+text = "The crusher takes the shaft on any of its four sides. Everything joined turns together at one speed."
+place = [{ at = [5, 1, 2], block = "crusher" }]
+callout = [{ at = [5, 1, 2], text = "crusher: planks, copper, stone" }]
+
+[[step]]
+text = "Right click the crusher: ore rubble in, twice its weight of crushed ore out, faster the faster the shaft turns. One good wheel in a brisk stream runs one at full rate."
+state = [
+    { at = [1, 1, 2], state = "working" },
+    { at = [2, 1, 2], state = "working" },
+    { at = [3, 1, 2], state = "working" },
+    { at = [4, 1, 2], state = "working" },
+    { at = [5, 1, 2], state = "working" },
+]
+highlight = [[5, 1, 2]]
+callout = [{ at = [5, 1, 2], text = "1 rubble: 2 crushed ore" }]
