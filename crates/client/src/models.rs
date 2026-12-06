@@ -56,9 +56,53 @@ pub struct Loaded {
     /// Its pictures for the inventory (ADR 0113): a slot's, and the ape's large one (`FIGURE` only).
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
-    pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])>>,
+    pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)>>,
     /// A player's look's painting, kept to dress it (`dress`, ADR 0300); none for every other model.
     pub paint: Option<std::sync::Arc<engine::models::Painting>>,
+    /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn,
+    /// 0 always drawn (a missing entry too).
+    pub links: Vec<u8>,
+}
+
+/// The connected looks' sides (`engine::links`): a part named so, and the parts under it, is drawn only while the
+/// neighbour on that side of the model as drawn at turn 0 is joined; its bit is 1 << its place here. (x, z) in the
+/// model's axes.
+pub const LINKS: [(&str, [i32; 2]); 4] = [("link+x", [1, 0]), ("link-x", [-1, 0]), ("link+z", [0, 1]), ("link-z", [0, -1])];
+
+/// The side bit part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS`, else 0.
+fn link_of(m: &Model, mut i: usize) -> u8 {
+    loop {
+        if let Some(k) = LINKS.iter().position(|(n, _)| *n == m.parts[i].name) {
+            return 1 << k;
+        }
+        match m.up[i] {
+            Some(u) => i = u,
+            None => return 0,
+        }
+    }
+}
+
+/// The grid step (i, j, 0) to side `k` of `LINKS` of a model turned `turn` quarter turns (`turned`).
+pub(crate) fn side_step(turn: u8, k: usize) -> glam::IVec3 {
+    let [x, z] = LINKS[k].1;
+    let v = turned(turn).transform_vector3(Vec3::new(x as f32, 0.0, z as f32));
+    glam::IVec3::new(v.z.round() as i32, v.x.round() as i32, 0)
+}
+
+/// The sides (bits of `LINKS`) of the model of block `id` placed in cell `b` whose neighbour is joined to it
+/// (`engine::links::linked`): each side turned with the block's row (`turned`) onto the grid, the cell's x its j and
+/// z its i. Machines are placed blocks, so only edits are asked (never a cell over a face's edge).
+pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
+    let turn = BLOCKS.get(id).map_or(0, |d| d.turn);
+    let mut on = 0;
+    for k in 0..LINKS.len() {
+        let d = side_step(turn, k);
+        let next = world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR);
+        if engine::links::linked(id, next, d) {
+            on |= 1 << k;
+        }
+    }
+    on
 }
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
@@ -138,7 +182,8 @@ impl Loaded {
         if bounds[0].x > bounds[1].x {
             bounds = [Vec3::ZERO; 2];
         }
-        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None }
+        let links = (0..quads.len()).map(|k| link_of(&model, if k < model.parts.len() { k } else { boxes[k - model.parts.len()].0 })).collect();
+        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links }
     }
 }
 
@@ -1178,12 +1223,17 @@ impl Models {
             }
         }
         let pot = by_name("crucible");
+        // (by model and place in its instances: the sides joined, for its connected looks; none listed, none)
+        let mut joined: std::collections::HashMap<(usize, usize), u8> = Default::default();
         for (b, id) in &world.models {
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
                 let x = x * lean(world, *b);
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
+                if self.list[m].0.links.iter().any(|&l| l != 0) {
+                    joined.insert((m, inst[m].len()), linked_sides(world, *b, *id));
+                }
                 inst[m].push((c, t, x, b.body as u32, 1.0));
                 // a crucible in the fire (ADR 0325): its model, smaller, standing on the embers
                 if let Some(p) = pot.filter(|_| self.pots.contains(b)) {
@@ -1513,7 +1563,11 @@ impl Models {
                     continue;
                 }
                 let first = self.pieces.len() as u32;
+                let side = l.links.get(pi).copied().unwrap_or(0);
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
+                    if side != 0 && joined.get(&(m, k)).copied().unwrap_or(0) & side == 0 {
+                        continue;
+                    }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
@@ -1558,8 +1612,13 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
 /// one, nearly level; both from its painting when it has painted boxes.
 fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
     let (yaw, pitch) = picture_view(l);
-    let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&l.model, paint, FIGURE_PX, 22.0, 8.0)).flatten();
-    [crate::sprite::sprite(&l.model, paint, ICON_PX, yaw, pitch), figure]
+    // (an item's picture shows none of its connected looks: nothing is joined to it)
+    let mut bare = l.model.clone();
+    for i in (0..bare.parts.len()).filter(|&i| link_of(&l.model, i) != 0) {
+        bare.parts[i].boxes.clear();
+    }
+    let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();
+    [crate::sprite::sprite(&bare, paint, ICON_PX, yaw, pitch), figure]
 }
 
 /// A model's painting from its file's bytes: none for a model without painted boxes whose painting is missing or
@@ -1605,7 +1664,7 @@ fn lean(world: &World, b: Block) -> Mat4 {
 
 /// A block's model turned `k` quarter turns about its cell's floor middle (a bed, ADR 0287): its +z, the head,
 /// then along the grid's way `edit::TURNS[k]` (the model's z is the grid's i, its x the grid's j).
-fn turned(k: u8) -> Mat4 {
+pub(crate) fn turned(k: u8) -> Mat4 {
     Mat4::from_translation(FLOOR) * Mat4::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-FLOOR)
 }
 
@@ -1719,7 +1778,7 @@ mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None }
+        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
     }
 
     /// The furnace working on the planet for a second, then `change` done to the models, then 30 s more: the
@@ -1824,7 +1883,7 @@ mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None }, parts)];
+        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");
@@ -2396,6 +2455,52 @@ want {want:?}");
             fx.step(&w, 0.1);
             let held = crate::gpu::held_lamp(&w, BLOCKS.get(BLOCKS.id("torch")), 0, eye.0, eye.1, eye.2);
             assert_eq!(held.iter().count() + m.lamps().len(), 1, "held: the hand's lamp alone");
+        }
+    }
+
+    /// A placed shaft or wheel is drawn along the axle it joins on (`shaft::axis`): the shaft longest along it,
+    /// the wheel thinnest, at both of its turns, in the cell's axes (x the grid's j, z its i).
+    #[test]
+    fn an_axle_is_drawn_along_the_way_it_joins() {
+        for (name, longest) in [("wooden shaft", true), ("water wheel", false)] {
+            let l = shipped(name);
+            for row in [name.to_string(), format!("{name} 1")] {
+                let id = BLOCKS.id(&row);
+                let turn = turned(BLOCKS.get(id).unwrap().turn);
+                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+                for &(o, eu, ev, _, _, _) in crate::guide::model_quads(&l) {
+                    for p in [o, o + eu, o + ev, o + eu + ev].map(|p| turn.transform_point3(p)) {
+                        (lo, hi) = (lo.min(p), hi.max(p));
+                    }
+                }
+                let (j, i) = (hi.x - lo.x, hi.z - lo.z);
+                let along_i = if longest { i > j } else { i < j };
+                let a = engine::shaft::axis(id).unwrap();
+                assert_eq!(along_i, a.x != 0, "{row}: drawn {j} m along j, {i} m along i; it joins along {a}");
+            }
+        }
+    }
+
+    /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,
+    /// and the crusher has one on each of its four sides; nothing else of them waits for a side.
+    #[test]
+    fn the_connected_parts_face_the_way_they_join() {
+        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1)] {
+            let l = shipped(name);
+            let sides = l.links.iter().fold(0, |a, b| a | b);
+            assert_eq!(sides.count_ones(), if rows == 2 { 2 } else { 4 }, "{name}: {sides:b}");
+            assert!(l.links.iter().filter(|&&b| b == 0).count() > 0, "{name}: its frame drawn always");
+            for row in (0..rows).map(|r| if r == 0 { name.to_string() } else { format!("{name} {r}") }) {
+                let id = BLOCKS.id(&row);
+                let turn = BLOCKS.get(id).unwrap().turn;
+                for k in (0..LINKS.len()).filter(|k| sides & 1 << k != 0) {
+                    let d = side_step(turn, k);
+                    match engine::shaft::axis(id) {
+                        Some(a) => assert!(d == a || d == -a, "{row}: {} steps {d}, its axle runs {a}", LINKS[k].0),
+                        None => assert_eq!(d.abs().x + d.abs().y, 1, "{row}"),
+                    }
+                }
+            }
         }
     }
 

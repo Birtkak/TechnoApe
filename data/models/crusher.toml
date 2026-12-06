@@ -53,6 +53,58 @@ size = [22, 2, 6]
 uv = [136, 32]
 
 [[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [192, 32]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [30.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [208, 32]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, 0.0]
+size = [6, 6, 2]
+uv = [224, 32]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, 30.0]
+size = [6, 6, 2]
+uv = [240, 32]
+
+[[part]]
 name = "stamps"
 parent = "body"
 at = [0, 0, 0]
@@ -63,32 +115,32 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 10.0, 14.0]
 size = [4, 20, 4]
-uv = [192, 32]
+uv = [0, 44]
 
 [[part.boxes]]
 at = [8.5, 7.0, 13.5]
 size = [5, 4, 5]
-uv = [208, 32]
+uv = [16, 44]
 
 [[part.boxes]]
 at = [9.0, 22.0, 18.0]
 size = [4, 2, 3]
-uv = [228, 32]
+uv = [36, 44]
 
 [[part.boxes]]
 at = [18.0, 10.0, 14.0]
 size = [4, 20, 4]
-uv = [0, 56]
+uv = [50, 44]
 
 [[part.boxes]]
 at = [17.5, 7.0, 13.5]
 size = [5, 4, 5]
-uv = [16, 56]
+uv = [66, 44]
 
 [[part.boxes]]
 at = [18.0, 22.0, 18.0]
 size = [4, 2, 3]
-uv = [36, 56]
+uv = [86, 44]
 
 [[part]]
 name = "cams"
@@ -101,18 +153,18 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 20.5, 20.5]
 size = [32, 3, 3]
-uv = [50, 56]
+uv = [100, 44]
 
 [[part.boxes]]
 at = [9.0, 19.0, 19.0]
 size = [4, 6, 6]
-uv = [120, 56]
+uv = [170, 44]
 
 [[part.boxes]]
 at = [18.0, 19.0, 19.0]
 size = [4, 6, 6]
 turn = [45.0, 0.0, 0.0]
-uv = [140, 56]
+uv = [190, 44]
 
 # working: the cams turn and the stamps rise slowly and drop
 [[clip]]

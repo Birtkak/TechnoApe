@@ -1037,6 +1037,16 @@ the clip turns at one speed whatever the shaft's; chutes pass down only, one ite
 second input, never from or to the ground's piles.
 Open: the steam engine (pipes, networks.md step 2); belts; gears and their ratios; whether crushing should double.
 
+### Connected looks: a model's link parts show where its neighbour is joined [draft, 2026-12-06]
+A model part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0), and every part
+under it, is drawn only while the neighbour on that side is joined to the block (`engine::links::linked`, one rule
+for every network: shafts by `shaft::linked`, the networks' own rule; pipes and belts add theirs there). The world
+(client `models::linked_sides`, placed blocks only) and the guide screen (its diorama's cells) both draw so; in hand,
+in a pile or as an icon none shows. First looks: a bolted coupling on a shaft's or a wheel's joined end, a bearing
+and axle stub on a crusher's driven side. The shaft's and the wheel's bodies are turned a quarter onto the model's z
+(their axle had been drawn across the way it joins, since a block's turn points the model's +z, `edit::TURNS`).
+Alternatives rejected: a block row per combination of sides (16 rows a machine, every network's rule in the data).
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

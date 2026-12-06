@@ -5,7 +5,13 @@ painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a pa
 
     python -I tools/paint_machines.py
 
-A model's turn 0 runs its axle along the model's x, the grid's +i (`edit::TURNS`, `shaft::axis`).
+The boxes of an axle (the wheel, the shaft) are laid along x, and its body turned a quarter about y onto the model's
+z: a block's turn points the model's +z along `edit::TURNS` (client `models::turned`), the way its axle joins
+(`shaft::axis`). Pre-turn +x is then the model's +z.
+
+Connected looks: a part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0;
+under it, its children too) is drawn only while the neighbour on that side is joined to this block
+(`engine::links::linked`): a shaft's coupling where it meets the next, the crusher's bearing where a shaft drives it.
 """
 import math
 import sys
@@ -21,13 +27,14 @@ class Parts(pc.Model):
     """A model of named parts in one painting: boxes go to the part named last (`part`); each part after the first
     hangs from the first and turns about `pivot` (voxels, 8 a metre)."""
 
-    def __init__(self, name, w=128):
+    def __init__(self, name, w=128, turn=None):
         super().__init__(name, w)
-        self.parts = [("body", [0, 0, 0])]
+        # (name, pivot, parent, rest turn); an axle's body turned about the cell's middle
+        self.parts = [("body", [4, 4, 4] if turn else [0, 0, 0], "", turn)]
         self.of = []
 
-    def part(self, name, pivot):
-        self.parts.append((name, pivot))
+    def part(self, name, pivot, parent="body"):
+        self.parts.append((name, pivot, parent, None))
 
     def box(self, at, size, paint, turn=(0, 0, 0), share=None):
         n = len(self.boxes)
@@ -40,11 +47,15 @@ class Parts(pc.Model):
         head = path.read_text(encoding="utf-8").split("\n[[part]]")[0].replace("clutter, ADR 0082", "a block's model, ADR 0374")
         head = head.replace("made by tools/paint_clutter.py", "made by tools/paint_machines.py")
         lines = [head.rstrip("\n")]
-        for name, pivot in self.parts:
+        for name, pivot, parent, turn in self.parts:
             lines += ["", "[[part]]", f'name = "{name}"']
-            if name != "body":
-                lines += ['parent = "body"', "at = [0, 0, 0]", f"pivot = [{', '.join(str(float(v)) for v in pivot)}]"]
+            if parent:
+                lines += [f'parent = "{parent}"', "at = [0, 0, 0]"]
+            if any(pivot):
+                lines.append(f"pivot = [{', '.join(str(float(v)) for v in pivot)}]")
             lines += ["box = [1, 1, 1]", 'voxels = "."']
+            if turn:
+                lines.append(f"turn = [{', '.join(str(float(t)) for t in turn)}]")
             for (at, size, turn, uv), of in zip(self.boxes, self.of):
                 if of != name:
                     continue
@@ -88,7 +99,7 @@ clip = "turn"
 def water_wheel():
     """An undershot wheel 2 m across on an axle along x: two rims of eight felloes, four spokes to each, eight
     paddles between the rims, and an iron-banded hub; a bearing block at each end of the axle stands still."""
-    m = Parts("water wheel", w=256)
+    m = Parts("water wheel", w=256, turn=[0, -90, 0])
     for k, x in enumerate([0, 29]):
         m.box((x, 12, 12), (3, 8, 8), pc.wood(("bearing", k)))
     m.part("wheel", [4, 4, 4])
@@ -101,19 +112,33 @@ def water_wheel():
             about_x(m, (2, 2, 26), 15, 90 * k, pc.wood(("spoke", side, k)), x, share="spoke")
     for k in range(8):
         about_x(m, (26, 2, 12), 27, 45 * k + 22.5, pc.wood(("paddle", k), 4), 3, share="paddle")
+    # joined: an iron coupling flange on the axle's end, outside the bearing, turning with it
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="wheel")
+        coupling(m, x, ("wheel coupling", side))
     return m.write("log", "an undershot wheel of oak, two rims, spokes and eight paddles", more=TURNING % (("wheel",) * 5))
 
 
 def wooden_shaft():
     """A squared oak axle a metre long along x, its corners taken off (two boxes, one turned 45 degrees), with an
     iron band at each end where it meets the next."""
-    m = Parts("wooden shaft")
+    m = Parts("wooden shaft", turn=[0, -90, 0])
     m.part("shaft", [4, 4, 4])
     m.box((0, 14, 14), (32, 4, 4), pc.wood("shaft"))
     m.box((0, 14, 14), (32, 4, 4), pc.wood("shaft corners"), (45, 0, 0))
     for k, x in enumerate([1, 29]):
         m.box((x, 13.5, 13.5), (2, 5, 5), pc.metal(("band", k), ramp="wrought iron"))
+    # joined: a bolted coupling flange at that end, turning with the shaft
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("shaft coupling", side))
     return m.write("log", "a squared oak axle with an iron band at each end", more=TURNING % (("shaft",) * 5))
+
+
+def coupling(m, x, key):
+    """A square iron flange 1 px thick at `x` on the axle (y 16, z 16), wider than the iron band (painted boxes cost a
+    quad a pixel, and every model shares `MAX_MQUADS`)."""
+    m.box((x, 13.5, 13.5), (1, 5, 5), pc.metal(key, ramp="wrought iron"))
 
 
 def crusher():
@@ -127,6 +152,13 @@ def crusher():
     for k, z in enumerate([3, 25]):
         m.box((1, 28, z), (30, 4, 4), pc.wood(("beam", k)))
     m.box((5, 24, 13), (22, 2, 6), pc.wood("guide"))
+    # joined: where a shaft drives it, at the shaft's height (y 16, the cell's middle), a bearing block on the frame
+    for side, x in [("-x", 0), ("+x", 30)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((x, 13, 13), (2, 6, 6), pc.wood(("x bearing", side)))
+    for side, z in [("-z", 0), ("+z", 30)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((13, 13, z), (6, 6, 2), pc.wood(("z bearing", side)))
     m.part("stamps", [4, 4, 4])
     for k, x in enumerate([9, 18]):
         m.box((x, 10, 14), (4, 20, 4), pc.wood(("stamp", k)))
