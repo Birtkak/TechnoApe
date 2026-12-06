@@ -959,6 +959,13 @@ impl Models {
         drawn(&self.list, name).and_then(|m| self.list[m].0.pictures[k].as_ref())
     }
 
+    /// A model's bounds at rest in its cell's metres, the lowest corner and the highest, by its name (the box a
+    /// torch's or a shaft's outline is drawn on, bugs/2026-12-06_15-05-21); None when no model of that name is
+    /// loaded with anything to draw.
+    pub fn bounds(&self, name: &str) -> Option<[Vec3; 2]> {
+        drawn(&self.list, name).map(|m| self.list[m].0.bounds)
+    }
+
     /// The half width in metres of model `name`'s footprint lying in a pile, whichever way it is turned (its
     /// contact shadow's, `piles::shade`); None when no model of that name has anything to draw.
     pub fn lying_half(&self, name: &str, item: bool, tool: bool) -> Option<f32> {
@@ -1654,8 +1661,9 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
     }
 }
 
-/// The lean of the model placed in cell `b`: `hang` of where it is held from when its block hangs, else none.
-fn lean(world: &World, b: Block) -> Mat4 {
+/// A block's model in its cell: what a placed one is drawn by (a torch leaning out from its wall), the frame the
+/// outline of it in the look-at is drawn in too (bugs/2026-12-06_15-05-21).
+pub(crate) fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
         Some(d) if d.hangs => hang(engine::fall::held_from(world, b)),
         Some(d) => turned(d.turn),
@@ -2523,6 +2531,37 @@ want {want:?}");
         }
     }
 
+
+    /// A placed shaft's coupling shows on the end that is joined, and only there (bugs/2026-12-06_15-04-53: "the
+    /// shaft refaces it the wrong direction"): a shaft in line along the grid's i has its +z side, along j its +x.
+    #[test]
+    fn a_placed_shafts_coupling_shows_where_it_joins() {
+        let (shaft, across) = (BLOCKS.id("wooden shaft"), BLOCKS.id("wooden shaft 1"));
+        let mut w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: glam::IVec3::new(10, 10, 20) };
+        let next = Block { pos: b.pos + glam::IVec3::X, ..b };
+        w.set_block(b, shaft);
+        // alone: no coupling on any side
+        assert_eq!(linked_sides(&w, b, shaft), 0, "a lone shaft's ends are plain");
+        // joined along i: the +z side (bit 2) and only it
+        w.set_block(next, shaft);
+        assert_eq!(linked_sides(&w, b, shaft), 1 << 2, "the coupling on the side the next shaft is on");
+        assert_eq!(linked_sides(&w, next, shaft), 1 << 3, "and on the side it faces");
+        // a shaft across the way it joins is not joined: no coupling
+        w.set_block(next, across);
+        assert_eq!(linked_sides(&w, b, shaft), 0, "a shaft across the line is no join");
+        // the wheel joins along its axle the same way, and a crusher on the side a shaft meets it
+        let wheel = BLOCKS.id("water wheel");
+        w.set_block(b, wheel);
+        w.set_block(next, shaft);
+        assert_eq!(linked_sides(&w, b, wheel) & 1 << 2, 1 << 2, "the wheel's coupling on its axle's end");
+        let crusher = BLOCKS.id("crusher");
+        w.set_block(b, crusher);
+        w.set_block(next, engine::blocks::AIR);
+        let side = Block { pos: b.pos + glam::IVec3::Y, ..b };
+        w.set_block(side, across);
+        assert_eq!(linked_sides(&w, b, crusher), 1 << 0, "the crusher's bearing on its +x side, where the shaft is");
+    }
 
     /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,
     /// and the crusher has one on each of its four sides; nothing else of them waits for a side.

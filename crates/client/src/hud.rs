@@ -489,14 +489,19 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 }
 
 /// What the crosshair is on, top middle: a swatch of the block's colour, its name, and under it what is
-/// worth knowing about it (empty for most blocks).
-pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], note: &str, y: f32) {
+/// worth knowing about it (empty for most blocks). A thing with a model of its own (`picture`) shows it in the
+/// swatch instead of the block's cube (bugs/2026-12-06_15-01-30: the reeds' panel showed a grass block).
+pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
     let w = text_width(name).max(text_width(note)) + 34.0 + 20.0;
     let h = if note.is_empty() { LINE + 12.0 } else { 2.0 * LINE + 12.0 };
     let x = (p.w - w) / 2.0;
     glass(p, x, y, w, h);
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
-    cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), x + 6.0, y + (h - 16.0) / 2.0, 16.0, colour, side, pattern, 1.0, painted);
+    let (sx, sy) = (x + 6.0, y + (h - 16.0) / 2.0);
+    match picture {
+        Some(s) => s.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), sx, sy, 16.0),
+        None => cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), sx, sy, 16.0, colour, side, pattern, 1.0, painted),
+    }
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
     if !note.is_empty() {
         p.text(x + 10.0 + 34.0, y + 7.0 + LINE, note, [0.62, 0.72, 0.82, 1.0]);
@@ -1101,6 +1106,31 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
         if out.len() >= GHOST_MAX {
             out.truncate(GHOST_MAX);
             break;
+        }
+    }
+    out
+}
+
+/// The outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21: the aimed coal torch stood in a whole
+/// cell's box, fifteen times its size): the twelve edges of the box `bounds` (the model's at rest, in its cell's
+/// metres) as the model is drawn, leaned and turned with its row (`models::lean`), on the cell's axes.
+pub fn model_ghost(world: &World, b: engine::world::Block, bounds: [glam::Vec3; 2], colour: [u8; 4]) -> Vec<GhostVert> {
+    let [o, sx, sy, sz] = crate::models::cell_axes(world, b);
+    let body = &world.bodies[b.body as usize];
+    let m = crate::models::lean(world, b);
+    let corner = |k: usize| {
+        let [lo, hi] = bounds;
+        let at = m.transform_point3(glam::Vec3::new(if k & 1 == 1 { hi.x } else { lo.x }, if k & 2 == 2 { hi.y } else { lo.y }, if k & 4 == 4 { hi.z } else { lo.z }));
+        let p = o + sx * at.x as f64 + sy * at.y as f64 + sz * at.z as f64;
+        GhostVert { pos: (p - body.centre).as_vec3().to_array(), body: crate::gpu::gpu_body(b.body) as u32, colour }
+    };
+    let mut out = Vec::new();
+    for k in 0..8 {
+        for a in [1, 2, 4] {
+            if k & a == 0 {
+                out.push(corner(k));
+                out.push(corner(k | a));
+            }
         }
     }
     out
@@ -2134,7 +2164,7 @@ pub(crate) mod tests {
     #[test]
     fn the_looked_at_block_is_named_in_the_middle_with_its_colour() {
         let mut p = Paint::new(1920.0, 1080.0);
-        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], "metal", 10.0);
+        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], None, "metal", 10.0);
         // its cube: texels in tones of its colour (red over green over blue, as copper is)
         let swatch = p.out.iter().find(|r| r.glyph == 0 && r.colour[0] > r.colour[1] && r.colour[1] > r.colour[2] && r.colour[0] > 0.5).expect("the block's colour");
         assert!(swatch.xy[0] < 0.0 && swatch.xy[3] > 0.9, "left of the middle, at the top");
@@ -2215,6 +2245,36 @@ pub(crate) mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// A model's outline is its own box, not its cell's (bugs/2026-12-06_15-05-21: aiming at a coal torch drew a
+    /// whole cell's box round a 6 cm stick): the twelve edges of the box, in the cell's axes; a model that fills its
+    /// cell is the cell's own box.
+    #[test]
+    fn a_models_outline_is_its_own_box() {
+        let w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: IVec3::new(10, 10, 20) };
+        let [o, sx, sy, sz] = crate::models::cell_axes(&w, b);
+        let axes = [sx, sy, sz];
+        // each vertex's place in its cell along the cell's three axes
+        let at = |g: &GhostVert| {
+            let p = w.bodies[0].centre + glam::DVec3::from(glam::Vec3::from_array(g.pos));
+            axes.map(|a| (p - o).dot(a) / a.length_squared())
+        };
+        // a torch: a 6 cm stick 66 cm tall in the middle of its cell
+        let torch = model_ghost(&w, b, [glam::Vec3::new(0.47, 0.0, 0.47), glam::Vec3::new(0.53, 0.66, 0.53)], [255; 4]);
+        assert_eq!(torch.len(), 24, "the twelve edges of a box");
+        for g in &torch {
+            let [x, y, z] = at(g);
+            // (a cell's axes are a little skewed, so a corner's place along one is off by a thousandth)
+            let near = |v: f64, want: f64| (v - want).abs() < 0.01;
+            assert!((near(x, 0.47) || near(x, 0.53)) && (near(y, 0.0) || near(y, 0.66)) && (near(z, 0.47) || near(z, 0.53)), "a corner at {x}, {y}, {z}: the model's box");
+        }
+        // a model of its whole cell is the cell's own box, at its eight corners
+        for g in &model_ghost(&w, b, [glam::Vec3::ZERO, glam::Vec3::ONE], [255; 4]) {
+            let [x, y, z] = at(g);
+            assert!([x, y, z].iter().all(|v| *v < 0.01 || (*v - 1.0).abs() < 0.01), "the cell's corner {x}, {y}, {z}");
+        }
     }
 
     /// ADR 0337: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
