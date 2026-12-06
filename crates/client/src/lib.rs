@@ -537,6 +537,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let mut local_server = None;
         let mut tick_log = None;
         let (mut save_path, mut rec_path) = (None, None);
+        // a local server's world, built once: the client takes its bodies (shared, `World::fresh`) instead of making
+        // every body again from the maps (a 4 km Terra costs about 4 s, and it stood twice in a local load)
+        let mut shared: Option<World> = None;
         let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
             Some(addr) => {
                 let addr = menu::server_addr(addr);
@@ -607,6 +610,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 let v = Arc::new(std::sync::Mutex::new(Vec::new()));
                 server.tick_ms = Some(v.clone());
                 tick_log = Some(v);
+                // the client's world is this one's bodies, shared (no edits yet: those come as the server's messages)
+                shared = Some(server.world.fresh());
                 local_server = Some((stop, std::thread::spawn(move || server.run(TICK_HZ, &st))));
                 let (c, s) = net::local();
                 accept_tx.send(s).unwrap();
@@ -651,43 +656,51 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     }
                     panic!("{why} (data/blocks.toml, data/items.toml)");
                 }
-                // the baked maps (ADR 0043): the local server's in memory, else from the disk or the server
+                // the baked maps (ADR 0043): a local server's world is taken as it stands (`shared`, its bodies made
+                // once), else the maps from the disk or the server
                 // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
                 let local = !args.0.contains_key("connect");
                 let rows = engine::bodies::of(gen);
-                let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
-                let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
-                if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
-                    // in play, a map to download comes in on the title screen, under its bar, which joins after it
-                    // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
-                    drop(link);
-                    if let Some((stop, thread)) = local_server {
-                        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                        let _ = thread.join();
-                    }
-                    return Err(menu::join_args(&args.0));
-                }
-                // a body loaded on approach (step 6b) is a stub: its map is checked (kept, or downloaded from a remote
-                // server, as every body's) and let go, and its loader makes it again from the disk when it nears
-                let list = bodies
-                    .iter()
-                    .zip(kept)
-                    .enumerate()
-                    .map(|(i, (&(n, h), k))| match h {
-                        Some(h) if engine::world::lazy_row(rows, i) => {
-                            // (a remote server's map not kept here comes now, is kept under its name and let go)
-                            if k.is_none() && !local {
-                                engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                // (fragments are rare; a world with them is built again so the welcome's list is added once)
+                let mut world = match shared.take().filter(|_| fragments.is_empty()) {
+                    Some(w) => w,
+                    None => {
+                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
+                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
+                        if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
+                            // in play, a map to download comes in on the title screen, under its bar, which joins after it
+                            // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
+                            drop(link);
+                            if let Some((stop, thread)) = local_server {
+                                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                                let _ = thread.join();
                             }
-                            (n, engine::world::Source::Later(h))
+                            return Err(menu::join_args(&args.0));
                         }
-                        h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
-                    })
-                    .collect();
-                let mut world = World::of_sources(rows, list, seed, 0.0, gen);
-                for f in fragments {
-                    world.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
-                }
+                        // a body loaded on approach (step 6b) is a stub: its map is checked (kept, or downloaded from a remote
+                        // server, as every body's) and let go, and its loader makes it again from the disk when it nears
+                        let list = bodies
+                            .iter()
+                            .zip(kept)
+                            .enumerate()
+                            .map(|(i, (&(n, h), k))| match h {
+                                Some(h) if engine::world::lazy_row(rows, i) => {
+                                    // (a remote server's map not kept here comes now, is kept under its name and let go)
+                                    if k.is_none() && !local {
+                                        engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                                    }
+                                    (n, engine::world::Source::Later(h))
+                                }
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
+                            })
+                            .collect();
+                        let mut w = World::of_sources(rows, list, seed, 0.0, gen);
+                        for f in fragments {
+                            w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
+                        }
+                        w
+                    }
+                };
                 (id, world, seed)
             }
             other => panic!("no welcome from the server: {other:?}"),

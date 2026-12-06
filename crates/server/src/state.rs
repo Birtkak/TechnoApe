@@ -62,9 +62,17 @@ impl Server {
         Server::with_world(add(World::of_sources(rows, list, seed, 0.0, gen)), seed, accept)
     }
     pub fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
+        // WORLD_LAPS=1: what a load spends its seconds on (a ledger opened, the weather, the seas), as the bake's
+        // BAKE_LAPS does for a map
+        let laps = std::env::var_os("WORLD_LAPS").is_some();
+        let mut t = std::time::Instant::now();
         // (a world handed over with its ledger open, as a test's edited one, keeps it)
         if world.ore_left.is_none() {
             world.open_ledger();
+        }
+        if laps {
+            eprintln!("[world] the ore ledger: {:.2} s", t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
         }
         let ore_open = world.ore_left.clone().unwrap_or_default();
         let cycle = world.bodies[0].gen >= engine::world::WATER_CYCLE;
@@ -73,7 +81,14 @@ impl Server {
             // the water cycle (ADR 0236 stage 3): the coarse land under the air; before it, the reaches fed by the runoff
             Some(if cycle { w.cycle(m, None).expect("a land at the bake's rest fits its map") } else { w.feeding(m) })
         });
+        if laps {
+            eprintln!("[world] the weather and its cycle: {:.2} s", t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         let seas = Server::seas(&world, weather.as_ref());
+        if laps {
+            eprintln!("[world] the seas: {:.2} s", t.elapsed().as_secs_f64());
+        }
         Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,

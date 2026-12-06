@@ -43,6 +43,7 @@ impl World {
     pub fn with_grid_lazy(planet_n: i32, moon_n: i32, seed: i32, map: Option<Arc<Map>>, luna: Option<Arc<Map>>, warp: f64, gen: u8, lazy: bool) -> Self {
         let rows = crate::bodies::of(gen);
         let moon = crate::bodies::moon(rows);
+        let t = std::time::Instant::now();
         let list = crate::bodies::sizes(rows, planet_n, moon_n)
             .into_iter()
             .enumerate()
@@ -53,6 +54,9 @@ impl World {
                 m => (n, Source::Now(m)),
             })
             .collect();
+        if std::env::var_os("WORLD_LAPS").is_some() {
+            eprintln!("[world] the maps (from memory or the disk): {:.2} s", t.elapsed().as_secs_f64());
+        }
         World::of_sources(rows, list, seed, warp, gen)
     }
     /// The world of `rows` (`data/bodies.toml`'s, or a test's), each body of the columns and map given in row
@@ -90,8 +94,13 @@ impl World {
         (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
+        let laps = std::env::var_os("WORLD_LAPS").is_some();
         for (i, (n, map)) in list.into_iter().enumerate() {
+            let t = std::time::Instant::now();
             let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
+            if laps {
+                eprintln!("[world] {} ({} columns): {:.2} s", rows[i].name, n, t.elapsed().as_secs_f64());
+            }
             bodies.push(b);
             lazy[i] = l;
         }

@@ -141,11 +141,18 @@ impl Body {
             })
             .collect();
         self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), spots: Default::default(), levels: Default::default() }));
+        // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
+        let laps = std::env::var_os("WORLD_LAPS").is_some();
+        let mut t = std::time::Instant::now();
         // the volcanoes on the ground as generated (a map of version 9 on), before the plants and caves ask for them
         let craters = self.craters_of(&map);
         self.baked.as_mut().unwrap().craters = craters;
         self.sea = Some(self.layer_of(self.radius - SEA_DEPTH).floor() + 0.875);
         self.ocean = self.ocean_moments();
+        if laps {
+            eprintln!("[world]   {}: its baked maps and sea: {:.2} s", self.name, t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         // the scored spawn, moved to the nearest column with no plant within a step
         let (f, x, y) = self.locate(spawn);
         let (i0, j0) = (x as i32, y as i32);
@@ -156,6 +163,10 @@ impl Body {
         let at = (0..=12).flat_map(|r| (-r..=r).flat_map(move |a| (-r..=r).map(move |b| (a, b))).filter(move |(a, b): &(i32, i32)| a.abs().max(b.abs()) == r)).find(|(a, b)| clear(i0 + a, j0 + b));
         let (a, b) = at.unwrap_or((0, 0));
         self.spawn = self.dir(f, (i0 + a) as f64 + 0.5, (j0 + b) as f64 + 0.5);
+        if laps {
+            eprintln!("[world]   {}: its spawn: {:.2} s", self.name, t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         // an airless body has no sea: its caves and ores ask no water and no shore (the ocean above keeps its old sea)
         if self.map().is_some_and(|m| m.crust()) {
             self.sea = None;
@@ -176,8 +187,15 @@ impl Body {
             }
         }
         self.set_caves(caves);
+        if laps {
+            eprintln!("[world]   {}: its caves: {:.2} s", self.name, t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         let ores = crate::ore::place(&self, self.baked.as_ref().unwrap().seed);
         self.set_ores(ores);
+        if laps {
+            eprintln!("[world]   {}: its ores: {:.2} s", self.name, t.elapsed().as_secs_f64());
+        }
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self

@@ -1333,10 +1333,20 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, tiled: usize, side: usize
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
     let n = g.n();
+    let laps = std::env::var_os("BAKE_LAPS").is_some();
     for k in 0..iters {
         super::within(k as f32 / iters as f32);
+        let mut t = std::time::Instant::now();
         let sea = quantile_without(h, p.ocean_share, skip);
+        if laps && k < 2 {
+            eprintln!("[erode] step {k} (m {}): quantile {:.3} s", g.m, t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         let d = drain_in(g, h, sea);
+        if laps && k < 2 {
+            eprintln!("[erode] step {k}: drain {:.3} s", t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         let before: Vec<f32> = h.par_iter().copied().collect();
         let hs = Shared(h.as_mut_ptr());
         (0..d.start.len() - 1).into_par_iter().for_each(|k| {
@@ -1357,6 +1367,10 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
         });
         // the sea floor rises with the arcs and sinks into the trenches, within bounds
         h.par_iter_mut().enumerate().filter(|(c, _)| d.ocean[*c]).for_each(|(c, hc)| *hc = (*hc + dt * u[c] * 0.5).max(-120.0));
+        if laps && k < 2 {
+            eprintln!("[erode] step {k}: the erosion pass {:.3} s", t.elapsed().as_secs_f64());
+            t = std::time::Instant::now();
+        }
         // hillslope diffusion on land; the sea's neighbours count at the waterline, so coasts stay
         let snap: Vec<f32> = h.par_iter().copied().collect();
         h.par_iter_mut().enumerate().for_each(|(c, hv)| {
@@ -1375,6 +1389,9 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
         });
         // (a largest of numbers that are none of them NaN is the same in any order)
         last = (0..n).into_par_iter().filter(|&c| !d.ocean[c]).map(|c| (h[c] - before[c]).abs()).reduce(|| 0.0, f32::max);
+        if laps && k < 2 {
+            eprintln!("[erode] step {k}: the diffusion and the delta {:.3} s", t.elapsed().as_secs_f64());
+        }
     }
     last
 }

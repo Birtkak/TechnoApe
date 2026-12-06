@@ -257,7 +257,11 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     (0..rayon::current_num_threads().min(walks.len())).into_par_iter().for_each(|_| loop {
         let Some(&w) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
         let (k, face) = walks[w];
+        let t = std::time::Instant::now();
         walk_face(b, seed, k, &kinds[k], face, false, &mut lists[w].lock().unwrap());
+        if std::env::var_os("WORLD_LAPS").is_some() {
+            eprintln!("[world]   the caves' walk {} face {face}: {:.2} s", kinds[k].name, t.elapsed().as_secs_f64());
+        }
     });
     lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect()
 }
