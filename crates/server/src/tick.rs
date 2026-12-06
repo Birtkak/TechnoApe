@@ -589,6 +589,7 @@ impl Server {
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();
+        lap.mark("b_burn");
         // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
@@ -611,12 +612,15 @@ impl Server {
         // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
         let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();
         self.digs.retain(|d| left.contains(&d.0));
+        lap.mark("b_meteors");
         // and the craters forming put this tick's share of their edits in (ADR 0338), joined to the tick's edits after
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
         let mut forming = Vec::new();
         self.form(&mut forming);
+        lap.mark("b_form");
         self.pour_scars();
+        lap.mark("b_pour");
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)

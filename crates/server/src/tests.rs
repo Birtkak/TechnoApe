@@ -7900,6 +7900,60 @@ fn a_scar_buries_the_loose_stacks_near_it() {
     assert!(far.iter().all(|id| s.world.rigid.get(*id).is_some()), "the stacks round the planet left");
 }
 
+/// The cost of a scar's iron laid over ticks (bugs/2026-12-05_23-04-35: 100 m of iron-nickel at 1000 m/s held the
+/// tick at 1.5 s for 30 ticks: each edit asked its scarred column's height for nothing): the strike's ticks timed
+/// until its iron is in and its melt poured. Run: `cargo test --profile play -p server scar_iron_cost -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn scar_iron_cost() {
+    let (tx, rx) = channel();
+    // `SCAR_SAVE=<save>` strikes in that world instead (its bake read from the repository's root), over
+    // `SCAR_CELL=face,i,j` (the bug's: its world.sav, `SCAR_CELL=2,2942,6635`)
+    let save = std::env::var("SCAR_SAVE").ok();
+    let mut s = match &save {
+        Some(p) => {
+            std::env::set_current_dir("../..").unwrap();
+            Server::from_save(Save::read(std::path::Path::new(p)).unwrap(), rx)
+        }
+        None => Server::new(2048, 32, 1, rx),
+    };
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello("a".into()));
+    s.tick();
+    let pole = match std::env::var("SCAR_CELL") {
+        Ok(v) => {
+            let d: Vec<i32> = v.split(',').map(|x| x.parse().unwrap()).collect();
+            let c = Block { body: 0, face: d[0] as u8, pos: glam::IVec3::new(d[1], d[2], 0) };
+            let b = &s.world.bodies[0];
+            b.centre + (s.world.block_centre(c) - b.centre).normalize() * (b.radius + 600.0)
+        }
+        Err(_) => on_land(&s).0,
+    };
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 2000.0).expect("ground");
+    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 1_000.0, size: 100.0 };
+    s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+    let iron: usize = s.forming.iter().map(|f| f.c.edits.len()).sum();
+    // (the ticks laying its iron, then those pouring its melt: the melt's spread is perf-debt's "A scar's strike and
+    // its heat")
+    let (mut laying, mut pour) = (Vec::new(), Vec::new());
+    while (!s.forming.is_empty() || !s.pouring.is_empty()) && laying.len() + pour.len() < 3000 {
+        let forming = !s.forming.is_empty();
+        let t0 = std::time::Instant::now();
+        s.tick();
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if forming { laying.push(ms) } else { pour.push(ms) }
+    }
+    let stats = |v: &[f64]| (v.len(), v.iter().sum::<f64>() / v.len().max(1) as f64, v.iter().copied().fold(0.0, f64::max));
+    let (l, p) = (stats(&laying), stats(&pour));
+    eprintln!("{iron} iron edits laid over {} ticks, {:.1} ms mean, {:.1} max; melt poured over {} ticks, {:.1} ms mean, {:.1} max", l.0, l.1, l.2, p.0, p.1, p.2);
+    // (the bug's world: a mean of 814 ms before, 107 after; each edit asked its scarred column's height, 58 us, the
+    // ore ledger's and the water's, where neither needed it)
+    assert!(l.1 < 4.0 * 1000.0 / TICK_HZ, "laying its iron, a tick within four of its time: {:.1} ms mean", l.1);
+}
+
 /// ADR 0351: a slower scar's iron is left in its floor, laid over ticks, and its melt lies on it.
 #[test]
 fn a_scars_iron_lies_in_its_floor_under_its_melt() {

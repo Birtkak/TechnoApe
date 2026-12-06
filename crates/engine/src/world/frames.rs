@@ -399,7 +399,9 @@ impl World {
     /// The ore body of its own body whose generated ore block b is (an index into that body's `ores`).
     pub fn ore_cell(&self, b: Block) -> Option<u32> {
         let body = &self.bodies[b.body as usize];
-        if body.ores.is_empty() || body.tile_ores(b.face, b.pos.x.div_euclid(CS), b.pos.y.div_euclid(CS)).is_empty() {
+        // (no body over the column, no ore, without its height: a scarred column's is 58 us, its tile's heights gone;
+        // bugs/2026-12-05_23-04-35: a scar's 15,000 iron edits a tick asked it, 0.9 s)
+        if !body.tile_ores(b.face, b.pos.x.div_euclid(CS), b.pos.y.div_euclid(CS)).iter().any(|&k| body.ores[k as usize].across(b.pos.x, b.pos.y).is_some()) {
             return None;
         }
         body.ore_at(b.face, b.pos.x, b.pos.y, b.pos.z, body.col_height(b.face, b.pos.x, b.pos.y))

@@ -101,6 +101,16 @@ impl Solid<'_> {
         // the same test as `generated_under`, so the two never disagree by a layer
         b.first_air(b.col_height(c.face(), c.i(), c.j()))
     }
+    /// The generated water's top over column c (radius), its lake's or river's `land` given; None where it has none.
+    fn water_top(&self, c: Col, land: Option<f64>) -> Option<f64> {
+        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
+        let sea = self.bodies[c.body() as usize].sea_tide(c.face(), c.i(), c.j(), tide);
+        // (as `Body::water_tide`: the sea's where it stands at or over the river's or lake's top)
+        match land {
+            Some(t) if !sea.is_some_and(|s| s >= t) => Some(t),
+            _ => sea,
+        }
+    }
 }
 
 impl Ground for Solid<'_> {
@@ -147,21 +157,20 @@ impl Ground for Solid<'_> {
         out
     }
     fn generated(&self, c: Col) -> (i64, i64) {
-        self.at_tide(c, self.still(c))
+        // the floor found only under water: a dry column (no lake, no sea) holds none whatever it is, and a scarred
+        // column's floor is 26 us (bugs/2026-12-05_23-04-35: a scar's 15,000 iron edits a tick asked it, 0.7 s)
+        let land = self.bodies[c.body() as usize].land_water(c.face(), c.i(), c.j()).map(|w| w.0);
+        match self.water_top(c, land) {
+            Some(t) => (self.gen_floor(c) as i64 * U, (t * U as f64) as i64),
+            None => (0, 0),
+        }
     }
     fn still(&self, c: Col) -> crate::liquid::Still {
         let b = &self.bodies[c.body() as usize];
         crate::liquid::Still { lo: self.gen_floor(c) as i64 * U, land: b.land_water(c.face(), c.i(), c.j()).map(|w| w.0) }
     }
     fn at_tide(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
-        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
-        let sea = self.bodies[c.body() as usize].sea_tide(c.face(), c.i(), c.j(), tide);
-        // (as `Body::water_tide`: the sea's where it stands at or over the river's or lake's top)
-        let top = match s.land {
-            Some(t) if !sea.is_some_and(|s| s >= t) => Some(t),
-            _ => sea,
-        };
-        top.map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
+        self.water_top(c, s.land).map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
     }
     fn generated_other(&self, c: Col) -> Vec<(i64, i64, i64, u8)> {
         let b = &self.bodies[c.body() as usize];
