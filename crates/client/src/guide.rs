@@ -310,7 +310,8 @@ const WATER_TOP: f32 = 0.85;
 fn water(c: &mut Canvas, cam: &Cam, cell: [i32; 3], base: Vec3, fallen: f32, clock: f32, whole: &dyn Fn([i32; 3]) -> bool, wet: &std::collections::HashSet<[i32; 3]>, tint: &dyn Fn([u8; 3], f32) -> [u8; 3]) {
     let held = fallen >= 1.0;
     let beside = |n: [f32; 3]| [cell[0] + n[0] as i32, cell[1] + n[1] as i32, cell[2] + n[2] as i32];
-    let full = wet.contains(&beside([0.0, 1.0, 0.0]));
+    // under water or a whole cube it fills its cell, so no gap shows under what lies on it
+    let full = wet.contains(&beside([0.0, 1.0, 0.0])) || whole(beside([0.0, 1.0, 0.0]));
     let top = if full { 1.0 } else { WATER_TOP };
     for (k, (n, o, eu, ev)) in FACES.iter().enumerate() {
         let next = beside(*n);
