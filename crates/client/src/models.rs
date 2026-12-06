@@ -2482,6 +2482,48 @@ want {want:?}");
         }
     }
 
+    /// The crusher's cams turn about the axle they are on (bugs/2026-12-06_15-06-51: "the crusher model moves around
+    /// weird and wrongly"). Its `cams` part's pivot stood a hand's breadth off the cam axle, so the cams and the
+    /// flywheel swung about a point near the cell's floor. Every corner of the part keeps its distance from the
+    /// axle's line through the clip, and nothing of the model swings below its cell's floor.
+    #[test]
+    fn the_crushers_cams_turn_about_their_axle() {
+        let l = shipped("crusher");
+        let m = &l.model;
+        let part = m.parts.iter().position(|p| p.name == "cams").expect("the crusher has its cams");
+        // the axle, 32 px along x through its middle: the line (in the cell's metres) the cams turn on
+        let b = m.parts[part].boxes.iter().find(|b| b.size[0] == 32).expect("the cam axle");
+        let (ay, az) = ((b.at[1] + b.size[1] as f32 * 0.5) * engine::models::PIXEL, (b.at[2] + b.size[2] as f32 * 0.5) * engine::models::PIXEL);
+        let corners = |b: &engine::models::Bx| (0..8).map(move |k| Vec3::new(if k & 1 == 1 { b.size[0] as f32 } else { 0.0 }, if k & 2 == 2 { b.size[1] as f32 } else { 0.0 }, if k & 4 == 4 { b.size[2] as f32 } else { 0.0 })).collect::<Vec<_>>();
+        let at = |t: f32, part: usize| m.pose(Some("work"), t)[part];
+        let radii = |t: f32| {
+            let pose = at(t, part);
+            m.parts[part].boxes.iter().flat_map(|bx| corners(bx).into_iter().map(move |c| pose.transform_point3((bx.frame()).transform_point3(c)))).map(|p| ((p.y - ay).powi(2) + (p.z - az).powi(2)).sqrt()).collect::<Vec<_>>()
+        };
+        let rest = radii(0.0);
+        for t in [0.1, 0.25, 0.5, 0.75] {
+            let now = radii(t);
+            assert_eq!(now.len(), rest.len());
+            for (k, (a, b)) in rest.iter().zip(&now).enumerate() {
+                assert!((a - b).abs() < 1e-4, "corner {k}: {a} m from the axle at rest, {b} m at {t} s: the cams turn about the axle");
+            }
+        }
+        // and nothing of it swings below its cell's floor (with the pivot off the axle the flywheel went under it)
+        for k in 0..=8 {
+            let t = k as f32 / 8.0;
+            for (i, p) in m.parts.iter().enumerate() {
+                let pose = at(t, i);
+                for bx in &p.boxes {
+                    for c in corners(bx) {
+                        let y = pose.transform_point3(bx.frame().transform_point3(c)).y;
+                        assert!(y > -0.02, "at {t} s: '{}' reaches {y} m, under the floor", p.name);
+                    }
+                }
+            }
+        }
+    }
+
+
     /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,
     /// and the crusher has one on each of its four sides; nothing else of them waits for a side.
     #[test]

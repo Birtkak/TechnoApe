@@ -177,14 +177,17 @@ def crusher():
         m.box((x - 1, 5, 14), (7, 4, 7), pc.metal(("shoe", k), ramp="copper nugget"))
         m.box((x, 31, 19), (5, 2, 5), pc.wood(("tappet", k)))
     # the cams above: the axle and two lobes, each a square turned 45 degrees set off its middle, with the flywheel
-    m.part("cams", [4, 2.75, 2.5])
+    # (it turns about the axle's line: y 36.5 px, z 21.5 px, in voxels at 8 a metre: 9.125 and 5.375)
+    m.part("cams", [4, 9.125, 5.375])
     m.box((0, 35, 20), (32, 3, 3), pc.wood("cam axle"))
     for k, x in enumerate([9, 18]):
         m.box((x, 33, 18), (5, 7, 7), pc.metal(("cam", k), ramp="wrought iron"), (45, 0, 0))
         m.box((x, 30, 19), (5, 2, 5), pc.metal(("lobe", k), ramp="wrought iron"))
     m.box((29, 25, 25), (3, 20, 20), pc.wood("flywheel"))
     more = """
-# working: the cams turn, and the stamps rise on them and drop, one half a turn after the other
+# working: the cams turn about the axle they are on, and the stamps rise on them and drop, their tappets under
+# the lobes: the lobes are in line with one another, so the two stamps are lifted together (1.25 voxels is what a
+# lobe of this size lifts a tappet)
 [[clip]]
 name = "work"
 length = 1.0
@@ -192,14 +195,14 @@ loop = true
 key = [
   { part = "cams", t = 0.0, turn = [0, 0, 0] },
   { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamp0", t = 0.0, move = [0, 0, 0] },
-  { part = "stamp0", t = 0.55, move = [0, 3, 0], ease = "smooth" },
-  { part = "stamp0", t = 0.62, move = [0, 0, 0] },
-  { part = "stamp0", t = 1.0, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.0, move = [0, 3, 0] },
-  { part = "stamp1", t = 0.07, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.55, move = [0, 0, 0] },
-  { part = "stamp1", t = 1.0, move = [0, 3, 0], ease = "smooth" },
+  { part = "stamp0", t = 0.0, move = [0, 1.25, 0] },
+  { part = "stamp0", t = 0.09, move = [0, 0, 0] },
+  { part = "stamp0", t = 0.9, move = [0, 0, 0] },
+  { part = "stamp0", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
+  { part = "stamp1", t = 0.0, move = [0, 1.25, 0] },
+  { part = "stamp1", t = 0.09, move = [0, 0, 0] },
+  { part = "stamp1", t = 0.9, move = [0, 0, 0] },
+  { part = "stamp1", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
 ]
 
 [[state]]
