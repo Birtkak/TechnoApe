@@ -1613,6 +1613,7 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
 fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
     let (yaw, pitch) = picture_view(l);
     // (an item's picture shows none of its connected looks: nothing is joined to it)
+    // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
     let mut bare = l.model.clone();
     for i in (0..bare.parts.len()).filter(|&i| link_of(&l.model, i) != 0) {
         bare.parts[i].boxes.clear();

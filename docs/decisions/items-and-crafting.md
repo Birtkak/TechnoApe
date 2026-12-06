@@ -1037,7 +1037,7 @@ the clip turns at one speed whatever the shaft's; chutes pass down only, one ite
 second input, never from or to the ground's piles.
 Open: the steam engine (pipes, networks.md step 2); belts; gears and their ratios; whether crushing should double.
 
-### Connected looks: a model's link parts show where its neighbour is joined [draft, 2026-12-06]
+### Connected looks: a model's link parts show where its neighbour is joined [0377, 2026-12-06]
 A model part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0), and every part
 under it, is drawn only while the neighbour on that side is joined to the block (`engine::links::linked`, one rule
 for every network: shafts by `shaft::linked`, the networks' own rule; pipes and belts add theirs there). The world
