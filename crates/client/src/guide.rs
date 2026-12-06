@@ -192,15 +192,17 @@ const FACES: [([f32; 3], [f32; 3], [f32; 3], [f32; 3]); 6] = [
 
 /// A model's quads at rest in its cell's metres: (corner, width edge, height edge, normal, colour), from what
 /// `Loaded::new` meshed (the quads `vs_model` draws); made once a model (0.18 ms for the crucible's 5,896).
-pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3])] {
+/// Each quad: corner, edges, normal, colour, and the side it waits for (`Loaded::links`, 0 always drawn).
+pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)] {
     m.rest.get_or_init(|| rest_quads(m))
 }
 
-fn rest_quads(m: &crate::models::Loaded) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])> {
+fn rest_quads(m: &crate::models::Loaded) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)> {
     let rest = m.model.pose(None, 0.0);
     let mut out = Vec::new();
     for (k, qs) in m.quads.iter().enumerate() {
         let f: Mat4 = if k < rest.len() { rest[k] } else { rest[m.boxes[k - rest.len()].0] * m.boxes[k - rest.len()].1 };
+        let side = m.links.get(k).copied().unwrap_or(0);
         for q in qs {
             let mut at = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
             let dir = (q[0] >> 18 & 7) as usize;
@@ -213,7 +215,7 @@ fn rest_quads(m: &crate::models::Loaded) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3]
             ev[(a + 2) % 3] = (q[1] >> 6 & 63) as f32;
             n[a] = 1.0;
             let c = q[2].to_le_bytes();
-            out.push((f.transform_point3(at), f.transform_vector3(eu), f.transform_vector3(ev), f.transform_vector3(n).normalize_or_zero(), [c[0], c[1], c[2]]));
+            out.push((f.transform_point3(at), f.transform_vector3(eu), f.transform_vector3(ev), f.transform_vector3(n).normalize_or_zero(), [c[0], c[1], c[2]], side));
         }
     }
     out
@@ -261,10 +263,16 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
         let Some(d) = BLOCKS.get(id) else { continue };
         if let Some(m) = model_of(id) {
             let warm = if scene.states.contains_key(&cell) { 0.5 + 0.5 * (clock * 11.0).sin().abs() } else { 0.0 };
+            // turned with its row, and its connected looks by the diorama's cells beside it (the diorama's x is the
+            // grid's j and its z the grid's i, as a cell's axes are)
+            let turn = crate::models::turned(d.turn);
+            let joined = joined_in(scene, cell, id);
             // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
             // the normal change pixels; the review of 2026-11-28)
-            for &(o, eu, ev, n, col) in model_quads(m) {
-                c.quad(cam, base + o, eu, ev, n, &|_, _| Some(tint(col, warm)));
+            for &(o, eu, ev, n, col, side) in model_quads(m) {
+                if side == 0 || joined & side != 0 {
+                    c.quad(cam, base + turn.transform_point3(o), turn.transform_vector3(eu), turn.transform_vector3(ev), turn.transform_vector3(n), &|_, _| Some(tint(col, warm)));
+                }
             }
             if scene.states.contains_key(&cell) {
                 embers(c, cam, base + Vec3::new(0.5, m.bounds[1].y.max(0.3), 0.5), clock);
@@ -334,6 +342,21 @@ fn water(c: &mut Canvas, cam: &Cam, cell: [i32; 3], base: Vec3, fallen: f32, clo
         };
         c.quad(cam, base + sq(*o), sq(*eu), sq(*ev), Vec3::from(*n), &tex);
     }
+}
+
+/// The sides (bits of `models::LINKS`) of block `id`'s model in diorama cell `cell` joined to the cells beside it
+/// (`engine::links::linked`); the diorama's x is the grid's j and its z the grid's i, as a cell's axes are.
+fn joined_in(scene: &Scene, cell: [i32; 3], id: u16) -> u8 {
+    let turn = BLOCKS.get(id).map_or(0, |d| d.turn);
+    let mut on = 0;
+    for k in 0..crate::models::LINKS.len() {
+        let s = crate::models::side_step(turn, k);
+        let next = scene.cells.get(&[cell[0] + s.y, cell[1], cell[2] + s.x]).map_or(engine::blocks::AIR, |c| c.0);
+        if engine::links::linked(id, next, s) {
+            on |= 1 << k;
+        }
+    }
+    on
 }
 
 trait Zip3 {
@@ -731,6 +754,22 @@ mod tests {
         let s = settings::Settings::default();
         assert_eq!(keyed("walk {forward}, dig {dig} {nope}", &s), "walk W, dig Left click ?");
         assert_eq!(keyed("no keys", &s), "no keys");
+    }
+
+    /// In a diorama a shaft is joined to a crusher in line with its axle (the diorama's z, the grid's i, at turn 0)
+    /// on that side only, and the crusher to it on its side facing the shaft; beside it, neither is.
+    #[test]
+    fn a_diorama_joins_a_shaft_in_line_to_its_crusher() {
+        let (shaft, crusher) = (BLOCKS.id("wooden shaft"), BLOCKS.id("crusher"));
+        let bit = |n: &str| 1u8 << crate::models::LINKS.iter().position(|l| l.0 == n).unwrap();
+        let mut s = Scene::default();
+        s.cells.insert([0, 0, 0], (shaft, 1.0));
+        s.cells.insert([0, 0, 1], (crusher, 1.0));
+        assert_eq!(joined_in(&s, [0, 0, 0], shaft), bit("link+z"));
+        assert_eq!(joined_in(&s, [0, 0, 1], crusher), bit("link-z"));
+        s.cells.remove(&[0, 0, 1]);
+        s.cells.insert([1, 0, 0], (crusher, 1.0));
+        assert_eq!((joined_in(&s, [0, 0, 0], shaft), joined_in(&s, [1, 0, 0], crusher)), (0, 0));
     }
 
     /// A guide's water cell is drawn, as water: blue, its surface below the bank's top.

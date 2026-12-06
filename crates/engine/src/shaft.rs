@@ -124,7 +124,7 @@ impl Parts {
 pub static SHAFTS: LazyLock<Parts> = LazyLock::new(|| Parts::parse(include_str!("../../../data/shafts.toml"), &BLOCKS).unwrap_or_else(|e| panic!("data/shafts.toml: {e}")));
 
 /// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load.
-fn axis(id: u16) -> Option<IVec3> {
+pub fn axis(id: u16) -> Option<IVec3> {
     let p = SHAFTS.of(id)?;
     let t = crate::edit::TURNS[BLOCKS.get(id).map_or(0, |d| d.turn as usize) % 2];
     p.axle().then_some(IVec3::new(t[0], t[1], 0))
@@ -133,6 +133,12 @@ fn axis(id: u16) -> Option<IVec3> {
 /// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load on its four sides.
 fn joins(id: u16, d: IVec3) -> bool {
     d.z == 0 && axis(id).is_none_or(|a| a == d || a == -d)
+}
+
+/// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
+/// nothing). The networks' rule, and `links::linked`'s for shafts.
+pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
+    SHAFTS.of(a).is_some() && SHAFTS.of(b).is_some() && joins(a, d) && joins(b, -d)
 }
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
@@ -151,7 +157,7 @@ pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<usize>> {
             let (b, m) = cells[i];
             for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y] {
                 let Some(&j) = at.get(&Block { pos: b.pos + d, ..b }) else { continue };
-                if !seen[j] && joins(m, d) && joins(cells[j].1, -d) {
+                if !seen[j] && linked(m, cells[j].1, d) {
                     seen[j] = true;
                     net.push(j);
                     todo.push(j);

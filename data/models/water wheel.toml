@@ -4,8 +4,10 @@ colours = ["log"]
 
 [[part]]
 name = "body"
+pivot = [4.0, 4.0, 4.0]
 box = [1, 1, 1]
 voxels = "."
+turn = [0.0, -90.0, 0.0]
 
 [[part.boxes]]
 at = [0.0, 12.0, 12.0]
@@ -224,6 +226,32 @@ at = [3.0, 4.668, 34.945]
 size = [26, 2, 12]
 turn = [-337.5, 0.0, 0.0]
 uv = [0, 28]
+
+[[part]]
+name = "link-z"
+parent = "wheel"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [76, 28]
+
+[[part]]
+name = "link+z"
+parent = "wheel"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [88, 28]
 
 # working: it turns while its shaft does (the server's `ToClient::Turning`)
 [[clip]]
