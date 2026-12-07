@@ -350,10 +350,16 @@ fn leaf_hole(look: Look, dir: u32, cell: vec3i, ti: vec2i) -> bool {
 // upper rows of a grass block's sides, dark crack texels in stone, the patterns with parts; a block with a
 // `side` takes that block's look on its sides and foot. a: 0 for an empty texel (a painting's alpha 0, a leaves
 // hole, ADR 0069), whose colour is what an opaque block or fast leaves show there: the block's colour, darker
-fn texel_a(mat: u32, dir: u32, cell: vec3i, t: vec2f, hgt: f32, sn: vec3f) -> vec4f {
+fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> vec4f {
     let n = TEXELS;
-    var ti = vec2i(floor(t * n));
     let m0 = quad_id(mat);
+    // a laid log (bits 28-29 of its look: 1 along i, 2 along j) is its upright log turned: its two ends show the
+    // top's rings, its four sides the bark, whose height runs along the log
+    let laid = (looks[m0].info >> 28u) & 3u;
+    let end = face / 2u + 1u == laid;
+    let dir = select(face, select(0u, 4u, end), laid != 0u);
+    let t = select(at, at.yx, laid != 0u && !end && (face / 2u + 1u) % 3u + 1u == laid);
+    var ti = vec2i(floor(t * n));
     // a joining block's sides that meet its own kind (bits 24-27 of the quad, u-, u+, v-, v+; mesh.rs, ADR 0085):
     // the frame there is read from inside, so a wall of lamps glows as one surface with the frame round it.
     // shortcut: an inner corner (both sides joined, the diagonal not) loses its frame texel; fine for flat walls

@@ -1663,7 +1663,7 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 }
 
 /// Every block's look from the registry (ADR 0013, 0039, 0045), shader.wgsl `Look`, 80 bytes each: colour rgb,
-/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27; colour2, size; colour3, amount; contrast; the painted
+/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
 /// sides take (`side`), and in row k the k-th cutout block, in row 256 + k the k-th block a far cell is mixed with (far colour's spike). A row per id and season: 4 * IDS.
@@ -1688,12 +1688,15 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         let size = d.size as u32 | ((d.seasons.is_some() || paints) as u32) << 8 | (paints as u32) << 9 | engine::sky::stagger_units(d.stagger, engine::sky::YEAR) << 16;
                         let shine = (d.metal * 255.0).round() as u32;
                         let gives = (d.light != [0.0; 3]) as u32;
-                        let info = d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
+                        // a laid log (2026-12-06) by its axis, and drawn from its upright log's paintings
+                        let laid = if d.lays { d.turn as u32 + 1 } else { 0 };
+                        let of = d.drops.filter(|_| d.lays).unwrap_or(id);
+                        let info = laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
                         let (mut tex, mut mean) = (0u64, 0);
                         // a season's own paint, else the base's (a season row without one is its pattern only when
                         // the base has none)
-                        let own = painted.iter().find(|(k, _, _)| *k == (id, season));
-                        if let Some((_, p, at)) = own.or_else(|| painted.iter().find(|(k, _, _)| *k == (id, 0))) {
+                        let own = painted.iter().find(|(k, _, _)| *k == (of, season));
+                        if let Some((_, p, at)) = own.or_else(|| painted.iter().find(|(k, _, _)| *k == (of, 0))) {
                             for (k, face) in p.faces.iter().enumerate() {
                                 if let Some(face) = face {
                                     tex |= ((at[k] | (face.variants.len() as u32 / (if face.fine { 4 } else { 1 }) - 1) << 12 | (face.fine as u32) << 14 | 1 << 15) as u64) << (16 * k);
@@ -2617,6 +2620,23 @@ colour = [0.5, 0.5, 0.5]
             let hi = engine::mesh::id_bits(id);
             assert_eq!((wgsl_quad_id(hi | 0xfff0_ff00), (id as u32 & 255) | (id as u32 >> 8) << 16), (id as u32, hi), "{id}");
             assert_eq!(wgsl_fx_id(crate::fx::block_bits(id) | !crate::fx::BLOCK_BITS), id as u32, "{id}: a particle's");
+        }
+    }
+
+    /// A laid log (2026-12-06) is drawn from its upright log's paintings and pattern, and says its axis (bits 28-29:
+    /// 1 along i, 2 along j, 0 upright), by which shader.wgsl `texel_a` turns them: rings on its two ends, bark along it.
+    #[test]
+    fn a_laid_log_takes_its_logs_painting_and_tells_its_axis() {
+        let set = engine::textures::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/textures")), &BLOCKS);
+        let (placed, _, _) = super::place(super::rows_of(set), super::TEX_LAYERS);
+        let t = super::looks_of(&placed);
+        let laid: Vec<_> = BLOCKS.placeable().filter(|d| d.lays).collect();
+        assert_eq!(laid.len(), 12, "six logs, two axes");
+        for d in laid {
+            let (row, log) = (t[d.id as usize], t[d.drops.unwrap() as usize]);
+            assert!(log[13] >> 15 & 1 == 1 && log[13] >> 31 == 1, "{}: its log has a painted top and side", d.name);
+            assert_eq!((row[13], row[14], row[15], row[3] & 255), (log[13], log[14], log[15], log[3] & 255), "{}: the log's paintings, colour and pattern", d.name);
+            assert_eq!((row[3] >> 28, log[3] >> 28), (d.turn as u32 + 1, 0), "{}: its axis", d.name);
         }
     }
 

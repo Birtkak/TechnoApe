@@ -104,7 +104,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     // snow, ice or rock in eighths lying on the block aimed at, or on the fluid's cell (ADR 0189): named first,
     // with its depth in eighths and what it lies on
     let (b, on, under) = match look {
-        edit::Look::Block(b) => (b, 1, BLOCKS.get(w.block(b)).map_or("?".to_string(), |d| d.name.clone())),
+        edit::Look::Block(b) => (b, 1, BLOCKS.get(edit::turned_of(w.block(b))).map_or("?".to_string(), |d| d.name.clone())),
         edit::Look::Fluid(b, k) => (b, 0, engine::fluids::FLUIDS.now().get(k).name.clone()),
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
@@ -131,7 +131,9 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
-            Looked { what: look, name: d.name.clone(), note, item: None, model: None }
+            // (a turned twin, a laid log, by the name of the item it was placed from)
+            let name = BLOCKS.get(edit::turned_of(m)).map_or("?".to_string(), |d| d.name.clone());
+            Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
@@ -2941,7 +2943,7 @@ impl App {
             let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0));
             match l.what {
                 edit::Look::Block(hit) => {
-                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or(self.world.block(hit), |d| d.look);
+                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
@@ -3248,11 +3250,11 @@ mod complete_tests {
         assert!(openable_path("saved to ../../etc/").is_none());
         assert!(openable_path("saved to saves/../..").is_none(), "climbing out of the folder is refused");
         assert!(openable_path("nothing to open here").is_none());
-        let _ = std::fs::remove_dir("out/path-test");
-    }
         // a plain path: the shell does not open the `\\?\` form `canonicalize` gives
         let p = openable_path("bug report saved to out/path-test/").unwrap();
         assert!(p.is_absolute() && !p.to_string_lossy().starts_with(r"\\?\"), "{}", p.display());
+        let _ = std::fs::remove_dir("out/path-test");
+    }
 
     /// The chat marks the path it would open, and only one in our own folders: a line about the weather or another
     /// machine's path reads as plain text.
@@ -3418,6 +3420,24 @@ mod looked_tests {
         }
         let l = looked(&w, edit::Look::Fluid(at(-1), lava), Some(21.5));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Lava", "1150.0 °C, 1.0 m deep"));
+    }
+
+    /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".
+    #[test]
+    fn the_panel_names_a_laid_log_as_the_log() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("oak log side 1"));
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).name, "oak log");
+    }
+
+    /// A creative hotbar's slot tells its count too (bugs/2026-12-06_15-01-16).
+    #[test]
+    fn a_hotbar_slot_tells_how_many_it_holds() {
+        let s = slot_shown(engine::items::Stack { n: 37, ..engine::items::Stack::new(BLOCKS.id("granite"), 1) });
+        assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
     }
 
     /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.

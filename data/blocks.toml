@@ -2480,9 +2480,9 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "frame"
 
-# A log on its side (the developer, 2026-12-06: a place follows the look, Minecraft's): `edit::facing` puts one of
-# these down where the look crosses the ground, its length along the grid's i (turn 0) or its j (turn 1), and the
-# upright log where the look is down at the ground or up at the sky. They dig and drop as it does, and are solid.
+# A log on its side (the developer, 2026-12-06): put against a block's side, a log lies out of that side, its length
+# along the grid's i (turn 0) or its j (turn 1); on a top or under a floor it stands. They dig and drop as the upright
+# log does, are solid, and take its painting by `drops` (the client's `looks_in`).
 
 [[block]]
 id = 352
@@ -2498,7 +2498,7 @@ tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.40, 0.28, 0.17]
-pattern = "planks"
+pattern = "rings"
 wood = true
 [[block]]
 id = 353
@@ -2514,7 +2514,7 @@ tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.40, 0.28, 0.17]
-pattern = "planks"
+pattern = "rings"
 wood = true
 [[block]]
 id = 354
@@ -2532,7 +2532,7 @@ sound = "dirt"
 colour = [0.86, 0.84, 0.78]
 colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 355
@@ -2550,7 +2550,7 @@ sound = "dirt"
 colour = [0.86, 0.84, 0.78]
 colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 356
@@ -2567,7 +2567,7 @@ loose = true
 sound = "dirt"
 colour = [0.32, 0.26, 0.20]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 357
@@ -2584,7 +2584,7 @@ loose = true
 sound = "dirt"
 colour = [0.32, 0.26, 0.20]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 358
@@ -2601,7 +2601,7 @@ loose = true
 sound = "dirt"
 colour = [0.46, 0.26, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 359
@@ -2618,7 +2618,7 @@ loose = true
 sound = "dirt"
 colour = [0.46, 0.26, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 360
@@ -2635,7 +2635,7 @@ loose = true
 sound = "dirt"
 colour = [0.40, 0.29, 0.19]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 361
@@ -2652,7 +2652,7 @@ loose = true
 sound = "dirt"
 colour = [0.40, 0.29, 0.19]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 362
@@ -2669,7 +2669,7 @@ loose = true
 sound = "dirt"
 colour = [0.62, 0.50, 0.32]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 363
@@ -2686,5 +2686,5 @@ loose = true
 sound = "dirt"
 colour = [0.62, 0.50, 0.32]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
