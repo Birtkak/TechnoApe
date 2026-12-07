@@ -106,8 +106,8 @@ pub struct Gi {
 }
 
 /// The trace's group 0 from the terrain's resources (`Gi::new`'s `shared`), the TLAS among them
-fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 16]) -> wgpu::BindGroup {
-    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18, r24, r25, r26] = shared;
+fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 17]) -> wgpu::BindGroup {
+    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18, r24, r25, r26, r27] = shared;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &trace.get_bind_group_layout(0),
@@ -134,13 +134,15 @@ fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::B
             // the air's table: a bounce ray that leaves sees the sky (gpu.rs `AirTable`)
             wgpu::BindGroupEntry { binding: 25, resource: r25 },
             wgpu::BindGroupEntry { binding: 26, resource: r26 },
+            // the clouds' noise: their shadow's
+            wgpu::BindGroupEntry { binding: 27, resource: r27 },
         ],
     })
 }
 
 impl Gi {
     /// The trace's terrain resources again, with a new TLAS (rt.rs `grew`).
-    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 16]) {
+    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 17]) {
         self.trace0 = trace0(device, &self.trace, shared);
     }
 
@@ -149,8 +151,8 @@ impl Gi {
     pub fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        shared: [wgpu::BindingResource; 16],
-        sky: (&wgpu::TextureView, &wgpu::Sampler),
+        shared: [wgpu::BindingResource; 17],
+        sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView),
         air: &crate::gpu::AirTable,
         screen: wgpu::TextureFormat,
         w: u32,
@@ -330,6 +332,7 @@ impl Gi {
                 // the air's table (gpu.rs `AirTable`): its light, its depth and their sampler
                 wgpu::BindGroupLayoutEntry { binding: 11, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 12, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 14, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 13, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
@@ -349,6 +352,7 @@ impl Gi {
                     wgpu::BindGroupEntry { binding: 11, resource: view(&air.light) },
                     wgpu::BindGroupEntry { binding: 12, resource: view(&air.depth) },
                     wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::Sampler(&air.samp) },
+                    wgpu::BindGroupEntry { binding: 14, resource: view(sky.2) },
                 ],
             })
         });

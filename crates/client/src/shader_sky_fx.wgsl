@@ -119,7 +119,7 @@ fn sky_colour(d: vec3f) -> vec3f {
     c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
     // the scattered air (ADR 0342, gas2.z): the planet's air marched to its top, the hand-made sky above only under
     // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
-    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, 0 for the flat sky)
+    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, minus that share for the flat sky)
     let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
     if (scattered) {
         let b0 = g.bodies[0];
@@ -482,17 +482,17 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         if (face == 1u) {
             o.rel = rel - up * (0.5 * q.angle) + right * (cx[k] * 0.5 * q.size) + up * (cy[k] * 0.5 * (q.size + q.angle));
         } else {
-            let cs = cos(q.angle);
-            let sn = sin(q.angle);
+            // (a billow's cubes stay level, as a cloud's)
+            let turn = select(q.angle, 0.0, face == 3u);
+            let cs = cos(turn);
+            let sn = sin(turn);
             o.rel = rel + (right * (cx[k] * cs - cy[k] * sn) + up * (cx[k] * sn + cy[k] * cs)) * (0.5 * q.size);
         }
         o.clip = g.view_proj * vec4f(o.rel, 1.0);
         o.normal = -fwd;
         if (face == 3u) {
-            // a billow: its normal bulges out to its rim, turned with its corners, so the sun lights it as a ball
-            let cs = cos(q.angle);
-            let sn = sin(q.angle);
-            o.normal = normalize(-fwd * 0.6 + right * (cx[k] * cs - cy[k] * sn) + up * (cx[k] * sn + cy[k] * cs));
+            // a billow: its normal bulges out to its rim, so the sun lights it as a ball
+            o.normal = normalize(-fwd * 0.6 + right * cx[k] + up * cy[k]);
         }
         o.uvw = vec3f(cx[k], cy[k], 0.0) * 0.5 + 0.5;
         return o;
@@ -614,16 +614,43 @@ fn cracked(i: FxOut) -> bool {
 fn fs_fx(i: FxOut) -> GOut {
     let look = fx_look(i.info);
     if (look == 3u && !cracked(i)) { discard; }
-    if (look == 1u && ((i.info >> 16u) & 3u) == 3u) {
-        // a billow (face 3): a disc with a lumpy rim, its lumps by its seed
-        let p = i.uvw.xy * 2.0 - 1.0;
+    var n = normalize(i.normal);
+    let puff = look == 1u && ((i.info >> 16u) & 3u) == 3u;
+    var rim = 0.0;
+    var tone = 1.0;
+    // (how its place and its normal change across the screen, taken before any pixel leaves)
+    let at = i.uvw.xy * 2.0 - 1.0;
+    let ax = dpdx(at);
+    let ay = dpdy(at);
+    let nx = dpdx(i.normal);
+    let ny = dpdy(i.normal);
+    if (puff) {
+        // a billow (face 3): a ball of small cubes as the clouds are (2026-12-07), eight across, each one tone: a disc
+        // with a lumpy rim, its lumps by its seed
+        let p = (floor(at * 4.0) + 0.5) / 4.0;
+        let det = ax.x * ay.y - ay.x * ax.y;
+        if (abs(det) > 1e-9) {
+            let w = p - at;
+            n = normalize(i.normal + nx * ((w.x * ay.y - ay.x * w.y) / det) + ny * ((ax.x * w.y - w.x * ax.y) / det));
+        }
+        rim = dot(p, p);
         let h = fx_hash(i.a);
         let ang = atan2(p.y, p.x);
         let lump = 0.82 + 0.1 * sin(ang * 5.0 + f32(h & 255u)) + 0.08 * sin(ang * 9.0 + f32((h >> 8u) & 255u));
         if (dot(p, p) > lump * lump) { discard; }
+        // each cube a tone of its own, lighter to its top, where the sky lights it
+        let c = vec2u(clamp((at + 1.0) * 4.0, vec2f(0.0), vec2f(7.0)));
+        tone = 0.9 + 0.2 * f32(fx_hash(h ^ (c.x * 73u + c.y * 1031u)) & 255u) / 255.0 + 0.2 * p.y;
     }
-    let l = light(i.rel, normalize(i.normal), i.body);
+    let sd = normalize(g.sun_pos.xyz - i.rel);
+    var l = light_by(i.rel, n, select(n, sd, puff), i.body);
+    if (puff) {
+        // gas lets light through: the sun from behind it glows in its thin rim, and its shaded side keeps a share
+        // (clouds.wgsl `cl_light`, by the disc's place instead of a march; its one sun ray goes from the side that sees it)
+        let k = 0.3 + 0.5 * max(dot(n, sd), 0.0) + 0.35 * rim * cl_hg(dot(normalize(i.rel), sd), 0.5);
+        l.l = max(l.l + sun_on(i.body) * l.sun * (k - 1.0), vec3f(0.0));
+    }
     // a crack shows the block's own texel, dark, as a gap in it
-    return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);
+    return fx_out(i, fx_colour(i) * select(tone, 0.3, look == 3u), l.l);
 }
 

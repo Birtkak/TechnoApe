@@ -19,7 +19,7 @@ struct Post {
                    // camera is on, whose ground alone fades into the air
     // the clouds (ADR 0076, clouds.wgsl): the planet's centre from the camera (w its sea's radius, 0 for no
     // clouds), its frame in the camera's (columns), the sun's direction (w the daylight at the camera), its
-    // light (w the steps a ray takes at most), the sky's light on them (w a lightning flash), `Globals::cloud`
+    // light over the air (w the Clouds setting), the sky's light on them (w a lightning flash), `Globals::cloud`
     ctr: vec4f,
     rot0: vec4f,
     rot1: vec4f,
@@ -173,23 +173,12 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(11) var air_l: texture_3d<f32>;
 @group(0) @binding(12) var air_o: texture_3d<f32>;
 @group(0) @binding(13) var air_s: sampler;
+// the clouds' noise (clouds.wgsl `cl_puff`)
+@group(0) @binding(14) var cl_n: texture_3d<f32>;
 
-// the clouds between the camera and what a pixel shows `dist` metres away along view ray `dir` (0: the sky),
-// premultiplied (rgb) with the share of what is behind them they hide (a): the slab's one or two pieces in
-// front of it, marched in steps of about 4 m (fewer far away; 8 m before the clouds came down to 100 m, ADR
-// 0098), from a point jittered per pixel. `a_near` gets the share hidden by the clouds nearer than `near` metres
-// alone: the half-resolution pass keeps it for the pixels of its 2x2 that are nearer than the farthest (draft
-// "Clouds at half resolution")
-// Henyey-Greenstein's phase for cos of the angle to the light c, its 4 pi times (1 where scattering is even)
-fn cl_hg(c: f32, g: f32) -> f32 {
-    let k = 1.0 + g * g - 2.0 * g * c;
-    return (1.0 - g * g) / (k * sqrt(k));
-}
-
-// how much cloud there may be at q (the planet's frame): none over a hole broken into it, thinning in over a rim
-// a tenth of the hole's angle wide (the holes come widest first, the unused last)
-fn cl_open(q: vec3f) -> f32 {
-    let e = normalize(q);
+// how much cloud there may be along direction e (the planet's frame): none over a hole broken into it, thinning in
+// over a rim a tenth of the hole's angle wide (the holes come widest first, the unused last)
+fn cl_open(e: vec3f) -> f32 {
     var k = 1.0;
     for (var i = 0; i < 8; i++) {
         let h = u.holes[i];
@@ -200,118 +189,43 @@ fn cl_open(q: vec3f) -> f32 {
     return k;
 }
 
+// the clouds between the camera and what a pixel shows `dist` metres away along view ray `dir` (0: the sky),
+// premultiplied (rgb) with the share of what is behind them they hide (a): clouds.wgsl `cl_march`, sunk into the
+// air. `a_near` gets the share hidden by the clouds nearer than `near` metres alone: the half-resolution pass keeps
+// it for the pixels of its 2x2 that are nearer than the farthest (draft "Clouds at half resolution")
 fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32>) -> vec4f {
     *a_near = 0.0;
     let sea = u.ctr.w;
-    let steps = u.sun_col.w;
-    let vol = steps >= CL_VOL_STEPS;
-    if (sea <= 0.0 || steps <= 0.0 || u.cloud.w <= 0.0) { return vec4f(0.0); }
+    if (sea <= 0.0 || u.sun_col.w <= 0.0 || u.cloud.w <= 0.0) { return vec4f(0.0); }
     let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
     let o = (-u.ctr.xyz) * m;
     // shortcut: under the sea level the water hides them (the G-buffer has no water: from under it they would
     // show on its surface); a camera in a cave under the sea level loses them too, until the water is in the G-buffer
     if (dot(o, o) < sea * sea) { return vec4f(0.0); }
     let d = dir * m;
-    let sd = u.sun.xyz * m;
-    var far = select(1e9, dist, dist > 0.0);
-    let r1 = sea + CL_BASE + CL_THICK;
-    let r0 = sea + CL_BASE;
-    let b = dot(o, d);
-    // the planet hides what is past it: a ray ends at the sea's sphere. The sea is not in the G-buffer, so past
-    // the ground drawn there the clouds of the planet's far side showed through it (bug 2026-11-13_14-26-57)
-    let hs = b * b - (dot(o, o) - sea * sea);
-    // (the camera is over the sea, above: both crossings ahead or both behind)
-    if (hs > 0.0 && -b - sqrt(hs) > 0.0) { far = min(far, -b - sqrt(hs)); }
-    let c1 = dot(o, o) - r1 * r1;
-    let h1 = b * b - c1;
-    if (h1 <= 0.0) { return vec4f(0.0); }
-    let out_t = -b + sqrt(h1);
-    let in_t = max(-b - sqrt(h1), 0.0);
-    if (out_t <= 0.0 || in_t >= far) { return vec4f(0.0); }
-    // the inner sphere cuts the way through the slab in two where the ray dips under the clouds' base
-    let h0 = b * b - (dot(o, o) - r0 * r0);
-    var seg = array<vec2f, 2>(vec2f(in_t, min(out_t, far)), vec2f(0.0));
-    if (h0 > 0.0) {
-        let a0 = -b - sqrt(h0);
-        let a1 = -b + sqrt(h0);
-        if (a1 > in_t) {
-            seg[0] = vec2f(in_t, min(max(a0, in_t), far));
-            seg[1] = vec2f(max(a1, in_t), min(out_t, far));
-        }
+    let sd = normalize(u.sun.xyz * m);
+    var e = ClEnv(sd, u.sun_col.rgb * u.sun.w * mix(vec3f(1.0), cl_sun(dot(normalize(o), sd)), atmo_k(o, sea)), u.sky_amb.rgb, u.sky_amb.rgb, u.sky_amb.w, vec4f(u.cloud.xy, sea, u.cloud.w), u.sun_col.w);
+    if (u.atmo.x > 0.0) {
+        let s = cl_sky(air_l, air_o, air_s, o, sd, u.atmo_sun.rgb, u.atmo.x);
+        e.up = mix(s[0], u.sky_amb.rgb, s[2].x);
+        e.side = mix(s[1], u.sky_amb.rgb, s[2].x);
     }
-    // (most ground pixels: the slab is behind what they show)
-    if (seg[0].y <= seg[0].x && seg[1].y <= seg[1].x) { return vec4f(0.0); }
-    let wind = cl_wind(normalize(o + d * max(seg[0].x, select(seg[1].x, seg[0].x, seg[0].y > seg[0].x))), u.cloud.w);
     // by the pixel alone: nothing accumulates the clouds over frames, so a jitter by the frame would only shimmer
-    // (interleaved gradient noise: neighbours start far apart in the step, so a cell's edge reads as a line, not grain)
     let jit = fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715))));
-    var tr = 1.0;
-    var col = vec3f(0.0);
-    var first = -1.0;
-    var an = -1.0;
-    for (var k = 0; k < 2; k++) {
-        let s = seg[k];
-        let len = s.y - s.x;
-        if (len <= 0.0 || tr < 0.02) { continue; }
-        let n = clamp(ceil(len / max(4.0, s.x * 0.004)), 1.0, steps);
-        let dt = len / n;
-        for (var i = 0.0; i < n; i += 1.0) {
-            let t = s.x + (i + jit) * dt;
-            if (an < 0.0 && t > near) { an = 1.0 - tr; }
-            let q = o + d * t;
-            var cs: ClS;
-            if (vol) { cs = cl_vol(q, sea, wind, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
-            if (cs.d <= 0.0) { continue; }
-            cs.d *= cl_open(q);
-            if (cs.d <= 0.0) { continue; }
-            if (first < 0.0) { first = t; }
-            let r = length(q);
-            let up = q / r;
-            // (a filled cloud's light steps by layer, a stack of cells' worth, so its cubes read apart; the smooth
-            // volumetric look keeps the smooth height)
-            let hf = select(clamp((floor((r - r0) / CL_THICK * CL_LAYERS) + 0.5) / CL_LAYERS, 0.0, 1.0), clamp((r - r0) / CL_THICK, 0.0, 1.0), vol);
-            // lit from above by the sun, darker underneath; rain clouds grey to slate
-            // (by the sun's height where the cloud is: from orbit the night side's clouds are dark)
-            let mu = dot(up, sd);
-            let dayk = smoothstep(-0.2, 0.15, mu);
-            var sun = u.sun_col.rgb * u.sun.w * clamp(mu * 1.5 + 0.6, 0.0, 1.0) * dayk * (0.45 + 0.55 * hf);
-            var amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.55 + 0.45 * hf);
-            if (vol) {
-                // the sun's light through the cloud itself (three samples towards it, 4 to 34 m), scattered
-                // forward (a silver edge looking sunwards) and kept from going black deep inside (a share of
-                // light scattered many times); the sky's light falls off into the base
-                var od = 0.0;
-                if (dayk > 0.0) {
-                    od = cl_vol(q + sd * 4.0, sea, wind, u.cloud).d * 6.0 + cl_vol(q + sd * 12.0, sea, wind, u.cloud).d * 10.0
-                        + cl_vol(q + sd * 26.0, sea, wind, u.cloud).d * 16.0;
-                }
-                let tl = max(exp(-CL_K * od), 0.3 * exp(-CL_K * 0.25 * od));
-                let cg = dot(d, sd);
-                let ph = 0.75 * cl_hg(cg, 0.55) + 0.25 * cl_hg(cg, -0.25);
-                sun = u.sun_col.rgb * u.sun.w * dayk * tl * ph * 2.4;
-                amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.35 + 0.65 * smoothstep(0.0, 0.8, hf));
-            }
-            let albedo = mix(0.95, 0.32, smoothstep(0.15, 0.75, cs.rain));
-            // (a cell's own tone: the voxel clouds' faces differ as a block's do)
-            let lit = albedo * (sun + amb + vec3f(0.9, 0.92, 1.0) * u.sky_amb.w) * select(cs.shade, 1.0, vol);
-            let a = 1.0 - exp(-CL_K * dt * min(cs.d, 1.0));
-            col += tr * a * lit;
-            tr *= 1.0 - a;
-            if (tr < 0.02) { break; }
-        }
-    }
-    if (first > 0.0 && (u.air.w > 0.0 || u.atmo.x > 0.0)) {
+    let c = cl_march(o, d, select(1e9, dist, dist > 0.0), near, jit, 200, e);
+    var col = c.col;
+    if (c.first > 0.0 && (u.air.w > 0.0 || u.atmo.x > 0.0)) {
         // far clouds fade into the air as far ground does (from orbit too, scattered)
-        let flat = mix(col, u.air.rgb * (1.0 - tr), 1.0 - exp(-first * u.air.w));
+        let flat = mix(col, u.air.rgb * (1.0 - c.tr), 1.0 - exp(-c.first * u.air.w));
         if (u.atmo.x > 0.0) {
-            let a = atmo_look(air_l, air_o, air_s, o, d, first, normalize(sd), u.atmo_sun.rgb, u.atmo.x);
-            col = mix(col * a.trans + a.light * (1.0 - tr), flat, u.atmo.y);
+            let a = atmo_look(air_l, air_o, air_s, o, d, c.first, sd, u.atmo_sun.rgb, u.atmo.x);
+            col = mix(col * a.trans + a.light * (1.0 - c.tr), flat, u.atmo.y);
         } else {
             col = flat;
         }
     }
-    *a_near = select(an, 1.0 - tr, an < 0.0);
-    return vec4f(col, 1.0 - tr);
+    *a_near = c.near;
+    return vec4f(col, 1.0 - c.tr);
 }
 
 // the direct light at a pixel, its light (without the albedo) smoothed over the 3x3 around it where the

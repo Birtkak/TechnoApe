@@ -18,6 +18,10 @@ const ATMO_BR: vec3f = vec3f(5.8e-6, 13.5e-6, 33.1e-6) * 12.0;
 const ATMO_BM: f32 = 21e-6 * 2.0;
 const ATMO_BME: f32 = 21e-6 * 2.0 * 1.11;
 const ATMO_G: f32 = 0.6;
+// the ozone's share of the sun's way in: it takes the green out of a low sun's long path, so a dusk is rose and
+// lavender where the scattering alone leaves a yellow-green grey (Earth's numbers, as much thicker as the air's blue
+// is, twice for its column against the air's, and 2.5 times over: a dusk on so small a world is short)
+const ATMO_BO: vec3f = vec3f(0.65e-6, 1.88e-6, 0.085e-6) * 12.0 * 2.0 * 2.5;
 const ATMO_TOP: f32 = 1500.0;
 const ATMO_SUN_X: f32 = 25.0;
 // the light scattered more than once, as a share of the single scattering's with no preferred direction
@@ -52,7 +56,7 @@ fn atmo_sun_od(p: vec3f, up: vec3f, s: vec3f, rg: f32) -> vec3f {
     let r = length(p);
     let mu = dot(up, s);
     let h = max(r - rg, 0.0);
-    return ATMO_BR * ATMO_HR * atmo_chapman(ATMO_SUN_X * rg / ATMO_HR, h / ATMO_HR, mu)
+    return (ATMO_BR + ATMO_BO) * ATMO_HR * atmo_chapman(ATMO_SUN_X * rg / ATMO_HR, h / ATMO_HR, mu)
         + vec3f(ATMO_BME * ATMO_HM * atmo_chapman(ATMO_SUN_X * rg / ATMO_HM, h / ATMO_HM, mu));
 }
 
@@ -116,6 +120,27 @@ fn atmo_k(o: vec3f, rg: f32) -> f32 {
     return 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
 }
 
+// the sky's light on the screen's scale from the light x gathered along d: rolled off softly, and for an eye in the
+// air under a low sun painted as a dusk (2026-12-07, the developer's picture): cream round the sun, rose along the
+// horizon, lavender over it and a soft blue overhead, as bright as the scattering says but paler where it is dim, and lifted while the sun goes
+// under, so it glows on. All that takes the sky's light takes this: far ground's haze, the clouds, the water.
+fn atmo_tone(x: vec3f, o: vec3f, d: vec3f, s: vec3f, rg: f32) -> vec3f {
+    let in_air = atmo_k(o, rg);
+    let l = x * mix(ATMO_SPACE, 1.0, in_air);
+    let c = ATMO_ROLL * (1.0 - exp(-l));
+    let up = normalize(o);
+    let mu = dot(up, s);
+    let k = in_air * (1.0 - smoothstep(0.08, 0.36, mu)) * smoothstep(-0.4, -0.1, mu);
+    if (k <= 0.0) { return c; }
+    let y = dot(1.0 - exp(-l * (1.0 + 1.8 * (1.0 - smoothstep(-0.12, 0.12, mu)))), vec3f(0.35, 0.4, 0.25));
+    let el = clamp(dot(d, up), 0.0, 1.0);
+    let near = 0.5 + 0.5 * dot(d, s);
+    var hue = mix(vec3f(1.17, 0.93, 0.93), vec3f(1.02, 0.95, 1.12), smoothstep(0.05, 0.35, el));
+    hue = mix(hue, vec3f(0.87, 0.98, 1.22), smoothstep(0.3, 0.8, el));
+    hue = mix(hue, vec3f(1.18, 1.0, 0.80), pow(near, 12.0));
+    return mix(c, hue * pow(y, 0.6) * 0.92, 0.9 * k);
+}
+
 // The light the air adds along a ray from o (from the planet's centre) along d up to tmax metres, and what it lets
 // through; s towards the sun, sun its light above the air, rg the sea radius. The ray stops at the sea's sphere
 // (a sky pixel below the horizon is the ground's or the sea's) and outside the air there is nothing.
@@ -148,7 +173,7 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
         od += a.step;
         odc += a.step * part;
     }
-    out.light = ATMO_ROLL * (1.0 - exp(-l * sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k)));
+    out.light = atmo_tone(l * sun * ATMO_GAIN, o, d, s, rg);
     out.trans = exp(-od);
     if (sp.tc < sp.t1) {
         out.light *= lc / max(l, vec3f(1e-12));
@@ -223,8 +248,20 @@ fn atmo_look(tl: texture_3d<f32>, to: texture_3d<f32>, sm: sampler, o: vec3f, d:
     let fc = clamp((sp.tc - sp.t0) / (sp.t1 - sp.t0) * f32(ATMO_STEPS), 0.0, f32(ATMO_STEPS));
     let l = textureSampleLevel(tl, sm, vec3f(c, (f32(ATMO_STEPS) + 0.5) / n), 0.0).rgb;
     let lc = textureSampleLevel(tl, sm, vec3f(c, (fc + 0.5) / n), 0.0).rgb;
-    out.light = ATMO_ROLL * (1.0 - exp(-l * sun * mix(ATMO_SPACE, 1.0, atmo_k(o, rg)))) * lc / max(l, vec3f(1e-12));
+    out.light = atmo_tone(l * sun, o, d, s, rg) * lc / max(l, vec3f(1e-12));
     out.trans = exp(-textureSampleLevel(to, sm, vec3f(c, (fc + 0.5) / n), 0.0).rgb);
     return out;
+}
+
+// the sky's light on the clouds from overhead (0) and from round the horizon (1: across from the sun and square to it),
+// and how far the eye is out of the air (2, where that sky is not the clouds' own)
+fn cl_sky(tl: texture_3d<f32>, to: texture_3d<f32>, sm: sampler, o: vec3f, s: vec3f, sun: vec3f, rg: f32) -> array<vec3f, 3> {
+    let up = normalize(o);
+    let side = normalize(cross(up, s) + vec3f(1e-5, 0.0, 0.0));
+    let back = cross(up, side);
+    let a = atmo_look(tl, to, sm, o, up, 1e9, s, sun, rg).light;
+    let b = atmo_look(tl, to, sm, o, normalize(side + up * 0.15), 1e9, s, sun, rg).light;
+    let c = atmo_look(tl, to, sm, o, normalize(back + up * 0.15), 1e9, s, sun, rg).light;
+    return array<vec3f, 3>(a, 0.5 * (b + c), vec3f(1.0 - atmo_k(o, rg)));
 }
 // ---- end of the air's scattering ----
