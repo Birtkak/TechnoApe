@@ -166,7 +166,7 @@ fn a_block_placed_in_a_gas_cell_takes_its_place() {
     wait(&mut s, 15.0);
     let o2 = |s: &Server| s.gas.o2_share(&s.world.ground(), World::col(cell(1)), at.pos.z + 1, false);
     assert!(!alight(&s, at) && o2(&s).is_some_and(|o| o < fire::MIN_O2 + 0.02), "burnt out: {:?}", o2(&s));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell(1)), material: BLOCKS.id("stone") });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell(1)), material: BLOCKS.id("stone"), put: None });
     s.tick();
     assert_eq!(s.world.block(cell(1)), BLOCKS.id("stone"), "placed");
     assert_eq!(o2(&s), None, "no air read in the stone");
@@ -321,7 +321,7 @@ fn a_fire_placed_by_hand_burns_out() {
     let l = &links[0];
     s.world.set_block(at, AIR);
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: fire() });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: fire(), put: None });
     s.tick();
     assert_eq!(s.world.block(at), fire(), "placed");
     wait(&mut s, 60.0);

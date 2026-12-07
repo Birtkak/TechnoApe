@@ -115,7 +115,7 @@ fn a_dig_is_an_event_for_every_player_before_its_edit_and_a_death_only_near() {
     assert!(s.clients[2].phys.pos.distance(pole) > engine::events::PERCEIVE + 10.0);
     let was = s.world.block(under);
     assert_ne!(was, AIR);
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: AIR, put: None });
     s.tick();
     let dug = Event::Edit { at: under, was, now: AIR, by: Some(s.clients[0].player.id) };
     for (k, l) in links.iter().enumerate() {
@@ -165,7 +165,7 @@ fn a_falling_stack_is_a_fall_for_each_move_before_its_edits() {
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     drain(&links[1]);
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(shelf), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(shelf), material: AIR, put: None });
     let mut got = Vec::new();
     for _ in 0..80 {
         s.tick();
@@ -277,7 +277,7 @@ fn edit_reaches_the_other_player_and_a_late_joiner() {
     let m = if s.world.block(under) == stone { AIR } else { stone };
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Creative(true));
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: m });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: m, put: None });
     s.tick();
     assert!(drain(&links[0]).contains(&ToClient::Done { seq: 1, ok: true }));
     assert_eq!(s.world.block(under), m);
@@ -376,7 +376,7 @@ fn sand_dug_from_under_falls_and_every_player_sees_it() {
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     drain(&links[1]);
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(shelf), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(shelf), material: AIR, put: None });
     let mut got = Vec::new();
     for _ in 0..80 {
         s.tick();
@@ -408,15 +408,15 @@ fn bad_edits_are_dropped() {
     let (pole, under) = on_land(&s);
     let before = s.world.block(under);
     let one = Shape::one(under);
-    links[0].send(ToServer::Edit { seq: 1, shape: one, material: 0 }); // player still at the origin: out of reach
+    links[0].send(ToServer::Edit { seq: 1, shape: one, material: 0, put: None }); // player still at the origin: out of reach
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    links[0].send(ToServer::Edit { seq: 2, shape: one, material: 200 }); // unknown material
-    links[0].send(ToServer::Edit { seq: 3, shape: Shape { body: 9, ..one }, material: 0 }); // no such body
+    links[0].send(ToServer::Edit { seq: 2, shape: one, material: 200, put: None }); // unknown material
+    links[0].send(ToServer::Edit { seq: 3, shape: Shape { body: 9, ..one }, material: 0, put: None }); // no such body
     let far = Shape { max: one.min + glam::IVec3::new(0, 0, 40), ..one };
-    links[0].send(ToServer::Edit { seq: 4, shape: far, material: 0 }); // too long, and reaching the sky
+    links[0].send(ToServer::Edit { seq: 4, shape: far, material: 0, put: None }); // too long, and reaching the sky
     let wide = Shape { min: one.min - glam::IVec3::new(31, 31, 0), ..one };
-    links[0].send(ToServer::Edit { seq: 5, shape: wide, material: 0 }); // in size, but 22 m away at one corner
-    links[0].send(ToServer::Edit { seq: 6, shape: one, material: BLOCKS.id("stone") }); // survival, nothing held
+    links[0].send(ToServer::Edit { seq: 5, shape: wide, material: 0, put: None }); // in size, but 22 m away at one corner
+    links[0].send(ToServer::Edit { seq: 6, shape: one, material: BLOCKS.id("stone"), put: None }); // survival, nothing held
     s.tick();
     assert_eq!(s.world.block(under), before);
     assert_eq!(s.world.edit_count, 0);
@@ -446,7 +446,7 @@ fn survival_digs_into_the_inventory_and_pays_for_what_it_places() {
         s.tick();
         let t = edit::dig_time(&s.world, &brush);
         wait(&mut s, t);
-        l.send(ToServer::Edit { seq, shape: brush, material: AIR });
+        l.send(ToServer::Edit { seq, shape: brush, material: AIR, put: None });
         s.tick();
         assert!(brush.cells().all(|b| s.world.block(b) == left));
     }
@@ -460,8 +460,8 @@ fn survival_digs_into_the_inventory_and_pays_for_what_it_places() {
     assert!(invs(&got).contains(&vec![]), "sent on join");
     assert!(invs(&got).contains(&vec![(stone, 8)]));
     // eight dirt are not held, so none of them goes in; the eight stone are
-    l.send(ToServer::Edit { seq: 2, shape: brush, material: BLOCKS.id("dirt") });
-    l.send(ToServer::Edit { seq: 3, shape: brush, material: stone });
+    l.send(ToServer::Edit { seq: 2, shape: brush, material: BLOCKS.id("dirt"), put: None });
+    l.send(ToServer::Edit { seq: 3, shape: brush, material: stone, put: None });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 2, ok: false }) && got.contains(&ToClient::Done { seq: 3, ok: true }));
@@ -492,7 +492,7 @@ fn a_torch_needs_a_floor_or_a_wall_and_drops_when_it_goes() {
     drain(l);
     let (floor, wall, open) = (at(2, 1), at(2, 3), at(2, 5));
     for (seq, b) in [(1, floor), (2, wall), (3, open)] {
-        l.send(ToServer::Edit { seq, shape: Shape::one(b), material: torch });
+        l.send(ToServer::Edit { seq, shape: Shape::one(b), material: torch, put: None });
     }
     s.tick();
     let got = drain(l);
@@ -504,7 +504,7 @@ fn a_torch_needs_a_floor_or_a_wall_and_drops_when_it_goes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // the wall dug (creative, so it leaves no pile of its own): the torch on it drops as one torch
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 4, shape: Shape::one(at(3, 3)), material: AIR });
+    l.send(ToServer::Edit { seq: 4, shape: Shape::one(at(3, 3)), material: AIR, put: None });
     s.tick();
     let got = drain(l);
     assert_eq!(s.world.block(wall), AIR, "nothing holds it");
@@ -534,8 +534,8 @@ fn a_torch_is_knocked_off_by_sand_and_water_and_taken_by_hand() {
     s.world.set_block(at(3, 0), stone);
     l.send(ToServer::Chat("/give torch 2".into()));
     s.tick();
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at(2, 1)), material: torch });
-    l.send(ToServer::Edit { seq: 2, shape: Shape::one(at(3, 1)), material: torch });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at(2, 1)), material: torch, put: None });
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(at(3, 1)), material: torch, put: None });
     s.tick();
     assert_eq!((s.world.block(at(2, 1)), s.world.block(at(3, 1))), (torch, torch));
     // sand over the first falls into its cell: the torch is knocked off and lies as one
@@ -550,7 +550,7 @@ fn a_torch_is_knocked_off_by_sand_and_water_and_taken_by_hand() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a survival click on the second takes it at once (no time held), as one torch
     drain(l);
-    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at(3, 1)), material: AIR });
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at(3, 1)), material: AIR, put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 3, ok: true }));
     assert_eq!(s.world.block(at(3, 1)), AIR);
@@ -607,7 +607,7 @@ fn a_torch_is_never_placed_in_water() {
     l.send(ToServer::Creative(true));
     l.send(ToServer::Move { pos: (s.world.block_centre(wet) + d * 3.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(wet), material: BLOCKS.id("torch") });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(wet), material: BLOCKS.id("torch"), put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: false }));
     assert_eq!(s.world.block(wet), AIR);
@@ -656,7 +656,7 @@ fn a_dug_block_falls_as_a_pile_and_walking_over_it_picks_it_up() {
     s.tick();
     let need = edit::dig_time(&s.world, &one);
     wait(&mut s, need * 1.05);
-    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
     s.tick();
     let got = drain(l);
     let d = BLOCKS.id("dirt");
@@ -667,7 +667,7 @@ fn a_dug_block_falls_as_a_pile_and_walking_over_it_picks_it_up() {
     assert_eq!((items::count(&s.clients[0].slots, d), s.item_ledger()), (0, vec![]), "2 m down: not picked up yet");
     // the floor under it dug (creative, so no second pile): it falls a block
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 2, shape: Shape::one(below), material: AIR });
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(below), material: AIR, put: None });
     wait(&mut s, 2.0);
     let id = loose_at(&s)[0].0;
     assert_eq!(loose_at(&s), vec![(id, below, Stack::new(d, 1))], "it fell a block");
@@ -876,11 +876,11 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     let one = Shape::one(dirt);
     let need = edit::dig_time(&s.world, &one);
     // at once: refused, as is a dig held for 40 % of its time
-    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
     l.send(ToServer::Dig(Some(one)));
     s.tick();
     wait(&mut s, need * 0.4);
-    l.send(ToServer::Edit { seq: 2, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 2, shape: one, material: AIR, put: None });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 1, ok: false }) && got.contains(&ToClient::Done { seq: 2, ok: false }), "{got:?}");
@@ -890,7 +890,7 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     assert!(drain(&links[1]).iter().any(|m| matches!(m, ToClient::Digging { id: i, at: Some((sh, done, rate)) } if *i == id && *sh == one && *done == 0.0 && (*rate - 1.0 / need).abs() < 1e-6)));
     // held on for its time: dug, and the dirt falls to the ground as a pile (ADR 0074)
     wait(&mut s, need * 0.6);
-    l.send(ToServer::Edit { seq: 3, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 3, shape: one, material: AIR, put: None });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 3, ok: true }), "{got:?}");
@@ -904,7 +904,7 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     s.tick();
     let t = edit::dig_time(&s.world, &one);
     wait(&mut s, t);
-    l.send(ToServer::Edit { seq: 4, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 4, shape: one, material: AIR, put: None });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 4, ok: true }) && s.world.block(stone) == BLOCKS.id("stone rubble"), "{got:?}");
@@ -913,7 +913,7 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     // creative does not wait
     l.send(ToServer::Creative(true));
     let below = Block { pos: stone.pos - glam::IVec3::Z, ..stone };
-    l.send(ToServer::Edit { seq: 5, shape: Shape::one(below), material: AIR });
+    l.send(ToServer::Edit { seq: 5, shape: Shape::one(below), material: AIR, put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
 }
@@ -938,7 +938,7 @@ fn coal_dug_gives_coal_lumps_not_rubble() {
         let t = edit::dig_time(&s.world, &one);
         wait(&mut s, t * 1.05);
         seq += 1;
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         let got = drain(l);
         assert!(got.contains(&ToClient::Done { seq, ok: true }), "{block}: {got:?}");
@@ -996,7 +996,7 @@ fn generated_gravel_holds_flint_and_gravel_put_back_none() {
         s.tick();
         wait(s, edit::dig_time(&s.world, &one) * 1.05);
         seq += 1;
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         let got = drain(&l);
         assert!(got.contains(&ToClient::Done { seq, ok: true }), "{got:?}");
@@ -1027,7 +1027,7 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
         l.send(ToServer::Dig(Some(one)));
         s.tick();
         wait(s, edit::dig_time(&s.world, &one) * 1.05);
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         drain(l)
     };
@@ -1060,7 +1060,7 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     l.send(ToServer::Creative(true));
     let deeper = Block { pos: below.pos - glam::IVec3::Z, ..below };
     s.world.set_block(deeper, granite);
-    l.send(ToServer::Edit { seq: 3, shape: Shape::one(deeper), material: AIR });
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(deeper), material: AIR, put: None });
     s.tick();
     assert_eq!(s.world.block(deeper), AIR);
 }
@@ -1103,7 +1103,7 @@ fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
         l.send(ToServer::Dig(Some(one)));
         s.tick();
         wait(s, secs);
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         l.send(ToServer::Dig(None));
         let got = drain(l);
@@ -1154,7 +1154,7 @@ fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     s.tick();
     s.world.set_block(cell, granite);
     seq += 1;
-    l.send(ToServer::Edit { seq, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
     s.tick();
     assert_eq!((s.world.block(cell), used(&s)), (AIR, Some(0)));
 }
@@ -1175,7 +1175,7 @@ fn a_shape_dug_with_a_tool_costs_a_use_a_cell() {
     s.tick();
     let need = edit::dig_time_with(&s.world, &shape, Some(&t)) * 1.1;
     wait(&mut s, need);
-    l.send(ToServer::Edit { seq: 1, shape, material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape, material: AIR, put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
     assert_eq!(s.clients[0].slots[0].map(|x| x.payload), Some(2), "two cells, two uses");
@@ -1283,7 +1283,7 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     l.send(ToServer::Chat("/give wooden_door 2".into()));
     s.tick();
     // placed: two high, one door taken
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door, put: None });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
     assert_eq!(items::count(&s.clients[0].slots, door), 1);
@@ -1301,7 +1301,7 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     }
     s.world.set_block(under_of(beside), BLOCKS.id("stone"));
     s.world.set_block(over(beside), BLOCKS.id("stone"));
-    l.send(ToServer::Edit { seq: 2, shape: Shape::one(beside), material: door });
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(beside), material: door, put: None });
     s.tick();
     assert_eq!(s.world.block(beside), AIR, "no room for its top half");
     // dug open by its top half: both go, one door drops
@@ -1314,7 +1314,7 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     let t = edit::dig_time(&s.world, &Shape::one(high));
     assert_eq!(t, BLOCKS.get(door).unwrap().hardness);
     wait(&mut s, t * 1.05);
-    l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR, put: None });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
     let dropped: Vec<(u16, u16)> = lying(&s).iter().flatten().map(|x| (x.item, x.n)).collect();
@@ -1355,10 +1355,10 @@ fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
     }
     l.send(ToServer::Chat("/give bed 2".into()));
     s.tick();
-    let put = engine::edit::facing(&s.world, foot, bed, s.clients[0].phys.fwd);
+    let put = engine::edit::facing(&s.world, foot, bed, s.clients[0].phys.fwd, None);
     let (head, hid) = engine::edit::other_half(&s.world, foot, put).expect("a head half");
     assert_ne!(put, bed, "a two-cell bed's foot, not the old one-cell bed");
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(foot), material: bed });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(foot), material: bed, put: None });
     s.tick();
     assert_eq!((s.world.block(foot), s.world.block(head)), (put, hid), "foot and head");
     assert_eq!(items::count(&s.clients[0].slots, bed), 1, "one bed taken");
@@ -1376,14 +1376,14 @@ fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
     s.tick();
     let need = edit::dig_time(&s.world, &Shape::one(head));
     wait(&mut s, need * 1.05);
-    l.send(ToServer::Edit { seq: 2, shape: Shape::one(head), material: AIR });
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(head), material: AIR, put: None });
     s.tick();
     assert_eq!((s.world.block(foot), s.world.block(head)), (AIR, AIR));
     let dropped: Vec<(u16, u16)> = lying(&s).iter().flatten().map(|x| (x.item, x.n)).collect();
     assert_eq!(dropped, vec![(bed, 1)], "one bed drops");
     // refused where the head's cell is taken
     s.world.set_block(head, BLOCKS.id("stone"));
-    l.send(ToServer::Edit { seq: 3, shape: Shape::one(foot), material: bed });
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(foot), material: bed, put: None });
     s.tick();
     assert_eq!(s.world.block(foot), AIR, "no room for its head");
 }
@@ -1720,7 +1720,7 @@ fn copper_tools_dig_their_kind_take_copper_and_leave_a_stick() {
         l.send(ToServer::Dig(Some(one)));
         s.tick();
         wait(s, secs);
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         l.send(ToServer::Dig(None));
         drain(l).contains(&ToClient::Done { seq, ok: true })
@@ -1785,7 +1785,7 @@ fn a_half_dug_block_waits_five_seconds_for_its_digger() {
     l.send(ToServer::Dig(Some(one)));
     s.tick();
     wait(&mut s, need * 0.5);
-    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
     // half, let go for longer than DIG_KEEP_S: it starts over
@@ -1801,7 +1801,7 @@ fn a_half_dug_block_waits_five_seconds_for_its_digger() {
     l.send(ToServer::Dig(Some(next)));
     s.tick();
     wait(&mut s, need * 0.4);
-    l.send(ToServer::Edit { seq: 2, shape: next, material: AIR });
+    l.send(ToServer::Edit { seq: 2, shape: next, material: AIR, put: None });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: false }));
 }
@@ -1817,7 +1817,7 @@ fn a_dig_held_on_nothing_gathers_no_time_and_a_leaver_s_cracks_end() {
     s.tick();
     wait(&mut s, 2.0);
     s.world.set_block(air, BLOCKS.id("dirt"));
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(air), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(air), material: AIR, put: None });
     s.tick();
     assert!(drain(&links[0]).contains(&ToClient::Done { seq: 1, ok: false }));
     // the other player sees a dig, and its end when the digger leaves
@@ -1863,7 +1863,7 @@ fn a_saved_player_comes_back_with_what_it_held() {
     // stone by hand gives nothing (ADR 0034): the stone it holds is given, and the dig still changes the world
     l.send(ToServer::Chat("/give stone 1".into()));
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(deep), material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(deep), material: AIR, put: None });
     l.send(ToServer::Creative(false));
     s.tick();
     drop(links); // the player leaves; the server keeps it by name
@@ -1998,7 +1998,7 @@ fn a_recording_replays_with_its_generation() {
         let deep = s.world.block_at(ground - b.spawn * 3.0);
         c.send(ToServer::Move { pos: (ground + b.spawn).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
         c.send(ToServer::Creative(true));
-        c.send(ToServer::Edit { seq: 1, shape: Shape::one(deep), material: AIR });
+        c.send(ToServer::Edit { seq: 1, shape: Shape::one(deep), material: AIR, put: None });
         for _ in 0..41 {
             s.tick();
         }
@@ -2035,7 +2035,7 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     let mut order = cells.clone();
     order.sort_by_key(|c| -c.z);
     for (k, c) in order.iter().enumerate() {
-        l.send(ToServer::Edit { seq: k as u32 + 1, shape: Shape::one(Block { body: 0, face: top.face, pos: *c }), material: AIR });
+        l.send(ToServer::Edit { seq: k as u32 + 1, shape: Shape::one(Block { body: 0, face: top.face, pos: *c }), material: AIR, put: None });
     }
     s.tick();
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
@@ -2915,11 +2915,49 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
     let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
     assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
     // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
-    // three of this tick plus the three it had left over
+    // three of this tick, the three it had left over and the one more of a late queue (`QUEUE_LATE`)
     l.send(ToServer::Steps { first: 181, inputs: (181..181 + QUEUE_MAX as u32 + 40).map(inp).collect() });
     s.tick();
-    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, QUEUE_MAX - 6));
+    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (187, QUEUE_MAX - 7));
+    // and the wait shortens, where it stood for good: in step with real time it is under a second's again
+    for t in 0..(QUEUE_MAX as u32) {
+        let first = 181 + QUEUE_MAX as u32 + t * 3;
+        l.send(ToServer::Steps { first, inputs: (first..first + 3).map(inp).collect() });
+        s.tick();
+    }
+    assert!(s.clients[0].queue.len() <= QUEUE_LATE, "{} steps still waiting", s.clients[0].queue.len());
     assert!((start.pos - me.pos).length() > 3.0);
+}
+
+/// A shaft goes down as the client drew it, whatever way the server still has the player looking
+/// (bugs/2026-12-06_15-04-53: its steps lay 6.6 s behind, and the shaft turned a moment after it was placed); a turn the
+/// item cannot have is not taken, and one item is paid.
+#[test]
+fn a_place_keeps_the_turn_the_client_chose() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    s.tick();
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give wooden shaft 4".into()));
+    s.tick();
+    let shaft = BLOCKS.id("wooden shaft");
+    for (k, put) in [shaft, BLOCKS.id("wooden shaft 1")].into_iter().enumerate() {
+        let at = Block { pos: under.pos + glam::IVec3::new(2, k as i32, 2), ..under };
+        s.world.set_block(at, AIR);
+        l.send(ToServer::Edit { seq: k as u32 + 1, shape: Shape::one(at), material: shaft, put: Some(put) });
+        s.tick();
+        assert_eq!(s.world.block(at), put);
+    }
+    let at = Block { pos: under.pos + glam::IVec3::new(2, 2, 2), ..under };
+    s.world.set_block(at, AIR);
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at), material: shaft, put: Some(BLOCKS.id("stone")) });
+    s.tick();
+    assert_eq!(engine::edit::turned_of(s.world.block(at)), shaft, "a shaft for a shaft, not stone");
+    assert_eq!(items::count(&s.clients[0].slots, shaft), 1);
 }
 
 /// Sprint (ADR 0118): a survival player sprinting 100 ticks ends where the engine's step puts it and has lost
@@ -3684,8 +3722,8 @@ fn nothing_is_changed_on_a_body_not_in_yet() {
     let at = m.centre + DVec3::Y * (m.radius + 2.0);
     let under = s.world.block_at(at - DVec3::Y * 1.5);
     c.send(ToServer::Move { pos: at.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    c.send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: BLOCKS.id("stone") });
-    c.send(ToServer::Edit { seq: 2, shape: Shape::one(under), material: AIR });
+    c.send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: BLOCKS.id("stone"), put: None });
+    c.send(ToServer::Edit { seq: 2, shape: Shape::one(under), material: AIR, put: None });
     c.send(ToServer::Items { seq: 3, from: (Holder::Ape, 0), to: (Holder::Ground, 0), n: 8 });
     c.send(ToServer::Bucket { seq: 4, at: under, fill: false });
     c.send(ToServer::Take { seq: 5, at: under });
@@ -3909,7 +3947,7 @@ fn a_dig_on_a_crack_drops_rubble_along_it() {
         l.send(ToServer::Dig(Some(one)));
         s.tick();
         wait(s, edit::dig_time(&s.world, &one) * 1.05);
-        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
         s.tick();
         assert!(drain(l).contains(&ToClient::Done { seq, ok: true }), "dug {b:?}");
     };
@@ -3961,7 +3999,7 @@ fn digging_out_a_room_under_shale_drops_its_roof() {
         s.tick();
         let t = edit::dig_time(&s.world, &one) * 1.05;
         wait(&mut s, t);
-        l.send(ToServer::Edit { seq: 1, shape: one, material: AIR });
+        l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
         s.tick();
         assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
         let count = near.iter().filter(|b| s.world.block(**b) == rubble).count();
@@ -4110,7 +4148,7 @@ fn death_stops_the_player_tells_everyone_and_lasts_until_a_respawn() {
     let (_, under) = on_land(&s);
     links[0].send(ToServer::Move { pos: (at + DVec3::X * 50.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Input(Input { mv: [1.0, 0.0], jump: true, ..Default::default() }));
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(under), material: AIR, put: None });
     links[0].send(ToServer::Chat("/heal".into()));
     for _ in 0..20 {
         s.tick();
@@ -4173,7 +4211,7 @@ fn hunger_follows_the_player_s_steps_not_the_warped_clock() {
     s.tick();
     let t = edit::dig_time(&s.world, &brush);
     wait(&mut s, t);
-    links[0].send(ToServer::Edit { seq: 1, shape: brush, material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: brush, material: AIR, put: None });
     s.tick();
     let (lost, stood) = (h - s.clients[0].vitals.hunger, (t as f64 + 1.0) * 20.0 / sky::DAY);
     assert!(lost > 8.0 * vitals::DIG - 1e-9 && lost < 8.0 * vitals::DIG + stood, "{h} to {}: {lost}", s.clients[0].vitals.hunger);
@@ -5174,7 +5212,7 @@ fn a_crucible_dug_full_drops_all_it_held() {
     s.tick();
     let need = edit::dig_time(&s.world, &one);
     wait(&mut s, need + 0.2);
-    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
     s.tick();
     assert_eq!(s.world.block(at), AIR);
     assert!(s.furnaces.is_empty());
@@ -5693,7 +5731,7 @@ fn the_steps_sent_before_an_edit_are_taken_before_it() {
     }
     let last = first + inputs.len() as u32 - 1;
     l.send(ToServer::Steps { first, inputs });
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(ground), material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(ground), material: AIR, put: None });
     for _ in 0..20 {
         s.tick();
         if s.clients[0].acked == last {
@@ -5728,7 +5766,7 @@ fn a_place_is_kept_clear_of_where_the_steps_before_it_took_the_player() {
     let cell = s.world.block_at(truth.pos + phys::up(&s.world, truth.pos) * 0.5);
     assert!(s.world.block(cell) == AIR && phys::holds(&s.world, &truth, cell) && !phys::holds(&s.world, &start, cell));
     l.send(ToServer::Steps { first, inputs });
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: BLOCKS.id("stone") });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: BLOCKS.id("stone"), put: None });
     wait(&mut s, 1.0);
     assert_eq!(s.world.block(cell), AIR, "stone placed in the cell the player had walked into");
 }
@@ -5747,7 +5785,7 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     for k in 0..MSGS_PER_TICK as u32 / 2 {
         l.send(ToServer::Steps { first, inputs: vec![Input { mv: [1.0, 0.0], ..Default::default() }; QUEUE_MAX] });
         // refused (survival, nothing held), which must not matter
-        l.send(ToServer::Edit { seq: k + 1, shape: Shape::one(over), material: BLOCKS.id("stone") });
+        l.send(ToServer::Edit { seq: k + 1, shape: Shape::one(over), material: BLOCKS.id("stone"), put: None });
         first += QUEUE_MAX as u32;
     }
     s.tick();
@@ -5780,8 +5818,8 @@ fn a_player_digs_at_the_mantles_floor_and_not_under_it() {
     c.send(ToServer::Creative(true));
     let (wall, under) = (at(1, 2), at(0, -1));
     assert!(BLOCKS.solid(s.world.block(wall)), "the hollow's wall is rock");
-    c.send(ToServer::Edit { seq: 1, shape: Shape::one(wall), material: AIR });
-    c.send(ToServer::Edit { seq: 2, shape: Shape::one(under), material: AIR });
+    c.send(ToServer::Edit { seq: 1, shape: Shape::one(wall), material: AIR, put: None });
+    c.send(ToServer::Edit { seq: 2, shape: Shape::one(under), material: AIR, put: None });
     s.tick();
     let got = drain(&c);
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Edits(vec![(wall, AIR)])), "{depth:.0} m down: {:?}", got.iter().filter(|m| matches!(m, ToClient::Done { .. })).collect::<Vec<_>>());
@@ -6446,7 +6484,7 @@ fn live_snow_is_sent_saved_reloaded_and_replays_to_the_same_hash() {
     let b = Block { body: 0, face: k.face(), pos: glam::IVec3::new(k.i(), k.j(), l.floor - 1) };
     let was = s.world.block(b);
     let mut changed = Vec::new();
-    assert!(s.edit(0, &engine::edit::Shape::one(b), AIR, &mut changed));
+    assert!(s.edit(0, &engine::edit::Shape::one(b), AIR, None, &mut changed));
     assert_eq!((s.world.block(b), s.world.snow.cols[&k].units, changed.len()), (was, 0, 0), "the snow went, the block stayed");
     assert_eq!(s.water_ledger(), 0);
 }

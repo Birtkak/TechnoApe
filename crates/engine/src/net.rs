@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0002;
+pub const PROTOCOL: u32 = 0x7A_0003;
 
 impl ToServer {
     /// This build's first message.
@@ -74,8 +74,10 @@ pub enum ToServer {
     /// exactly once, in order, at most as fast as real time, and answers `You` with the last one it took.
     Steps { first: u32, inputs: Vec<Input> },
     /// Dig (`material` 0) or place a shape. The server applies all of it or none and answers `Done` with the
-    /// same `seq`, after the `Edits` that carry what it changed.
-    Edit { seq: u32, shape: Shape, material: u16 },
+    /// same `seq`, after the `Edits` that carry what it changed. `put`: the turned block a single cell's place goes down
+    /// as, as the client drew it (`edit::facing`; taken when `edit::turns_into` says the item can); None, the server
+    /// turns it by the player's look.
+    Edit { seq: u32, shape: Shape, material: u16, put: Option<u16> },
     /// Survival or creative (counts nothing). shortcut: anyone may switch; an operator role when servers go public.
     Creative(bool),
     /// The bucket (ADR 0020): `fill` scoops up to a block of water from the gap that holds block `at`, else
@@ -973,7 +975,7 @@ mod tests {
         let addr = l.local_addr().unwrap();
         let client: Link<ToServer, ToClient> = tcp(TcpStream::connect(addr).unwrap()).unwrap();
         let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
-        let e = ToServer::Edit { seq: 4, shape: Shape::one(Block { body: 0, face: 3, pos: IVec3::new(5, -7, 9) }), material: 2 };
+        let e = ToServer::Edit { seq: 4, shape: Shape::one(Block { body: 0, face: 3, pos: IVec3::new(5, -7, 9) }), material: 2, put: None };
         client.send(ToServer::hello("bot".into()));
         client.send(e.clone());
         assert_eq!(server.rx.recv().unwrap(), ToServer::hello("bot".into()));

@@ -2346,10 +2346,11 @@ impl App {
         self.swung(now, if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
         // the cells' deltas, as the server's are (frame.rs): each its effect, the first its sound, heard the
         // frame of the click (fundamentals.md)
-        // the bed item puts a bed's foot turned the way the player looks, as the server does (ADR 0287); its head
-        // comes in the server's answer
+        // a block that turns goes down by the look and the side clicked (`edit::facing`), and the server is told which
+        // (a bed's head comes in its answer)
         let item = m;
-        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd) } else { m };
+        let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
+        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -2375,7 +2376,7 @@ impl App {
         // edit falls after step `edit_after` there as here (ADR 0015, 0019)
         self.send_steps();
         self.edit_after = self.next_step.wrapping_sub(1);
-        self.link.send(ToServer::Edit { seq, shape: *s, material: item });
+        self.link.send(ToServer::Edit { seq, shape: *s, material: item, put: (!dig).then_some(m) });
     }
 
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server

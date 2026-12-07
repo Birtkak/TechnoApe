@@ -870,7 +870,7 @@ impl App {
                 for c in cells {
                     self.streamer.touch_block(&self.world, c);
                 }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m });
+                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
                 self.edits_done += 1;
             }
         }
@@ -930,7 +930,7 @@ impl App {
                 for c in cells {
                     self.streamer.touch_block(&self.world, c);
                 }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m });
+                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
                 fx::changed(&mut self.fx, &self.world, b, was, self.world.block(b));
                 continue;
             }
