@@ -945,7 +945,7 @@ impl App {
     /// Does what a change of the settings from `before` needs, and keeps the file. A change that could lose the
     /// picture is kept only once the player says so (docs/design/settings.md): it goes back after 10 s.
     pub(crate) fn apply_settings(&mut self, before: &Settings) {
-        self.streamer.opts.k = self.settings.get(S::Detail);
+        self.streamer.set_detail(self.settings.get(S::Detail));
         hud::set_contrast(self.settings.on(S::Contrast));
         if self.settings.on(S::Vsync) != before.on(S::Vsync) {
             self.apply_present();

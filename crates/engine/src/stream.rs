@@ -102,6 +102,9 @@ struct Slot {
     last_seen: u64,
     want_v: u32,
     shown_v: u32,
+    /// Which slot of its chunk it is: one dropped and made again counts its versions from 0 too, so a job's version
+    /// alone does not say whose mesh it brings.
+    epoch: u32,
     inflight: bool,
     bounds: Bounds,
     /// The walk that last drew it as a wanted leaf: a touch on a frame without a walk requests it (ADR 0025, F).
@@ -134,6 +137,8 @@ struct Slots {
     index: FxMap<Key, u32>,
     slab: Vec<Slot>,
     free: Vec<u32>,
+    /// The last slot's `Slot::epoch`.
+    epoch: u32,
 }
 
 /// `k`'s parent and which of its children `k` is (`Key::child`).
@@ -172,7 +177,8 @@ impl Slots {
         if let Some(i) = self.id(&k) {
             return i;
         }
-        let slot = Slot { state: State::Pending, last_seen: frame, want_v: 0, shown_v: 0, inflight: false, bounds: bounds(), leaf_at: 0, clim: 0, drawn_at: (0, 0), urgent: 0, key: k, kids: [UNKNOWN; 8], live: true, complete: (0, false) };
+        self.epoch = self.epoch.wrapping_add(1);
+        let slot = Slot { state: State::Pending, last_seen: frame, want_v: 0, shown_v: 0, epoch: self.epoch, inflight: false, bounds: bounds(), leaf_at: 0, clim: 0, drawn_at: (0, 0), urgent: 0, key: k, kids: [UNKNOWN; 8], live: true, complete: (0, false) };
         let i = match self.free.pop() {
             Some(i) => {
                 self.slab[i as usize] = slot;
@@ -255,6 +261,7 @@ impl Slot {
 pub struct JobResult {
     key: Key,
     version: u32,
+    epoch: u32,
     mesh: Option<Mesh>,
     pub us: f64,
     /// From the request to a worker taking it up.
@@ -1267,7 +1274,7 @@ impl Streamer {
                 s.inflight = true;
                 let hurry = s.hurry();
                 self.inflight += 1;
-                let version = s.want_v;
+                let (version, epoch) = (s.want_v, s.epoch);
                 // the edits are gathered on the worker from shared maps: the frame thread only looks them up (ADR 0109)
                 let snap = world.far_snap(k);
                 let models = !world.models.is_empty();
@@ -1350,7 +1357,7 @@ impl Streamer {
                         m.quads.extend(sea);
                     }
                     let clim = if mesh.is_some() { crate::clutter::chunk_climate(body, k) } else { 0 };
-                    let _ = tx.send(JobResult { key: k, version, mesh, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
+                    let _ = tx.send(JobResult { key: k, version, epoch, mesh, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
                 });
                 let mut q = self.jobs.lock().unwrap();
                 if hurry { q.urgent.push_back((k, job)) } else { q.rest.push_back((k, job)) }
@@ -1376,7 +1383,8 @@ impl Streamer {
             self.jobs_done += 1;
             self.job_us_total += r.us;
             self.job_times.push((r.wait_us, r.us as f32));
-            let Some(s) = self.slots.get_mut(&r.key) else { continue };
+            // (none, or another made since: the mesh is the dropped slot's, and the new one's own job is still out)
+            let Some(s) = self.slots.get_mut(&r.key).filter(|s| s.epoch == r.epoch) else { continue };
             s.inflight = false;
             if r.version < s.shown_v {
                 continue;
@@ -1422,6 +1430,14 @@ impl Streamer {
             s.state = new;
             s.shown_v = r.version;
             st.applied += 1;
+        }
+    }
+
+    /// The Detail setting: every split distance with it, so the next frame walks again though the camera stands still.
+    pub fn set_detail(&mut self, k: f64) {
+        if self.opts.k != k {
+            self.opts.k = k;
+            self.dirty = true;
         }
     }
 
@@ -1527,6 +1543,11 @@ impl Streamer {
         let (alloc, released) = (&mut self.alloc, &mut self.released);
         for (k, sl) in self.slots.iter_mut() {
             if k.body != body || !gone(&sl.bounds) {
+                continue;
+            }
+            // (a build in the cap stays, its edits with it: its chunk is meshed again, not emptied)
+            if self.edited.contains(&k) {
+                sl.want_v += 1;
                 continue;
             }
             if let State::Ready { off, len, .. } = sl.state {
@@ -1970,6 +1991,84 @@ mod tests {
         assert!(only_old.is_empty() && only_fresh.is_empty(), "{} drawn, {} only by the old streamer {:?}, {} only by a fresh one {:?}", a.len(), only_old.len(), &only_old[..only_old.len().min(5)], only_fresh.len(), &only_fresh[..only_fresh.len().min(5)]);
     }
 
+    /// A build inside the cap a break removes is not cut out with the ground: the server keeps an edit there, so its
+    /// chunk is meshed again over the hole instead of being emptied.
+    #[test]
+    fn a_build_in_a_breaks_cap_is_not_cut_out() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        let cam = w.bodies[0].centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (r * 4.0);
+        let mut old = Streamer::new(&w, 1 << 22, opts);
+        old.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+        settle(&mut old, &w, cam);
+        // a stone two metres over the ground where the break will come
+        let d = DVec3::Y;
+        let b = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) + 2.0));
+        w.set_block(b, crate::blocks::BLOCKS.id("stone"));
+        old.touch_block(&w, b);
+        let p = w.plan_break(0, d * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for bi in added {
+            old.add_body(&w, bi);
+        }
+        old.cut_out(&w, 0, &p.cap);
+        let c = w.block_centre(b);
+        let edited = &old.edited;
+        let (k, sl) = old.slots.iter().find(|(k, sl)| k.body == 0 && edited.contains(k) && (sl.bounds.c - c).length() < sl.bounds.rad).expect("the build's chunk was streamed");
+        assert!(!matches!(sl.state, State::Empty), "the build's chunk was cut out ({k:?})");
+        assert!(sl.want_v > sl.shown_v, "the build's chunk is meshed again over the hole");
+    }
+
+    /// A mesh on its way to a slot dropped since is not the new slot's of that chunk (a body turned off and on): both
+    /// count their versions from 0, so it would show ground from before the edits made between.
+    #[test]
+    fn a_mesh_for_a_dropped_slot_is_not_the_new_one_s() {
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let view = View::new(w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+        s.dispatch(&w, &mut reqs);
+        let sent: Vec<Key> = s.slots.iter().filter(|(_, sl)| sl.inflight).map(|(k, _)| *k).collect();
+        assert!(!sent.is_empty());
+        s.slots.retain(|_| false);
+        for k in &sent {
+            // the new slot's own job is out too
+            let i = s.slots.make(*k, 1, || w.bodies[k.body as usize].bounds(*k));
+            s.slots.at_mut(i).inflight = true;
+        }
+        let t0 = std::time::Instant::now();
+        while s.inflight > 0 {
+            s.apply(usize::MAX, &mut st, |_, _| {});
+            assert!(t0.elapsed() < SETTLE_MAX, "{} in flight", s.inflight);
+            std::thread::yield_now();
+        }
+        for k in &sent {
+            let sl = s.slots.get(k).unwrap();
+            assert!(sl.state == State::Pending && sl.inflight, "{k:?} took the dropped slot's mesh");
+        }
+    }
+
+    /// A new Detail setting walks again with the camera still: a frame that only culls keeps the old detail.
+    #[test]
+    fn a_new_detail_walks_again_with_the_camera_still() {
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
+        settle(&mut s, &w, cam);
+        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let walks = s.walks;
+        s.set_detail(6.0);
+        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+        s.frame += 1;
+        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+        assert_eq!(s.walks, walks + 1);
+        assert!(st.requests > 0, "finer chunks asked for");
+    }
+
     /// A break's hole reaching under layer 0 has its floor drawn there too, in the core (no layer under 0 was ever
     /// streamed: one saw the stars through the planet): over the hole, every floor cell under layer 0 is in a drawn
     /// chunk that is not hidden, whether the streamer saw the break come (`cut_out`) or began after it.
@@ -2323,7 +2422,7 @@ mod tests {
         let v = s.slots.get(&k).unwrap().shown_v;
         s.slots.get_mut(&k).unwrap().inflight = true;
         s.inflight += 1;
-        s.tx.send(JobResult { key: k, version: v, mesh: None, us: 0.0, wait_us: 0.0, clim: 0 }).unwrap();
+        s.tx.send(JobResult { key: k, version: v, epoch: s.slots.get(&k).unwrap().epoch, mesh: None, us: 0.0, wait_us: 0.0, clim: 0 }).unwrap();
         s.apply(usize::MAX, &mut FrameStats::default(), |_, _| {});
         let kept = s.walk.as_ref().unwrap().draws.iter().find(|(d, _)| d.key == k).expect("still in the kept list").0;
         assert_eq!((kept.len, kept.water, kept.still), (0, 0, 0), "an emptied chunk keeps drawing its released range");
