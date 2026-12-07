@@ -316,6 +316,9 @@ impl ApplicationHandler for App {
                     self.looking = false;
                     self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
+                    // nor a zoom held, a pick-up, a slider or the dock dragged
+                    self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                    (self.picking, self.drag, self.dock_drag) = (None, None, false);
                 }
                 // the pointer's hold is set again on coming back
                 if f {

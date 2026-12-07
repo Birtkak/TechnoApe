@@ -1032,7 +1032,9 @@ impl App {
                 }
                 !on
             });
-            self.shown.extend(done);
+            if keeps_frames(&self.run, &self.args) {
+                self.shown.extend(done);
+            }
         }
         lap!("apply");
 
