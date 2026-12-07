@@ -738,11 +738,15 @@ impl Save {
                 }
             }
         }
-        for (id, name) in &s.blocks {
+        use engine::blocks::{AIR, DELETED};
+        for (id, name) in s.blocks.iter().filter(|b| !DELETED.contains(&(b.0, b.1.as_str()))) {
             if !BLOCKS.get(*id).is_some_and(|d| &d.name == name || d.was.contains(name)) {
                 return Err(format!("block {id} was '{name}' in the save; data/blocks.toml no longer has it so"));
             }
         }
+        // (a deleted block's cells are air, its stacks below empty slots)
+        let deleted = |id: u16| DELETED.iter().any(|d| d.0 == id);
+        s.edits.iter_mut().filter(|e| deleted(e.1)).for_each(|e| e.1 = AIR);
         // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
         // deleted item's (`items::DELETED`) none, its stacks empty slots
         let ids: Vec<(u16, Option<u16>)> = s
@@ -761,6 +765,9 @@ impl Save {
             f.1.slots.resize(engine::furnace::SLOTS, None);
         }
         for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())) {
+            if slot.is_some_and(|st| deleted(st.item)) {
+                *slot = None;
+            }
             if let Some(st) = slot.as_mut().filter(|st| st.item >= ITEM_BASE) {
                 match ids.iter().find(|m| m.0 == st.item).ok_or(format!("the save holds item {}, which its table does not name", st.item))?.1 {
                     Some(n) => st.item = n,
@@ -1131,6 +1138,20 @@ mod tests {
         let v11 = Save21::<Saved, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, (), (), ()> { version: 11, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain: (), held: (), gen: () };
         let back = load(&postcard::to_allocvec(&v11).unwrap()).expect("version 11 loads");
         assert_eq!((back.version, back.map, back.rain), (11, Some(0x5eed), Rain::default()));
+    }
+
+    /// The reed block is gone (2026-12-07): a save that holds one loads, air in its cell, its stacks gone.
+    #[test]
+    fn a_save_with_a_deleted_block_loads_it_as_air() {
+        let b = Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) };
+        let mut blocks = registry();
+        blocks.push((21, "reed".into()));
+        let mut s = save(VERSION, blocks);
+        s.edits = vec![(b, 21)];
+        s.held.piles = vec![(b, vec![Some(items::Stack::new(21, 3)); items::PILE_SLOTS])];
+        let back = load(&s.to_bytes()).unwrap();
+        assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
+        assert_eq!(back.edits, vec![(b, 0)]);
     }
 
     /// A block renamed in data (moon dust became regolith, W0) keeps its id: a save under the old name loads.

@@ -73,7 +73,7 @@ def make():
     written = []
     for fibre in (True, False):
         stuff = "fibre" if fibre else "leather"
-        look = "reed" if fibre else "mud"
+        look = "savanna grass" if fibre else "mud"
         for part, draw, note, top in [("cap", cap, "a cap with a brim", None), ("shirt" if fibre else "chestpiece", shirt, "a shirt" if fibre else "a laced chestpiece with shoulder pads", None),
                                       ("pants", pants, "a pair of pants", None), ("boots", boots, "a pair of boots", None)]:
             m = Model(f"{stuff} {part}")

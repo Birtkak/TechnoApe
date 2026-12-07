@@ -121,7 +121,7 @@ kind = "pickup"
 gives = ["pitchblende pebble", 1]
 on = []
 
-# Small plants (ADR 0091): their paintings are placeholders by tools/paint_plants.py.
+# Small plants (ADR 0091): paintings by tools/paint_textures.py (data/plants), or a model (reeds, flowers).
 [[clutter]]
 name = "short grass"
 kind = "plant"

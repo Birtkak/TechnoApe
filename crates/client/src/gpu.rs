@@ -2624,12 +2624,12 @@ colour = [0.5, 0.5, 0.5]
     /// fluff and light in every season and nowhere else; with the row's own numbers they change nothing.
     #[test]
     fn a_dragged_fluff_lands_on_the_blocks_look_in_every_season() {
-        let reed = BLOCKS.id("reed");
-        let own = BLOCKS.get(reed).unwrap().fluff.unwrap();
+        let shrub = BLOCKS.id("shrub");
+        let own = BLOCKS.get(shrub).unwrap().fluff.unwrap();
         let t = super::looks_of(&[]);
         let write = |f| {
             let mut words: Vec<u32> = t.iter().flatten().copied().collect();
-            for (at, w) in super::fluff_words(reed, f) {
+            for (at, w) in super::fluff_words(shrub, f) {
                 words[at as usize / 4..at as usize / 4 + 2].copy_from_slice(&w);
             }
             words
@@ -2639,8 +2639,8 @@ colour = [0.5, 0.5, 0.5]
         let f = engine::blocks::Fluff { size: 2.5, push: 0.5, droop: 0.25, long: 2.0, dense: 0.5, light: 0.25 };
         let w = write(f);
         let changed: Vec<usize> = (0..w.len()).filter(|i| w[*i] != flat[*i]).collect();
-        let expect: Vec<usize> = (0..4).flat_map(|s| [(s * IDS + reed as usize) * 20 + 16, (s * IDS + reed as usize) * 20 + 17]).collect();
-        assert_eq!(changed, expect, "reed's fluff and light words in the four seasons");
+        let expect: Vec<usize> = (0..4).flat_map(|s| [(s * IDS + shrub as usize) * 20 + 16, (s * IDS + shrub as usize) * 20 + 17]).collect();
+        assert_eq!(changed, expect, "shrub's fluff and light words in the four seasons");
     }
 
     /// ADR 0061: four rows a block, the row's own (summer) first, then spring, autumn, winter; a block without
