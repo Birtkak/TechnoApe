@@ -491,6 +491,26 @@ traced: shadows and eclipses as before). The sky's point hands over to it as to 
   air's top layer (1500 m over the sea) F3 says there is no air; `Weather::here` holds it there too. Left: F3's top uses
   the nominal 1500 m (the grid's is `max(1500, ground + 30)`).
 
+## Clouds whose cells read as cubes [0389, 2026-12-06]
+The Clouds setting's "low" and "high" (the cell path, `cl_sample`) read as heaps of blocks, not a soft fog; the
+developer: "make clouds a little bit more voxy".
+- A filled cell's edge is `CL_EDGE` 0.04 of the margin wide (0.15 before), so the density turns on where the cell's
+  number says and the soft band is a thin rim.
+- Each cell carries its own tone: `ClS::shade` is 0.78 to 1.18 from a hash of the face and the drift cell, and the
+  cell's light is multiplied by it, so neighbouring cells read apart as a block's faces do.
+- The light's height steps by `CL_LAYERS` 4 layers up the slab (16 m on Terra) on the cell path (and the tone hashes the
+  layer too), so a column bands by
+  cells instead of shading smoothly up its height.
+- The cells drift with a smooth wind (2026-12-07): `cl_wind` blends the wind of places `CL_DRIFT` 12 air columns apart,
+  not the column's own. A cell slides for up to 240 s, and winds a metre a second apart in neighbouring columns drew
+  cells out into ribbons. One offset for each cell would have cut the pattern into slivers where neighbours' offsets
+  differ; a smooth wind still slants a cell a little where the wind turns. The shadow and the volumetric look use the same wind.
+The volumetric look ("volumetric", `cl_vol`) keeps its smooth height and edge: the two paths differ on purpose.
+Unchanged: the cells' shape (a column from the base to `0.3 + margin * 2`), the wind's two cross-faded phases, the
+shadow's softness (`cl_soft`). Cost: up to two hashes a march step (one a drift phase), a floor and a select, and four fetches a ray for the smooth wind (`docs/perf-debt.md`).
+Replaces: 0108's 0.15-wide cell edge and its smooth per-pixel light on the cell path (the volumetric look keeps both;
+the soft shadow stays).
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
@@ -503,6 +523,9 @@ traced: shadows and eclipses as before). The sky's point hands over to it as to 
 ## No longer holds
 
 - The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn [0233, 2026-11-26].
+
+- 0108's 0.15-wide cloud cell edge, its smooth per-pixel cloud light on the cell path and its "more forgiving" soft
+  heaps: the cell path is crisper and per-cell (2026-12-06, above); the volumetric look keeps the smooth edge.
 
 - 0022's "no axial tilt" and its orbit numbers (moon at 2.83 planet radii, 40 degree inclination, 20 minute day):
   replaced by 0041 (30 minute day, 2 degree inclination, Luna moved out), 0055 (tilt) and 0027; see bodies-and-orbits.md.

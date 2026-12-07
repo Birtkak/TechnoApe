@@ -54,10 +54,11 @@ fn a_changed_row_is_in_force_at_once_and_a_bad_file_changes_nothing() {
     assert!(e.contains("'copper') is gone or renamed"), "{e}");
     let e = live::apply(&blocks, &lf(ITEMS_TOML).replace("name = \"basket\"", "name = \"hamper\"")).unwrap_err();
     assert!(e.starts_with("data/items.toml:") && e.contains("is gone"), "{e}");
-    assert_eq!((BLOCKS.get(stone).unwrap().hardness, live::rev(), BLOCKS.get(4).map(|d| d.name.as_str()), ITEMS.named("basket").is_some()), (2.25, 3, Some("copper"), true));
+    // (the refused items file had its blocks in for a moment: what was made from them is made again, a step on)
+    assert_eq!((BLOCKS.get(stone).unwrap().hardness, live::rev(), BLOCKS.get(4).map(|d| d.name.as_str()), ITEMS.named("basket").is_some()), (2.25, 4, Some("copper"), true));
 
     // a new row is taken
     let more = format!("{blocks}\n[[block]]\nid = 3900\nname = \"test brick\"\nhardness = 1.0\ncolour = [0.6, 0.2, 0.2]\n");
     assert_eq!(live::apply(&more, ITEMS_TOML), Ok(true));
-    assert_eq!((BLOCKS.id("test brick"), ITEMS.named("test brick"), live::rev()), (3900, Some(3900), 4));
+    assert_eq!((BLOCKS.id("test brick"), ITEMS.named("test brick"), live::rev()), (3900, Some(3900), 5));
 }

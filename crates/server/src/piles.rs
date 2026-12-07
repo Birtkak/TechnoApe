@@ -60,7 +60,7 @@ impl Server {
 
     /// Client `i` digs or places `shape`: all of it or none. False when the shape fails `valid_shape`, a
     /// survival dig was not held for its time, or a survival player cannot pay for every block it places.
-    pub(super) fn edit(&mut self, i: usize, shape: &Shape, m: u16, changed: &mut Vec<(Block, u16)>) -> bool {
+    pub(super) fn edit(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, changed: &mut Vec<(Block, u16)>) -> bool {
         if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, DVec3::from_array(self.clients[i].player.pos)) {
             return false;
         }
@@ -83,8 +83,14 @@ impl Server {
         }
         // a solid block never goes where it would trap a player (a spectator is in no cell: it passes through)
         let (world, clients) = (&self.world, &self.clients);
-        // the bed item puts a bed's foot turned the way the player looks (ADR 0287); the item is still `m`
-        let put = if m != AIR && shape.min == shape.max { edit::facing(world, Block { body: shape.body, face: shape.face, pos: shape.min }, m, clients[i].phys.fwd) } else { m };
+        // a block that turns goes down as the client drew it: this player's steps may lie seconds behind what it sees
+        // (bugs/2026-12-06_15-04-53: a shaft turned back a moment after it was placed); else by its look here. The
+        // item is still `m`
+        let put = match put.filter(|&p| edit::turns_into(m, p)) {
+            _ if m == AIR || shape.min != shape.max => m,
+            Some(p) => p,
+            None => edit::facing(world, Block { body: shape.body, face: shape.face, pos: shape.min }, m, clients[i].phys.fwd, None),
+        };
         let cells = edit::changes(world, shape, put, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
         // a block that hangs (a torch, ADR 0117) goes only where a floor or a wall holds it, and never into water
         if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
@@ -711,8 +717,8 @@ impl Server {
     }
 
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
-    /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. With
-    /// no pick-up there in any season it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
+    /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. Where
+    /// none lies it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
     /// the most Vegetation any client draws: what it gives must fit, and the cell is written as air, an edit that
     /// hides the column's clutter for everyone and in the save. It is sent at once, not through the tick's
     /// `changed`: air stays air, so no water is regapped or woken and nothing falls.

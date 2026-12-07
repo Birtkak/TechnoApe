@@ -4,10 +4,17 @@
 # `reach` and `pitch` still apply).
 # `bus`: whose volume slider it follows (world, steps, ui). `reach`: metres at which it is gone (24).
 # `gain`: its loudest sample (1). `variants`: how many takes are made (1). `pitch`: the share each play's
-# pitch varies by (0). `loop`: seconds of a sound that goes round.
-# A layer: `wave` (noise through a band-pass filter, sine, triangle, square), `freq` in Hz at its start and
-# its end, `q` how narrow a noise's filter is (1), `attack` (0.002 s) and `decay` (seconds to fall to a
-# thousandth), `gain` among the layers (1), `delay` (0 s).
+# pitch varies by (0). `loop`: seconds of a sound that goes round. `width`: 0 a held loop in the middle of the
+# head, 1 two takes of it, one an ear (0; a wide row is a loop of layers, made twice, once for each ear).
+# A layer: `wave` (noise through a band-pass filter, sine, triangle, square, or a texture: `air` or `drops`),
+# `freq` in Hz at its start and its end (a texture's band), `q` how narrow a noise's filter is (1), or how
+# tonal a drop's ring is against its tick (1), `attack` (0.002 s) and `decay` (seconds to fall to a
+# thousandth; a drop field's longest ring), `gain` among the layers (1), `delay` (0 s). A texture is a loop and
+# has no delay, plus its own numbers:
+#   `rate` events a second (air's gusts 0.15, drops 400), `depth` how far its loudness or density swings
+#   (0.6), `wander` how far air's resonances stray, octaves (1), `vary` how far a drop's pitch strays (0.5).
+# An `air` makes noise heavy below, through resonances that wander with its gusts and a whistle over the
+# strongest; a `drops` scatters rings and ticks, which is what rain is. (2026-12-06, ADR 0380.)
 # A block's `sound` in data/blocks.toml names a family: it needs dig.<it>, place.<it> and step.<it>.
 # A footstep is a heel and, a moment later, a toe; eight takes, and no take plays twice running.
 # A landing is a step; from two blocks up `land` thumps with it, louder and lower the further the fall.
@@ -498,39 +505,25 @@ layer = [
 ]
 
 # --- the air: goes round, its loudness follows height and speed (ambience.rs swings it slower in a blow) ---
-# (bugs/2026-11-29_15-25-00, "improve wind and fire sounds": it was one steady hiss.) Three airs over a 12 s round,
-# each swelling at its own pace (3, 5 and 2 times a round), so the gusts never line up the same way twice in a
-# round: a low body, a breathier rush in the gusts, and a thin whistle that rises over the top now and then.
-[[sound]]
-name = "base.wind.body"
-bus = "world"
-loop = 12.0
-layer = [{ wave = "noise", freq = [300, 300], q = 0.6 }, { wave = "noise", freq = [140, 140], q = 0.7, gain = 0.5 }]
-chain = [{ tremolo = 0.25, depth = 0.6 }]
-
-[[sound]]
-name = "base.wind.gust"
-bus = "world"
-loop = 12.0
-layer = [{ wave = "noise", freq = [850, 850], q = 0.9 }]
-chain = [{ tremolo = 0.4166667, depth = 0.9 }]
-
-[[sound]]
-name = "base.wind.whistle"
-bus = "world"
-loop = 12.0
-layer = [{ wave = "noise", freq = [1500, 1500], q = 8.0 }, { wave = "noise", freq = [2300, 2300], q = 10.0, gain = 0.4 }]
-chain = [{ tremolo = 0.1666667, depth = 1.0 }, { vibrato = 0.25, depth = 1.5 }]
-
+# (bugs/2026-11-29_15-25-00, "improve wind and fire sounds": it was one steady hiss; 2026-12-06: a fan again.)
+# A texture (`wave = "air"`): noise made heavy below and shaped by resonances that wander, swelling with its own
+# slow gusts and a quick flutter, a thin howl over the strongest. Three of them at different rates and bands, 24 s
+# round, so no gust lines up with another the same way twice and the ear cannot hear the round come back. Low: no more
+# of it is over 1 kHz than of the wind before (`the_wind_is_no_hiss_and_no_surf`), the last gain makes up for the low-pass.
 [[sound]]
 name = "wind"
 bus = "world"
-loop = 12.0
-gain = 2
+loop = 24.0
+gain = 2.0
 reach = 1
-pitch = 0.5
-from = [{ base = "base.wind.body", gain = 1.0 }, { base = "base.wind.gust", gain = 0.55, delay = 1.3 }, { base = "base.wind.whistle", gain = 0.12, delay = 4.1 }]
-chain = [{ lowpass = 3000, q = 0.6 }]
+pitch = 0.12
+width = 0.85
+layer = [
+  { wave = "air", freq = [70, 500], q = 0.7, rate = 0.17, depth = 0.85, wander = 0.8, gain = 1.0 },
+  { wave = "air", freq = [150, 750], q = 1.1, rate = 0.21, depth = 0.85, wander = 1.0, gain = 0.5 },
+  { wave = "air", freq = [350, 1000], q = 5.0, rate = 0.13, depth = 1.0, wander = 0.8, gain = 0.2 },
+]
+chain = [{ highpass = 45, q = 0.7 }, { lowpass = 1100, q = 0.6 }, { gain = 1.25 }]
 
 # --- a fire near: a low roar with crackles and pops through it, its loudness the nearer and more (fx.rs `fire_loud`) ---
 # (bugs/2026-11-29_15-25-00: the old 3 s round was heard coming back.) An 8 s round: a soft roar that flickers as
@@ -875,24 +868,36 @@ layer = [
 chain = [{ lowpass = 5000 }]
 
 # --- the weather (ADR 0076): rain on the open sky, the same heard through a roof, and thunder far off ---
+# (2026-12-06: it was a 4 s hiss, a fan in the ears.) A rain field (`wave = "drops"`) is thousands of rings at
+# random times, pitches and strengths, a near patter and a far wash over it, steady (a deep `depth`
+# breathed every 5 s). Two decorrelated sides, 24 s round: rain falls around the head, not in the middle of it.
 [[sound]]
 name = "rain"
 bus = "world"
-gain = 0.45
-loop = 4.0
+gain = 0.8
+loop = 24.0
+width = 0.9
 layer = [
-  { wave = "noise", freq = [2600, 2600], q = 0.6 },
-  { wave = "noise", freq = [700, 700], q = 0.7, gain = 0.5 },
+  { wave = "air", freq = [500, 4500], q = 0.6, rate = 0.2, depth = 0.25, wander = 0.4, gain = 0.32 },
+  { wave = "drops", freq = [1800, 8200], q = 2.0, rate = 760, attack = 0.0006, decay = 0.014, depth = 0.15, vary = 0.45, gain = 1.0 },
+  { wave = "drops", freq = [600, 3200], q = 1.0, rate = 260, attack = 0.001, decay = 0.035, depth = 0.15, vary = 0.6, gain = 0.45 },
+  { wave = "drops", freq = [3200, 11000], q = 1.4, rate = 150, attack = 0.0005, decay = 0.007, depth = 0.15, vary = 0.4, gain = 0.34 },
 ]
-chain = [{ highpass = 250 }]
+chain = [{ highpass = 130 }, { lowpass = 14500, q = 0.7 }]
 
 [[sound]]
 name = "rain.in"
 bus = "world"
-gain = 0.4
-loop = 4.0
-layer = [{ wave = "noise", freq = [500, 500], q = 0.6 }]
-chain = [{ lowpass = 700 }]
+gain = 0.7
+loop = 20.0
+width = 0.6
+layer = [
+  { wave = "air", freq = [150, 700], q = 0.6, rate = 0.12, depth = 0.1, wander = 0.2, gain = 0.6 },
+  { wave = "drops", freq = [350, 1100], q = 1.2, rate = 300, attack = 0.001, decay = 0.022, depth = 0.1, vary = 0.55, gain = 1.0 },
+  { wave = "drops", freq = [900, 2200], q = 1.0, rate = 70, attack = 0.0006, decay = 0.01, depth = 0.1, vary = 0.5, gain = 0.3 },
+  { wave = "drops", freq = [280, 1100], q = 2.5, rate = 9, attack = 0.001, decay = 0.22, depth = 0.3, vary = 0.8, gain = 0.2 },
+]
+chain = [{ lowpass = 950, q = 0.7 }, { gain = 1.15 }]
 
 [[sound]]
 name = "thunder"

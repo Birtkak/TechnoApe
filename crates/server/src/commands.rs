@@ -31,6 +31,8 @@ pub struct Forming {
 /// How many columns of a scar's pool are poured a tick (`pour_scars`): about 100 us each, its ground found and
 /// poured.
 const POUR_COLS: usize = 300;
+/// The most melt, m3, laid in the tick its crater is formed (`lay_melt` finds up to two columns a m3 new).
+const LAY_MELT: i64 = 300;
 
 /// /meteor's size units, in metres (a plain number is metres).
 pub(super) const SIZE_UNITS: &[(&str, f64)] = &[("km", 1000.0), ("cm", 0.01), ("mm", 0.001), ("m", 1.0)];
@@ -247,10 +249,8 @@ impl Server {
         self.world.add_scar(body, scar);
         // the melt on its floor, the iron under it (over ticks, as a crater's edits)
         // (poured `POUR_COLS` columns a tick from the middle out: `pour_scars`; at once it held the tick 4 s)
-        let mut pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
-        let poured: i64 = pool.iter().map(|p| p.1).sum();
-        pool.reverse();
-        self.pouring.extend(pool);
+        let pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
+        let poured = self.pour_later(pool);
         // whoever stands where the rim rose stands on it (the review; shortcut: bodies, stacks and items there stay
         // where they were, in the new ground)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
@@ -531,6 +531,14 @@ impl Server {
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block, scar: false });
     }
 
+    /// A pool (`scar_pool`, the middle first) for `pour_scars`, and its m3. Its middle is put in again with nothing to pour,
+    /// to come last: the pool is laid at rest from there (its edge is columns with dry ones between).
+    fn pour_later(&mut self, pool: Vec<(Block, i64)>) -> i64 {
+        self.pouring.extend(pool.first().map(|p| (p.0, 0)));
+        self.pouring.extend(pool.iter().rev());
+        pool.iter().map(|p| p.1).sum()
+    }
+
     /// A scar's melt (ADR 0351): `POUR_COLS` of its columns a tick, the middle first (`pouring` holds them last first).
     /// shortcut: a save made while it pours keeps what was poured, not what was still to pour.
     pub(super) fn pour_scars(&mut self) {
@@ -542,7 +550,12 @@ impl Server {
         for _ in 0..POUR_COLS {
             let Some((col, m3)) = self.pouring.pop() else { return };
             let at = engine::impact::pour_column(&self.world, col);
-            self.world.pour_melt(at, m3);
+            if m3 > 0 {
+                self.world.pour_melt(at, m3);
+            } else {
+                // all of it poured: the pool laid at rest (ADR 0390)
+                self.world.settle_at(at);
+            }
         }
     }
 
@@ -624,7 +637,19 @@ impl Server {
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
-        let poured = if !gas && melt > 0 && self.world.pour_melt(at, melt) { melt } else { 0 };
+        // laid at once as the pool it ends as (ADR 0390: as a heap on the middle it flowed for minutes), a large one over
+        // ticks as a scar's (`pour_scars`); poured where that cannot be told (it would run over the rim, or water is left in
+        // the bowl)
+        let poured = if gas || melt <= 0 {
+            0
+        } else if melt > LAY_MELT {
+            let pool = engine::impact::scar_pool(&self.world, hit.body as usize, &engine::world::Scar { dir: up, radius: c.radius, depth: c.depth, rim: 0.0 }, melt as f64);
+            self.pour_later(pool)
+        } else if self.world.lay_melt(at, melt, c.radius) || self.world.pour_melt(at, melt) {
+            melt
+        } else {
+            0
+        };
         if block.is_some() {
             return;
         }
@@ -1187,7 +1212,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     if w.len() > 2 + ahead as usize {
                         return usage.into();
                     }
-                    let b = &self.world.bodies[self.world.frame_at(c.phys.pos)];
+                    // (a player in space is in no body's frame)
+                    let Some(b) = self.world.bodies.get(self.world.frame_at(c.phys.pos)) else {
+                        return "/meteor destroyer breaks the body you stand on: stand on a body first".into();
+                    };
                     (engine::impact::destroyer(b.radius), DESTROYER_S)
                 } else {
                     // size and speed with a unit or none (metres, m/s), the angle in degrees

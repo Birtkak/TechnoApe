@@ -33,7 +33,7 @@
 # average (ADR 0094, mining.md 2): a survival dig on one loosens its neighbours along it into rubble.
 # `span` (bedded rock only, 1..16): the columns a roof of it carries from its support; a survival dig that opens
 # a room wider under it drops the roof's slab, up to its bedding plane, as rubble (ADR 0112). None: it never drops.
-# `soft`: sound passes it without an echo (leaves, a shrub, reed),
+# `soft`: sound passes it without an echo (leaves, a shrub),
 # so it is no wall to the cave reverb (ADR 0054). `see`: "cutout" for a block seen through, its pixels
 # wholly there or wholly empty (alpha 0 in its painting; the `leaves` pattern has holes), opaque without it (ADR 0069).
 # `fluff` (a cutout block's, ADR 0090): the planes standing out of a plant, `size` (faces wide, 0..3; 0 none),
@@ -332,28 +332,7 @@ colour = [0.58, 0.40, 0.16]
 colour = [0.36, 0.30, 0.20]
 
 
-[[block]]
-id = 21
-name = "reed"
-burns = 6.0
-catches = 0.4
-see = "cutout"
-fluff = { size = 1.68, push = 0.35, droop = 0, long = 1, dense = 1, light = 0.8 }
-hardness = 0.2
-tool = "knife"
-loose = true
-soft = true
-sound = "plant"
-colour = [0.55, 0.58, 0.30]
-pattern = "leaves"
-amount = 0.45
-[block.spring]
-colour = [0.50, 0.62, 0.30]
-[block.autumn]
-colour = [0.66, 0.58, 0.30]
-[block.winter]
-colour = [0.62, 0.54, 0.36]
-
+# (21 was the reed block, gone 2026-12-07: no row takes its id, `blocks::DELETED`)
 
 [[block]]
 id = 22
@@ -2467,7 +2446,8 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# The crusher: a stamp mill, two iron-shod stamps lifted by the cams of a shaft joined to any of its four sides. Its
+# The crusher: a toothed iron roller on a shaft through it, joined to a shaft on any of its four sides (its model lies
+# along the one beside it, `links::turn`). Its
 # window is a furnace's (in, out): it crushes ore rubble into twice its weight in crushed ore while its shaft turns
 # (data/recipes.toml `machine = "crusher"`), faster the faster it turns, up to its full rate.
 
@@ -2501,9 +2481,9 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "frame"
 
-# A log on its side (the developer, 2026-12-06: a place follows the look, Minecraft's): `edit::facing` puts one of
-# these down where the look crosses the ground, its length along the grid's i (turn 0) or its j (turn 1), and the
-# upright log where the look is down at the ground or up at the sky. They dig and drop as it does, and are solid.
+# A log on its side (the developer, 2026-12-06): put against a block's side, a log lies out of that side, its length
+# along the grid's i (turn 0) or its j (turn 1); on a top or under a floor it stands. They dig and drop as the upright
+# log does, are solid, and take its painting by `drops` (the client's `looks_in`).
 
 [[block]]
 id = 352
@@ -2519,7 +2499,7 @@ tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.40, 0.28, 0.17]
-pattern = "planks"
+pattern = "rings"
 wood = true
 [[block]]
 id = 353
@@ -2535,7 +2515,7 @@ tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.40, 0.28, 0.17]
-pattern = "planks"
+pattern = "rings"
 wood = true
 [[block]]
 id = 354
@@ -2553,7 +2533,7 @@ sound = "dirt"
 colour = [0.86, 0.84, 0.78]
 colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 355
@@ -2571,7 +2551,7 @@ sound = "dirt"
 colour = [0.86, 0.84, 0.78]
 colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 356
@@ -2588,7 +2568,7 @@ loose = true
 sound = "dirt"
 colour = [0.32, 0.26, 0.20]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 357
@@ -2605,7 +2585,7 @@ loose = true
 sound = "dirt"
 colour = [0.32, 0.26, 0.20]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 358
@@ -2622,7 +2602,7 @@ loose = true
 sound = "dirt"
 colour = [0.46, 0.26, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 359
@@ -2639,7 +2619,7 @@ loose = true
 sound = "dirt"
 colour = [0.46, 0.26, 0.16]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 360
@@ -2656,7 +2636,7 @@ loose = true
 sound = "dirt"
 colour = [0.40, 0.29, 0.19]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 361
@@ -2673,7 +2653,7 @@ loose = true
 sound = "dirt"
 colour = [0.40, 0.29, 0.19]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 362
@@ -2690,7 +2670,7 @@ loose = true
 sound = "dirt"
 colour = [0.62, 0.50, 0.32]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
 [[block]]
 id = 363
@@ -2707,5 +2687,38 @@ loose = true
 sound = "dirt"
 colour = [0.62, 0.50, 0.32]
 contrast = 1.6
-pattern = "planks"
+pattern = "plain"
 wood = true
+
+# The portable boiler (ADR 0384): a stone firebox, an upright bronze boiler and a piston that turns the shaft through
+# it. Its window is a furnace's: fuel, a water bucket in, the empty one out. Lit, it turns what is joined to either end
+# of its shaft; a place turns it as a shaft (the turned twin drops the first). Its top half block stands in the cell
+# over it, which stays free, as the bloomery's.
+
+[[block]]
+id = 364
+name = "portable boiler"
+window = "crucible"
+model = "portable boiler"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.47, 0.26]
+colour2 = [0.45, 0.44, 0.42]
+pattern = "bricks"
+
+[[block]]
+id = 365
+name = "portable boiler 1"
+window = "crucible"
+model = "portable boiler"
+turn = 1
+drops = "portable boiler"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.47, 0.26]
+colour2 = [0.45, 0.44, 0.42]
+pattern = "bricks"

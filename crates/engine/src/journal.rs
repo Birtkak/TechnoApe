@@ -158,10 +158,23 @@ impl Journal {
                 ways.push(t);
             }
             for w in r.works.iter().filter(|w| w.out.0 == out) {
-                let furnace = r.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| n(f.block)).next().unwrap_or("a furnace not yet built".into());
+                // the furnace that can run it: a crucible's work only where one fits (held to its own top), a
+                // machine's only there; the first that is too cold (or takes no crucible) is no furnace for it
+                let furnace = r
+                    .furnaces
+                    .iter()
+                    .find(|f| {
+                        // a crucible work only where a crucible fits, held to the crucible's own top; anything
+                        // else at the furnace's top (a machine's only in that machine)
+                        let hot = if w.crucible { f.crucible.is_some_and(|c| w.heat <= c.1) } else { w.heat <= f.top };
+                        hot && w.machine.is_none_or(|m| m == f.block)
+                    })
+                    .map(|f| n(f.block))
+                    .unwrap_or("a furnace not yet built".into());
                 let ins: Vec<(u16, u16)> = std::iter::once(w.input).chain(w.with).collect();
                 let mould = w.mould.map_or(String::new(), |m| format!(" in a {} (kept)", n(m)));
-                ways.push(format!("In a {furnace} at {:.0} °C for {:.0} s: {}{mould}, making {} {}.", w.heat, w.secs, count(&ins), w.out.1, n(out)));
+                let in_it = if w.crucible { " with a crucible in it" } else { "" };
+                ways.push(format!("In a {furnace}{in_it} at {:.0} °C for {:.0} s: {}{mould}, making {} {}.", w.heat, w.secs, count(&ins), w.out.1, n(out)));
             }
             let name = n(out);
             self.entries.push(Entry {
@@ -226,6 +239,9 @@ mod tests {
         assert!(text.starts_with("By hand") && text.contains("making 1 workbench"), "{text}");
         let (_, ingot) = made("copper ingot");
         assert!(ingot.contains("°C") && ingot.contains(" s:"), "{ingot}");
+        // the fire a crucible work runs in: one that holds the crucible to its heat, not the first hot one
+        assert!(ingot.contains("campfire") && !ingot.contains("bloomery"), "a crucible work's furnace: {ingot}");
+        assert!(ingot.contains("crucible"), "{ingot}");
         for r in &crate::recipes::RECIPES.rows {
             assert!(j.index(&format!("recipe:{}", ITEMS.name(r.out.0))).is_some());
         }

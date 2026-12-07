@@ -363,7 +363,7 @@ impl App {
         }
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
         let p = if self.run == "play" && self.loaded_at.is_some() && self.home() != Menu::Title { self.felt_camera(&eye, p, dt) } else { p };
-        // (over the ground it streams: riding a break's piece, its orbit is the piece's, not a stride)
+        // (the shared coordinates turn with their body, so a step in them is over its ground; a change of frame is none)
         let vel = if dt > 0.0 && self.loaded_at.is_some() { self.world.ground_vel(self.last_pos, eye.pos, dt) } else { DVec3::ZERO };
         self.last_pos = eye.pos;
         if self.home() != Menu::Title && self.loaded_at.is_some() {
@@ -686,12 +686,12 @@ impl App {
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, on) in v {
-                        self.models.set_state(b, on.then_some("working"));
                         if on {
                             self.turning.insert(b);
                         } else {
                             self.turning.remove(&b);
                         }
+                        self.models.set_machine(b, self.world.fires.contains(&b), on);
                     }
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
@@ -756,7 +756,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
-                        self.models.set_state(b, on.then_some("working"));
+                        self.models.set_machine(b, on, self.turning.contains(&b));
                         // (what the felt temperature's rays see burn, ADR 0251)
                         if on {
                             self.world.fires.insert(b);
@@ -870,7 +870,7 @@ impl App {
                 for c in cells {
                     self.streamer.touch_block(&self.world, c);
                 }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m });
+                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
                 self.edits_done += 1;
             }
         }
@@ -930,7 +930,7 @@ impl App {
                 for c in cells {
                     self.streamer.touch_block(&self.world, c);
                 }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m });
+                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
                 fx::changed(&mut self.fx, &self.world, b, was, self.world.block(b));
                 continue;
             }
@@ -1032,7 +1032,9 @@ impl App {
                 }
                 !on
             });
-            self.shown.extend(done);
+            if keeps_frames(&self.run, &self.args) {
+                self.shown.extend(done);
+            }
         }
         lap!("apply");
 
@@ -1080,7 +1082,7 @@ impl App {
         // the block rows changed under the game (ADR 0134): this world's lights and models of placed blocks
         // again, then every chunk meshed again
         if self.streamer.set_defs(engine::live::rev()) {
-            self.world.refresh_defs();
+            crate::fx::refresh_defs(&mut self.world);
         }
         self.streamer.set_cutout(fancy);
         let still = self.gpu.as_ref().unwrap().still.clone();
@@ -1230,10 +1232,12 @@ impl App {
                 eprintln!("[technoape] water: {} quads, the buffer holds {MAX_WQUADS}: the rest are not drawn", self.water.all.len());
             }
             gpu.queue.write_buffer(&gpu.wquads, 0, bytemuck::cast_slice(&self.water.all[..n]));
+            self.wquad_opaque = self.water.all[..n].iter().any(|q| q.info >> 10 != 0);
         }
         for r in self.water.dirty.drain(..) {
             let r = r.start.min(n)..r.end.min(n);
             if !r.is_empty() {
+                self.wquad_opaque |= self.water.all[r.clone()].iter().any(|q| q.info >> 10 != 0);
                 gpu.queue.write_buffer(&gpu.wquads, (r.start * std::mem::size_of::<water::WQuad>()) as u64, bytemuck::cast_slice(&self.water.all[r]));
             }
         }
@@ -1255,8 +1259,9 @@ impl App {
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
-            self.lay_piles();
             self.lay_rigid();
+            // (last: its contact shadows are the buffer's last quads, `shade_n` below)
+            self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
             let gpu = self.gpu.as_ref().unwrap();
@@ -1321,7 +1326,7 @@ impl App {
                 self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
                 // (as save_settings, which the gpu's borrow here keeps out)
                 if self.revert.is_none() {
-                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                    let _ = menu::write_over(&self.settings_file, &self.settings.text());
                 }
             }
         }
@@ -1577,27 +1582,37 @@ impl App {
         // (the ape's parts, the bodies' one shape; a box of the player's size before it loads)
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
-        self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        // a full bucket is drawn at its fill: a quarter, half or three quarters of its water (its model's mouth at
-        // that height), the full one its own (the developer, 2026-12-06: "make it so u can visualy see how full the
-        // bucket is")
-        let fill_name = |s: Option<engine::items::Stack>| {
-            s.map(|s| {
-                let n = engine::items::ITEMS.name(s.item);
-                match engine::items::ITEMS.get(s.item).filter(|d| d.full.is_some()) {
-                    Some(_) if (s.payload as i64) < engine::liquid::U => {
-                        let band = (((s.payload as i64).max(0) as u64) * 3 / engine::liquid::U as u64) as usize + 1;
-                        format!("{n} {band}")
-                    }
-                    _ => n.to_string(),
-                }
-            })
-        };
-        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
-            .then(|| fill_name(self.inv.get(self.slot).copied().flatten()));
-        let off_name = fill_name(self.inv.get(engine::items::OFFHAND).copied().flatten());
-        let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
+        let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(crate::models::stack_name));
+        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(crate::models::stack_name);
+        // the held cubes (2026-12-06): a block with no model of its own in the hand or the offhand is drawn as its
+        // painting's cube, built for this frame's hand alone (models.rs `want_held`)
+        let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
+        let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
+        self.models.want_held([hand_block, off_block]);
+        self.models.take(&gpu.queue, &gpu.mquads);
+        // the swing: its action's own curve (data/hand.toml `[place]` and the rest)
+        let swing_t = self.start.elapsed().as_secs_f64();
+        let (swing, kind) = (engine::hand::HAND.curve_at(self.swing.0, swing_t - self.swing.1), self.swing.0);
+        // the look's lag on the hand: how fast it turns, eased to nothing (data/hand.toml's sway, 2026-12-06)
+        {
+            let dt_s = dt.clamp(1.0 / 1000.0, 0.1);
+            let right = p.fwd.cross(up).normalize();
+            // (the speed by the frame's own seconds: after a hitch a short look change is a slow turn, not a fast one)
+            let v = self.hand_look.map_or(DVec3::ZERO, |prev| (p.fwd - prev) / dt.max(1.0 / 1000.0));
+            let sway = engine::hand::HAND.now().sway;
+            let want = [-v.dot(right) * sway, -v.dot(up) * sway];
+            for (o, w) in self.hand_off.iter_mut().zip(want) {
+                *o += (w - *o) * (1.0 - (-dt_s * 16.0).exp());
+                *o = o.clamp(-0.06, 0.06);
+            }
+            self.hand_look = Some(p.fwd);
+            // the water of a bucket in hand follows the hand and the steps, as far as the setting lets the hand move
+            let share = self.settings.get(crate::settings::S::HeadBob) / 100.0;
+            let (phase, pace) = self.body.gait();
+            let want = [self.hand_off[0] * 5.0 + 0.1 * pace.min(1.5) * phase.sin(), self.hand_off[1] * 5.0];
+            self.models.slosh.step(want.map(|w| (w * share) as f32), dt_s as f32);
+        }
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
             .animals
@@ -1651,7 +1666,7 @@ impl App {
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
             let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
-            let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
+            let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
             let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
@@ -1661,7 +1676,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone(), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1714,7 +1729,19 @@ impl App {
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at), off: off_name.as_deref() }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
+            crate::models::Hand {
+                item: n.as_deref(),
+                swing,
+                kind,
+                mouth: crate::play::mouth(swing_t, self.ate_at),
+                off: off_name.as_deref(),
+                gait: self.body.gait(),
+                t: swing_t,
+                sway: [self.hand_off[0] as f32, self.hand_off[1] as f32],
+                bob: (self.settings.get(crate::settings::S::HeadBob) / 100.0) as f32,
+            }
+        }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
@@ -1869,7 +1896,7 @@ impl App {
                 // its 240 s cap, 2026-12-04, saying only `surface: Discriminant(6)`; an off-screen run with no one
                 // at the window gives up too. An on-screen window may be back next frame - minimised, locked.)
                 let lost = crate::gpu::DEVICE_LOST.load(std::sync::atomic::Ordering::Relaxed);
-                if lost || surface_gives_up(!self.onscreen, self.surface_misses) {
+                if surface_gives_up(!self.onscreen, lost, self.surface_misses) {
                     eprintln!(
                         "[technoape] giving up: the surface gave no texture in {} frames{}",
                         self.surface_misses,
@@ -2121,6 +2148,11 @@ impl App {
             });
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
+            // the opaque fluids' depth first: the sea, the water and their own sheets behind them are not shaded
+            if self.wquad_opaque && self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
+                rp.set_pipeline(&gpu.opaque_pipeline);
+                rp.draw(0..self.wquad_n * 6, 0..1);
+            }
             // (with no background the sea goes with the land)
             if !sea_args.is_empty() && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
                 rp.set_pipeline(&gpu.sea_pipeline);
@@ -2340,20 +2372,13 @@ impl App {
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
             let el = self.start.elapsed().as_secs_f64();
-            // (the visible view, not an idle streamer: the drawn walk also asks for chunks behind the horizon and out
-            // of the view, so on a big world `idle` lags the view by far - a broken save waited out the 60 s cap and
-            // entered with chunks missing. A short grace lets a world that meshes the hidden asks quickly keep the old
-            // turn-around guarantee; a shot waits for idle itself, being one frame's look)
+            // (a played world opens on the view it shows: the drawn walk also asks for chunks behind the horizon, and a
+            // broken save waited out the 60 s cap for them. The view must hold for 2 s. Every other run measures or
+            // compares, so it waits for the streamer to be done)
             let visible = view_complete(st.missing, rt_pending, self.streamer.frame);
-            if visible && self.settled_at.is_none() {
-                self.settled_at = Some(Instant::now());
-            }
-            let ready = visible
-                && match (self.shot.is_some(), self.settled_at) {
-                    (true, _) => self.streamer.idle(),
-                    (false, Some(t)) => self.streamer.idle() || t.elapsed().as_secs_f64() > 2.0,
-                    (false, None) => false,
-                };
+            self.settled_at = if visible { self.settled_at.or(Some(Instant::now())) } else { None };
+            let held = self.run == "play" && self.shot.is_none() && self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 2.0);
+            let ready = visible && (held || self.streamer.idle());
             let cap = if self.shot.is_some() { 180.0 } else { 60.0 };
             if ready || el > cap {
                 eprintln!(
@@ -2444,6 +2469,14 @@ impl crate::app::App {
 /// the title's world, not dead.
 fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) -> bool {
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
+}
+
+impl App {
+    /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
+    /// the third person, the telescope's look and the dev scope).
+    pub(crate) fn hand_shown_now(&self) -> bool {
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking
+    }
 }
 
 /// The music's two voices: the title's (`music.menu`) and a world's. They play only where someone is at the window
@@ -2692,18 +2725,22 @@ pub(crate) fn view_complete(missing: u32, rt_pending: usize, frame: u64) -> bool
 
 /// Whether a run with no one at the window gives up on a lost surface: an **off-screen** run (a shot, a bench)
 /// stops instead of retrying every frame (a views batch hung its 240 s cap on it, 2026-12-04), while an on-screen
-/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second.
-pub(crate) fn surface_gives_up(off_screen: bool, misses: u32) -> bool {
-    off_screen && misses >= 3
+/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second; one
+/// when the GPU device is `lost`. Play on screen with a lost device leaves by its event loop instead (`about_to_wait`):
+/// the local server saves after it, which an exit here would skip.
+pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> bool {
+    off_screen && (lost || misses >= 3)
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn an_off_screen_run_gives_up_on_a_lost_surface_and_an_on_screen_one_does_not() {
-        assert!(!super::surface_gives_up(true, 1), "one miss: the surface may be back next frame");
-        assert!(super::surface_gives_up(true, 3), "an off-screen run's third miss stops it");
-        assert!(!super::surface_gives_up(false, 100), "an on-screen window waits for its player");
+        assert!(!super::surface_gives_up(true, false, 1), "one miss: the surface may be back next frame");
+        assert!(super::surface_gives_up(true, false, 3), "an off-screen run's third miss stops it");
+        assert!(super::surface_gives_up(true, true, 1), "a lost device never comes back");
+        assert!(!super::surface_gives_up(false, false, 100), "an on-screen window waits for its player");
+        assert!(!super::surface_gives_up(false, true, 100), "play leaves by its event loop, so the local server saves");
     }
 
     #[test]

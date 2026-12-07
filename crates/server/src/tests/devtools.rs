@@ -754,7 +754,7 @@ fn a_hot_cell_dug_or_lasered_keeps_no_heat() {
     let under = Block { pos: hit.pos - glam::IVec3::Z, ..hit };
     let hot = 3.0e9;
     s.dev_heat.1.insert(hit, hot);
-    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(hit), material: AIR });
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(hit), material: AIR, put: None });
     s.tick();
     assert_eq!(s.world.block(hit), AIR, "dug");
     assert!(!s.dev_heat.1.contains_key(&hit), "the dug cell's heat forgotten");

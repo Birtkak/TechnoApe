@@ -195,14 +195,14 @@ fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage()
     assert_eq!(s.world.block(at), stages[3], "ripe stays ripe");
     // broken ripe: 2 to 4 potatoes, in a pile where it stood
     let before = found(&s, potato);
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: AIR, put: None });
     s.tick();
     let got = found(&s, potato) - before;
     assert!((2..=4).contains(&got), "ripe gave {got}");
     // replanted and broken unripe: the one planted back
     use_on(&mut s, l, "potato", cell);
     let before = found(&s, potato);
-    l.send(ToServer::Edit { seq: 2, shape: Shape::one(at), material: AIR });
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(at), material: AIR, put: None });
     s.tick();
     assert_eq!(found(&s, potato), before + 1, "unripe: its seed back");
     // planted again, frost: dead, and broken it gives nothing
@@ -211,7 +211,7 @@ fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage()
     looks(&mut s, at, 0, 1);
     assert_eq!(s.world.block(at), BLOCKS.id(farm::DEAD), "frost kills it");
     let before = found(&s, potato);
-    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at), material: AIR });
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at), material: AIR, put: None });
     s.tick();
     assert_eq!((s.world.block(at), found(&s, potato)), (AIR, before), "dead: nothing");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -283,7 +283,7 @@ fn a_crop_whose_farmland_goes_drops_even_beside_a_wall() {
     s.world.set_block(Block { pos: at.pos + glam::IVec3::X, ..at }, BLOCKS.id("stone"));
     let before = found(&s, potato);
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: AIR });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: AIR, put: None });
     s.tick();
     assert_eq!((s.world.block(at), found(&s, potato)), (AIR, before + 1), "knocked off as its seed");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());

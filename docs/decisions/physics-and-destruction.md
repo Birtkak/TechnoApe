@@ -162,6 +162,22 @@ kept (the scars' epoch), the caches are freed outside their locks, a lazy body u
 the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
 comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
 
+### A strike's melt is laid at rest [0390, 2026-12-07]
+
+- **Decision** (the developer: "Yes settle crater lava"): a crater's melt is laid at once as the pool it ends as, one
+  level, asleep (`Liquids::pour_pool`), instead of as a heap on the floor's middle that flowed for minutes. It fills the
+  bowl from its lowest way out up until it holds the melt. Where that cannot be told (it would run past the crater's
+  radius, or water is left in the bowl), or it would lie as a film under half a block deep (lava freezes before it has
+  run that thin), it is poured and flows, as before.
+- A reshaping strike's melt (0369) is still poured through some ticks, now over its pool's whole width, each column as
+  deep as it ends (it was poured over the middle 10,000 and left to spread); after the last the pool is laid at rest
+  (`settle_at`).
+- Lava asleep no longer wakes for every unit that freezes, only once it or a neighbour has cause to flow: a pool that
+  cooled was awake whole until it was rock.
+- Every unit is in the ledger either way, and anything that disturbs the pool wakes it as it wakes a lake.
+- **Shortcuts:** two hollows with a sill between them fill to one level, not the nearer first; of two reshaping strikes
+  pouring at once only the last one's pool is laid, the other settles by flowing.
+
 ### A reshaping strike pours at most 180,000 m3 of live lava and buries what lies loose near it [0369, 2026-12-03]
 A scar's melt is poured as live lava up to `impact::LIVE_MELT` (180,000 m3, the pool whose cost was measured); the rest
 is the scar's floor, its melt sheet taken as frozen at once (the chat still counts all of it, and what pours). Loose
@@ -298,8 +314,9 @@ blocks carry a density. A body's box holds at most 2^18 cells.
   no room stays a body (a build from then on). The edits are the tick's own.
 - **Wire:** `ToClient::Rigid { full, poses, gone }`, last of the variants: bodies made since the last tick whole
   (all of them on a join), the poses (centre, quaternion as f64) of the bodies awake as the tick began, the ids
-  gone. `net::fits` checks a body's cells fill its box with known blocks. Every tick at 60 Hz (shortcut: 20 Hz
-  with easing when a crater's ejecta make it heavy).
+  gone. `net::fits` checks a body's cells fill its box with known blocks. Every server tick (20 Hz), which is
+  three of the solver's 60 Hz steps (`Bodies::tick`; until 2026-12-07 one, so bodies fell at a third of the world's
+  time), the client easing between two.
 - **Save:** a tenth tail after the looks (`Save::rigid`, postcard `Bodies`); warm starts are not kept.
 - **Client:** each block with a side that is not opaque is a particle cube, the debris look turned by the body's
   axis and angle (bit 14 of the info, `rigid::BODY_BIT`) with its block's whole texture; the pose is eased from the

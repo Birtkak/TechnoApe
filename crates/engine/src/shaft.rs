@@ -1,6 +1,7 @@
 //! Shafts (networks.md "Shafts and cogs: one speed per network"; ADR 0374): the parts of
 //! `data/shafts.toml` joined along their axles are one network, rigid, so it has one unknown, its speed. Each tick
-//! its wheels' torque at that speed (the stream pushing their paddles), less its working loads' and every part's
+//! its wheels' torque at that speed (the stream pushing their paddles) and its boilers' (ADR 0384), less its
+//! working loads' and every part's
 //! friction, over its inertia, is the change in speed. An overloaded line slows everything on it; a flywheel is
 //! inertia. Work is conserved: in = used + friction + the change in spin energy.
 //! shortcut: networks are found again by a flood after an edit (as `power`'s are), not the shared graph of
@@ -26,6 +27,8 @@ pub enum Kind {
     /// Paddles of `width` m, reaching at most `dip` m into the stream, at `radius` m from the axle.
     Wheel { radius: f64, width: f64, dip: f64 },
     Shaft,
+    /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
+    Engine { torque: f64, speed: f64 },
     /// Takes `torque` N m while it works; full rate at `speed` rad/s.
     Load { torque: f64, speed: f64 },
 }
@@ -39,7 +42,7 @@ pub struct Part {
 }
 
 impl Part {
-    /// An axle (a wheel or a shaft): it joins only along its turn's grid axis.
+    /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
         !matches!(self.kind, Kind::Load { .. })
     }
@@ -99,9 +102,10 @@ impl Parts {
             let kind = match r.kind.as_str() {
                 "wheel" if !load => Kind::Wheel { radius: pos(r.radius, "radius")?, width: pos(r.width, "width")?, dip: pos(r.dip, "dip")? },
                 "shaft" if !load && !wheel => Kind::Shaft,
+                "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
                 "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "wheel" | "shaft" | "load" => return Err(format!("{who}: a number another kind of part has")),
-                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, load)")),
+                "wheel" | "shaft" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
+                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, engine, load)")),
             };
             if !(r.friction.is_finite() && r.friction >= 0.0) {
                 return Err(format!("{who}: friction is a number, 0 or more"));
@@ -181,15 +185,17 @@ pub fn stream(q: f64, fall: f64) -> (f64, f64) {
     (q / h, h)
 }
 
-/// What a network's parts are in one step: each wheel's stream (speed and depth), and whether each load works.
+/// What a network's parts are in one step: each wheel's stream (speed and depth), whether each engine has steam up,
+/// and whether each load works.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now {
     Wheel { v: f64, depth: f64 },
     Shaft,
+    Engine { steam: bool },
     Load { working: bool },
 }
 
-/// One step's work, J: put in by the wheels, used by the working loads, lost to friction, and gone into the spin
+/// One step's work, J: put in by the wheels and engines, used by the working loads, lost to friction, and gone into the spin
 /// (negative as it slows). in = used + friction + spin.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger {
@@ -214,7 +220,11 @@ pub fn step(omega: f64, parts: &[(&Part, Now)], dt: f64) -> (f64, Ledger) {
     if parts.is_empty() || !(inertia > 0.0) {
         return (0.0, Ledger::default());
     }
-    let drive: f64 = parts.iter().map(|(p, n)| if let Now::Wheel { v, depth } = n { p.torque(omega, *v, *depth) } else { 0.0 }).sum();
+    let drive: f64 = parts.iter().map(|(p, n)| match (p.kind, n) {
+        (_, Now::Wheel { v, depth }) => p.torque(omega, *v, *depth),
+        (Kind::Engine { torque, speed }, Now::Engine { steam: true }) => torque * (1.0 - omega / speed).max(0.0),
+        _ => 0.0,
+    }).sum();
     let load: f64 = parts.iter().map(|(p, n)| match (p.kind, n) {
         (Kind::Load { torque, .. }, Now::Load { working: true }) => torque,
         _ => 0.0,
@@ -269,6 +279,8 @@ mod tests {
             (row("load", "torque = 1.0"), "speed"),
             (row("load", "torque = -1.0\nspeed = 1.0"), "torque"),
             (row("shaft", "radius = 1.0"), "another kind"),
+            (row("engine", "torque = 1.0"), "speed"),
+            (row("engine", "torque = 1.0\nspeed = 1.0\ndip = 1.0"), "another kind"),
             (row("cog", ""), "no kind 'cog'"),
             (format!("{}{}", row("shaft", ""), row("shaft", "")), "twice"),
             (row("shaft", "").replace("inertia = 1.0", "inertia = 0.0"), "inertia"),
@@ -370,6 +382,29 @@ mod tests {
         // a brisk stream runs it at its full rate; a gentle one (half a cubic metre a second a metre) at a share
         let (gentle, _) = run(1, stream(0.5, 0.001).0);
         assert!(rate(c, one) == 1.0 && (0.05..0.95).contains(&rate(c, gentle)), "{} {}", rate(c, one), rate(c, gentle));
+    }
+
+    /// The portable boiler (ADR 0384): with steam up it runs two crushers at full rate and not three, never past
+    /// its own speed with none, and without steam it starts nothing and brakes nothing but by its friction.
+    #[test]
+    fn a_boiler_runs_two_crushers_and_never_runs_away() {
+        let (b, s, c) = (part("portable boiler"), part("wooden shaft"), part("crusher"));
+        assert!(b.axle() && SHAFTS.of(BLOCKS.id("portable boiler 1")) == Some(b), "its shaft runs through it, either way");
+        let Kind::Engine { speed, .. } = b.kind else { panic!("{b:?}") };
+        let run = |crushers: usize, steam: bool, from: f64| {
+            let mut parts = vec![(b, Now::Engine { steam }), (s, Now::Shaft)];
+            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }), crushers));
+            (0..20 * 120).fold(from, |w, _| {
+                let (o, l) = step(w, &parts, 1.0 / 20.0);
+                assert!((l.put - l.used - l.friction - l.spin).abs() < 1e-9 * l.put.abs().max(1.0), "{l:?}");
+                assert!(o <= speed.max(from), "{o}");
+                o
+            })
+        };
+        assert_eq!(rate(c, run(2, true, 0.0)), 1.0);
+        assert!(rate(c, run(3, true, 0.0)) < 1.0);
+        assert!(run(0, true, 0.0) > 0.9 * speed);
+        assert_eq!((run(1, false, 0.0), run(0, false, 1.0)), (0.0, 0.0));
     }
 
     /// Water gone from under a turning wheel: it brakes to a stop, the spin it held lost to the friction and the load,

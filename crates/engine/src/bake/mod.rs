@@ -393,7 +393,11 @@ impl Map {
             || m.tubes.iter().any(|&(c, d, r)| c as usize >= cells || !(d.is_finite() && d.abs() < 64.0) || !(r > 0.0 && r < 16.0))
             || m.volcanoes.iter().any(|v| !v.sane(cells))
             || (m.version == VERSION || m.version == 19 || m.version == 18 || m.version == 17 || m.version == 16 || m.version == 15 || m.version == 14 || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10) != (m.table.len() == cells)
-            || m.table.iter().any(|t| !t.is_finite());
+            || m.table.iter().any(|t| !t.is_finite())
+            // (heights a generation reads, biomes an index into `biomes::ROWS`, a spawn a unit direction)
+            || m.h.iter().any(|h| !h.is_finite())
+            || m.biome.iter().any(|&b| b as usize >= crate::biomes::ROWS.biomes.len())
+            || !m.spawn.iter().all(|c| c.is_finite()) || (m.spawn.iter().map(|c| c * c).sum::<f64>().sqrt() - 1.0).abs() > 1e-3;
         // Luna's maps (`luna::VERSION`) hold no rock provinces: her rock is her kinds' (`Map::rock`); a Terra map's
         // are Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet (their
         // provinces are later runs')
@@ -1298,6 +1302,28 @@ mod tests {
         let b = m.to_bytes();
         assert!(Map::from_bytes(&b).is_ok());
         assert!(Map::from_bytes(&b[..b.len() - 3]).is_err(), "a version 2 map cut short is not a version 1");
+    }
+
+    /// A map's heights, biomes and spawn are checked as its rivers and table are: a height that is not a number
+    /// poisons every terrain read, a biome past the rows panics a generation worker (`ground_biome_from`), and a
+    /// spawn that is no direction (or no unit one) puts a player nowhere.
+    #[test]
+    fn a_map_with_a_bad_height_biome_or_spawn_is_refused() {
+        let mut m = small();
+        m.h[0] = f32::NAN;
+        assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a height that is not a number");
+        let mut m = small();
+        m.biome[0] = crate::biomes::ROWS.biomes.len() as u8;
+        assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a biome that is no row");
+        let mut m = small();
+        m.spawn = [f64::NAN, 0.0, 1.0];
+        assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a spawn that is not a number");
+        let mut m = small();
+        m.spawn = [0.0, 0.0, 0.0];
+        assert!(Map::from_bytes(&m.to_bytes()).is_err(), "no direction at all");
+        let mut m = small();
+        m.spawn = [1e150, 0.0, 0.0];
+        assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a spawn no unit and past any world");
     }
 
     /// Version 3 keeps the lakes (each cell with its level; `h` holds the bed under it) and each river cell's

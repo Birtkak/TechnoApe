@@ -22,7 +22,6 @@ age = "steam"
 title = "Plant fibre"
 question = "The reeds bend and do not break."
 text = "Tall grass and reeds cut by hand give fibre: strands to tie, braid and weave."
-noticed_by = ["look:block:reed"]
 known_by = ["have:plant fibre"]
 points_at = ["flint-tools"]
 

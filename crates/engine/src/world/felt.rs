@@ -393,8 +393,11 @@ impl World {
         // a live crater's lake: by the lava there now at its surface's level, whatever lies under a roof built on it
         let near = |k: &&Crater| k.lake.is_some() && (d - k.top.normalize()).length() * k.top.length() < k.v.crater as f64 + 1.0;
         if let Some(k) = b.craters().iter().find(near) {
-            let at = b.centre + d * b.layer_r(k.lake.expect("found with one") as f64 - 0.5);
-            return glows(p) || !BLOCKS.solid(self.block(self.block_at(at))) && glows(at);
+            let lake = k.lake.expect("found with one");
+            let at = b.centre + d * b.layer_r(lake as f64 - 0.5);
+            // (a lid laid on the lake's surface, in the cell over it, keeps the rain off too)
+            let over = b.centre + d * b.layer_r(lake as f64 + 0.5);
+            return glows(p) || (!BLOCKS.solid(self.block(self.block_at(over))) && !BLOCKS.solid(self.block(self.block_at(at))) && glows(at));
         }
         // elsewhere: in lava, or over lava lying on the ground of p's column (a drop made high over it is not yet
         // in the lava it will land in). shortcut: the ground as `air_over_ground` finds it from the terrain up, so
@@ -973,6 +976,12 @@ mod tests {
             roofed.regap(cell);
         }
         assert!(!roofed.boils_rain(b.centre + d * (b.layer_r(c.lake.unwrap() as f64) + 30.0)), "over a lake column filled with stone");
+        // a lid laid on the lake's surface (the cell over the top water, not through it) keeps the rain off too
+        let mut lid = volcano_world();
+        let top = Block { body: 0, face: c.face, pos: IVec3::new(i, j, c.lake.unwrap()) };
+        lid.set_block(top, BLOCKS.id("stone"));
+        lid.regap(top);
+        assert!(!lid.boils_rain(b.centre + d * (b.layer_r(c.lake.unwrap() as f64) + 30.0)), "over a lake with a stone lid");
         let land = b.centre + b.spawn * (b.layer_r(b.first_air(b.height(b.spawn)) as f64) + 0.1);
         assert!(!w.boils_rain(land), "on the land at the spawn");
         // lava poured on cold ground: none onto it, rain beside it

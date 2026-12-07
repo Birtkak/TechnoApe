@@ -15,7 +15,7 @@
 # `fork` of its height into `limbs` limbs, each spreading into branches under a dome of leaves `depth`
 # blocks thick each way; `thick`: a large one stands on a 2 x 2 trunk), flat (the same with a flat top: the
 # savanna's), droop (a willow: a flatter cap and curtains of leaves hanging to the ground), palm (fronds on a
-# bare trunk), column (a cactus, a reed: `trunk` only; with `leaves` and a radius, a clump of stalks:
+# bare trunk), column (a cactus: `trunk` only; with `leaves` and a radius, a clump of stalks:
 # bamboo), bush (`leaves` only). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
 # where its height falls in that range, and its crown is 2, 1 or 0 blocks narrower than `radius` (0..6).
 # `warm`: it grows only where the year's mean air is at least this, C (ADR 0092).
@@ -170,7 +170,7 @@ band = "dirt"
 rock = "stone"
 plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10]]
 clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["stick", 1.4], ["loose stone", 0.49], ["mushroom", 0.84], ["berries", 0.35], ["flint", 2.1], ["wild potato", 0.01]]
-undergrowth = [["short grass", 28.9], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 4]]
+undergrowth = [["short grass", 28.5], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 4], ["berry bush", 0.4]]
 
 [[biome]]
 name = "grassland"
@@ -179,7 +179,7 @@ band = "dirt"
 rock = "stone"
 plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04]]
 clutter = [["pebbles", 1], ["loose stone", 0.35], ["berries", 0.21], ["flint", 2.1], ["wild potato", 0.01], ["wild carrot", 0.007]]
-undergrowth = [["tall grass", 53.9], ["short grass", 39.6], ["flowers", 6]]
+undergrowth = [["tall grass", 49.0], ["short grass", 36.0], ["wild wheat", 8], ["flowers", 6], ["berry bush", 0.5]]
 
 [[biome]]
 name = "dry scrub"
@@ -189,7 +189,7 @@ rock = "stone"
 patches = [["dirt", 0.1], ["gravel", 0.04]]
 plants = [["shrub", 0.2]]
 clutter = [["twigs", 3], ["pebbles", 4], ["stick", 0.56], ["loose stone", 0.7], ["flint", 2.1]]
-undergrowth = [["tall grass", 36.9], ["short grass", 27.1]]
+undergrowth = [["tall grass", 30], ["short grass", 22], ["wild wheat", 12]]
 
 [[biome]]
 name = "desert"
@@ -206,7 +206,7 @@ band = "dirt"
 rock = "stone"
 plants = [["acacia", 0.04], ["shrub", 0.03]]
 clutter = [["twigs", 2], ["stick", 0.35], ["loose stone", 0.28], ["flint", 2.1]]
-undergrowth = [["tall grass", 47.4], ["short grass", 39.6], ["flowers", 2]]
+undergrowth = [["tall grass", 40.9], ["short grass", 34.1], ["wild wheat", 12], ["flowers", 2]]
 
 [[biome]]
 name = "rain forest"
@@ -433,7 +433,7 @@ rock = "stone"
 patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
 plants = [["spruce", 0.04], ["shrub", 0.08]]
 clutter = [["twigs", 2], ["mushroom", 0.7], ["berries", 0.42], ["flint", 2.1]]
-undergrowth = [["reeds", 31.1], ["short grass", 25.9]]
+undergrowth = [["reeds", 31.1], ["short grass", 25.5], ["berry bush", 0.4]]
 
 # a warm wetland: trees standing in mud and water
 [[biome]]
@@ -477,7 +477,7 @@ rock = "stone"
 patches = [["tundra grass", 0.2], ["dirt", 0.05]]
 plants = [["shrub", 0.04]]
 clutter = [["pebbles", 2], ["loose stone", 0.42], ["flint", 2.1]]
-undergrowth = [["tall grass", 50.2], ["short grass", 34.8], ["flowers", 3]]
+undergrowth = [["tall grass", 41.5], ["short grass", 28.5], ["wild wheat", 15], ["flowers", 3]]
 
 # the wettest mild ground: tall conifers, ferns and moss
 [[biome]]
@@ -488,7 +488,7 @@ rock = "stone"
 patches = [["jungle grass", 0.2]]
 plants = [["spruce", 0.22], ["pine", 0.1], ["broadleaf", 0.06], ["shrub", 0.12]]
 clutter = [["fallen leaves", 3], ["twigs", 5], ["stick", 1.75], ["mushroom", 1.75], ["berries", 0.35], ["flint", 2.1]]
-undergrowth = [["fern", 41.1], ["short grass", 15.4]]
+undergrowth = [["fern", 41.1], ["short grass", 15.0], ["berry bush", 0.4]]
 
 # the cold forest's edge toward the tundra: stunted spruce far apart
 [[biome]]
@@ -499,7 +499,7 @@ rock = "stone"
 patches = [["cold grass", 0.3], ["snow", 0.1]]
 plants = [["spruce", 0.08], ["birch", 0.03], ["shrub", 0.06]]
 clutter = [["twigs", 2], ["pebbles", 2], ["stick", 0.7], ["loose stone", 0.42], ["berries", 0.35], ["flint", 2.1]]
-undergrowth = [["short grass", 31.8], ["tall grass", 4.2]]
+undergrowth = [["short grass", 31.4], ["tall grass", 4.2], ["berry bush", 0.4]]
 
 # under the tree line in mild and warm lands: conifers on the slopes
 [[biome]]

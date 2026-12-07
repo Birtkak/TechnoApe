@@ -65,6 +65,10 @@ pub(crate) struct Looked {
     pub(crate) note: String,
     /// A pick-up or plant aimed at (bugs/2026-11-28_22-26-44): the item it gives, drawn as that item's look.
     pub(crate) item: Option<u16>,
+    /// The model the thing aimed at is drawn by, when it has one of its own (the reeds, the flowers, a wild crop):
+    /// the panel shows its picture, not the block its item's look is (bugs/2026-12-06_15-01-30: the reeds' panel
+    /// showed a grass block).
+    pub(crate) model: Option<String>,
 }
 
 /// Seconds between two workings-out of the felt temperature and the look-at panel's lines (sooner when the aimed
@@ -100,17 +104,17 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     // snow, ice or rock in eighths lying on the block aimed at, or on the fluid's cell (ADR 0189): named first,
     // with its depth in eighths and what it lies on
     let (b, on, under) = match look {
-        edit::Look::Block(b) => (b, 1, BLOCKS.get(w.block(b)).map_or("?".to_string(), |d| d.name.clone())),
+        edit::Look::Block(b) => (b, 1, BLOCKS.get(edit::turned_of(w.block(b))).map_or("?".to_string(), |d| d.name.clone())),
         edit::Look::Fluid(b, k) => (b, 0, engine::fluids::FLUIDS.now().get(k).name.clone()),
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
         let name = BLOCKS.get(s.block).map_or("?".to_string(), |d| capital(&d.name));
-        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths), item: None };
+        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths), item: None, model: None };
     }
     match look {
         edit::Look::Block(b) => {
             let m = w.block(b);
-            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None } };
+            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             let mut note = format!("{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
@@ -127,13 +131,15 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
-            Looked { what: look, name: d.name.clone(), note, item: None }
+            // (a turned twin, a laid log, by the name of the item it was placed from)
+            let name = BLOCKS.get(edit::turned_of(m)).map_or("?".to_string(), |d| d.name.clone());
+            Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
             let name = if k == engine::fluids::WATER && w.salt(b) { "Sea water".to_string() } else { capital(&row.name) };
             let deep = w.fluid_depth(b, k).map_or(String::new(), |d| format!(", {d:.1} m deep"));
-            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None }
+            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None, model: None }
         }
     }
 }
@@ -164,12 +170,33 @@ pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block,
     None
 }
 
+/// The box a block with a model of its own is drawn in, in the cell of a one-cell shape (bugs/2026-12-06_15-05-21:
+/// the outline of an aimed coal torch was its whole cell, fifteen times the torch): the model's bounds at rest,
+/// None for a multi-cell shape or a model that fills its cell (its box is the cell's own then).
+fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<[glam::Vec3; 2]> {
+    if s.min != s.max {
+        return None;
+    }
+    let b = Block { body: s.body, face: s.face, pos: s.min };
+    let id = world.models.get(&b).copied()?;
+    let name = BLOCKS.get(id)?.model.as_deref()?;
+    let [lo, hi] = models.bounds(name)?;
+    ((hi - lo).min_element() < 0.9).then_some([lo, hi])
+}
+
+/// Whether block `name` in hand is the HUD's flat cube: only one with neither a model nor a painting, which the hand
+/// cannot draw in the world (models.rs `held_block`). A painted one never is, the hand hidden or not: the flat cube
+/// came back on the death screen.
+fn flat_in_hand(name: &str, model: bool, painted: bool) -> bool {
+    !model && !(painted && crate::models::block_in_hand(name))
+}
+
 pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
     let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
-    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
+    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(row.name.clone()) }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
@@ -227,28 +254,33 @@ fn openable_path(line: &str) -> Option<std::path::PathBuf> {
     let word = line[at..at + len].trim_end_matches([',', ';', ')', ']', '"', '\'']);
     let here = std::env::current_dir().ok()?.canonicalize().ok()?;
     let path = here.join(word).canonicalize().ok()?;
-    path.starts_with(&here).then_some(path)
+    // (back on the plain working folder: the shell does not open the `\\?\` paths `canonicalize` gives on Windows)
+    Some(std::env::current_dir().ok()?.join(path.strip_prefix(&here).ok()?))
+}
+
+/// What a hotbar slot shows over its stack's look: how many (in creative too, bugs/2026-12-06_15-01-16: "show numbers
+/// in your inventory so u see how many items u have"), or a tool's wear.
+fn slot_shown(s: engine::items::Stack) -> hud::Slot {
+    hud::Slot { count: Some(s.n as u32), wear: wear(s) }
 }
 
 /// Opens `path`'s location in the platform's file manager (a folder as itself, a file as the folder it lies in), best
 /// effort: a run off screen has no one to show it to.
 ///
-/// Windows opens it with `cmd /C start "" <path>`, not by spawning `explorer` itself: spawned directly from the game,
-/// explorer came up with "Application Error 0xc0000142" (the developer, bugs/2026-12-06_14-08-21's follow-up), while
-/// the shell's own `start` opens a folder as the desktop does.
+/// Windows opens it by `ShellExecuteW`, as a double-click does: `explorer` spawned from the game came up with
+/// "Application Error 0xc0000142" (bugs/2026-12-06_14-08-21's follow-up), and `cmd /C start` reads an `&` in a
+/// folder's name as a second command and never says that it failed.
 fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     let folder = if path.is_dir() { path.to_path_buf() } else { path.parent().map_or_else(|| path.to_path_buf(), std::path::Path::to_path_buf) };
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        // (no console window: this is a GUI game)
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &folder.to_string_lossy()])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("cmd /C start: {e}"))
+        use windows::{core::{w, HSTRING, PCWSTR}, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}};
+        let dir = HSTRING::from(folder.as_os_str());
+        // (the shell's extensions want COM on the thread that calls them; the thread ends after this)
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED) };
+        // (over 32 is a success, as its documentation has it)
+        let r = unsafe { ShellExecuteW(None, w!("open"), &dir, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize;
+        if r > 32 { Ok(()) } else { Err(format!("the shell's error {r}")) }
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -297,6 +329,7 @@ impl App {
                     name: engine::items::ITEMS.name(st.item).to_string(),
                     note: format!("{} lying, walk over to pick up", st.n),
                     item: Some(st.item),
+                    model: None,
                 }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
             };
@@ -1092,9 +1125,12 @@ impl App {
                 self.typing = Some(if a == "/" { "/".into() } else { String::new() });
                 // the up arrow first recalls the lines sent before; typing shows the completions
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
+                // (the last hundred are kept to recall)
+                self.sent.drain(..self.sent.len().saturating_sub(100));
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                self.picking = None;
             }
             "f3" => self.f3 = !self.f3,
             // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
@@ -1113,6 +1149,7 @@ impl App {
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                self.picking = None;
             }
             "enter" => {
                 self.submit();
@@ -1280,10 +1317,13 @@ impl App {
                     // a line that names a folder of ours (a bug report's, a save's, a clip's): a click opens it in
                     // the file manager (the developer, bugs/2026-12-06_14-08-21)
                     self.audio.play("ui.click", None, 1.0, 1.0, false);
-                    if let Err(e) = open_in_file_manager(&p) {
-                        let shown = p.display().to_string();
-                        self.chat_line(format!("could not open {shown}: {e}"));
-                    }
+                    // (on a thread of its own: the shell may take its time, principle 8)
+                    let said = self.bug_said.0.clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = open_in_file_manager(&p) {
+                            let _ = said.send(format!("could not open {}: {e}", p.display()));
+                        }
+                    });
                     self.typing = None;
                 }
             }
@@ -2346,10 +2386,11 @@ impl App {
         self.swung(now, if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
         // the cells' deltas, as the server's are (frame.rs): each its effect, the first its sound, heard the
         // frame of the click (fundamentals.md)
-        // the bed item puts a bed's foot turned the way the player looks, as the server does (ADR 0287); its head
-        // comes in the server's answer
+        // a block that turns goes down by the look and the side clicked (`edit::facing`), and the server is told which
+        // (a bed's head comes in its answer)
         let item = m;
-        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd) } else { m };
+        let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
+        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -2362,7 +2403,9 @@ impl App {
         if self.fx.on && !dig && cells.len() == 1 && grows(m) {
             // the effect draws it this frame, so the click shows at once
             self.grow(cells[0], m);
-            self.shown.push((0, 0.0));
+            if keeps_frames(&self.run, &self.args) {
+                self.shown.push((0, 0.0));
+            }
         } else {
             for c in &cells {
                 self.streamer.touch_block(&self.world, *c);
@@ -2375,7 +2418,7 @@ impl App {
         // edit falls after step `edit_after` there as here (ADR 0015, 0019)
         self.send_steps();
         self.edit_after = self.next_step.wrapping_sub(1);
-        self.link.send(ToServer::Edit { seq, shape: *s, material: item });
+        self.link.send(ToServer::Edit { seq, shape: *s, material: item, put: (!dig).then_some(m) });
     }
 
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server
@@ -2551,23 +2594,20 @@ impl App {
         self.growing.push((self.start.elapsed().as_secs_f64() + GROW_S, b, m, tag, false));
     }
 
-    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the
-    /// chunks the load began with that have arrived. `peak` is the count of the first frame that wanted any (set once,
-    /// so the bar fills as they come instead of chasing a count that grows as the view asks for more) -- it used to
-    /// take the running maximum, which left the bar at 0 until the end (the developer, 2026-12-06: "the loading bar
-    /// progress always stays stuck on 0 procent").
-    fn load_fill(missing: u32, peak: &mut u32) -> f32 {
-        if *peak == 0 {
-            *peak = missing;
+    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the most
+    /// chunks the load saw missing that have arrived, and never less than it has shown. `seen`: that most and that
+    /// fill. (The first frame may ask for few and a later one for hundreds: against the first's count alone the bar
+    /// stood at 0, the developer, 2026-12-06: "the loading bar progress always stays stuck on 0 procent".)
+    fn load_fill(missing: u32, seen: &mut (u32, f32)) -> f32 {
+        seen.0 = seen.0.max(missing);
+        if seen.0 > 0 {
+            seen.1 = seen.1.max(1.0 - missing as f32 / seen.0 as f32);
         }
-        if *peak == 0 {
-            return 0.0;
-        }
-        (1.0 - missing.min(*peak) as f32 / *peak as f32).clamp(0.0, 1.0)
+        seen.1
     }
 
     /// Until the world is in (ADR 0073): the loading screen over it in the same window, its bar the chunks
-    /// still missing against the chunks the load began with (the bake's own bar is the title's, ADR 0057).
+    /// still missing against the most it saw missing (the bake's own bar is the title's, ADR 0057).
     pub(crate) fn loading_screen(&mut self) {
         let (lw, lh) = self.ui_size();
         let missing = self.drawn.streaming.0;
@@ -2700,7 +2740,12 @@ impl App {
                         let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
                         match self.world.snow.seen.get(&World::col(over)).filter(|l| s.min == s.max && l.z == over.pos.z) {
                             Some(l) => hud::slab(&self.world, over, l.top, c),
-                            None => hud::ghost(&self.world, &s, c),
+                            // a block drawn as a model smaller than its cell (a torch, a shaft): the outline is the
+                            // model's box, not the cell's (bugs/2026-12-06_15-05-21)
+                            None => match drawn_box(&self.world, &self.models, &s) {
+                                Some(bounds) => hud::model_ghost(&self.world, Block { body: s.body, face: s.face, pos: s.min }, bounds, c),
+                                None => hud::ghost(&self.world, &s, c),
+                            },
                         }
                     })
                     .unwrap_or_default(),
@@ -2724,7 +2769,7 @@ impl App {
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
             .chain([engine::items::OFFHAND])
-            .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
+            .map(|k| self.inv.get(k).copied().flatten().map(slot_shown))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
         // the title menu shows the orbit view and itself only
@@ -2740,7 +2785,7 @@ impl App {
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
-                    self.look_of(p, s.item, x, y, size, season);
+                    self.look_of(p, s, x, y, size, season);
                 }
             }) };
         if !title && !self.creative && !self.spectator {
@@ -2912,18 +2957,23 @@ impl App {
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
+            // a plant or pick-up with a model of its own (the reeds): its picture, not the block its item's look is
+            let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0));
             match l.what {
                 edit::Look::Block(hit) => {
-                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or(self.world.block(hit), |d| d.look);
+                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], &l.note, label_y);
+                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &l.note, label_y);
+                    } else if let Some(s) = picture {
+                        // a thing whose item shows as no block after all: its own picture in the panel
+                        hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &l.note, label_y);
                     }
                 }
                 edit::Look::Fluid(_, k) => {
                     let c = engine::fluids::FLUIDS.now().get(k).colour;
-                    hud::looking_at(&mut paint, &l.name, c, c.map(|v| v * 0.7), 0, [None; 2], &l.note, label_y);
+                    hud::looking_at(&mut paint, &l.name, c, c.map(|v| v * 0.7), 0, [None; 2], None, &l.note, label_y);
                 }
             }
         }
@@ -2942,7 +2992,7 @@ impl App {
                 let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
             // the offhand's block, its mirror at the lower left, still (ADR 0321)
             if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -2950,7 +3000,7 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {
@@ -3213,6 +3263,9 @@ mod complete_tests {
         assert!(openable_path("saved to ../../etc/").is_none());
         assert!(openable_path("saved to saves/../..").is_none(), "climbing out of the folder is refused");
         assert!(openable_path("nothing to open here").is_none());
+        // a plain path: the shell does not open the `\\?\` form `canonicalize` gives
+        let p = openable_path("bug report saved to out/path-test/").unwrap();
+        assert!(p.is_absolute() && !p.to_string_lossy().starts_with(r"\\?\"), "{}", p.display());
         let _ = std::fs::remove_dir("out/path-test");
     }
 
@@ -3233,13 +3286,17 @@ mod complete_tests {
     /// end, the fraction chasing a maximum that grew with the view.
     #[test]
     fn the_ingame_loading_bar_fills_as_the_chunks_arrive() {
-        let mut peak = 0;
+        let mut peak = (0, 0.0);
         let seen: Vec<f32> = [0u32, 300, 240, 180, 60, 0].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
         assert_eq!(seen[0], 0.0, "nothing wanted yet: no bar");
         assert!(seen.windows(2).all(|w| w[0] <= w[1] + 1e-6), "the bar never falls: {seen:?}");
         assert!((seen[2] - 0.2).abs() < 1e-6, "240 of 300 left is a fifth done: {seen:?}");
         assert_eq!(*seen.last().unwrap(), 1.0, "and ends full");
-        assert_eq!(peak, 300, "the count is the load's first, not the largest seen");
+        // more asked for after the first frame: the bar still moves, and does not fall
+        let mut peak = (0, 0.0);
+        let seen: Vec<f32> = [10u32, 5, 300, 200, 100].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
+        assert_eq!(seen[1..4], [0.5; 3], "{seen:?}");
+        assert!(seen[4] > 0.6, "two thirds in: {seen:?}");
     }
 
     #[test]
@@ -3378,6 +3435,24 @@ mod looked_tests {
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Lava", "1150.0 °C, 1.0 m deep"));
     }
 
+    /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".
+    #[test]
+    fn the_panel_names_a_laid_log_as_the_log() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("oak log side 1"));
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).name, "oak log");
+    }
+
+    /// A creative hotbar's slot tells its count too (bugs/2026-12-06_15-01-16).
+    #[test]
+    fn a_hotbar_slot_tells_how_many_it_holds() {
+        let s = slot_shown(engine::items::Stack { n: 37, ..engine::items::Stack::new(BLOCKS.id("granite"), 1) });
+        assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
+    }
+
     /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.
     #[test]
     fn the_panel_tells_a_crops_stage_seasons_and_air() {
@@ -3414,5 +3489,33 @@ mod acts_tests {
     fn a_comma_that_starts_no_timed_act_stays_in_its_act() {
         let v = super::parse_acts("1:say:/goto 0.1,0.8,0.5,2:F");
         assert_eq!(v, vec![(2.0, "F".to_string()), (1.0, "say:/goto 0.1,0.8,0.5".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod panel_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_block_without_a_painting_is_flat_in_hand() {
+        assert!(flat_in_hand("granite", false, false), "nothing else can draw it");
+        assert!(!flat_in_hand("granite", false, true), "its painted cube is the hand's, shown or hidden");
+        assert!(!flat_in_hand("torch", true, false), "its model is the hand's");
+    }
+
+    /// A plant's panel shows the plant, not the block its item's look is (bugs/2026-12-06_15-01-30: aiming at the
+    /// reeds, whose item is plant fibre, the panel showed a grass block): the thing carries the name of its own
+    /// model, and the panel draws that model's picture ahead of the item's look.
+    #[test]
+    fn a_plants_panel_carries_its_own_model() {
+        use engine::clutter::{Thing, CLUTTER};
+        let row = CLUTTER.iter().position(|r| r.name == "reeds").expect("the reeds");
+        let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+        let l = thing_looked(b, &Thing { row, h: 0 });
+        let fibre = engine::items::ITEMS.get(l.item.expect("the reeds give plant fibre")).expect("plant fibre");
+        // the block the panel drew before is the grass block the fibre's look is...
+        assert_eq!(BLOCKS.get(fibre.look).map(|d| d.name.as_str()), Some("grass"));
+        // ...so the reeds' own model is what it goes by
+        assert_eq!((l.name.as_str(), l.model.as_deref()), ("reeds", Some("reeds")));
     }
 }

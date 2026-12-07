@@ -770,6 +770,152 @@ fn generation_is_not_asked_again_every_moment() {
     assert!(again <= (side * side / 2) as usize, "{again} asks over nine moments' steps for {} awake columns", side * side);
 }
 
+/// A strike's melt laid as the pool it ends as (`pour_pool`, ADR 0390) against the same melt poured on the floor's middle
+/// and left to flow (the slow way, the reference): a stepped bowl, every unit in it, one level, the same within a
+/// tenth of a block, nothing awake and nothing moving a second later. One that would reach past the bowl, or onto
+/// water, or lie as a film, is refused with nothing poured.
+#[test]
+fn a_pool_laid_at_once_is_the_pool_that_flows() {
+    let n = 21;
+    let mut g = Box3::new(n, n, 12);
+    g.fill(0..n, 0..n, 0..10, true);
+    for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+        let r2 = (x - 10).pow(2) + (y - 10).pow(2);
+        if r2 < 81 {
+            g.fill(x..x + 1, y..y + 1, (1 + r2 / 9).min(10)..10, false);
+        }
+    }
+    let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+    let units = 200 * U + 7;
+    let inside = |c: Col| (c.i() - 10).pow(2) + (c.j() - 10).pow(2) < 81;
+    let levels = |w: &Liquids| -> Vec<i64> { w.all().iter().flat_map(|c| w.column(c.0).unwrap().filter(|n| n.water > 0).map(|n| n.surface()).collect::<Vec<_>>()).collect() };
+    let mut laid = Liquids::default();
+    assert!(laid.pour_pool(&g, col(10, 10), 1, units, lava, inside));
+    let at = levels(&laid);
+    assert!(at.len() > 40 && at.iter().max().unwrap() - at.iter().min().unwrap() <= 1, "one level: {at:?}");
+    assert_eq!((laid.total_of(lava), laid.awake()), (units, 0), "every unit, asleep");
+    for _ in 0..60 {
+        laid.step(&g);
+    }
+    assert_eq!((levels(&laid), laid.awake()), (at.clone(), 0), "and it stays");
+    // cooling, it freezes evenly: nothing has cause to flow, so a few columns at most are awake at a time (each unit that
+    // froze woke its column, 2026-12-07: a scar's pool was awake whole until it was rock)
+    let mut most = 0;
+    for _ in 0..600 {
+        if !laid.cool(&g, 1.0).is_empty() {
+            break;
+        }
+        most = most.max(laid.awake());
+        for _ in 0..60 {
+            laid.step(&g);
+        }
+    }
+    let froze = laid.froze.get(&lava).copied().unwrap_or(0);
+    assert!(froze > 10 * U && most < at.len() / 4, "{most} of {} awake, {froze} units frozen", at.len());
+    let mut flows = Liquids::default();
+    assert!(flows.pour_kind(&g, col(10, 10), 1, units, lava));
+    for _ in 0..60 * 600 {
+        flows.step(&g);
+    }
+    let slow = levels(&flows);
+    // (the pool's own level, the median: the flow leaves thin films on the ledges it ran over)
+    let mid = |mut v: Vec<i64>| {
+        v.sort_unstable();
+        v[v.len() / 2] as f64 / U as f64
+    };
+    let (a, b) = (mid(at), mid(slow));
+    assert!((a - b).abs() < 0.1, "laid at {a}, flowed to {b}");
+    // poured over columns in its middle and then settled (a reshaping strike's): the same pool
+    let mut w = Liquids::default();
+    for (x, y) in (6..15).flat_map(|x| (6..15).map(move |y| (x, y))).filter(|&(x, y)| inside(col(x, y))) {
+        w.pour_kind(&g, col(x, y), 1, units / 81 + (x == 6 && y == 6) as i64 * (units % 81), lava);
+    }
+    w.settle_at(&g, col(10, 10));
+    let c = mid(levels(&w));
+    assert!((c - a).abs() < 0.01 && w.total_of(lava) == units, "settled at {c}, laid at {a}");
+    for _ in 0..60 {
+        w.step(&g);
+    }
+    assert_eq!((mid(levels(&w)), w.awake()), (c, 0), "asleep");
+    // with a lower hollow beside the bowl, a way to it a block under the pool's level: it runs there, it is not put there
+    let mut h = Box3::new(40, n, 12);
+    h.fill(0..40, 0..n, 0..12, true);
+    h.fill(2..12, 5..15, 5..12, false);
+    h.fill(12..16, 9..11, 5..12, false);
+    h.fill(16..38, 2..19, 1..12, false);
+    let mut w = Liquids::default();
+    for (x, y) in (2..12).flat_map(|x| (5..15).map(move |y| (x, y))) {
+        w.pour_kind(&h, col(x, y), 5, 2 * U, lava);
+    }
+    w.settle_at(&h, col(5, 10));
+    assert!(w.column(col(5, 10)).unwrap().any(|n| n.water > U) && w.column(col(30, 10)).is_none_or(|mut n| n.all(|n| n.water == 0)) && w.awake() > 0, "still where it was poured, its way out awake");
+    // too much for the bowl; a film; and a puddle on its floor
+    let mut w = Liquids::default();
+    assert!(!w.pour_pool(&g, col(10, 10), 1, 2 * U, lava, inside) && w.total_of(lava) == 0);
+    assert!(!w.pour_pool(&g, col(10, 10), 1, 5000 * U, lava, inside) && w.total_of(lava) == 0);
+    w.pour(&g, col(11, 10), 1, U);
+    assert!(!w.pour_pool(&g, col(10, 10), 1, units, lava, inside) && w.total_of(lava) == 0);
+}
+
+/// What froze short of a block on a ledge that settling leaves dry is kept, not lost.
+#[test]
+fn settling_keeps_the_crust_of_what_ends_dry() {
+    let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+    let mut g = Box3::new(20, 20, 12);
+    g.fill(0..20, 0..20, 0..12, true);
+    g.fill(4..14, 4..14, 1..12, false);
+    g.fill(14..15, 4..14, 3..12, false);
+    let mut w = Liquids::default();
+    for y in 4..14 {
+        for x in 4..14 {
+            w.pour_kind(&g, col(x, y), 1, if x < 13 { U } else { 3 * U }, lava);
+        }
+        w.pour_kind(&g, col(14, y), 3, U / 2, lava);
+    }
+    let ledge: Vec<u32> = (4..14).map(|y| *w.cols[&col(14, y)].iter().find(|&&a| w.nodes[a as usize].water > 0).unwrap()).collect();
+    for a in &ledge {
+        w.heat.get_mut(a).unwrap().solid = 7;
+    }
+    let crust = |w: &Liquids| w.heat.values().map(|h| h.solid).sum::<i64>() + w.crust.values().map(|c| c.1).sum::<i64>();
+    let (had, units) = (crust(&w), w.total_of(lava));
+    w.settle_at(&g, col(13, 8));
+    assert!(ledge.iter().all(|&a| w.nodes[a as usize].water == 0 && !w.heat.contains_key(&a)), "the ledge ends dry and cold");
+    assert_eq!((crust(&w), w.total_of(lava)), (had, units));
+}
+
+/// The awake list holds the nodes that are awake, no more and no less, through digs, builds, pours, sleep and what is
+/// forgotten (`regap` and `remove` no longer walk it for every column).
+#[test]
+fn the_awake_list_is_the_nodes_awake() {
+    let mut g = Box3::new(12, 12, 8);
+    g.fill(0..12, 0..12, 0..3, true);
+    let mut w = Liquids::default();
+    let mut r = 7u32;
+    let mut rnd = |n: i32| {
+        r = r.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (r >> 16) as i32 % n
+    };
+    for k in 0..600 {
+        let (x, y, z) = (rnd(12), rnd(12), rnd(7));
+        match rnd(3) {
+            0 => drop(w.pour(&g, col(x, y), 3, (rnd(3) + 1) as i64 * U / 2)),
+            m => {
+                g.fill(x..x + 1, y..y + 1, z..z + 1, m == 1);
+                w.regap(&g, col(x, y));
+            }
+        }
+        for _ in 0..rnd(40) * (k % 5 == 0) as i32 {
+            w.step(&g);
+        }
+        let mut list = w.awake.clone();
+        list.sort_unstable();
+        list.dedup();
+        let mut want: Vec<u32> = w.cols.values().flatten().copied().filter(|&a| w.nodes[a as usize].quiet != u16::MAX).collect();
+        want.sort_unstable();
+        assert_eq!(list, want, "after {k}");
+    }
+}
+
 /// A scar's lava pool on the 4 km planet (ADR 0351, docs/perf-debt.md "A scar's strike and its heat"): the flow's
 /// step and the heat's second timed as the server runs them. By hand:
 /// cargo test -p engine --profile play --lib a_scar_pools_cost -- --ignored --nocapture

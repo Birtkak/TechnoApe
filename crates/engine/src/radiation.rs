@@ -32,7 +32,7 @@ pub struct Params {
 impl Params {
     pub fn parse(text: &str) -> Result<Params, String> {
         let p: Params = toml::from_str(text).map_err(|e| format!("data/radiation.toml: {e}"))?;
-        let pos = [p.surface_msv_day, p.play, p.storm, p.gcr_gcm2, p.storm_gcm2, p.sick_msv, p.sick_s, p.deadly_s, p.every_days, p.hours, p.warn_s];
+        let pos = [p.surface_msv_day, p.play, p.storm, p.gcr_gcm2, p.storm_gcm2, p.sick_msv, p.sick_s, p.deadly_msv, p.deadly_s, p.every_days, p.hours, p.warn_s];
         if pos.iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("data/radiation.toml: every rate, length, threshold and time is above 0".into());
         }
@@ -176,6 +176,10 @@ mod tests {
         assert_eq!(p.surface_msv_day, 1.4);
         assert!(Params::parse(&RADIATION_TOML.replace("fade_day = 0.1", "fade_day = 1.5")).is_err());
         assert!(Params::parse(&RADIATION_TOML.replace("deadly_msv = 4000.0", "deadly_msv = 10.0")).is_err());
+        // a threshold that is not a number passed the comparison (`nan <= sick_msv` is false) and no dose ever
+        // reached it: it is a rate, length, threshold and time above 0 like the others
+        assert!(Params::parse(&RADIATION_TOML.replace("deadly_msv = 4000.0", "deadly_msv = nan")).is_err());
+        assert!(Params::parse(&RADIATION_TOML.replace("deadly_msv = 4000.0", "deadly_msv = inf")).is_err());
         assert!(Params::parse(&format!("{RADIATION_TOML}\nglow = 1\n")).unwrap_err().contains("glow"));
     }
 

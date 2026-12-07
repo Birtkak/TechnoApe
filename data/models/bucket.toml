@@ -1,5 +1,5 @@
 # A draft bucket (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a beaten copper bucket); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a beaten copper bucket); made by tools/paint_buckets.py.
 colours = ["copper"]
 item = 0.6
 

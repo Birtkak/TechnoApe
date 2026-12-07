@@ -46,7 +46,7 @@ impl Seen {
 
     /// The pose drawn at `now`: from the last tick's toward this one's over a tick.
     pub fn pose(&self, now: Instant) -> (DVec3, DQuat) {
-        let k = (now.duration_since(self.at).as_secs_f64() / engine::rigid::DT).clamp(0.0, 1.0);
+        let k = (now.duration_since(self.at).as_secs_f64() * engine::net::TICK_HZ).clamp(0.0, 1.0);
         (self.was.0.lerp(self.body.pos, k), self.was.1.slerp(self.body.rot, k))
     }
 }
@@ -106,10 +106,10 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let bi = world.nearest(pos);
         let centre = world.bodies[bi].centre;
         let item = l.stack.item;
-        let name = engine::items::ITEMS.name(item);
+        let name = crate::models::stack_name(l.stack);
         let tool = engine::items::tool(Some(l.stack)).is_some();
         let is_item = item >= engine::items::ITEM_BASE;
-        if let Some(half) = footprint(name, is_item, tool) {
+        if let Some(half) = footprint(&name, is_item, tool) {
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (l.size.x.min(l.size.y) as f32 * 0.5 / half).min(1.0);
@@ -171,7 +171,7 @@ mod tests {
         take(&mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
         assert_eq!(cubes(&w, &seen, p, t0).len(), 26, "the middle of a 3-cube is hidden");
         take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
-        let half = t0 + std::time::Duration::from_secs_f64(engine::rigid::DT / 2.0);
+        let half = t0 + std::time::Duration::from_secs_f64(0.5 / engine::net::TICK_HZ);
         assert!((seen[&0].pose(half).0 - (p + DVec3::X * 0.5)).length() < 1e-6, "half way at half a tick (a Duration is whole nanoseconds)");
         assert!((seen[&0].pose(t0 + std::time::Duration::from_secs(1)).0 - (p + DVec3::X)).length() < 1e-9);
         take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);

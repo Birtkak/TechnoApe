@@ -1303,6 +1303,8 @@ pub(crate) struct Gpu {
     /// The water (ADR 0020): the sea's quads in the chunks, the water mesh from its own buffer.
     pub(crate) sea_pipeline: wgpu::RenderPipeline,
     pub(crate) water_pipeline: wgpu::RenderPipeline,
+    /// The depth of the water mesh's opaque fluids (lava, oil), before any fluid is shaded.
+    pub(crate) opaque_pipeline: wgpu::RenderPipeline,
     /// Glass (ADR 0081): the terrain's quads through `fs_glass`, blended over the lit frame as the water.
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
     pub(crate) wquads: wgpu::Buffer,
@@ -1663,7 +1665,7 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 }
 
 /// Every block's look from the registry (ADR 0013, 0039, 0045), shader.wgsl `Look`, 80 bytes each: colour rgb,
-/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27; colour2, size; colour3, amount; contrast; the painted
+/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
 /// sides take (`side`), and in row k the k-th cutout block, in row 256 + k the k-th block a far cell is mixed with (far colour's spike). A row per id and season: 4 * IDS.
@@ -1688,12 +1690,15 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         let size = d.size as u32 | ((d.seasons.is_some() || paints) as u32) << 8 | (paints as u32) << 9 | engine::sky::stagger_units(d.stagger, engine::sky::YEAR) << 16;
                         let shine = (d.metal * 255.0).round() as u32;
                         let gives = (d.light != [0.0; 3]) as u32;
-                        let info = d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
+                        // a laid log (2026-12-06) by its axis, and drawn from its upright log's paintings
+                        let laid = if d.lays { d.turn as u32 + 1 } else { 0 };
+                        let of = d.drops.filter(|_| d.lays).unwrap_or(id);
+                        let info = laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
                         let (mut tex, mut mean) = (0u64, 0);
                         // a season's own paint, else the base's (a season row without one is its pattern only when
                         // the base has none)
-                        let own = painted.iter().find(|(k, _, _)| *k == (id, season));
-                        if let Some((_, p, at)) = own.or_else(|| painted.iter().find(|(k, _, _)| *k == (id, 0))) {
+                        let own = painted.iter().find(|(k, _, _)| *k == (of, season));
+                        if let Some((_, p, at)) = own.or_else(|| painted.iter().find(|(k, _, _)| *k == (of, 0))) {
                             for (k, face) in p.faces.iter().enumerate() {
                                 if let Some(face) = face {
                                     tex |= ((at[k] | (face.variants.len() as u32 / (if face.fine { 4 } else { 1 }) - 1) << 12 | (face.fine as u32) << 14 | 1 << 15) as u64) << (16 * k);
@@ -1880,9 +1885,12 @@ impl Gpu {
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
         device.set_device_lost_callback(|why, msg| {
-        DEVICE_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
-        eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
-    });
+            // (a session's own device let go at its end is not a loss: the next session in this window would leave)
+            if why != wgpu::DeviceLostReason::Destroyed {
+                DEVICE_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+                eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
+            }
+        });
         let pipes = PipeCache::open(&device, &info);
         let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
@@ -2228,8 +2236,9 @@ impl Gpu {
             usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        // water: blended over the terrain, tested against its depth but not writing it, seen from both sides
-        let liquid = |vs, fs, cull| {
+        // water: blended over the terrain, tested against its depth but not writing it, seen from both sides; `depth`
+        // writes the depth alone
+        let liquid = |vs, fs, cull, depth: bool, compare| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(vs),
                 layout: Some(&layout),
@@ -2237,14 +2246,14 @@ impl Gpu {
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fs),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: if depth { wgpu::ColorWrites::empty() } else { wgpu::ColorWrites::ALL } })],
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState { cull_mode: cull, ..Default::default() },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    depth_write_enabled: Some(depth),
+                    depth_compare: Some(compare),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -2276,10 +2285,12 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
-        let sea_pipeline = liquid("vs_sea", "fs_water", None);
-        let water_pipeline = liquid("vs_water", "fs_water", None);
+        use wgpu::CompareFunction::{Greater, GreaterEqual};
+        let sea_pipeline = liquid("vs_sea", "fs_water", None, false, Greater);
+        let opaque_pipeline = liquid("vs_opaque", "fs_opaque", None, true, Greater);
+        let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         // a glass wall shows its near face only: one pane's tint, not two
-        let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back));
+        let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
         let overlay = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("overlay"),
             source: wgpu::ShaderSource::Wgsl((include_str!("overlay.wgsl").to_string() + &hud::font_wgsl()).into()),
@@ -2408,6 +2419,7 @@ impl Gpu {
             fluff_lit_pipeline,
             sea_pipeline,
             water_pipeline,
+            opaque_pipeline,
             glass_pipeline,
             wquads,
             fx_buf,
@@ -2620,16 +2632,33 @@ colour = [0.5, 0.5, 0.5]
         }
     }
 
+    /// A laid log (2026-12-06) is drawn from its upright log's paintings and pattern, and says its axis (bits 28-29:
+    /// 1 along i, 2 along j, 0 upright), by which shader.wgsl `texel_a` turns them: rings on its two ends, bark along it.
+    #[test]
+    fn a_laid_log_takes_its_logs_painting_and_tells_its_axis() {
+        let set = engine::textures::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/textures")), &BLOCKS);
+        let (placed, _, _) = super::place(super::rows_of(set), super::TEX_LAYERS);
+        let t = super::looks_of(&placed);
+        let laid: Vec<_> = BLOCKS.placeable().filter(|d| d.lays).collect();
+        assert_eq!(laid.len(), 12, "six logs, two axes");
+        for d in laid {
+            let (row, log) = (t[d.id as usize], t[d.drops.unwrap() as usize]);
+            assert!(log[13] >> 15 & 1 == 1 && log[13] >> 31 == 1, "{}: its log has a painted top and side", d.name);
+            assert_eq!((row[13], row[14], row[15], row[3] & 255), (log[13], log[14], log[15], log[3] & 255), "{}: the log's paintings, colour and pattern", d.name);
+            assert_eq!((row[3] >> 28, log[3] >> 28), (d.turn as u32 + 1, 0), "{}: its axis", d.name);
+        }
+    }
+
     /// The Studio's fluff sliders (the view's `fluff`): the words written over the looks buffer land on the block's
     /// fluff and light in every season and nowhere else; with the row's own numbers they change nothing.
     #[test]
     fn a_dragged_fluff_lands_on_the_blocks_look_in_every_season() {
-        let reed = BLOCKS.id("reed");
-        let own = BLOCKS.get(reed).unwrap().fluff.unwrap();
+        let shrub = BLOCKS.id("shrub");
+        let own = BLOCKS.get(shrub).unwrap().fluff.unwrap();
         let t = super::looks_of(&[]);
         let write = |f| {
             let mut words: Vec<u32> = t.iter().flatten().copied().collect();
-            for (at, w) in super::fluff_words(reed, f) {
+            for (at, w) in super::fluff_words(shrub, f) {
                 words[at as usize / 4..at as usize / 4 + 2].copy_from_slice(&w);
             }
             words
@@ -2639,8 +2668,8 @@ colour = [0.5, 0.5, 0.5]
         let f = engine::blocks::Fluff { size: 2.5, push: 0.5, droop: 0.25, long: 2.0, dense: 0.5, light: 0.25 };
         let w = write(f);
         let changed: Vec<usize> = (0..w.len()).filter(|i| w[*i] != flat[*i]).collect();
-        let expect: Vec<usize> = (0..4).flat_map(|s| [(s * IDS + reed as usize) * 20 + 16, (s * IDS + reed as usize) * 20 + 17]).collect();
-        assert_eq!(changed, expect, "reed's fluff and light words in the four seasons");
+        let expect: Vec<usize> = (0..4).flat_map(|s| [(s * IDS + shrub as usize) * 20 + 16, (s * IDS + shrub as usize) * 20 + 17]).collect();
+        assert_eq!(changed, expect, "shrub's fluff and light words in the four seasons");
     }
 
     /// ADR 0061: four rows a block, the row's own (summer) first, then spring, autumn, winter; a block without

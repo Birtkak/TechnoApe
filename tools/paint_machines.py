@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The first machines' models (ADR 0374): the water wheel, the wooden shaft and the crusher,
+"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher and the
+portable boiler (ADR 0384),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -126,10 +127,11 @@ def wooden_shaft():
     m = Parts("wooden shaft", turn=[0, -90, 0])
     m.part("shaft", [4, 4, 4])
     m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft"))
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
+    # (half a pixel short of either end, and the collars a pixel in: two boxes' ends on one plane flicker)
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
     # the key: a slim iron bar in the axle's top, its ends under the collars
     m.box((4, 19, 15), (24, 1, 2), pc.metal("key", ramp="wrought iron"))
-    for k, x in enumerate([0, 29]):
+    for k, x in enumerate([1, 28]):
         m.box((x, 12, 12), (3, 8, 8), pc.metal(("collar", k), ramp="wrought iron"))
     # joined: a bolted coupling flange at that end, turning with the shaft
     for side, x in [("-z", 0), ("+z", 31)]:
@@ -145,72 +147,168 @@ def coupling(m, x, key):
 
 
 def crusher():
-    """A stamp crusher, a hand taller than its cell so its works show: a stone bed under an open oak frame, two
-    copper-shod oak stamps rising and dropping on the cam axle above them half a cycle apart, the axle's flywheel at
-    one end, and a hopper feeding the bed."""
-    m = Parts("crusher", w=256)
-    m.box((3, 1, 4), (26, 6, 24), pc.stone("bed"))
-    m.box((7, 7, 9), (18, 1, 14), pc.stone("bed top", "pebble"))
-    # the frame: four corner posts and two top beams, open front and back so the stamps show
-    for k, (x, z) in enumerate([(1, 2), (28, 2), (1, 26), (28, 26)]):
-        m.box((x, 0, z), (3, 36, 3), pc.wood(("post", k)))
-    for k, x in enumerate([1, 28]):
-        m.box((x, 36, 2), (3, 3, 27), pc.wood(("beam", k)))
-    for k, z in enumerate([6, 23]):
-        m.box((2, 32, z), (28, 3, 3), pc.wood(("cross beam", k)))
-    # the hopper behind the stamps: oak walls about an open mouth, and a chute down into the bed
-    for k, (x, z, sx, sz) in enumerate([(6, 12, 20, 2), (6, 20, 20, 2), (6, 14, 2, 6), (24, 14, 2, 6)]):
-        m.box((x, 20, z), (sx, 10, sz), pc.wood(("hopper", k)))
-    m.box((11, 16, 13), (10, 4, 6), pc.wood("chute"))
-    # joined: where a shaft drives it, at the shaft's height (y 16, the cell's middle), a bearing block on the frame
-    for side, x in [("-x", 0), ("+x", 30)]:
+    """A roller crusher inside its one cell (a chute stands on it, ADR 0374), the wooden shaft running right through it
+    along x: on the shaft an iron roller with copper teeth, in an open oak frame over a stone trough of crushed rock, and
+    over it a hopper whose mouth shows the teeth go round."""
+    m = Parts("crusher", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    # the trough: a stone bed with a lip front and back, crushed rock in it
+    m.box((1, 0, 2), (30, 3, 28), pc.stone("bed"))
+    for k, z in enumerate([2.5, 26.5]):
+        m.box((1.5, 2.5, z), (29, 4, 3), pc.stone(("lip", k)))
+    m.box((7, 2.75, 6), (18, 2, 20), pc.stone("crushed", "pebble"))
+    for k, (x, z) in enumerate([(9, 8), (15, 22), (20, 9), (11, 18)]):
+        m.box((x, 3.5, z), (3, 2, 3), pc.stone(("lump", k), "pebble"), (0, 20 + 25 * k, 0))
+    # a frame at either end: two posts, a sill and a beam, and the shaft's bearing block held between two rails
+    for k, x in enumerate([3, 26]):
+        for n, z in enumerate([3, 26]):
+            m.box((x, 2.75, z), (3, 23, 3), pc.wood(("post", k, n)))
+            m.box((x - 0.5, 21, z - 0.5), (4, 2, 4), copper(("strap", k, n)))
+        for n, y in enumerate([8.5, 20.5]):
+            m.box((x + 0.5, y, 5.5), (2, 3, 21), pc.wood(("rail", k, n)))
+        m.box((x - 0.25, 11, 11), (3, 10, 10), iron(("bearing", k)))
+    # the hopper: four oak walls about an open mouth, and a board at each side sloping in over the roller
+    for k, z in enumerate([2.75, 27.25]):
+        m.box((2.5, 25, z), (27, 6, 2), pc.wood(("hopper side", k)))
+    for k, x in enumerate([2.75, 27.25]):
+        m.box((x, 25.25, 4.5), (2, 6, 23), pc.wood(("hopper end", k)))
+    for k, (z, a) in enumerate([(3.5, 40), (20.5, -40)]):
+        m.box((4.5, 25.5, z), (23, 1, 8), pc.wood(("board", k)), (a, 0, 0))
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
         m.part(f"link{side}", [4, 4, 4])
-        m.box((x, 13, 13), (2, 6, 6), pc.wood(("x bearing", side)))
-    for side, z in [("-z", 0), ("+z", 30)]:
-        m.part(f"link{side}", [4, 4, 4])
-        m.box((13, 13, z), (6, 6, 2), pc.wood(("z bearing", side)))
-    # the two stamps: a beam with an iron band, its copper shoe, and the tappet a cam lifts
-    for k, x in enumerate([9, 18]):
-        m.part(f"stamp{k}", [4, 4, 4])
-        m.box((x, 7, 15), (5, 26, 5), pc.wood(("stamp", k)))
-        m.box((x, 13, 15), (5, 2, 5), pc.metal(("stamp band", k), ramp="wrought iron"))
-        m.box((x - 1, 5, 14), (7, 4, 7), pc.metal(("shoe", k), ramp="copper nugget"))
-        m.box((x, 31, 19), (5, 2, 5), pc.wood(("tappet", k)))
-    # the cams above: the axle and two lobes, each a square turned 45 degrees set off its middle, with the flywheel
-    m.part("cams", [4, 2.75, 2.5])
-    m.box((0, 35, 20), (32, 3, 3), pc.wood("cam axle"))
-    for k, x in enumerate([9, 18]):
-        m.box((x, 33, 18), (5, 7, 7), pc.metal(("cam", k), ramp="wrought iron"), (45, 0, 0))
-        m.box((x, 30, 19), (5, 2, 5), pc.metal(("lobe", k), ramp="wrought iron"))
-    m.box((29, 25, 25), (3, 20, 20), pc.wood("flywheel"))
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the shaft, as `wooden_shaft` draws it, so a run of shafts goes on through, and the roller on it
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("crusher shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("crusher shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    m.box((7, 10, 10), (18, 12, 12), iron("roller"))
+    m.box((7.5, 10, 10), (17, 12, 12), iron("roller corners"), (45, 0, 0))
+    for k in range(8):
+        for n in range(3):
+            about_x(m, (3, 3, 4), 8, 45 * k, copper(("tooth", k, n)), 8 + 5.5 * n + 2.5 * (k % 2), share="crusher tooth")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("crusher coupling", side))
+    return m.write("log", "the oak shaft through it, an iron roller with copper teeth, an open frame, a hopper and a stone trough", more=TURNING % (("shaft",) * 5))
+
+
+def portable_boiler():
+    """A portable boiler a block and a half tall (ADR 0384), the wooden shaft running right through it along x: a stone
+    firebox under it, behind the shaft an upright eight-sided bronze boiler with its chimney, and in front a cylinder
+    whose rod pushes a yoke to and fro round the eccentric on the shaft, with a flywheel beside it."""
+    m = Parts("portable boiler", w=256, turn=[0, -90, 0])
+    bronze = lambda key: pc.metal(key, ramp="bronze")
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    # the bed, and the firebox's door in its front
+    m.box((1, 0, 1), (30, 8, 30), pc.stone("firebox"))
+    m.box((3, 0.5, 0.5), (11, 7, 1), iron("door frame"))
+    m.box((5, 1.5, 0), (7, 5, 1), pc.glow("door"))
+    # the boiler: eight sides of two crossed boxes (middle x 9, z 25.5), two iron bands, a dome and the chimney
+    m.box((3, 8, 21.5), (12, 28, 8), bronze("boiler"))
+    m.box((5, 7.5, 19.5), (8, 29, 12), bronze("boiler sides"))
+    for k, y in enumerate([11, 31]):
+        m.box((2.5, y, 21), (13, 2, 9), iron(("band", k)))
+        m.box((4.5, y + 0.25, 19), (9, 2, 13), iron(("band sides", k)))
+    m.box((5.5, 36, 22), (7, 3, 7), bronze("dome"))
+    m.box((7, 38.5, 23.5), (4, 8, 4), iron("chimney"))
+    m.box((6, 45, 22.5), (6, 3, 6), iron("chimney cap"))
+    # the steam pipe: out of the boiler's side, forward over the shaft and down into the cylinder
+    m.box((14.5, 27, 24), (6, 2, 2), bronze("outlet"))
+    m.box((19, 26.5, 4), (2, 2, 21), bronze("pipe"))
+    m.box((19.25, 18, 3.5), (2, 9, 2), bronze("drop"))
+    # the cylinder on its saddle, flanged at both ends, level with the shaft
+    m.box((17.5, 7.5, 2), (5, 6, 5), iron("saddle"))
+    m.box((17, 13, 1), (6, 6, 7), bronze("cylinder"))
+    for k, z in enumerate([0.25, 7.5]):
+        m.box((16.5, 12.5, z), (7, 7, 1), iron(("flange", k)))
+    # the shaft's two bearings, on the bed
+    for k, x in enumerate([3.5, 28]):
+        m.box((x, 7.75, 12.5), (2, 6, 7), iron(("bearing", k)))
+        m.box((x - 0.25, 11.5, 11.5), (2, 9, 9), pc.wood(("bearing block", k)))
+    # the rod and its yoke, drawn at the stroke's middle, round the eccentric (radius 3.5, its middle 2.5 off the shaft's)
+    m.part("rod", [4, 4, 4])
+    m.box((19.25, 15.25, 7.75), (1, 1, 4), iron("rod"))
+    for k, z in enumerate([11, 20]):
+        m.box((19, 9, z), (2, 14, 1), iron(("cheek", k)))
+    for k, y in enumerate([8.5, 22.5]):
+        m.box((19.25, y, 11.25), (1, 1, 9), iron(("yoke end", k)))
+    # the shaft itself, as `wooden_shaft` draws it, so a run of shafts goes on through
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("boiler shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("boiler shaft corners"), (45, 0, 0))
+    m.box((7, 19, 15), (20, 1, 2), iron("key"))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    m.box((19.5, 14, 11.5), (1, 9, 9), iron("eccentric"))
+    m.box((19.25, 14, 11.5), (1, 9, 9), iron("eccentric corners"), (45, 0, 0))
+    # (the flywheel: a hub, four spokes and eight felloes)
+    m.box((24.5, 11.5, 11.5), (3, 9, 9), iron("hub"))
+    for k in range(4):
+        about_x(m, (1, 2, 6), 6, 90 * k, iron(("spoke", k)), 25.5, share="boiler spoke")
+    for k in range(8):
+        about_x(m, (2, 2, 8), 9, 45 * k + 22.5, iron(("felloe", k)), 25, radial=False, share="boiler felloe")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("boiler coupling", side))
+    # the eccentric's middle 2.5 px over the shaft's at rest: turned by a about x (+y towards +z) it lies 2.5 sin a along
+    # z, and the yoke with it
+    n = 16
+    keys = [f'  {{ part = "rod", t = {4 * k / n:.4f}, move = [0, 0, {2.5 / 4 * math.sin(2 * math.pi * k / n):.4f}] }},' for k in range(n + 1)]
     more = """
-# working: the cams turn, and the stamps rise on them and drop, one half a turn after the other
+# the fire door, over the chimney, and the cylinder's end
+[[point]]
+name = "door"
+part = "body"
+at = [2.125, 1, -0.25]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [2.25, 12.25, 6.375]
+
+[[point]]
+name = "steam"
+part = "body"
+at = [5, 5, 0.25]
+
+# the shaft turns as the ones joined to it (`TURNING`'s 4 s) and the rod goes to and fro with its eccentric
 [[clip]]
-name = "work"
-length = 1.0
+name = "turn"
+length = 4.0
 loop = true
 key = [
-  { part = "cams", t = 0.0, turn = [0, 0, 0] },
-  { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamp0", t = 0.0, move = [0, 0, 0] },
-  { part = "stamp0", t = 0.55, move = [0, 3, 0], ease = "smooth" },
-  { part = "stamp0", t = 0.62, move = [0, 0, 0] },
-  { part = "stamp0", t = 1.0, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.0, move = [0, 3, 0] },
-  { part = "stamp1", t = 0.07, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.55, move = [0, 0, 0] },
-  { part = "stamp1", t = 1.0, move = [0, 3, 0], ease = "smooth" },
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+""" + "\n".join(keys) + """
 ]
+
+# lit: its fire burns and the water is not boiling yet; turning: its shaft turns, its fire out; working: both
+[[state]]
+name = "lit"
+effects = [{ effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }
+
+[[state]]
+name = "turning"
+clip = "turn"
 
 [[state]]
 name = "working"
-clip = "work"
+clip = "turn"
+effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = "steam" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }
 """
-    return m.write("log", "a stone bed under an open oak frame, two copper-shod stamps and a cam axle with its flywheel", more=more)
+    return m.write("copper", "a stone firebox, an upright bronze boiler with its chimney, and a cylinder turning the oak shaft through it", more=more)
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

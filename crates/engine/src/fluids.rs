@@ -156,7 +156,9 @@ impl Fluids {
         self.rows.iter().position(|r| r.name == name).map(|k| k as u8)
     }
     pub fn get(&self, kind: u8) -> &Fluid {
-        &self.rows[(kind as usize).min(self.rows.len() - 1)]
+        // a kind no row has (a save or a message from another build) is water: the one every older world means,
+        // never the last row's fluid by its position
+        self.rows.get(kind as usize).unwrap_or(&self.rows[0])
     }
     pub fn names(&self) -> String {
         self.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")
@@ -208,6 +210,10 @@ mod tests {
         let oil = f.get(f.kind("oil").unwrap());
         assert!(oil.density < f.rows[0].density && oil.viscosity > 1 && !oil.glows(), "oil floats on water, thicker, dark");
         assert!(f.rows[0].heat.as_ref().is_some_and(|h| h.vaporise > 0.0), "water's heat: what boiling it takes");
+        // a save or a message with a kind past the rows (a fluid taken out of a later build) reads as water, the
+        // meaning every older save has, never as the last row's fluid by luck
+        assert_eq!(f.get(u8::MAX).name, "water");
+        assert_eq!(f.get(f.rows.len() as u8).name, "water");
     }
 
     #[test]

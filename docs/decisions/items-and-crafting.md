@@ -251,6 +251,30 @@ by name. Presentation only: the client reads the file again within a second of a
 unchanged.
 Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 
+### The hand's hold: a block as its cube, a bob, and a swing for each action [0388, 2026-12-06]
+- **A block in hand is its painted cube** (`models.rs` `held_block`/`held_cube`, the model `held:<block>`): a 16 x 16
+  painting a face from the block's own top and side (the texture watcher's `gpu::painting`), a 16 x 16 x 16 box 0.5 m
+  a side centred in its cell (`BLOCK_M`), drawn on the models path and lit where it is, at `BLOCK_HOLD` (0.55 m right,
+  0.42 down) and `IN_HAND` 1.5: 0.375 m a side on screen, turned `block_yaw` 35 and `block_pitch` 25 degrees about its
+  middle (the yaw first, then tipped to the eye, so it stands upright) so its top and two sides show. It is built only while that block is held (`Models::want_held`, `sync_held`:
+  a cube or two, 1,536 quads each, after every file model and dressed look, dropped when another is held or the hand
+  hides). Only a block with neither a painting nor a model keeps the HUD's flat cube (`hud::cube`, play.rs
+  `flat_in_hand`); a painted one never shows it, the hand hidden or not. A block with a model of its own is drawn as
+  that model as before. The offhand's block is its cube too, its place mirrored to the left.
+- **The hand bobs, and the look lags on it** (data/hand.toml `bob_up` 0.012 m, `bob_side` 0.008, `bob_roll` 0.02 rad,
+  `sway` 0.008 m a rad/s, `idle` 0.004 m over `idle_s` 4.2): its own share of the walk's rhythm (the body's step phase
+  and pace, `Body::gait`, its rise the body's own `-cos(2 phi)` shape), rolled about the held thing's own middle, and
+  its lag on the look's turning (eased); standing still, a resting breath. The "Head bob and sway" setting scales all
+  of it as it scales the camera (0 holds the whole view still; the swing is not scaled and still happens).
+- **A swing for each action** (`engine::hand::Swing` `Dig`/`Place`/`Strike`/`Take`/`Drop`, and the file's `[place]`,
+  `[strike]`, `[take]`, `[drop]` tables, each number absent the dig's): a place pushes forward and lifts with the wrist
+  turned the other way (0.2 s), a strike is a quick short chop (0.18 s), a pick-up reaches in and lifts (0.22 s), a drop
+  flicks out (0.2 s). `App::swung(now, kind)` records it and `frame.rs` asks that action's curve; the arm and everything
+  held share it. The HUD's fallback cube keeps its dip.
+- A dig is 0115/0172's numbers, unchanged (a test holds `turn(Swing::Dig)` to the old matrix); the block's size, angle,
+  bob and the action tables are new. The all-or-nothing "no bob for a model in hand" and one-swing-for-everything of
+  0115 are replaced; the rest of 0115 stands (one arm, drawn at rest; no arm behind an item or block).
+
 ## Tools and knapping [0110]
 
 - Data: `data/items.toml` has `[[material]]` rows (`speed` over 1 to 20, `grade` 1..4, `uses` 1..10000) and item fields
@@ -596,9 +620,9 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
   at the Vegetation that is drawn (the client's setting; the server uses the highest, a lower setting's plants being a
   subset). `clutter::aim_thing` tests `thing_faces`, a plant's six box faces.
 - Left click cuts a plant, whatever is in hand, if what it gives fits. The right click does not pick up a plant (a reed
-  by the water still lets you drink). Only a plant whose row `gives` an item that exists, on a column that holds no
-  pick-up in any season, taken or not, can be cut; a plant that gives nothing (wild wheat, flowers, the berry bush) is
-  not aimed at and the server refuses it.
+  by the water still lets you drink). Every plant drawn can be cut: every
+  row gives something [0376], and none stands on a column that holds a pick-up that gives something, in any season
+  (plants-and-creatures.md, Every plant drawn can be cut).
 - Wire: the same `ToServer::Take { seq, at }`. The server checks reach, finds no pick-up, finds the plant, gives what it
   gives (all must fit) and writes the cell as air: a plain edit sent to every client at once (not through the tick's
   changes, so no water is regapped). A bot's `pick dx dy dz` cuts a plant the same way. No wire or save change.
@@ -1030,24 +1054,70 @@ The roadmap's "one line that turns ore into ingots with no ape touching it" (ADR
   `PROTOCOL` 0x7A_0002. **New format:** `data/shafts.toml`.
 - **Rows**: blocks 346 to 351 (`water wheel` and twin, `wooden shaft` and twin, `crusher`, `chute`), their grid
   recipes at a workbench, `driven` on the crusher's furnace row, eight melts, four items. Models by
-  `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's cams turn and its stamps drop.
+  `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's roller turns (0391).
 Shortcuts: networks are found again by a flood after an edit (as `power`'s), not the shared graph; no gears, vertical
 shafts or networks across a face seam; speeds are not saved; the rain's extra flow is not added to a wheel's stream;
 the clip turns at one speed whatever the shaft's; chutes pass down only, one item a pass, never into an alloy's
 second input, never from or to the ground's piles.
-Open: the steam engine (pipes, networks.md step 2); belts; gears and their ratios; whether crushing should double.
+Open: the steel multiblock boiler (0384); belts; gears and their ratios; whether crushing should double.
 
 ### Connected looks: a model's link parts show where its neighbour is joined [0377, 2026-12-06]
 A model part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0), and every part
 under it, is drawn only while the neighbour on that side is joined to the block (`engine::links::linked`, one rule
 for every network: shafts by `shaft::linked`, the networks' own rule; pipes and belts add theirs there). The world
 (client `models::linked_sides`, placed blocks only) and the guide screen (its diorama's cells) both draw so; in hand,
-in a pile or as an icon none shows. First looks: a bolted coupling on a shaft's or a wheel's joined end, a bearing
-and axle stub on a crusher's driven side. The shaft's and the wheel's bodies are turned a quarter onto the model's z
+in a pile or as an icon none shows. First looks: a bolted coupling on a shaft's or a wheel's joined end, a coupling on
+the crusher's own shaft (0391). The shaft's and the wheel's bodies are turned a quarter onto the model's z
 (their axle had been drawn across the way it joins, since a block's turn points the model's +z, `edit::TURNS`).
 Alternatives rejected: a block row per combination of sides (16 rows a machine, every network's rule in the data).
 
+### A machine's works are a category of their own [0382, 2026-12-06]
+The recipe viewer gives a machine that runs works of its own (`RECIPES::machine`: the crusher, the electrolyser) a
+category of its own, named for it ("Crusher, turned by a shaft"; the machine is its one catalyst), instead of listing
+its works under the coolest furnace hot enough for their heat (bugs/2026-12-06_15-09-02: crushing chalcopyrite rubble
+read "Campfire, to 600 °C", so nothing said a crusher took it). Machines come after the fires and the crucible in the
+tabs, in `data/recipes.toml`'s furnace order.
+
+### A model's outline, and a thing's panel picture, are the model's own [0383, 2026-12-06]
+The outline round the block aimed at is the box the model's bounds at rest make in its cell, leaned and turned as the
+model is drawn (`hud::model_ghost`, `models::lean`), when that box is smaller than the cell; a model that fills its cell
+keeps the cell's box (bugs/2026-12-06_15-05-21: an aimed coal torch stood in a whole cell's box, fifteen times the
+torch). The look-at panel's swatch draws the picture of the model of the thing aimed at when it has one, ahead of the
+block its item's look is (`Looked::model`, `models::picture`; bugs/2026-12-06_15-01-30: the reeds' panel showed a grass
+block). The reeds, the flowers and the wild crops being models now (0379) is what the panel follows.
+
+### The portable boiler: the first power that is not a stream [0384, 2026-12-07]
+The developer dropped the work on making water drive the wheel ("go directly for a simple steam boiler") and set this
+one: called "Portable Boiler", the first and cheapest, of bronze, "only enough to power 1 or 2 small machines". The
+wheel stays in the game as it is.
+- **One block** that is firebox, boiler and piston: no pipes. It is a furnace row (`[[furnace]]` `portable boiler`) whose
+  one work, `boil water for steam`, boils a full bucket away in 600 s, unit by unit, and gives the empty one, and a
+  shaft part of a new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`). A real
+  shaft runs through it (the developer: "have the inside be a real shaft that is turning"), so it joins at its two ends
+  and is turned as a shaft is (twin `portable boiler 1`). A block and a half tall ("make it taller"). It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
+  save are the furnaces' own.
+- **Numbers** (taste defaults but for the developer's one or two machines): 1000 N m, 1.5 rad/s: two crushers at full
+  rate, three at about a quarter; 3 bronze ingots, a bucket and 3 stone; steam up in 20 s; 10 minutes a bucket.
+- **Dry, it stops**; it does not burst. The design's bursting boiler is left for the big one.
+- **Drawn** lit, turning or both: a machine's model may have the states `lit` and `turning` beside `working`
+  (`Models::set_machine`); one without plays `working`, as before.
+Shortcuts: the steam leaves the world's water (booked), it does not become the air's vapour; its top half block stands
+in the cell over it, which stays free, so a chute there is drawn through its chimney.
+Next, on the developer's word: a **multiblock boiler of steel, much better** than this one. There is no steel yet.
+
+### The crusher's own shaft [0391, 2026-12-07]
+The developer: "improve crusher look and also imbed a shaft in its model that automatically connects with a shaft u place
+next to it and also gets its rotation". The crusher is a toothed iron roller on an oak shaft that runs through an open
+frame, a hopper over it and a stone trough under it.
+- **It lines up by itself**: its model is turned to the way it is joined (`engine::links::turn`), the world's and the
+  guide's; no twin block, so a crusher placed before its shaft, or in an old save, lines up too. Joined both ways at once
+  its shaft lies along the grid's i and the other way shows an iron housing.
+- **It turns with the line**: everything on a shaft's line is drawn on one clock, so a part joined later is in step.
+Shortcut: the clip turns at one speed whatever the shaft's, as before (0374).
+
 ## No longer holds
+
+- 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
   2026-11-30] One need: hunger; nothing drinks, in `player-and-feel.md`).
@@ -1059,6 +1129,8 @@ Alternatives rejected: a block row per combination of sides (16 rows a machine, 
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
 - 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
 - 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).
+- 0115's "No bob for the arm or a model in hand" and its one swing for everything held: the hand bobs and each action
+  has its own swing, and a block in hand is its painted cube (2026-12-06, above).
 
 - 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).

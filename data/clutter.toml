@@ -121,7 +121,7 @@ kind = "pickup"
 gives = ["pitchblende pebble", 1]
 on = []
 
-# Small plants (ADR 0091): their paintings are placeholders by tools/paint_plants.py.
+# Small plants (ADR 0091): paintings by tools/paint_textures.py (data/plants), or a model (reeds, flowers).
 [[clutter]]
 name = "short grass"
 kind = "plant"
@@ -168,6 +168,24 @@ gives = ["plant fibre", 1]
 on = ["grass", "meadow grass", "tundra grass", "savanna grass"]
 near = "open"
 season = ["spring", "summer"]
+
+# The berry bush and the wild wheat, models like the reeds (the developer, 2026-12-07). The bush gives its berries, so
+# it stands rarer than the painted one that gave nothing did; the wheat gives fibre: no grain, flour or bread yet.
+[[clutter]]
+name = "berry bush"
+kind = "plant"
+gives = ["berries", 2]
+on = ["grass", "meadow grass", "cold grass"]
+near = "open"
+season = ["spring", "summer", "autumn"]
+
+[[clutter]]
+name = "wild wheat"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["meadow grass", "savanna grass", "scrub grass"]
+near = "open"
+season = ["summer", "autumn"]
 
 # Simple farming (ADR 0285): wild potatoes and carrots, rare, in the climates each likes (data/biomes.toml lists
 # them: potatoes in the temperate forest and the grassland, carrots in the cold forest, the grassland and the

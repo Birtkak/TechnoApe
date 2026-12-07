@@ -588,16 +588,13 @@ impl World {
         let (n, h) = (self.nominal(f), 0.05);
         (self.pose(f, self.time + h).to_inertial(n, p) - self.pose(f, self.time - h).to_inertial(n, p)) / (2.0 * h)
     }
-    /// The velocity of a camera over the ground it streams (ADR 0163): its motion in the shared coordinates less
-    /// the carry of the body it stands on. Riding a break's piece, the orbit is the piece's, not a stride: the
-    /// look-ahead aims where the camera goes over that ground, not along the orbit (bugs/2026-12-03_17-28-50).
+    /// The velocity of a camera over the ground it streams (ADR 0163), from its last place to this one: the shared
+    /// coordinates turn with their body, so it is the step in them; nothing across a change of frame.
     pub fn ground_vel(&self, was: DVec3, pos: DVec3, dt: f64) -> DVec3 {
-        if dt <= 0.0 {
+        if dt <= 0.0 || self.frame_at(was) != self.frame_at(pos) {
             return DVec3::ZERO;
         }
-        let f = self.frame_at(pos);
-        let local = self.pose(f, self.time).from_inertial(self.nominal(f), pos);
-        (pos - was) / dt - self.frame_vel(f, local)
+        (pos - was) / dt
     }
     /// Moves a position and velocity into the frame their real place belongs to (ADR 0022): out of a body's
     /// sphere of influence into the inertial frame, or into one. The velocity keeps the old frame's motion,

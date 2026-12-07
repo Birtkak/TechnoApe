@@ -723,6 +723,16 @@ impl Save {
         if let Some(f) = s.fragments.iter().find(|f| f.cut.as_ref().is_some_and(|c| !c.cell.valid() || !c.t.is_finite())) {
             return Err(format!("the save's fragment '{}' has a cut out of reach", f.name));
         }
+        // (every cell named is on a body the save has, on its grid: another would index past the world. Any layer: a break
+        // digs far under 0)
+        let on = |b: &Block| b.face < 6 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y));
+        let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
+        if let Some(b) = named.find(|b| !on(b)) {
+            return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));
+        }
+        if let Some((c, _)) = s.water.iter().find(|(c, _)| !on(&Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), 0) })) {
+            return Err(format!("the save names water in column {} {} of face {} of body {}, which is not there", c.i(), c.j(), c.face(), c.body()));
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {
@@ -738,11 +748,15 @@ impl Save {
                 }
             }
         }
-        for (id, name) in &s.blocks {
+        use engine::blocks::{AIR, DELETED};
+        for (id, name) in s.blocks.iter().filter(|b| !DELETED.contains(&(b.0, b.1.as_str()))) {
             if !BLOCKS.get(*id).is_some_and(|d| &d.name == name || d.was.contains(name)) {
                 return Err(format!("block {id} was '{name}' in the save; data/blocks.toml no longer has it so"));
             }
         }
+        // (a deleted block's cells are air, its stacks below empty slots)
+        let deleted = |id: u16| DELETED.iter().any(|d| d.0 == id);
+        s.edits.iter_mut().filter(|e| deleted(e.1)).for_each(|e| e.1 = AIR);
         // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
         // deleted item's (`items::DELETED`) none, its stacks empty slots
         let ids: Vec<(u16, Option<u16>)> = s
@@ -755,12 +769,15 @@ impl Save {
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
             })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, removed, .. } = &mut s;
+        let Save { players, held, removed, rigid, .. } = &mut s;
         // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
         }
         for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())) {
+            if slot.is_some_and(|st| deleted(st.item)) {
+                *slot = None;
+            }
             if let Some(st) = slot.as_mut().filter(|st| st.item >= ITEM_BASE) {
                 match ids.iter().find(|m| m.0 == st.item).ok_or(format!("the save holds item {}, which its table does not name", st.item))?.1 {
                     Some(n) => st.item = n,
@@ -769,6 +786,24 @@ impl Save {
                 }
             }
         }
+        // the loose stacks and the bodies' cells too (the review, 2026-12-07: one deleted or unknown id among them, and a
+        // client refuses the whole message that tells it of them)
+        rigid.list.retain_mut(|b| {
+            b.cells.iter_mut().filter(|c| deleted(**c)).for_each(|c| *c = AIR);
+            let kept = b.loose.as_mut().is_none_or(|l| {
+                if l.stack.item >= ITEM_BASE {
+                    match ids.iter().find(|m| m.0 == l.stack.item).and_then(|m| m.1) {
+                        Some(n) => l.stack.item = n,
+                        None => {
+                            *removed += l.stack.payload as i64;
+                            return false;
+                        }
+                    }
+                }
+                !deleted(l.stack.item) && ITEMS.known(l.stack.item)
+            });
+            kept && b.cells.iter().any(|&c| c != AIR)
+        });
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
         let known = |v: &[Slot]| v.iter().flatten().all(|s| ITEMS.known(s.item));
         if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) {
@@ -838,6 +873,25 @@ mod tests {
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..Save::from(save(VERSION, registry())) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s);
         assert!(postcard::from_bytes::<Save21>(&s.to_bytes()).map_or(true, |o| o.version != 21 && o.version != 20));
+    }
+
+    /// A save that names a cell on no body, a face it has not or a column past its edge is refused with words,
+    /// not left to index past the world when it loads; a cell on it still reads.
+    #[test]
+    fn a_save_that_names_a_cell_off_its_body_is_refused() {
+        let base = || Save::from(save(VERSION, registry()));
+        let stone = BLOCKS.id("stone");
+        let n = base().bodies[0].0;
+        for b in [Block { body: 9, face: 2, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 7, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(n, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(1, -1, 1) }] {
+            let mut s = base();
+            s.edits.push((b, stone));
+            assert!(Save::from_bytes(&s.to_bytes()).is_err(), "{b:?}");
+        }
+        let mut s = base();
+        s.edits.push((Block { body: 0, face: 2, pos: IVec3::new(1, 1, 1) }, stone));
+        // (a break digs its planet's inside: layers far under 0 are cells too, ADR 0340)
+        s.edits.push((Block { body: 0, face: 2, pos: IVec3::new(1, 1, -2000) }, stone));
+        assert!(Save::from_bytes(&s.to_bytes()).is_ok());
     }
 
     /// 23 keeps the bodies added at runtime (ADR 0357) after the bodies' list; a 22, written without them, reads as it
@@ -1131,6 +1185,38 @@ mod tests {
         let v11 = Save21::<Saved, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, (), (), ()> { version: 11, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain: (), held: (), gen: () };
         let back = load(&postcard::to_allocvec(&v11).unwrap()).expect("version 11 loads");
         assert_eq!((back.version, back.map, back.rain), (11, Some(0x5eed), Rain::default()));
+    }
+
+    /// The reed block is gone (2026-12-07): a save that holds one loads, air in its cell, its stacks gone.
+    #[test]
+    fn a_save_with_a_deleted_block_loads_it_as_air() {
+        let b = Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) };
+        let mut blocks = registry();
+        blocks.push((21, "reed".into()));
+        let mut s = save(VERSION, blocks);
+        s.edits = vec![(b, 21)];
+        s.held.piles = vec![(b, vec![Some(items::Stack::new(21, 3)); items::PILE_SLOTS])];
+        let back = load(&s.to_bytes()).unwrap();
+        assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
+        assert_eq!(back.edits, vec![(b, 0)]);
+        // the bodies' too (the review, 2026-12-07): its cell of a body air, a body of it alone and its loose stack gone, and
+        // a loose item mapped by its name, one the table does not name gone
+        let stone = engine::blocks::BLOCKS.id("stone");
+        let flint = ITEMS.named("flint").unwrap();
+        let (at, rot) = (glam::DVec3::X * 100.0, glam::DQuat::IDENTITY);
+        let mut s: Save = s.into();
+        s.held.items = vec![(60001, "flint".into())];
+        s.rigid.spawn(IVec3::new(2, 1, 1), vec![21, stone], at, rot, true);
+        s.rigid.spawn(IVec3::ONE, vec![21], at, rot, true);
+        for item in [21, stone, 60001, 60002] {
+            let l = engine::rigid::Loose { stack: items::Stack::new(stone, 1), size: glam::DVec3::splat(0.3), kg: 1.0, wait: (0, 0), mark: 0 };
+            let id = s.rigid.spawn_loose(l, at, rot, glam::DVec3::ZERO, glam::DVec3::ZERO);
+            let b = s.rigid.list.iter_mut().find(|b| b.id == id).unwrap();
+            b.loose.as_mut().unwrap().stack.item = item;
+        }
+        let back = Save::from_bytes(&s.to_bytes()).unwrap().rigid.list;
+        assert_eq!(back.iter().filter(|b| b.loose.is_none()).map(|b| b.cells.clone()).collect::<Vec<_>>(), [vec![0, stone]]);
+        assert_eq!(back.iter().filter_map(|b| b.loose.map(|l| l.stack.item)).collect::<Vec<_>>(), [stone, flint]);
     }
 
     /// A block renamed in data (moon dust became regolith, W0) keeps its id: a save under the old name loads.

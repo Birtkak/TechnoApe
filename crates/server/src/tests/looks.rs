@@ -273,7 +273,7 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     let swing = m.swing;
     let need = edit::dig_time(&s.world, &Shape::one(dirt));
     wait(&mut s, need + 0.3);
-    you.send(ToServer::Edit { seq: 1, shape: Shape::one(dirt), material: AIR });
+    you.send(ToServer::Edit { seq: 1, shape: Shape::one(dirt), material: AIR, put: None });
     s.tick();
     assert_eq!(s.world.block(dirt), AIR, "dug");
     let at = s.clients[1].phys.pos;

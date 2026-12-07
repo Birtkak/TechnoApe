@@ -167,7 +167,7 @@ struct RawTone {
     contrast: Option<f32>,
 }
 /// The fluff of a cutout block (ADR 0090): the planes its faces open on air stand out of the plant, so a crown, a
-/// shrub or a reed bed is a soft mass, not cubes. `fluff` in its row; what it leaves out is the broadleaf's.
+/// shrub is a soft mass, not cubes. `fluff` in its row; what it leaves out is the broadleaf's.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Fluff {
@@ -177,7 +177,7 @@ pub struct Fluff {
     pub push: f32,
     /// How far its outer parts hang down, metres a metre out, 0..1.2 (conifers, willows).
     pub droop: f32,
-    /// Its length over its width, 1..4, along the way from the wood (a frond, a reed's blade).
+    /// Its length over its width, 1..4, along the way from the wood (a frond).
     pub long: f32,
     /// The share of faces that have one, 0..1.
     pub dense: f32,
@@ -212,7 +212,7 @@ pub enum See {
     /// Every pixel there: the block hides what is behind it (every block before ADR 0069).
     #[default]
     Opaque,
-    /// Pixels wholly there or wholly empty (alpha 255 or 0): leaves, a shrub, reed.
+    /// Pixels wholly there or wholly empty (alpha 255 or 0): leaves, a shrub.
     Cutout,
     /// Pixels partly clear (any alpha), drawn blended after the light and tinting the light through it (ADR 0081).
     Glass,
@@ -293,7 +293,7 @@ pub struct Def {
     pub hangs: bool,
     /// A fire (a torch, ADR 0117): out under water, held or placed; its light and flame then are none.
     pub flame: bool,
-    /// Sound passes it without an echo (leaves, a shrub, reed): no wall to the cave reverb (ADR 0054).
+    /// Sound passes it without an echo (leaves, a shrub): no wall to the cave reverb (ADR 0054).
     pub soft: bool,
     /// The model (`data/models/<model>.toml`, ADR 0047) drawn in its cell in place of the cube; the cell
     /// still collides as a whole block.
@@ -404,6 +404,10 @@ impl Def {
 /// `Def::tone` and the renderer's look table.
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
 pub const ROW: [usize; 4] = [1, 0, 2, 3];
+
+/// Blocks taken out of `data/blocks.toml`: their ids stay unused, and a save that holds one loads it as air, its stacks
+/// as empty slots (server `save.rs`).
+pub const DELETED: &[(u16, &str)] = &[(21, "reed")];
 
 /// How many block ids there are, 0..IDS: 12 bits, as a mesh quad and the renderer's look table carry them
 /// (mesh.rs `id_bits`, shader_vertex.wgsl `IDS`).
@@ -554,6 +558,11 @@ impl Registry {
                 if r.loose || r.falls || !r.solid {
                     return Err(format!("block '{}': only a solid block that is not loose makes rubble", r.name));
                 }
+                // the twin is a plain falling block: a window, fire or furniture of the rock's would either be
+                // inherited by it (a window on pebbles, a fire with no ash) or refuse the twin's own invariants
+                if r.window.is_some() || r.burns > 0.0 || r.seat || r.lie || r.climb || r.turn > 0 || r.opens.is_some() || r.drops.is_some() || r.above.is_some() {
+                    return Err(format!("block '{}': rubble is plain rock (no window, fire, seat, ladder or pair)", r.name));
+                }
                 defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, tip: Vec::new(), ..def.clone() });
             }
             if defs[r.id as usize].is_some() {
@@ -573,10 +582,11 @@ impl Registry {
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
                     return Err(format!("block '{}': opens another block that opens back into it, and has no window", r.name));
                 }
-                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness)
+                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness):
+                // every field a dig reads, not just its time (loose what it yields, grade and flame what takes it)
                 let twin = f.block.iter().find(|x| x.id == o).unwrap();
-                if twin.hardness != r.hardness || twin.tool != r.tool {
-                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool)", r.name, twin.name));
+                if twin.hardness != r.hardness || twin.tool != r.tool || twin.grade != r.grade || twin.loose != r.loose || twin.later != r.later || twin.flame != r.flame {
+                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool, grade, loose)", r.name, twin.name));
                 }
             }
             if r.turn > 3 {
@@ -590,9 +600,19 @@ impl Registry {
                 return Err(format!("block '{}': above names itself", r.name));
             }
             let d = defs[r.id as usize].as_mut().unwrap();
+            // (a row that is below one and above another makes a chain, in whichever order the rows are written)
+            if above.is_some() && d.below.is_some() {
+                return Err(format!("block '{}': it is below one block and above another (a pair is one step)", r.name));
+            }
             (d.opens, d.drops, d.above, d.ash) = (opens, drops, above, ash);
             if let Some(a) = above {
-                defs[a as usize].as_mut().unwrap().below = Some(r.id);
+                let t = defs[a as usize].as_mut().unwrap();
+                // one above and one below (`edit::other_half` walks a single step): another row above it, or an
+                // above that is itself above one, would make the pair order dependent and unreachable
+                if t.below.is_some() || t.above.is_some() {
+                    return Err(format!("block '{}': '{}' already has a block above or below it (a pair is one step)", r.name, t.name));
+                }
+                t.below = Some(r.id);
             }
         }
         match &defs[0] {
@@ -806,25 +826,46 @@ holds = [\"flint\", 1.5]
 ").is_err());
     }
 
+    /// The relations a row derives are one to one and one step, and rubble is plain: two rows cannot name one
+    /// `above`, an `above` cannot itself have one (`edit::other_half` walks a step), a twin digs alike in every
+    /// field a dig reads, and a rock with a window or a fire makes no rubble (the twin would inherit it).
+    #[test]
+    fn block_relations_and_rubble_are_checked() {
+        let head = "[[block]]\nid = 0\nname = \"air\"\nsolid = false\n";
+        let row = |id: u16, name: &str, extra: &str| format!("[[block]]\nid = {id}\nname = \"{name}\"\nhardness = 2\ntool = \"axe\"\n{extra}");
+        let parse = |rows: String| Registry::parse(&format!("{head}{rows}"));
+        let (top, a, b) = (row(1, "top", ""), row(2, "a", "above = \"top\"\n"), row(3, "b", "above = \"top\"\n"));
+        assert!(parse(format!("{top}{a}{b}")).err().is_some_and(|e| e.contains("above")), "two blocks above one");
+        let (top, mid, low) = (row(1, "top", ""), row(2, "mid", "above = \"top\"\n"), row(3, "low", "above = \"mid\"\n"));
+        assert!(parse(format!("{top}{mid}{low}")).err().is_some_and(|e| e.contains("above")), "an above of an above");
+        // a door's twin: loose (what a dig yields) counts as much as its time
+        let shut = row(1, "shut", "opens = \"open\"\n");
+        let open = row(2, "open", "opens = \"shut\"\nloose = true\n");
+        assert!(parse(format!("{shut}{open}")).err().is_some_and(|e| e.contains("twin")), "a twin that digs otherwise");
+        // rubble is plain rock: a window would be inherited by pebbles and never drawn
+        assert!(parse(row(1, "x", "rubble = 2\nwindow = \"crucible\"\n")).err().is_some_and(|e| e.contains("rubble")), "rubble with a window");
+    }
+
     /// ADR 0054: a forest is no cave. Plants let sound through; ground and rock, the grass blocks too, echo.
     #[test]
     fn plants_are_soft_and_ground_is_not() {
         for d in BLOCKS.placeable() {
             // (and the crops, simple farming)
-            let plant = d.name.ends_with("leaves") || crate::farm::crop_of(d.id).is_some() || d.name == crate::farm::DEAD || ["shrub", "reed"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || crate::farm::crop_of(d.id).is_some() || d.name == crate::farm::DEAD || d.name == "shrub";
             assert_eq!(d.soft, plant, "{}", d.name);
         }
     }
 
     /// ADR 0069: the plants are seen through, and of the rest only glass (ADR 0081) and a torch (ADR 0117).
     #[test]
-    fn leaves_shrub_and_reed_are_cutout() {
+    fn leaves_and_shrub_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs)
-            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "coal torch", "fire"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
+        assert!(DELETED.iter().all(|d| BLOCKS.get(d.0).is_none()), "a deleted block's id is taken again");
         assert!(!BLOCKS.opaque(AIR) && BLOCKS.opaque(250), "air is not opaque, an unknown id is");
         let air = "[[block]]
 id = 0
@@ -916,7 +957,7 @@ see = \"glass\"
             assert!(Registry::parse(&format!("{head}{bad}")).is_err(), "{why}");
         }
         // the first rows with seasons; the evergreens keep one look
-        for (n, has) in [("grass", true), ("broadleaf leaves", true), ("shrub", true), ("reed", true), ("meadow grass", true), ("spruce leaves", false), ("jungle leaves", false), ("savanna grass", false), ("dirt", false)] {
+        for (n, has) in [("grass", true), ("broadleaf leaves", true), ("shrub", true), ("meadow grass", true), ("spruce leaves", false), ("jungle leaves", false), ("savanna grass", false), ("dirt", false)] {
             assert_eq!(BLOCKS.get(BLOCKS.id(n)).unwrap().seasons.is_some(), has, "{n}");
         }
     }
@@ -929,7 +970,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "portable boiler", "portable boiler 1"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
@@ -970,7 +1011,7 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
     #[test]
     fn the_workbench_opens_its_window_and_other_windows_are_refused() {
         let with: Vec<(&str, &str)> = BLOCKS.placeable().filter_map(|d| Some((d.name.as_str(), d.window.as_deref()?))).collect();
-        assert_eq!(with, [("workbench", "workbench"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible"), ("electrolyser", "crucible"), ("crusher", "crucible")]);
+        assert_eq!(with, [("workbench", "workbench"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible"), ("electrolyser", "crucible"), ("crusher", "crucible"), ("portable boiler", "crucible"), ("portable boiler 1", "crucible")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
         assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::hard_rock(b));
         // the crucible (ADR 0141; placed, no window since ADR 0324): loose, so hands take it back; no knapping on it

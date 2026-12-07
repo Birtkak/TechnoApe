@@ -282,12 +282,17 @@ pub fn impact_damage(speed: f64) -> u8 {
 /// moving into it.
 pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) -> (DVec3, f64) {
     let d = after.pos - before.pos;
-    if d.length() > 3.0 {
-        return (after.vel, 0.0); // a teleport, or a change of frame that tells the place in other axes
+    let free = before.vel * dt;
+    // a teleport, or a change of frame that tells the place in other axes: further than its own motion takes it. A fall
+    // the floor stops part way moves less than its free step, at any speed, and is a hit
+    if (d - free).length() > 3.0 && d.length() > free.length() + 1.0 {
+        return (after.vel, 0.0);
     }
     let left = after.vel * dt - d;
     let landed = after.on_ground && !before.on_ground;
-    if left.length() < 1e-6 && !landed {
+    // (far from the origin, open space at 1e10 m, the place's own rounding is more than that: a few parts a substep)
+    let rounding = after.pos.length() * f64::EPSILON * (4.0 + 12.0 * d.length());
+    if left.length() < rounding.max(1e-6) && !landed {
         return (after.vel, 0.0);
     }
     // (only the loss along what stopped it: turning round on the floor, which the floor's contact makes a
@@ -767,6 +772,47 @@ mod tests {
         let after = phys::Player { pos: vel * phys::DT, vel, fwd, on_ground: true, up };
         let (_, lost) = impact(before.vel, &before, &after, phys::DT);
         assert!((lost - 6.0).abs() < 1e-9, "{lost}");
+    }
+
+    /// The teleport guard is the step's departure from its own free motion, and a landing never travels further
+    /// than that free step: a fall's last step stops it part way (or at the floor) and is a hit, whatever its speed.
+    #[test]
+    fn a_fast_fall_is_not_mistaken_for_a_teleport() {
+        let up = DVec3::Y;
+        for (speed, travelled) in [(300.0, 3.2), (390.0, 0.3), (390.0, 5.0)] {
+            let before = phys::Player { pos: DVec3::ZERO, vel: -up * speed, fwd: DVec3::X, on_ground: false, up };
+            let after = phys::Player { pos: -up * travelled, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: true, up };
+            let (_, lost) = impact(before.vel, &before, &after, phys::DT);
+            assert!(lost > speed - 1.0, "{speed} m/s, stopped after {travelled} m: {lost}");
+        }
+    }
+
+    /// A teleport, or a frame change whose origin moved, is no impact however fast the body was going: the guard
+    /// must not read a handover's jump as a landing just because the free-motion residual is large.
+    #[test]
+    fn a_teleport_or_frame_change_is_no_impact() {
+        let up = DVec3::Y;
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: false, up };
+        let a = phys::Player { pos: DVec3::X * 100.0, ..b };
+        assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "at rest, moved 100 m");
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::X * 500.0, fwd: DVec3::X, on_ground: false, up };
+        let a = phys::Player { pos: DVec3::X * 10_000.0, vel: -DVec3::X * 500.0, ..b };
+        assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "500 m/s, the frame's origin 10 km on");
+    }
+
+    /// Falling free through open space, whose frame lies 1e10 m from the origin, is no impact at any speed: what the
+    /// place's own rounding leaves of a step is not something hit (the cleanup's review, 2026-12-07).
+    #[test]
+    fn falling_through_space_hits_nothing() {
+        let w = World::new(256, 32, 1);
+        for speed in [20.0, 50.0, 150.0, 200.0, 400.0, 1000.0, 3000.0] {
+            for dir in [DVec3::X, DVec3::new(1.0, 2.0, 3.0), DVec3::new(-3.0, 0.5, 1.0), DVec3::NEG_Z] {
+                let mut p = phys::Player::at(crate::world::INERTIAL_AT + DVec3::new(3.1e6, 2.3e6, 4.7e6), DVec3::X);
+                p.vel = dir.normalize() * speed;
+                let (most, _) = run(&w, &mut p, &Input::default(), 20);
+                assert!(!p.on_ground && most < 1e-3, "{speed} m/s along {dir}: hit at {most}");
+            }
+        }
     }
 
     #[test]

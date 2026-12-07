@@ -124,7 +124,7 @@ pub fn swing(h: &Hand) -> Swing {
     let (fwd, up) = (DVec3::Z, DVec3::Y);
     let right = fwd.cross(up);
     let t = |k: usize| h.seconds * k as f64 / K as f64;
-    let at = |k: usize| h.turn(h.curve(t(k)) as f64, fwd, right, up).transform_point3(h.hand_at(fwd, right, up));
+    let at = |k: usize| h.turn(h.curve(t(k)) as f64, hand::Swing::Dig, fwd, right, up).transform_point3(h.hand_at(fwd, right, up));
     let peak = (0..=K).max_by(|&a, &b| h.curve(t(a)).total_cmp(&h.curve(t(b)))).unwrap();
     let fastest = (0..peak).map(|k| (at(k + 1) - at(k)).length() / t(1)).fold(0.0, f64::max);
     Swing { peak_s: t(peak), travel_cm: (at(peak) - at(0)).length() * 100.0, strike_m_s: fastest }
@@ -136,12 +136,20 @@ fn swing_json(h: &Hand) -> String {
 }
 
 /// `old` (the file's text) with each number's line set to the hand's: comments and every other byte stay.
+/// (only the numbers before the first `[place]`-style table: an action's own are its own, the page's sliders the
+/// dig's)
 fn hand_text(old: &str, h: &Hand) -> String {
-    let line = |l: &str| match hand::RANGES.iter().find(|r| l.starts_with(&format!("{} = ", r.0))) {
-        Some(r) => format!("{} = {:?}{}", r.0, h.get(r.0), &l[l.trim_end_matches(['\r', '\n']).len()..]),
-        None => l.to_string(),
+    let line = |l: &str, table: &mut bool| {
+        if l.trim_start().starts_with('[') {
+            *table = true;
+        }
+        match hand::RANGES.iter().find(|r| !*table && l.starts_with(&format!("{} = ", r.0))) {
+            Some(r) => format!("{} = {:?}{}", r.0, h.get(r.0), &l[l.trim_end_matches(['\r', '\n']).len()..]),
+            None => l.to_string(),
+        }
     };
-    old.split_inclusive('\n').map(line).collect()
+    let mut table = false;
+    old.split_inclusive('\n').map(|l| line(l, &mut table)).collect()
 }
 
 /// One command on the hand.

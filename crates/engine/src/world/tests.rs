@@ -2068,26 +2068,22 @@ fn kepler_huge_negative_dt_on_a_fast_hyperbola_is_finite() {
     }
 }
 
-/// The look-ahead's step is the camera's motion over the ground it streams, not its motion in the shared
-/// coordinates: a point at rest on a body rides that body's orbit and spin, and must read nothing
-/// (bugs/2026-12-03_17-28-50: riding a break's piece, the prefetch aimed along the piece's orbit).
+/// The look-ahead's velocity is the camera's over the ground: the shared coordinates turn with their body, so a player
+/// standing reads nothing and one walking reads the walk, on every body (2026-12-04 to 12-07 the orbit was taken off
+/// them again: 87 km/s standing on Terra, and the look-ahead aimed along it). A change of frame is no step.
 #[test]
-fn a_point_at_rest_on_a_body_has_no_ground_velocity() {
-    let mut w = World::new(1536, 64, 1337);
-    let h = 1.0 / 60.0;
-    let t0 = w.time;
-    let x0 = w.bodies[0].spawn_point();
-    let f = w.frame_at(x0);
-    let local = w.pose(f, t0).from_inertial(w.nominal(f), x0);
-    w.time = t0 - h;
-    let was = w.pose(f, t0 - h).to_inertial(w.nominal(f), local);
-    w.time = t0 + h;
-    let now = w.pose(f, t0 + h).to_inertial(w.nominal(f), local);
-    w.time = t0;
-    let raw = (now - was) / (2.0 * h);
-    let v = w.ground_vel(was, now, 2.0 * h);
-    // (it rides the body: 87 km/s here, and what is left is the finite differences' quadrature, a part in 10,000)
-    assert!(v.length() < raw.length() * 1e-3, "a point at rest on body {f} reads {v} m/s against the {:.0} m/s it rides", raw.length());
+fn the_velocity_over_the_ground_is_the_walk() {
+    let w = World::new(1536, 64, 1337);
+    let dt = 1.0 / 60.0;
+    for b in 0..3 {
+        let body = &w.bodies[b];
+        let at = body.centre + glam::DVec3::Y * (body.radius + 2.0);
+        let step = glam::DVec3::X * 5.0 * dt;
+        assert_eq!(w.ground_vel(at, at, dt), glam::DVec3::ZERO, "standing on body {b}");
+        assert!((w.ground_vel(at, at + step, dt) - glam::DVec3::X * 5.0).length() < 1e-3, "walking on body {b}");
+    }
+    let at = |b: usize| w.bodies[b].centre + glam::DVec3::Y * (w.bodies[b].radius + 2.0);
+    assert_eq!(w.ground_vel(at(0), at(1), dt), glam::DVec3::ZERO, "from one body's frame to another's");
 }
 
 /// `World::new` and its family build the newest generation (the developer, 2026-12-05: "it should always be newest

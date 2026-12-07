@@ -357,11 +357,12 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
     ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && world.in_grid(p)).then_some((p, want))
 }
 
-/// What a place of `m` puts in cell `b` for a player looking along `fwd`: the bed item a bed's foot turned the
+/// What a place of `m` puts in cell `b` for a player looking along `fwd` (level) who clicked the side `side` of the block
+/// next to it (a grid step out of that block, None for a place on no block): the bed item a bed's foot turned the
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
-/// wall ahead (ADR 0307); a log lying the way the look crosses the ground, upright when the look is down or up at it
-/// (Minecraft's, its `lays` twins); a wheel or a shaft along the look; anything else itself.
-pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
+/// wall ahead (ADR 0307); a log along the side clicked, upright on a top or an underside (Minecraft's, its `lays`
+/// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look; anything else itself.
+pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
     let along = |[i, j]: [i32; 2]| {
@@ -372,22 +373,31 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
     if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
         return m;
     }
-    // a block that lays (a log): the twin turned the way the look crosses the ground, its upright row when the look
-    // is down at the ground or up at the sky (Minecraft's: a log on the side of a block lies, on its top it stands)
-    let lays = BLOCKS.get(m).is_some_and(|d| d.lays);
-    if !lays && BLOCKS.placeable().any(|d| d.lays && d.drops == Some(m)) {
-        let up = fwd.dot(body.dir(b.face as usize, c.x, c.y));
-        let ground = (0..4).map(|t| along(TURNS[t]).abs()).fold(0.0, f64::max);
-        if up.abs() < ground {
-            return BLOCKS.placeable().find(|d| d.lays && d.drops == Some(m) && d.turn as usize == k % 2).map_or(m, |d| d.id);
-        }
-        return m;
+    // the ground axis of the side clicked, None on a top or an underside
+    let axis = side.and_then(|s| (0..2).find(|&t| s.z == 0 && s.x.abs() == TURNS[t][0].abs() && s.y.abs() == TURNS[t][1].abs()));
+    let base = turned_of(m);
+    if BLOCKS.placeable().any(|d| d.lays && d.drops == Some(base)) {
+        return axis.and_then(|t| BLOCKS.placeable().find(|d| d.lays && d.drops == Some(base) && d.turn as usize == t)).map_or(base, |d| d.id);
     }
-    // a wheel or a shaft runs along the look: its twin of that axis (two, a turn and its opposite are one axle)
-    if let Some(base) = crate::shaft::SHAFTS.of(m).filter(|p| p.axle()).map(|p| p.block) {
-        return BLOCKS.placeable().find(|d| (d.id == base || d.drops == Some(base)) && d.turn as usize == k % 2).map_or(m, |d| d.id);
+    // (two twins: a turn and its opposite are one axle)
+    if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) {
+        let t = axis.unwrap_or(k % 2);
+        return BLOCKS.placeable().find(|d| turned_of(d.id) == base && d.turn as usize == t).map_or(m, |d| d.id);
     }
     BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
+}
+
+/// The item a turned twin is placed from (a laid log, a turned shaft, ladder or bed's foot); any other block itself.
+pub fn turned_of(m: u16) -> u16 {
+    let twin = |d: &&crate::blocks::Def| d.lays || d.climb || (d.lie && d.above.is_some()) || crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle());
+    BLOCKS.get(m).filter(twin).and_then(|d| d.drops).unwrap_or(m)
+}
+
+/// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a
+/// client's turn.
+pub fn turns_into(m: u16, put: u16) -> bool {
+    let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some()));
+    BLOCKS.get(put).is_some() && turned_of(put) == base && !two_cells
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
@@ -486,31 +496,42 @@ mod tests {
         assert_eq!(w.block(b), crate::blocks::AIR, "dug");
     }
 
-    /// A log follows the look, Minecraft's way (the developer, 2026-12-06): looking across the ground it goes down
-    /// on its side along the look's own axis (the `lays` twin of that turn), and looking down at the ground or up at
-    /// the sky it stands.
+    /// A log lies along the side it is clicked onto and stands on a top, an underside or no block; a shaft runs out of
+    /// the side clicked, and along the look on a top (the developer, 2026-12-06: as Minecraft). The look is level, as
+    /// the game gives it. What `facing` gives is always a turn the server takes, and no other block is.
     #[test]
-    fn a_log_lies_with_the_look_and_stands_when_the_look_is_up_or_down() {
+    fn a_log_and_a_shaft_follow_the_side_clicked() {
         use super::*;
-        let mut w = World::new(256, 32, 1337);
+        let w = World::new(256, 32, 1337);
         let cell = w.block_at(w.bodies[0].spawn_point());
-        let log = BLOCKS.id("log");
-        let c = w.block_centre(cell);
-        let up = (c - w.bodies[0].centre).normalize();
-        // down at the ground and up at the sky: it stands
-        for fwd in [-up, up] {
-            assert_eq!(facing(&w, cell, log, fwd), log, "a log standing");
+        let (log, shaft, c) = (BLOCKS.id("log"), BLOCKS.id("wooden shaft"), w.block_centre(cell));
+        let look = |t: usize| (w.block_centre(Block { pos: cell.pos + IVec3::new(TURNS[t][0], TURNS[t][1], 0), ..cell }) - c).normalize();
+        for t in 0..4 {
+            for item in [log, BLOCKS.placeable().find(|d| d.lays && d.drops == Some(log)).unwrap().id] {
+                for s in [None, Some(IVec3::Z), Some(IVec3::NEG_Z)] {
+                    assert_eq!(facing(&w, cell, item, look(t), s), log, "a log stands on {s:?}");
+                }
+                for (a, [i, j]) in TURNS.into_iter().enumerate() {
+                    let put = facing(&w, cell, item, look(t), Some(IVec3::new(i, j, 0)));
+                    let d = BLOCKS.get(put).unwrap();
+                    assert_eq!((d.lays, d.turn as usize, d.drops), (true, a % 2, Some(log)), "{}", d.name);
+                    assert!(turns_into(item, put));
+                }
+            }
+            let turn = |s| {
+                let put = facing(&w, cell, shaft, look(t), s);
+                assert!(turns_into(shaft, put));
+                BLOCKS.get(put).unwrap().turn as usize
+            };
+            assert_eq!((turn(None), turn(Some(IVec3::Z))), (t % 2, t % 2), "a shaft along the look");
+            for (a, [i, j]) in TURNS.into_iter().enumerate() {
+                assert_eq!(turn(Some(IVec3::new(i, j, 0))), a % 2, "a shaft out of the side");
+            }
         }
-        // across the ground: the twin laid along the look's axis, i or j
-        for (k, [i, j]) in TURNS.into_iter().enumerate() {
-            let next = Block { pos: cell.pos + IVec3::new(i, j, 0), ..cell };
-            let fwd = (w.block_centre(next) - c).normalize();
-            let put = facing(&w, cell, log, fwd);
-            let d = BLOCKS.get(put).unwrap();
-            assert_eq!((d.lays, d.turn as usize, d.drops), (true, k % 2, Some(log)), "{}", d.name);
-            assert_eq!(BLOCKS.get(facing(&w, cell, put, fwd)).unwrap().id, put, "a laid log stays laid");
-        }
-        let _ = &mut w;
+        let bed = BLOCKS.id("bed");
+        assert!(turns_into(bed, facing(&w, cell, bed, look(0), None)) && !turns_into(bed, bed), "a bed goes down as its foot");
+        let stone = BLOCKS.id("stone");
+        assert!(turns_into(stone, stone) && !turns_into(stone, log) && !turns_into(log, shaft) && !turns_into(log, u16::MAX));
     }
 
     /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
@@ -527,7 +548,7 @@ mod tests {
         for (k, [i, j]) in TURNS.into_iter().enumerate() {
             let next = Block { pos: foot.pos + IVec3::new(i, j, 0), ..foot };
             let fwd = (w.block_centre(next) - c).normalize();
-            let put = facing(&w, foot, bed, fwd);
+            let put = facing(&w, foot, bed, fwd, None);
             let d = BLOCKS.get(put).unwrap();
             assert_eq!((d.turn as usize, d.drops, d.lie), (k, Some(bed), true), "{}", d.name);
             let (head, hid) = other_half(&w, foot, put).expect("a head half");
@@ -548,12 +569,12 @@ mod tests {
             assert_eq!(w.block_at(phys::seat_at(&w, foot)), foot);
             w.set_block(foot, AIR);
         }
-        assert_eq!(facing(&w, foot, BLOCKS.id("stone"), glam::DVec3::X), BLOCKS.id("stone"), "a block faces no way");
+        assert_eq!(facing(&w, foot, BLOCKS.id("stone"), glam::DVec3::X, None), BLOCKS.id("stone"), "a block faces no way");
         // a ladder (ADR 0307) turns to face the look, its turn-0 row itself, the others dropping it
         let ladder = BLOCKS.id("ladder");
         for (k, [i, j]) in TURNS.into_iter().enumerate() {
             let fwd = (w.block_centre(Block { pos: foot.pos + IVec3::new(i, j, 0), ..foot }) - c).normalize();
-            let d = BLOCKS.get(facing(&w, foot, ladder, fwd)).unwrap();
+            let d = BLOCKS.get(facing(&w, foot, ladder, fwd, None)).unwrap();
             assert_eq!((d.turn as usize, d.climb, d.id == ladder || d.drops == Some(ladder)), (k, true, true), "{}", d.name);
         }
     }

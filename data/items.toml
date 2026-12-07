@@ -21,7 +21,7 @@ name = "basket"
 mass = 0.5
 stack = 1
 pack = 9
-look = "reed"
+look = "savanna grass"
 
 [[item]]
 name = "hide pack"
@@ -156,7 +156,7 @@ look = "mud"
 [[item]]
 name = "fibre cap"
 stack = 1
-look = "reed"
+look = "savanna grass"
 wear = "head"
 warmth = 1.0
 tip = ["blue: Worn: 1 C warmer against the cold"]
@@ -164,7 +164,7 @@ tip = ["blue: Worn: 1 C warmer against the cold"]
 [[item]]
 name = "fibre shirt"
 stack = 1
-look = "reed"
+look = "savanna grass"
 wear = "chest"
 warmth = 2.5
 tip = ["blue: Worn: 2.5 C warmer against the cold"]
@@ -172,7 +172,7 @@ tip = ["blue: Worn: 2.5 C warmer against the cold"]
 [[item]]
 name = "fibre pants"
 stack = 1
-look = "reed"
+look = "savanna grass"
 wear = "legs"
 warmth = 1.5
 tip = ["blue: Worn: 1.5 C warmer against the cold"]
@@ -180,7 +180,7 @@ tip = ["blue: Worn: 1.5 C warmer against the cold"]
 [[item]]
 name = "fibre boots"
 stack = 1
-look = "reed"
+look = "savanna grass"
 wear = "feet"
 warmth = 1.0
 tip = ["blue: Worn: 1 C warmer against the cold"]

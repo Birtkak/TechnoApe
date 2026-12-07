@@ -351,7 +351,7 @@ impl Server {
                     // a dead player stays where it fell (ADR 0040)
                     Recv::Msg(ToServer::Move { .. }) if self.clients[i].vitals.dead.is_some() => {}
                     Recv::Msg(ToServer::Move { pos, fwd, pitch }) => {
-                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) {
+                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) && pitch.is_finite() {
                             self.put(i, DVec3::from_array(pos), DVec3::from_array(fwd.map(f64::from)));
                             self.clients[i].player.pitch = pitch;
                         }
@@ -387,7 +387,7 @@ impl Server {
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
                     Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Creative(_)) if self.clients[i].spectator => {}
-                    Recv::Msg(ToServer::Edit { seq, shape, material }) => {
+                    Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
                         // ahead of the credit, which goes below 0 and holds the next steps back as long, down to a
@@ -402,7 +402,7 @@ impl Server {
                             c.player.pos = c.phys.pos.to_array();
                             c.player.fwd = c.phys.fwd.as_vec3().to_array();
                         }
-                        let ok = self.edit(i, &shape, material, &mut changed);
+                        let ok = self.edit(i, &shape, material, put, &mut changed);
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         // the dig is done: its hold ends, and the others' cracks with it
@@ -562,7 +562,9 @@ impl Server {
                 c.player.pitch = inp.pitch;
             } else {
                 // each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
-                c.credit = (c.credit + steps as i32).min(CREDIT_MAX);
+                // (a queue over a second long never shortens by itself, and the player acts seconds behind what it sees,
+                // bugs/2026-12-06_15-04-53: one step more a tick until it has)
+                c.credit = (c.credit + steps as i32 + (c.queue.len() > QUEUE_LATE) as i32).min(CREDIT_MAX);
                 while c.credit > 0 && queued_step(c, &mut self.world, &self.gas, self.warp, dead, &mut deaths) {
                     c.credit -= 1;
                 }
@@ -616,11 +618,12 @@ impl Server {
         // and the craters forming put this tick's share of their edits in (ADR 0338), joined to the tick's edits after
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
+        // (a melt pours from the tick after its crater is open: the fluids know this tick's edits at its end)
+        self.pour_scars();
+        lap.mark("b_pour");
         let mut forming = Vec::new();
         self.form(&mut forming);
         lap.mark("b_form");
-        self.pour_scars();
-        lap.mark("b_pour");
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)
@@ -646,7 +649,7 @@ impl Server {
             })
             .collect();
         lap.mark("r_wake");
-        rigid.step(&self.world);
+        rigid.tick(&self.world);
         lap.mark("r_step");
         self.carry(&rigid, &near);
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
@@ -1128,7 +1131,7 @@ impl Server {
                 // in the sun sublimates at the energy balance (`phases::carried_sublimation`), each block gone booked
                 // out of the items
                 let ice = BLOCKS.id("ice");
-                if items::count(&c.slots, ice) > 0 && !self.world.bodies[self.world.frame_at(c.phys.pos)].air {
+                if items::count(&c.slots, ice) > 0 && self.world.bodies.get(self.world.frame_at(c.phys.pos)).is_some_and(|b| !b.air) {
                     use engine::liquid::Ground;
                     let suns = self.world.suns();
                     let at = self.world.block_at(eye);
@@ -1420,7 +1423,9 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
 }
 
 fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
-    let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
+    // (held over a body whose ground is not in yet, its speed kept: standing still there is no hit)
+    let held = phys::held_by_a_body(world, before.pos, before.vel.length() * phys::DT);
+    let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
     if c.creative {
         (c.breath, c.core, c.felt, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default(), Default::default());

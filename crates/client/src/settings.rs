@@ -213,14 +213,14 @@ acts! {
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
-    Telescope "telescope" "Dev telescope (creative, spectator)" k(KeyCode::KeyZ), "telescope" "";
+    Telescope "telescope" "Dev telescope (not survival)" k(KeyCode::KeyZ), "telescope" "";
     Dig "dig" "Dig, scoop" [Some(Bind::Mouse(1)), None], "L" "l";
     Place "place" "Place, pour" [Some(Bind::Mouse(2)), None], "R" "r";
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
     Shape "shape" "Hammer shape" k(KeyCode::KeyB), "b" "";
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
-    Drop "drop" "Drop one (with Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
+    Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
@@ -236,9 +236,9 @@ acts! {
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
-    Recipes "recipes" "Recipes of the item (inventory)" k(KeyCode::KeyR), "" "";
-    Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
-    Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
+    Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
+    Uses "uses" "Item's uses (inventory)" k(KeyCode::KeyU), "" "";
+    Favourite "favourite" "Favourite item (inventory)" k(KeyCode::KeyA), "" "";
     Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
@@ -508,10 +508,10 @@ impl Settings {
         let name = |x: Option<Bind>| x.map_or("-".to_string(), |x| x.label());
         let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a && !apart(a, *o)));
         let also = clash.map_or(String::new(), |o| format!("  (also {})", ACTS[o as usize].label));
-        // the action's column is 26 wide and the keys follow it; a longer label is cut rather than run into the
-        // keys' column (bugs/2026-12-06_14-07-38: "keys settings layout wrong": "Save the last 30 s as a gif" ran
-        // over the key column, which moved for each long name)
-        format!("{:<26.26}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
+        // the action's column as wide as the longest action and a gap, so every name is whole and the keys stand in
+        // one column (bugs/2026-12-06_14-07-38: "keys settings layout wrong": at 26 a longer one ran over the keys)
+        let wide = ACTS.iter().map(|a| a.label.chars().count()).max().unwrap_or(0) + 2;
+        format!("{:<wide$}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
     }
     /// A key of `a` is also another action's: the menu shows its row in red.
     pub fn clashes(&self, a: Act) -> bool {
@@ -826,6 +826,11 @@ mod tests {
         // the row reads as a table: the action, then each key in its own column
         let s = Settings::default();
         assert_eq!(s.key_text(Act::Zoom).find('C'), s.key_text(Act::Forward).find('W'), "{}|{}", s.key_text(Act::Zoom), s.key_text(Act::Forward));
+        // every label whole, with a gap before its key (bugs/2026-12-06_14-07-38)
+        for a in ALL_ACTS {
+            let l = ACTS[*a as usize].label;
+            assert!(s.key_text(*a).starts_with(&format!("{l}  ")), "{}", s.key_text(*a));
+        }
         // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {

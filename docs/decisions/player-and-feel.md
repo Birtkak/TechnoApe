@@ -245,17 +245,16 @@ no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched
 A recording where a player held Down walking replays differently (recordings are throwaway).
 Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
 
-### A place follows the look [0375, 2026-12-06]
-A single-cell place reads the look for the way the block goes down (`edit::facing`), Minecraft's: a log is laid on its
-side along the ground when the look crosses the ground, and stands when the look is down at the ground or up at the
-sky; a bed's foot and a ladder turn as before. A block row may be `lays` (its `turn` 0 along the grid's i, 1 along
-its j), which must drop its upright row and turn 0 or 1 (`blocks::Registry`'s check); `log`, `birch log`, `oak log`,
-`pine log`, `willow log` and `palm log` each have two (`log side`, `log side 1`, ...): solid, digging and dropping as
-the upright log, not items, drawn as a squared beam (the `planks` pattern in the log's colours). The look, not the
-clicked face, decides: a click through a face's edge turns with the view (the client reads it as it aims, the server
-from the player's facing, `piles::edit`). No wire or save change beyond the new ids.
-Open: the ends of a laid log show the beam's planks, not the log's rings (per-face texture rotation in the mesher);
-the click's face for a place at a corner; the other logs' twins.
+### A turned block goes down by the side clicked [0381, 2026-12-07]
+`edit::facing` says how a single-cell place turns its block. A log runs out of the side it is clicked onto and stands on
+a top or under a ceiling, Minecraft's rule; a shaft and a water wheel run out of the side clicked, and along the look on
+a top; a bed's foot and a ladder turn by the look as before. A block row may be `lays` (its `turn` 0 along the grid's i,
+1 along its j), which must drop its upright row (`blocks::Registry`'s check).
+The player's client works the turn out and sends it: `ToServer::Edit` has `put: Option<u16>`, the turned block, which the
+server takes only if `edit::turns_into` says the material held turns into it (PROTOCOL 0x7A_0003). The server's own copy
+of the player can lie seconds behind, so a turn worked out there changed the block after it was seen placed
+(bugs/2026-12-06_15-04-53). A step queue over a second long is worked off a step a tick faster (`QUEUE_LATE`).
+Replaces: 0375's rule that the look decides a log and that the server turns it.
 
 ### Ladders [0307, 2026-11-30]
 A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
@@ -965,6 +964,8 @@ Open: a glass lens in its recipe once glass can be made; far land is as coarse a
   food from the offhand; F onto the same item merges instead of swapping (the review, 2026-12-01).
 
 ## No longer holds
+- 0375: a log laid by the look, not the side clicked, and turned by the server from its copy of the player (no log could
+  be stood up by it) [0381].
 - Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
   2026-11-30] One need: hunger; nothing drinks).
 - 0150's journal states and triggers (`noticed_by` noticing, `known_by` making known, a known entry noticing what it
