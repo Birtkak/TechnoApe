@@ -93,6 +93,8 @@ pub struct Params {
     /// The later biomes (ADR 0329, `life::LifeParams::more`): the wetland by heat, salt coasts, the in-between bands,
     /// oases. false: the maps before them (version 19 and older).
     pub more_biomes: bool,
+    /// Pools 1 to 4 m deep in the swamps (`swamp::pools`, map version 21).
+    pub swamps: bool,
 }
 
 impl Params {
@@ -128,7 +130,11 @@ impl Params {
     }
     /// The maps before the island chains (version 19, ADR 0328).
     pub fn before_isles() -> Params {
-        Params { isles: false, more_biomes: false, ..Params::default() }
+        Params { isles: false, more_biomes: false, ..Params::before_swamps() }
+    }
+    /// The maps before the swamps stood in water (version 20).
+    pub fn before_swamps() -> Params {
+        Params { swamps: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
@@ -188,6 +194,7 @@ impl Default for Params {
             rise_scaled: true,
             isles: true,
             more_biomes: true,
+            swamps: true,
         }
     }
 }
