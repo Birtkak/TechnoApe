@@ -857,6 +857,32 @@ fn a_pool_laid_at_once_is_the_pool_that_flows() {
     assert!(!w.pour_pool(&g, col(10, 10), 1, units, lava, inside) && w.total_of(lava) == 0);
 }
 
+/// What froze short of a block on a ledge that settling leaves dry is kept, not lost.
+#[test]
+fn settling_keeps_the_crust_of_what_ends_dry() {
+    let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+    let mut g = Box3::new(20, 20, 12);
+    g.fill(0..20, 0..20, 0..12, true);
+    g.fill(4..14, 4..14, 1..12, false);
+    g.fill(14..15, 4..14, 3..12, false);
+    let mut w = Liquids::default();
+    for y in 4..14 {
+        for x in 4..14 {
+            w.pour_kind(&g, col(x, y), 1, if x < 13 { U } else { 3 * U }, lava);
+        }
+        w.pour_kind(&g, col(14, y), 3, U / 2, lava);
+    }
+    let ledge: Vec<u32> = (4..14).map(|y| *w.cols[&col(14, y)].iter().find(|&&a| w.nodes[a as usize].water > 0).unwrap()).collect();
+    for a in &ledge {
+        w.heat.get_mut(a).unwrap().solid = 7;
+    }
+    let crust = |w: &Liquids| w.heat.values().map(|h| h.solid).sum::<i64>() + w.crust.values().map(|c| c.1).sum::<i64>();
+    let (had, units) = (crust(&w), w.total_of(lava));
+    w.settle_at(&g, col(13, 8));
+    assert!(ledge.iter().all(|&a| w.nodes[a as usize].water == 0 && !w.heat.contains_key(&a)), "the ledge ends dry and cold");
+    assert_eq!((crust(&w), w.total_of(lava)), (had, units));
+}
+
 /// The awake list holds the nodes that are awake, no more and no less, through digs, builds, pours, sleep and what is
 /// forgotten (`regap` and `remove` no longer walk it for every column).
 #[test]

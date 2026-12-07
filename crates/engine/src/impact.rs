@@ -338,13 +338,15 @@ pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -
     // each column's share of the lens (as deep as the level over its floor), scaled so all of `m3` is poured
     let share: Vec<f64> = cols.iter().map(|&(_, x)| (1.0 - (x / wide).powi(2)).max(0.0) + 0.05).collect();
     let sum: f64 = share.iter().sum::<f64>().max(1e-9);
-    let mut left = m3.round() as i64;
+    let (mut want, mut poured) = (0.0, 0);
     let mut out: Vec<(Block, i64)> = Vec::with_capacity(cols.len());
-    for (k, &(top, _)) in cols.iter().enumerate() {
-        let m = if k + 1 == cols.len() { left } else { ((m3 * share[k] / sum).round() as i64).min(left) };
+    for (&(top, _), s) in cols.iter().zip(&share) {
+        // (what rounding leaves goes to the next column)
+        want += m3 * s / sum;
+        let m = want.round() as i64 - poured;
         if m > 0 {
             out.push((top, m));
-            left -= m;
+            poured += m;
         }
     }
     out
@@ -1086,6 +1088,9 @@ mod tests {
         let poured = |m3: f64| scar_pool(&w, 0, &scar, m3).iter().map(|p| p.1).sum::<i64>();
         assert_eq!(poured(1.3e8), LIVE_MELT as i64);
         assert_eq!(poured(5_000.0), 5_000);
+        // the rounding is spread, not piled on the pool's edge
+        let last = scar_pool(&w, 0, &scar, 5_000.0).last().unwrap().1;
+        assert!(last <= 2, "{last} m3 on the outermost column");
     }
 
     /// Leinhardt and Stewart (2012) as the research report reads them: equal masses need no ratio factor, a hundredth

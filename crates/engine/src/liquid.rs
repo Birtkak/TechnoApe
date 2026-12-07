@@ -57,6 +57,8 @@ const SETTLE_DH: i64 = U / 32;
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// The gaps a pool laid again may spread to past those it lies in and a quarter more (`fill`).
+const REACH: usize = 600;
 /// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
 /// (`fall`): `settle` neither follows it nor asks it to be calm, and a node pouring over one is left out of its body,
 /// so a fed lake sleeps while its sill pours over (`prototypes/fall-band`; the fall lakes' `FALL_M`).
@@ -1867,8 +1869,8 @@ impl Liquids {
     }
 
     /// `pour_pool` from node `first`; `own` (sorted): nodes whose fluid, of `kind`, is part of `units` already, laid again
-    /// with the rest. False too where most of those would end dry: the pool would be gone from where it lies to a lower
-    /// place it has not run to.
+    /// with the rest. False too where most of those would end dry, or it takes in `REACH` gaps and a quarter of its own more:
+    /// the pool would be gone from where it lies to a lower place it has not run to.
     fn fill(&mut self, g: &impl Ground, first: u32, mut units: i64, kind: u8, own: &[u32], within: impl Fn(Col) -> bool) -> bool {
         let mut ready: FxMap<Col, ()> = own.iter().map(|&a| (self.nodes[a as usize].col, ())).collect();
         ready.insert(self.nodes[first as usize].col, ());
@@ -1877,7 +1879,7 @@ impl Liquids {
         let mut edge = std::collections::BinaryHeap::from([std::cmp::Reverse((self.nodes[first as usize].floor as i64 * U, first))]);
         let mut seen: FxMap<u32, ()> = Default::default();
         seen.insert(first, ());
-        let (mut pool, mut lo) = (Vec::new(), i64::MIN);
+        let (mut pool, mut lo, mut new) = (Vec::new(), i64::MIN, 0);
         let mut hi = loop {
             // (no way out left: a closed hollow, filled as high as it takes)
             let Some(std::cmp::Reverse((at, a))) = edge.pop() else {
@@ -1897,8 +1899,12 @@ impl Liquids {
                 return false;
             }
             // (a puddle of the same fluid it comes to is taken in)
-            if n.water > 0 && own.binary_search(&a).is_err() {
+            if own.binary_search(&a).is_err() {
                 units += n.water;
+                new += 1;
+                if !own.is_empty() && new > REACH + own.len() / 4 {
+                    return false;
+                }
             }
             pool.push(a);
             // (every gap here is under the level it ends at: a film)
@@ -1931,7 +1937,7 @@ impl Liquids {
         }
         let pour = crate::fluids::FLUIDS.now().get(kind).heat.as_ref().map(|h| h.pour as f64);
         dry.retain(|a| pool.binary_search(a).is_err());
-        for a in dry {
+        for &a in &dry {
             (self.nodes[a as usize].kind, self.nodes[a as usize].water) = (0, 0);
             self.touch(g, a);
         }
@@ -1944,7 +1950,8 @@ impl Liquids {
             if w == 0 && n.water == 0 {
                 continue;
             }
-            // (what lay there keeps its own heat)
+            // (what lay there keeps its own heat; shortcut: what a settled pool spreads to is as hot as poured, until a
+            // pool is settled long after its pour)
             if let Some(t) = pour.filter(|_| n.water == 0) {
                 self.warm(g, a, kind, w, t);
             }
@@ -1954,6 +1961,12 @@ impl Liquids {
             self.touch(g, a);
         }
         debug_assert_eq!(left, 0);
+        dry.extend(pool.iter().copied().filter(|&a| self.nodes[a as usize].water == 0));
+        for a in dry {
+            if let Some(h) = self.heat.remove(&a) {
+                self.hand_crust(a, kind, &h);
+            }
+        }
         pool.retain(|&a| self.nodes[a as usize].water > 0);
         self.rest(g, &pool);
         true
@@ -2002,7 +2015,13 @@ impl Liquids {
             let n = &self.nodes[a as usize];
             n.quiet == u16::MAX && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
         };
-        let shore: Vec<u32> = body.iter().copied().filter(|&a| out(a)).collect();
+        let mut shore: Vec<u32> = body.iter().copied().filter(|&a| out(a)).collect();
+        // and what lies beside it and would run into it
+        for &a in body {
+            let n = &self.nodes[a as usize];
+            let runs = |b: u32| self.nodes[b as usize].water > 0 && body.binary_search(&b).is_err() && pushes(&self.nodes, &self.cols, &pu, &self.nodes[b as usize], n);
+            shore.extend(n.links.iter().map(|l| l.to).filter(|&b| runs(b)));
+        }
         shore.into_iter().for_each(|a| self.wake(a));
     }
 

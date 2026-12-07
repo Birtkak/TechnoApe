@@ -618,11 +618,12 @@ impl Server {
         // and the craters forming put this tick's share of their edits in (ADR 0338), joined to the tick's edits after
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
+        // (a melt pours from the tick after its crater is open: the fluids know this tick's edits at its end)
+        self.pour_scars();
+        lap.mark("b_pour");
         let mut forming = Vec::new();
         self.form(&mut forming);
         lap.mark("b_form");
-        self.pour_scars();
-        lap.mark("b_pour");
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)
