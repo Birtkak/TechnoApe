@@ -2160,7 +2160,9 @@ fn fallen_leaves_break_and_give_nothing() {
             let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
             // an autumn time of this column's hemisphere
             let t = (0..8).map(|k| (k as f64 + 0.5) * year / 8.0).find(|&t| engine::clutter::season(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), t, year) == 2)?;
-            pickup_at(&s.world, at, t).filter(|th| th.row == leaves).map(|_| (at, t))
+            // (no grass on the column: that is cut by the next take, ADR 0385)
+            let bare = engine::clutter::thing_at(&s.world, at, t, engine::clutter::VEGETATION[2], true, |_, _| false).is_none();
+            pickup_at(&s.world, at, t).filter(|th| th.row == leaves && bare).map(|_| (at, t))
         })
     };
     let (at, t) = found.expect("fallen leaves near the spawn in autumn");

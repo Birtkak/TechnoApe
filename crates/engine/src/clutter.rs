@@ -1542,7 +1542,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let r = &parse(&row("looks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")).unwrap()[0];
         assert_eq!(r.looks, vec![("bloom".to_string(), 0b11), ("fruit".to_string(), 0b1000)]);
         let plants: Vec<(&str, u8)> = CLUTTER.iter().filter(|r| r.kind == Kind::Plant).map(|r| (r.name.as_str(), r.seasons)).collect();
-        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11)], "and the seasons each grows in, spring first");
+        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110)], "and the seasons each grows in, spring first");
         // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
         assert!(CLUTTER.iter().any(|r| r.name == "berries"), "the berries are a pick-up");

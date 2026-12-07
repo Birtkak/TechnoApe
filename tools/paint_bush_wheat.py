@@ -45,7 +45,7 @@ def berry_bush():
     m.box((1, 2, 16), (30, 25, 0), leaves("sprig b", True), (0, -45, 0))
     # the berries stand out of the leaves on every side
     for at in [(3, 11, 14), (3, 7, 19), (27, 12, 12), (27, 9, 18), (13, 10, 3), (19, 6, 3), (12, 13, 27), (18, 10, 27),
-               (9, 17, 7), (22, 17, 22), (14, 22, 13), (18, 22, 18)]:
+               (9, 17, 7), (23, 17, 23), (14, 22, 13), (18, 22, 18)]:
         m.box(at, (2, 2, 2), berry, share="berry")
     return m.write("grass", "a crown of leafy lobes, ragged sprigs, red berries standing out")
 

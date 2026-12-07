@@ -276,6 +276,8 @@ fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     {
         use windows::{core::{w, HSTRING, PCWSTR}, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}};
         let dir = HSTRING::from(folder.as_os_str());
+        // (the shell's extensions want COM on the thread that calls them; the thread ends after this)
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED) };
         // (over 32 is a success, as its documentation has it)
         let r = unsafe { ShellExecuteW(None, w!("open"), &dir, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize;
         if r > 32 { Ok(()) } else { Err(format!("the shell's error {r}")) }
@@ -1315,10 +1317,13 @@ impl App {
                     // a line that names a folder of ours (a bug report's, a save's, a clip's): a click opens it in
                     // the file manager (the developer, bugs/2026-12-06_14-08-21)
                     self.audio.play("ui.click", None, 1.0, 1.0, false);
-                    if let Err(e) = open_in_file_manager(&p) {
-                        let shown = p.display().to_string();
-                        self.chat_line(format!("could not open {shown}: {e}"));
-                    }
+                    // (on a thread of its own: the shell may take its time, principle 8)
+                    let said = self.bug_said.0.clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = open_in_file_manager(&p) {
+                            let _ = said.send(format!("could not open {}: {e}", p.display()));
+                        }
+                    });
                     self.typing = None;
                 }
             }

@@ -769,7 +769,7 @@ impl Save {
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
             })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, removed, .. } = &mut s;
+        let Save { players, held, removed, rigid, .. } = &mut s;
         // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
@@ -786,6 +786,24 @@ impl Save {
                 }
             }
         }
+        // the loose stacks and the bodies' cells too (the review, 2026-12-07: one deleted or unknown id among them, and a
+        // client refuses the whole message that tells it of them)
+        rigid.list.retain_mut(|b| {
+            b.cells.iter_mut().filter(|c| deleted(**c)).for_each(|c| *c = AIR);
+            let kept = b.loose.as_mut().is_none_or(|l| {
+                if l.stack.item >= ITEM_BASE {
+                    match ids.iter().find(|m| m.0 == l.stack.item).and_then(|m| m.1) {
+                        Some(n) => l.stack.item = n,
+                        None => {
+                            *removed += l.stack.payload as i64;
+                            return false;
+                        }
+                    }
+                }
+                !deleted(l.stack.item) && ITEMS.known(l.stack.item)
+            });
+            kept && b.cells.iter().any(|&c| c != AIR)
+        });
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
         let known = |v: &[Slot]| v.iter().flatten().all(|s| ITEMS.known(s.item));
         if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) {
@@ -1181,6 +1199,24 @@ mod tests {
         let back = load(&s.to_bytes()).unwrap();
         assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
         assert_eq!(back.edits, vec![(b, 0)]);
+        // the bodies' too (the review, 2026-12-07): its cell of a body air, a body of it alone and its loose stack gone, and
+        // a loose item mapped by its name, one the table does not name gone
+        let stone = engine::blocks::BLOCKS.id("stone");
+        let flint = ITEMS.named("flint").unwrap();
+        let (at, rot) = (glam::DVec3::X * 100.0, glam::DQuat::IDENTITY);
+        let mut s: Save = s.into();
+        s.held.items = vec![(60001, "flint".into())];
+        s.rigid.spawn(IVec3::new(2, 1, 1), vec![21, stone], at, rot, true);
+        s.rigid.spawn(IVec3::ONE, vec![21], at, rot, true);
+        for item in [21, stone, 60001, 60002] {
+            let l = engine::rigid::Loose { stack: items::Stack::new(stone, 1), size: glam::DVec3::splat(0.3), kg: 1.0, wait: (0, 0), mark: 0 };
+            let id = s.rigid.spawn_loose(l, at, rot, glam::DVec3::ZERO, glam::DVec3::ZERO);
+            let b = s.rigid.list.iter_mut().find(|b| b.id == id).unwrap();
+            b.loose.as_mut().unwrap().stack.item = item;
+        }
+        let back = Save::from_bytes(&s.to_bytes()).unwrap().rigid.list;
+        assert_eq!(back.iter().filter(|b| b.loose.is_none()).map(|b| b.cells.clone()).collect::<Vec<_>>(), [vec![0, stone]]);
+        assert_eq!(back.iter().filter_map(|b| b.loose.map(|l| l.stack.item)).collect::<Vec<_>>(), [stone, flint]);
     }
 
     /// A block renamed in data (moon dust became regolith, W0) keeps its id: a save under the old name loads.
