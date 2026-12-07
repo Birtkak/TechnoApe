@@ -7317,6 +7317,36 @@ fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A player in space is in no body's frame (`INERTIAL`): the planet destroyer asked for there is refused in words, and
+/// ice carried there is left alone, neither takes the server down.
+#[test]
+fn a_player_in_space_is_on_no_body_for_the_destroyer_and_its_ice() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/give ice 5".into()));
+    s.tick();
+    let w = &s.world;
+    let (pc, mc) = (w.sky.planet(w.time).centre, w.sky.moon(w.time).centre);
+    let (pos, f) = w.locate(pc + (pc - mc).normalize() * w.sky.moon_orbit);
+    assert_eq!(f, engine::world::INERTIAL);
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    l.send(ToServer::Chat("/meteor destroyer".into()));
+    s.tick();
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(c) if c.contains("stand on a body"))));
+    assert!(s.meteors.is_empty());
+    // in survival the ice is looked at every AIR_EVERY ticks
+    s.clients[0].creative = false;
+    for _ in 0..2 * engine::net::AIR_EVERY {
+        s.clients[0].phys.pos = pos;
+        s.tick();
+    }
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), engine::world::INERTIAL);
+    assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("ice")), 5);
+}
+
 /// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
 /// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
 /// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in

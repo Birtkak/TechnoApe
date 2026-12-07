@@ -1130,7 +1130,7 @@ impl Server {
                 // in the sun sublimates at the energy balance (`phases::carried_sublimation`), each block gone booked
                 // out of the items
                 let ice = BLOCKS.id("ice");
-                if items::count(&c.slots, ice) > 0 && !self.world.bodies[self.world.frame_at(c.phys.pos)].air {
+                if items::count(&c.slots, ice) > 0 && self.world.bodies.get(self.world.frame_at(c.phys.pos)).is_some_and(|b| !b.air) {
                     use engine::liquid::Ground;
                     let suns = self.world.suns();
                     let at = self.world.block_at(eye);

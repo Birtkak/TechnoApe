@@ -1187,7 +1187,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     if w.len() > 2 + ahead as usize {
                         return usage.into();
                     }
-                    let b = &self.world.bodies[self.world.frame_at(c.phys.pos)];
+                    // (a player in space is in no body's frame)
+                    let Some(b) = self.world.bodies.get(self.world.frame_at(c.phys.pos)) else {
+                        return "/meteor destroyer breaks the body you stand on: stand on a body first".into();
+                    };
                     (engine::impact::destroyer(b.radius), DESTROYER_S)
                 } else {
                     // size and speed with a unit or none (metres, m/s), the angle in degrees
