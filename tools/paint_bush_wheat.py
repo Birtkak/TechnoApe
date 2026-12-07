@@ -57,11 +57,11 @@ def stalk(face, x, y, w, h):
 
 
 def ear(seed):
-    """Grains in two offset rows, each with a lit top and a dark gap under it."""
+    """Grains two pixels tall in two rows half a grain apart, a soft shade under each."""
     def p(face, x, y, w, h):
         if face != "side":
             return pc.R("straw", 6 if face == "top" else 2)
-        return pc.R("straw", (2.5 if (y + x) % 3 == 2 else 5.5) + (pc.rnd(seed, face, x, y) - 0.5))
+        return pc.R("straw", (4 if (y + x) % 2 else 5.5) + (pc.rnd(seed, face, x, y) - 0.5))
     return p
 
 
@@ -86,7 +86,7 @@ def wild_wheat():
         # (a box turns about its middle, so the ear's middle is set along the stalk's lean)
         far = h / 2 + 3
         dx, dz = -far * math.sin(math.radians(tz)), far * math.sin(math.radians(tx))
-        m.box((round(x - 1 + dx, 2), h / 2 + far - 4, round(z - 1 + dz, 2)), (3, 8, 3), ear(("ear", k)), (tx, 0, tz))
+        m.box((round(x - 0.5 + dx, 2), h / 2 + far - 4, round(z - 0.5 + dz, 2)), (2, 7, 2), ear(("ear", k)), (tx, 0, tz))
     m.box((1, 0, 16), (30, 32, 0), blades("wheat a"), (0, 30, 0))
     m.box((1, 0, 16), (30, 32, 0), blades("wheat b"), (0, 120, 0))
     return m.write("grass", "five stalks with their ears, dry blades between them")
