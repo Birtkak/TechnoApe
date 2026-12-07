@@ -8,7 +8,7 @@ struct WQuad { i: i32, j: i32, info: u32, t0: f32, prev: vec4f, cur: vec4f };
 const MOVE_S: f32 = 0.05;
 
 struct WOut {
-    @builtin(position) clip: vec4f,
+    @builtin(position) @invariant clip: vec4f, // (the same in `vs_opaque`, whose depth `vs_water` meets)
     @location(0) rel: vec3f, // from the camera
     @location(1) normal: vec3f,
     @location(2) @interpolate(flat) side: u32,
@@ -261,8 +261,19 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     return o;
 }
 
+// the depth of the fluids nothing shows through (every one but water), before `vs_water` shades them: a lava pool's
+// hidden sheets were each shaded with their own shadow ray (a strike's pool: 25 ms of the screen pass)
 @vertex
-fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
+fn vs_opaque(@builtin(vertex_index) vi: u32) -> @builtin(position) @invariant vec4f {
+    if (wq[vi / 6u].info >> 10u == 0u) { return vec4f(2.0, 2.0, 2.0, 1.0); }
+    return water_vert(vi).clip;
+}
+@fragment
+fn fs_opaque() -> @location(0) vec4f { return vec4f(0.0); }
+
+@vertex
+fn vs_water(@builtin(vertex_index) vi: u32) -> WOut { return water_vert(vi); }
+fn water_vert(vi: u32) -> WOut {
     let q = wq[vi / 6u];
     var tri = array<u32, 6>(0u, 1u, 2u, 0u, 2u, 3u);
     let c = tri[vi % 6u];

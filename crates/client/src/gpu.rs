@@ -1303,6 +1303,8 @@ pub(crate) struct Gpu {
     /// The water (ADR 0020): the sea's quads in the chunks, the water mesh from its own buffer.
     pub(crate) sea_pipeline: wgpu::RenderPipeline,
     pub(crate) water_pipeline: wgpu::RenderPipeline,
+    /// The depth of the water mesh's opaque fluids (lava, oil), before any fluid is shaded.
+    pub(crate) opaque_pipeline: wgpu::RenderPipeline,
     /// Glass (ADR 0081): the terrain's quads through `fs_glass`, blended over the lit frame as the water.
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
     pub(crate) wquads: wgpu::Buffer,
@@ -2228,8 +2230,9 @@ impl Gpu {
             usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        // water: blended over the terrain, tested against its depth but not writing it, seen from both sides
-        let liquid = |vs, fs, cull| {
+        // water: blended over the terrain, tested against its depth but not writing it, seen from both sides; `depth`
+        // writes the depth alone
+        let liquid = |vs, fs, cull, depth: bool, compare| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(vs),
                 layout: Some(&layout),
@@ -2237,14 +2240,14 @@ impl Gpu {
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fs),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: if depth { wgpu::ColorWrites::empty() } else { wgpu::ColorWrites::ALL } })],
                     compilation_options: Default::default(),
                 }),
                 primitive: wgpu::PrimitiveState { cull_mode: cull, ..Default::default() },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    depth_write_enabled: Some(depth),
+                    depth_compare: Some(compare),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -2276,10 +2279,12 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
-        let sea_pipeline = liquid("vs_sea", "fs_water", None);
-        let water_pipeline = liquid("vs_water", "fs_water", None);
+        use wgpu::CompareFunction::{Greater, GreaterEqual};
+        let sea_pipeline = liquid("vs_sea", "fs_water", None, false, Greater);
+        let opaque_pipeline = liquid("vs_opaque", "fs_opaque", None, true, Greater);
+        let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         // a glass wall shows its near face only: one pane's tint, not two
-        let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back));
+        let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
         let overlay = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("overlay"),
             source: wgpu::ShaderSource::Wgsl((include_str!("overlay.wgsl").to_string() + &hud::font_wgsl()).into()),
@@ -2408,6 +2413,7 @@ impl Gpu {
             fluff_lit_pipeline,
             sea_pipeline,
             water_pipeline,
+            opaque_pipeline,
             glass_pipeline,
             wquads,
             fx_buf,

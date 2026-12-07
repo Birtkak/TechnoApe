@@ -1230,10 +1230,12 @@ impl App {
                 eprintln!("[technoape] water: {} quads, the buffer holds {MAX_WQUADS}: the rest are not drawn", self.water.all.len());
             }
             gpu.queue.write_buffer(&gpu.wquads, 0, bytemuck::cast_slice(&self.water.all[..n]));
+            self.wquad_opaque = self.water.all[..n].iter().any(|q| q.info >> 10 != 0);
         }
         for r in self.water.dirty.drain(..) {
             let r = r.start.min(n)..r.end.min(n);
             if !r.is_empty() {
+                self.wquad_opaque |= self.water.all[r.clone()].iter().any(|q| q.info >> 10 != 0);
                 gpu.queue.write_buffer(&gpu.wquads, (r.start * std::mem::size_of::<water::WQuad>()) as u64, bytemuck::cast_slice(&self.water.all[r]));
             }
         }
@@ -2153,6 +2155,11 @@ impl App {
             });
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
+            // the opaque fluids' depth first: the sea, the water and their own sheets behind them are not shaded
+            if self.wquad_opaque && self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
+                rp.set_pipeline(&gpu.opaque_pipeline);
+                rp.draw(0..self.wquad_n * 6, 0..1);
+            }
             // (with no background the sea goes with the land)
             if !sea_args.is_empty() && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
                 rp.set_pipeline(&gpu.sea_pipeline);

@@ -1056,6 +1056,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),
         wquad_n: 0,
+        wquad_opaque: false,
         ghost_of: None,
         ghost_thing: None,
         ghost_n: 0,

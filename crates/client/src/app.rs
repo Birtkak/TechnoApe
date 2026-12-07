@@ -334,6 +334,8 @@ pub(crate) struct App {
     /// The wind sea as the server last told it (ADR 0255).
     pub(crate) sea: water::Sea,
     pub(crate) wquad_n: u32,
+    /// Whether the GPU's water mesh may hold a fluid nothing shows through.
+    pub(crate) wquad_opaque: bool,
     /// The lamps near the camera (`gather_lamps`), and the frame and edit count they were gathered at.
     pub(crate) lamps: Vec<(u16, DVec3, [f32; 3])>,
     pub(crate) lamps_at: (u64, u64),
