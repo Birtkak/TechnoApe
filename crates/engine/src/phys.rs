@@ -179,14 +179,28 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
-    // A box that comes out in the hundreds of columns is off the grid as a step walks it: below the body's stored
-    // ground the columns are thinner than the box, so its one column of columns answers for it (a depth no player
-    // reaches; `open_ground` stops at r0 + 1). The layers stay the box's own. Without this, a spawn 1.1 m from
-    // Terra's centre asked 56,402,685 cells, 50 s of one `blocked` (bugs/2026-12-03_17-28-50).
+    // Deep in a body (the hole a break opened) the columns and the layers are thinner than the box: past 256 cells it is
+    // met point by point in metres, so it keeps its size and no place stalls a tick (a box 1.1 m from Terra's centre
+    // asked 56,402,685 cells, 50 s of one `blocked`; bugs/2026-12-03_17-28-50). shortcut: a wall thinner than 0.2 m
+    // between two points is missed.
+    let mut over: Vec<Block> = Vec::new();
     let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 256 {
-        debug_assert!((pos - world.bodies[bi].centre).length() < world.bodies[bi].r0, "a box off the grid over its ground: {} cells", is.len() * js.len() * ls.len());
-        let (i, j) = (g.x.floor() as i32, g.y.floor() as i32);
-        (i..i + 1, j..j + 1)
+        let u = (pos - b.centre).normalize_or(DVec3::Y);
+        let a = u.any_orthonormal_vector();
+        let c = u.cross(a);
+        let at = |k: usize, n: usize, lo: f64, hi: f64| lo + (hi - lo) * (0.001 + 0.998 * k as f64 / (n - 1) as f64);
+        for x in 0..5 {
+            for y in 0..5 {
+                let side = a * at(x, 5, -WIDTH * 0.5, WIDTH * 0.5) + c * at(y, 5, -WIDTH * 0.5, WIDTH * 0.5);
+                for z in 0..11 {
+                    let m = world.block_at(pos + side + u * at(z, 11, 0.0, HEIGHT));
+                    if !over.contains(&m) {
+                        over.push(m);
+                    }
+                }
+            }
+        }
+        (0..0, 0..0)
     } else {
         (is, js)
     };
@@ -194,7 +208,6 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // narrower than half of those, so a sample a cell met the second column, not the first): the part of the box
     // past the edge is met point by point, every 0.2 m, which no column is narrower than.
     let warped = b.warp != 0.0;
-    let mut over: Vec<Block> = Vec::new();
     if warped && (is.start < 0 || js.start < 0 || is.end > b.n || js.end > b.n) {
         let (d0, r0) = (b.dir(face, g.x, g.y), b.layer_r(g.z));
         let along = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).normalize();
@@ -849,6 +862,25 @@ mod tests {
         let b = &w.bodies[0];
         let n = cells(&w, b.centre + DVec3::X * 0.5).take(4096).count();
         assert!(n < 4096, "a box at the centre asks {n}+ cells");
+    }
+
+    /// The same box keeps its size: 60 m from the centre, where a column is centimetres wide, its cells still reach
+    /// 0.3 m to every side and its head (asked as the one column under its middle, it sank into walls).
+    #[test]
+    fn a_box_deep_in_a_body_keeps_its_size() {
+        let w = World::with_grid(6144, 3328, 1337, None, None, 0.05, 0);
+        let b = &w.bodies[0];
+        let pos = b.centre + DVec3::new(0.3, 1.0, 0.2).normalize() * 60.0;
+        let u = (pos - b.centre).normalize();
+        let a = u.any_orthonormal_vector();
+        let got: Vec<DVec3> = cells(&w, pos).map(|c| w.block_centre(c) - pos).collect();
+        assert!(got.len() <= 300, "{} cells", got.len());
+        for d in [a, -a, u.cross(a), -u.cross(a)] {
+            let far = got.iter().map(|p| p.dot(d)).fold(f64::MIN, f64::max);
+            assert!((0.25..0.6).contains(&far), "reaches {far} m along {d}");
+        }
+        let top = got.iter().map(|p| p.dot(u)).fold(f64::MIN, f64::max);
+        assert!((HEIGHT - top).abs() < 0.3, "its head at {top} m");
     }
 
     /// A bed is lain on (the developer, 2026-11-28): the seat point is its head's end, level with the mattress,

@@ -2340,20 +2340,13 @@ impl App {
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
             let el = self.start.elapsed().as_secs_f64();
-            // (the visible view, not an idle streamer: the drawn walk also asks for chunks behind the horizon and out
-            // of the view, so on a big world `idle` lags the view by far - a broken save waited out the 60 s cap and
-            // entered with chunks missing. A short grace lets a world that meshes the hidden asks quickly keep the old
-            // turn-around guarantee; a shot waits for idle itself, being one frame's look)
+            // (a played world opens on the view it shows: the drawn walk also asks for chunks behind the horizon, and a
+            // broken save waited out the 60 s cap for them. The view must hold for 2 s. Every other run measures or
+            // compares, so it waits for the streamer to be done)
             let visible = view_complete(st.missing, rt_pending, self.streamer.frame);
-            if visible && self.settled_at.is_none() {
-                self.settled_at = Some(Instant::now());
-            }
-            let ready = visible
-                && match (self.shot.is_some(), self.settled_at) {
-                    (true, _) => self.streamer.idle(),
-                    (false, Some(t)) => self.streamer.idle() || t.elapsed().as_secs_f64() > 2.0,
-                    (false, None) => false,
-                };
+            self.settled_at = if visible { self.settled_at.or(Some(Instant::now())) } else { None };
+            let held = self.run == "play" && self.shot.is_none() && self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 2.0);
+            let ready = visible && (held || self.streamer.idle());
             let cap = if self.shot.is_some() { 180.0 } else { 60.0 };
             if ready || el > cap {
                 eprintln!(
