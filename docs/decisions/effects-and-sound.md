@@ -222,6 +222,39 @@ footstep's gain follows the body's speed (`0.55 + 0.45 speed / 4.3`, 0.5 to 1.35
 `step.snow`. No new wire, no server: all from what the client already has (the sky's cell, the cave reverb).
 Open: birds by biome and species (one song everywhere for now); insects by day; rain on leaves or a roof.
 
+## Weather sounds (`crates/client/src/audio.rs`, `data/sounds.toml`)
+
+### Weather textures: moving air, scattered drops, and a wide held loop [0380, 2026-12-06]
+The held rows `wind`, `rain` and `rain.in` are textures rather than bands of noise with a tremolo: `wave =
+"air"` is white noise through a two-pole rumble and three RBJ band-passes whose centres wander with the gust,
+under four whole-cycle slow gust swings shaped to fall deeper at the lulls, a fast flutter and a thin whistle
+that opens in the strongest; `wave = "drops"` scatters a decaying ring and a tick of noise at random times,
+pitches and strengths, the field thickening and thinning with the gust (`q` is how tonal its ring is against
+its tick). A texture is a loop, has no delay, and
+takes `rate` events a second (air 0.01..10, drops 1..1500), `depth` 0..1, `wander` 0..4 octaves (air), `vary`
+0..3 octaves (drops); a drop field's `decay` is its longest ring, 0.001..1 s. `parse` refuses a texture that is
+not a loop, one with a delay, a texture number on another wave, and the reverse. `wind` is 24 s and its three
+air layers are drawn with whole turns a loop, so its gust pattern goes round without a seam; `rain` is 24 s of
+a near patter, a far wash and hard ticks; `rain.in` is the same field low-passed with a few long drips.
+
+A loop of layers may have `width` 0..1 (0): the row is rendered twice, the second take from another salt, and
+the mixer keeps the left take in the left ear and blends the right take into the right one as `width` grows
+(right = (left (1 - width) + right take width) / sqrt((1 - width)² + width²), so the ears part in a linear
+crossfade without a dip in loudness), so the weather stands around the head rather than in it.
+`wind` is 0.85 wide, `rain` 0.9, `rain.in` 0.6. A row made `from` bases, or not a loop, may not be wide (there
+is no second take to make).
+
+Measured 2026-12-06 (the audition to WAV and the play profile's `sounds=1`): wind 24 s, its half-second
+loudness swings 5.1 times, its whole-second spectral centroid moves 984 to 2182 Hz, the ears correlate 0.00;
+rain 24 s, centroid 4.2 kHz, ears 0.00; rain.in 20 s, centroid 1.2 kHz. The old wind was one take in both
+ears whose colour barely moved and the old rain a 4 s band whose centroid did not. Bank load 1485 ms (music
+589 ms; wind 67, rain 79 and rain.in 36 ms a side, and a wide row is made twice), about 26 MB of samples for
+the three weather loops. Replaces the sound design of 0032's "wind that grows with height and speed" only
+(its gain law `audio::wind` and 0268's gusts and shelter stay), and removes `base.wind.*`; `rain` and
+`rain.in` had been a 4 s band of noise. Open: rain by surface (leaves, stone, water) and by rate as rows that
+crossfade, wind under a roof (its dullness is still only the underwater one), and recordings where the
+developer drops them in.
+
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own
   (blank lines and comments after it belong to what follows). The save puts the new text there in the file's own
