@@ -19,6 +19,9 @@ map files it writes, and the painted looks of blocks, plants and figures. Number
 - The pattern panel writes the PNG only, never `blocks.toml` [0064].
 - Painted block textures are **calm and readable**: three or four colours from one ramp, low contrast between
   neighbours, a material shape instead of noise, each rock and ore told apart at a glance, readable from 100 m [0084].
+  **Readable at an inventory icon's 32 px too** (2026-12-07): the darkest rocks take a mineral glint, ore crystals a lit
+  edge and a dark outline, rubble a lit top and near-black gaps, so the item list and the recipe viewer say what a block
+  is without a hover.
 - Calmer leaves (two close tones in soft clumps), bare winter branches in the bark colours, and lamps that join into
   one glowing surface (ADR 0085) [0084, 2026-11-13 calls].
 - Winter twigs must grow out of the wood, "not just a block with random sticks flying" [0084].
@@ -491,16 +494,38 @@ about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside 
   run would repaint the flora): the six halo blocks (iron-stained rock, copper-stained rock, quartz-veined rock, greisen,
   bleached rock, dolomite; one block is the outer grade for one ore and the inner for another, every inner block more
   coloured or veined than its outer one, ADR 0095); **rubble** one painting for every row with `rubble =`
-  (26 rocks and hard ores, `<rock> rubble.png`: six to eight broken pieces each a shifted cut of the rock, one in three a
-  step darker, near-black gaps, a rim lit up-left and shaded down-right stepping only along the rock's common colours, a
-  rock with mean luma under 51 taking its lightest colour for every rim); **flint** is the clutter model's painting (top
-  dark glassy blue-black flaked, a pale chalky cortex rind on one edge, sides cortex above glassy core; ramp `flint
-  cortex`). The item icon of flint cannot be painted yet (an item's `look` is a block cube) [0084, 0093, 0095, 0097].
+  (35 rocks and hard ores, `<rock> rubble.png`: four to six broken pieces, each a turned and shifted cut of the rock, one
+  in three a step lighter or darker, near-black gaps, a lit top rim and a shaded bottom rim stepping only along the rock's
+  common colours, a dark rock's rim a neutral stone light because its own is too near its body); **flint** is the clutter
+  model's painting (top dark glassy blue-black flaked, a pale chalky cortex rind on one edge, sides cortex above glassy
+  core; ramp `flint cortex`). The item icon of flint cannot be painted yet (an item's `look` is a block cube) [0084, 0093,
+  0095, 0097].
 - **Open calls** the developer confirms: the style's shares (mostly mid, a quarter shade, a quarter lit) and shape strength;
   the palette's size (it grew from 109 to 349 for the calm set and carries about 1,150 colours now, from the rich ramps
   of flora and figures); whether biome grasses share ramps; hosts for ores with none in `minerals.toml` (chalcopyrite on
   andesite, malachite on stone, gold quartz as a white quartz vein, bog iron in mud); bare crowns under fast leaves being
   dark cubes (engine work: see ADR 0088 for what was done) [0084].
+
+### The inventory's icons read at a glance [2026-12-07]
+The developer: "The Rubble is difficult to make out and some ores. Things can be more contrasted and defined to make
+it clearer in a glance." The cube an item list or the recipe viewer draws is 32 px: a face is 16 texels, the two side
+faces are shaded to 0.78 and 0.56, and a low-contrast 16 px painting becomes a flat dark square there. The pass:
+- **Rubble**: four to six pieces (was six to eight), each a *turned* and shifted cut, a lit top rim only (the cube's
+  light comes from above), a two-step shaded bottom rim, per-piece +/-2 tone shifts on a dark rock, and a neutral
+  `stone shade`/`stone` light for the rim when the rock's own light is under mean + 35 (coal, basalt, the mantle rocks).
+  The black gaps stay: they are what says "loose", and the rim now carries the shape.
+- **Ores**: every ore clump gets a lit top-left edge and a dark lower-right outline, so a dark crystal is a crystal, not
+  a hole. Cassiterite is a diamond with a pale tin glint; galena three silver cubes with a dark shadow; pitchblende black
+  lumps ringed in its olive light; diamond `ice`/`snow` on dark ringwoodite; gold quartz gold veins under a
+  `gossan dark` shadow; coal three glossy broken faces and two wet `stone shade` glints; hematite bands and grey
+  specular flakes; bauxite pisoids with pale tops; gossan rusty blobs with dark pits.
+- **Dark rocks** (basalt, gabbro, peridotite, bridgmanite, ringwoodite, mare basalt) take 1-2 texel mineral glints
+  (`stone shade`, `gabbro light`, `ice`, one `malachite light` olivine) and basalt a lit edge down its joints, so the
+  side faces do not go black in the icon.
+- **Checks**: `technoape-studio check=1` ok (1410 colours, 186 textures); contact sheets of every texture at 8x and as
+  a cube at 6x; a creative inventory and its item list filmed at 1280 px (`out/inv-after.png`) and read. Every changed
+  painting is a draft in `data/drafts.txt` [0084].
+
 
 ## Painted figures
 

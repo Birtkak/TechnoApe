@@ -599,3 +599,8 @@ data/models/reeds.toml
 data/models/reeds.png
 data/models/flowers.toml
 data/models/flowers.png
+data/textures/iron-stained rock rubble.png
+data/textures/copper-stained rock rubble.png
+data/textures/quartz-veined rock rubble.png
+data/textures/greisen rubble.png
+data/textures/bleached rock rubble.png

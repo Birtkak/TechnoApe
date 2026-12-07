@@ -6,7 +6,10 @@
     python -I tools/paint_textures.py --preview out/tex-preview.png   # also a tiled contact sheet
 
 The style (the developer's call, 2026-11-12): calm and readable. Each block takes three or four colours of one
-ramp (dark, shade, mid, lit, light), low contrast between neighbours, and a material shape instead of noise.
+ramp (dark, shade, mid, lit, light), low contrast between neighbours, and a material shape instead of noise. A dark
+rock, an ore crystal and rubble get a lit edge or a mineral glint besides: at an inventory icon's 32 px the cube's
+side faces are shaded to 0.56, and a low-contrast painting turns into a flat dark square (the developer, 2026-12-07:
+"things can be more contrasted and defined to make it clearer in a glance").
 A run for some blocks still builds every recipe, so the palette gains any step the whole set needs.
 A ramp step the palette lacks is added to data/palette.toml the first time a texture uses it (`shade` between
 dark and mid, `lit` a third of the way from mid to light; a block with no ramp gets one from its blocks.toml
@@ -1496,20 +1499,34 @@ def pieces(rng, n, size=N):
 
 
 def rubble(rng, src, gap, pal):
-    """A rock's rubble from its own painting: six to eight broken pieces, each a shifted cut of the rock (its
-    grain and colours), a lit rim up and left, a shaded rim down and right, one piece in three a step darker,
-    and dark gaps between them, so it reads loose at a glance next to the solid wall."""
+    """A rock's rubble from its own painting: four to six broken pieces, each a turned and shifted cut of
+    the rock, a lit top rim, a shaded bottom rim, one piece in three a step lighter or darker, and near-black
+    gaps between them, so it reads loose at a glance next to the solid wall. A dark rock's own lightest colour
+    is too near its body to draw an edge (coal, basalt), so its top rim takes a neutral stone light instead."""
     vals, counts = np.unique(src.astype(str), return_counts=True)
-    names = sorted((v for v, n in zip(vals, counts) if n >= src.size * 0.06), key=lambda k: luma(pal.rgb(k)))  # the rock's
+    names = sorted((v for v, n in zip(vals, counts) if n >= src.size * 0.05), key=lambda k: luma(pal.rgb(k)))  # the rock's
     # own ramp; rare colours (ore specks, crystals) stay themselves, so a rim never turns gold or green
-    step = {k: names[max(0, i - 1)] for i, k in enumerate(names)}
-    brighter = {k: names[min(len(names) - 1, i + 1)] for i, k in enumerate(names)}
-    if sum(luma(pal.rgb(k)) for k in names) / len(names) < 51:  # a dark rock (coal, basalt): its rims catch the
-        sheen = max(vals, key=lambda k: luma(pal.rgb(k)))  # light in its lightest colour, or the pieces vanish
-        brighter = {k: sheen for k in names}
-    piece, depth = pieces(rng, int(rng.integers(6, 9)))
+    if len(names) < 3:  # coal is nearly one colour: keep every tone its painting has
+        names = sorted(vals, key=lambda k: luma(pal.rgb(k)))
+    mean = sum(luma(pal.rgb(k)) for k in names) / len(names)
+    if luma(pal.rgb(names[-1])) >= mean + 35:  # a bright rock's own light catches the top rim
+        hi = names[-1]
+    else:  # a dark rock: a neutral light, so the pieces do not vanish into the gaps
+        target = mean + 65
+        neutral = [n for n in ("stone shade", "stone", "stone lit") if pal.rgb(n)]
+        hi = min(neutral, key=lambda n: abs(luma(pal.rgb(n)) - target))
+
+    def lifted(v, steps):
+        i = min(range(len(names)), key=lambda q: abs(luma(pal.rgb(names[q])) - luma(pal.rgb(v))))
+        return names[max(0, min(len(names) - 1, i + steps))]
+
+    piece, depth = pieces(rng, int(rng.integers(4, 7)))
+    turn = {k: int(rng.integers(4)) for k in np.unique(piece)}
     shift = {k: (int(rng.integers(N)), int(rng.integers(N))) for k in np.unique(piece)}
-    darkp = {k for k in shift if rng.random() < 0.33}
+    ids = list(np.unique(piece))
+    rng.shuffle(ids)
+    tones = [2, -2, 0, 1, -1, 0] if mean < 80 else [1, -1, 0, 1, -1, 0]
+    tone = {k: tones[i % len(tones)] for i, k in enumerate(ids)}
     c = np.empty((N, N), object)
     for y in range(N):
         for x in range(N):
@@ -1518,15 +1535,14 @@ def rubble(rng, src, gap, pal):
                 c[y, x] = gap
                 continue
             ox, oy = shift[k]
-            v = src[(y + oy) % N, (x + ox) % N]
-            if k in darkp:
-                v = step.get(v, v)
-            up, left = piece[(y - 1) % N, x] != k or depth[(y - 1) % N, x] < 1.0, piece[y, (x - 1) % N] != k or depth[y, (x - 1) % N] < 1.0
-            down = piece[(y + 1) % N, x] != k or depth[(y + 1) % N, x] < 1.0
-            if up or left:
-                v = brighter.get(v, v)
-            elif down and v in step:
-                v = step[step[v]]
+            v = np.rot90(src, turn[k])[(y + oy) % N, (x + ox) % N]  # each piece a tumbled cut
+            v = lifted(v, tone[k])
+            up = depth[(y - 1) % N, x] < 1.0 or piece[(y - 1) % N, x] != k
+            down = depth[(y + 1) % N, x] < 1.0 or piece[(y + 1) % N, x] != k
+            if up:
+                v = hi
+            elif down:
+                v = lifted(v, -2)
             c[y, x] = v
     return c
 
@@ -1969,10 +1985,10 @@ def build(pal, blocks):
          lambda g, v: rock_side(g, st, seed_of("stone"), [(6, 0), (4, 0.2), (6, -0.1)], 1, 1))
     gr = R("granite")  # coarse speckle: dark mica and pale feldspar in grains of two texels
 
-    def granite(g, v, r=gr, dark=5, pale=6):
+    def granite(g, v, r=gr, dark=5, pale=6, pale_name=None, pale_size=2):
         c = grain(g, r, "sm", (0.3, 0.7), 4, 0.25)
         specks(c, g, r["d"], dark, 2)
-        specks(c, g, r["l"], pale, 2)
+        specks(c, g, pale_name or r["l"], pale, pale_size)  # a dark rock's own light is too near its body: a glint
         return c
     rock("granite", granite)
     gn = R("gneiss")
@@ -2053,10 +2069,13 @@ def build(pal, blocks):
 
     def basalt_side(g, v):
         c = grain(g, bs, "sml", (0.3, 0.5, 0.2), 4, 0.3)
-        for x0, jog in ((0, 6), (8, 11)):  # columns: two joints, each with one step
+        for x0, jog in ((0, 6), (8, 11)):  # columns: two joints, each with one step, a lit edge down one side
             for y in range(N):
-                put(c, x0 + (1 if y >= jog else 0), y, bs["d"])
+                x = x0 + (1 if y >= jog else 0)
+                put(c, x, y, bs["d"])
+                put(c, x + 1, y, "stone shade")
         specks(c, g, bs["d"], 3)
+        specks(c, g, "stone shade", 2, 1)
         return c
 
     def basalt_top(g, v):
@@ -2067,16 +2086,22 @@ def build(pal, blocks):
         for y in range(N):
             put(c, 4 if y < 8 else 12, y, bs["d"])
         specks(c, g, bs["d"], 4)
+        specks(c, g, "stone shade", 3, 1)
         return c
     rock("basalt", basalt_top, basalt_side)
     gb = R("gabbro")
-    rock("gabbro", lambda g, v: granite(g, v, gb, 4, 9))
+    rock("gabbro", lambda g, v: granite(g, v, gb, 4, 4, "stone shade"))
     pd = R("peridotite")  # the mantle's rock (ADR 0152): gabbro's grain, darker and greener
-    rock("peridotite", lambda g, v: granite(g, v, pd, 5, 7))
+
+    def peridotite(g, v):
+        c = granite(g, v, pd, 5, 3, "gabbro light")
+        specks(c, g, "malachite light", 1, 1)  # olivine catches the light
+        return c
+    rock("peridotite", peridotite)
     rw = R("ringwoodite")  # the transition zone (ADR 0158): deep blue, the same grain
-    rock("ringwoodite", lambda g, v: granite(g, v, rw, 5, 7))
+    rock("ringwoodite", lambda g, v: granite(g, v, rw, 5, 3, "ice", 1))
     bm = R("bridgmanite")  # the lower mantle: dark brown, finer
-    rock("bridgmanite", lambda g, v: granite(g, v, bm, 6, 5))
+    rock("bridgmanite", lambda g, v: granite(g, v, bm, 6, 4, "stone shade"))
 
     # ores, each on its host
     ma = R("malachite")
@@ -2095,52 +2120,163 @@ def build(pal, blocks):
     cp = R("chalcopyrite")
     tex("chalcopyrite", 3, lambda g, v: crystals(andesite(g, v), g, cp, 5, "cube", "L", "d", "L", (2,)))
     cs = R("cassiterite")
-    tex("cassiterite", 3, lambda g, v: crystals(granite(g, v, gr, 4, 6), g, cs, 5, "cube", "d", "m", "L", (2,)))
+
+    def cassiterite(g, v):
+        """Dark tin crystals, each a diamond with a pale top and a near-black lower edge, on pale granite:
+        dark flat cubes read as holes, a glint and an outline make them crystals."""
+        c = granite(g, v, gr, 3, 5)
+        for _ in range(5):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            for dx, dy in ((1, 0), (0, 1), (1, 1), (2, 1), (1, 2)):
+                name = cs["d"]
+                if (dx, dy) == (1, 0):
+                    name = cs["L"]
+                elif (dx, dy) == (1, 1):
+                    name = cs["m"]
+                put(c, x + dx, y + dy, name)
+            for dx, dy in ((2, 0), (0, 2), (3, 1), (1, 3), (3, 2), (2, 3)):
+                put(c, x + dx, y + dy, "granite dark")
+        return c
+    tex("cassiterite", 3, cassiterite)
     ga = R("galena")
-    tex("galena", 3, lambda g, v: crystals(limestone_top(g, v), g, ga, 3, "cube", "m", "d", "L", (3,)))
+
+    def galena(g, v):
+        """Silver cubes in the pale limestone: a lit top and left, a dark lower right, a dark shadow under."""
+        c = limestone_top(g, v)
+        for _ in range(3):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            s = 3
+            for dy in range(s):
+                for dx in range(s):
+                    name = ga["m"]
+                    if dy == 0:
+                        name = ga["L"] if dx < 2 else ga["m"]
+                    elif dx == 0:
+                        name = ga["L"]
+                    elif dx == s - 1 or dy == s - 1:
+                        name = ga["d"]
+                    put(c, x + dx, y + dy, name)
+            for i in range(s + 1):
+                put(c, x + i, y + s, ga["d"])
+                put(c, x + s, y + i, ga["d"])
+        return c
+    tex("galena", 3, galena)
     pb = R("pitchblende")
 
     def pitchblende(g, v):
+        """Black pitchblende in granite: each lump outlined in its olive light, so it is not a hole."""
         c = granite(g, v, gr, 4, 6)
-        for _ in range(4):
+        for _ in range(3):
             x, y = int(g.integers(N)), int(g.integers(N))
-            for dx, dy in ((-1, 0), (3, 1), (0, -1), (2, 2), (1, -1), (-1, 2)):
-                put(c, x + dx, y + dy, pb["L"]) if g.random() < 0.7 else None
-            for dx, dy in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2)):
-                put(c, x + dx, y + dy, pb["m"])
-            put(c, x, y, pb["l"])
+            s = 3
+            for dy in range(s):
+                for dx in range(s):
+                    name = pb["d"]
+                    if dy == 0 or dx == 0:
+                        name = pb["L"] if dx + dy == 0 else pb["l"]
+                    put(c, x + dx, y + dy, name)
+            for i in range(s + 1):
+                put(c, x + i, y + s, pb["d"])
+                put(c, x + s, y + i, pb["d"])
         return c
     tex("pitchblende", 3, pitchblende)
     dm = R("diamond")  # small bright crystals in ringwoodite (ADR 0158)
-    tex("diamond", 3, lambda g, v: crystals(granite(g, v, rw, 5, 7), g, dm, 4, "cube", "L", "m", "L", (1, 2)))
+
+    def diamond(g, v):
+        c = granite(g, v, rw, 3, 0)
+        for k in range(4):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            s = 3 if k == 0 else 2
+            for dy in range(s):
+                for dx in range(s):
+                    name = dm["L"] if dx + dy >= s else "ice"
+                    if dx + dy == 0:
+                        name = "snow"
+                    put(c, x + dx, y + dy, name)
+            for i in range(s + 1):
+                put(c, x + i, y + s, "ringwoodite dark")
+                put(c, x + s, y + i, "ringwoodite dark")
+        return c
+    tex("diamond", 3, diamond)
     gq = R("gold quartz")
 
     def gold_quartz(g, v):
-        c = grain(g, gq, "dm", (0.3, 0.7), 4, 0.35)
-        for _ in range(4):
+        c = grain(g, gq, "dm", (0.35, 0.65), 4, 0.3)
+        cracks(c, g, gq["d"], 2, 3, 6)
+        for _ in range(3):
             x, y = int(g.integers(N)), int(g.integers(N))
-            put(c, x, y, gq["L"])
-            if g.random() < 0.6:
-                put(c, x + 1, y, gq["L"])
-                put(c, x + 1, y + 1, "autumn gold")
+            dx, dy = (1, 0) if g.random() < 0.5 else (0, 1)
+            for i in range(int(g.integers(4, 7))):
+                put(c, x, y, "autumn gold")
+                put(c, x + (0 if dx else 1), y + (1 if dy else 0), gq["L"])
+                ox, oy = (0 if dx else 1), (1 if dx else 0)
+                put(c, x + ox, y + oy, "gossan dark")
+                put(c, x + dx + ox, y + dy + oy, "gossan dark")
+                x, y = x + dx, y + dy
         return c
     tex("gold quartz", 3, gold_quartz)
     co = R("coal")
 
     def coal(g, v, side):
-        c = grain(g, co, "dm", (0.4, 0.6), 4, 0.3)
-        for _ in range(5):  # a glossy break catches the light in short streaks
+        """Black coal with three glossy broken faces: a lit top, a light edge, dark cleats and two wet glints.
+        A flat near-black face is a hole in the inventory; the faces catch the cube's side light."""
+        c = grain(g, co, "ds", (0.55, 0.45), 8, 0.25)
+        rects = ((2, 2, 5, 4), (9, 8, 5, 4), (3, 10, 4, 3)) if not side else (
+            (2, 2, 4, 5), (8, 9, 4, 5), (11, 3, 3, 4))
+        for x, y, w, h in rects:
+            for yy in range(h):
+                for xx in range(w):
+                    name = co["l"] if 0 < yy < h - 1 else (co["L"] if yy == 0 else co["d"])
+                    put(c, x + xx, y + yy, name)
+            for xx in range(w + 1):
+                put(c, x + xx, y + h, co["d"])
+            for yy in range(h + 1):
+                put(c, x + w, y + yy, co["d"])
+        for _ in range(2):
             x, y = int(g.integers(N)), int(g.integers(N))
-            for i in range(int(g.integers(2, 5))):
-                put(c, x + i, y, co["l"] if side or i % 2 == 0 else co["s"])
+            put(c, x, y, "stone shade")
+            put(c, x + 1, y, "stone shade")
+        cracks(c, g, co["d"], 2, 3, 6)
         return c
     tex("coal", 3, lambda g, v: coal(g, v, False))
     tex("coal_side", 3, lambda g, v: coal(g, v, True))
     he = R("hematite")
-    tex("hematite_side", 3, lambda g, v: foliated(g, he, seed_of("hematite"), 3, 0.7, "sml", 0, ""))
-    tex("hematite", 3, lambda g, v: rock_top(g, he, 1, "sml", (0.25, 0.5, 0.25), 4, 0.35))
+
+    def hematite(g, v):
+        """Banded red-black iron with grey specular flakes: the bands and the glints make it a rock, not a flat
+        maroon face."""
+        c = foliated(g, he, seed_of("hematite"), 3, 1.1, "sml", 4, "d")
+        for _ in range(3):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            put(c, x, y, he["L"])
+            put(c, x + 1, y, he["L"])
+            put(c, x, y + 1, he["d"])
+        cracks(c, g, he["d"], 2, 3, 5)
+        return c
+    tex("hematite_side", 3, hematite)
+    tex("hematite", 3, hematite)
     bx = R("bauxite")
-    tex("bauxite", 3, lambda g, v: pebbles(g, bx, 7, "m", "ml", "d"))
+
+    def bauxite(g, v):
+        """Orange pisoids on a dark ground, each with a pale top and a dark lower edge: the pebbles were too
+        small and too near the ground to read."""
+        c = grain(g, bx, "ds", (0.45, 0.55), 4, 0.35)
+        for _ in range(6):
+            cx, cy = g.random() * N, g.random() * N
+            rad = 1.8 + g.random() * 1.2
+            tone = bx["m"] if g.random() < 0.5 else bx["l"]
+            for dy in range(-4, 5):
+                for dx in range(-4, 5):
+                    d = (dx * dx + dy * dy) ** 0.5
+                    if d <= rad:
+                        name = tone
+                        if dx + dy < -rad * 0.5:
+                            name = bx["L"]
+                        elif dx + dy > rad * 0.7:
+                            name = bx["d"]
+                        put(c, int(cx) + dx, int(cy) + dy, name)
+        return c
+    tex("bauxite", 3, bauxite)
     bi = R("bog iron")
 
     def bog_iron(g, v):
@@ -2154,7 +2290,30 @@ def build(pal, blocks):
         return c
     tex("bog iron", 3, bog_iron)
     go = R("gossan")
-    tex("gossan", 3, lambda g, v: rock_top(g, go, 2, "sml", (0.3, 0.45, 0.25), 4, 0.35))
+
+    def gossan(g, v):
+        """Rusty limonite blobs with dark pits: the old map was flat rust noise."""
+        c = grain(g, go, "dsm", (0.35, 0.4, 0.25), 4, 0.4)
+        for _ in range(6):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            s = 2 if g.random() < 0.45 else 3
+            for dy in range(s):
+                for dx in range(s):
+                    if s == 3 and dx + dy == 0:
+                        continue
+                    name = go["l"]
+                    if dx + dy < s - 1:
+                        name = go["L"]
+                    if dx == s - 1 or dy == s - 1:
+                        name = go["d"]
+                    put(c, x + dx, y + dy, name)
+        for _ in range(3):  # pits where the crust broke
+            x, y = int(g.integers(N)), int(g.integers(N))
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                put(c, x + dx, y + dy, go["d"])
+            put(c, x, y, "hematite dark")
+        return c
+    tex("gossan", 3, gossan)
 
     # Luna
     rg = R("regolith")
@@ -2183,7 +2342,12 @@ def build(pal, blocks):
         return c
     tex("anorthosite", 3, anorthosite)
     mbs = R("mare basalt")
-    tex("mare basalt", 3, lambda g, v: specks(rock_top(g, mbs, 1, "sml", (0.3, 0.5, 0.2)), g, mbs["d"], 6))
+    def mare_basalt(g, v):
+        c = rock_top(g, mbs, 1, "sml", (0.3, 0.5, 0.2))
+        specks(c, g, mbs["d"], 6)
+        specks(c, g, "stone shade", 3, 1)
+        return c
+    tex("mare basalt", 3, mare_basalt)
     fe = R("iron-nickel")
 
     def iron_nickel(g, v):

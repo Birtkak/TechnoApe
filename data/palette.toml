@@ -685,7 +685,7 @@ ramp = "coal"
 
 [[colour]]
 name = "coal light"
-rgb = "#404045"
+rgb = "#5a5a62"
 ramp = "coal"
 
 [[colour]]
