@@ -169,8 +169,11 @@ comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
   bowl from its lowest way out up until it holds the melt. Where that cannot be told (it would run past the crater's
   radius, or water is left in the bowl), or it would lie as a film under half a block deep (lava freezes before it has
   run that thin), it is poured and flows, as before.
-- A reshaping strike's melt (0369) is still poured over its bowl's columns through some ticks; after the last of them the
-  joined pool is laid at rest (`settle_at`).
+- A reshaping strike's melt (0369) is still poured through some ticks, now over its pool's whole width, each column as
+  deep as it ends (it was poured over the middle 10,000 and left to spread); after the last the pool is laid at rest
+  (`settle_at`).
+- Lava asleep no longer wakes for every unit that freezes, only once it or a neighbour has cause to flow: a pool that
+  cooled was awake whole until it was rock.
 - Every unit is in the ledger either way, and anything that disturbs the pool wakes it as it wakes a lake.
 - **Shortcuts:** two hollows with a sill between them fill to one level, not the nearer first; of two reshaping strikes
   pouring at once only the last one's pool is laid, the other settles by flowing.

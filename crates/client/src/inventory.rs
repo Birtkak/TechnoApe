@@ -2536,7 +2536,8 @@ impl App {
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
         // a boiler's work is its water, the share of a full bucket left
         let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
-        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| s.payload as f32 / engine::liquid::U as f32);
+        // (a bucket `/give` made holds no units: its work's time)
+        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) });
         let done = want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0));
         p.rect(ax, ay - 2.0, aw * done, 4.0, [1.0, 0.6, 0.25, 0.95], 0);
         for k in 0..5 {

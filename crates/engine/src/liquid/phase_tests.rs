@@ -798,6 +798,20 @@ fn a_pool_laid_at_once_is_the_pool_that_flows() {
         laid.step(&g);
     }
     assert_eq!((levels(&laid), laid.awake()), (at.clone(), 0), "and it stays");
+    // cooling, it freezes evenly: nothing has cause to flow, so a few columns at most are awake at a time (each unit that
+    // froze woke its column, 2026-12-07: a scar's pool was awake whole until it was rock)
+    let mut most = 0;
+    for _ in 0..600 {
+        if !laid.cool(&g, 1.0).is_empty() {
+            break;
+        }
+        most = most.max(laid.awake());
+        for _ in 0..60 {
+            laid.step(&g);
+        }
+    }
+    let froze = laid.froze.get(&lava).copied().unwrap_or(0);
+    assert!(froze > 10 * U && most < at.len() / 4, "{most} of {} awake, {froze} units frozen", at.len());
     let mut flows = Liquids::default();
     assert!(flows.pour_kind(&g, col(10, 10), 1, units, lava));
     for _ in 0..60 * 600 {
@@ -811,12 +825,69 @@ fn a_pool_laid_at_once_is_the_pool_that_flows() {
     };
     let (a, b) = (mid(at), mid(slow));
     assert!((a - b).abs() < 0.1, "laid at {a}, flowed to {b}");
+    // poured over columns in its middle and then settled (a reshaping strike's): the same pool
+    let mut w = Liquids::default();
+    for (x, y) in (6..15).flat_map(|x| (6..15).map(move |y| (x, y))).filter(|&(x, y)| inside(col(x, y))) {
+        w.pour_kind(&g, col(x, y), 1, units / 81 + (x == 6 && y == 6) as i64 * (units % 81), lava);
+    }
+    w.settle_at(&g, col(10, 10));
+    let c = mid(levels(&w));
+    assert!((c - a).abs() < 0.01 && w.total_of(lava) == units, "settled at {c}, laid at {a}");
+    for _ in 0..60 {
+        w.step(&g);
+    }
+    assert_eq!((mid(levels(&w)), w.awake()), (c, 0), "asleep");
+    // with a lower hollow beside the bowl, a way to it a block under the pool's level: it runs there, it is not put there
+    let mut h = Box3::new(40, n, 12);
+    h.fill(0..40, 0..n, 0..12, true);
+    h.fill(2..12, 5..15, 5..12, false);
+    h.fill(12..16, 9..11, 5..12, false);
+    h.fill(16..38, 2..19, 1..12, false);
+    let mut w = Liquids::default();
+    for (x, y) in (2..12).flat_map(|x| (5..15).map(move |y| (x, y))) {
+        w.pour_kind(&h, col(x, y), 5, 2 * U, lava);
+    }
+    w.settle_at(&h, col(5, 10));
+    assert!(w.column(col(5, 10)).unwrap().any(|n| n.water > U) && w.column(col(30, 10)).is_none_or(|mut n| n.all(|n| n.water == 0)) && w.awake() > 0, "still where it was poured, its way out awake");
     // too much for the bowl; a film; and a puddle on its floor
     let mut w = Liquids::default();
     assert!(!w.pour_pool(&g, col(10, 10), 1, 2 * U, lava, inside) && w.total_of(lava) == 0);
     assert!(!w.pour_pool(&g, col(10, 10), 1, 5000 * U, lava, inside) && w.total_of(lava) == 0);
     w.pour(&g, col(11, 10), 1, U);
     assert!(!w.pour_pool(&g, col(10, 10), 1, units, lava, inside) && w.total_of(lava) == 0);
+}
+
+/// The awake list holds the nodes that are awake, no more and no less, through digs, builds, pours, sleep and what is
+/// forgotten (`regap` and `remove` no longer walk it for every column).
+#[test]
+fn the_awake_list_is_the_nodes_awake() {
+    let mut g = Box3::new(12, 12, 8);
+    g.fill(0..12, 0..12, 0..3, true);
+    let mut w = Liquids::default();
+    let mut r = 7u32;
+    let mut rnd = |n: i32| {
+        r = r.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (r >> 16) as i32 % n
+    };
+    for k in 0..600 {
+        let (x, y, z) = (rnd(12), rnd(12), rnd(7));
+        match rnd(3) {
+            0 => drop(w.pour(&g, col(x, y), 3, (rnd(3) + 1) as i64 * U / 2)),
+            m => {
+                g.fill(x..x + 1, y..y + 1, z..z + 1, m == 1);
+                w.regap(&g, col(x, y));
+            }
+        }
+        for _ in 0..rnd(40) * (k % 5 == 0) as i32 {
+            w.step(&g);
+        }
+        let mut list = w.awake.clone();
+        list.sort_unstable();
+        list.dedup();
+        let mut want: Vec<u32> = w.cols.values().flatten().copied().filter(|&a| w.nodes[a as usize].quiet != u16::MAX).collect();
+        want.sort_unstable();
+        assert_eq!(list, want, "after {k}");
+    }
 }
 
 /// A scar's lava pool on the 4 km planet (ADR 0351, docs/perf-debt.md "A scar's strike and its heat"): the flow's

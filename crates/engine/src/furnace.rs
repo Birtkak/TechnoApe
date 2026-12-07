@@ -195,9 +195,10 @@ impl Furnace {
             self.work += if f.driven { dt * drive.clamp(0.0, 1.0) } else { dt };
             // a work that only empties a full bucket (a boiler's) takes its fluid as it goes, a block's worth in the
             // work's seconds, so what is taken out early is as empty as it was boiled
+            // (one `/give` or creative made holds no counted units: it boils for the work's seconds as any work)
+            let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
             let empties = ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0);
-            let done = if empties {
-                let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
+            let done = if empties && self.slots[k].is_some_and(|s| s.payload > 0) {
                 let unit = w.secs / crate::liquid::U as f32;
                 let due = (self.work / unit).floor();
                 self.work -= due * unit;

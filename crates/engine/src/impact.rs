@@ -317,9 +317,6 @@ pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec
     out
 }
 
-/// The most columns a scar's melt is poured into at once (`scar_pool`): the liquids' cooling costs by the column (at
-/// 40,000, 0.55 s of the tick once a second).
-const POOL_COLS: f64 = 10_000.0;
 /// The most of a scar's melt poured as live lava (`scar_pool`): the pool `a_scar_pools_cost` timed. The rest is left
 /// as the scar's floor, its melt sheet frozen at once: poured, a 1 km meteorite's 133 million m3 spread over its 3.7 km
 /// bowl and held the tick at half a second (ADR 0369; bugs/2026-12-03_14-40-19).
@@ -328,14 +325,14 @@ pub const LIVE_MELT: f64 = 180_000.0;
 /// Where a scar's melt of `m3` is poured (ADR 0351): all of it, as a pool stands in its paraboloid bowl `scar`, its
 /// level h over the floor's middle where pi R^2 h^2 / (2 D) holds it (D the bowl's depth to its rim's top), each column
 /// as deep as the level over its floor; as (a cell of the column, its layer not its ground's, m3), the middle first
-/// (`pour_column` finds its ground). A pool wider than `POOL_COLS` columns is poured deeper over that many in its
-/// middle, and the liquids spread it.
+/// (`pour_column` finds its ground). Its whole width, so it lies as it ends (ADR 0390): poured deeper over 10,000 columns
+/// in its middle it flowed for minutes.
 pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -> Vec<(Block, i64)> {
     use std::f64::consts::PI;
     let m3 = m3.min(LIVE_MELT);
     let (r, d) = (scar.radius.max(1.0), (scar.depth + scar.rim).max(1.0));
     let h = (2.0 * d * m3.max(0.0) / (PI * r * r)).sqrt().min(d);
-    let wide = (r * (h / d).sqrt()).min((POOL_COLS / PI).sqrt()).max(1.0);
+    let wide = (r * (h / d).sqrt()).max(1.0);
     let mut cols = disc_cols(world, bi, scar.dir, wide);
     cols.sort_by(|a, b| a.1.total_cmp(&b.1).then(key(a.0).cmp(&key(b.0))));
     // each column's share of the lens (as deep as the level over its floor), scaled so all of `m3` is poured
@@ -870,11 +867,18 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
             let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
             // (a column with no stored water and no sea, river or lake of its own has none to boil: not walked)
             let col = crate::liquid::Col::new(hit.body, f as u8, i, j);
-            let (lo, hi) = crate::liquid::Ground::generated(&g0, col);
-            if !world.water.is_stored(col) && hi <= lo {
+            // (nor a stored one that is dry, as most of a dug bowl's are: each layer of them walked was 7 s of a 376 m crater's
+            // tick, 2026-12-07)
+            // (its water's layers, units)
+            let (lo, hi) = match world.water.column(col) {
+                Some(n) => n.filter(|n| n.water > 0 && n.kind == crate::fluids::WATER).fold((i64::MAX, i64::MIN), |(lo, hi), n| (lo.min(n.floor as i64 * crate::liquid::U), hi.max(n.surface()))),
+                None => crate::liquid::Ground::generated(&g0, col),
+            };
+            if hi <= lo {
                 continue;
             }
-            for dl in -(c.depth.ceil() as i32 + 3)..=(c.radius.max(12.0).ceil() as i32 + 2) {
+            let (lo, hi) = (lo.div_euclid(crate::liquid::U) as i32 - hit.pos.z, hi.div_euclid(crate::liquid::U) as i32 + 1 - hit.pos.z);
+            for dl in (-(c.depth.ceil() as i32 + 3)).max(lo)..=(c.radius.max(12.0).ceil() as i32 + 2).min(hi) {
                 let b = Block { body: hit.body, face: f as u8, pos: IVec3::new(i, j, hit.pos.z + dl) };
                 let q = world.block_centre(b) - p;
                 let (h, r) = (q.dot(up), (q - up * q.dot(up)).length());

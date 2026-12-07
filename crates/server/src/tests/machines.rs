@@ -154,6 +154,12 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     assert_eq!(count(&s.furnaces[&key(boiler)].slots, "log"), logs, "a dry boiler burns nothing");
     let l = s.shaft_ledger();
     assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
+    // a bucket `/give` made holds no counted water: it boils all the same, and nothing is booked
+    let f = s.furnaces.get_mut(&key(boiler)).unwrap();
+    (f.heat, f.slots[IN]) = (180.0, Some(Stack::new(id("water bucket"), 1)));
+    wait(&mut s, 5.0);
+    assert!(s.furnaces[&key(boiler)].slots[IN].is_some_and(|s| s.item == id("water bucket")), "not empty at once");
+    assert_eq!(s.removed - gone, half);
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the

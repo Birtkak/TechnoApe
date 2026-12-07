@@ -31,6 +31,8 @@ pub struct Forming {
 /// How many columns of a scar's pool are poured a tick (`pour_scars`): about 100 us each, its ground found and
 /// poured.
 const POUR_COLS: usize = 300;
+/// The most melt, m3, laid in the tick its crater is formed (`lay_melt` finds up to two columns a m3 new).
+const LAY_MELT: i64 = 300;
 
 /// /meteor's size units, in metres (a plain number is metres).
 pub(super) const SIZE_UNITS: &[(&str, f64)] = &[("km", 1000.0), ("cm", 0.01), ("mm", 0.001), ("m", 1.0)];
@@ -628,9 +630,22 @@ impl Server {
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
-        // laid at once as the pool it ends as (ADR 0390: as a heap on the middle it flowed for minutes); poured where that
-        // cannot be told (it would run over the rim, or water is left in the bowl)
-        let poured = if !gas && melt > 0 && (self.world.lay_melt(at, melt, c.radius) || self.world.pour_melt(at, melt)) { melt } else { 0 };
+        // laid at once as the pool it ends as (ADR 0390: as a heap on the middle it flowed for minutes), a large one over
+        // ticks as a scar's (`pour_scars`); poured where that cannot be told (it would run over the rim, or water is left in
+        // the bowl)
+        let poured = if gas || melt <= 0 {
+            0
+        } else if melt > LAY_MELT {
+            let mut pool = engine::impact::scar_pool(&self.world, hit.body as usize, &engine::world::Scar { dir: up, radius: c.radius, depth: c.depth, rim: 0.0 }, melt as f64);
+            let poured = pool.iter().map(|p| p.1).sum();
+            pool.reverse();
+            self.pouring.extend(pool);
+            poured
+        } else if self.world.lay_melt(at, melt, c.radius) || self.world.pour_melt(at, melt) {
+            melt
+        } else {
+            0
+        };
         if block.is_some() {
             return;
         }
