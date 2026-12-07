@@ -10,7 +10,7 @@
 // A cloud is a slab of cells between CL_BASE and CL_BASE + CL_THICK over the sea, CL_SUB cells across an air
 // column (16 m on Terra): a cell is filled where the column's cover at its middle beats the cell's own number
 // (clumped by a coarser noise), its top higher the more it beats it, its edge soft where it barely does. The
-// cells slide with the column's wind in two phases half a period apart, faded across (as a river's flow), so
+// cells slide with the wind about them (`cl_wind`) in two phases half a period apart, faded across (as a river's flow), so
 // the pattern never shears however long the wind blows; the cover itself moves as the grid carries it.
 
 const CL_TEX: f32 = 128.0;
@@ -87,12 +87,29 @@ fn cl_number(f: u32, c: vec2i) -> f32 {
     return 0.7 * mix(a, b, t.y) + 0.3 * cl_hash(vec3i(c, fi + 13)) + CL_OPEN;
 }
 
-// the wind at body-frame direction d, body-frame metres a second (the planet spins about z: east is z x d)
-fn cl_wind(d: vec3f, m: f32) -> vec3f {
-    let at = cl_locate(d, m);
-    let w = (cl_map(at.f, at.xy, m, 0u).ba - 128.0 / 255.0) * 255.0 * 0.25;
+// The clouds drift with the wind of places this many air columns apart, blended between (2026-12-07). A cell slides for
+// minutes, so the columns' own winds, a metre a second apart side by side, drew it out into a ribbon of many cells.
+const CL_DRIFT: f32 = 12.0;
+
+// the map's wind at column coordinates xy of face f, body-frame metres a second (the planet spins about z: east is z x d)
+fn cl_wind_at(f: u32, xy: vec2f, m: f32) -> vec3f {
+    let at = clamp(xy, vec2f(0.5), vec2f(m - 0.5));
+    let fa = cl_face(f);
+    let a = tan((at / m * 2.0 - 1.0) * CL_PI * 0.25);
+    let d = normalize(fa.n + fa.s * a.x + fa.t * a.y);
+    let w = (cl_map(f, at, m, 0u).ba - 128.0 / 255.0) * 255.0 * 0.25;
     let east = normalize(cross(vec3f(0.0, 0.0, 1.0), d) + vec3f(1e-6, 0.0, 0.0));
     return east * w.x + cross(d, east) * w.y;
+}
+
+// the wind the clouds at body-frame direction d drift with
+fn cl_wind(d: vec3f, m: f32) -> vec3f {
+    let at = cl_locate(d, m);
+    let g = at.xy / CL_DRIFT;
+    let i = floor(g) * CL_DRIFT;
+    let t = fract(g);
+    return mix(mix(cl_wind_at(at.f, i, m), cl_wind_at(at.f, i + vec2f(CL_DRIFT, 0.0), m), t.x),
+        mix(cl_wind_at(at.f, i + vec2f(0.0, CL_DRIFT), m), cl_wind_at(at.f, i + CL_DRIFT, m), t.x), t.y);
 }
 
 // a point's cloud: its density 0 to 1 and the rain its cell holds (the root share). q is body-frame metres from
@@ -155,20 +172,17 @@ fn cl_clump(f: u32, p: vec2f) -> f32 {
 // a point's cloud as its shadow sees it, 0 to 1: `cl_sample`'s field made smooth (the cover and the clump read
 // where the point is, the cells' own numbers by their mean, the edge as wide as those numbers spread), so a
 // shadow takes the cloud's shape with a soft edge and no cell's square in it
-// (the wind as `cl_wind` reads it, from the same texel: one locate and one fetch, not two)
 fn cl_soft(q: vec3f, sea: f32, cfg: vec4f) -> f32 {
     let m = cfg.w;
     let up = normalize(q);
     let at = cl_locate(up, m);
     let fa = cl_face(at.f);
     let tx = cl_map(at.f, at.xy, m, 0u);
-    let w = (tx.ba - 128.0 / 255.0) * 255.0 * 0.25;
-    let east = normalize(cross(vec3f(0.0, 0.0, 1.0), up) + vec3f(1e-6, 0.0, 0.0));
-    let wind = east * w.x + cross(up, east) * w.y;
-    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
     let cover = cl_cover(tx.r);
     // (open sky: the margin below is -0.15 or less whatever the clump, so nothing; exact)
     if (cover <= CL_OPEN) { return 0.0; }
+    let wind = cl_wind(up, m);
+    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
     var d = 0.0;
     for (var k = 0u; k < 2u; k++) {
         let ph = fract(cfg.x + 0.5 * f32(k));
@@ -221,8 +235,8 @@ fn cl_noise(p: vec3f, salt: i32) -> f32 {
 // a point's soft cloud (the volumetric look): where `cl_soft` says a cloud is, as tall as its field is thick (a
 // flat base, a rounded top), its edges eaten by two octaves of noise riding the wind as the cells do (the same two
 // phases), so heaps billow instead of standing as squares; an overcast field stays a closed deck. Same `ClS`
-// as `cl_sample` (the rain the column holds).
-fn cl_vol(q: vec3f, sea: f32, cfg: vec4f) -> ClS {
+// as `cl_sample` (the rain the column holds), and the same `wind`.
+fn cl_vol(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
     var o = ClS(0.0, 0.0, 1.0);
     let r = length(q);
     let h = (r - sea - CL_BASE) / CL_THICK;
@@ -234,9 +248,6 @@ fn cl_vol(q: vec3f, sea: f32, cfg: vec4f) -> ClS {
     let tx = cl_map(at.f, at.xy, m, 0u);
     let cover = cl_cover(tx.r);
     if (cover <= CL_OPEN) { return o; }
-    let w = (tx.ba - 128.0 / 255.0) * 255.0 * 0.25;
-    let east = normalize(cross(vec3f(0.0, 0.0, 1.0), up) + vec3f(1e-6, 0.0, 0.0));
-    let wind = east * w.x + cross(up, east) * w.y;
     let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
     let fi = i32(at.f) * 977;
     // the slab's height in cells (16 m on Terra), the noise's third axis

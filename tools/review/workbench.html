@@ -284,7 +284,7 @@ function airTexture(n, l, s, p, lap) {
   };
   const at = i => {
     const a = TAU * i / (lapS * RATE), sn = j => Math.sin(k[j] * a + ph[j]);
-    const gust = Math.min(Math.max(0.46 * sn(0) + 0.27 * sn(1) + 0.17 * sn(2) + 0.10 * sn(3), -1), 1);
+    const gust = 0.3 * sn(0) + 0.28 * sn(1) + 0.24 * sn(2) + 0.18 * sn(3);
     const g = 1 - depth + depth * Math.pow(0.5 + 0.5 * gust, 1.8);
     const over = 0.65 * sn(4) + 0.35 * sn(5);
     const rumble = Math.min(Math.max(lo * Math.pow(2, wander * 0.5 * over), 20), RATE / 8);
@@ -337,7 +337,7 @@ function dropsTexture(n, l, s, p, lap) {
     const c2 = 2 * Math.cos(w); let s1 = Math.sin(phase), s2 = Math.sin(phase - w);
     const over = Math.floor((attack + ring) * RATE), an = Math.max(Math.floor(attack * RATE), 1);
     const fall = Math.exp(-6.9 / (ring * RATE)), tickFall = Math.exp(-6.9 / (0.0015 * RATE));
-    let tick = amp * 0.5, prev = 0, env = 0;
+    let tick = amp * Math.min(Math.max(0.75 / Math.sqrt(Math.max(l.q || 1, 0.5)), 0.15), 0.8), prev = 0, env = 0;
     for (let j = 0; j < Math.min(over, n - start); j++) {
       env = j < an ? j / an : j === an ? 1 : env * fall;
       const x = rnd(s) * 2 - 1;
@@ -370,9 +370,9 @@ function render(r, variant) {
     const n = nOf(l), start = Math.floor(l.delay * RATE), one = new Float32Array(n);
     if (l.wave === 'air' || l.wave === 'drops') {
       const tex = l.wave === 'air' ? airTexture(n, l, s, p, lap) : dropsTexture(n, l, s, p, lap);
-      let p = 1e-9;
-      for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(tex[i]));
-      for (let i = 0; i < n; i++) if (start + i < len) out[start + i] += tex[i] / p * l.gain;
+      let top = 1e-9;
+      for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(tex[i]));
+      for (let i = 0; i < n; i++) if (start + i < len) out[start + i] += tex[i] / top * l.gain;
       continue;
     }
     const low = [0, 0], band = [0, 0]; let phase = 0, peak = 1e-9;

@@ -2480,7 +2480,7 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
 
 impl App {
     /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
-    /// the third person, the telescope's look and the dev scope). The HUD's fallback cube asks too (play.rs).
+    /// the third person, the telescope's look and the dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
         hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking
     }

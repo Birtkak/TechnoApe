@@ -126,10 +126,11 @@ def wooden_shaft():
     m = Parts("wooden shaft", turn=[0, -90, 0])
     m.part("shaft", [4, 4, 4])
     m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft"))
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
+    # (half a pixel short of either end, and the collars a pixel in: two boxes' ends on one plane flicker)
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
     # the key: a slim iron bar in the axle's top, its ends under the collars
     m.box((4, 19, 15), (24, 1, 2), pc.metal("key", ramp="wrought iron"))
-    for k, x in enumerate([0, 29]):
+    for k, x in enumerate([1, 28]):
         m.box((x, 12, 12), (3, 8, 8), pc.metal(("collar", k), ramp="wrought iron"))
     # joined: a bolted coupling flange at that end, turning with the shaft
     for side, x in [("-z", 0), ("+z", 31)]:
@@ -145,23 +146,24 @@ def coupling(m, x, key):
 
 
 def crusher():
-    """A stamp crusher, a hand taller than its cell so its works show: a stone bed under an open oak frame, two
-    copper-shod oak stamps rising and dropping on the cam axle above them half a cycle apart, the axle's flywheel at
-    one end, and a hopper feeding the bed."""
+    """A stamp crusher inside its one cell (a chute stands on it, ADR 0374): a stone bed under an open oak frame, two
+    copper-shod oak stamps that the cams beside them lift and let fall half a turn apart, the cam axle's flywheel
+    outside the frame at one end, and a narrow hopper down the back into the bed."""
     m = Parts("crusher", w=256)
-    m.box((3, 1, 4), (26, 6, 24), pc.stone("bed"))
-    m.box((7, 7, 9), (18, 1, 14), pc.stone("bed top", "pebble"))
-    # the frame: four corner posts and two top beams, open front and back so the stamps show
-    for k, (x, z) in enumerate([(1, 2), (28, 2), (1, 26), (28, 26)]):
-        m.box((x, 0, z), (3, 36, 3), pc.wood(("post", k)))
-    for k, x in enumerate([1, 28]):
-        m.box((x, 36, 2), (3, 3, 27), pc.wood(("beam", k)))
-    for k, z in enumerate([6, 23]):
-        m.box((2, 32, z), (28, 3, 3), pc.wood(("cross beam", k)))
-    # the hopper behind the stamps: oak walls about an open mouth, and a chute down into the bed
-    for k, (x, z, sx, sz) in enumerate([(6, 12, 20, 2), (6, 20, 20, 2), (6, 14, 2, 6), (24, 14, 2, 6)]):
+    m.box((3, 1, 4), (23, 5, 25), pc.stone("bed"))
+    m.box((5, 6, 7), (19, 1, 16), pc.stone("bed top", "pebble"))
+    # the frame: four corner posts, a beam along each side on top, a rail under each end of the axle, one beam across
+    # the front; open front and sides so the works show
+    for k, (x, z) in enumerate([(2, 2), (24, 2), (2, 27), (24, 27)]):
+        m.box((x, 0, z), (3, 28, 3), pc.wood(("post", k)))
+    for k, x in enumerate([2, 24]):
+        m.box((x, 28, 2), (3, 3, 28), pc.wood(("beam", k)))
+        m.box((x, 17, 5), (3, 3, 22), pc.wood(("axle rail", k)))
+    m.box((5, 28, 3), (19, 3, 3), pc.wood("cross beam"))
+    # the hopper between the back posts: oak walls about an open mouth, and a chute down into the bed
+    for k, (x, z, sx, sz) in enumerate([(6, 24, 17, 1), (6, 29, 17, 1), (6, 25, 1, 4), (22, 25, 1, 4)]):
         m.box((x, 20, z), (sx, 10, sz), pc.wood(("hopper", k)))
-    m.box((11, 16, 13), (10, 4, 6), pc.wood("chute"))
+    m.box((10, 6, 24.5), (9, 14, 4), pc.wood("chute"))
     # joined: where a shaft drives it, at the shaft's height (y 16, the cell's middle), a bearing block on the frame
     for side, x in [("-x", 0), ("+x", 30)]:
         m.part(f"link{side}", [4, 4, 4])
@@ -169,25 +171,35 @@ def crusher():
     for side, z in [("-z", 0), ("+z", 30)]:
         m.part(f"link{side}", [4, 4, 4])
         m.box((13, 13, z), (6, 6, 2), pc.wood(("z bearing", side)))
-    # the two stamps: a beam with an iron band, its copper shoe, and the tappet a cam lifts
-    for k, x in enumerate([9, 18]):
+    # the two stamps in front of the axle: a beam with an iron band, its copper shoe on the bed, and the tappet that
+    # reaches over the cam beside it
+    for k, (x, tappet) in enumerate([(6, 7), (19, 15)]):
         m.part(f"stamp{k}", [4, 4, 4])
-        m.box((x, 7, 15), (5, 26, 5), pc.wood(("stamp", k)))
-        m.box((x, 13, 15), (5, 2, 5), pc.metal(("stamp band", k), ramp="wrought iron"))
-        m.box((x - 1, 5, 14), (7, 4, 7), pc.metal(("shoe", k), ramp="copper nugget"))
-        m.box((x, 31, 19), (5, 2, 5), pc.wood(("tappet", k)))
-    # the cams above: the axle and two lobes, each a square turned 45 degrees set off its middle, with the flywheel
-    # (it turns about the axle's line: y 36.5 px, z 21.5 px, in voxels at 8 a metre: 9.125 and 5.375)
-    m.part("cams", [4, 9.125, 5.375])
-    m.box((0, 35, 20), (32, 3, 3), pc.wood("cam axle"))
-    for k, x in enumerate([9, 18]):
-        m.box((x, 33, 18), (5, 7, 7), pc.metal(("cam", k), ramp="wrought iron"), (45, 0, 0))
-        m.box((x, 30, 19), (5, 2, 5), pc.metal(("lobe", k), ramp="wrought iron"))
-    m.box((29, 25, 25), (3, 20, 20), pc.wood("flywheel"))
+        m.box((x, 9, 10), (4, 18, 4), pc.wood(("stamp", k)))
+        m.box((x - 0.5, 13, 9.5), (5, 2, 5), pc.metal(("stamp band", k), ramp="wrought iron"))
+        m.box((x - 1, 7, 9), (6, 4, 6), pc.metal(("shoe", k), ramp="copper nugget"))
+        m.box((tappet, 25.5, 9.5), (7, 2, 9), pc.wood(("tappet", k)))
+    # the cams: the axle (its line y 21.5, z 16 px: in voxels, 4 px each, 5.375 and 4), on it a hub and a lobe for each
+    # stamp, one down while the other is up, and the flywheel, two squares an eighth of a turn apart, about the same line
+    m.part("cams", [4, 5.375, 4])
+    m.box((1, 20, 14.5), (30, 3, 3), pc.wood("cam axle"))
+    for k, (x, y) in enumerate([(11, 14.5), (15, 21.5)]):
+        m.box((x, 19, 13.5), (3, 5, 5), pc.metal(("cam", k), ramp="wrought iron"), (45, 0, 0))
+        m.box((x + 0.5, y, 15), (2, 7, 2), pc.metal(("lobe", k), ramp="wrought iron"))
+    m.box((28, 14.5, 9), (2, 14, 14), pc.wood("flywheel"))
+    m.box((28.5, 14.5, 9), (1, 14, 14), pc.wood("flywheel corners"), (45, 0, 0))
+    # a lobe 7 px long meets its tappet (4 px over the axle) 63 degrees before it is upright, lifts it 3 px, slips off
+    # its end 29 degrees past and the stamp falls: (degrees from upright, px)
+    lift = [(-63, 0), (-45, 1.7), (-25, 2.8), (0, 3.05), (29, 2.65), (47, 0)]
+    keys = []
+    for k, rest in enumerate([180, 0]):
+        at = sorted((((rest + a) / 360) % 1, px / 4) for a, px in lift)
+        # (the loop's ends: the lobe that is upright there holds its stamp up)
+        ends = 3.05 / 4 if rest == 0 else 0
+        at = [(0.0, ends)] + [a for a in at if a[0] > 0] + [(1.0, ends)]
+        keys += [f'  {{ part = "stamp{k}", t = {t:.4f}, move = [0, {v:.4f}, 0] }},' for t, v in at]
     more = """
-# working: the cams turn about the axle they are on, and the stamps rise on them and drop, their tappets under
-# the lobes: the lobes are in line with one another, so the two stamps are lifted together (1.25 voxels is what a
-# lobe of this size lifts a tappet)
+# working: the cams turn about their axle, each lobe lifts its stamp by the tappet and lets it fall, half a turn apart
 [[clip]]
 name = "work"
 length = 1.0
@@ -195,14 +207,7 @@ loop = true
 key = [
   { part = "cams", t = 0.0, turn = [0, 0, 0] },
   { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamp0", t = 0.0, move = [0, 1.25, 0] },
-  { part = "stamp0", t = 0.09, move = [0, 0, 0] },
-  { part = "stamp0", t = 0.9, move = [0, 0, 0] },
-  { part = "stamp0", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
-  { part = "stamp1", t = 0.0, move = [0, 1.25, 0] },
-  { part = "stamp1", t = 0.09, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.9, move = [0, 0, 0] },
-  { part = "stamp1", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
+""" + "\n".join(keys) + """
 ]
 
 [[state]]

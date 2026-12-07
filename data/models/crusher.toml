@@ -9,78 +9,83 @@ voxels = "."
 
 [[part.boxes]]
 at = [3.0, 1.0, 4.0]
-size = [26, 6, 24]
+size = [23, 5, 25]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 7.0, 9.0]
-size = [18, 1, 14]
-uv = [100, 0]
+at = [5.0, 6.0, 7.0]
+size = [19, 1, 16]
+uv = [96, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 2.0]
-size = [3, 36, 3]
-uv = [164, 0]
+at = [2.0, 0.0, 2.0]
+size = [3, 28, 3]
+uv = [166, 0]
 
 [[part.boxes]]
-at = [28.0, 0.0, 2.0]
-size = [3, 36, 3]
-uv = [176, 0]
+at = [24.0, 0.0, 2.0]
+size = [3, 28, 3]
+uv = [178, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 26.0]
-size = [3, 36, 3]
-uv = [188, 0]
+at = [2.0, 0.0, 27.0]
+size = [3, 28, 3]
+uv = [190, 0]
 
 [[part.boxes]]
-at = [28.0, 0.0, 26.0]
-size = [3, 36, 3]
-uv = [200, 0]
+at = [24.0, 0.0, 27.0]
+size = [3, 28, 3]
+uv = [202, 0]
 
 [[part.boxes]]
-at = [1.0, 36.0, 2.0]
-size = [3, 3, 27]
-uv = [0, 39]
+at = [2.0, 28.0, 2.0]
+size = [3, 3, 28]
+uv = [0, 31]
 
 [[part.boxes]]
-at = [28.0, 36.0, 2.0]
-size = [3, 3, 27]
-uv = [60, 39]
+at = [2.0, 17.0, 5.0]
+size = [3, 3, 22]
+uv = [62, 31]
 
 [[part.boxes]]
-at = [2.0, 32.0, 6.0]
-size = [28, 3, 3]
-uv = [120, 39]
+at = [24.0, 28.0, 2.0]
+size = [3, 3, 28]
+uv = [112, 31]
 
 [[part.boxes]]
-at = [2.0, 32.0, 23.0]
-size = [28, 3, 3]
-uv = [182, 39]
+at = [24.0, 17.0, 5.0]
+size = [3, 3, 22]
+uv = [174, 31]
 
 [[part.boxes]]
-at = [6.0, 20.0, 12.0]
-size = [20, 10, 2]
-uv = [0, 69]
+at = [5.0, 28.0, 3.0]
+size = [19, 3, 3]
+uv = [0, 62]
 
 [[part.boxes]]
-at = [6.0, 20.0, 20.0]
-size = [20, 10, 2]
-uv = [44, 69]
+at = [6.0, 20.0, 24.0]
+size = [17, 10, 1]
+uv = [44, 62]
 
 [[part.boxes]]
-at = [6.0, 20.0, 14.0]
-size = [2, 10, 6]
-uv = [88, 69]
+at = [6.0, 20.0, 29.0]
+size = [17, 10, 1]
+uv = [80, 62]
 
 [[part.boxes]]
-at = [24.0, 20.0, 14.0]
-size = [2, 10, 6]
-uv = [104, 69]
+at = [6.0, 20.0, 25.0]
+size = [1, 10, 4]
+uv = [116, 62]
 
 [[part.boxes]]
-at = [11.0, 16.0, 13.0]
-size = [10, 4, 6]
-uv = [120, 69]
+at = [22.0, 20.0, 25.0]
+size = [1, 10, 4]
+uv = [126, 62]
+
+[[part.boxes]]
+at = [10.0, 6.0, 24.5]
+size = [9, 14, 4]
+uv = [136, 62]
 
 [[part]]
 name = "link-x"
@@ -93,7 +98,7 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.0, 13.0]
 size = [2, 6, 6]
-uv = [152, 69]
+uv = [162, 62]
 
 [[part]]
 name = "link+x"
@@ -106,7 +111,7 @@ voxels = "."
 [[part.boxes]]
 at = [30.0, 13.0, 13.0]
 size = [2, 6, 6]
-uv = [168, 69]
+uv = [178, 62]
 
 [[part]]
 name = "link-z"
@@ -119,7 +124,7 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 13.0, 0.0]
 size = [6, 6, 2]
-uv = [184, 69]
+uv = [194, 62]
 
 [[part]]
 name = "link+z"
@@ -132,7 +137,7 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 13.0, 30.0]
 size = [6, 6, 2]
-uv = [200, 69]
+uv = [210, 62]
 
 [[part]]
 name = "stamp0"
@@ -143,24 +148,24 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 7.0, 15.0]
-size = [5, 26, 5]
-uv = [216, 69]
+at = [6.0, 9.0, 10.0]
+size = [4, 18, 4]
+uv = [226, 62]
 
 [[part.boxes]]
-at = [9.0, 13.0, 15.0]
+at = [5.5, 13.0, 9.5]
 size = [5, 2, 5]
-uv = [236, 69]
+uv = [0, 84]
 
 [[part.boxes]]
-at = [8.0, 5.0, 14.0]
-size = [7, 4, 7]
-uv = [0, 100]
+at = [5.0, 7.0, 9.0]
+size = [6, 4, 6]
+uv = [20, 84]
 
 [[part.boxes]]
-at = [9.0, 31.0, 19.0]
-size = [5, 2, 5]
-uv = [28, 100]
+at = [7.0, 25.5, 9.5]
+size = [7, 2, 9]
+uv = [44, 84]
 
 [[part]]
 name = "stamp1"
@@ -171,68 +176,72 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [18.0, 7.0, 15.0]
-size = [5, 26, 5]
-uv = [48, 100]
+at = [19.0, 9.0, 10.0]
+size = [4, 18, 4]
+uv = [76, 84]
 
 [[part.boxes]]
-at = [18.0, 13.0, 15.0]
+at = [18.5, 13.0, 9.5]
 size = [5, 2, 5]
-uv = [68, 100]
+uv = [92, 84]
 
 [[part.boxes]]
-at = [17.0, 5.0, 14.0]
-size = [7, 4, 7]
-uv = [88, 100]
+at = [18.0, 7.0, 9.0]
+size = [6, 4, 6]
+uv = [112, 84]
 
 [[part.boxes]]
-at = [18.0, 31.0, 19.0]
-size = [5, 2, 5]
-uv = [116, 100]
+at = [15.0, 25.5, 9.5]
+size = [7, 2, 9]
+uv = [136, 84]
 
 [[part]]
 name = "cams"
 parent = "body"
 at = [0, 0, 0]
-pivot = [4.0, 9.125, 5.375]
+pivot = [4.0, 5.375, 4.0]
 box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 35.0, 20.0]
-size = [32, 3, 3]
-uv = [136, 100]
+at = [1.0, 20.0, 14.5]
+size = [30, 3, 3]
+uv = [168, 84]
 
 [[part.boxes]]
-at = [9.0, 33.0, 18.0]
-size = [5, 7, 7]
+at = [11.0, 19.0, 13.5]
+size = [3, 5, 5]
 turn = [45.0, 0.0, 0.0]
-uv = [206, 100]
+uv = [234, 84]
 
 [[part.boxes]]
-at = [9.0, 30.0, 19.0]
-size = [5, 2, 5]
-uv = [230, 100]
+at = [11.5, 14.5, 15.0]
+size = [2, 7, 2]
+uv = [0, 106]
 
 [[part.boxes]]
-at = [18.0, 33.0, 18.0]
-size = [5, 7, 7]
+at = [15.0, 19.0, 13.5]
+size = [3, 5, 5]
 turn = [45.0, 0.0, 0.0]
-uv = [0, 131]
+uv = [8, 106]
 
 [[part.boxes]]
-at = [18.0, 30.0, 19.0]
-size = [5, 2, 5]
-uv = [24, 131]
+at = [15.5, 21.5, 15.0]
+size = [2, 7, 2]
+uv = [24, 106]
 
 [[part.boxes]]
-at = [29.0, 25.0, 25.0]
-size = [3, 20, 20]
-uv = [44, 131]
+at = [28.0, 14.5, 9.0]
+size = [2, 14, 14]
+uv = [32, 106]
 
-# working: the cams turn about the axle they are on, and the stamps rise on them and drop, their tappets under
-# the lobes: the lobes are in line with one another, so the two stamps are lifted together (1.25 voxels is what a
-# lobe of this size lifts a tappet)
+[[part.boxes]]
+at = [28.5, 14.5, 9.0]
+size = [1, 14, 14]
+turn = [45.0, 0.0, 0.0]
+uv = [64, 106]
+
+# working: the cams turn about their axle, each lobe lifts its stamp by the tappet and lets it fall, half a turn apart
 [[clip]]
 name = "work"
 length = 1.0
@@ -240,14 +249,21 @@ loop = true
 key = [
   { part = "cams", t = 0.0, turn = [0, 0, 0] },
   { part = "cams", t = 1.0, turn = [360, 0, 0] },
-  { part = "stamp0", t = 0.0, move = [0, 1.25, 0] },
-  { part = "stamp0", t = 0.09, move = [0, 0, 0] },
-  { part = "stamp0", t = 0.9, move = [0, 0, 0] },
-  { part = "stamp0", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
-  { part = "stamp1", t = 0.0, move = [0, 1.25, 0] },
-  { part = "stamp1", t = 0.09, move = [0, 0, 0] },
-  { part = "stamp1", t = 0.9, move = [0, 0, 0] },
-  { part = "stamp1", t = 1.0, move = [0, 1.25, 0], ease = "smooth" },
+  { part = "stamp0", t = 0.0000, move = [0, 0.0000, 0] },
+  { part = "stamp0", t = 0.3250, move = [0, 0.0000, 0] },
+  { part = "stamp0", t = 0.3750, move = [0, 0.4250, 0] },
+  { part = "stamp0", t = 0.4306, move = [0, 0.7000, 0] },
+  { part = "stamp0", t = 0.5000, move = [0, 0.7625, 0] },
+  { part = "stamp0", t = 0.5806, move = [0, 0.6625, 0] },
+  { part = "stamp0", t = 0.6306, move = [0, 0.0000, 0] },
+  { part = "stamp0", t = 1.0000, move = [0, 0.0000, 0] },
+  { part = "stamp1", t = 0.0000, move = [0, 0.7625, 0] },
+  { part = "stamp1", t = 0.0806, move = [0, 0.6625, 0] },
+  { part = "stamp1", t = 0.1306, move = [0, 0.0000, 0] },
+  { part = "stamp1", t = 0.8250, move = [0, 0.0000, 0] },
+  { part = "stamp1", t = 0.8750, move = [0, 0.4250, 0] },
+  { part = "stamp1", t = 0.9306, move = [0, 0.7000, 0] },
+  { part = "stamp1", t = 1.0000, move = [0, 0.7625, 0] },
 ]
 
 [[state]]

@@ -260,7 +260,7 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             if (an < 0.0 && t > near) { an = 1.0 - tr; }
             let q = o + d * t;
             var cs: ClS;
-            if (vol) { cs = cl_vol(q, sea, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
+            if (vol) { cs = cl_vol(q, sea, wind, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
             if (cs.d <= 0.0) { continue; }
             cs.d *= cl_open(q);
             if (cs.d <= 0.0) { continue; }
@@ -282,8 +282,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
                 // light scattered many times); the sky's light falls off into the base
                 var od = 0.0;
                 if (dayk > 0.0) {
-                    od = cl_vol(q + sd * 4.0, sea, u.cloud).d * 6.0 + cl_vol(q + sd * 12.0, sea, u.cloud).d * 10.0
-                        + cl_vol(q + sd * 26.0, sea, u.cloud).d * 16.0;
+                    od = cl_vol(q + sd * 4.0, sea, wind, u.cloud).d * 6.0 + cl_vol(q + sd * 12.0, sea, wind, u.cloud).d * 10.0
+                        + cl_vol(q + sd * 26.0, sea, wind, u.cloud).d * 16.0;
                 }
                 let tl = max(exp(-CL_K * od), 0.3 * exp(-CL_K * 0.25 * od));
                 let cg = dot(d, sd);

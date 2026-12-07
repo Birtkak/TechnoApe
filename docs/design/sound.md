@@ -46,14 +46,16 @@
   different rates and bands. Each is white noise made heavy below, through a low rumble and two band-passes
   whose centres wander (whole octaves over a gust) plus a thin whistle that opens in the strongest gusts. Its
   gust envelope is four slow swings at incommensurate whole-cycle rates (so the round has no seam and no gust
-  lines up with another), shaped so the lulls fall deeper than a sine, with a quick flutter over them. The
+  lines up with another), near alike in strength so it does not heave like surf,
+  shaped so the lulls fall deeper than a sine, with a quick flutter over them. It stays low: no more of it over
+  1 kHz than the old wind had. The
   loudness already rises with the weather's wind, height and speed (`audio::wind`) and `ambience::gust` swings
   it slower. What changed: it was three static noise bands with sine tremolo on a 12 s round, which read as a
   fan.
 - **Rain** (row `rain`, 24 s; under a roof `rain.in`, 20 s): a field of `drops` — thousands of short rings and
   noise ticks scattered at random times, pitches and strengths, a near patter, a far wash and bright hard
-  ticks over it — its density swelling and settling with the gust. Two uncorrelated sides, so it falls around
-  the head. `rain.in` is the same field low-passed, slower and duller, with a few long drips of a gutter.
+  ticks over it, steady to within 2 dB. Two uncorrelated sides, so it falls around
+  the head. `rain.in` is a lower, duller field (a tenth of it over 1 kHz), with a few long drips of a gutter.
   What changed: it was a 4 s band of filtered noise, which read as static.
 
 ## First cut (built, ADR 0032)
