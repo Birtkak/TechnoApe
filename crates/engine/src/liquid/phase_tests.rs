@@ -770,6 +770,55 @@ fn generation_is_not_asked_again_every_moment() {
     assert!(again <= (side * side / 2) as usize, "{again} asks over nine moments' steps for {} awake columns", side * side);
 }
 
+/// A strike's melt laid as the pool it ends as (`pour_pool`, ADR 0390) against the same melt poured on the floor's middle
+/// and left to flow (the slow way, the reference): a stepped bowl, every unit in it, one level, the same within a
+/// tenth of a block, nothing awake and nothing moving a second later. One that would reach past the bowl, or onto
+/// water, or lie as a film, is refused with nothing poured.
+#[test]
+fn a_pool_laid_at_once_is_the_pool_that_flows() {
+    let n = 21;
+    let mut g = Box3::new(n, n, 12);
+    g.fill(0..n, 0..n, 0..10, true);
+    for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+        let r2 = (x - 10).pow(2) + (y - 10).pow(2);
+        if r2 < 81 {
+            g.fill(x..x + 1, y..y + 1, (1 + r2 / 9).min(10)..10, false);
+        }
+    }
+    let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+    let units = 200 * U + 7;
+    let inside = |c: Col| (c.i() - 10).pow(2) + (c.j() - 10).pow(2) < 81;
+    let levels = |w: &Liquids| -> Vec<i64> { w.all().iter().flat_map(|c| w.column(c.0).unwrap().filter(|n| n.water > 0).map(|n| n.surface()).collect::<Vec<_>>()).collect() };
+    let mut laid = Liquids::default();
+    assert!(laid.pour_pool(&g, col(10, 10), 1, units, lava, inside));
+    let at = levels(&laid);
+    assert!(at.len() > 40 && at.iter().max().unwrap() - at.iter().min().unwrap() <= 1, "one level: {at:?}");
+    assert_eq!((laid.total_of(lava), laid.awake()), (units, 0), "every unit, asleep");
+    for _ in 0..60 {
+        laid.step(&g);
+    }
+    assert_eq!((levels(&laid), laid.awake()), (at.clone(), 0), "and it stays");
+    let mut flows = Liquids::default();
+    assert!(flows.pour_kind(&g, col(10, 10), 1, units, lava));
+    for _ in 0..60 * 600 {
+        flows.step(&g);
+    }
+    let slow = levels(&flows);
+    // (the pool's own level, the median: the flow leaves thin films on the ledges it ran over)
+    let mid = |mut v: Vec<i64>| {
+        v.sort_unstable();
+        v[v.len() / 2] as f64 / U as f64
+    };
+    let (a, b) = (mid(at), mid(slow));
+    assert!((a - b).abs() < 0.1, "laid at {a}, flowed to {b}");
+    // too much for the bowl; a film; and a puddle on its floor
+    let mut w = Liquids::default();
+    assert!(!w.pour_pool(&g, col(10, 10), 1, 2 * U, lava, inside) && w.total_of(lava) == 0);
+    assert!(!w.pour_pool(&g, col(10, 10), 1, 5000 * U, lava, inside) && w.total_of(lava) == 0);
+    w.pour(&g, col(11, 10), 1, U);
+    assert!(!w.pour_pool(&g, col(10, 10), 1, units, lava, inside) && w.total_of(lava) == 0);
+}
+
 /// A scar's lava pool on the 4 km planet (ADR 0351, docs/perf-debt.md "A scar's strike and its heat"): the flow's
 /// step and the heat's second timed as the server runs them. By hand:
 /// cargo test -p engine --profile play --lib a_scar_pools_cost -- --ignored --nocapture

@@ -1829,6 +1829,126 @@ impl Liquids {
         }
         true
     }
+    /// `units` of fluid `kind` poured on the floor at column `c`'s layer `layer` and laid at once as the still pool they
+    /// end as, asleep: the dry gaps joined to it are filled from the lowest way out of the pool up (a priority flood)
+    /// until it holds all of them, each to one level. False, and nothing poured, where it cannot say how they end: the
+    /// pool reaches a column not `within`, or one that is wet, or is under half a block deep on average (a film: lava
+    /// freezes before it has run that thin). The terrain's changes are found first (`regap`).
+    /// shortcut: two hollows with a sill between them both fill to the one level, not the nearer one first.
+    pub fn pour_pool(&mut self, g: &impl Ground, c: Col, layer: i32, units: i64, kind: u8, within: impl Fn(Col) -> bool) -> bool {
+        let mut ready: FxMap<Col, ()> = Default::default();
+        let mut find = |w: &mut Liquids, c: Col| {
+            if ready.insert(c, ()).is_some() {
+                return;
+            }
+            w.materialize(g, c);
+            let mut have: Vec<(i32, i32)> = w.cols[&c].iter().map(|&i| &w.nodes[i as usize]).map(|n| (n.floor, n.ceil)).collect();
+            have.dedup();
+            if have != g.gaps(c) {
+                w.regap(g, c);
+            }
+        };
+        find(self, c);
+        let Some(&first) = self.cols[&c].iter().find(|&&i| self.nodes[i as usize].ceil > layer) else { return false };
+        let held = |w: &Liquids, pool: &[u32], level: i64| -> i64 { pool.iter().map(|&a| &w.nodes[a as usize]).map(|n| (level - n.floor as i64 * U).clamp(0, n.cap())).sum() };
+        // (the level a gap is reached at, its node), the lowest first
+        let mut edge = std::collections::BinaryHeap::from([std::cmp::Reverse((self.nodes[first as usize].floor as i64 * U, first))]);
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut pool, mut lo) = (Vec::new(), i64::MIN);
+        let mut hi = loop {
+            // (no way out left: a closed hollow, filled as high as it takes)
+            let Some(std::cmp::Reverse((at, a))) = edge.pop() else {
+                if pool.iter().all(|&a: &u32| self.nodes[a as usize].ceil != OPEN) {
+                    return false;
+                }
+                break lo + units;
+            };
+            if at > lo {
+                if held(self, &pool, at) >= units {
+                    break at;
+                }
+                lo = at;
+            }
+            let n = &self.nodes[a as usize];
+            if n.water > 0 || n.stack > 1 || !within(n.col) {
+                return false;
+            }
+            pool.push(a);
+            for d in g.neighbours(self.nodes[a as usize].col).into_iter().flatten() {
+                find(self, d);
+            }
+            for l in &self.nodes[a as usize].links {
+                if seen.insert(l.to, ()).is_none() {
+                    edge.push(std::cmp::Reverse((at.max(self.nodes[l.to as usize].floor as i64 * U), l.to)));
+                }
+            }
+        };
+        // the highest level that takes no more than there is
+        let mut lo = pool.iter().map(|&a| self.nodes[a as usize].floor as i64 * U).min().unwrap_or(0);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if held(self, &pool, mid) <= units { lo = mid } else { hi = mid }
+        }
+        let mut left = units - held(self, &pool, lo);
+        pool.retain(|&a| self.nodes[a as usize].floor as i64 * U <= lo);
+        if units < pool.len() as i64 * U / 2 {
+            return false;
+        }
+        pool.sort_unstable();
+        let pour = crate::fluids::FLUIDS.now().get(kind).heat.as_ref().map(|h| h.pour as f64);
+        for &a in &pool {
+            let n = &self.nodes[a as usize];
+            // (the units short of one more everywhere: one each to the first with room)
+            let more = (left > 0 && lo - (n.floor as i64 * U) < n.cap()) as i64;
+            let w = (lo - n.floor as i64 * U).min(n.cap()) + more;
+            left -= more;
+            if w == 0 {
+                continue;
+            }
+            if let Some(t) = pour {
+                self.warm(g, a, kind, w, t);
+            }
+            let n = &mut self.nodes[a as usize];
+            (n.kind, n.water) = (kind, w);
+            self.other |= kind != 0;
+            self.touch(g, a);
+        }
+        debug_assert_eq!(left, 0);
+        pool.retain(|&a| self.nodes[a as usize].water > 0);
+        self.rest(g, &pool);
+        true
+    }
+
+    /// The fluid joined to the one lying at column `c`'s top laid at rest as it lies, one level, asleep.
+    pub fn settle_at(&mut self, g: &impl Ground, c: Col) {
+        let Some(&first) = self.cols.get(&c).and_then(|ids| ids.iter().rev().find(|&&i| self.nodes[i as usize].water > 0)) else { return };
+        let kind = self.nodes[first as usize].kind;
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut body, mut k) = (vec![first], 0);
+        while k < body.len() {
+            for l in &self.nodes[body[k] as usize].links {
+                let n = &self.nodes[l.to as usize];
+                if n.water > 0 && n.kind == kind && seen.insert(l.to, ()).is_none() {
+                    body.push(l.to);
+                }
+            }
+            k += 1;
+        }
+        body.sort_unstable();
+        self.rest(g, &body);
+    }
+
+    /// Lays `body` (sorted) at rest (`lay`) and takes it off the awake list.
+    fn rest(&mut self, g: &impl Ground, body: &[u32]) {
+        if body.is_empty() {
+            return;
+        }
+        self.lay(g, body, None);
+        self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || body.binary_search(a).is_err());
+    }
+
     /// The stored nodes of a fluid that gives light in tiles `tiles` (`wet_tiles`), as (column, its surface's top
     /// layer, kind), sorted by column: what is round a camera, not the world.
     pub fn glowing_in(&self, tiles: &[Col]) -> Vec<(Col, i32, u8)> {

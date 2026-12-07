@@ -543,6 +543,10 @@ impl Server {
             let Some((col, m3)) = self.pouring.pop() else { return };
             let at = engine::impact::pour_column(&self.world, col);
             self.world.pour_melt(at, m3);
+            // the last of it: the pool laid at rest (ADR 0390)
+            if self.pouring.is_empty() {
+                self.world.settle_at(at);
+            }
         }
     }
 
@@ -624,7 +628,9 @@ impl Server {
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
-        let poured = if !gas && melt > 0 && self.world.pour_melt(at, melt) { melt } else { 0 };
+        // laid at once as the pool it ends as (ADR 0390: as a heap on the middle it flowed for minutes); poured where that
+        // cannot be told (it would run over the rim, or water is left in the bowl)
+        let poured = if !gas && melt > 0 && (self.world.lay_melt(at, melt, c.radius) || self.world.pour_melt(at, melt)) { melt } else { 0 };
         if block.is_some() {
             return;
         }
