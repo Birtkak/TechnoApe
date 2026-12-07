@@ -648,7 +648,7 @@ impl Server {
             })
             .collect();
         lap.mark("r_wake");
-        rigid.step(&self.world);
+        rigid.tick(&self.world);
         lap.mark("r_step");
         self.carry(&rigid, &near);
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles

@@ -596,7 +596,14 @@ impl Bodies {
         self.list.iter().filter(|b| !b.asleep).count()
     }
 
-    /// One tick (`DT`): every awake body falls, collides and moves; bodies at rest long enough fall asleep.
+    /// One server tick of the world's time (1 / `TICK_HZ` s): as many steps of `DT` as it holds.
+    pub fn tick(&mut self, world: &World) {
+        for _ in 0..(1.0 / (crate::net::TICK_HZ * DT)).round() as usize {
+            self.step(world);
+        }
+    }
+
+    /// One step (`DT`): every awake body falls, collides and moves; bodies at rest long enough fall asleep.
     pub fn step(&mut self, world: &World) {
         if self.list.iter().all(|b| b.asleep) {
             return;
@@ -615,12 +622,13 @@ impl Bodies {
         for _ in 0..subs {
             self.substep(&ground, h);
         }
-        for (i, pos, rot, v, w) in held {
+        for &(i, pos, rot, v, w) in &held {
             let b = &mut self.list[i];
             (b.pos, b.rot, b.v, b.w) = (pos, rot, v, w);
         }
-        for b in &mut self.list {
-            if b.asleep {
+        for (i, b) in self.list.iter_mut().enumerate() {
+            // (one held is not at rest: asleep it would hang in the air once its ground is in)
+            if b.asleep || held.iter().any(|h| h.0 == i) {
                 continue;
             }
             let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;

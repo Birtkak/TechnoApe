@@ -5328,7 +5328,7 @@ fn lying(s: &Server) -> Vec<Slot> {
 fn settle(s: &mut Server, secs: f64) {
     for _ in 0..(secs * TICK_HZ as f64) as usize {
         let mut r = std::mem::take(&mut s.world.rigid);
-        r.step(&s.world);
+        r.tick(&s.world);
         s.world.rigid = r;
     }
 }
@@ -7876,6 +7876,7 @@ fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_wal
     let b = s.world.rigid.get(id).expect("still there");
     let r = (b.pos - s.world.bodies[2].centre).length();
     assert!((r - r0).abs() < 0.01, "held: {r} m from Mars's centre, was {r0}");
+    assert!(!b.asleep, "held, not at rest: asleep it would hang there once the ground is in");
     assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
 }
 

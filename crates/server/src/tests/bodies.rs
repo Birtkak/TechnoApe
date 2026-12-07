@@ -295,6 +295,19 @@ fn a_tool_wears_breaking_a_body() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A body falls on the world's clock: a block let go falls g t^2 / 2 in the tick's time, not a third of the time.
+#[test]
+fn a_body_falls_in_the_world_s_time() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let at = pole + phys::up(&s.world, pole) * 40.0;
+    let id = s.world.rigid.spawn(glam::IVec3::ONE, vec![BLOCKS.id("stone")], at, glam::DQuat::IDENTITY, false);
+    let g = s.world.gravity(at).length();
+    wait(&mut s, 1.0);
+    let fell = (s.world.rigid.get(id).unwrap().pos - at).length();
+    assert!((fell - 0.5 * g).abs() < 0.05 * g, "fell {fell} m in a second at {g} m/s2");
+}
+
 /// A moving body carries a player standing on it and pushes one in its way (the player steps before the bodies do,
 /// so it is moved by the body's own motion at its feet): the rider keeps its place on the body.
 #[test]
@@ -314,12 +327,18 @@ fn a_moving_body_carries_its_rider() {
     // shoved along the ground, turning: it slides and slows on its own friction
     let b = s.world.rigid.list.iter_mut().find(|b| b.id == id).unwrap();
     (b.v, b.w, b.asleep) = (t * 4.0, up * 0.5, false);
-    wait(&mut s, 1.0);
+    // (a third of a second: it then stands tipped on a ledge of the ground 0.37 m on, and rocks back off it faster than
+    // the rider falls, which shifts under its feet)
+    wait(&mut s, 0.35);
     let moved = (s.world.rigid.get(id).unwrap().pos - was).length();
     assert!(moved > 0.2, "the body moved {moved} m");
     let off = (on(&s) - start).length();
     assert!(off < 0.1, "the rider kept its place on it: {off} m off (the body moved {moved} m)");
     assert!(!phys::in_a_body(&s.world, s.clients[0].phys.pos));
+    // it rocks to rest with the rider still on top, never in it
+    wait(&mut s, 1.5);
+    assert!(s.world.rigid.get(id).unwrap().asleep, "the body rests");
+    assert!((on(&s) - start).length() < 0.5 && !phys::in_a_body(&s.world, s.clients[0].phys.pos), "{} m off", (on(&s) - start).length());
 }
 
 /// /fragment (ADR 0357): a creative player's makes a moon of the body it stands on, every client is told it, one that
