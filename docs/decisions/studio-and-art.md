@@ -518,7 +518,8 @@ faces are shaded to 0.78 and 0.56, and a low-contrast 16 px painting becomes a f
   a hole. Cassiterite is a diamond with a pale tin glint; galena three silver cubes with a dark shadow; pitchblende black
   lumps ringed in its olive light; diamond `ice`/`snow` on dark ringwoodite; gold quartz gold veins under a
   `gossan dark` shadow; coal three glossy broken faces and two wet `stone shade` glints; hematite bands and grey
-  specular flakes; bauxite pisoids with pale tops; gossan rusty blobs with dark pits.
+  specular flakes; bauxite pisoids with pale tops; gossan rusty blobs with dark pits; the copper plate a two-texel
+  bevel and seams; malachite crusts lit on top and shadowed below.
 - **Dark rocks** (basalt, gabbro, peridotite, bridgmanite, ringwoodite, mare basalt) take 1-2 texel mineral glints
   (`stone shade`, `gabbro light`, `ice`, one `malachite light` olivine) and basalt a lit edge down its joints, so the
   side faces do not go black in the icon.

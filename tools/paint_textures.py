@@ -533,16 +533,21 @@ def lamp(rng, r):
 
 
 def plate(rng, r):
-    c = grain(rng, r, "sm", (0.3, 0.7), 16, 0.15)
-    for y in range(N):
-        if y % 3 == 1:
-            for x in range(N):
-                if rng.random() < 0.5:
-                    c[y, x] = r["s"]
-    c[0, :] = r["l"]
-    c[:, 0] = r["l"]
-    c[15, :] = r["d"]
-    c[:, 15] = r["d"]
+    """A metal plate: a grain, two seams where the plates meet, a bevel two texels wide (lit top and left,
+    dark foot and right) and a few hammer glints, so the cube reads as metal and not a flat colour."""
+    c = grain(rng, r, "sm", (0.35, 0.65), 8, 0.25)
+    for y in (5, 10):
+        for x in range(N):
+            put(c, x, y, r["d"] if y == 5 else r["s"])
+    for i in range(2):
+        for x in range(N):
+            put(c, x, i, r["L"])
+            put(c, x, N - 1 - i, r["d"])
+        for y in range(N):
+            put(c, i, y, r["L"])
+            put(c, N - 1 - i, y, r["d"])
+    for x, y in ((4, 3), (5, 3), (11, 12), (12, 12)):
+        put(c, x, y, r["L"])
     return c
 
 
@@ -1972,7 +1977,7 @@ def build(pal, blocks):
     # lamps, metal
     tex("lamp", 4, lambda g, v: lamp(g, R("lamp")))
     tex("blue lamp", 4, lambda g, v: lamp(g, R("blue lamp")))
-    tex("copper", 1, lambda g, v: plate(g, R("copper")))
+    tex("copper", 3, lambda g, v: plate(g, R("copper")))
 
     # rocks: told apart by shape, not only by colour
     def rock(name, top, side=None, n=3):
@@ -2108,13 +2113,20 @@ def build(pal, blocks):
 
     def malachite(g, v):
         c = rock_top(g, st, 1)
-        for _ in range(3):  # green crusts in bands
+        for _ in range(3):  # green crusts, each lit on top and shadowed below, so the cube shows lumps
             cx, cy, rad = g.random() * N, g.random() * N, 2 + g.random() * 1.6
             for dy in range(-4, 5):
                 for dx in range(-4, 5):
                     d = (dx * dx + dy * dy) ** 0.5
+                    x, y = int(cx) + dx, int(cy) + dy
                     if d <= rad:
-                        put(c, int(cx) + dx, int(cy) + dy, ma["l"] if d < 0.8 else (ma["m"] if int(d * 1.6) % 2 else ma["s"]))
+                        name = ma["l"] if d < 0.8 else (ma["m"] if int(d * 1.6) % 2 else ma["s"])
+                        if dy <= -rad + 0.7:
+                            name = ma["L"]
+                        put(c, x, y, name)
+                    elif d <= rad + 0.7 and dy > 0:
+                        put(c, x, y, ma["d"])
+            put(c, int(cx), int(cy - rad), ma["L"])
         return c
     tex("malachite", 3, malachite)
     cp = R("chalcopyrite")
