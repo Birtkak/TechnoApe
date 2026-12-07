@@ -363,7 +363,7 @@ impl App {
         }
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
         let p = if self.run == "play" && self.loaded_at.is_some() && self.home() != Menu::Title { self.felt_camera(&eye, p, dt) } else { p };
-        // (over the ground it streams: riding a break's piece, its orbit is the piece's, not a stride)
+        // (the shared coordinates turn with their body, so a step in them is over its ground; a change of frame is none)
         let vel = if dt > 0.0 && self.loaded_at.is_some() { self.world.ground_vel(self.last_pos, eye.pos, dt) } else { DVec3::ZERO };
         self.last_pos = eye.pos;
         if self.home() != Menu::Title && self.loaded_at.is_some() {
