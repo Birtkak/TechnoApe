@@ -385,7 +385,9 @@ impl ApplicationHandler for App {
                 return;
             }
         }
-        if self.done {
+        // (a lost GPU never draws again: play ends as a closed window does, so the local server saves; an off-screen run
+        // exits with 2, `surface_gives_up`)
+        if self.done || self.onscreen && gpu::DEVICE_LOST.load(Ordering::Relaxed) {
             el.exit();
             return;
         }

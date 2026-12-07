@@ -1880,9 +1880,12 @@ impl Gpu {
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
         device.set_device_lost_callback(|why, msg| {
-        DEVICE_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
-        eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
-    });
+            // (a session's own device let go at its end is not a loss: the next session in this window would leave)
+            if why != wgpu::DeviceLostReason::Destroyed {
+                DEVICE_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+                eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
+            }
+        });
         let pipes = PipeCache::open(&device, &info);
         let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
