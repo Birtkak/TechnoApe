@@ -746,8 +746,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 v_up = JUMP;
             }
             if sub > 0.0 && !ladder {
-                // buoyancy that holds the body FLOAT under, drag, and jump held swims up
-                v_up += G / float * sub * dt;
+                // buoyancy that holds the body FLOAT under (by the local pull, as its weight is), drag, and jump held swims up
+                v_up += pull / float * sub * dt;
                 v_up *= 1.0 - (3.0 * sub * dt).min(1.0);
                 // a thick fluid's drag, implicit so it holds at any viscosity (water's 1 divides by 1)
                 v_up /= 1.0 + 3.0 * (visc - 1.0) * sub * dt;
@@ -1468,6 +1468,18 @@ mod tests {
         assert!((molten - want).abs() < 0.05, "{molten} m under in lava, want {want}");
     }
 
+    /// Buoyancy is the weight of what is put aside, so the pull divides out: where it is a quarter, a body floats as
+    /// deep as at Terra's.
+    #[test]
+    fn a_body_floats_as_deep_where_the_pull_is_weak() {
+        let (mut w, d, r) = pit(crate::fluids::WATER);
+        w.set_mass(0, w.mass(0) * 0.25);
+        let mut p = Player::at(w.bodies[0].centre + d * (r - 0.5), DVec3::X);
+        run(&w, &mut p, &Input::default(), 15.0);
+        let under = r - (p.pos - w.bodies[0].centre).length();
+        assert!((under - FLOAT * HEIGHT).abs() < 0.05, "{under} m under");
+    }
+
     /// Water carries a body as it did before fluids had densities, to the bit (client prediction and the server
     /// share `step`; recordings replay): a drop, a float, a jump, a swim and a dive in a pit of stored water, hashed.
     #[test]
@@ -1483,8 +1495,9 @@ mod tests {
             }
         }
         // the hash of the trace before fluid densities (main at 791a5003: 17861800262558682817), since the swim
-        // against the pit's wall slides along it (bug 2026-11-25_20-05-44)
-        assert_eq!(h, 5345746378952772843, "the water's trace");
+        // against the pit's wall slides along it (bug 2026-11-25_20-05-44), and buoyancy is the local pull's (2026-12-07;
+        // 5345746378952772843 before)
+        assert_eq!(h, 10693999876648138494, "the water's trace");
     }
 
     #[test]
