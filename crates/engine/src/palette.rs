@@ -45,7 +45,8 @@ const HEADER: &str = "# The one palette every texture and model is painted from 
 
 /// "#rrggbb" to its bytes.
 pub fn hex(s: &str) -> Option<[u8; 3]> {
-    let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.is_ascii())?;
+    // (a sign is a valid `from_str_radix` group: "+1" reads as 1, so the digits are checked first)
+    let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
     Some([b(0)?, b(2)?, b(4)?])
 }
@@ -166,6 +167,7 @@ mod tests {
             ("[[colour]]\nname = \"moss\"\nrgb = \"4d9433\"\n".into(), "no #"),
             ("[[colour]]\nname = \"moss\"\nrgb = \"#4d943\"\n".into(), "short"),
             ("[[colour]]\nname = \"moss\"\nrgb = \"#4d94zz\"\n".into(), "not hex"),
+            ("[[colour]]\nname = \"moss\"\nrgb = \"#+1+2+3\"\n".into(), "a sign is not a hex digit"),
             ("[[colour]]\nname = \"moss\"\nrgb = \"#4d9433\"\nalpha = 1\n".into(), "unknown field"),
             ("[[color]]\nname = \"moss\"\nrgb = \"#4d9433\"\n".into(), "unknown table"),
         ] {

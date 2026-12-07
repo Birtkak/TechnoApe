@@ -554,6 +554,11 @@ impl Registry {
                 if r.loose || r.falls || !r.solid {
                     return Err(format!("block '{}': only a solid block that is not loose makes rubble", r.name));
                 }
+                // the twin is a plain falling block: a window, fire or furniture of the rock's would either be
+                // inherited by it (a window on pebbles, a fire with no ash) or refuse the twin's own invariants
+                if r.window.is_some() || r.burns > 0.0 || r.seat || r.lie || r.climb || r.turn > 0 || r.opens.is_some() || r.drops.is_some() || r.above.is_some() {
+                    return Err(format!("block '{}': rubble is plain rock (no window, fire, seat, ladder or pair)", r.name));
+                }
                 defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, tip: Vec::new(), ..def.clone() });
             }
             if defs[r.id as usize].is_some() {
@@ -573,10 +578,11 @@ impl Registry {
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
                     return Err(format!("block '{}': opens another block that opens back into it, and has no window", r.name));
                 }
-                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness)
+                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness):
+                // every field a dig reads, not just its time (loose what it yields, grade and flame what takes it)
                 let twin = f.block.iter().find(|x| x.id == o).unwrap();
-                if twin.hardness != r.hardness || twin.tool != r.tool {
-                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool)", r.name, twin.name));
+                if twin.hardness != r.hardness || twin.tool != r.tool || twin.grade != r.grade || twin.loose != r.loose || twin.later != r.later || twin.flame != r.flame {
+                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool, grade, loose)", r.name, twin.name));
                 }
             }
             if r.turn > 3 {
@@ -590,9 +596,19 @@ impl Registry {
                 return Err(format!("block '{}': above names itself", r.name));
             }
             let d = defs[r.id as usize].as_mut().unwrap();
+            // (a row that is below one and above another makes a chain, in whichever order the rows are written)
+            if above.is_some() && d.below.is_some() {
+                return Err(format!("block '{}': it is below one block and above another (a pair is one step)", r.name));
+            }
             (d.opens, d.drops, d.above, d.ash) = (opens, drops, above, ash);
             if let Some(a) = above {
-                defs[a as usize].as_mut().unwrap().below = Some(r.id);
+                let t = defs[a as usize].as_mut().unwrap();
+                // one above and one below (`edit::other_half` walks a single step): another row above it, or an
+                // above that is itself above one, would make the pair order dependent and unreachable
+                if t.below.is_some() || t.above.is_some() {
+                    return Err(format!("block '{}': '{}' already has a block above or below it (a pair is one step)", r.name, t.name));
+                }
+                t.below = Some(r.id);
             }
         }
         match &defs[0] {
@@ -804,6 +820,26 @@ holds = [\"flint\", 0.25]
 ").is_err() && rock("loose = true
 holds = [\"flint\", 1.5]
 ").is_err());
+    }
+
+    /// The relations a row derives are one to one and one step, and rubble is plain: two rows cannot name one
+    /// `above`, an `above` cannot itself have one (`edit::other_half` walks a step), a twin digs alike in every
+    /// field a dig reads, and a rock with a window or a fire makes no rubble (the twin would inherit it).
+    #[test]
+    fn block_relations_and_rubble_are_checked() {
+        let head = "[[block]]\nid = 0\nname = \"air\"\nsolid = false\n";
+        let row = |id: u16, name: &str, extra: &str| format!("[[block]]\nid = {id}\nname = \"{name}\"\nhardness = 2\ntool = \"axe\"\n{extra}");
+        let parse = |rows: String| Registry::parse(&format!("{head}{rows}"));
+        let (top, a, b) = (row(1, "top", ""), row(2, "a", "above = \"top\"\n"), row(3, "b", "above = \"top\"\n"));
+        assert!(parse(format!("{top}{a}{b}")).err().is_some_and(|e| e.contains("above")), "two blocks above one");
+        let (top, mid, low) = (row(1, "top", ""), row(2, "mid", "above = \"top\"\n"), row(3, "low", "above = \"mid\"\n"));
+        assert!(parse(format!("{top}{mid}{low}")).err().is_some_and(|e| e.contains("above")), "an above of an above");
+        // a door's twin: loose (what a dig yields) counts as much as its time
+        let shut = row(1, "shut", "opens = \"open\"\n");
+        let open = row(2, "open", "opens = \"shut\"\nloose = true\n");
+        assert!(parse(format!("{shut}{open}")).err().is_some_and(|e| e.contains("twin")), "a twin that digs otherwise");
+        // rubble is plain rock: a window would be inherited by pebbles and never drawn
+        assert!(parse(row(1, "x", "rubble = 2\nwindow = \"crucible\"\n")).err().is_some_and(|e| e.contains("rubble")), "rubble with a window");
     }
 
     /// ADR 0054: a forest is no cave. Plants let sound through; ground and rock, the grass blocks too, echo.

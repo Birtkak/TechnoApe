@@ -165,6 +165,11 @@ impl Hand {
                 return Err(format!("data/hand.toml: {n} = {v} is outside {lo}..{hi}"));
             }
         }
+        for (n, v) in [("arm_hand", h.arm_hand), ("arm_way", h.arm_way)] {
+            if !v.iter().all(|x| x.is_finite()) || v.iter().all(|x| x.abs() < 1e-6) {
+                return Err(format!("data/hand.toml: {n} = {v:?} is three finite numbers, not all 0"));
+            }
+        }
         // an action's own numbers are held to the same ranges
         for (kind, t) in [("place", &h.place), ("strike", &h.strike), ("take", &h.take), ("drop", &h.drop)] {
             let Some(t) = t else { continue };
@@ -382,6 +387,16 @@ mod tests {
         assert!((lift - up * 0.1).length() < 1e-9, "a place lifts along up: {lift:?}");
         plain.place = h.place;
         assert!(!h.turn(0.7, Swing::Place, fwd, right, up).abs_diff_eq(h.turn(0.7, Swing::Strike, fwd, right, up), 1e-6), "a wrist roll moves it");
+    }
+
+    /// The arm's vectors are directions: none 0 (`way` would be no number) and each finite.
+    #[test]
+    fn an_arm_without_a_direction_is_refused() {
+        for (from, to) in [("arm_way = [-0.75, 0.5, -0.45]", "arm_way = [0.0, 0.0, 0.0]"), ("arm_hand = [0.55, 0.30, -0.30]", "arm_hand = [nan, 0.0, 0.0]")] {
+            let text = HAND_TOML.replace(from, to);
+            assert_ne!(text, HAND_TOML);
+            assert!(Hand::parse(&text).unwrap_err().contains("arm_"), "{to}");
+        }
     }
 
     /// The bob: no step, only the resting breath; a walk bobs and sways at its own phase; a stop settles.
