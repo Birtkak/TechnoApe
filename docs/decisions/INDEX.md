@@ -398,3 +398,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0388 | The hand's hold: a block as its cube, a bob, and a swing for each action | [items-and-crafting.md](items-and-crafting.md) - The hand's hold | in force |
 | 0389 | Clouds whose cells read as cubes | [rendering-and-lighting.md](rendering-and-lighting.md) - Clouds whose cells read as cubes | in force |
 | 0390 | A strike's melt is laid at once as the still pool it ends as (`Liquids::pour_pool`, `settle_at`) | [physics-and-destruction.md](physics-and-destruction.md) - A strike's melt is laid at rest | in force |
+| 0391 | The crusher is a roller on a shaft of its own that lines up, joins and turns with the one beside it (`links::turn`) | [items-and-crafting.md](items-and-crafting.md) - The crusher's own shaft | in force |

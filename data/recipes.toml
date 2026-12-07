@@ -964,7 +964,7 @@ machine = "electrolyser"
 energy = 2.89e10
 
 # The first machines (ADR 0374): the water wheel, planks round a hub of sticks; the shaft,
-# two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its stamps shod with
+# two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its roller toothed with
 # copper; the chute, two plank troughs. All at a workbench.
 [[recipe]]
 name = "water wheel"

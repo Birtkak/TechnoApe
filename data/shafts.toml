@@ -42,7 +42,7 @@ friction = 5.0
 torque = 1000.0
 speed = 1.5
 
-# A stamp crusher: the axle's cams lift two iron-shod stamps and let them fall on the ore. 300 N m at 0.5 rad/s is
+# The crusher: a toothed iron roller on the shaft through it breaks the ore against its frame. 300 N m at 0.5 rad/s is
 # 150 W (taste default: one good wheel in a brisk stream runs one at full rate).
 [[part]]
 block = "crusher"

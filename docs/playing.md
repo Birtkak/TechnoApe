@@ -181,7 +181,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   shaft` (two logs end to end make 4), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, stone) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
   the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
-  which takes a shaft on any of its four sides: the line turns (each part drawn turning), faster in a brisker stream,
+  which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
+  every placed shaft part at work): the line turns (each part drawn turning), faster in a brisker stream,
   slower with more crushers on it, not at all in still water. The crusher's window has In and Out: chalcopyrite,
   malachite, cassiterite or hematite rubble crushes into two crushed ore (6 s at full rate; the window says whether
   its shaft turns), each melting into an ingot where the rubble did. A chute passes one item a half second from the

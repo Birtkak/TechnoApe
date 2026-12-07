@@ -2446,7 +2446,8 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# The crusher: a stamp mill, two iron-shod stamps lifted by the cams of a shaft joined to any of its four sides. Its
+# The crusher: a toothed iron roller on a shaft through it, joined to a shaft on any of its four sides (its model lies
+# along the one beside it, `links::turn`). Its
 # window is a furnace's (in, out): it crushes ore rubble into twice its weight in crushed ore while its shaft turns
 # (data/recipes.toml `machine = "crusher"`), faster the faster it turns, up to its full rate.
 
