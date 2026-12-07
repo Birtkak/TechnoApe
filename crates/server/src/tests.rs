@@ -7347,6 +7347,16 @@ fn a_player_in_space_is_on_no_body_for_the_destroyer_and_its_ice() {
     assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("ice")), 5);
 }
 
+/// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
+#[test]
+fn a_move_with_a_pitch_that_is_no_number_is_dropped() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: f32::NAN });
+    s.tick();
+    assert!(s.clients[0].player.pitch.is_finite());
+}
+
 /// A chest whose stacks are over their size (a smaller `stack` in data/items.toml) is packed again at a load, once: its
 /// things are not laid on the ground as a pile's too.
 #[test]

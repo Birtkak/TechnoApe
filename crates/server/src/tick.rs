@@ -351,7 +351,7 @@ impl Server {
                     // a dead player stays where it fell (ADR 0040)
                     Recv::Msg(ToServer::Move { .. }) if self.clients[i].vitals.dead.is_some() => {}
                     Recv::Msg(ToServer::Move { pos, fwd, pitch }) => {
-                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) {
+                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) && pitch.is_finite() {
                             self.put(i, DVec3::from_array(pos), DVec3::from_array(fwd.map(f64::from)));
                             self.clients[i].player.pitch = pitch;
                         }
