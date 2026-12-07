@@ -446,7 +446,7 @@ impl Body {
                             let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
                             for k in 0..q * q {
                                 for (z, m) in self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots) {
-                                    // (a reed is its own trunk: a cutout block counts as leaves)
+                                    // (a clump may be its own trunk: a cutout block counts as leaves)
                                     let leaf = leaves.contains(&m);
                                     let wood = !leaf && trunks.contains(&m);
                                     if !wood && !leaf {

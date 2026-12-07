@@ -167,7 +167,7 @@ struct RawTone {
     contrast: Option<f32>,
 }
 /// The fluff of a cutout block (ADR 0090): the planes its faces open on air stand out of the plant, so a crown, a
-/// shrub or a reed bed is a soft mass, not cubes. `fluff` in its row; what it leaves out is the broadleaf's.
+/// shrub is a soft mass, not cubes. `fluff` in its row; what it leaves out is the broadleaf's.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Fluff {
@@ -177,7 +177,7 @@ pub struct Fluff {
     pub push: f32,
     /// How far its outer parts hang down, metres a metre out, 0..1.2 (conifers, willows).
     pub droop: f32,
-    /// Its length over its width, 1..4, along the way from the wood (a frond, a reed's blade).
+    /// Its length over its width, 1..4, along the way from the wood (a frond).
     pub long: f32,
     /// The share of faces that have one, 0..1.
     pub dense: f32,
@@ -212,7 +212,7 @@ pub enum See {
     /// Every pixel there: the block hides what is behind it (every block before ADR 0069).
     #[default]
     Opaque,
-    /// Pixels wholly there or wholly empty (alpha 255 or 0): leaves, a shrub, reed.
+    /// Pixels wholly there or wholly empty (alpha 255 or 0): leaves, a shrub.
     Cutout,
     /// Pixels partly clear (any alpha), drawn blended after the light and tinting the light through it (ADR 0081).
     Glass,
@@ -293,7 +293,7 @@ pub struct Def {
     pub hangs: bool,
     /// A fire (a torch, ADR 0117): out under water, held or placed; its light and flame then are none.
     pub flame: bool,
-    /// Sound passes it without an echo (leaves, a shrub, reed): no wall to the cave reverb (ADR 0054).
+    /// Sound passes it without an echo (leaves, a shrub): no wall to the cave reverb (ADR 0054).
     pub soft: bool,
     /// The model (`data/models/<model>.toml`, ADR 0047) drawn in its cell in place of the cube; the cell
     /// still collides as a whole block.
@@ -404,6 +404,10 @@ impl Def {
 /// `Def::tone` and the renderer's look table.
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
 pub const ROW: [usize; 4] = [1, 0, 2, 3];
+
+/// Blocks taken out of `data/blocks.toml`: their ids stay unused, and a save that holds one loads it as air, its stacks
+/// as empty slots (server `save.rs`).
+pub const DELETED: &[(u16, &str)] = &[(21, "reed")];
 
 /// How many block ids there are, 0..IDS: 12 bits, as a mesh quad and the renderer's look table carry them
 /// (mesh.rs `id_bits`, shader_vertex.wgsl `IDS`).
@@ -847,20 +851,21 @@ holds = [\"flint\", 1.5]
     fn plants_are_soft_and_ground_is_not() {
         for d in BLOCKS.placeable() {
             // (and the crops, simple farming)
-            let plant = d.name.ends_with("leaves") || crate::farm::crop_of(d.id).is_some() || d.name == crate::farm::DEAD || ["shrub", "reed"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || crate::farm::crop_of(d.id).is_some() || d.name == crate::farm::DEAD || d.name == "shrub";
             assert_eq!(d.soft, plant, "{}", d.name);
         }
     }
 
     /// ADR 0069: the plants are seen through, and of the rest only glass (ADR 0081) and a torch (ADR 0117).
     #[test]
-    fn leaves_shrub_and_reed_are_cutout() {
+    fn leaves_and_shrub_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs)
-            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "coal torch", "fire"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
+        assert!(DELETED.iter().all(|d| BLOCKS.get(d.0).is_none()), "a deleted block's id is taken again");
         assert!(!BLOCKS.opaque(AIR) && BLOCKS.opaque(250), "air is not opaque, an unknown id is");
         let air = "[[block]]
 id = 0
@@ -952,7 +957,7 @@ see = \"glass\"
             assert!(Registry::parse(&format!("{head}{bad}")).is_err(), "{why}");
         }
         // the first rows with seasons; the evergreens keep one look
-        for (n, has) in [("grass", true), ("broadleaf leaves", true), ("shrub", true), ("reed", true), ("meadow grass", true), ("spruce leaves", false), ("jungle leaves", false), ("savanna grass", false), ("dirt", false)] {
+        for (n, has) in [("grass", true), ("broadleaf leaves", true), ("shrub", true), ("meadow grass", true), ("spruce leaves", false), ("jungle leaves", false), ("savanna grass", false), ("dirt", false)] {
             assert_eq!(BLOCKS.get(BLOCKS.id(n)).unwrap().seasons.is_some(), has, "{n}");
         }
     }

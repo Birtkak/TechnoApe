@@ -251,7 +251,7 @@ by name. Presentation only: the client reads the file again within a second of a
 unchanged.
 Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 
-### The hand's hold: a block as its cube, a bob, and a swing for each action [draft, 2026-12-06]
+### The hand's hold: a block as its cube, a bob, and a swing for each action [0388, 2026-12-06]
 - **A block in hand is its painted cube** (`models.rs` `held_block`/`held_cube`, the model `held:<block>`): a 16 x 16
   painting a face from the block's own top and side (the texture watcher's `gpu::painting`), a 16 x 16 x 16 box 0.5 m
   a side centred in its cell (`BLOCK_M`), drawn on the models path and lit where it is, at `BLOCK_HOLD` (0.55 m right,
@@ -620,9 +620,9 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
   at the Vegetation that is drawn (the client's setting; the server uses the highest, a lower setting's plants being a
   subset). `clutter::aim_thing` tests `thing_faces`, a plant's six box faces.
 - Left click cuts a plant, whatever is in hand, if what it gives fits. The right click does not pick up a plant (a reed
-  by the water still lets you drink). Only a plant whose row `gives` an item that exists, on a column that holds no
-  pick-up in any season, taken or not, can be cut; a plant that gives nothing (wild wheat, flowers, the berry bush) is
-  not aimed at and the server refuses it.
+  by the water still lets you drink). Every plant drawn can be cut: every
+  row gives something [0376], and none stands on a column that holds a pick-up that gives something, in any season
+  (plants-and-creatures.md, Every plant drawn can be cut).
 - Wire: the same `ToServer::Take { seq, at }`. The server checks reach, finds no pick-up, finds the plant, gives what it
   gives (all must fit) and writes the cell as air: a plain edit sent to every client at once (not through the tick's
   changes, so no water is regapped). A bot's `pick dx dy dz` cuts a plant the same way. No wire or save change.

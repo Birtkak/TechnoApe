@@ -1583,23 +1583,8 @@ impl App {
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        // a full bucket is drawn at its fill: a quarter, half or three quarters of its water (its model's mouth at
-        // that height), the full one its own (the developer, 2026-12-06: "make it so u can visualy see how full the
-        // bucket is")
-        let fill_name = |s: Option<engine::items::Stack>| {
-            s.map(|s| {
-                let n = engine::items::ITEMS.name(s.item);
-                match engine::items::ITEMS.get(s.item).filter(|d| d.full.is_some()) {
-                    Some(_) if (s.payload as i64) < engine::liquid::U => {
-                        let band = (((s.payload as i64).max(0) as u64) * 3 / engine::liquid::U as u64) as usize + 1;
-                        format!("{n} {band}")
-                    }
-                    _ => n.to_string(),
-                }
-            })
-        };
-        let hand = self.hand_shown_now().then(|| fill_name(self.inv.get(self.slot).copied().flatten()));
-        let off_name = fill_name(self.inv.get(engine::items::OFFHAND).copied().flatten());
+        let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(crate::models::stack_name));
+        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(crate::models::stack_name);
         // the held cubes (2026-12-06): a block with no model of its own in the hand or the offhand is drawn as its
         // painting's cube, built for this frame's hand alone (models.rs `want_held`)
         let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
@@ -1622,6 +1607,11 @@ impl App {
                 *o = o.clamp(-0.06, 0.06);
             }
             self.hand_look = Some(p.fwd);
+            // the water of a bucket in hand follows the hand and the steps, as far as the setting lets the hand move
+            let share = self.settings.get(crate::settings::S::HeadBob) / 100.0;
+            let (phase, pace) = self.body.gait();
+            let want = [self.hand_off[0] * 5.0 + 0.1 * pace.min(1.5) * phase.sin(), self.hand_off[1] * 5.0];
+            self.models.slosh.step(want.map(|w| (w * share) as f32), dt_s as f32);
         }
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
@@ -1676,7 +1666,7 @@ impl App {
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
             let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
-            let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
+            let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
             let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
@@ -1686,7 +1676,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone(), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";

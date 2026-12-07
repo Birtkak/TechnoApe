@@ -80,11 +80,6 @@ if __name__ == "__main__":
     written += wild_carrot()
     written += flowers()
     written += flint()
-    # the header says which tool paints them (the Studio shows it)
-    for name in ["wild potato", "wild carrot", "flowers", "flint"]:
-        toml = pc.OUT / f"{name}.toml"
-        text = toml.read_text(encoding="utf-8").replace("tools/paint_clutter.py", "tools/paint_crops_flint.py")
-        toml.write_text(text, encoding="utf-8")
     drafts = pc.DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in written if f not in have]) + "\n", encoding="utf-8")

@@ -124,12 +124,12 @@ const BLOCK_HOLD: (f64, f64) = (0.55, 0.42);
 impl Loaded {
     /// How it lies in a pile (ADR 0114): its scale (the item's size, a model of painted boxes at its real size
     /// unless its file says, a tool `TOOL_LYING` times), its turn (an item standing taller than it is wide laid
-    /// down on its face, +z up) and its bounds so turned.
+    /// down on its face, +z up; a bucket stands) and its bounds so turned.
     pub fn lying(&self, item: bool, tool: bool) -> (f32, Mat4, [Vec3; 2]) {
         let s = self.model.item.unwrap_or(if !self.painted_item() { engine::models::ITEM_M } else { 1.0 }) * if tool { TOOL_LYING } else { 1.0 };
         let [lo, hi] = self.bounds;
         let d = hi - lo;
-        let lay = if item && d.y > d.x.max(d.z) { Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2) } else { Mat4::IDENTITY };
+        let lay = if item && d.y > d.x.max(d.z) && !vessel(&self.name) { Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2) } else { Mat4::IDENTITY };
         let (a, b) = (lay.transform_point3(lo), lay.transform_point3(hi));
         (s, lay, [a.min(b), a.max(b)])
     }
@@ -149,10 +149,10 @@ impl Loaded {
     }
 
     /// A painted item (clutter, a flint tool): painted boxes in one rigid part, held, laid and pictured by its
-    /// bounds (ADR 0114). A figure of several parts (a creature, the furnace) is so by its cell as a voxel model
+    /// bounds (ADR 0114); a bucket's water is no part more. A figure of several parts (a creature, the furnace) is so by its cell as a voxel model
     /// is, painted or not (ADR 0116).
     pub fn painted_item(&self) -> bool {
-        !self.boxes.is_empty() && self.model.parts.len() == 1
+        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER).count() == 1
     }
 
     /// A model meshed: its parts' voxels, then its painted boxes from `paint` (its `.png`; none, no boxes drawn).
@@ -328,13 +328,27 @@ fn glow_strength(c: f32) -> f32 {
 const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
 const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
 
+/// The part of a bucket's model that is its water (tools/paint_buckets.py).
+const WATER: &str = "water";
+/// How far a bucket in hand tips its mouth to the eye, degrees: level, the rim hid all but a full one's water.
+const VESSEL_TIP: f32 = 40.0;
+
+/// Whether the model `name` is a bucket's, empty or at any fill (`stack_name`).
+fn vessel(name: &str) -> bool {
+    let items = &engine::items::ITEMS;
+    items.named(name.trim_end_matches([' ', '1', '2', '3'])).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some())
+}
+
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
+    let c = Vec3::splat(0.5);
+    if vessel(item) {
+        return Mat4::from_translation(c) * Mat4::from_rotation_x(VESSEL_TIP.to_radians()) * Mat4::from_translation(-c);
+    }
     let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
     if !matches!(kind, Some("pick" | "axe" | "hammer")) {
         return Mat4::IDENTITY;
     }
-    let c = Vec3::splat(0.5);
     Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c)
 }
 
@@ -690,9 +704,65 @@ fn about_floor(s: f32) -> Mat4 {
 const HEAD: &str = "head";
 const SWING_ARM: f32 = 1.4;
 
-/// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
-/// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
-/// `look` turns an animal's neck about its up (ADR 0269, `watch::part`), radians to its right.
+/// How full a stack's container is drawn (a bucket; the developer, 2026-12-06: "make it so u can visualy see how full
+/// the bucket is"): 1 to 3 for under a third, two thirds and a whole block of its fluid, 0 for a full one and for
+/// anything else. A payload of 0 is a stack made for show (a recipe's, creative's grid): full.
+pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
+    let (held, whole) = (s.payload, engine::liquid::U as u64);
+    let full = engine::items::ITEMS.get(s.item).is_some_and(|d| d.full.is_some());
+    if full && (1..whole).contains(&held) { held * 3 / whole + 1 } else { 0 }
+}
+
+/// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
+/// bucket's `<name> 1` to `3` (`fill_band`; tools/paint_buckets.py).
+pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, str> {
+    let n: &'static str = engine::items::ITEMS.name(s.item);
+    match fill_band(s) {
+        0 => n.into(),
+        b => format!("{n} {b}").into(),
+    }
+}
+
+/// The water in a bucket in hand (2026-12-06: "half full buckets just should hold less water that moves a bit around
+/// inside"): how far its surface leans, a slope along the item's x and z, on a spring that swings past and settles.
+#[derive(Default)]
+pub struct Slosh {
+    tilt: [f32; 2],
+    v: [f32; 2],
+}
+impl Slosh {
+    /// The steepest it leans: a wave 1.4 px high at the wall of a bucket 8 px wide.
+    const MOST: f32 = 0.35;
+
+    /// `dt` seconds (0.1 at most) toward the slopes `want`.
+    pub fn step(&mut self, want: [f32; 2], dt: f32) {
+        // (about 1.6 swings a second, a few of them before it lies still)
+        const W: f32 = 10.0;
+        const DAMP: f32 = 0.15;
+        for k in 0..2 {
+            self.v[k] += (W * W * (want[k] - self.tilt[k]) - 2.0 * DAMP * W * self.v[k]) * dt;
+            let t = self.tilt[k] + self.v[k] * dt;
+            self.tilt[k] = t.clamp(-Self::MOST, Self::MOST);
+            if t != self.tilt[k] {
+                self.v[k] = 0.0;
+            }
+        }
+    }
+}
+
+/// The boxes of a model's part "water" leaning by `tilt` about each box's middle, as `worn` gives them. A shear, not a
+/// turn: the water keeps to its walls.
+fn sloshed(m: &Model, tilt: [f32; 2]) -> Vec<(usize, Mat4)> {
+    let boxes = m.parts.iter().flat_map(|p| p.boxes.iter().map(move |b| (p.name == WATER, b)));
+    let lean = |b: &engine::models::Bx| {
+        let mut x = Mat4::IDENTITY;
+        (x.x_axis.y, x.z_axis.y) = (tilt[0], tilt[1]);
+        x.w_axis.y = -(tilt[0] * b.size[0] as f32 + tilt[1] * b.size[2] as f32) * 0.5;
+        x
+    };
+    boxes.enumerate().filter(|(_, b)| b.0).map(|(k, b)| (k, lean(b.1))).collect()
+}
+
 /// A painted tool worn (the developer's pick of diegetic ideas, 2026-11-28): the boxes at the ends of its head
 /// across x (those reaching within 3 px of the farthest from the boxes' middle, and at least 6 px out) shortened
 /// toward where they join the head, to 40 % at worn out, each end's boxes together (a point stays on its flint).
@@ -725,6 +795,9 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
         .collect()
 }
 
+/// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
+/// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
+/// `look` turns an animal's neck about its up (ADR 0269, `watch::part`), radians to its right.
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
@@ -841,6 +914,8 @@ pub struct Models {
     pub hand: u32,
     /// How worn the tool in hand is, 0 new to 1 worn out (`worn`): its head's ends worn back.
     pub held_wear: f32,
+    /// The water of a bucket in either hand, first person.
+    pub slosh: Slosh,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -943,6 +1018,7 @@ impl Models {
             spec_place: Mat4::IDENTITY,
             hand: 0,
             held_wear: 0.0,
+            slosh: Slosh::default(),
             figures: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
@@ -1600,6 +1676,8 @@ impl Models {
         let mut bare: Option<(usize, usize, Mat4)> = None;
         // the held item's model and place in its instances
         let mut held: Option<(usize, usize)> = None;
+        // and the offhand's
+        let mut held_off: Option<(usize, usize)> = None;
         // whether an item name is a block one can place
         let block_of = |n: &str| engine::items::ITEMS.named(n).filter(|&id| id != engine::blocks::AIR && BLOCKS.get(id).is_some());
         // the hand's pose in the eye's frame (without the camera's turn): the bob, the look's lag and the swing
@@ -1680,6 +1758,7 @@ impl Models {
             let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
             let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
             let place = (turn * x).as_mat4() * hold * l.held();
+            held_off = Some((m, inst[m].len()));
             inst[m].push((idle(m), t, place, cf as u32, 1.0));
             flames.push((1, m, place, cf));
         }
@@ -1784,6 +1863,12 @@ impl Models {
                             p[n + b] *= w;
                         }
                     }
+                    if [held, held_off].contains(&Some((m, k))) {
+                        let n = p.len() - l.boxes.len();
+                        for (b, w) in sloshed(&l.model, self.slosh.tilt).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
+                            p[n + b] *= w;
+                        }
+                    }
                     p
                 })
                 .collect();
@@ -1826,11 +1911,12 @@ impl Models {
 
 /// The view of a model's slot picture (yaw, pitch), so its painted face shows: a painted item standing taller
 /// than wide (a flint tool) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
-/// from above as it lies, a painted lump (berries, a stone) from three-quarters above; a voxel model as before.
+/// from above as it lies, a painted lump (berries, a stone) from three-quarters above, a bucket so that its water shows; a voxel model as before.
 fn picture_view(l: &Loaded) -> (f32, f32) {
     let d = l.bounds[1] - l.bounds[0];
     match () {
         _ if !l.painted_item() => (35.0, 30.0),
+        _ if vessel(&l.name) => (35.0, 60.0),
         _ if d.y > d.x.max(d.z) => (0.0, 0.0),
         _ if d.y < 0.4 * d.x.max(d.z) => (35.0, 70.0),
         _ => (35.0, 55.0),
@@ -2205,8 +2291,85 @@ mod tests {
         assert!(at(Vec4::Z).normalize().dot(-fwd.as_vec3()) > 0.6, "its painted front to the eye: {}", at(Vec4::Z));
     }
 
-    /// Review of ADR 0114: a painted model's painting missing, unreadable or too small for its boxes refuses the
-    /// model (a reload keeps its last good one); a voxel model reads without one.
+    /// A part-filled bucket is drawn at its fill, everywhere by one name; each name has its model, with its water in a
+    /// part of its own; a stack made for show (no payload) and a full one are the full bucket.
+    #[test]
+    fn a_bucket_is_drawn_as_full_as_it_is() {
+        use engine::items::{Stack, ITEMS};
+        let item = ITEMS.named("water bucket").unwrap();
+        let name = |payload: i64| stack_name(Stack { payload: payload as u64, ..Stack::new(item, 1) });
+        let u = engine::liquid::U;
+        assert_eq!([0, 1, u / 3, u / 2, u * 2 / 3 + 1, u - 1, u].map(name), ["water bucket", "water bucket 1", "water bucket 1", "water bucket 2", "water bucket 3", "water bucket 3", "water bucket"]);
+        assert_eq!(stack_name(Stack { payload: 5, ..Stack::new(ITEMS.named("flint axe").unwrap(), 1) }), "flint axe", "a tool's payload is its wear");
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let mut high = Vec::new();
+        for d in ITEMS.defs.iter().filter(|d| d.full.is_some()) {
+            for n in [format!("{} 1", d.name), format!("{} 2", d.name), format!("{} 3", d.name), d.name.clone()] {
+                let text = std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap_or_else(|e| panic!("{n}: {e}"));
+                let m = Model::parse(&n, &text.replace("\r\n", "\n"), &pal).unwrap();
+                let water = m.parts.iter().find(|p| p.name == "water").unwrap_or_else(|| panic!("{n}: no water"));
+                high.push(water.boxes[0].size[1]);
+            }
+        }
+        assert!(high.len() >= 4 && high.windows(2).all(|h| h[0] < h[1]), "more water, higher: {high:?}");
+        // every fill is held, laid and pictured as the empty bucket is, standing, and its water is seen over the rim
+        let load = |n: &str| {
+            let model = Model::parse(n, &std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap().replace("\r\n", "\n"), &pal).unwrap();
+            let png = painting_of(&model, std::fs::read(dir.join(format!("{n}.png"))).ok(), &pal).unwrap();
+            Loaded::new(n.into(), model, Life::default(), png.as_ref())
+        };
+        let empty = load("bucket");
+        for n in ["water bucket 1", "water bucket 2", "water bucket 3", "water bucket"] {
+            let l = load(n);
+            assert_eq!((l.held(), l.lying(true, false), picture_view(&l), tool_turn(n)), (empty.held(), empty.lying(true, false), picture_view(&empty), tool_turn("bucket")), "{n}");
+            assert_eq!(l.lying(true, false).1, Mat4::IDENTITY, "{n} stands");
+            // (the mouth is 6 px deep and its rim 14 px up; the eye looks down on the hand at about 23 degrees)
+            let w = &l.model.parts.iter().find(|p| p.name == WATER).unwrap().boxes[0];
+            let under = 14.0 - (w.at[1] + w.size[1] as f32);
+            for down in [23.0 + VESSEL_TIP, picture_view(&l).1] {
+                assert!(under < 6.0 * down.to_radians().tan(), "{n}: its water is {under} px under the rim, seen from {down} degrees");
+            }
+        }
+    }
+
+    /// The water in a held bucket leans as the hand moves, swings past and comes to rest, never over its most; its box
+    /// leans about its own middle and stays inside its walls.
+    #[test]
+    fn the_water_in_a_held_bucket_sloshes_and_settles() {
+        let mut s = Slosh::default();
+        let mut run = |want: [f32; 2], secs: f32| {
+            let mut seen = Vec::new();
+            for _ in 0..(secs * 100.0) as usize {
+                s.step(want, 0.01);
+                seen.push(s.tilt[0]);
+                assert!(s.tilt.iter().all(|t| t.abs() <= Slosh::MOST));
+            }
+            seen
+        };
+        assert!(run([0.0; 2], 1.0).iter().all(|t| *t == 0.0), "a still hand, still water");
+        assert!(run([0.2, 0.0], 0.5).iter().any(|t| *t > 0.25), "past where the hand sends it");
+        let back = run([0.0; 2], 6.0);
+        assert!(back.iter().any(|t| *t < -0.05), "and back over the middle");
+        assert!(back[back.len() - 100..].iter().all(|t| t.abs() < 0.005), "then at rest");
+        run([9.0, -9.0], 2.0);
+        for _ in 0..50 {
+            s.step([9.0, -9.0], 0.1);
+            assert!(s.tilt.iter().all(|t| t.is_finite() && t.abs() <= Slosh::MOST), "a slow frame too");
+        }
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("water bucket 2", &include_str!("../../../data/models/water bucket 2.toml").replace("\r\n", "\n"), &pal).unwrap();
+        let lean = sloshed(&m, [0.3, 0.1]);
+        let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+        assert_eq!(lean.len(), 1, "the water alone");
+        let (b, x) = (boxes[lean[0].0], lean[0].1);
+        let [w, h, d] = b.size.map(|v| v as f32);
+        let mid = Vec3::new(w, h, d) * 0.5;
+        assert!((x.transform_point3(mid) - mid).length() < 1e-5, "about its middle");
+        let (l, r) = (x.transform_point3(Vec3::new(0.0, h, d * 0.5)), x.transform_point3(Vec3::new(w, h, d * 0.5)));
+        assert!((l.x, r.x) == (0.0, w) && (r.y - l.y - 0.3 * w).abs() < 1e-4, "higher at +x, between the same walls: {l} {r}");
+    }
+
     /// A flint pick worn: nothing changes new; worn, its four tip boxes (the two points and the flint either
     /// side) shorten toward where they join the head, each end still one piece, and the handle and binding stay.
     #[test]
@@ -2241,6 +2404,8 @@ mod tests {
         }
     }
 
+    /// Review of ADR 0114: a painted model's painting missing, unreadable or too small for its boxes refuses the
+    /// model (a reload keeps its last good one); a voxel model reads without one.
     #[test]
     fn a_painted_model_without_a_good_painting_is_refused() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();

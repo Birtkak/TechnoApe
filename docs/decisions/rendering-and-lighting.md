@@ -491,7 +491,7 @@ traced: shadows and eclipses as before). The sky's point hands over to it as to 
   air's top layer (1500 m over the sea) F3 says there is no air; `Weather::here` holds it there too. Left: F3's top uses
   the nominal 1500 m (the grid's is `max(1500, ground + 30)`).
 
-## Clouds whose cells read as cubes [draft, 2026-12-06]
+## Clouds whose cells read as cubes [0389, 2026-12-06]
 The Clouds setting's "low" and "high" (the cell path, `cl_sample`) read as heaps of blocks, not a soft fog; the
 developer: "make clouds a little bit more voxy".
 - A filled cell's edge is `CL_EDGE` 0.04 of the margin wide (0.15 before), so the density turns on where the cell's

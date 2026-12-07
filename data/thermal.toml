@@ -82,13 +82,13 @@ blocks = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "
     "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3",
     "ladder", "ladder 1", "ladder 2", "ladder 3"]
 
-# A crown, a shrub, reed: mostly air. An estimate: some 50 kg of wet leaf a cubic metre at 3.5 kJ/(kg K), and twice
+# A crown, a shrub: mostly air. An estimate: some 50 kg of wet leaf a cubic metre at 3.5 kJ/(kg K), and twice
 # still air's 0.025 W/(m K).
 [[class]]
 name = "plant"
 conduct = 0.05
 capacity = 0.18e6
-blocks = ["spruce leaves", "broadleaf leaves", "jungle leaves", "acacia leaves", "shrub", "reed", "birch leaves",
+blocks = ["spruce leaves", "broadleaf leaves", "jungle leaves", "acacia leaves", "shrub", "birch leaves",
     "oak leaves", "pine leaves", "willow leaves", "palm leaves", "bamboo leaves", "cactus"]
 
 # Bituminous coal: 0.26 W/(m K), 1350 kg/m3 x 1260 J/(kg K) (Engineering ToolBox).

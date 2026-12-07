@@ -2740,7 +2740,7 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
     let w = world_bands();
     let b = &w.bodies[0];
     let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id));
-    // (a reed is its own trunk: a cutout block counts as leaves)
+    // (a clump may be its own trunk: a cutout block counts as leaves)
     let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id) && !BLOCKS.cutouts().any(|c| c == id);
     for level in 1..heights::FLAT_CANOPY {
         let q = 1i32 << level;

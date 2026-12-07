@@ -448,7 +448,7 @@ impl Textures {
             (&mut f.size, "size", 0.0..=3.0, "A card's width in faces; 0 none"),
             (&mut f.push, "push", 0.0..=1.2, "How far it stands out, metres"),
             (&mut f.droop, "droop", 0.0..=1.2, "How far its outer parts hang down, metres a metre out (conifers, willows)"),
-            (&mut f.long, "long", 1.0..=4.0, "A card's length over its width, along the way from the wood: a frond, a reed's blade"),
+            (&mut f.long, "long", 1.0..=4.0, "A card's length over its width, along the way from the wood: a frond"),
             (&mut f.dense, "dense", 0.0..=1.0, "The share of open faces that have one"),
             (&mut f.light, "light", 0.0..=1.0, "The sun one card lets through to the shade under the crown"),
         ] {

@@ -1191,7 +1191,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prebake_tried: None,
         view: None,
         carried: window,
-        load_peak: 0,
+        load_peak: (0, 0.0),
         body_loads: Default::default(),
     };
     if let Some(n) = note {

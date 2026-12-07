@@ -540,7 +540,7 @@ fn minerals(b: &engine::world::Body) -> Vec<String> {
 fn near_spawn(b: &engine::world::Body) -> String {
     use engine::world::CS;
     const NEAR: i32 = 64;
-    // the wild crops are rare (5 to 60 a km2): a wider look, so the report says whether a playthrough can meet one
+    // the wild crops are rare (60 to 200 a km2, ADR 0378): a wider look, so the report says whether a playthrough can meet one
     const NEAR_WILD: i32 = 400;
     let Some(seed) = b.baked_seed() else { return "null".into() };
     let (f, si, sj) = b.locate(b.spawn);

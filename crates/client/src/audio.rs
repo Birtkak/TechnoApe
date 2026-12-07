@@ -2058,7 +2058,7 @@ mod tests {
         for name in ["dig.plant", "place.plant", "step.plant", "step.water", "splash"] {
             assert!(rows.iter().any(|r| r.name == name), "{name}");
         }
-        for name in ["shrub", "reed", "oak leaves", "spruce leaves"] {
+        for name in ["shrub", "oak leaves", "spruce leaves"] {
             let id = BLOCKS.id(name);
             assert_eq!(BLOCKS.get(id).unwrap().sound, "plant", "{name}");
         }

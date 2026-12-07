@@ -104,7 +104,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     // snow, ice or rock in eighths lying on the block aimed at, or on the fluid's cell (ADR 0189): named first,
     // with its depth in eighths and what it lies on
     let (b, on, under) = match look {
-        edit::Look::Block(b) => (b, 1, BLOCKS.get(w.block(b)).map_or("?".to_string(), |d| d.name.clone())),
+        edit::Look::Block(b) => (b, 1, BLOCKS.get(edit::turned_of(w.block(b))).map_or("?".to_string(), |d| d.name.clone())),
         edit::Look::Fluid(b, k) => (b, 0, engine::fluids::FLUIDS.now().get(k).name.clone()),
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
@@ -131,7 +131,9 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
-            Looked { what: look, name: d.name.clone(), note, item: None, model: None }
+            // (a turned twin, a laid log, by the name of the item it was placed from)
+            let name = BLOCKS.get(edit::turned_of(m)).map_or("?".to_string(), |d| d.name.clone());
+            Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
@@ -252,28 +254,31 @@ fn openable_path(line: &str) -> Option<std::path::PathBuf> {
     let word = line[at..at + len].trim_end_matches([',', ';', ')', ']', '"', '\'']);
     let here = std::env::current_dir().ok()?.canonicalize().ok()?;
     let path = here.join(word).canonicalize().ok()?;
-    path.starts_with(&here).then_some(path)
+    // (back on the plain working folder: the shell does not open the `\\?\` paths `canonicalize` gives on Windows)
+    Some(std::env::current_dir().ok()?.join(path.strip_prefix(&here).ok()?))
+}
+
+/// What a hotbar slot shows over its stack's look: how many (in creative too, bugs/2026-12-06_15-01-16: "show numbers
+/// in your inventory so u see how many items u have"), or a tool's wear.
+fn slot_shown(s: engine::items::Stack) -> hud::Slot {
+    hud::Slot { count: Some(s.n as u32), wear: wear(s) }
 }
 
 /// Opens `path`'s location in the platform's file manager (a folder as itself, a file as the folder it lies in), best
 /// effort: a run off screen has no one to show it to.
 ///
-/// Windows opens it with `cmd /C start "" <path>`, not by spawning `explorer` itself: spawned directly from the game,
-/// explorer came up with "Application Error 0xc0000142" (the developer, bugs/2026-12-06_14-08-21's follow-up), while
-/// the shell's own `start` opens a folder as the desktop does.
+/// Windows opens it by `ShellExecuteW`, as a double-click does: `explorer` spawned from the game came up with
+/// "Application Error 0xc0000142" (bugs/2026-12-06_14-08-21's follow-up), and `cmd /C start` reads an `&` in a
+/// folder's name as a second command and never says that it failed.
 fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     let folder = if path.is_dir() { path.to_path_buf() } else { path.parent().map_or_else(|| path.to_path_buf(), std::path::Path::to_path_buf) };
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        // (no console window: this is a GUI game)
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &folder.to_string_lossy()])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("cmd /C start: {e}"))
+        use windows::{core::{w, HSTRING, PCWSTR}, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}};
+        let dir = HSTRING::from(folder.as_os_str());
+        // (over 32 is a success, as its documentation has it)
+        let r = unsafe { ShellExecuteW(None, w!("open"), &dir, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize;
+        if r > 32 { Ok(()) } else { Err(format!("the shell's error {r}")) }
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -2584,23 +2589,20 @@ impl App {
         self.growing.push((self.start.elapsed().as_secs_f64() + GROW_S, b, m, tag, false));
     }
 
-    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the
-    /// chunks the load began with that have arrived. `peak` is the count of the first frame that wanted any (set once,
-    /// so the bar fills as they come instead of chasing a count that grows as the view asks for more) -- it used to
-    /// take the running maximum, which left the bar at 0 until the end (the developer, 2026-12-06: "the loading bar
-    /// progress always stays stuck on 0 procent").
-    fn load_fill(missing: u32, peak: &mut u32) -> f32 {
-        if *peak == 0 {
-            *peak = missing;
+    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the most
+    /// chunks the load saw missing that have arrived, and never less than it has shown. `seen`: that most and that
+    /// fill. (The first frame may ask for few and a later one for hundreds: against the first's count alone the bar
+    /// stood at 0, the developer, 2026-12-06: "the loading bar progress always stays stuck on 0 procent".)
+    fn load_fill(missing: u32, seen: &mut (u32, f32)) -> f32 {
+        seen.0 = seen.0.max(missing);
+        if seen.0 > 0 {
+            seen.1 = seen.1.max(1.0 - missing as f32 / seen.0 as f32);
         }
-        if *peak == 0 {
-            return 0.0;
-        }
-        (1.0 - missing.min(*peak) as f32 / *peak as f32).clamp(0.0, 1.0)
+        seen.1
     }
 
     /// Until the world is in (ADR 0073): the loading screen over it in the same window, its bar the chunks
-    /// still missing against the chunks the load began with (the bake's own bar is the title's, ADR 0057).
+    /// still missing against the most it saw missing (the bake's own bar is the title's, ADR 0057).
     pub(crate) fn loading_screen(&mut self) {
         let (lw, lh) = self.ui_size();
         let missing = self.drawn.streaming.0;
@@ -2762,7 +2764,7 @@ impl App {
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
             .chain([engine::items::OFFHAND])
-            .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
+            .map(|k| self.inv.get(k).copied().flatten().map(slot_shown))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
         // the title menu shows the orbit view and itself only
@@ -2778,7 +2780,7 @@ impl App {
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
-                    self.look_of(p, s.item, x, y, size, season);
+                    self.look_of(p, s, x, y, size, season);
                 }
             }) };
         if !title && !self.creative && !self.spectator {
@@ -2954,7 +2956,7 @@ impl App {
             let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0));
             match l.what {
                 edit::Look::Block(hit) => {
-                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or(self.world.block(hit), |d| d.look);
+                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
@@ -3256,6 +3258,9 @@ mod complete_tests {
         assert!(openable_path("saved to ../../etc/").is_none());
         assert!(openable_path("saved to saves/../..").is_none(), "climbing out of the folder is refused");
         assert!(openable_path("nothing to open here").is_none());
+        // a plain path: the shell does not open the `\\?\` form `canonicalize` gives
+        let p = openable_path("bug report saved to out/path-test/").unwrap();
+        assert!(p.is_absolute() && !p.to_string_lossy().starts_with(r"\\?\"), "{}", p.display());
         let _ = std::fs::remove_dir("out/path-test");
     }
 
@@ -3276,13 +3281,17 @@ mod complete_tests {
     /// end, the fraction chasing a maximum that grew with the view.
     #[test]
     fn the_ingame_loading_bar_fills_as_the_chunks_arrive() {
-        let mut peak = 0;
+        let mut peak = (0, 0.0);
         let seen: Vec<f32> = [0u32, 300, 240, 180, 60, 0].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
         assert_eq!(seen[0], 0.0, "nothing wanted yet: no bar");
         assert!(seen.windows(2).all(|w| w[0] <= w[1] + 1e-6), "the bar never falls: {seen:?}");
         assert!((seen[2] - 0.2).abs() < 1e-6, "240 of 300 left is a fifth done: {seen:?}");
         assert_eq!(*seen.last().unwrap(), 1.0, "and ends full");
-        assert_eq!(peak, 300, "the count is the load's first, not the largest seen");
+        // more asked for after the first frame: the bar still moves, and does not fall
+        let mut peak = (0, 0.0);
+        let seen: Vec<f32> = [10u32, 5, 300, 200, 100].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
+        assert_eq!(seen[1..4], [0.5; 3], "{seen:?}");
+        assert!(seen[4] > 0.6, "two thirds in: {seen:?}");
     }
 
     #[test]
@@ -3419,6 +3428,24 @@ mod looked_tests {
         }
         let l = looked(&w, edit::Look::Fluid(at(-1), lava), Some(21.5));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Lava", "1150.0 °C, 1.0 m deep"));
+    }
+
+    /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".
+    #[test]
+    fn the_panel_names_a_laid_log_as_the_log() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("oak log side 1"));
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).name, "oak log");
+    }
+
+    /// A creative hotbar's slot tells its count too (bugs/2026-12-06_15-01-16).
+    #[test]
+    fn a_hotbar_slot_tells_how_many_it_holds() {
+        let s = slot_shown(engine::items::Stack { n: 37, ..engine::items::Stack::new(BLOCKS.id("granite"), 1) });
+        assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
     }
 
     /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.

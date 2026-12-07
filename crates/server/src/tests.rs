@@ -2242,7 +2242,7 @@ fn a_take_aimed_at_a_thing_takes_it_and_one_aimed_past_it_does_not() {
 }
 
 /// What clutter a column holds at time 0, for the plant tests (ADR 0147): its air cell over the ground, a
-/// pick-up lying there now, whether a pick-up lies there in any season, and the plant at the most Vegetation. Columns within `r` of the spawn, near first.
+/// pick-up lying there now, whether a pick-up that gives something lies there in any season, and the plant at the most Vegetation. Columns within `r` of the spawn, near first.
 struct Col0 {
     at: Block,
     now: Option<engine::clutter::Thing>,
@@ -2250,7 +2250,7 @@ struct Col0 {
     plant: Option<engine::clutter::Thing>,
 }
 fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
-    use engine::clutter::{pick, pickup_at, plant, Kind, CLUTTER, VEGETATION, WADE};
+    use engine::clutter::{pick, pickup_at, plant, CLUTTER, VEGETATION, WADE};
     let w = &s.world;
     let b = &w.bodies[0];
     let seed = b.baked_seed().unwrap();
@@ -2269,7 +2269,7 @@ fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
                 return None;
             }
             let wet = b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0);
-            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, &tile.trees).is_some_and(|t| CLUTTER[t.row].kind == Kind::Pickup));
+            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, &tile.trees).is_some_and(|t| CLUTTER[t.row].gives.is_some()));
             let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
             let plant = plant(seed, f, i, j, biome, top, engine::clutter::part(up, 0.0, b.year) / 2, VEGETATION[2], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
             Some(Col0 { at, now: pickup_at(w, at, 0.0), any, plant })
@@ -2308,23 +2308,28 @@ fn take_once(s: &mut Server, l: &Link<ToServer, ToClient>, seq: u32, at: Block) 
     (got.contains(&ToClient::Done { seq, ok: true }), got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.iter().any(|e| e.0 == at))))
 }
 
-/// A plant on a column that holds a pick-up in any season is not cut (ADR 0147): the cut's air edit would
-/// hide the pick-up for good. The stone under the grass is taken, and the grass then refused; a grass whose
-/// column's pick-up is out in another season is refused now. No plant gives nothing (ADR 0376: no fake clutter).
+/// No plant stands on a column that holds a pick-up in any season (ADR 0147, `clutter::stands`; the mesher draws none
+/// there): the cut's air edit would hide the pick-up for good. `c.plant` is the roll's, before that rule: the stone is
+/// taken and nothing is left to cut; where the pick-up is out in another season there is nothing now. No plant
+/// gives nothing (ADR 0376: no fake clutter).
 #[test]
-fn a_plant_over_a_pick_up_is_not_cut() {
+fn no_plant_is_cut_where_a_pick_up_lies() {
     use engine::clutter::CLUTTER;
     // (every plant gives, so a column with a plant is one whose plant gives; `parse` holds it)
     assert!(CLUTTER.iter().filter(|r| r.kind == engine::clutter::Kind::Plant).all(|r| r.item().is_some()), "no fake clutter");
     let gives = |c: &Col0| c.plant.is_some_and(|p| CLUTTER[p.row].item().is_some());
     // the stone under the grass: taken, then the grass is refused
-    let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_some() && gives(c)).expect("a pick-up under a plant that gives").at);
+    let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_some() && c.any && gives(c)).expect("a pick-up under a plant that gives").at);
     assert_eq!(take_once(&mut s, &l, 1, at), (true, false), "the pick-up is taken");
-    assert_eq!(take_once(&mut s, &l, 2, at), (false, false), "the plant over a taken pick-up is not cut");
+    assert_eq!(take_once(&mut s, &l, 2, at), (false, false), "no plant stood over it");
     // a pick-up of another season: the plant is refused now
     let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_none() && c.any && gives(c)).expect("a plant on a column with a pick-up in another season").at);
-    assert_eq!(take_once(&mut s, &l, 1, at), (false, false), "a column whose pick-up is out in another season keeps its plant");
+    assert_eq!(take_once(&mut s, &l, 1, at), (false, false), "nor where the pick-up is out in another season");
     assert!(s.clients[0].slots.iter().all(|x| x.is_none()), "nothing given");
+    // fallen leaves give nothing: they are broken, then the grass over them is cut
+    let (mut s, l, at) = beside(|s| columns_near_spawn(s, 80).into_iter().find(|c| c.now.is_some() && !c.any && gives(c)).expect("fallen leaves under a plant").at);
+    assert_eq!(take_once(&mut s, &l, 1, at), (true, false), "the leaves are broken");
+    assert_eq!(take_once(&mut s, &l, 2, at), (true, true), "the grass over them is cut");
 }
 
 /// Reeds standing in water are cut (ADR 0147): the fibre arrives and the water in and around the cell is

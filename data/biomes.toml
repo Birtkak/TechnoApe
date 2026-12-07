@@ -15,7 +15,7 @@
 # `fork` of its height into `limbs` limbs, each spreading into branches under a dome of leaves `depth`
 # blocks thick each way; `thick`: a large one stands on a 2 x 2 trunk), flat (the same with a flat top: the
 # savanna's), droop (a willow: a flatter cap and curtains of leaves hanging to the ground), palm (fronds on a
-# bare trunk), column (a cactus, a reed: `trunk` only; with `leaves` and a radius, a clump of stalks:
+# bare trunk), column (a cactus: `trunk` only; with `leaves` and a radius, a clump of stalks:
 # bamboo), bush (`leaves` only). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
 # where its height falls in that range, and its crown is 2, 1 or 0 blocks narrower than `radius` (0..6).
 # `warm`: it grows only where the year's mean air is at least this, C (ADR 0092).

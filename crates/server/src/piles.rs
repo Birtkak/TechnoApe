@@ -717,8 +717,8 @@ impl Server {
     }
 
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
-    /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. With
-    /// no pick-up there in any season it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
+    /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. Where
+    /// none lies it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
     /// the most Vegetation any client draws: what it gives must fit, and the cell is written as air, an edit that
     /// hides the column's clutter for everyone and in the save. It is sent at once, not through the tick's
     /// `changed`: air stays air, so no water is regapped or woken and nothing falls.

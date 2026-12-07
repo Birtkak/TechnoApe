@@ -18,9 +18,9 @@ pub const DIR: &str = "data/plants";
 pub const MAX_W: usize = 64;
 pub const MAX_H: usize = 80;
 
-/// A new plant's row: grass ground, the warm seasons, two planes.
+/// A new plant's row: grass ground, the warm seasons, two planes, cut for a plant fibre (the game refuses a plant that gives nothing).
 pub fn new_row(name: &str, planes: u8) -> String {
-    format!("[[clutter]]\nname = \"{name}\"\nkind = \"plant\"\nplanes = {planes}\non = [\"grass\", \"meadow grass\"]\nseason = [\"spring\", \"summer\", \"autumn\"]\n")
+    format!("[[clutter]]\nname = \"{name}\"\nkind = \"plant\"\ngives = [\"plant fibre\", 1]\nplanes = {planes}\non = [\"grass\", \"meadow grass\"]\nseason = [\"spring\", \"summer\", \"autumn\"]\n")
 }
 
 /// A new plant's first painting, 32 px square: a tuft of blades in the palette's greens (its first colour when
@@ -555,7 +555,7 @@ mod tests {
         let rows = engine::clutter::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let r = rows.iter().find(|r| r.name == "clover").expect("its row");
         assert_eq!((r.kind, r.planes), (engine::clutter::Kind::Plant, 3));
-        assert!(rows.iter().any(|r| r.name == "berry bush"), "the other rows kept");
+        assert!(rows.iter().any(|r| r.name == "fern"), "the other rows kept");
         let back = read(&std::fs::read(d.join("plants/clover.1.png")).unwrap(), &pal).unwrap();
         assert_eq!(back, alt, "the painting as painted");
         // a refused one writes nothing: too wide, or a colour off the palette
