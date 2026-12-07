@@ -11,7 +11,7 @@ place = [{ at = [1, 0, 1], block = "portable boiler" }]
 callout = [{ at = [1, 0, 1], text = "bronze, a bucket, stone" }]
 
 [[step]]
-text = "Join a shaft to any of its four sides, and the shaft to a machine."
+text = "A shaft runs through it. Join more shaft, or a machine, to either end."
 place = [{ at = [1, 0, 2], block = "wooden shaft" }, { at = [1, 0, 3], block = "crusher" }]
 callout = [{ at = [1, 0, 3], text = "crusher" }]
 

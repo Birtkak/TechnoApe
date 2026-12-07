@@ -1091,17 +1091,18 @@ The developer dropped the work on making water drive the wheel ("go directly for
 one: called "Portable Boiler", the first and cheapest, of bronze, "only enough to power 1 or 2 small machines". The
 wheel stays in the game as it is.
 - **One block** that is firebox, boiler and piston: no pipes. It is a furnace row (`[[furnace]]` `portable boiler`) whose
-  one work, `boil water for steam`, takes a water bucket and gives the empty one after 600 s, and a shaft part of a
-  new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`), joined on its four
-  sides. It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
+  one work, `boil water for steam`, boils a full bucket away in 600 s, unit by unit, and gives the empty one, and a
+  shaft part of a new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`). A real
+  shaft runs through it (the developer: "have the inside be a real shaft that is turning"), so it joins at its two ends
+  and is turned as a shaft is (twin `portable boiler 1`). A block and a half tall ("make it taller"). It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
   save are the furnaces' own.
 - **Numbers** (taste defaults but for the developer's one or two machines): 1000 N m, 1.5 rad/s: two crushers at full
   rate, three at about a quarter; 3 bronze ingots, a bucket and 3 stone; steam up in 20 s; 10 minutes a bucket.
 - **Dry, it stops**; it does not burst. The design's bursting boiler is left for the big one.
 - **Drawn** lit, turning or both: a machine's model may have the states `lit` and `turning` beside `working`
   (`Models::set_machine`); one without plays `working`, as before.
-Shortcuts: a part full bucket lasts as long as a full one; the steam leaves the world's water (booked), it does not
-become the air's vapour.
+Shortcuts: the steam leaves the world's water (booked), it does not become the air's vapour; its top half block stands
+in the cell over it, which stays free, so a chute there is drawn through its chimney.
 Next, on the developer's word: a **multiblock boiler of steel, much better** than this one. There is no steel yet.
 
 ## No longer holds

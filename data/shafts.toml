@@ -9,7 +9,7 @@
 #   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
 #   Cd about 2); its torque that force times the radius.
 # shaft (an axle along its turn): joins parts along its axle.
-# engine (joined on its four sides): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
+# engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
 #   falling evenly to nothing at `speed` (rad/s), so it never runs away; without steam, nothing.
 # load (joined on its four sides): while it works it takes `torque` (N m) from the shaft and works at full rate at
 #   `speed` (rad/s) or faster, slower in proportion below it.

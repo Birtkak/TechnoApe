@@ -1007,9 +1007,8 @@ rise = 4
 fall = 2
 hrr = 75000
 
-# One bucket boils away in 10 minutes, its steam turning the shaft (data/shafts.toml); the empty bucket comes out.
+# A full bucket boils away in 10 minutes (a part full one sooner), its steam turning the shaft (data/shafts.toml); the empty bucket comes out.
 # Taste default, not the water's heat: boiling a full bucket's cubic metre takes 2.6 GJ, over 9 hours of this fire.
-# shortcut: a bucket part full lasts as long as a full one.
 [[melt]]
 name = "boil water for steam"
 in = ["water bucket", 1]

@@ -190,9 +190,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
 - The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 stone, at a
-  workbench). Put it down, a shaft or a crusher's shaft against any of its four sides; right click: a water bucket in
-  In, wood, coal or charcoal in Fuel; light it with the bow drill as any furnace (water first: dry, it will not light).
-  In about 20 s it has steam up and turns the shaft: two crushers at full rate, a third slows them all. A bucket lasts
-  10 minutes, then the empty one lies in Out; dry, it burns no more fuel and stops. A chest of water buckets and wood
+  workbench), a block and a half tall. A shaft runs through it, laid as a shaft is (out of the side clicked, on a top
+  along the look); join shafts or a crusher to either end. Right click: a water bucket in In, wood, coal or charcoal in
+  Fuel; light it with the bow drill as any furnace (water first: dry, it will not light).
+  In about 20 s it has steam up and turns the shaft: two crushers at full rate, a third slows them all. A full bucket
+  lasts 10 minutes, then the empty one lies in Out; dry, it burns no more fuel and stops. A chest of water buckets and wood
   over it with a chute, and a chute under it to a chest for the empty ones, keeps it going. Dug up, it gives itself and
   what was in it. `/give portable_boiler`. Check: `cargo test -p server boiler`, `cargo test -p engine boiler`.

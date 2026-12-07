@@ -219,89 +219,96 @@ clip = "work"
 
 
 def portable_boiler():
-    """A portable boiler inside its one cell (ADR 0384): a stone firebox with an iron door, an eight-sided bronze drum on
-    its back half with a chimney, and in front of it a cylinder whose rod pushes a slotted yoke to and fro, which turns
-    the crank on the axle through the cell's middle (where a shaft joins); the flywheel outside at one end."""
-    m = Parts("portable boiler", w=256)
+    """A portable boiler a block and a half tall (ADR 0384), the wooden shaft running right through it along x: a stone
+    firebox under it, behind the shaft an upright eight-sided bronze boiler with its chimney, and in front a cylinder
+    whose rod pushes a yoke to and fro round the eccentric on the shaft, with a flywheel beside it."""
+    m = Parts("portable boiler", w=256, turn=[0, -90, 0])
     bronze = lambda key: pc.metal(key, ramp="bronze")
     iron = lambda key: pc.metal(key, ramp="wrought iron")
-    m.box((2, 0, 3), (23, 10, 27), pc.stone("firebox"))
-    m.box((7, 1, 2), (12, 8, 1), iron("door frame"))
-    m.box((9, 2, 1.5), (8, 6, 1), pc.glow("door"))
-    # the drum along x, its middle y 17, z 26, two iron bands round it; the chimney at one end
-    m.box((3, 11, 22), (20, 12, 8), bronze("drum"))
-    m.box((3.5, 13, 20.5), (19, 8, 11), bronze("drum sides"))
-    for k, x in enumerate([6, 18]):
-        m.box((x, 10.5, 21.5), (2, 13, 9), iron(("band", k)))
-    m.box((3.5, 22, 24), (4, 10, 4), iron("chimney"))
-    # the steam pipe: up out of the drum, forward and down into the cylinder
-    m.box((12, 23, 25), (2, 4, 2), bronze("riser"))
-    m.box((12, 25, 4), (2, 2, 21), bronze("pipe"))
-    m.box((12, 19, 4), (2, 6, 2), bronze("drop"))
-    # the cylinder, flanged at both ends, on its saddle
-    m.box((10, 10, 3), (6, 3, 5), iron("saddle"))
-    m.box((10, 13, 2), (6, 6, 8), bronze("cylinder"))
-    for k, z in enumerate([1.5, 9]):
-        m.box((9.5, 12.5, z), (7, 7, 1), iron(("flange", k)))
-    for k, x in enumerate([4, 20]):
-        m.box((x, 10, 14), (3, 5, 4), iron(("axle stand", k)))
-    # joined: the bearing where a shaft is driven, as the crusher's
-    for side, x in [("-x", 0), ("+x", 30)]:
-        m.part(f"link{side}", [4, 4, 4])
-        m.box((x, 13, 13), (2, 6, 6), iron(("x bearing", side)))
-    for side, z in [("-z", 0), ("+z", 30)]:
-        m.part(f"link{side}", [4, 4, 4])
-        m.box((13, 13, z), (6, 6, 2), iron(("z bearing", side)))
-    # the rod and its yoke, drawn at the stroke's middle: two cheeks with the slot the crank's pin rides in between
+    # the bed, and the firebox's door in its front
+    m.box((1, 0, 1), (30, 8, 30), pc.stone("firebox"))
+    m.box((3, 0.5, 0.5), (11, 7, 1), iron("door frame"))
+    m.box((5, 1.5, 0), (7, 5, 1), pc.glow("door"))
+    # the boiler: eight sides of two crossed boxes (middle x 9, z 25.5), two iron bands, a dome and the chimney
+    m.box((3, 8, 21.5), (12, 28, 8), bronze("boiler"))
+    m.box((5, 7.5, 19.5), (8, 29, 12), bronze("boiler sides"))
+    for k, y in enumerate([11, 31]):
+        m.box((2.5, y, 21), (13, 2, 9), iron(("band", k)))
+        m.box((4.5, y + 0.25, 19), (9, 2, 13), iron(("band sides", k)))
+    m.box((5.5, 36, 22), (7, 3, 7), bronze("dome"))
+    m.box((7, 38.5, 23.5), (4, 8, 4), iron("chimney"))
+    m.box((6, 45, 22.5), (6, 3, 6), iron("chimney cap"))
+    # the steam pipe: out of the boiler's side, forward over the shaft and down into the cylinder
+    m.box((14.5, 27, 24), (6, 2, 2), bronze("outlet"))
+    m.box((19, 26.5, 4), (2, 2, 21), bronze("pipe"))
+    m.box((19.25, 18, 3.5), (2, 9, 2), bronze("drop"))
+    # the cylinder on its saddle, flanged at both ends, level with the shaft
+    m.box((17.5, 7.5, 2), (5, 6, 5), iron("saddle"))
+    m.box((17, 13, 1), (6, 6, 7), bronze("cylinder"))
+    for k, z in enumerate([0.25, 7.5]):
+        m.box((16.5, 12.5, z), (7, 7, 1), iron(("flange", k)))
+    # the shaft's two bearings, on the bed
+    for k, x in enumerate([3.5, 28]):
+        m.box((x, 7.75, 12.5), (2, 6, 7), iron(("bearing", k)))
+        m.box((x - 0.25, 11.5, 11.5), (2, 9, 9), pc.wood(("bearing block", k)))
+    # the rod and its yoke, drawn at the stroke's middle, round the eccentric (radius 3.5, its middle 2.5 off the shaft's)
     m.part("rod", [4, 4, 4])
-    m.box((12.5, 15.5, 6), (1, 1, 8), iron("rod"))
-    for k, z in enumerate([14, 17]):
-        m.box((12, 11.5, z), (2, 9, 1), iron(("cheek", k)))
-    for k, y in enumerate([11, 20]):
-        m.box((12, y, 14), (2, 1, 4), iron(("yoke end", k)))
-    m.part("crank", [4, 4, 4])
-    m.box((2, 15, 15), (10, 2, 2), iron("axle"))
-    m.box((15, 15, 15), (14, 2, 2), iron("axle 2"))
-    for k, x in enumerate([11, 14]):
-        m.box((x, 14.5, 14.5), (1, 6, 3), iron(("web", k)))
-    m.box((12, 18, 15), (2, 2, 2), iron("pin"))
-    # (the flywheel: a hub, four spokes and eight felloes, at x 26)
+    m.box((19.25, 15.25, 7.75), (1, 1, 4), iron("rod"))
+    for k, z in enumerate([11, 20]):
+        m.box((19, 9, z), (2, 14, 1), iron(("cheek", k)))
+    for k, y in enumerate([8.5, 22.5]):
+        m.box((19.25, y, 11.25), (1, 1, 9), iron(("yoke end", k)))
+    # the shaft itself, as `wooden_shaft` draws it, so a run of shafts goes on through
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("boiler shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("boiler shaft corners"), (45, 0, 0))
+    m.box((7, 19, 15), (20, 1, 2), iron("key"))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    m.box((19.5, 14, 11.5), (1, 9, 9), iron("eccentric"))
+    m.box((19.25, 14, 11.5), (1, 9, 9), iron("eccentric corners"), (45, 0, 0))
+    # (the flywheel: a hub, four spokes and eight felloes)
+    m.box((24.5, 11.5, 11.5), (3, 9, 9), iron("hub"))
     for k in range(4):
-        about_x(m, (1, 2, 10), 5, 90 * k, iron(("spoke", k)), 26.5, share="boiler spoke")
+        about_x(m, (1, 2, 6), 6, 90 * k, iron(("spoke", k)), 25.5, share="boiler spoke")
     for k in range(8):
-        about_x(m, (2, 2, 9), 10.5, 45 * k + 22.5, iron(("felloe", k)), 26, radial=False, share="boiler felloe")
-    # the pin 3 px over the axle at rest: turned by a about x (+y towards +z) it lies 3 sin a along z, and the rod with it
+        about_x(m, (2, 2, 8), 9, 45 * k + 22.5, iron(("felloe", k)), 25, radial=False, share="boiler felloe")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("boiler coupling", side))
+    # the eccentric's middle 2.5 px over the shaft's at rest: turned by a about x (+y towards +z) it lies 2.5 sin a along
+    # z, and the yoke with it
     n = 16
-    keys = [f'  {{ part = "rod", t = {2 * k / n:.4f}, move = [0, 0, {3 / 4 * math.sin(2 * math.pi * k / n):.4f}] }},' for k in range(n + 1)]
+    keys = [f'  {{ part = "rod", t = {4 * k / n:.4f}, move = [0, 0, {2.5 / 4 * math.sin(2 * math.pi * k / n):.4f}] }},' for k in range(n + 1)]
     more = """
 # the fire door, over the chimney, and the cylinder's end
 [[point]]
 name = "door"
 part = "body"
-at = [3.25, 1.25, 0.25]
+at = [2.125, 1, -0.25]
 
 [[point]]
 name = "chimney"
 part = "body"
-at = [1.375, 8, 6.5]
+at = [2.25, 12.25, 6.375]
 
 [[point]]
 name = "steam"
 part = "body"
-at = [3.25, 5, 0.5]
+at = [5, 5, 0.25]
 
-# the crank turns and the rod goes to and fro with its pin
+# the shaft turns as the ones joined to it (`TURNING`'s 4 s) and the rod goes to and fro with its eccentric
 [[clip]]
 name = "turn"
-length = 2.0
+length = 4.0
 loop = true
 key = [
-  { part = "crank", t = 0.0, turn = [0, 0, 0] },
-  { part = "crank", t = 2.0, turn = [360, 0, 0] },
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
 """ + "\n".join(keys) + """
 ]
 
-# lit: its fire burns and the water is not boiling yet; turning: its shaft turns it, its fire out; working: both
+# lit: its fire burns and the water is not boiling yet; turning: its shaft turns, its fire out; working: both
 [[state]]
 name = "lit"
 effects = [{ effect = "smoke", point = "chimney" }]
@@ -319,7 +326,7 @@ effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = 
 sound = "furnace.burn"
 light = { point = "door", colour = "lamp", strength = 0.8 }
 """
-    return m.write("copper", "a stone firebox, a bronze drum with its chimney, and a cylinder turning a crank and a flywheel", more=more)
+    return m.write("copper", "a stone firebox, an upright bronze boiler with its chimney, and a cylinder turning the oak shaft through it", more=more)
 
 
 if __name__ == "__main__":
