@@ -573,3 +573,9 @@ data/textures/copper-stained rock rubble.png
 data/textures/quartz-veined rock rubble.png
 data/textures/greisen rubble.png
 data/textures/bleached rock rubble.png
+data/models/water bucket 1.toml
+data/models/water bucket 1.png
+data/models/water bucket 2.toml
+data/models/water bucket 2.png
+data/models/water bucket 3.toml
+data/models/water bucket 3.png

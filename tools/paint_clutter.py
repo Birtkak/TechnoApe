@@ -4,6 +4,8 @@ at 32 pixels a metre, from data/palette.toml's colours only (ADR 0081). Every fi
 
     python -I tools/paint_clutter.py
 
+(The buckets are tools/paint_buckets.py's, the wild crops, the flowers and the flint tools/paint_crops_flint.py's.)
+
 The style: clear shapes (the developer, 2026-11-12), in the flora's rich eight-tone ramps (2026-11-13): dark at the
 root and in shade, lit at the tips and on top, no painted outlines (real shadow does that). A model sits
 in its cell with its corner at 0 (x and z 0..32 px, y up from the ground), roughly centred, as the mesher turns it
@@ -113,7 +115,7 @@ class Model:
             img.putpixel((x, y), c)
         img.save(OUT / f"{self.name}.png")
         lines = [f"# A draft {self.name.split('.')[0]} (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted",
-                 f"# boxes at 32 px a metre ({note}); made by tools/paint_clutter.py.",
+                 f"# boxes at 32 px a metre ({note}); made by tools/{Path(sys.argv[0]).name}.",
                  f"colours = [\"{colours}\"]"] + ([f"item = {item}"] if item else []) + ["", "[[part]]", "name = \"body\"", "box = [1, 1, 1]", "voxels = \".\""]
         for at, size, turn, uv in self.boxes:
             lines += ["", "[[part.boxes]]", f"at = [{', '.join(str(float(a)) for a in at)}]", f"size = [{', '.join(map(str, size))}]"]
@@ -785,14 +787,6 @@ def carried():
     m.box((9, 0, 11), (14, 4, 10), cooked("cooked meat"))
     m.box((23, 1, 14), (4, 2, 3), rock("fat", "cooked bone", 0.5))
     written += m.write("mud", "a cooked cut, browned and charred across, the bone showing", item=0.4)
-    for name, inside in [("bucket", mouth("copper nugget", 1.2, "copper nugget", 6.5)), ("water bucket", mouth("water", 4.5, "copper nugget", 6.5))]:
-        m = Model(name)
-        m.box((10, 0, 12), (12, 12, 10), topped(metal((name, "body"), None), inside))
-        # the rim sits on the body, not level with its top: two tops on one plane flickered (bug 2026-11-29_15-14-24)
-        m.box((9, 12, 11), (14, 1, 12), topped(metal((name, "rim"), "y+"), inside))
-        for k, (at, size) in enumerate([((9, 13, 16.5), (1, 6, 1)), ((22, 13, 16.5), (1, 6, 1)), ((10, 18, 16.5), (12, 1, 1))]):
-            m.box(at, size, metal((name, "handle", k), None))
-        written += m.write("copper", "a beaten copper bucket" + (", full of water" if name == "water bucket" else ""), item=0.6)
     return written + moulds()
 
 
@@ -1018,7 +1012,7 @@ def crossed(m, w, h, paint, turns=(0, 90), y0=0):
 
 
 def farming():
-    """Simple farming (ADR ????): the potato and the carrot, their wild plants on the ground, the four stages of each
+    """Simple farming (ADR ????): the potato and the carrot, the four stages of each
     crop on farmland and the dead crop. Crop stages are blocks' models, so `block_model`'s note."""
     written = []
     m = Model("potato")
@@ -1049,17 +1043,6 @@ def farming():
     m = Model("dead crop")
     crossed(m, 18, 8, lambda k: sprig("dead leaf", ("dead", k), 0.7, holes=0.2))
     written += m.write("dirt", "a withered plant")
-    # the wild ones: a potato bush in flower, a carrot's tall stems under white umbels (seen from afar)
-    m = Model("wild potato")
-    crossed(m, 22, 16, lambda k: sprig("potato leaf", ("wild potato", k), 0.9, "potato flower"), turns=(0, 60, 120))
-    m.box((10, 0, 18), (4, 3, 4), rock("potato skin", "wild tuber", 0.6))
-    written += m.write("grass", "a leafy potato plant in flower, a tuber showing")
-    m = Model("wild carrot")
-    crossed(m, 14, 10, lambda k: sprig("carrot leaf", ("wild carrot", k), 0.85, holes=0.3))
-    for k, (x, z, h) in enumerate([(14, 14, 22), (18, 17, 18), (12, 18, 16)]):
-        m.box((x, 0, z), (1, h, 1), rock("carrot leaf", ("wild stem", k), 0.5))
-        m.box((x - 3, h, z - 3), (7, 1, 7), umbel(("umbel", k)))
-    written += m.write("grass", "feathery leaves under white flower heads")
     return written
 
 
@@ -1141,7 +1124,6 @@ def dev_tools():
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
-    # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
         m.box((x, 0.5, z), (6, 0, 5), leaf("fallen leaves", k), (0, 40 * k, 0))
@@ -1168,14 +1150,6 @@ def make():
     for k, (x, y, z, sx, sy, sz) in enumerate([(10, 0, 10, 12, 4, 10), (11, 4, 11, 10, 2, 8), (13, 6, 12, 6, 1, 5)]):
         m.box((x, y, z), (sx, sy, sz), stone(("stone", k), moss=0.5 if k == 2 else 0.25), (0, 20, 0))
     written += m.write("stone", "a stone of two fists, tilted")
-    m = Model("flint")
-    # a broken nodule: the chalky rind round it, the dark glassy break at one end, a chip beside it
-    m.box((12, 0, 13), (6, 3, 5), stone("flint rind", "flint cortex"), (0, 35, 0))
-    m.box((13, 3, 14), (3, 1, 3), stone("flint ridge", "flint cortex"), (0, 35, 0))
-    m.box((16.5, 0, 13.5), (3, 3, 4), flint("flint"), (0, 35, 0))
-    m.box((10, 0, 19), (3, 1, 2), flint("chip"), (0, 80, 0))
-    # a cell 0.6 m as an item (ADR 0114): a 12 cm shard in hand and in a pile; the ground's clutter keeps its 19 cm
-    written += m.write("slate", "a dark shard", item=0.6)
     m = Model("mushroom")
     m.box((15, 0, 15), (2, 4, 2), rock("mushroom stem", "stem", 1.0))
     m.box((13, 4, 13), (6, 2, 6), cap("mushroom cap", "mushroom stem", "cap"))

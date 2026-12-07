@@ -106,10 +106,10 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let bi = world.nearest(pos);
         let centre = world.bodies[bi].centre;
         let item = l.stack.item;
-        let name = engine::items::ITEMS.name(item);
+        let name = crate::models::stack_name(l.stack);
         let tool = engine::items::tool(Some(l.stack)).is_some();
         let is_item = item >= engine::items::ITEM_BASE;
-        if let Some(half) = footprint(name, is_item, tool) {
+        if let Some(half) = footprint(&name, is_item, tool) {
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (l.size.x.min(l.size.y) as f32 * 0.5 / half).min(1.0);

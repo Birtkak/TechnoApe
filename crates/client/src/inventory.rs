@@ -2628,7 +2628,7 @@ impl App {
     /// 0113), else the cube of its block (an item: of the block it looks like, with a mark of the accent in its
     /// corner); its count over one when `count`, or a tool's wear.
     fn icon(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64), count: bool) {
-        self.look_of(p, s.item, x, y, size, season);
+        self.look_of(p, s, x, y, size, season);
         if let Some(left) = crate::play::wear(s).filter(|_| count) {
             hud::wear_bar(p, x + 2.0, y + size, size - 4.0, left);
         } else if count && s.n > 1 {
@@ -2638,17 +2638,18 @@ impl App {
         }
     }
 
-    /// `item`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`).
-    /// Its rects are kept (`hud::Looks`) by all they are made from: the item, its block's colours this season,
+    /// Stack `s`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`).
+    /// Its rects are kept (`hud::Looks`) by all they are made from: the item, a bucket's fill, its block's colours this season,
     /// the textures and models loaded, the square's and the screen's size. A seasonal block's colour drifts every
     /// frame of the year: it is made again when a colour has moved by 1/4096 (a sixteenth of a step of the
     /// screen's 8 bits), not every frame.
-    pub(crate) fn look_of(&self, p: &mut hud::Paint, item: u16, x: f32, y: f32, size: f32, season: (f64, f64)) {
+    pub(crate) fn look_of(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64)) {
+        let item = s.item;
         let (colour, side, pattern) = BLOCKS.get(ITEMS.look(item)).map_or(([0.0; 3], [0.0; 3], 0), |d| crate::gpu::shown(d, season));
         let two = |a: f32, b: f32| a.to_bits() as u64 | (b.to_bits() as u64) << 32;
         let step = |a: f32, b: f32| two((a * 4096.0).round(), (b * 4096.0).round());
         let key = [
-            item as u64 | (pattern as u64) << 16,
+            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24,
             step(colour[0], colour[1]),
             step(colour[2], side[0]),
             step(side[1], side[2]),
@@ -2657,7 +2658,7 @@ impl App {
             two(size, p.w),
             p.h.to_bits() as u64,
         ];
-        self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, item, 0.0, 0.0, size, season));
+        self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, s, 0.0, 0.0, size, season));
         // a torch in a slot still burns (2026-12-01): a flickering flame over its head
         if BLOCKS.get(ITEMS.look(item)).is_some_and(|d| d.flame) {
             let t = self.start.elapsed().as_secs_f32() + item as f32;
@@ -2670,12 +2671,14 @@ impl App {
     }
 
     /// `look_of`, drawn: the reference its kept rects are made from.
-    fn look_at(&self, p: &mut hud::Paint, item: u16, x: f32, y: f32, size: f32, season: (f64, f64)) {
+    fn look_at(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64)) {
+        let item = s.item;
         let block = (item < items::ITEM_BASE).then(|| BLOCKS.get(item)).flatten();
         match look(item, block, &|n| self.models.picture(n, 0).is_some()) {
             Look::Model(name) => {
                 // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
-                if let Some(pic) = self.models.picture(name, 0) {
+                // (a bucket's at its fill)
+                if let Some(pic) = self.models.picture(&crate::models::stack_name(s), 0).or_else(|| self.models.picture(name, 0)) {
                     pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0);
                 }
             }

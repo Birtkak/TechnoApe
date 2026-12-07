@@ -2765,7 +2765,7 @@ impl App {
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
-                    self.look_of(p, s.item, x, y, size, season);
+                    self.look_of(p, s, x, y, size, season);
                 }
             }) };
         if !title && !self.creative && !self.spectator {
