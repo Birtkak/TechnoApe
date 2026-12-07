@@ -2571,23 +2571,20 @@ impl App {
         self.growing.push((self.start.elapsed().as_secs_f64() + GROW_S, b, m, tag, false));
     }
 
-    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the
-    /// chunks the load began with that have arrived. `peak` is the count of the first frame that wanted any (set once,
-    /// so the bar fills as they come instead of chasing a count that grows as the view asks for more) -- it used to
-    /// take the running maximum, which left the bar at 0 until the end (the developer, 2026-12-06: "the loading bar
-    /// progress always stays stuck on 0 procent").
-    fn load_fill(missing: u32, peak: &mut u32) -> f32 {
-        if *peak == 0 {
-            *peak = missing;
+    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the most
+    /// chunks the load saw missing that have arrived, and never less than it has shown. `seen`: that most and that
+    /// fill. (The first frame may ask for few and a later one for hundreds: against the first's count alone the bar
+    /// stood at 0, the developer, 2026-12-06: "the loading bar progress always stays stuck on 0 procent".)
+    fn load_fill(missing: u32, seen: &mut (u32, f32)) -> f32 {
+        seen.0 = seen.0.max(missing);
+        if seen.0 > 0 {
+            seen.1 = seen.1.max(1.0 - missing as f32 / seen.0 as f32);
         }
-        if *peak == 0 {
-            return 0.0;
-        }
-        (1.0 - missing.min(*peak) as f32 / *peak as f32).clamp(0.0, 1.0)
+        seen.1
     }
 
     /// Until the world is in (ADR 0073): the loading screen over it in the same window, its bar the chunks
-    /// still missing against the chunks the load began with (the bake's own bar is the title's, ADR 0057).
+    /// still missing against the most it saw missing (the bake's own bar is the title's, ADR 0057).
     pub(crate) fn loading_screen(&mut self) {
         let (lw, lh) = self.ui_size();
         let missing = self.drawn.streaming.0;
@@ -3268,13 +3265,17 @@ mod complete_tests {
     /// end, the fraction chasing a maximum that grew with the view.
     #[test]
     fn the_ingame_loading_bar_fills_as_the_chunks_arrive() {
-        let mut peak = 0;
+        let mut peak = (0, 0.0);
         let seen: Vec<f32> = [0u32, 300, 240, 180, 60, 0].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
         assert_eq!(seen[0], 0.0, "nothing wanted yet: no bar");
         assert!(seen.windows(2).all(|w| w[0] <= w[1] + 1e-6), "the bar never falls: {seen:?}");
         assert!((seen[2] - 0.2).abs() < 1e-6, "240 of 300 left is a fifth done: {seen:?}");
         assert_eq!(*seen.last().unwrap(), 1.0, "and ends full");
-        assert_eq!(peak, 300, "the count is the load's first, not the largest seen");
+        // more asked for after the first frame: the bar still moves, and does not fall
+        let mut peak = (0, 0.0);
+        let seen: Vec<f32> = [10u32, 5, 300, 200, 100].iter().map(|m| App::load_fill(*m, &mut peak)).collect();
+        assert_eq!(seen[1..4], [0.5; 3], "{seen:?}");
+        assert!(seen[4] > 0.6, "two thirds in: {seen:?}");
     }
 
     #[test]

@@ -519,8 +519,8 @@ pub(crate) struct App {
     pub(crate) next: Option<Vec<String>>,
     /// The window of the session before, taken over at the start (ADR 0073).
     pub(crate) carried: Option<std::sync::Arc<winit::window::Window>>,
-    /// The most chunks the loading screen saw missing: its bar's whole (ADR 0073).
-    pub(crate) load_peak: u32,
+    /// The most chunks the loading screen saw missing, its bar's whole, and the fill it has shown (ADR 0073).
+    pub(crate) load_peak: (u32, f32),
     /// A new world's bake or a server's map on its way, on a worker thread, before the game starts again with
     /// `next` (the title screen draws its bar).
     pub(crate) loading: Option<menu::Loading>,
