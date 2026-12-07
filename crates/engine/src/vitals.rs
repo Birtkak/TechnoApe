@@ -290,7 +290,9 @@ pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) 
     }
     let left = after.vel * dt - d;
     let landed = after.on_ground && !before.on_ground;
-    if left.length() < 1e-6 && !landed {
+    // (far from the origin, open space at 1e10 m, the place's own rounding is more than that: a few parts a substep)
+    let rounding = after.pos.length() * f64::EPSILON * (4.0 + 12.0 * d.length());
+    if left.length() < rounding.max(1e-6) && !landed {
         return (after.vel, 0.0);
     }
     // (only the loss along what stopped it: turning round on the floor, which the floor's contact makes a
@@ -796,6 +798,21 @@ mod tests {
         let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::X * 500.0, fwd: DVec3::X, on_ground: false, up };
         let a = phys::Player { pos: DVec3::X * 10_000.0, vel: -DVec3::X * 500.0, ..b };
         assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "500 m/s, the frame's origin 10 km on");
+    }
+
+    /// Falling free through open space, whose frame lies 1e10 m from the origin, is no impact at any speed: what the
+    /// place's own rounding leaves of a step is not something hit (the cleanup's review, 2026-12-07).
+    #[test]
+    fn falling_through_space_hits_nothing() {
+        let w = World::new(256, 32, 1);
+        for speed in [20.0, 50.0, 150.0, 200.0, 400.0, 1000.0, 3000.0] {
+            for dir in [DVec3::X, DVec3::new(1.0, 2.0, 3.0), DVec3::new(-3.0, 0.5, 1.0), DVec3::NEG_Z] {
+                let mut p = phys::Player::at(crate::world::INERTIAL_AT + DVec3::new(3.1e6, 2.3e6, 4.7e6), DVec3::X);
+                p.vel = dir.normalize() * speed;
+                let (most, _) = run(&w, &mut p, &Input::default(), 20);
+                assert!(!p.on_ground && most < 1e-3, "{speed} m/s along {dir}: hit at {most}");
+            }
+        }
     }
 
     #[test]

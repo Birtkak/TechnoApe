@@ -1422,7 +1422,9 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
 }
 
 fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
-    let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
+    // (held over a body whose ground is not in yet, its speed kept: standing still there is no hit)
+    let held = phys::held_by_a_body(world, before.pos, before.vel.length() * phys::DT);
+    let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
     if c.creative {
         (c.breath, c.core, c.felt, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default(), Default::default());

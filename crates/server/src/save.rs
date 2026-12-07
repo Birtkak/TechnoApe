@@ -730,6 +730,9 @@ impl Save {
         if let Some(b) = named.find(|b| !on(b)) {
             return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));
         }
+        if let Some((c, _)) = s.water.iter().find(|(c, _)| !on(&Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), 0) })) {
+            return Err(format!("the save names water in column {} {} of face {} of body {}, which is not there", c.i(), c.j(), c.face(), c.body()));
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {
