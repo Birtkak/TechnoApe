@@ -2848,47 +2848,63 @@ want {want:?}");
         }
     }
 
-    /// The crusher's cams turn about the axle they are on (bugs/2026-12-06_15-06-51: "the crusher model moves around
-    /// weird and wrongly"). Its `cams` part's pivot stood a hand's breadth off the cam axle, so the cams and the
-    /// flywheel swung about a point near the cell's floor. Every corner of the part keeps its distance from the
-    /// axle's line through the clip, and nothing of the model swings below its cell's floor.
+    /// The crusher works true (bugs/2026-12-06_15-06-51: "the crusher model moves around weird and wrongly"): all that
+    /// turns is about the axle's own line (first the pivot stood off it, then the flywheel did), each lobe lifts its
+    /// stamp by the tappet without going through it, the two stamps alternate and fall back to the bed, and nothing
+    /// leaves the cell at any time (a chute stands on it, ADR 0374).
     #[test]
-    fn the_crushers_cams_turn_about_their_axle() {
+    fn the_crusher_turns_and_stamps_true_inside_its_cell() {
+        use engine::models::{Bx, PIXEL};
         let l = shipped("crusher");
         let m = &l.model;
-        let part = m.parts.iter().position(|p| p.name == "cams").expect("the crusher has its cams");
-        // the axle, 32 px along x through its middle: the line (in the cell's metres) the cams turn on
-        let b = m.parts[part].boxes.iter().find(|b| b.size[0] == 32).expect("the cam axle");
-        let (ay, az) = ((b.at[1] + b.size[1] as f32 * 0.5) * engine::models::PIXEL, (b.at[2] + b.size[2] as f32 * 0.5) * engine::models::PIXEL);
-        let corners = |b: &engine::models::Bx| (0..8).map(move |k| Vec3::new(if k & 1 == 1 { b.size[0] as f32 } else { 0.0 }, if k & 2 == 2 { b.size[1] as f32 } else { 0.0 }, if k & 4 == 4 { b.size[2] as f32 } else { 0.0 })).collect::<Vec<_>>();
-        let at = |t: f32, part: usize| m.pose(Some("work"), t)[part];
-        let radii = |t: f32| {
-            let pose = at(t, part);
-            m.parts[part].boxes.iter().flat_map(|bx| corners(bx).into_iter().map(move |c| pose.transform_point3((bx.frame()).transform_point3(c)))).map(|p| ((p.y - ay).powi(2) + (p.z - az).powi(2)).sqrt()).collect::<Vec<_>>()
+        let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no part {n}"));
+        // a box's corners in px of the cell, at `t` in the clip
+        let corners = |p: usize, b: &Bx, t: f32| -> Vec<Vec3> {
+            let x = m.pose(Some("work"), t)[p] * b.frame();
+            (0..8).map(|k| x.transform_point3(Vec3::new((k & 1) as f32 * b.size[0] as f32, (k >> 1 & 1) as f32 * b.size[1] as f32, (k >> 2) as f32 * b.size[2] as f32)) / PIXEL).collect()
         };
-        let rest = radii(0.0);
-        for t in [0.1, 0.25, 0.5, 0.75] {
-            let now = radii(t);
-            assert_eq!(now.len(), rest.len());
-            for (k, (a, b)) in rest.iter().zip(&now).enumerate() {
-                assert!((a - b).abs() < 1e-4, "corner {k}: {a} m from the axle at rest, {b} m at {t} s: the cams turn about the axle");
+        let mid = |c: &[Vec3]| c.iter().sum::<Vec3>() / 8.0;
+        let cams = part("cams");
+        let axle = m.parts[cams].boxes.iter().max_by_key(|b| b.size[0]).unwrap();
+        let line = mid(&corners(cams, axle, 0.0));
+        let wheels: Vec<&Bx> = m.parts[cams].boxes.iter().filter(|b| b.size[1] > 10).collect();
+        assert!(!wheels.is_empty(), "the flywheel");
+        for k in 0..=200 {
+            let t = k as f32 / 200.0;
+            for b in wheels.iter().chain([&axle]) {
+                let c = mid(&corners(cams, b, t));
+                assert!((c.y - line.y).abs() < 0.01 && (c.z - line.z).abs() < 0.01, "at {t} s {:?} is off the axle: {c} against {line}", b.at);
             }
-        }
-        // and nothing of it swings below its cell's floor (with the pivot off the axle the flywheel went under it)
-        for k in 0..=8 {
-            let t = k as f32 / 8.0;
             for (i, p) in m.parts.iter().enumerate() {
-                let pose = at(t, i);
-                for bx in &p.boxes {
-                    for c in corners(bx) {
-                        let y = pose.transform_point3(bx.frame().transform_point3(c)).y;
-                        assert!(y > -0.02, "at {t} s: '{}' reaches {y} m, under the floor", p.name);
-                    }
+                for c in p.boxes.iter().flat_map(|b| corners(i, b, t)) {
+                    assert!(c.min_element() > -0.01 && c.max_element() < 32.01, "at {t} s '{}' leaves the cell: {c}", p.name);
                 }
             }
         }
+        let lobes: Vec<&Bx> = m.parts[cams].boxes.iter().filter(|b| b.size == [2, 7, 2]).collect();
+        assert_eq!(lobes.len(), 2, "a lobe a stamp");
+        let mut up = [0.0f32; 2];
+        for k in 0..=200 {
+            let t = k as f32 / 200.0;
+            let lift = [0, 1].map(|s| {
+                let p = part(&format!("stamp{s}"));
+                let tappet = m.parts[p].boxes.iter().find(|b| b.size[0] == 7).expect("a tappet");
+                let (now, rest) = (corners(p, tappet, t), corners(p, tappet, 0.25));
+                // the highest point of its lobe's outline that is under the tappet now
+                let (z0, z1, under) = (now[0].z, now[7].z, now[0].y);
+                let c = corners(cams, lobes[s], t);
+                let outline = [(0, 2), (2, 6), (6, 4), (4, 0)].into_iter().flat_map(|(a, b)| (0..=40).map(move |i| (a, b, i as f32 / 40.0)));
+                let top = outline.map(|(a, b, i)| c[a].lerp(c[b], i)).filter(|c| c.z > z0 && c.z < z1).fold(0.0f32, |m, c| m.max(c.y));
+                assert!(top < under + 0.25, "at {t} s lobe {s} is {} px into its tappet", top - under);
+                let lift = under - rest[0].y;
+                assert!(lift < 0.1 || top > under - 0.7, "at {t} s stamp {s} hangs {lift} px up, {} px over its lobe", under - top);
+                up[s] = up[s].max(lift);
+                lift
+            });
+            assert!(lift[0] < 0.05 || lift[1] < 0.05, "at {t} s both are up: {lift:?}");
+        }
+        assert!(up.iter().all(|u| *u > 2.5), "each is lifted: {up:?}");
     }
-
 
     /// A placed shaft's coupling shows on the end that is joined, and only there (bugs/2026-12-06_15-04-53: "the
     /// shaft refaces it the wrong direction"): a shaft in line along the grid's i has its +z side, along j its +x.
