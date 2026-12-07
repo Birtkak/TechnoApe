@@ -1071,14 +1071,14 @@ and axle stub on a crusher's driven side. The shaft's and the wheel's bodies are
 (their axle had been drawn across the way it joins, since a block's turn points the model's +z, `edit::TURNS`).
 Alternatives rejected: a block row per combination of sides (16 rows a machine, every network's rule in the data).
 
-### A machine's works are a category of their own [draft, 2026-12-06]
+### A machine's works are a category of their own [0382, 2026-12-06]
 The recipe viewer gives a machine that runs works of its own (`RECIPES::machine`: the crusher, the electrolyser) a
 category of its own, named for it ("Crusher, turned by a shaft"; the machine is its one catalyst), instead of listing
 its works under the coolest furnace hot enough for their heat (bugs/2026-12-06_15-09-02: crushing chalcopyrite rubble
 read "Campfire, to 600 °C", so nothing said a crusher took it). Machines come after the fires and the crucible in the
 tabs, in `data/recipes.toml`'s furnace order.
 
-### A model's outline, and a thing's panel picture, are the model's own [draft, 2026-12-06]
+### A model's outline, and a thing's panel picture, are the model's own [0383, 2026-12-06]
 The outline round the block aimed at is the box the model's bounds at rest make in its cell, leaned and turned as the
 model is drawn (`hud::model_ghost`, `models::lean`), when that box is smaller than the cell; a model that fills its cell
 keeps the cell's box (bugs/2026-12-06_15-05-21: an aimed coal torch stood in a whole cell's box, fifteen times the
