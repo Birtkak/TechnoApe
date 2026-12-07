@@ -342,7 +342,7 @@ fn tool_turn(item: &str) -> Mat4 {
 /// show as the hotbar's cube does. Its painted cube is centred at the middle of its cell (2026-12-06).
 fn block_turn(yaw: f64, pitch: f64) -> Mat4 {
     let c = Vec3::splat(0.5);
-    Mat4::from_translation(c) * Mat4::from_rotation_y(yaw.to_radians() as f32) * Mat4::from_rotation_x(pitch.to_radians() as f32) * Mat4::from_translation(-c)
+    Mat4::from_translation(c) * Mat4::from_rotation_x(pitch.to_radians() as f32) * Mat4::from_rotation_y(yaw.to_radians() as f32) * Mat4::from_translation(-c)
 }
 
 /// The figure's part shown as the bare arm (ape.toml's `arm_r`), with any part hung from it.
@@ -374,6 +374,15 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
         u32::from_le_bytes([rgb[0], rgb[1], rgb[2], 255]),
         0,
     ]
+}
+
+/// Copies the quads of `list`'s models to their places in the GPU's buffer.
+fn write_quads(list: &[(Loaded, Vec<(u32, u32)>)], queue: &wgpu::Queue, buf: &wgpu::Buffer) {
+    for (l, parts) in list {
+        for (q, at) in l.quads.iter().zip(parts).filter(|(q, _)| !q.is_empty()) {
+            queue.write_buffer(buf, at.0 as u64 * 16, bytemuck::cast_slice(q));
+        }
+    }
 }
 
 /// The cube block `name` is drawn as in hand (2026-12-06): its top and side paintings on a 16 x 16 box 0.5 m a side,
@@ -1122,25 +1131,16 @@ impl Models {
         let set = self.rx.try_iter().last();
         if set.is_none() {
             for (gen, l) in self.dress_rx.try_iter().collect::<Vec<_>>() {
-                let n: usize = l.quads.iter().map(Vec::len).sum();
                 if gen != self.gen || !self.dressing.contains(&l.name) || drawn(&self.list, &l.name).is_some() {
                     continue;
                 }
                 // (the held cubes go after every file model and dressed look: the look is put where they were, and
                 // only the file models and the looks before it count against the room)
                 self.drop_held();
-                if self.used + n > MAX_MQUADS {
-                    continue;
+                if self.put(l) {
+                    write_quads(&self.list[self.base_len..], queue, buf);
+                    self.based();
                 }
-                let mut parts = Vec::new();
-                for q in &l.quads {
-                    queue.write_buffer(buf, (self.used * 16) as u64, bytemuck::cast_slice(q));
-                    parts.push((self.used as u32, q.len() as u32));
-                    self.used += q.len();
-                }
-                self.list.push((l, parts));
-                self.base_len = self.list.len();
-                self.base_used = self.used;
             }
             self.sync_held(queue, buf);
             return;
@@ -1167,15 +1167,33 @@ impl Models {
             queue.write_buffer(buf, 0, bytemuck::cast_slice(&quads));
         }
         self.used = quads.len();
-        self.base_len = self.list.len();
-        self.base_used = self.used;
-        self.held_built.clear();
+        self.based();
         self.looks = self.list.iter().map(|l| l.0.name.clone()).filter(|n| n.starts_with(crate::looks::LOOKS) && !n.contains(DRESSED)).collect();
         self.looks.sort();
         self.reloaded = true;
         self.gen += 1;
         eprintln!("[technoape] models: {} loaded, {} quads", self.list.len(), quads.len());
         self.sync_held(queue, buf);
+    }
+
+    /// Puts a model's quads after all the others'; false when there is no room for them.
+    fn put(&mut self, l: Loaded) -> bool {
+        if self.used + l.quads.iter().map(Vec::len).sum::<usize>() > MAX_MQUADS {
+            return false;
+        }
+        let mut parts = Vec::new();
+        for q in &l.quads {
+            parts.push((self.used as u32, q.len() as u32));
+            self.used += q.len();
+        }
+        self.list.push((l, parts));
+        true
+    }
+
+    /// All that is in `list` now stays there: the held cubes go after it, and none is built.
+    fn based(&mut self) {
+        (self.base_len, self.base_used) = (self.list.len(), self.used);
+        self.held_built.clear();
     }
 
     /// Drops the held cubes at the end of `list` (before a dressed look goes there, or another hand).
@@ -1189,28 +1207,27 @@ impl Models {
     /// painted box's quads a cube, after every file model. Built again when another block is held or the paintings
     /// reload; a block with no painting has none (the HUD's cube draws it).
     fn sync_held(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-        let gen = crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed);
+        if self.build_held(crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed), held_block) {
+            write_quads(&self.list[self.base_len..], queue, buf);
+        }
+    }
+
+    /// `sync_held` without the GPU: `cube` makes a block's, `gen` the paintings' generation; whether they were
+    /// built anew.
+    fn build_held(&mut self, gen: u64, cube: impl Fn(&str) -> Option<Loaded>) -> bool {
         if self.held_built == self.want_held && self.held_gen == gen {
-            return;
+            return false;
         }
         self.drop_held();
         for name in self.want_held.clone() {
-            let Some(l) = held_block(&name) else { continue };
-            let n: usize = l.quads.iter().map(Vec::len).sum();
-            if self.used + n > MAX_MQUADS {
+            let Some(l) = cube(&name) else { continue };
+            if !self.put(l) {
                 eprintln!("[technoape] models: {HELD}{name} not drawn, more than {MAX_MQUADS} quads in all");
-                continue;
             }
-            let mut parts = Vec::new();
-            for q in &l.quads {
-                queue.write_buffer(buf, (self.used * 16) as u64, bytemuck::cast_slice(q));
-                parts.push((self.used as u32, q.len() as u32));
-                self.used += q.len();
-            }
-            self.list.push((l, parts));
         }
         self.held_built = self.want_held.clone();
         self.held_gen = gen;
+        true
     }
 
     /// This frame's pieces and draws, uploaded. `cams`: per body the camera there and the turn into the
@@ -2616,6 +2633,10 @@ want {want:?}");
         let right = fwd.cross(up).normalize();
         let hold = (fwd * 0.8 + right * BLOCK_HOLD.0 - right.cross(fwd) * BLOCK_HOLD.1).as_vec3();
         assert!((at(&m) - hold).length() < 1e-5, "{} against {hold}", at(&m));
+        // upright, its top tipped to the eye (yaw and pitch the wrong way round rolled it 15 degrees to the right)
+        let top = Vec3::new(p.x[0][1], p.x[1][1], p.x[2][1]).normalize();
+        assert!(top.dot(right.as_vec3()).abs() < 1e-4, "the cube leans sideways: {top}");
+        assert!(top.dot(-fwd.as_vec3()) > 0.3, "its top shows: {top}");
         // the first person's view model: its depth is squeezed in front (ADR 0233)
         assert_eq!(p._p[1] & 1, 1, "drawn as the view model");
         // a step's bob moves it side by bob_side and up by bob_up at the step's high, and a place lifts it
@@ -2638,6 +2659,57 @@ want {want:?}");
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(1.0, engine::hand::Swing::Place, (0.0, 0.0), [0.0; 2], 1.0)), &[], &mut fx, &mut audio);
         let swung = at(&m);
         assert!(swung.dot(up.as_vec3()) > hold.dot(up.as_vec3()) + 0.02, "a place lifts the block: {swung} against {hold}");
+    }
+
+    /// The held cubes' places in the shared quads: always after the models that stay, never over them or each other,
+    /// through another block held, a dressed look arriving, the paintings reloading and the models reloading.
+    #[test]
+    fn the_held_cubes_keep_off_the_other_models_quads() {
+        let px = [[100u8, 100, 100, 255]; 256];
+        let cube = |n: &str| Some(held_cube(n, &px, &px));
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        // what is drawn, in order, its parts end to end from 0
+        let names = |m: &Models| {
+            let mut at = 0;
+            for (l, parts) in &m.list {
+                for (q, p) in l.quads.iter().zip(parts) {
+                    assert_eq!(*p, (at, q.len() as u32), "{}", l.name);
+                    at += p.1;
+                }
+            }
+            assert_eq!(m.used, at as usize, "what is used is what is listed");
+            m.list.iter().map(|l| l.0.name.trim_start_matches(HELD).to_string()).collect::<Vec<_>>()
+        };
+        assert!(m.put(cube("file").unwrap()));
+        m.based();
+        m.want_held([Some("granite"), Some("basalt")]);
+        assert!(m.build_held(1, cube));
+        assert_eq!(names(&m), ["file", "granite", "basalt"]);
+        assert!(!m.build_held(1, cube), "the same hand builds nothing");
+        assert!(m.build_held(2, cube), "new paintings build them again");
+        assert_eq!(names(&m), ["file", "granite", "basalt"]);
+        m.want_held([Some("basalt"), Some("basalt")]);
+        assert!(m.build_held(2, cube));
+        assert_eq!(names(&m), ["file", "basalt"], "one cube for both hands");
+        // a dressed look arrives (`take`): it goes where the cubes were, and they after it
+        m.drop_held();
+        assert!(m.put(cube("look").unwrap()));
+        m.based();
+        assert!(m.build_held(2, cube));
+        assert_eq!(names(&m), ["file", "look", "basalt"]);
+        // the models reload: the cube is built again after the new set
+        (m.list, m.used) = (Vec::new(), 0);
+        assert!(m.put(cube("new").unwrap()));
+        m.based();
+        assert!(m.build_held(2, cube));
+        assert_eq!(names(&m), ["new", "basalt"]);
+        m.want_held([None, None]);
+        assert!(m.build_held(2, cube));
+        assert_eq!(names(&m), ["new"], "an empty hand leaves none");
+        // no room: refused, and nothing of it counted
+        m.used = MAX_MQUADS - 1;
+        assert!(!m.put(cube("big").unwrap()));
+        assert_eq!((m.list.len(), m.used), (1, MAX_MQUADS - 1));
     }
 
     /// The held cube's build cost (2026-12-06, `docs/perf-debt.md`): one block in hand, built when the slot changes.

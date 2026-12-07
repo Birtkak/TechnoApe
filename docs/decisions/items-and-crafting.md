@@ -251,16 +251,16 @@ by name. Presentation only: the client reads the file again within a second of a
 unchanged.
 Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 
-### The hand's hold: a block as its cube, a bob, and a swing for each action [2026-12-06]
+### The hand's hold: a block as its cube, a bob, and a swing for each action [draft, 2026-12-06]
 - **A block in hand is its painted cube** (`models.rs` `held_block`/`held_cube`, the model `held:<block>`): a 16 x 16
   painting a face from the block's own top and side (the texture watcher's `gpu::painting`), a 16 x 16 x 16 box 0.5 m
   a side centred in its cell (`BLOCK_M`), drawn on the models path and lit where it is, at `BLOCK_HOLD` (0.55 m right,
   0.42 down) and `IN_HAND` 1.5: 0.375 m a side on screen, turned `block_yaw` 35 and `block_pitch` 25 degrees about its
-  middle so its top and two sides show. It is built only while that block is held (`Models::want_held`, `sync_held`:
+  middle (the yaw first, then tipped to the eye, so it stands upright) so its top and two sides show. It is built only while that block is held (`Models::want_held`, `sync_held`:
   a cube or two, 1,536 quads each, after every file model and dressed look, dropped when another is held or the hand
-  hides), so a block with no painting keeps the HUD's flat cube (`hud::cube`; play.rs draws it only where the hand's
-  cube is not drawn: no painting, or no hand shown) and a block with a model of its own is drawn as that model as
-  before. The offhand's block is its cube too, its place mirrored to the left.
+  hides). Only a block with neither a painting nor a model keeps the HUD's flat cube (`hud::cube`, play.rs
+  `flat_in_hand`); a painted one never shows it, the hand hidden or not. A block with a model of its own is drawn as
+  that model as before. The offhand's block is its cube too, its place mirrored to the left.
 - **The hand bobs, and the look lags on it** (data/hand.toml `bob_up` 0.012 m, `bob_side` 0.008, `bob_roll` 0.02 rad,
   `sway` 0.008 m a rad/s, `idle` 0.004 m over `idle_s` 4.2): its own share of the walk's rhythm (the body's step phase
   and pace, `Body::gait`, its rise the body's own `-cos(2 phi)` shape), rolled about the held thing's own middle, and
