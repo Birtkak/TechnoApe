@@ -16,11 +16,13 @@ pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     if !crate::shaft::SHAFTS.of(id).is_some_and(|p| !p.axle()) {
         return row;
     }
-    let along = |t: usize| {
+    // (a shaft before another load beside it)
+    let along = |t: usize, axle: bool| {
         let d = IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0);
-        [d, -d].into_iter().any(|d| linked(id, next(d), d))
+        [d, -d].into_iter().any(|d| linked(id, next(d), d) && (!axle || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| p.axle())))
     };
-    (!along(0) && along(1)) as u8
+    let axle = along(0, true) || along(1, true);
+    (!along(0, axle) && along(1, axle)) as u8
 }
 
 #[cfg(test)]
@@ -40,6 +42,8 @@ mod tests {
             assert_eq!((beside(a * s, "wooden shaft"), beside(b * s, "wooden shaft 1")), (0, 1));
             assert_eq!((beside(b * s, "wooden shaft"), beside(b * s, "granite")), (0, 0));
             assert_eq!(beside(b * s, "portable boiler 1"), 1, "a boiler's shaft as well");
+            let two = turn(id("crusher"), |d| if d == b * s { id("wooden shaft 1") } else if d == a { id("crusher") } else { 0 });
+            assert_eq!((two, beside(b * s, "crusher")), (1, 1), "its shaft before a crusher beside it");
         }
         assert_eq!(turn(id("wooden shaft 1"), |_| 0), BLOCKS.get(id("wooden shaft 1")).unwrap().turn);
     }

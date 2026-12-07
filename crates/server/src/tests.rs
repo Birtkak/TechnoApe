@@ -8095,6 +8095,9 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     }
     assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
     assert!(s.world.water.erupted - lava0 > 20_000 * engine::liquid::U, "its melt poured as lava: {} m3", (s.world.water.erupted - lava0) / engine::liquid::U);
+    // and laid at rest whole, not only the column poured last (ADR 0390)
+    let (awake, all) = (s.world.water.awake(), s.world.water.stored());
+    assert!(awake * 4 < all, "{awake} awake of {all} columns");
     // its bowl under the sea's level stays dry: no sea in it, so its lava stays lava (it was quenched to basalt)
     let body = &s.world.bodies[0];
     assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);

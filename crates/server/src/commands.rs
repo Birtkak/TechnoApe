@@ -249,10 +249,8 @@ impl Server {
         self.world.add_scar(body, scar);
         // the melt on its floor, the iron under it (over ticks, as a crater's edits)
         // (poured `POUR_COLS` columns a tick from the middle out: `pour_scars`; at once it held the tick 4 s)
-        let mut pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
-        let poured: i64 = pool.iter().map(|p| p.1).sum();
-        pool.reverse();
-        self.pouring.extend(pool);
+        let pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
+        let poured = self.pour_later(pool);
         // whoever stands where the rim rose stands on it (the review; shortcut: bodies, stacks and items there stay
         // where they were, in the new ground)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
@@ -533,6 +531,14 @@ impl Server {
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block, scar: false });
     }
 
+    /// A pool (`scar_pool`, the middle first) for `pour_scars`, and its m3. Its middle is put in again with nothing to pour,
+    /// to come last: the pool is laid at rest from there (its edge is columns with dry ones between).
+    fn pour_later(&mut self, pool: Vec<(Block, i64)>) -> i64 {
+        self.pouring.extend(pool.first().map(|p| (p.0, 0)));
+        self.pouring.extend(pool.iter().rev());
+        pool.iter().map(|p| p.1).sum()
+    }
+
     /// A scar's melt (ADR 0351): `POUR_COLS` of its columns a tick, the middle first (`pouring` holds them last first).
     /// shortcut: a save made while it pours keeps what was poured, not what was still to pour.
     pub(super) fn pour_scars(&mut self) {
@@ -544,9 +550,10 @@ impl Server {
         for _ in 0..POUR_COLS {
             let Some((col, m3)) = self.pouring.pop() else { return };
             let at = engine::impact::pour_column(&self.world, col);
-            self.world.pour_melt(at, m3);
-            // the last of it: the pool laid at rest (ADR 0390)
-            if self.pouring.is_empty() {
+            if m3 > 0 {
+                self.world.pour_melt(at, m3);
+            } else {
+                // all of it poured: the pool laid at rest (ADR 0390)
                 self.world.settle_at(at);
             }
         }
@@ -636,11 +643,8 @@ impl Server {
         let poured = if gas || melt <= 0 {
             0
         } else if melt > LAY_MELT {
-            let mut pool = engine::impact::scar_pool(&self.world, hit.body as usize, &engine::world::Scar { dir: up, radius: c.radius, depth: c.depth, rim: 0.0 }, melt as f64);
-            let poured = pool.iter().map(|p| p.1).sum();
-            pool.reverse();
-            self.pouring.extend(pool);
-            poured
+            let pool = engine::impact::scar_pool(&self.world, hit.body as usize, &engine::world::Scar { dir: up, radius: c.radius, depth: c.depth, rim: 0.0 }, melt as f64);
+            self.pour_later(pool)
         } else if self.world.lay_melt(at, melt, c.radius) || self.world.pour_melt(at, melt) {
             melt
         } else {
