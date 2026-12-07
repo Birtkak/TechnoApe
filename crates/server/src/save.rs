@@ -723,6 +723,13 @@ impl Save {
         if let Some(f) = s.fragments.iter().find(|f| f.cut.as_ref().is_some_and(|c| !c.cell.valid() || !c.t.is_finite())) {
             return Err(format!("the save's fragment '{}' has a cut out of reach", f.name));
         }
+        // (every cell named is on a body the save has, on its grid: another would index past the world. Any layer: a break
+        // digs far under 0)
+        let on = |b: &Block| b.face < 6 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y));
+        let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
+        if let Some(b) = named.find(|b| !on(b)) {
+            return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {
@@ -838,6 +845,25 @@ mod tests {
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..Save::from(save(VERSION, registry())) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s);
         assert!(postcard::from_bytes::<Save21>(&s.to_bytes()).map_or(true, |o| o.version != 21 && o.version != 20));
+    }
+
+    /// A save that names a cell on no body, a face it has not or a column past its edge is refused with words,
+    /// not left to index past the world when it loads; a cell on it still reads.
+    #[test]
+    fn a_save_that_names_a_cell_off_its_body_is_refused() {
+        let base = || Save::from(save(VERSION, registry()));
+        let stone = BLOCKS.id("stone");
+        let n = base().bodies[0].0;
+        for b in [Block { body: 9, face: 2, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 7, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(n, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(1, -1, 1) }] {
+            let mut s = base();
+            s.edits.push((b, stone));
+            assert!(Save::from_bytes(&s.to_bytes()).is_err(), "{b:?}");
+        }
+        let mut s = base();
+        s.edits.push((Block { body: 0, face: 2, pos: IVec3::new(1, 1, 1) }, stone));
+        // (a break digs its planet's inside: layers far under 0 are cells too, ADR 0340)
+        s.edits.push((Block { body: 0, face: 2, pos: IVec3::new(1, 1, -2000) }, stone));
+        assert!(Save::from_bytes(&s.to_bytes()).is_ok());
     }
 
     /// 23 keeps the bodies added at runtime (ADR 0357) after the bodies' list; a 22, written without them, reads as it
