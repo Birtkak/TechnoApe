@@ -462,8 +462,9 @@ about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside 
   fewer, longer rosettes for pine. Non-flora blocks stay calm at 16 px [0084].
 - **Far block paintings**: `data/textures/hd/far/<block>[@season].png`, 8 px a face, for every leaves block, the shrub, reed
   and cactus (each 4 x 4 cell takes its most common colour where a quarter is filled). New 32 px paintings: `reed` and its
-  seasons (a stand a block high, never under half the block), `shrub@spring`, `shrub@autumn`, `cactus` (eight ribs meeting
-  at a crown) and `cactus_side` (four ribs a face, lit left) [0084].
+  seasons (a stand a block high, never under half the block), `shrub@spring`, `shrub@autumn`, `cactus` (a cut stem:
+  growth rings, eight rib notches, a dark pith and areoles) and `cactus_side` (four ribs a face: dark groove, lit slope,
+  bright crest, small V spines; the rich ramp a deeper sage green) [0084, 2026-12-07].
 - **Reeds**: four kinds (`REED_KINDS`: tall with cattails, tall without, short leaning, sparse with a broken stalk); the reed
   block's four variants are the four kinds, `reeds.back.png` is the tall kind two tones darker (`darker`) for a bed's back
   row. Ferns each have their own fronds, spans and lean; short and tall grass get a fourth outline (`.3`) [0084].
@@ -526,6 +527,19 @@ faces are shaded to 0.78 and 0.56, and a low-contrast 16 px painting becomes a f
 - **Checks**: `technoape-studio check=1` ok (1410 colours, 186 textures); contact sheets of every texture at 8x and as
   a cube at 6x; a creative inventory and its item list filmed at 1280 px (`out/inv-after.png`) and read. Every changed
   painting is a draft in `data/drafts.txt` [0084].
+
+
+### The cactus a ribbed succulent [2026-12-07]
+The developer: "Improve how cactus looks." The old 32 px cactus was a green cube with four flat bright ribs and 2 x 2
+pale spine blocks, and a top that read as a pinwheel of dots. The pass:
+- **Side**: four ribs a face, each a dark groove, a lit left slope, a bright crest and a shaded right; areoles are a dark
+  eye with two thin pale spines, every six rows, instead of the pale blocks. The rich ramp is a deeper, cooler sage green
+  (hue 140, less saturated) so a cactus is not grass-green.
+- **Top**: a cut stem, not a flower: growth rings, eight short rib notches in from the rim, a dark pith with a small pale
+  tuft, and one areole per rib at the inner ring. The 16 px fallback keeps the four ribs and a simple ring; `hd/far` is
+  made from the new top and side as before.
+- Checked in the Studio with the game renderer (`shot=out/cactus-new5.png`): the cube reads as a ribbed cactus, not a
+  green cube. It is a draft in `data/drafts.txt` for the developer's hand [0084].
 
 
 ## Painted figures

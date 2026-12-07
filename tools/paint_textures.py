@@ -1048,30 +1048,59 @@ def palm_hd(rng):
 
 
 def cactus_hd(rng, top):
-    """A cactus face: ribs (four on a side, each lit on its left and in shade on its right, a dark groove between),
-    areoles on the crests with pale spines (tones + 10); the top: the ribs meeting at a lighter crown."""
+    """A cactus face: four ribs, each a dark groove, a lit left slope, a bright crest and a shaded right; the
+    areoles sit on the crests as a dark eye with three thin pale spines. The top: eight ribs meeting at a dark
+    crown with one tuft, so it reads as a succulent and not a pinwheel of dots."""
     ys, xs = np.mgrid[0:HD, 0:HD].astype(float)
     if top:
-        a = np.arctan2(ys - 15.5, xs - 15.5)
-        r = np.hypot(ys - 15.5, xs - 15.5)
-        rib = 0.5 + 0.5 * np.cos(a * 8)
-        c = np.clip(np.round(2 + rib * 3 + (16 - r) / 8 + rng.normal(0, 0.4, (HD, HD))), 1, 7).astype(int).astype(object)
-        for k in range(8):
-            for rr in (5, 10, 14):
-                x, y = 15.5 + rr * np.cos(k * np.pi / 4), 15.5 + rr * np.sin(k * np.pi / 4)
-                hd_put(c, int(x), int(y), 10 + 6, False)
+        r = np.hypot(xs - 15.5, ys - 15.5)
+        # a cut stem: growth rings and short rib notches, not a radial flower
+        t = 5 + np.round(rng.normal(0, 0.35, (HD, HD))).astype(int)
+        c = np.clip(t, 3, 6).astype(object)
+        c[(r > 5.5) & (r <= 7.5)] = 4
+        c[(r > 9.5) & (r <= 11.5)] = 6
+        c[(r > 12.0) & (r <= 14.0)] = 3
+        c[r > 14.0] = 2
+        for k in range(8):  # eight short notches in from the rim
+            ang = k * np.pi / 4 + np.pi / 8
+            for rr in range(10, 15):
+                hd_put(c, int(round(15.5 + rr * np.cos(ang))), int(round(15.5 + rr * np.sin(ang))), 2)
+        for dy in range(-3, 4):  # the crown: a dark pith with a small pale tuft
+            for dx in range(-3, 4):
+                d = (dx * dx + dy * dy) ** 0.5
+                if d <= 1.5:
+                    hd_put(c, 15 + dx, 15 + dy, 1)
+                elif d <= 2.6:
+                    hd_put(c, 15 + dx, 15 + dy, 2)
+        hd_put(c, 15, 15, 16)
+        hd_put(c, 14, 14, 15)
+        hd_put(c, 16, 14, 14)
+        for k in range(8):  # one areole on each rib, at the inner ring
+            ang = k * np.pi / 4 + np.pi / 8
+            x, y = int(round(15.5 + 11.0 * np.cos(ang))), int(round(15.5 + 11.0 * np.sin(ang)))
+            hd_put(c, x, y, 1)
+            hd_put(c, x + int(round(np.cos(ang))), y + int(round(np.sin(ang))), 16)
+            hd_put(c, x + int(round(np.cos(ang + 0.6))), y + int(round(np.sin(ang + 0.6))), 14)
         return c
-    u = xs % 8 / 8  # across a rib; the same in every variant, so the ribs meet at the seams
-    t = 2 + 4 * np.sin(u * np.pi) - 1.2 * u + rng.normal(0, 0.35, (HD, HD))
-    c = np.clip(np.round(t), 1, 7).astype(int).astype(object)
-    c[u < 0.13] = 1
+    # one rib is eight texels: groove, left slope, crest and right shade, the same every variant so seams meet
+    profile = [1, 3, 5, 7, 7, 5, 3, 2]
+    u = (xs % 8).astype(int)
+    c = np.empty((HD, HD), object)
+    for y in range(HD):
+        for x in range(HD):
+            t = profile[u[y, x]]
+            if 0 < y < HD - 1 and abs(int(rng.normal(0, 0.7))) == 1:
+                t = max(2, min(7, t + int(rng.normal(0, 1))))
+            c[y, x] = t
     for x in range(HD):
-        if abs(u[0, x] - 0.45) < 0.07:
-            y0 = int(rng.integers(6))
+        if u[0, x] == 4:  # the crest of each rib
+            y0 = int(rng.integers(5))
             for y in range(y0, HD, 6):
-                hd_put(c, x, y, 10 + 6)
-                hd_put(c, x - 1, y - 1, 10 + 4)
-                hd_put(c, x + 1, y - 1, 10 + 5)
+                hd_put(c, x, y, 1)
+                hd_put(c, x - 1, y - 1, 15)
+                hd_put(c, x + 1, y - 1, 15)
+                if rng.random() < 0.3:
+                    hd_put(c, x, y - 2, 14)
     return c
 
 
@@ -1886,7 +1915,7 @@ def build(pal, blocks):
         hd(f"reed{season}", len(kinds), lambda g, v, r=ramp, kinds=kinds: named_canvas(
             reeds_hd(np.random.default_rng(seed_of("reed", kinds[v])), HD, HD, kinds[v]),
             [r, RR("straw", 46, 0.75, 0.08), RR("cattail", 22, 0.5, -0.02)]))
-    cactus_r, spine_r = RR("cactus", 128, 0.55, -0.02), RR("cactus spine", 50, 0.3, 0.25)
+    cactus_r, spine_r = RR("cactus", 140, 0.45, -0.04), RR("cactus spine", 50, 0.3, 0.25)
     hd("cactus_side", 3, lambda g, v: named_canvas(cactus_hd(g, False), [cactus_r, spine_r]))
     hd("cactus", 2, lambda g, v: named_canvas(cactus_hd(g, True), [cactus_r, spine_r]))
 
@@ -1959,18 +1988,32 @@ def build(pal, blocks):
                                                      (235, 80, 60), (245, 120, 95), (255, 185, 160)]])]))
 
 
-    cactus = R("cactus")
-
     def cactus_side(g, v):
         c = np.empty((N, N), object)
+        pattern = [cactus_r[i] for i in (1, 3, 6, 4)]  # groove, left slope, crest, right shade
         for x in range(N):
-            k = "smls"[x % 4]
-            c[:, x] = cactus[k]
-        for _ in range(6):  # spines on the ridges
-            put(c, 2 + 4 * int(g.integers(4)), int(g.integers(N)), cactus["L"])
+            c[:, x] = pattern[x % 4]
+        for k in range(4):  # areoles on the four crests: one pale texel, no dark block at this size
+            x = 2 + 4 * k
+            for y in range(int(g.integers(4)), N, 6):
+                put(c, x, y, spine_r[4])
         return c
     tex("cactus_side", 1, cactus_side)
-    tex("cactus", 1, lambda g, v: specks(grain(g, cactus, "sml", (0.3, 0.45, 0.25), 4, 0.2), g, cactus["L"], 3))
+
+    def cactus_top(g, v):
+        ys, xs = np.mgrid[0:N, 0:N].astype(float)
+        r = np.hypot(xs - 7.5, ys - 7.5)
+        c = np.full((N, N), cactus_r[4], object)
+        c[(r > 2) & (r <= 3)] = cactus_r[5]
+        c[(r > 5) & (r <= 6.5)] = cactus_r[3]
+        c[r > 7] = cactus_r[1]
+        c[r <= 1.5] = cactus_r[0]
+        for k in range(4):
+            ang = k * np.pi / 2 + np.pi / 4
+            x, y = int(round(7.5 + 5.5 * np.cos(ang))), int(round(7.5 + 5.5 * np.sin(ang)))
+            put(c, x, y, spine_r[4])
+        return c
+    tex("cactus", 1, cactus_top)
     coral = R("coral")
     tex("coral", 2, lambda g, v: pebbles(g, coral, 8, "s", "ml"))
 

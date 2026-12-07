@@ -2859,39 +2859,49 @@ rgb = "#c0b89b"
 ramp = "reed winter rich"
 
 [[colour]]
+name = "cactus r1"
+rgb = "#08110e"
+ramp = "cactus rich"
+
+[[colour]]
 name = "cactus r2"
-rgb = "#11301b"
+rgb = "#11261c"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r3"
-rgb = "#194a23"
+rgb = "#1a3e29"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r4"
-rgb = "#206625"
+rgb = "#245831"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r5"
-rgb = "#2f802b"
+rgb = "#2f7137"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r6"
-rgb = "#489937"
+rgb = "#3e893d"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r7"
-rgb = "#65b245"
+rgb = "#59a14b"
 ramp = "cactus rich"
 
 [[colour]]
 name = "cactus r8"
-rgb = "#87be60"
+rgb = "#7ab262"
 ramp = "cactus rich"
+
+[[colour]]
+name = "cactus spine r4"
+rgb = "#aa9f66"
+ramp = "cactus spine rich"
 
 [[colour]]
 name = "cactus spine r5"
