@@ -32,11 +32,8 @@ pub const EARTH_G: f64 = 9.81;
 const fn cg(g: f64) -> i64 {
     (g / 3600.0 / crate::world::BLOCK * (1u64 << VF) as f64) as i64
 }
-/// Fastest flow: an eighth of a block per step (2.5 m/s at 60 a second). It was half a block a step (30 m/s), and a
-/// displaced lake crossed itself in a blink and looked like it went mad; Minecraft's water moves a few metres a
-/// second (the developer, 2026-12-06: "i want our realistic fluids but the same smoothness in interacting with
-/// liquids like minecraft does").
-const VMAX: i64 = 1 << (VF - 3);
+/// Fastest flow: half a block per step (30 m/s).
+const VMAX: i64 = 1 << (VF - 1);
 /// The deepest water that still speeds a link up; deeper water flows as if it were this deep. It keeps a
 /// step of 1/60 s stable in deep water (waves there run at sqrt(g 16 m) instead of sqrt(g depth)).
 const ACAP: i64 = 16 * U;
@@ -51,19 +48,15 @@ const THIN: i64 = 128;
 const VSTOP: i64 = 1 << 2;
 /// Flow slower than this (12 cm/s) is calm (`settle`).
 const VSLOW: i64 = 1 << 11;
-/// Every SETTLE_EVERY steps, a pocket of water whose flow is all slower than VSLOW and whose level varies by
-/// less than SETTLE_DH (3 cm) is laid flat (`settle`). Pockets over SETTLE_MAX nodes are left to friction: a whole
-/// lake no longer levels itself in one step (2026-12-06: "sometimes it cuts back a whole chunk" -- a body of a
-/// hundred thousand nodes laid flat is a shore dropping a whole chunk at once), only the pockets that are already
-/// calm and small, which is what a lake's surface is made of.
+/// Every SETTLE_EVERY steps, a body of water whose flow is all slower than VSLOW and whose level varies by
+/// less than SETTLE_DH (3 cm) is laid flat (`settle`). Bodies over SETTLE_MAX nodes are left to friction.
 const SETTLE_EVERY: u64 = 15;
 const SETTLE_DH: i64 = U / 32;
-const SETTLE_MAX: usize = 2_000;
 /// Stored water next to open sea that is not stored, and this close to sea level, trades with the sea
 /// instead of storing it: the edge of the stored region is open water, and a wave smaller than this (3 cm)
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
-
+const SETTLE_MAX: usize = 200_000;
 /// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
 /// (`fall`): `settle` neither follows it nor asks it to be calm, and a node pouring over one is left out of its body,
 /// so a fed lake sleeps while its sill pours over (`prototypes/fall-band`; the fall lakes' `FALL_M`).
@@ -3648,6 +3641,28 @@ mod tests {
         assert_eq!(w.total(), t);
         assert_eq!(w.awake(), 0, "level water falls asleep");
         assert!((0..8).all(|x| level(&w, x, 3) == 5.0));
+    }
+
+    /// A lake of 4,900 columns a bucket is poured into is laid flat and sleeps within 15 s (9 measured): capped at 2,000 nodes
+    /// (2026-12-06) it took 27 s, and a breached lake moved no differently.
+    #[test]
+    fn a_splash_in_a_big_lake_sleeps() {
+        let mut g = Box3::new(70, 70, 8);
+        g.fill(0..70, 0..70, 0..1, true);
+        let mut w = stored(&g);
+        for y in 0..70 {
+            for x in 0..70 {
+                w.pour(&g, col(x, y), 1, 3 * U);
+            }
+        }
+        w.pour(&g, col(35, 35), 1, U);
+        let t = w.total();
+        let asleep = (1..=60 * 15).find(|_| {
+            w.step(&g);
+            w.awake() == 0
+        });
+        assert_eq!(w.total(), t);
+        assert!(asleep.is_some(), "{} nodes still awake after 15 s", w.awake());
     }
 
     /// A dam breaks in a 120 m channel: 4 m of water rushes onto a dry floor. Ritter's solution gives a front
