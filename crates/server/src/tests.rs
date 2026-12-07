@@ -7347,6 +7347,22 @@ fn a_player_in_space_is_on_no_body_for_the_destroyer_and_its_ice() {
     assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("ice")), 5);
 }
 
+/// A chest whose stacks are over their size (a smaller `stack` in data/items.toml) is packed again at a load, once: its
+/// things are not laid on the ground as a pile's too.
+#[test]
+fn a_chest_packed_again_at_a_load_is_not_laid_out_as_well() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("chest"));
+    let snow = BLOCKS.id("snow");
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(snow, 100));
+    s.chests.insert(key(at), slots);
+    let back = Server::from_save(s.snapshot(), channel().1);
+    assert_eq!(items::count(&back.chests[&key(at)], snow), 100);
+    let out: u32 = lying(&back).iter().flatten().filter(|t| t.item == snow).map(|t| t.n as u32).sum();
+    assert_eq!(out, 0, "laid beside the chest too");
+}
+
 /// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
 /// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
 /// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in
