@@ -983,15 +983,21 @@ impl Streamer {
         // The look-ahead splits 10 % earlier: its camera is a straight-line guess, and a chunk the real camera
         // only grazes (a few frames inside the split distance) would otherwise never be requested ahead.
         let kk = if draw { self.opts.k } else { self.opts.k * 1.1 };
-        let reach: Vec<bool> = (0..cams.len())
-            .map(|b| {
-                let body = &world.bodies[b];
-                let root = Key { body: b as u16, face: 0, level: body.root_level, pos: IVec3::ZERO };
-                // (a root's bounds lie within the top layer's sphere, so the distance to that sphere is no more than
-                // any root's own: a body that far is drawn as its roots, which the drawn walk asks)
-                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * root.edge()
-            })
-            .collect();
+        // (by each root's own bounds, which stand out past the body's top by hundreds of metres: by the distance to that top
+        // alone, a root near enough to split was passed over, and nothing of it asked ahead)
+        let mut reach = vec![draw || self.slow_walk; cams.len()];
+        for (k, &i) in self.roots.iter().zip(&self.root_ids) {
+            let b = k.body as usize;
+            if !reach[b] && self.on[b] {
+                reach[b] = match known(k, i) {
+                    Some(i) => {
+                        let bd = &slots.slab[i as usize].bounds;
+                        k.level > 0 && (bd.c - view.cam_in(k.body)).length() - bd.rad < kk * edge(world, k)
+                    }
+                    None => self.in_band(world, *k),
+                };
+            }
+        }
         let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
             .filter(|(_, (k, _))| self.on[k.body as usize] && reach[k.body as usize] && walked.as_ref().is_none_or(|w| w[k.body as usize]) && self.in_band(world, **k))
             .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
@@ -1845,16 +1851,18 @@ mod tests {
     fn no_raise(s: &mut Streamer) {
         s.raised_seen = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
     }
+    /// The longest a test waits for the workers' meshes.
+    const SETTLE_MAX: std::time::Duration = std::time::Duration::from_secs(120);
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
-        // (generous under the gate's parallel load, as the flight test's cap is: a real failure still says so)
-        for _ in 0..60000 {
+        // (a deadline, not a count of frames: beside the parallel tests the workers starve, the frames do not)
+        let t0 = std::time::Instant::now();
+        loop {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
             s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-            no_raise(s);
             s.dispatch(w, &mut reqs);
             if s.frame % 30 == 0 {
                 s.evict(120); // as the client does
@@ -1862,9 +1870,9 @@ mod tests {
             if st.missing == 0 && st.requests == 0 && s.idle() && s.frame % 200 == 0 {
                 return out;
             }
+            assert!(t0.elapsed() < SETTLE_MAX, "never settled: {} missing, {} asked, {} in flight", st.missing, st.requests, s.inflight);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        panic!("never settled");
     }
 
     /// A body added at runtime (ADR 0357) streams as any other: a camera over its ground draws its chunks, and the
@@ -2253,6 +2261,7 @@ mod tests {
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
+            no_raise(&mut s);
             s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
             let part = s.visits - v0;
             let (mut full, mut reqs2, mut st2) = (Vec::new(), Vec::new(), FrameStats::default());
@@ -2299,6 +2308,7 @@ mod tests {
             let at = s.walked_at.clone();
             let (mut reqs, mut st) = (Vec::new(), FrameStats::default());
             out.clear();
+            no_raise(&mut s);
             s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
             let others = (0..n).filter(|&b| b != w.frame_at(cam) && s.walked_at[b] != at[b]).count();
             assert!(others <= 1, "frame {frame}: {others} bodies besides the camera's walked on a budget of one");
@@ -2411,6 +2421,7 @@ mod tests {
         s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
         let ahead = View::ahead(&w, cam, DVec3::Z * 20.0, planes);
         let look = |s: &mut Streamer| {
+            s.frame += 1; // so the slots it visits are its own
             let (mut sink, mut asks, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
             no_raise(s);
@@ -2425,26 +2436,24 @@ mod tests {
         let (looked, got) = look(&mut s);
         // (what it leaves out, the far bodies' roots, the drawn walk asks)
         assert!(got.iter().all(|k| want.contains(k)), "an ask the walk of every body does not make");
-        // the pieces beyond the look-ahead's split distance are passed over: each root it does not walk is a visit
-        // saved, and a body walked would visit its roots at least (the home is nearer and stays walked, so the walk
-        // is not halved: it is the share the far pieces no longer cost)
         let far: Vec<usize> = added.clone().filter(|&b| {
-            let bd = &w.bodies[b];
-            let root = Key { body: b as u16, face: 0, level: bd.root_level, pos: IVec3::ZERO };
-            (ahead.cam_in(b as u16) - bd.centre).length() - bd.layer_r(bd.layers as f64) >= opts.k * 1.1 * edge(&w, &root)
+            s.roots.iter().filter(|k| k.body as usize == b && s.in_band(&w, **k)).all(|k| {
+                let bd = w.bodies[b].bounds(*k);
+                (bd.c - ahead.cam_in(k.body)).length() - bd.rad >= opts.k * 1.1 * edge(&w, k)
+            })
         }).collect();
         assert!(!far.is_empty(), "no piece is beyond the look-ahead's split distance");
-        // (the drawn walk asks each far piece's own root: that is why the look-ahead may pass them over)
-        let far_roots: Vec<Key> = far.iter().map(|&b| Key { body: b as u16, face: 0, level: w.bodies[b].root_level, pos: IVec3::ZERO }).collect();
-        assert!(
-            far_roots.iter().all(|k| reqs.iter().any(|r| r.1 == *k)),
-            "the drawn walk does not ask every far piece's root: {:?}",
-            far_roots.iter().find(|k| !reqs.iter().any(|r| r.1 == **k))
-        );
-        // (a far piece's roots are the drawn walk's, which is why the look-ahead may pass them over)
-        let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !reqs.iter().any(|r| r.1 == **k) && !far.contains(&(k.body as usize))).collect();
+        // it visits no chunk of theirs, and the drawn walk asks every root of them, so nothing goes unasked
+        let visited: Vec<Key> = s.slots.iter().filter(|(k, sl)| sl.last_seen == s.frame && far.contains(&(k.body as usize))).map(|(k, _)| *k).collect();
+        assert!(visited.is_empty(), "the look-ahead visited {} chunks of far pieces, as {:?}", visited.len(), visited[0]);
+        assert!(looked < all, "the look-ahead walked {looked} chunks of {all}");
+        let asked: std::collections::HashSet<Key> = reqs.iter().map(|r| r.1).collect();
+        let roots: Vec<&Key> = s.roots.iter().filter(|k| far.contains(&(k.body as usize)) && s.in_band(&w, **k)).collect();
+        assert!(roots.len() >= far.len(), "{} roots of {} far pieces", roots.len(), far.len());
+        let unasked = roots.iter().filter(|k| !asked.contains(k)).count();
+        assert_eq!(unasked, 0, "of {} roots of far pieces the drawn walk does not ask", roots.len());
+        let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !asked.contains(k)).collect();
         assert!(missed.is_empty(), "asked by neither walk: {:?}", &missed[..missed.len().min(4)]);
-        assert!(all - looked >= far.len() as u64, "the look-ahead walked {looked} chunks of {all}: it passed over fewer than the {} far pieces' roots", far.len());
     }
 
     /// What a walk costs over a broken planet's pieces as they fly (`--ignored --nocapture`).
@@ -2709,9 +2718,8 @@ mod tests {
         let mut planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         planes[0] = Vec4::new(look.x as f32, look.y as f32, look.z as f32, 0.0);
         let view = View::new(cam, planes, &w);
-        // (the gate runs this beside the soak and the bench: a frame is cheap, a worker's job is not, so the frame
-        // budget is generous - 200 us a frame, 12 s at the cap, and a real failure still says so)
-        for f in 0..60000 {
+        let t0 = std::time::Instant::now();
+        for f in 0.. {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             std::thread::sleep(std::time::Duration::from_micros(200));
             s.apply(usize::MAX, &mut st, |_, _| {});
@@ -2725,6 +2733,7 @@ mod tests {
                 let walks = s.walks;
                 let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
                 s.frame += 1;
+                no_raise(&mut s);
                 s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
                 assert_eq!(s.walks, walks, "the same look walked again");
                 // a step aside (under the 4 m a still camera allows) can bring the hidden child into view too
@@ -2739,8 +2748,8 @@ mod tests {
                 assert_eq!(s.walks, walks + 1, "a frame that only culls would keep the hole of a hidden child when the camera turns");
                 return;
             }
+            assert!(t0.elapsed() < SETTLE_MAX, "the visible chunks never came in: {} missing, {} in flight", st.missing, s.inflight);
         }
-        panic!("the visible chunks never came in");
     }
 
     /// The roots' remembered places (`root_ids`) are checked: after every slot is evicted and the slab is filled
@@ -2774,17 +2783,18 @@ mod tests {
         let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
-        // (only the home: the look-ahead now passes bodies beyond its split distance over, which the far-pieces test
-        // covers; this one compares what the two walks make of one body's chunks)
-        for on in s.on.iter_mut().skip(1) {
-            *on = false;
-        }
         let b = &w.bodies[0];
         let ground = b.spawn_point() + b.spawn * 1.7;
         settle(&mut s, &w, ground);
         // settled, then 60 m along and 30 m up: chunks split anew and wait for meshes
         for cam in [ground, ground + b.spawn.any_orthonormal_vector() * 60.0 + b.spawn * 30.0] {
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+            let splits = |k: &Key| {
+                let bd = w.bodies[k.body as usize].bounds(*k);
+                (bd.c - view.cam_in(k.body)).length() - bd.rad < opts.k * 1.1 * edge(&w, k)
+            };
+            let far: Vec<bool> = (0..w.bodies.len()).map(|b| !s.roots.iter().any(|k| k.body as usize == b && splits(k))).collect();
+            assert!(!far[0] && far.iter().any(|f| *f), "the home near, another body far");
             let walk = |s: &mut Streamer, slow: bool, draw: bool| {
                 // a frame each, so the slots each walk marks seen and drawn are its own
                 (s.slow_walk, s.dirty, s.frame) = (slow, true, s.frame + 1);
@@ -2792,19 +2802,22 @@ mod tests {
                 let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
                 no_raise(s);
                 s.select(&w, &view, draw, 1.0, &mut out, &mut reqs, &mut st);
-                let key = |k: &Key| (k.face, k.level, k.pos.x, k.pos.y, k.pos.z);
+                let key = |k: &Key| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z);
+                // (the look-ahead passes over the bodies too far to split a root, `the_look_ahead_passes_over_far_pieces`:
+                // its slow walk asks for their roots alone, which are left out here)
+                let far = |k: &Key| !draw && far[k.body as usize];
                 let mut o: Vec<_> = out.iter().map(|d| (key(&d.key), d.off, d.len, d.hidden, d.dist.to_bits())).collect();
-                let mut r: Vec<_> = reqs.iter().map(|q| (key(&q.1), q.0.to_bits())).collect();
+                let mut r: Vec<_> = reqs.iter().filter(|q| !far(&q.1)).map(|q| (key(&q.1), q.0.to_bits())).collect();
                 o.sort_unstable();
                 r.sort_unstable();
                 // the slots this walk marked seen, and drawn as leaves
                 let marked = |f: fn(&Slot) -> u64| {
-                    let mut m: Vec<_> = s.slots.iter().filter(|(_, sl)| f(sl) == s.frame).map(|(k, _)| key(k)).collect();
+                    let mut m: Vec<_> = s.slots.iter().filter(|(k, sl)| f(sl) == s.frame && !far(k)).map(|(k, _)| key(k)).collect();
                     m.sort_unstable();
                     m
                 };
                 let marks = (marked(|sl| sl.last_seen), marked(|sl| sl.leaf_at));
-                (o, r, (st.missing, st.holes, st.requests, s.dirty, marks), s.visits - v0)
+                (o, r, (if draw { (st.missing, st.holes, st.requests) } else { (0, 0, 0) }, s.dirty, marks), s.visits - v0)
             };
             for draw in [true, false] {
                 let slow = walk(&mut s, true, draw);
@@ -2928,6 +2941,7 @@ mod tests {
             s.touch_block(&w, hit);
             s.dirty = walk;
             let walks = s.walks;
+            no_raise(&mut s);
             let reqs = frame(&mut s);
             assert_eq!(s.walks - walks, walk as u64, "a walk, then a frame that only culls");
             let mine: Vec<f64> = reqs.iter().filter(|r| keys.contains(&r.1)).map(|r| r.0).collect();
