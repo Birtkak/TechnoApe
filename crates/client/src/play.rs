@@ -245,28 +245,31 @@ fn openable_path(line: &str) -> Option<std::path::PathBuf> {
     let word = line[at..at + len].trim_end_matches([',', ';', ')', ']', '"', '\'']);
     let here = std::env::current_dir().ok()?.canonicalize().ok()?;
     let path = here.join(word).canonicalize().ok()?;
-    path.starts_with(&here).then_some(path)
+    // (back on the plain working folder: the shell does not open the `\\?\` paths `canonicalize` gives on Windows)
+    Some(std::env::current_dir().ok()?.join(path.strip_prefix(&here).ok()?))
+}
+
+/// What a hotbar slot shows over its stack's look: how many (in creative too, bugs/2026-12-06_15-01-16: "show numbers
+/// in your inventory so u see how many items u have"), or a tool's wear.
+fn slot_shown(s: engine::items::Stack) -> hud::Slot {
+    hud::Slot { count: Some(s.n as u32), wear: wear(s) }
 }
 
 /// Opens `path`'s location in the platform's file manager (a folder as itself, a file as the folder it lies in), best
 /// effort: a run off screen has no one to show it to.
 ///
-/// Windows opens it with `cmd /C start "" <path>`, not by spawning `explorer` itself: spawned directly from the game,
-/// explorer came up with "Application Error 0xc0000142" (the developer, bugs/2026-12-06_14-08-21's follow-up), while
-/// the shell's own `start` opens a folder as the desktop does.
+/// Windows opens it by `ShellExecuteW`, as a double-click does: `explorer` spawned from the game came up with
+/// "Application Error 0xc0000142" (bugs/2026-12-06_14-08-21's follow-up), and `cmd /C start` reads an `&` in a
+/// folder's name as a second command and never says that it failed.
 fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     let folder = if path.is_dir() { path.to_path_buf() } else { path.parent().map_or_else(|| path.to_path_buf(), std::path::Path::to_path_buf) };
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        // (no console window: this is a GUI game)
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &folder.to_string_lossy()])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("cmd /C start: {e}"))
+        use windows::{core::{w, HSTRING, PCWSTR}, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}};
+        let dir = HSTRING::from(folder.as_os_str());
+        // (over 32 is a success, as its documentation has it)
+        let r = unsafe { ShellExecuteW(None, w!("open"), &dir, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize;
+        if r > 32 { Ok(()) } else { Err(format!("the shell's error {r}")) }
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -2746,7 +2749,7 @@ impl App {
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
             .chain([engine::items::OFFHAND])
-            .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
+            .map(|k| self.inv.get(k).copied().flatten().map(slot_shown))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
         // the title menu shows the orbit view and itself only
@@ -3247,6 +3250,9 @@ mod complete_tests {
         assert!(openable_path("nothing to open here").is_none());
         let _ = std::fs::remove_dir("out/path-test");
     }
+        // a plain path: the shell does not open the `\\?\` form `canonicalize` gives
+        let p = openable_path("bug report saved to out/path-test/").unwrap();
+        assert!(p.is_absolute() && !p.to_string_lossy().starts_with(r"\\?\"), "{}", p.display());
 
     /// The chat marks the path it would open, and only one in our own folders: a line about the weather or another
     /// machine's path reads as plain text.
