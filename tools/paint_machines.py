@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The first machines' models (ADR 0374): the water wheel, the wooden shaft and the crusher,
+"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher and the
+portable boiler (ADR 0384),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -217,8 +218,112 @@ clip = "work"
     return m.write("log", "a stone bed under an open oak frame, two copper-shod stamps and a cam axle with its flywheel", more=more)
 
 
+def portable_boiler():
+    """A portable boiler inside its one cell (ADR 0384): a stone firebox with an iron door, an eight-sided bronze drum on
+    its back half with a chimney, and in front of it a cylinder whose rod pushes a slotted yoke to and fro, which turns
+    the crank on the axle through the cell's middle (where a shaft joins); the flywheel outside at one end."""
+    m = Parts("portable boiler", w=256)
+    bronze = lambda key: pc.metal(key, ramp="bronze")
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    m.box((2, 0, 3), (23, 10, 27), pc.stone("firebox"))
+    m.box((7, 1, 2), (12, 8, 1), iron("door frame"))
+    m.box((9, 2, 1.5), (8, 6, 1), pc.glow("door"))
+    # the drum along x, its middle y 17, z 26, two iron bands round it; the chimney at one end
+    m.box((3, 11, 22), (20, 12, 8), bronze("drum"))
+    m.box((3.5, 13, 20.5), (19, 8, 11), bronze("drum sides"))
+    for k, x in enumerate([6, 18]):
+        m.box((x, 10.5, 21.5), (2, 13, 9), iron(("band", k)))
+    m.box((3.5, 22, 24), (4, 10, 4), iron("chimney"))
+    # the steam pipe: up out of the drum, forward and down into the cylinder
+    m.box((12, 23, 25), (2, 4, 2), bronze("riser"))
+    m.box((12, 25, 4), (2, 2, 21), bronze("pipe"))
+    m.box((12, 19, 4), (2, 6, 2), bronze("drop"))
+    # the cylinder, flanged at both ends, on its saddle
+    m.box((10, 10, 3), (6, 3, 5), iron("saddle"))
+    m.box((10, 13, 2), (6, 6, 8), bronze("cylinder"))
+    for k, z in enumerate([1.5, 9]):
+        m.box((9.5, 12.5, z), (7, 7, 1), iron(("flange", k)))
+    for k, x in enumerate([4, 20]):
+        m.box((x, 10, 14), (3, 5, 4), iron(("axle stand", k)))
+    # joined: the bearing where a shaft is driven, as the crusher's
+    for side, x in [("-x", 0), ("+x", 30)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((x, 13, 13), (2, 6, 6), iron(("x bearing", side)))
+    for side, z in [("-z", 0), ("+z", 30)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((13, 13, z), (6, 6, 2), iron(("z bearing", side)))
+    # the rod and its yoke, drawn at the stroke's middle: two cheeks with the slot the crank's pin rides in between
+    m.part("rod", [4, 4, 4])
+    m.box((12.5, 15.5, 6), (1, 1, 8), iron("rod"))
+    for k, z in enumerate([14, 17]):
+        m.box((12, 11.5, z), (2, 9, 1), iron(("cheek", k)))
+    for k, y in enumerate([11, 20]):
+        m.box((12, y, 14), (2, 1, 4), iron(("yoke end", k)))
+    m.part("crank", [4, 4, 4])
+    m.box((2, 15, 15), (10, 2, 2), iron("axle"))
+    m.box((15, 15, 15), (14, 2, 2), iron("axle 2"))
+    for k, x in enumerate([11, 14]):
+        m.box((x, 14.5, 14.5), (1, 6, 3), iron(("web", k)))
+    m.box((12, 18, 15), (2, 2, 2), iron("pin"))
+    # (the flywheel: a hub, four spokes and eight felloes, at x 26)
+    for k in range(4):
+        about_x(m, (1, 2, 10), 5, 90 * k, iron(("spoke", k)), 26.5, share="boiler spoke")
+    for k in range(8):
+        about_x(m, (2, 2, 9), 10.5, 45 * k + 22.5, iron(("felloe", k)), 26, radial=False, share="boiler felloe")
+    # the pin 3 px over the axle at rest: turned by a about x (+y towards +z) it lies 3 sin a along z, and the rod with it
+    n = 16
+    keys = [f'  {{ part = "rod", t = {2 * k / n:.4f}, move = [0, 0, {3 / 4 * math.sin(2 * math.pi * k / n):.4f}] }},' for k in range(n + 1)]
+    more = """
+# the fire door, over the chimney, and the cylinder's end
+[[point]]
+name = "door"
+part = "body"
+at = [3.25, 1.25, 0.25]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [1.375, 8, 6.5]
+
+[[point]]
+name = "steam"
+part = "body"
+at = [3.25, 5, 0.5]
+
+# the crank turns and the rod goes to and fro with its pin
+[[clip]]
+name = "turn"
+length = 2.0
+loop = true
+key = [
+  { part = "crank", t = 0.0, turn = [0, 0, 0] },
+  { part = "crank", t = 2.0, turn = [360, 0, 0] },
+""" + "\n".join(keys) + """
+]
+
+# lit: its fire burns and the water is not boiling yet; turning: its shaft turns it, its fire out; working: both
+[[state]]
+name = "lit"
+effects = [{ effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }
+
+[[state]]
+name = "turning"
+clip = "turn"
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = "steam" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }
+"""
+    return m.write("copper", "a stone firebox, a bronze drum with its chimney, and a cylinder turning a crank and a flywheel", more=more)
+
+
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

@@ -608,3 +608,5 @@ data/models/berry bush.toml
 data/models/berry bush.png
 data/models/wild wheat.toml
 data/models/wild wheat.png
+data/models/portable boiler.toml
+data/models/portable boiler.png

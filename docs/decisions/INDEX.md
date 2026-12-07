@@ -391,3 +391,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0381 | A turned block goes down by the side clicked: logs, shafts and wheels; the client sends the turn (`Edit::put`, PROTOCOL 0x7A_0003) | [player-and-feel.md](player-and-feel.md) - A turned block goes down by the side clicked | in force |
 | 0382 | A machine's works are a category of their own in the recipe viewer | [items-and-crafting.md](items-and-crafting.md) - A machine's works are a category of their own | in force |
 | 0383 | A model's outline, and a thing's panel picture, are the model's own | [items-and-crafting.md](items-and-crafting.md) - A model's outline, and a thing's panel picture, are the model's own | in force |
+| 0384 | The portable boiler: bronze, one block, a water bucket and a fire turn a shaft for one or two machines; shaft kind `engine` | [items-and-crafting.md](items-and-crafting.md) - The portable boiler | in force |

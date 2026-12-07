@@ -686,12 +686,12 @@ impl App {
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, on) in v {
-                        self.models.set_state(b, on.then_some("working"));
                         if on {
                             self.turning.insert(b);
                         } else {
                             self.turning.remove(&b);
                         }
+                        self.models.set_machine(b, self.world.fires.contains(&b), on);
                     }
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
@@ -756,7 +756,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
-                        self.models.set_state(b, on.then_some("working"));
+                        self.models.set_machine(b, on, self.turning.contains(&b));
                         // (what the felt temperature's rays see burn, ADR 0251)
                         if on {
                             self.world.fires.insert(b);

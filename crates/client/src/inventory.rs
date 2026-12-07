@@ -2539,7 +2539,12 @@ impl App {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
+        // a boiler's work is its water: how long it lasts
+        let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
         let doing = match want {
+            Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", (w.secs - f.work).max(0.0)),
+            None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
+            None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
             Some(w) => format!("Needs {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)

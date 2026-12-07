@@ -991,6 +991,17 @@ impl Models {
         };
     }
 
+    /// The machine at `b` as its fire and its shaft are: `working` with both, `lit` or `turning` with one (a model
+    /// with no such state plays its `working`), neither at rest.
+    pub fn set_machine(&mut self, b: Block, lit: bool, turning: bool) {
+        self.set_state(b, match (lit, turning) {
+            (true, true) => Some("working"),
+            (true, false) => Some("lit"),
+            (false, true) => Some("turning"),
+            (false, false) => None,
+        });
+    }
+
     /// Whether the furnace at `b` holds a crucible (ADR 0325): it is drawn standing in the fire.
     pub fn set_pot(&mut self, b: Block, on: bool) {
         if on {
@@ -1284,7 +1295,8 @@ impl Models {
         }
         for (b, st) in &self.states {
             if let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref()).and_then(by_name) {
-                asked.push((*b, m, st.as_str(), t));
+                let has = self.list[m].0.life.states.iter().any(|s| &s.name == st);
+                asked.push((*b, m, if has { st.as_str() } else { "working" }, t));
             }
         }
         // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR

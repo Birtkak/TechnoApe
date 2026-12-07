@@ -1059,7 +1059,7 @@ Shortcuts: networks are found again by a flood after an edit (as `power`'s), not
 shafts or networks across a face seam; speeds are not saved; the rain's extra flow is not added to a wheel's stream;
 the clip turns at one speed whatever the shaft's; chutes pass down only, one item a pass, never into an alloy's
 second input, never from or to the ground's piles.
-Open: the steam engine (pipes, networks.md step 2); belts; gears and their ratios; whether crushing should double.
+Open: the steel multiblock boiler (0384); belts; gears and their ratios; whether crushing should double.
 
 ### Connected looks: a model's link parts show where its neighbour is joined [0377, 2026-12-06]
 A model part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0), and every part
@@ -1085,6 +1085,24 @@ keeps the cell's box (bugs/2026-12-06_15-05-21: an aimed coal torch stood in a w
 torch). The look-at panel's swatch draws the picture of the model of the thing aimed at when it has one, ahead of the
 block its item's look is (`Looked::model`, `models::picture`; bugs/2026-12-06_15-01-30: the reeds' panel showed a grass
 block). The reeds, the flowers and the wild crops being models now (0379) is what the panel follows.
+
+### The portable boiler: the first power that is not a stream [0384, 2026-12-07]
+The developer dropped the work on making water drive the wheel ("go directly for a simple steam boiler") and set this
+one: called "Portable Boiler", the first and cheapest, of bronze, "only enough to power 1 or 2 small machines". The
+wheel stays in the game as it is.
+- **One block** that is firebox, boiler and piston: no pipes. It is a furnace row (`[[furnace]]` `portable boiler`) whose
+  one work, `boil water for steam`, takes a water bucket and gives the empty one after 600 s, and a shaft part of a
+  new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`), joined on its four
+  sides. It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
+  save are the furnaces' own.
+- **Numbers** (taste defaults but for the developer's one or two machines): 1000 N m, 1.5 rad/s: two crushers at full
+  rate, three at about a quarter; 3 bronze ingots, a bucket and 3 stone; steam up in 20 s; 10 minutes a bucket.
+- **Dry, it stops**; it does not burst. The design's bursting boiler is left for the big one.
+- **Drawn** lit, turning or both: a machine's model may have the states `lit` and `turning` beside `working`
+  (`Models::set_machine`); one without plays `working`, as before.
+Shortcuts: a part full bucket lasts as long as a full one; the steam leaves the world's water (booked), it does not
+become the air's vapour.
+Next, on the developer's word: a **multiblock boiler of steel, much better** than this one. There is no steel yet.
 
 ## No longer holds
 

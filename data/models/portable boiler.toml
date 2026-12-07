@@ -1,0 +1,343 @@
+# A draft portable boiler (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a stone firebox, a bronze drum with its chimney, and a cylinder turning a crank and a flywheel); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 3.0]
+size = [23, 10, 27]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 1.0, 2.0]
+size = [12, 8, 1]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [9.0, 2.0, 1.5]
+size = [8, 6, 1]
+uv = [126, 0]
+
+[[part.boxes]]
+at = [3.0, 11.0, 22.0]
+size = [20, 12, 8]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [3.5, 13.0, 20.5]
+size = [19, 8, 11]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [6.0, 10.5, 21.5]
+size = [2, 13, 9]
+uv = [60, 37]
+
+[[part.boxes]]
+at = [18.0, 10.5, 21.5]
+size = [2, 13, 9]
+uv = [82, 37]
+
+[[part.boxes]]
+at = [3.5, 22.0, 24.0]
+size = [4, 10, 4]
+uv = [104, 37]
+
+[[part.boxes]]
+at = [12.0, 23.0, 25.0]
+size = [2, 4, 2]
+uv = [120, 37]
+
+[[part.boxes]]
+at = [12.0, 25.0, 4.0]
+size = [2, 2, 21]
+uv = [128, 37]
+
+[[part.boxes]]
+at = [12.0, 19.0, 4.0]
+size = [2, 6, 2]
+uv = [174, 37]
+
+[[part.boxes]]
+at = [10.0, 10.0, 3.0]
+size = [6, 3, 5]
+uv = [182, 37]
+
+[[part.boxes]]
+at = [10.0, 13.0, 2.0]
+size = [6, 6, 8]
+uv = [204, 37]
+
+[[part.boxes]]
+at = [9.5, 12.5, 1.5]
+size = [7, 7, 1]
+uv = [232, 37]
+
+[[part.boxes]]
+at = [9.5, 12.5, 9.0]
+size = [7, 7, 1]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [4.0, 10.0, 14.0]
+size = [3, 5, 4]
+uv = [16, 60]
+
+[[part.boxes]]
+at = [20.0, 10.0, 14.0]
+size = [3, 5, 4]
+uv = [30, 60]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [44, 60]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [30.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [60, 60]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, 0.0]
+size = [6, 6, 2]
+uv = [76, 60]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, 30.0]
+size = [6, 6, 2]
+uv = [92, 60]
+
+[[part]]
+name = "rod"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 15.5, 6.0]
+size = [1, 1, 8]
+uv = [108, 60]
+
+[[part.boxes]]
+at = [12.0, 11.5, 14.0]
+size = [2, 9, 1]
+uv = [126, 60]
+
+[[part.boxes]]
+at = [12.0, 11.5, 17.0]
+size = [2, 9, 1]
+uv = [132, 60]
+
+[[part.boxes]]
+at = [12.0, 11.0, 14.0]
+size = [2, 1, 4]
+uv = [138, 60]
+
+[[part.boxes]]
+at = [12.0, 20.0, 14.0]
+size = [2, 1, 4]
+uv = [150, 60]
+
+[[part]]
+name = "crank"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 15.0, 15.0]
+size = [10, 2, 2]
+uv = [162, 60]
+
+[[part.boxes]]
+at = [15.0, 15.0, 15.0]
+size = [14, 2, 2]
+uv = [186, 60]
+
+[[part.boxes]]
+at = [11.0, 14.5, 14.5]
+size = [1, 6, 3]
+uv = [218, 60]
+
+[[part.boxes]]
+at = [14.0, 14.5, 14.5]
+size = [1, 6, 3]
+uv = [226, 60]
+
+[[part.boxes]]
+at = [12.0, 18.0, 15.0]
+size = [2, 2, 2]
+uv = [234, 60]
+
+[[part.boxes]]
+at = [26.5, 15.0, 16.0]
+size = [1, 2, 10]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [26.5, 20.0, 11.0]
+size = [1, 2, 10]
+turn = [-90.0, 0.0, 0.0]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [26.5, 15.0, 6.0]
+size = [1, 2, 10]
+turn = [-180.0, 0.0, 0.0]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [26.5, 10.0, 11.0]
+size = [1, 2, 10]
+turn = [-270.0, 0.0, 0.0]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [26.0, 19.018, 21.201]
+size = [2, 2, 9]
+turn = [67.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 24.701, 15.518]
+size = [2, 2, 9]
+turn = [22.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 24.701, 7.482]
+size = [2, 2, 9]
+turn = [-22.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 19.018, 1.799]
+size = [2, 2, 9]
+turn = [-67.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 10.982, 1.799]
+size = [2, 2, 9]
+turn = [-112.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 5.299, 7.482]
+size = [2, 2, 9]
+turn = [-157.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 5.299, 15.518]
+size = [2, 2, 9]
+turn = [-202.5, 0.0, 0.0]
+uv = [22, 72]
+
+[[part.boxes]]
+at = [26.0, 10.982, 21.201]
+size = [2, 2, 9]
+turn = [-247.5, 0.0, 0.0]
+uv = [22, 72]
+
+# the fire door, over the chimney, and the cylinder's end
+[[point]]
+name = "door"
+part = "body"
+at = [3.25, 1.25, 0.25]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [1.375, 8, 6.5]
+
+[[point]]
+name = "steam"
+part = "body"
+at = [3.25, 5, 0.5]
+
+# the crank turns and the rod goes to and fro with its pin
+[[clip]]
+name = "turn"
+length = 2.0
+loop = true
+key = [
+  { part = "crank", t = 0.0, turn = [0, 0, 0] },
+  { part = "crank", t = 2.0, turn = [360, 0, 0] },
+  { part = "rod", t = 0.0000, move = [0, 0, 0.0000] },
+  { part = "rod", t = 0.1250, move = [0, 0, 0.2870] },
+  { part = "rod", t = 0.2500, move = [0, 0, 0.5303] },
+  { part = "rod", t = 0.3750, move = [0, 0, 0.6929] },
+  { part = "rod", t = 0.5000, move = [0, 0, 0.7500] },
+  { part = "rod", t = 0.6250, move = [0, 0, 0.6929] },
+  { part = "rod", t = 0.7500, move = [0, 0, 0.5303] },
+  { part = "rod", t = 0.8750, move = [0, 0, 0.2870] },
+  { part = "rod", t = 1.0000, move = [0, 0, 0.0000] },
+  { part = "rod", t = 1.1250, move = [0, 0, -0.2870] },
+  { part = "rod", t = 1.2500, move = [0, 0, -0.5303] },
+  { part = "rod", t = 1.3750, move = [0, 0, -0.6929] },
+  { part = "rod", t = 1.5000, move = [0, 0, -0.7500] },
+  { part = "rod", t = 1.6250, move = [0, 0, -0.6929] },
+  { part = "rod", t = 1.7500, move = [0, 0, -0.5303] },
+  { part = "rod", t = 1.8750, move = [0, 0, -0.2870] },
+  { part = "rod", t = 2.0000, move = [0, 0, -0.0000] },
+]
+
+# lit: its fire burns and the water is not boiling yet; turning: its shaft turns it, its fire out; working: both
+[[state]]
+name = "lit"
+effects = [{ effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }
+
+[[state]]
+name = "turning"
+clip = "turn"
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = "steam" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 0.8 }

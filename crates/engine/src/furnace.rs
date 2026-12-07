@@ -127,6 +127,11 @@ impl Furnace {
         self.burn > 0.0
     }
 
+    /// A work is under way: what it wants is in it, and it is hot enough for it.
+    pub fn working(&self, f: &FurnaceDef, r: &Recipes) -> bool {
+        self.wants(f, r).is_some_and(|w| self.heat >= w.heat)
+    }
+
     /// Its fire burns, or its embers are still warmer than the air: fuel put in catches without a spark
     /// (ADR 0283). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
     pub fn lit(&self) -> bool {

@@ -2709,3 +2709,18 @@ colour = [0.62, 0.50, 0.32]
 contrast = 1.6
 pattern = "planks"
 wood = true
+
+# The portable boiler (ADR 0384): a stone firebox, a bronze boiler over it and a piston on a crank, all in one cell. Its
+# window is a furnace's: fuel, a water bucket in, the empty one out. Lit, it turns a shaft joined to any of its sides.
+[[block]]
+id = 364
+name = "portable boiler"
+window = "crucible"
+model = "portable boiler"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.47, 0.26]
+colour2 = [0.45, 0.44, 0.42]
+pattern = "bricks"

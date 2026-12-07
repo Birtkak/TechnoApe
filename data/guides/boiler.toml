@@ -1,0 +1,29 @@
+# The portable boiler's guide (ADR 0384; its numbers data/shafts.toml and data/recipes.toml). The shaft lies at turn 0,
+# its axle along z.
+title = "Portable boiler"
+of = ["portable boiler"]
+size = [3, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "The portable boiler turns a shaft anywhere, no river needed. It is made at a workbench."
+place = [{ at = [1, 0, 1], block = "portable boiler" }]
+callout = [{ at = [1, 0, 1], text = "bronze, a bucket, stone" }]
+
+[[step]]
+text = "Join a shaft to any of its four sides, and the shaft to a machine."
+place = [{ at = [1, 0, 2], block = "wooden shaft" }, { at = [1, 0, 3], block = "crusher" }]
+callout = [{ at = [1, 0, 3], text = "crusher" }]
+
+[[step]]
+text = "Right click it: a water bucket in, wood or coal under it. Then light it with the bow drill."
+highlight = [[1, 0, 1]]
+callout = [{ at = [1, 0, 1], text = "water first, then fire" }]
+
+[[step]]
+text = "In about 20 seconds it has steam up. It runs two crushers at full rate, and a bucket lasts 10 minutes. Run dry, it stops."
+state = [
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+    { at = [1, 0, 3], state = "working" },
+]

@@ -1,7 +1,7 @@
 //! The first machines (ADR 0374): a water wheel turns a shaft that drives a crusher, and
 //! chutes carry ore from a chest through the crusher and a crucible's fire into another chest, no hand touching it.
 use super::*;
-use engine::furnace::{Furnace, CRUCIBLE, FUEL, OUT};
+use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, OUT};
 
 /// The line, stacked on land: a chest of `ore` chalcopyrite rubble at the top, a chute, the crusher (a shaft along
 /// +i beside it, a wheel past the shaft), a chute, a campfire with a crucible in it, charcoal and its embers hot, a
@@ -103,6 +103,51 @@ fn a_chute_puts_fuel_in_the_fire_and_refuses_what_a_furnace_cannot_work() {
     let f = s.furnaces.get(&key(at(0))).cloned().unwrap_or_default();
     assert_eq!(f.slots[FUEL], Some(Stack::new(id("charcoal"), 4)), "{f:?}");
     assert_eq!(count(&s.chests[&key(at(2))], "dirt"), 4);
+}
+
+/// The portable boiler (ADR 0384): a water bucket and logs in it and its fire lit, it gets up steam and turns the crusher
+/// on its shaft at full rate; the bucket boiled away, the empty one lies in Out, its water is booked as gone, no more
+/// wood is burnt and the line stands.
+#[test]
+fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, 4), ..air };
+    let (boiler, crusher) = (at(0), at(2));
+    let edits = [(boiler, BLOCKS.id("portable boiler")), (at(1), BLOCKS.id("wooden shaft")), (crusher, BLOCKS.id("crusher"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut c = Furnace::default();
+    c.slots[IN] = Some(Stack::new(id("malachite rubble"), 10));
+    s.furnaces.insert(key(crusher), c);
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack { payload: 1000, ..Stack::new(id("water bucket"), 1) });
+    f.slots[FUEL] = Some(Stack::new(id("log"), 64));
+    s.furnaces.insert(key(boiler), f);
+    wait(&mut s, 5.0);
+    assert_eq!(s.shaft_speed(crusher), 0.0, "no fire, no steam");
+    let def = engine::recipes::RECIPES.furnace(BLOCKS.id("portable boiler")).unwrap();
+    assert!(s.furnaces.get_mut(&key(boiler)).unwrap().kindle(def, &engine::recipes::RECIPES, &mut Vec::new()));
+    wait(&mut s, 2.0);
+    assert_eq!(s.shaft_speed(crusher), 0.0, "the water does not boil yet");
+    wait(&mut s, 120.0);
+    assert!(s.shaft_speed(crusher) >= 0.5, "full rate, {}", s.shaft_speed(crusher));
+    assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 20);
+    let gone = s.removed;
+    wait(&mut s, 600.0);
+    let f = s.furnaces[&key(boiler)].clone();
+    assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1 && !f.burning(), "{f:?}");
+    assert_eq!(s.removed - gone, 1000, "the water left as steam");
+    let logs = count(&f.slots, "log");
+    assert!((40..64).contains(&logs), "{logs} logs left");
+    assert_eq!(s.shaft_speed(crusher), 0.0, "dry, it stands");
+    wait(&mut s, 60.0);
+    assert_eq!(count(&s.furnaces[&key(boiler)].slots, "log"), logs, "a dry boiler burns nothing");
+    let l = s.shaft_ledger();
+    assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
