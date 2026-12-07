@@ -249,15 +249,26 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    std::fs::rename(from, &to)?;
-    // its animals go with it (ADR 0083), as its waypoints do below
-    let _ = std::fs::rename(from.with_extension("herds"), to.with_extension("herds"));
-    // its waypoints go with it, so the next world of that name starts with none and this one keeps its own
-    let marks = format!("{save}.waypoints");
-    if std::path::Path::new(&marks).exists() {
-        std::fs::rename(&marks, format!("{}.waypoints", to.display()))?;
+    // its animals (ADR 0083) and its waypoints go with it, so the next world of that name starts with none and this one
+    // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
+    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into())];
+    let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
+        if let Err(e) = std::fs::rename(&a, &b) {
+            for (a, b) in &moved {
+                let _ = std::fs::rename(b, a);
+            }
+            return Err(e);
+        }
+        moved.push((a, b));
     }
     Ok(to)
+}
+
+/// `text` over `file`, written beside it first: a crash part-way leaves the old file whole.
+pub(crate) fn write_over(file: &str, text: &str) -> std::io::Result<()> {
+    let tmp = format!("{file}.tmp");
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, file))
 }
 
 #[test]
@@ -277,6 +288,18 @@ fn a_removed_world_moves_aside_and_never_over_another() {
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1.sav")).unwrap(), "first");
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1-2.sav")).unwrap(), "second");
     assert!(remove_world(save.to_str().unwrap()).is_err(), "a save that is not there");
+    // a part that cannot move leaves the world whole where it was: first the save itself, then its waypoints (a folder in
+    // the way)
+    let herds = dir.join("world-1.herds");
+    for f in [&marks, &herds] {
+        std::fs::write(f, "third").unwrap();
+    }
+    assert!(remove_world(save.to_str().unwrap()).is_err(), "no save to move");
+    assert!(marks.exists() && herds.exists(), "its waypoints and animals put back");
+    std::fs::write(&save, "third").unwrap();
+    std::fs::create_dir_all(dir.join("removed/world-1-3.sav.waypoints/in the way")).unwrap();
+    assert!(remove_world(save.to_str().unwrap()).is_err(), "its waypoints cannot move");
+    assert!(save.exists() && marks.exists() && herds.exists(), "the world is still there, whole");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -691,7 +714,7 @@ impl App {
         if self.revert.is_some() {
             return; // a display change nobody has kept yet stays out of the file
         }
-        if let Err(e) = std::fs::write(&self.settings_file, self.settings.text()) {
+        if let Err(e) = write_over(&self.settings_file, &self.settings.text()) {
             self.note(format!("the settings could not be saved to {}: {e}", self.settings_file));
         }
     }
@@ -998,7 +1021,7 @@ impl App {
     /// Keeps the waypoints in their file, when the world has one.
     pub(crate) fn save_waypoints(&mut self) {
         if let Some(f) = self.waypoint_file.clone() {
-            if let Err(e) = std::fs::write(&f, nav::text(&self.waypoints)) {
+            if let Err(e) = write_over(&f, &nav::text(&self.waypoints)) {
                 self.note(format!("the waypoints could not be saved to {f}: {e}"));
             }
         }

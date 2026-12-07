@@ -1322,7 +1322,7 @@ impl App {
                 self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
                 // (as save_settings, which the gpu's borrow here keeps out)
                 if self.revert.is_none() {
-                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                    let _ = menu::write_over(&self.settings_file, &self.settings.text());
                 }
             }
         }
