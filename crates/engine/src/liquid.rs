@@ -57,6 +57,8 @@ const SETTLE_DH: i64 = U / 32;
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// The gaps a pool laid again may spread to past those it lies in and a quarter more (`fill`).
+const REACH: usize = 600;
 /// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
 /// (`fall`): `settle` neither follows it nor asks it to be calm, and a node pouring over one is left out of its body,
 /// so a fed lake sleeps while its sill pours over (`prototypes/fall-band`; the fall lakes' `FALL_M`).
@@ -1747,17 +1749,33 @@ impl Liquids {
         };
         let wet = intervals(ids.iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, (n.kind, n.water))));
         let kept = self.take_heat(g, &ids);
-        self.remove(c, true);
+        self.take_out(c, true);
         self.build(g, c, &wet, true);
+        // (`build` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for
+        // every column of a crater beside 60,000 awake nodes it was seconds of a tick, 2026-12-07)
+        if ids.iter().any(|a| !self.cols[&c].contains(a)) {
+            self.awake.retain(|a| !ids.contains(a) || self.cols[&c].contains(a));
+        }
         self.give_heat(c, kept);
         for d in g.neighbours(c).into_iter().flatten() {
             self.materialize(g, d);
         }
     }
 
+    /// `take_out`, its nodes off the awake list.
+    fn remove(&mut self, c: Col, wake: bool) {
+        let Some(ids) = self.cols.get(&c).cloned() else { return };
+        let awake = ids.iter().any(|&a| self.nodes[a as usize].quiet != u16::MAX);
+        self.take_out(c, wake);
+        // (a sleeping node is not on it)
+        if awake {
+            self.awake.retain(|a| !ids.contains(a));
+        }
+    }
+
     /// Drops column `c`'s nodes and their links (the neighbours' links to them too), waking the neighbours
     /// if `wake`: not when `c` is forgotten as generation gives it, which changes nothing they would see.
-    fn remove(&mut self, c: Col, wake: bool) {
+    fn take_out(&mut self, c: Col, wake: bool) {
         let Some(ids) = self.cols.remove(&c) else { return };
         if let Some(t) = self.tiles.get_mut(&c.tile()) {
             t.retain(|&d| d != c);
@@ -1780,7 +1798,6 @@ impl Liquids {
             // (its id may come back as a film: no progress from the water that was here)
             self.films.remove(&a);
         }
-        self.awake.retain(|a| !ids.contains(a));
     }
 
     /// Removes link `k` of node `a` (swap-remove, fixing the moved link's back index).
@@ -1829,6 +1846,185 @@ impl Liquids {
         }
         true
     }
+    /// `units` of fluid `kind` poured on the floor at column `c`'s layer `layer` and laid at once as the still pool they
+    /// end as, asleep: the dry gaps joined to it are filled from the lowest way out of the pool up (a priority flood)
+    /// until it holds all of them, each to one level. False, and nothing poured, where it cannot say how they end: the
+    /// pool reaches a column not `within`, or one that holds another fluid, or is under half a block deep on average (a film: lava
+    /// freezes before it has run that thin). The terrain's changes are found first (`regap`).
+    /// shortcut: two hollows with a sill between them both fill to the one level, not the nearer one first.
+    pub fn pour_pool(&mut self, g: &impl Ground, c: Col, layer: i32, units: i64, kind: u8, within: impl Fn(Col) -> bool) -> bool {
+        self.regapped(g, c);
+        let Some(&first) = self.cols[&c].iter().find(|&&i| self.nodes[i as usize].ceil > layer) else { return false };
+        self.fill(g, first, units, kind, &[], within)
+    }
+
+    /// Column `c` stored, its gaps the terrain's now.
+    fn regapped(&mut self, g: &impl Ground, c: Col) {
+        self.materialize(g, c);
+        let mut have: Vec<(i32, i32)> = self.cols[&c].iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil)).collect();
+        have.dedup();
+        if have != g.gaps(c) {
+            self.regap(g, c);
+        }
+    }
+
+    /// `pour_pool` from node `first`; `own` (sorted): nodes whose fluid, of `kind`, is part of `units` already, laid again
+    /// with the rest. False too where most of those would end dry, or it takes in `REACH` gaps and a quarter of its own more:
+    /// the pool would be gone from where it lies to a lower place it has not run to.
+    fn fill(&mut self, g: &impl Ground, first: u32, mut units: i64, kind: u8, own: &[u32], within: impl Fn(Col) -> bool) -> bool {
+        let mut ready: FxMap<Col, ()> = own.iter().map(|&a| (self.nodes[a as usize].col, ())).collect();
+        ready.insert(self.nodes[first as usize].col, ());
+        let held = |w: &Liquids, pool: &[u32], level: i64| -> i64 { pool.iter().map(|&a| &w.nodes[a as usize]).map(|n| (level - n.floor as i64 * U).clamp(0, n.cap())).sum() };
+        // (the level a gap is reached at, its node), the lowest first
+        let mut edge = std::collections::BinaryHeap::from([std::cmp::Reverse((self.nodes[first as usize].floor as i64 * U, first))]);
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut pool, mut lo, mut new) = (Vec::new(), i64::MIN, 0);
+        let mut hi = loop {
+            // (no way out left: a closed hollow, filled as high as it takes)
+            let Some(std::cmp::Reverse((at, a))) = edge.pop() else {
+                if pool.iter().all(|&a: &u32| self.nodes[a as usize].ceil != OPEN) {
+                    return false;
+                }
+                break lo + units;
+            };
+            if at > lo {
+                if held(self, &pool, at) >= units {
+                    break at;
+                }
+                lo = at;
+            }
+            let n = &self.nodes[a as usize];
+            if (n.water > 0 && n.kind != kind) || n.stack > 1 || !within(n.col) || pool.len() > SETTLE_MAX {
+                return false;
+            }
+            // (a puddle of the same fluid it comes to is taken in)
+            if own.binary_search(&a).is_err() {
+                units += n.water;
+                new += 1;
+                if !own.is_empty() && new > REACH + own.len() / 4 {
+                    return false;
+                }
+            }
+            pool.push(a);
+            // (every gap here is under the level it ends at: a film)
+            if units < pool.len() as i64 * U / 2 {
+                return false;
+            }
+            for d in g.neighbours(self.nodes[a as usize].col).into_iter().flatten() {
+                if ready.insert(d, ()).is_none() {
+                    self.regapped(g, d);
+                }
+            }
+            for l in &self.nodes[a as usize].links {
+                if seen.insert(l.to, ()).is_none() {
+                    edge.push(std::cmp::Reverse((at.max(self.nodes[l.to as usize].floor as i64 * U), l.to)));
+                }
+            }
+        };
+        // the highest level that takes no more than there is
+        let mut lo = pool.iter().map(|&a| self.nodes[a as usize].floor as i64 * U).min().unwrap_or(0);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if held(self, &pool, mid) <= units { lo = mid } else { hi = mid }
+        }
+        let mut left = units - held(self, &pool, lo);
+        let mut dry: Vec<u32> = own.iter().chain(&pool).copied().filter(|&a| self.nodes[a as usize].water > 0).collect();
+        pool.retain(|&a| self.nodes[a as usize].floor as i64 * U <= lo);
+        pool.sort_unstable();
+        if own.iter().filter(|a| pool.binary_search(a).is_ok()).count() * 4 < own.len() * 3 {
+            return false;
+        }
+        let pour = crate::fluids::FLUIDS.now().get(kind).heat.as_ref().map(|h| h.pour as f64);
+        dry.retain(|a| pool.binary_search(a).is_err());
+        for &a in &dry {
+            (self.nodes[a as usize].kind, self.nodes[a as usize].water) = (0, 0);
+            self.touch(g, a);
+        }
+        for &a in &pool {
+            let n = &self.nodes[a as usize];
+            // (the units short of one more everywhere: one each to the first with room)
+            let more = (left > 0 && lo - (n.floor as i64 * U) < n.cap()) as i64;
+            let w = (lo - n.floor as i64 * U).min(n.cap()) + more;
+            left -= more;
+            if w == 0 && n.water == 0 {
+                continue;
+            }
+            // (what lay there keeps its own heat; shortcut: what a settled pool spreads to is as hot as poured, until a
+            // pool is settled long after its pour)
+            if let Some(t) = pour.filter(|_| n.water == 0) {
+                self.warm(g, a, kind, w, t);
+            }
+            let n = &mut self.nodes[a as usize];
+            (n.kind, n.water) = (if w > 0 { kind } else { 0 }, w);
+            self.other |= kind != 0;
+            self.touch(g, a);
+        }
+        debug_assert_eq!(left, 0);
+        dry.extend(pool.iter().copied().filter(|&a| self.nodes[a as usize].water == 0));
+        for a in dry {
+            if let Some(h) = self.heat.remove(&a) {
+                self.hand_crust(a, kind, &h);
+            }
+        }
+        pool.retain(|&a| self.nodes[a as usize].water > 0);
+        self.rest(g, &pool);
+        true
+    }
+
+    /// The fluid joined to the one lying at column `c`'s top (as `gather` joins a body, however far from calm) laid as the
+    /// still pool it ends as (`pour_pool`); where that cannot be told, at one level as far as it lies.
+    pub fn settle_at(&mut self, g: &impl Ground, c: Col) {
+        let Some(&first) = self.cols.get(&c).and_then(|ids| ids.iter().rev().find(|&&i| self.nodes[i as usize].water > 0)) else { return };
+        let kind = self.nodes[first as usize].kind;
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut body, mut k) = (vec![first], 0);
+        while k < body.len() {
+            let n = &self.nodes[body[k] as usize];
+            for l in &n.links {
+                let b = &self.nodes[l.to as usize];
+                let (lo, hi) = window(n, b);
+                if b.kind == kind && n.surface().min(hi) > lo && b.surface().min(hi) > lo && !fall(n, b) && !pours(&self.nodes, b) && seen.insert(l.to, ()).is_none() {
+                    body.push(l.to);
+                }
+            }
+            k += 1;
+            if body.len() > SETTLE_MAX {
+                return;
+            }
+        }
+        body.sort_unstable();
+        let units = body.iter().map(|&a| self.nodes[a as usize].water).sum();
+        let low = body.iter().copied().min_by_key(|&a| self.nodes[a as usize].floor).unwrap();
+        if !self.fill(g, low, units, kind, &body, |_| true) {
+            self.rest(g, &body);
+        }
+    }
+
+    /// Lays `body` (sorted) at rest (`lay`) and takes it off the awake list, but for what would still run out of it
+    /// (`lay` wakes a thick fluid's shore not at all).
+    fn rest(&mut self, g: &impl Ground, body: &[u32]) {
+        if body.is_empty() {
+            return;
+        }
+        self.lay(g, body, None);
+        self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || body.binary_search(a).is_err());
+        let pu = self.push(g);
+        let out = |a: u32| {
+            let n = &self.nodes[a as usize];
+            n.quiet == u16::MAX && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
+        };
+        let mut shore: Vec<u32> = body.iter().copied().filter(|&a| out(a)).collect();
+        // and what lies beside it and would run into it
+        for &a in body {
+            let n = &self.nodes[a as usize];
+            let runs = |b: u32| self.nodes[b as usize].water > 0 && body.binary_search(&b).is_err() && pushes(&self.nodes, &self.cols, &pu, &self.nodes[b as usize], n);
+            shore.extend(n.links.iter().map(|l| l.to).filter(|&b| runs(b)));
+        }
+        shore.into_iter().for_each(|a| self.wake(a));
+    }
+
     /// The stored nodes of a fluid that gives light in tiles `tiles` (`wet_tiles`), as (column, its surface's top
     /// layer, kind), sorted by column: what is round a camera, not the world.
     pub fn glowing_in(&self, tiles: &[Col]) -> Vec<(Col, i32, u8)> {
@@ -2102,6 +2298,7 @@ impl Liquids {
         }
         // shortcut: heat that flows into another node mid-round is stepped by that node's turn, so it can miss or take
         // a second step in the round; fix (a step's time kept per node) if a flowing melt's cooling is seen off
+        let pu = self.push(g);
         let mut ids: Vec<u32> = self.heat.keys().copied().filter(|a| a % of == k).collect();
         ids.sort_unstable();
         for a in ids {
@@ -2157,7 +2354,10 @@ impl Liquids {
                 if n.water == 0 && n.stack == 1 {
                     n.kind = 0;
                 }
-                if n.quiet == u16::MAX {
+                // (asleep, it wakes once it or a neighbour has cause to flow, not at every unit: a still pool that cooled was
+                // awake whole until it was rock, 2026-12-07)
+                let n = &self.nodes[a as usize];
+                if n.quiet == u16::MAX && n.links.iter().map(|l| &self.nodes[l.to as usize]).any(|m| pushes(&self.nodes, &self.cols, &pu, n, m) || pushes(&self.nodes, &self.cols, &pu, m, n)) {
                     self.wake(a);
                 }
                 self.dirty.insert(col, ());
@@ -3192,10 +3392,7 @@ impl Liquids {
                 self.dirty.insert(c, ());
             }
         }
-        let quiet: Vec<u32> = self.awake.iter().copied().filter(|&a| self.nodes[a as usize].quiet == u16::MAX).collect();
-        if !quiet.is_empty() {
-            self.awake.retain(|a| !quiet.contains(a));
-        }
+        self.awake.retain(|&a| self.nodes[a as usize].quiet != u16::MAX);
     }
 
     /// `forget_matching` asking every node of a body, failed or not, with a map of the nodes seen: the reference.
@@ -3265,10 +3462,7 @@ impl Liquids {
                 self.dirty.insert(c, ());
             }
         }
-        let quiet: Vec<u32> = self.awake.iter().copied().filter(|&a| self.nodes[a as usize].quiet == u16::MAX).collect();
-        if !quiet.is_empty() {
-            self.awake.retain(|a| !quiet.contains(a));
-        }
+        self.awake.retain(|&a| self.nodes[a as usize].quiet != u16::MAX);
     }
 
     /// Columns back to what generation gives (within the dead band) are not stored: the difference goes to

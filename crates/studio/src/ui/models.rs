@@ -249,7 +249,7 @@ impl Models {
             show_block: false,
             show_player: false,
             show_grid: true,
-            show_boxes: true,
+            show_boxes: false,
             part_name: String::new(),
             written: None,
             gen: 0,
@@ -823,6 +823,10 @@ impl Models {
                     }
                 }
             }
+        }
+        // (the pivot and the points with the boxes, or while their own tool is in hand)
+        if !self.show_boxes && !matches!(self.tool, Tool::Pivot | Tool::Point) {
+            return;
         }
         let cross = |at: Option<Pos2>, col: Color32, big: f32| {
             if let Some(c) = at {

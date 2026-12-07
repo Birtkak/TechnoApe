@@ -888,9 +888,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser and the crusher, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher and the portable boiler, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
-    assert!(machines == 2 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 3 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -919,7 +919,8 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(n, s.cards().len());
     // the copper pick by hand (two tall), the bucket at the bench (three wide)
     assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
-    assert_eq!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Bench]);
+    // (and one boiled empty in the portable boiler)
+    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_)]));
     assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
 }
 
@@ -2533,16 +2534,18 @@ impl App {
         // the arrow from the second input to what comes out, filling with the work's seconds
         let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
-        let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
+        // a boiler's work is its water, the share of a full bucket left
+        let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
+        // (a bucket `/give` made holds no units: its work's time)
+        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) });
+        let done = want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0));
         p.rect(ax, ay - 2.0, aw * done, 4.0, [1.0, 0.6, 0.25, 0.95], 0);
         for k in 0..5 {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
-        // a boiler's work is its water: how long it lasts
-        let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
         let doing = match want {
-            Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", (w.secs - f.work).max(0.0)),
+            Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),

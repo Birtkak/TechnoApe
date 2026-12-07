@@ -90,15 +90,15 @@ pub(crate) fn side_step(turn: u8, k: usize) -> glam::IVec3 {
 }
 
 /// The sides (bits of `LINKS`) of the model of block `id` placed in cell `b` whose neighbour is joined to it
-/// (`engine::links::linked`): each side turned with the block's row (`turned`) onto the grid, the cell's x its j and
+/// (`engine::links::linked`): each side turned as the model is (`engine::links::turn`) onto the grid, the cell's x its j and
 /// z its i. Machines are placed blocks, so only edits are asked (never a cell over a face's edge).
 pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
-    let turn = BLOCKS.get(id).map_or(0, |d| d.turn);
+    let next = |d| world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR);
+    let turn = engine::links::turn(id, next);
     let mut on = 0;
     for k in 0..LINKS.len() {
         let d = side_step(turn, k);
-        let next = world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR);
-        if engine::links::linked(id, next, d) {
+        if engine::links::linked(id, next(d), d) {
             on |= 1 << k;
         }
     }
@@ -1395,7 +1395,9 @@ impl Models {
                 None if st.is_empty() => &self.clip_state,
                 None => continue,
             };
-            let (start, prev) = if st.is_empty() { (0.0, clock) } else { (clock, -1e-9) };
+            // (the parts of a shaft's line on one clock, so one placed later turns in step with the rest)
+            let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some());
+            let (start, prev) = if st.is_empty() || line { (0.0, clock) } else { (clock, -1e-9) };
             let run = self.runs.entry(b).or_insert_with(|| Run { model: l.name.clone(), state: st.to_string(), start, prev, fx: Vec::new() });
             if run.model != l.name || run.state != st {
                 for (h, _) in run.fx.drain(..) {
@@ -1974,7 +1976,7 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
 pub(crate) fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
         Some(d) if d.hangs => hang(engine::fall::held_from(world, b)),
-        Some(d) => turned(d.turn),
+        Some(d) => turned(engine::links::turn(d.id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))),
         None => Mat4::IDENTITY,
     }
 }
@@ -3025,62 +3027,35 @@ want {want:?}");
         }
     }
 
-    /// The crusher works true (bugs/2026-12-06_15-06-51: "the crusher model moves around weird and wrongly"): all that
-    /// turns is about the axle's own line (first the pivot stood off it, then the flywheel did), each lobe lifts its
-    /// stamp by the tappet without going through it, the two stamps alternate and fall back to the bed, and nothing
-    /// leaves the cell at any time (a chute stands on it, ADR 0374).
+    /// The crusher and the boiler turn true (bugs/2026-12-06_15-06-51: "the crusher model moves around weird and
+    /// wrongly"): the shaft through each lies on the cell's middle line from end to end, as the wooden shaft's does, and
+    /// turns about it, once in the wooden shaft's time; nothing of the crusher leaves its cell (a chute stands on it, ADR
+    /// 0374).
     #[test]
-    fn the_crusher_turns_and_stamps_true_inside_its_cell() {
+    fn a_machines_shaft_turns_true_and_with_the_line() {
         use engine::models::{Bx, PIXEL};
-        let l = shipped("crusher");
-        let m = &l.model;
-        let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no part {n}"));
-        // a box's corners in px of the cell, at `t` in the clip
-        let corners = |p: usize, b: &Bx, t: f32| -> Vec<Vec3> {
-            let x = m.pose(Some("work"), t)[p] * b.frame();
-            (0..8).map(|k| x.transform_point3(Vec3::new((k & 1) as f32 * b.size[0] as f32, (k >> 1 & 1) as f32 * b.size[1] as f32, (k >> 2) as f32 * b.size[2] as f32)) / PIXEL).collect()
-        };
-        let mid = |c: &[Vec3]| c.iter().sum::<Vec3>() / 8.0;
-        let cams = part("cams");
-        let axle = m.parts[cams].boxes.iter().max_by_key(|b| b.size[0]).unwrap();
-        let line = mid(&corners(cams, axle, 0.0));
-        let wheels: Vec<&Bx> = m.parts[cams].boxes.iter().filter(|b| b.size[1] > 10).collect();
-        assert!(!wheels.is_empty(), "the flywheel");
-        for k in 0..=200 {
-            let t = k as f32 / 200.0;
-            for b in wheels.iter().chain([&axle]) {
-                let c = mid(&corners(cams, b, t));
-                assert!((c.y - line.y).abs() < 0.01 && (c.z - line.z).abs() < 0.01, "at {t} s {:?} is off the axle: {c} against {line}", b.at);
-            }
-            for (i, p) in m.parts.iter().enumerate() {
-                for c in p.boxes.iter().flat_map(|b| corners(i, b, t)) {
-                    assert!(c.min_element() > -0.01 && c.max_element() < 32.01, "at {t} s '{}' leaves the cell: {c}", p.name);
+        let line = shipped("wooden shaft");
+        for name in ["crusher", "portable boiler"] {
+            let l = shipped(name);
+            let m = &l.model;
+            let p = m.parts.iter().position(|p| p.name == "shaft").unwrap();
+            let corners = |m: &Model, p: usize, b: &Bx, t: f32| -> Vec<Vec3> {
+                let x = m.pose(Some("turn"), t)[p] * b.frame();
+                (0..8).map(|k| x.transform_point3(Vec3::new((k & 1) as f32 * b.size[0] as f32, (k >> 1 & 1) as f32 * b.size[1] as f32, (k >> 2) as f32 * b.size[2] as f32)) / PIXEL).collect()
+            };
+            let axle = |m: &Model| m.parts.iter().position(|p| p.name == "shaft").map(|p| (p, m.parts[p].boxes.iter().position(|b| b.size == [32, 6, 6]).expect("the shaft from end to end"))).unwrap();
+            let ((p0, b0), (_, b1)) = (axle(&line.model), axle(m));
+            for k in 0..=80 {
+                let t = k as f32 / 20.0;
+                let (a, b) = (corners(&line.model, p0, &line.model.parts[p0].boxes[b0], t), corners(m, p, &m.parts[p].boxes[b1], t));
+                assert!(a.iter().zip(&b).all(|(a, b)| a.distance(*b) < 0.02), "{name} at {t} s: {b:?} against the line's {a:?}");
+                for (i, q) in m.parts.iter().enumerate().filter(|_| name == "crusher") {
+                    for c in q.boxes.iter().flat_map(|b| corners(m, i, b, t)) {
+                        assert!(c.min_element() > -0.01 && c.max_element() < 32.01, "at {t} s '{}' leaves the cell: {c}", q.name);
+                    }
                 }
             }
         }
-        let lobes: Vec<&Bx> = m.parts[cams].boxes.iter().filter(|b| b.size == [2, 7, 2]).collect();
-        assert_eq!(lobes.len(), 2, "a lobe a stamp");
-        let mut up = [0.0f32; 2];
-        for k in 0..=200 {
-            let t = k as f32 / 200.0;
-            let lift = [0, 1].map(|s| {
-                let p = part(&format!("stamp{s}"));
-                let tappet = m.parts[p].boxes.iter().find(|b| b.size[0] == 7).expect("a tappet");
-                let (now, rest) = (corners(p, tappet, t), corners(p, tappet, 0.25));
-                // the highest point of its lobe's outline that is under the tappet now
-                let (z0, z1, under) = (now[0].z, now[7].z, now[0].y);
-                let c = corners(cams, lobes[s], t);
-                let outline = [(0, 2), (2, 6), (6, 4), (4, 0)].into_iter().flat_map(|(a, b)| (0..=40).map(move |i| (a, b, i as f32 / 40.0)));
-                let top = outline.map(|(a, b, i)| c[a].lerp(c[b], i)).filter(|c| c.z > z0 && c.z < z1).fold(0.0f32, |m, c| m.max(c.y));
-                assert!(top < under + 0.25, "at {t} s lobe {s} is {} px into its tappet", top - under);
-                let lift = under - rest[0].y;
-                assert!(lift < 0.1 || top > under - 0.7, "at {t} s stamp {s} hangs {lift} px up, {} px over its lobe", under - top);
-                up[s] = up[s].max(lift);
-                lift
-            });
-            assert!(lift[0] < 0.05 || lift[1] < 0.05, "at {t} s both are up: {lift:?}");
-        }
-        assert!(up.iter().all(|u| *u > 2.5), "each is lifted: {up:?}");
     }
 
     /// A placed shaft's coupling shows on the end that is joined, and only there (bugs/2026-12-06_15-04-53: "the
@@ -3111,7 +3086,10 @@ want {want:?}");
         w.set_block(next, engine::blocks::AIR);
         let side = Block { pos: b.pos + glam::IVec3::Y, ..b };
         w.set_block(side, across);
-        assert_eq!(linked_sides(&w, b, crusher), 1 << 0, "the crusher's bearing on its +x side, where the shaft is");
+        // (turned in line with it, so that is its own +z side: its shaft's end)
+        assert_eq!(linked_sides(&w, b, crusher), 1 << 2, "the crusher's coupling on its shaft's end, where the shaft is");
+        w.set_block(next, shaft);
+        assert_eq!(linked_sides(&w, b, crusher), 1 << 2 | 1 << 0, "driven both ways: in line with the one, the other at its side");
     }
 
     /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,

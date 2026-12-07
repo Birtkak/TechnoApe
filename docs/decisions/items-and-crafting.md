@@ -1054,7 +1054,7 @@ The roadmap's "one line that turns ore into ingots with no ape touching it" (ADR
   `PROTOCOL` 0x7A_0002. **New format:** `data/shafts.toml`.
 - **Rows**: blocks 346 to 351 (`water wheel` and twin, `wooden shaft` and twin, `crusher`, `chute`), their grid
   recipes at a workbench, `driven` on the crusher's furnace row, eight melts, four items. Models by
-  `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's cams turn and its stamps drop.
+  `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's roller turns (0391).
 Shortcuts: networks are found again by a flood after an edit (as `power`'s), not the shared graph; no gears, vertical
 shafts or networks across a face seam; speeds are not saved; the rain's extra flow is not added to a wheel's stream;
 the clip turns at one speed whatever the shaft's; chutes pass down only, one item a pass, never into an alloy's
@@ -1066,8 +1066,8 @@ A model part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the mod
 under it, is drawn only while the neighbour on that side is joined to the block (`engine::links::linked`, one rule
 for every network: shafts by `shaft::linked`, the networks' own rule; pipes and belts add theirs there). The world
 (client `models::linked_sides`, placed blocks only) and the guide screen (its diorama's cells) both draw so; in hand,
-in a pile or as an icon none shows. First looks: a bolted coupling on a shaft's or a wheel's joined end, a bearing
-and axle stub on a crusher's driven side. The shaft's and the wheel's bodies are turned a quarter onto the model's z
+in a pile or as an icon none shows. First looks: a bolted coupling on a shaft's or a wheel's joined end, a coupling on
+the crusher's own shaft (0391). The shaft's and the wheel's bodies are turned a quarter onto the model's z
 (their axle had been drawn across the way it joins, since a block's turn points the model's +z, `edit::TURNS`).
 Alternatives rejected: a block row per combination of sides (16 rows a machine, every network's rule in the data).
 
@@ -1091,20 +1091,33 @@ The developer dropped the work on making water drive the wheel ("go directly for
 one: called "Portable Boiler", the first and cheapest, of bronze, "only enough to power 1 or 2 small machines". The
 wheel stays in the game as it is.
 - **One block** that is firebox, boiler and piston: no pipes. It is a furnace row (`[[furnace]]` `portable boiler`) whose
-  one work, `boil water for steam`, takes a water bucket and gives the empty one after 600 s, and a shaft part of a
-  new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`), joined on its four
-  sides. It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
+  one work, `boil water for steam`, boils a full bucket away in 600 s, unit by unit, and gives the empty one, and a
+  shaft part of a new kind, `engine` (`data/shafts.toml`: `torque` standing, falling evenly to nothing at `speed`). A real
+  shaft runs through it (the developer: "have the inside be a real shaft that is turning"), so it joins at its two ends
+  and is turned as a shaft is (twin `portable boiler 1`). A block and a half tall ("make it taller"). It drives while that work runs (`Furnace::working`), so fuel, lighting, oxygen, chutes, the window and the
   save are the furnaces' own.
 - **Numbers** (taste defaults but for the developer's one or two machines): 1000 N m, 1.5 rad/s: two crushers at full
   rate, three at about a quarter; 3 bronze ingots, a bucket and 3 stone; steam up in 20 s; 10 minutes a bucket.
 - **Dry, it stops**; it does not burst. The design's bursting boiler is left for the big one.
 - **Drawn** lit, turning or both: a machine's model may have the states `lit` and `turning` beside `working`
   (`Models::set_machine`); one without plays `working`, as before.
-Shortcuts: a part full bucket lasts as long as a full one; the steam leaves the world's water (booked), it does not
-become the air's vapour.
+Shortcuts: the steam leaves the world's water (booked), it does not become the air's vapour; its top half block stands
+in the cell over it, which stays free, so a chute there is drawn through its chimney.
 Next, on the developer's word: a **multiblock boiler of steel, much better** than this one. There is no steel yet.
 
+### The crusher's own shaft [0391, 2026-12-07]
+The developer: "improve crusher look and also imbed a shaft in its model that automatically connects with a shaft u place
+next to it and also gets its rotation". The crusher is a toothed iron roller on an oak shaft that runs through an open
+frame, a hopper over it and a stone trough under it.
+- **It lines up by itself**: its model is turned to the way it is joined (`engine::links::turn`), the world's and the
+  guide's; no twin block, so a crusher placed before its shaft, or in an old save, lines up too. Joined both ways at once
+  its shaft lies along the grid's i and the other way shows an iron housing.
+- **It turns with the line**: everything on a shaft's line is drawn on one clock, so a part joined later is in step.
+Shortcut: the clip turns at one speed whatever the shaft's, as before (0374).
+
 ## No longer holds
+
+- 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
   2026-11-30] One need: hunger; nothing drinks, in `player-and-feel.md`).

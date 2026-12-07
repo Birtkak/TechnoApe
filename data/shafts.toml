@@ -9,7 +9,7 @@
 #   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
 #   Cd about 2); its torque that force times the radius.
 # shaft (an axle along its turn): joins parts along its axle.
-# engine (joined on its four sides): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
+# engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
 #   falling evenly to nothing at `speed` (rad/s), so it never runs away; without steam, nothing.
 # load (joined on its four sides): while it works it takes `torque` (N m) from the shaft and works at full rate at
 #   `speed` (rad/s) or faster, slower in proportion below it.
@@ -42,7 +42,7 @@ friction = 5.0
 torque = 1000.0
 speed = 1.5
 
-# A stamp crusher: the axle's cams lift two iron-shod stamps and let them fall on the ore. 300 N m at 0.5 rad/s is
+# The crusher: a toothed iron roller on the shaft through it breaks the ore against its frame. 300 N m at 0.5 rad/s is
 # 150 W (taste default: one good wheel in a brisk stream runs one at full rate).
 [[part]]
 block = "crusher"

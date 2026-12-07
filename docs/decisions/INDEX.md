@@ -397,4 +397,6 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0387 | The berry bush (2 berries) and the wild wheat (plant fibre) are back as voxel models | [plants-and-creatures.md](plants-and-creatures.md) - The berry bush and the wild wheat are models | in force |
 | 0388 | The hand's hold: a block as its cube, a bob, and a swing for each action | [items-and-crafting.md](items-and-crafting.md) - The hand's hold | in force |
 | 0389 | Clouds whose cells read as cubes | [rendering-and-lighting.md](rendering-and-lighting.md) - No longer holds | replaced by 0392 |
+| 0390 | A strike's melt is laid at once as the still pool it ends as (`Liquids::pour_pool`, `settle_at`) | [physics-and-destruction.md](physics-and-destruction.md) - A strike's melt is laid at rest | in force |
+| 0391 | The crusher is a roller on a shaft of its own that lines up, joins and turns with the one beside it (`links::turn`) | [items-and-crafting.md](items-and-crafting.md) - The crusher's own shaft | in force |
 | 0392 | Clouds of lit cubes in three decks, and gas that looks like them | [rendering-and-lighting.md](rendering-and-lighting.md) - Clouds of lit cubes in three decks | in force |

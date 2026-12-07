@@ -42,9 +42,9 @@ pub struct Part {
 }
 
 impl Part {
-    /// An axle (a wheel or a shaft): it joins only along its turn's grid axis.
+    /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
-        matches!(self.kind, Kind::Wheel { .. } | Kind::Shaft)
+        !matches!(self.kind, Kind::Load { .. })
     }
 
     /// The wheel's torque at `omega` rad/s in water of speed `v` m/s and depth `depth` m: the force on its paddles in
@@ -127,14 +127,14 @@ impl Parts {
 
 pub static SHAFTS: LazyLock<Parts> = LazyLock::new(|| Parts::parse(include_str!("../../../data/shafts.toml"), &BLOCKS).unwrap_or_else(|e| panic!("data/shafts.toml: {e}")));
 
-/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load or an engine.
+/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load.
 pub fn axis(id: u16) -> Option<IVec3> {
     let p = SHAFTS.of(id)?;
     let t = crate::edit::TURNS[BLOCKS.get(id).map_or(0, |d| d.turn as usize) % 2];
     p.axle().then_some(IVec3::new(t[0], t[1], 0))
 }
 
-/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load or an engine on its four sides.
+/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load on its four sides.
 fn joins(id: u16, d: IVec3) -> bool {
     d.z == 0 && axis(id).is_none_or(|a| a == d || a == -d)
 }
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn a_boiler_runs_two_crushers_and_never_runs_away() {
         let (b, s, c) = (part("portable boiler"), part("wooden shaft"), part("crusher"));
-        assert!(!b.axle(), "a shaft joins it on any side");
+        assert!(b.axle() && SHAFTS.of(BLOCKS.id("portable boiler 1")) == Some(b), "its shaft runs through it, either way");
         let Kind::Engine { speed, .. } = b.kind else { panic!("{b:?}") };
         let run = |crushers: usize, steam: bool, from: f64| {
             let mut parts = vec![(b, Now::Engine { steam }), (s, Now::Shaft)];

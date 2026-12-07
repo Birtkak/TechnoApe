@@ -162,6 +162,22 @@ kept (the scars' epoch), the caches are freed outside their locks, a lazy body u
 the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
 comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
 
+### A strike's melt is laid at rest [0390, 2026-12-07]
+
+- **Decision** (the developer: "Yes settle crater lava"): a crater's melt is laid at once as the pool it ends as, one
+  level, asleep (`Liquids::pour_pool`), instead of as a heap on the floor's middle that flowed for minutes. It fills the
+  bowl from its lowest way out up until it holds the melt. Where that cannot be told (it would run past the crater's
+  radius, or water is left in the bowl), or it would lie as a film under half a block deep (lava freezes before it has
+  run that thin), it is poured and flows, as before.
+- A reshaping strike's melt (0369) is still poured through some ticks, now over its pool's whole width, each column as
+  deep as it ends (it was poured over the middle 10,000 and left to spread); after the last the pool is laid at rest
+  (`settle_at`).
+- Lava asleep no longer wakes for every unit that freezes, only once it or a neighbour has cause to flow: a pool that
+  cooled was awake whole until it was rock.
+- Every unit is in the ledger either way, and anything that disturbs the pool wakes it as it wakes a lake.
+- **Shortcuts:** two hollows with a sill between them fill to one level, not the nearer first; of two reshaping strikes
+  pouring at once only the last one's pool is laid, the other settles by flowing.
+
 ### A reshaping strike pours at most 180,000 m3 of live lava and buries what lies loose near it [0369, 2026-12-03]
 A scar's melt is poured as live lava up to `impact::LIVE_MELT` (180,000 m3, the pool whose cost was measured); the rest
 is the scar's floor, its melt sheet taken as frozen at once (the chat still counts all of it, and what pours). Loose

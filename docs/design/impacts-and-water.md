@@ -1,6 +1,6 @@
 # Impacts and the water budget: what was measured, and a plan
 
-**Status: proposed 2026-12-07, not built** (but for the lava's depth, below). Impacts and all other
+**Status 2026-12-07: the lava's depth and step 1 built, the rest proposed.** Impacts and all other
 water meet in one place: the server's water budget.
 
 ## What was measured
@@ -30,9 +30,9 @@ through. With its depth laid first the screen pass went from 25.5 to 12.9 ms (a 
 
 The water wheel's part of this plan was dropped on 2026-12-07: the developer went for the portable boiler (ADR 0384).
 
-1. **The melt laid at rest** (the developer's yes, 2026-12-07). A strike knows its bowl and its melt's volume, so it knows
-   the level the pool ends at. Lay it there, asleep, instead of pouring it as a heap that flows for minutes. Test: awake
-   nodes a second after a strike.
+1. **The melt laid at rest** (the developer's yes, 2026-12-07; **built**, ADR 0390). A strike knows its bowl and its melt's
+   volume, so it knows the level the pool ends at: it is laid there, asleep, instead of as a heap that flows for minutes.
+   The numbers: `docs/perf-debt.md`, "A strike's melt laid at rest".
 2. **The water budget by place** (proposed). Awake water far from every player waits or shares what is left, so a crater on
    the other side of a planet no longer slows the river in front of one. Borders between groups at different rates have
    to keep the ledger exact: that is the hard part, and is spiked in `prototypes/` first.

@@ -2446,7 +2446,8 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# The crusher: a stamp mill, two iron-shod stamps lifted by the cams of a shaft joined to any of its four sides. Its
+# The crusher: a toothed iron roller on a shaft through it, joined to a shaft on any of its four sides (its model lies
+# along the one beside it, `links::turn`). Its
 # window is a furnace's (in, out): it crushes ore rubble into twice its weight in crushed ore while its shaft turns
 # (data/recipes.toml `machine = "crusher"`), faster the faster it turns, up to its full rate.
 
@@ -2689,13 +2690,31 @@ contrast = 1.6
 pattern = "plain"
 wood = true
 
-# The portable boiler (ADR 0384): a stone firebox, a bronze boiler over it and a piston on a crank, all in one cell. Its
-# window is a furnace's: fuel, a water bucket in, the empty one out. Lit, it turns a shaft joined to any of its sides.
+# The portable boiler (ADR 0384): a stone firebox, an upright bronze boiler and a piston that turns the shaft through
+# it. Its window is a furnace's: fuel, a water bucket in, the empty one out. Lit, it turns what is joined to either end
+# of its shaft; a place turns it as a shaft (the turned twin drops the first). Its top half block stands in the cell
+# over it, which stays free, as the bloomery's.
+
 [[block]]
 id = 364
 name = "portable boiler"
 window = "crucible"
 model = "portable boiler"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.47, 0.26]
+colour2 = [0.45, 0.44, 0.42]
+pattern = "bricks"
+
+[[block]]
+id = 365
+name = "portable boiler 1"
+window = "crucible"
+model = "portable boiler"
+turn = 1
+drops = "portable boiler"
 hardness = 3.0
 tool = "pick"
 loose = true

@@ -1319,6 +1319,16 @@ mod tests {
         }
     }
 
+    /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
+    /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's.
+    #[test]
+    fn a_planet_with_a_mantle_walks_the_caves_it_did() {
+        let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        assert!(w.bodies[0].mantle > 0);
+        let got: Vec<u64> = w.bodies[..2].iter().map(|b| make(b, b.baked_seed().unwrap()).iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()))).collect();
+        assert_eq!(got, [0x427e6566ee1cb988, 0xb7c68298679987a3], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+    }
+
     #[test]
     fn the_caves_cache_gives_back_what_the_walk_gave() {
         let w = crate::world::World::baked(768, crate::bodies::moon_columns(768), 9091);
@@ -1561,10 +1571,12 @@ const PER: usize = 1 + 3 * 8 + 3 * 8 + 1;
 /// `world::fnv`'s start.
 const START: u64 = 0xcbf2_9ce4_8422_2325;
 
-/// What the walk reads beside the map, hashed: the data files' text, the body's mantle and `CACHE_VERSION`.
+/// What the walk reads beside the map, hashed: the data files' text, the body's mantle, its spawn (which the biomes'
+/// plants move, and no cave opens near), its grid's warp and `CACHE_VERSION`.
 fn rules_hash(b: &Body) -> u64 {
     let text = [include_str!("../../../data/caves.toml"), include_str!("../../../data/rocks.toml"), include_str!("../../../data/bodies.toml")];
     let h = text.iter().fold(START, |h, s| crate::world::fnv(h, s.as_bytes()));
+    let h = [b.spawn.x, b.spawn.y, b.spawn.z, b.warp].iter().fold(h, |h, v| crate::world::fnv(h, &v.to_le_bytes()));
     crate::world::fnv(crate::world::fnv(h, &b.mantle.to_le_bytes()), &CACHE_VERSION.to_le_bytes())
 }
 

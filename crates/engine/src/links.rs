@@ -8,10 +8,45 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     crate::shaft::linked(a, b, d)
 }
 
+/// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
+/// crusher, whose shaft runs through it and which joins on its four sides) lies along the way it is joined, the grid's i
+/// where it is joined neither way or both.
+pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
+    let row = crate::blocks::BLOCKS.get(id).map_or(0, |d| d.turn);
+    if !crate::shaft::SHAFTS.of(id).is_some_and(|p| !p.axle()) {
+        return row;
+    }
+    // (a shaft before another load beside it)
+    let along = |t: usize, axle: bool| {
+        let d = IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0);
+        [d, -d].into_iter().any(|d| linked(id, next(d), d) && (!axle || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| p.axle())))
+    };
+    let axle = along(0, true) || along(1, true);
+    (!along(0, axle) && along(1, axle)) as u8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::blocks::BLOCKS;
+
+    /// A crusher turns its shaft in line with the one beside it, whichever side that is on; a shaft passing by its side
+    /// and a block that is no shaft turn nothing, and a shaft keeps its own row's turn.
+    #[test]
+    fn a_crusher_lines_up_with_the_shaft_beside_it() {
+        let id = |n: &str| BLOCKS.id(n);
+        let a = crate::shaft::axis(id("wooden shaft")).unwrap();
+        let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
+        let beside = |d: IVec3, m: &str| turn(id("crusher"), |s| if s == d { id(m) } else { 0 });
+        for s in [1, -1] {
+            assert_eq!((beside(a * s, "wooden shaft"), beside(b * s, "wooden shaft 1")), (0, 1));
+            assert_eq!((beside(b * s, "wooden shaft"), beside(b * s, "granite")), (0, 0));
+            assert_eq!(beside(b * s, "portable boiler 1"), 1, "a boiler's shaft as well");
+            let two = turn(id("crusher"), |d| if d == b * s { id("wooden shaft 1") } else if d == a { id("crusher") } else { 0 });
+            assert_eq!((two, beside(b * s, "crusher")), (1, 1), "its shaft before a crusher beside it");
+        }
+        assert_eq!(turn(id("wooden shaft 1"), |_| 0), BLOCKS.get(id("wooden shaft 1")).unwrap().turn);
+    }
 
     /// Shafts in line are joined, side by side not; a crusher takes a shaft on any of its four sides; a shaft
     /// joins nothing that is no machine, nor anything above it.

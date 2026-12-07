@@ -415,6 +415,29 @@ impl World {
         ok
     }
 
+    /// `pour_melt` laid at once as the pool it ends as, asleep (`Liquids::pour_pool`), within `reach` m of the cell; false,
+    /// and nothing poured, where it would run further or onto water.
+    pub fn lay_melt(&mut self, at: Block, m3: i64, reach: f64) -> bool {
+        let mid = self.block_centre(at);
+        let World { bodies, edits, water, sky, time, .. } = self;
+        let g = Solid::at(bodies, edits, sky, *time);
+        let b = &bodies[at.body as usize];
+        // (along the ground: the column's place at the cell's own height)
+        let r = (mid - b.centre).length();
+        let within = |c: Col| (b.centre + b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5) * r).distance(mid) < reach;
+        let ok = water.pour_pool(&g, World::col(at), at.pos.z, m3 * U, lava().0, within);
+        if ok {
+            water.erupted += m3 * U;
+        }
+        ok
+    }
+
+    /// The fluid lying in `at`'s column, and what is joined to it, laid at rest (`Liquids::settle_at`).
+    pub fn settle_at(&mut self, at: Block) {
+        let World { bodies, edits, water, sky, time, .. } = self;
+        water.settle_at(&Solid::at(bodies, edits, sky, *time), World::col(at));
+    }
+
     /// Tops the live chamber of the home's nearest to world point p up to its plug's strength, so it erupts by the
     /// rule at the next step (a command's, `/erupt`): its crater's index, None without a live one.
     pub fn force_eruption(&mut self, p: DVec3) -> Option<usize> {

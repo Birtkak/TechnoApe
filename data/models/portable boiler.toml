@@ -1,148 +1,128 @@
 # A draft portable boiler (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a stone firebox, a bronze drum with its chimney, and a cylinder turning a crank and a flywheel); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a stone firebox, an upright bronze boiler with its chimney, and a cylinder turning the oak shaft through it); made by tools/paint_machines.py.
 colours = ["copper"]
 
 [[part]]
 name = "body"
+pivot = [4.0, 4.0, 4.0]
 box = [1, 1, 1]
 voxels = "."
+turn = [0.0, -90.0, 0.0]
 
 [[part.boxes]]
-at = [2.0, 0.0, 3.0]
-size = [23, 10, 27]
+at = [1.0, 0.0, 1.0]
+size = [30, 8, 30]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 1.0, 2.0]
-size = [12, 8, 1]
-uv = [100, 0]
+at = [3.0, 0.5, 0.5]
+size = [11, 7, 1]
+uv = [120, 0]
 
 [[part.boxes]]
-at = [9.0, 2.0, 1.5]
-size = [8, 6, 1]
-uv = [126, 0]
-
-[[part.boxes]]
-at = [3.0, 11.0, 22.0]
-size = [20, 12, 8]
+at = [5.0, 1.5, 0.0]
+size = [7, 5, 1]
 uv = [144, 0]
 
 [[part.boxes]]
-at = [3.5, 13.0, 20.5]
-size = [19, 8, 11]
-uv = [0, 37]
+at = [3.0, 8.0, 21.5]
+size = [12, 28, 8]
+uv = [160, 0]
 
 [[part.boxes]]
-at = [6.0, 10.5, 21.5]
-size = [2, 13, 9]
-uv = [60, 37]
+at = [5.0, 7.5, 19.5]
+size = [8, 29, 12]
+uv = [200, 0]
 
 [[part.boxes]]
-at = [18.0, 10.5, 21.5]
-size = [2, 13, 9]
-uv = [82, 37]
+at = [2.5, 11.0, 21.0]
+size = [13, 2, 9]
+uv = [0, 41]
 
 [[part.boxes]]
-at = [3.5, 22.0, 24.0]
-size = [4, 10, 4]
-uv = [104, 37]
+at = [4.5, 11.25, 19.0]
+size = [9, 2, 13]
+uv = [44, 41]
 
 [[part.boxes]]
-at = [12.0, 23.0, 25.0]
-size = [2, 4, 2]
-uv = [120, 37]
+at = [2.5, 31.0, 21.0]
+size = [13, 2, 9]
+uv = [88, 41]
 
 [[part.boxes]]
-at = [12.0, 25.0, 4.0]
+at = [4.5, 31.25, 19.0]
+size = [9, 2, 13]
+uv = [132, 41]
+
+[[part.boxes]]
+at = [5.5, 36.0, 22.0]
+size = [7, 3, 7]
+uv = [176, 41]
+
+[[part.boxes]]
+at = [7.0, 38.5, 23.5]
+size = [4, 8, 4]
+uv = [204, 41]
+
+[[part.boxes]]
+at = [6.0, 45.0, 22.5]
+size = [6, 3, 6]
+uv = [220, 41]
+
+[[part.boxes]]
+at = [14.5, 27.0, 24.0]
+size = [6, 2, 2]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [19.0, 26.5, 4.0]
 size = [2, 2, 21]
-uv = [128, 37]
+uv = [16, 56]
 
 [[part.boxes]]
-at = [12.0, 19.0, 4.0]
-size = [2, 6, 2]
-uv = [174, 37]
+at = [19.25, 18.0, 3.5]
+size = [2, 9, 2]
+uv = [62, 56]
 
 [[part.boxes]]
-at = [10.0, 10.0, 3.0]
-size = [6, 3, 5]
-uv = [182, 37]
+at = [17.5, 7.5, 2.0]
+size = [5, 6, 5]
+uv = [70, 56]
 
 [[part.boxes]]
-at = [10.0, 13.0, 2.0]
-size = [6, 6, 8]
-uv = [204, 37]
+at = [17.0, 13.0, 1.0]
+size = [6, 6, 7]
+uv = [90, 56]
 
 [[part.boxes]]
-at = [9.5, 12.5, 1.5]
+at = [16.5, 12.5, 0.25]
 size = [7, 7, 1]
-uv = [232, 37]
+uv = [116, 56]
 
 [[part.boxes]]
-at = [9.5, 12.5, 9.0]
+at = [16.5, 12.5, 7.5]
 size = [7, 7, 1]
-uv = [0, 60]
+uv = [132, 56]
 
 [[part.boxes]]
-at = [4.0, 10.0, 14.0]
-size = [3, 5, 4]
-uv = [16, 60]
+at = [3.5, 7.75, 12.5]
+size = [2, 6, 7]
+uv = [148, 56]
 
 [[part.boxes]]
-at = [20.0, 10.0, 14.0]
-size = [3, 5, 4]
-uv = [30, 60]
-
-[[part]]
-name = "link-x"
-parent = "body"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
+at = [3.25, 11.5, 11.5]
+size = [2, 9, 9]
+uv = [166, 56]
 
 [[part.boxes]]
-at = [0.0, 13.0, 13.0]
-size = [2, 6, 6]
-uv = [44, 60]
-
-[[part]]
-name = "link+x"
-parent = "body"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
+at = [28.0, 7.75, 12.5]
+size = [2, 6, 7]
+uv = [188, 56]
 
 [[part.boxes]]
-at = [30.0, 13.0, 13.0]
-size = [2, 6, 6]
-uv = [60, 60]
-
-[[part]]
-name = "link-z"
-parent = "body"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.0, 13.0, 0.0]
-size = [6, 6, 2]
-uv = [76, 60]
-
-[[part]]
-name = "link+z"
-parent = "body"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.0, 13.0, 30.0]
-size = [6, 6, 2]
-uv = [92, 60]
+at = [27.75, 11.5, 11.5]
+size = [2, 9, 9]
+uv = [206, 56]
 
 [[part]]
 name = "rod"
@@ -153,32 +133,32 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [12.5, 15.5, 6.0]
-size = [1, 1, 8]
-uv = [108, 60]
+at = [19.25, 15.25, 7.75]
+size = [1, 1, 4]
+uv = [228, 56]
 
 [[part.boxes]]
-at = [12.0, 11.5, 14.0]
-size = [2, 9, 1]
-uv = [126, 60]
+at = [19.0, 9.0, 11.0]
+size = [2, 14, 1]
+uv = [238, 56]
 
 [[part.boxes]]
-at = [12.0, 11.5, 17.0]
-size = [2, 9, 1]
-uv = [132, 60]
+at = [19.0, 9.0, 20.0]
+size = [2, 14, 1]
+uv = [244, 56]
 
 [[part.boxes]]
-at = [12.0, 11.0, 14.0]
-size = [2, 1, 4]
-uv = [138, 60]
+at = [19.25, 8.5, 11.25]
+size = [1, 1, 9]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [12.0, 20.0, 14.0]
-size = [2, 1, 4]
-uv = [150, 60]
+at = [19.25, 22.5, 11.25]
+size = [1, 1, 9]
+uv = [20, 79]
 
 [[part]]
-name = "crank"
+name = "shaft"
 parent = "body"
 at = [0, 0, 0]
 pivot = [4.0, 4.0, 4.0]
@@ -186,145 +166,188 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.0, 15.0, 15.0]
-size = [10, 2, 2]
-uv = [162, 60]
+at = [0.0, 13.0, 13.0]
+size = [32, 6, 6]
+uv = [40, 79]
 
 [[part.boxes]]
-at = [15.0, 15.0, 15.0]
-size = [14, 2, 2]
-uv = [186, 60]
+at = [0.5, 13.0, 13.0]
+size = [31, 6, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [116, 79]
 
 [[part.boxes]]
-at = [11.0, 14.5, 14.5]
-size = [1, 6, 3]
-uv = [218, 60]
+at = [7.0, 19.0, 15.0]
+size = [20, 1, 2]
+uv = [190, 79]
 
 [[part.boxes]]
-at = [14.0, 14.5, 14.5]
-size = [1, 6, 3]
-uv = [226, 60]
+at = [1.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [234, 79]
 
 [[part.boxes]]
-at = [12.0, 18.0, 15.0]
-size = [2, 2, 2]
-uv = [234, 60]
+at = [30.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [0, 95]
 
 [[part.boxes]]
-at = [26.5, 15.0, 16.0]
-size = [1, 2, 10]
-uv = [0, 72]
+at = [19.5, 14.0, 11.5]
+size = [1, 9, 9]
+uv = [18, 95]
 
 [[part.boxes]]
-at = [26.5, 20.0, 11.0]
-size = [1, 2, 10]
+at = [19.25, 14.0, 11.5]
+size = [1, 9, 9]
+turn = [45.0, 0.0, 0.0]
+uv = [38, 95]
+
+[[part.boxes]]
+at = [24.5, 11.5, 11.5]
+size = [3, 9, 9]
+uv = [58, 95]
+
+[[part.boxes]]
+at = [25.5, 15.0, 19.0]
+size = [1, 2, 6]
+uv = [82, 95]
+
+[[part.boxes]]
+at = [25.5, 21.0, 13.0]
+size = [1, 2, 6]
 turn = [-90.0, 0.0, 0.0]
-uv = [0, 72]
+uv = [82, 95]
 
 [[part.boxes]]
-at = [26.5, 15.0, 6.0]
-size = [1, 2, 10]
+at = [25.5, 15.0, 7.0]
+size = [1, 2, 6]
 turn = [-180.0, 0.0, 0.0]
-uv = [0, 72]
+uv = [82, 95]
 
 [[part.boxes]]
-at = [26.5, 10.0, 11.0]
-size = [1, 2, 10]
+at = [25.5, 9.0, 13.0]
+size = [1, 2, 6]
 turn = [-270.0, 0.0, 0.0]
-uv = [0, 72]
+uv = [82, 95]
 
 [[part.boxes]]
-at = [26.0, 19.018, 21.201]
-size = [2, 2, 9]
+at = [25.0, 18.444, 20.315]
+size = [2, 2, 8]
 turn = [67.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 24.701, 15.518]
-size = [2, 2, 9]
+at = [25.0, 23.315, 15.444]
+size = [2, 2, 8]
 turn = [22.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 24.701, 7.482]
-size = [2, 2, 9]
+at = [25.0, 23.315, 8.556]
+size = [2, 2, 8]
 turn = [-22.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 19.018, 1.799]
-size = [2, 2, 9]
+at = [25.0, 18.444, 3.685]
+size = [2, 2, 8]
 turn = [-67.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 10.982, 1.799]
-size = [2, 2, 9]
+at = [25.0, 11.556, 3.685]
+size = [2, 2, 8]
 turn = [-112.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 5.299, 7.482]
-size = [2, 2, 9]
+at = [25.0, 6.685, 8.556]
+size = [2, 2, 8]
 turn = [-157.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 5.299, 15.518]
-size = [2, 2, 9]
+at = [25.0, 6.685, 15.444]
+size = [2, 2, 8]
 turn = [-202.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
 
 [[part.boxes]]
-at = [26.0, 10.982, 21.201]
-size = [2, 2, 9]
+at = [25.0, 11.556, 20.315]
+size = [2, 2, 8]
 turn = [-247.5, 0.0, 0.0]
-uv = [22, 72]
+uv = [96, 95]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [116, 95]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [128, 95]
 
 # the fire door, over the chimney, and the cylinder's end
 [[point]]
 name = "door"
 part = "body"
-at = [3.25, 1.25, 0.25]
+at = [2.125, 1, -0.25]
 
 [[point]]
 name = "chimney"
 part = "body"
-at = [1.375, 8, 6.5]
+at = [2.25, 12.25, 6.375]
 
 [[point]]
 name = "steam"
 part = "body"
-at = [3.25, 5, 0.5]
+at = [5, 5, 0.25]
 
-# the crank turns and the rod goes to and fro with its pin
+# the shaft turns as the ones joined to it (`TURNING`'s 4 s) and the rod goes to and fro with its eccentric
 [[clip]]
 name = "turn"
-length = 2.0
+length = 4.0
 loop = true
 key = [
-  { part = "crank", t = 0.0, turn = [0, 0, 0] },
-  { part = "crank", t = 2.0, turn = [360, 0, 0] },
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
   { part = "rod", t = 0.0000, move = [0, 0, 0.0000] },
-  { part = "rod", t = 0.1250, move = [0, 0, 0.2870] },
-  { part = "rod", t = 0.2500, move = [0, 0, 0.5303] },
-  { part = "rod", t = 0.3750, move = [0, 0, 0.6929] },
-  { part = "rod", t = 0.5000, move = [0, 0, 0.7500] },
-  { part = "rod", t = 0.6250, move = [0, 0, 0.6929] },
-  { part = "rod", t = 0.7500, move = [0, 0, 0.5303] },
-  { part = "rod", t = 0.8750, move = [0, 0, 0.2870] },
-  { part = "rod", t = 1.0000, move = [0, 0, 0.0000] },
-  { part = "rod", t = 1.1250, move = [0, 0, -0.2870] },
-  { part = "rod", t = 1.2500, move = [0, 0, -0.5303] },
-  { part = "rod", t = 1.3750, move = [0, 0, -0.6929] },
-  { part = "rod", t = 1.5000, move = [0, 0, -0.7500] },
-  { part = "rod", t = 1.6250, move = [0, 0, -0.6929] },
-  { part = "rod", t = 1.7500, move = [0, 0, -0.5303] },
-  { part = "rod", t = 1.8750, move = [0, 0, -0.2870] },
-  { part = "rod", t = 2.0000, move = [0, 0, -0.0000] },
+  { part = "rod", t = 0.2500, move = [0, 0, 0.2392] },
+  { part = "rod", t = 0.5000, move = [0, 0, 0.4419] },
+  { part = "rod", t = 0.7500, move = [0, 0, 0.5774] },
+  { part = "rod", t = 1.0000, move = [0, 0, 0.6250] },
+  { part = "rod", t = 1.2500, move = [0, 0, 0.5774] },
+  { part = "rod", t = 1.5000, move = [0, 0, 0.4419] },
+  { part = "rod", t = 1.7500, move = [0, 0, 0.2392] },
+  { part = "rod", t = 2.0000, move = [0, 0, 0.0000] },
+  { part = "rod", t = 2.2500, move = [0, 0, -0.2392] },
+  { part = "rod", t = 2.5000, move = [0, 0, -0.4419] },
+  { part = "rod", t = 2.7500, move = [0, 0, -0.5774] },
+  { part = "rod", t = 3.0000, move = [0, 0, -0.6250] },
+  { part = "rod", t = 3.2500, move = [0, 0, -0.5774] },
+  { part = "rod", t = 3.5000, move = [0, 0, -0.4419] },
+  { part = "rod", t = 3.7500, move = [0, 0, -0.2392] },
+  { part = "rod", t = 4.0000, move = [0, 0, -0.0000] },
 ]
 
-# lit: its fire burns and the water is not boiling yet; turning: its shaft turns it, its fire out; working: both
+# lit: its fire burns and the water is not boiling yet; turning: its shaft turns, its fire out; working: both
 [[state]]
 name = "lit"
 effects = [{ effect = "smoke", point = "chimney" }]

@@ -114,6 +114,7 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     let (_, air) = on_land(&s);
     let at = |di: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, 4), ..air };
     let (boiler, crusher) = (at(0), at(2));
+    assert!(engine::recipes::RECIPES.furnace(BLOCKS.id("portable boiler 1")).is_some(), "turned, it is a boiler too");
     let edits = [(boiler, BLOCKS.id("portable boiler")), (at(1), BLOCKS.id("wooden shaft")), (crusher, BLOCKS.id("crusher"))];
     for &(b, m) in &edits {
         s.world.set_block(b, m);
@@ -124,9 +125,12 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     c.slots[IN] = Some(Stack::new(id("malachite rubble"), 10));
     s.furnaces.insert(key(crusher), c);
     let mut f = Furnace::default();
-    f.slots[IN] = Some(Stack { payload: 1000, ..Stack::new(id("water bucket"), 1) });
+    // (half a bucket: 5 minutes of steam)
+    let half = engine::liquid::U / 2;
+    f.slots[IN] = Some(Stack { payload: half as u64, ..Stack::new(id("water bucket"), 1) });
     f.slots[FUEL] = Some(Stack::new(id("log"), 64));
     s.furnaces.insert(key(boiler), f);
+    let gone = s.removed;
     wait(&mut s, 5.0);
     assert_eq!(s.shaft_speed(crusher), 0.0, "no fire, no steam");
     let def = engine::recipes::RECIPES.furnace(BLOCKS.id("portable boiler")).unwrap();
@@ -136,18 +140,26 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     wait(&mut s, 120.0);
     assert!(s.shaft_speed(crusher) >= 0.5, "full rate, {}", s.shaft_speed(crusher));
     assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 20);
-    let gone = s.removed;
-    wait(&mut s, 600.0);
+    // taken out now, the bucket is as empty as it was boiled: one bucket does not run it for ever
+    let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
+    assert!(left < half * 3 / 4 && left > half / 2 && s.removed - gone == half - left, "{left} units of {half} left, {} gone", s.removed - gone);
+    wait(&mut s, 300.0);
     let f = s.furnaces[&key(boiler)].clone();
     assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1 && !f.burning(), "{f:?}");
-    assert_eq!(s.removed - gone, 1000, "the water left as steam");
+    assert_eq!(s.removed - gone, half, "the water left as steam");
     let logs = count(&f.slots, "log");
-    assert!((40..64).contains(&logs), "{logs} logs left");
+    assert!((50..60).contains(&logs), "{logs} logs left");
     assert_eq!(s.shaft_speed(crusher), 0.0, "dry, it stands");
     wait(&mut s, 60.0);
     assert_eq!(count(&s.furnaces[&key(boiler)].slots, "log"), logs, "a dry boiler burns nothing");
     let l = s.shaft_ledger();
     assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
+    // a bucket `/give` made holds no counted water: it boils all the same, and nothing is booked
+    let f = s.furnaces.get_mut(&key(boiler)).unwrap();
+    (f.heat, f.slots[IN]) = (180.0, Some(Stack::new(id("water bucket"), 1)));
+    wait(&mut s, 5.0);
+    assert!(s.furnaces[&key(boiler)].slots[IN].is_some_and(|s| s.item == id("water bucket")), "not empty at once");
+    assert_eq!(s.removed - gone, half);
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
