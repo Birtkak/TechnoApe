@@ -2943,7 +2943,11 @@ impl App {
                 let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                // (a block with a painting is drawn as its cube in the world while the hand shows, models.rs; the
+                // HUD's flat cube is left for no painting, or a hand that is not drawn — no cube frames before the
+                // models' list catches up, 2026-12-06)
+                let cube = crate::models::block_in_hand(&d.name) && pt[0].is_some();
+                if !self.models.has(&d.name) && !(cube && self.hand_shown_now()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
             // the offhand's block, its mirror at the lower left, still (ADR 0321)
             if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -2951,7 +2955,8 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) && !self.models.has_held(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                let cube = crate::models::block_in_hand(&d.name) && pt[0].is_some();
+                if !self.models.has(&d.name) && !(cube && self.hand_shown_now()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {

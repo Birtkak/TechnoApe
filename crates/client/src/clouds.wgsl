@@ -24,6 +24,12 @@ const CL_PI: f32 = 3.14159265;
 // (0.14, was 0.09: a cell's edge is crisper, less of it half seen through; bug 2026-11-13_14-38-44; 0.09 again
 // with the softer edges of ADR 0108: "unforgivingly dense", bug 2026-11-14_02-03-05)
 const CL_K: f32 = 0.09;
+// How wide a filled cell's edge is, in margin (the share its cover beats its number by): a thin one, so a cell reads
+// as the cube it is and not as a soft blob (2026-12-06; 0.15 before: the clouds smeared).
+const CL_EDGE: f32 = 0.04;
+// The layers a column's shading steps by up the slab (2026-12-06): the light of the cells in one reads flat, as a
+// stack of blocks does, not a smooth height (the volumetric look keeps the smooth one).
+const CL_LAYERS: f32 = 4.0;
 
 struct ClFace { n: vec3f, s: vec3f, t: vec3f };
 // (axes by bits, not local arrays: an array indexed at run time spills to slow memory on most GPUs)
@@ -92,9 +98,9 @@ fn cl_wind(d: vec3f, m: f32) -> vec3f {
 // a point's cloud: its density 0 to 1 and the rain its cell holds (the root share). q is body-frame metres from
 // the centre; sea the sea's radius; wind the wind there (`cl_wind`, once a ray: it changes slowly); cfg as
 // `Globals::cloud` (x the drift's phase 0 to 1, y its period s, w the map's columns a face edge).
-struct ClS { d: f32, rain: f32 };
+struct ClS { d: f32, rain: f32, shade: f32 };
 fn cl_sample(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
-    var o = ClS(0.0, 0.0);
+    var o = ClS(0.0, 0.0, 1.0);
     let r = length(q);
     let h = (r - sea - CL_BASE) / CL_THICK;
     if (h < 0.0 || h > 1.0) { return o; }
@@ -104,9 +110,12 @@ fn cl_sample(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
     // the wind in this face's cells a second (a column is a quarter turn over m of the sea's radius)
     let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
     let p = at.xy * CL_SUB;
+    var tone = 0.0;
+    var wsum = 0.0;
     for (var k = 0u; k < 2u; k++) {
         let ph = fract(cfg.x + 0.5 * f32(k));
         let wk = 1.0 - abs(2.0 * ph - 1.0);
+        if (wk <= 0.0) { continue; }
         let off = wf * (ph * cfg.y);
         let c = vec2i(floor(p - off));
         let mid = (vec2f(c) + 0.5 + off) / CL_SUB;
@@ -116,12 +125,19 @@ fn cl_sample(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
         if (cover <= CL_OPEN) { continue; }
         let margin = cover - cl_number(at.f, c);
         // the more the cover beats the cell's number, the taller the cell; a thin cell is a soft one, and a cloud's
-        // edge cells thin enough to see through (0.15 wide, was 0.04: a hard edge, ADR 0108)
+        // edge cells thin enough to see through (CL_EDGE wide: a thin rim, 2026-12-06; 0.15 before)
         if (margin > 0.0 && h < 0.3 + margin * 2.0) {
-            o.d += wk * smoothstep(0.0, 0.15, margin);
+            // (a cube's own tone, so neighbouring cells read apart; its layer too, and blended across the wind's two
+            // phases when both fill, so the tone does not jump at their hand-over)
+            let layer = i32(floor(h * CL_LAYERS));
+            let a = wk * smoothstep(0.0, CL_EDGE, margin);
+            o.d += a;
             o.rain += wk * t.g;
+            tone += wk * (0.78 + 0.4 * cl_hash(vec3i(c, i32(at.f) * 977 + 31 + layer * 7)));
+            wsum += wk;
         }
     }
+    o.shade = select(1.0, tone / max(wsum, 1e-6), wsum > 0.0);
     return o;
 }
 
@@ -207,7 +223,7 @@ fn cl_noise(p: vec3f, salt: i32) -> f32 {
 // phases), so heaps billow instead of standing as squares; an overcast field stays a closed deck. Same `ClS`
 // as `cl_sample` (the rain the column holds).
 fn cl_vol(q: vec3f, sea: f32, cfg: vec4f) -> ClS {
-    var o = ClS(0.0, 0.0);
+    var o = ClS(0.0, 0.0, 1.0);
     let r = length(q);
     let h = (r - sea - CL_BASE) / CL_THICK;
     if (h < 0.0 || h > 1.0) { return o; }

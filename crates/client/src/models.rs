@@ -8,7 +8,7 @@
 //! by the distance to it, gives its light as a lamp, and fires its clip's events once a pass. The particles with
 //! a model look (fx.rs) are drawn here too.
 use engine::blocks::BLOCKS;
-use engine::models::{events_between, mesh, parse_life, Life, Model, Quad, State, VOXEL};
+use engine::models::{events_between, mesh, parse_life, Bx, Life, Model, Painting, Part, Quad, State, VOXEL};
 use engine::world::{Block, World};
 use glam::{DMat3, DMat4, DVec3, Mat4, Vec3};
 use std::sync::mpsc::Receiver;
@@ -107,6 +107,19 @@ pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
+/// A block in hand is drawn as a cube of its own painting, `held:<block>` (2026-12-06): generated only for the
+/// block held, so the models' quads hold a cube or two, not one for every block.
+pub const HELD: &str = "held:";
+
+/// Whether item `name` is a block with no model of its own, drawn in hand as its painting's cube.
+pub fn block_in_hand(name: &str) -> bool {
+    engine::items::ITEMS.named(name).is_some_and(|id| id != engine::blocks::AIR && BLOCKS.get(id).is_some_and(|d| d.model.is_none()))
+}
+/// A held block's cube's size in its cell, metres (it fills half of the cell the item scale is for).
+const BLOCK_M: f32 = 0.5;
+/// Where a block in hand sits, right and down of the eye (m): a little further out than an item, its corner out of
+/// the middle of the view.
+const BLOCK_HOLD: (f64, f64) = (0.55, 0.42);
 
 impl Loaded {
     /// How it lies in a pile (ADR 0114): its scale (the item's size, a model of painted boxes at its real size
@@ -276,16 +289,27 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
 }
 
 /// What is shown in hand at the lower right (ADR 0115): the item or block by name (drawn when a model has its
-/// name), or with `None` the bare arm of the `FIGURE`; `swing` how far through its swing, 0 at rest, 1 at its
-/// peak.
+/// name, a block as its own painted cube when no file has a model of it), or with `None` the bare arm of the
+/// `FIGURE`; `swing` how far through its swing, 0 at rest, 1 at its peak.
 #[derive(Clone, Copy, Debug)]
 pub struct Hand<'a> {
     pub item: Option<&'a str>,
     pub swing: f32,
+    /// The action whose swing this is (a place pushes, a strike chops quick, ...; `engine::hand::Swing`).
+    pub kind: engine::hand::Swing,
     /// lifted to the mouth, eating (0 not, 1 there; `play::mouth`)
     pub mouth: f32,
     /// the offhand's item (ADR 0321): drawn in the left hand, still, when it has a model
     pub off: Option<&'a str>,
+    /// The walk's steps: their phase (radians, the body's) and pace (0 standing, past 1 running), for the hand's
+    /// own bob; and the clock's seconds for the resting breath (2026-12-06).
+    pub gait: (f64, f64),
+    pub t: f64,
+    /// The look's lag on the hand, (side, up) metres in the eye's frame: it trails a flick of the mouse.
+    pub sway: [f32; 2],
+    /// How much of its bob, sway, roll and resting breath the hand shows: the "Head bob and sway" setting's share,
+    /// 0 to 1 (the swing is its own and is never scaled).
+    pub bob: f32,
 }
 
 /// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
@@ -312,6 +336,13 @@ fn tool_turn(item: &str) -> Mat4 {
     }
     let c = Vec3::splat(0.5);
     Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c)
+}
+
+/// A held block's turn about its middle (degrees: yaw about up, then pitch about right), so its top and two sides
+/// show as the hotbar's cube does. Its painted cube is centred at the middle of its cell (2026-12-06).
+fn block_turn(yaw: f64, pitch: f64) -> Mat4 {
+    let c = Vec3::splat(0.5);
+    Mat4::from_translation(c) * Mat4::from_rotation_y(yaw.to_radians() as f32) * Mat4::from_rotation_x(pitch.to_radians() as f32) * Mat4::from_translation(-c)
 }
 
 /// The figure's part shown as the bare arm (ape.toml's `arm_r`), with any part hung from it.
@@ -343,6 +374,67 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
         u32::from_le_bytes([rgb[0], rgb[1], rgb[2], 255]),
         0,
     ]
+}
+
+/// The cube block `name` is drawn as in hand (2026-12-06): its top and side paintings on a 16 x 16 box 0.5 m a side,
+/// centred in its cell, as the hotbar's cube is painted but lit and turned in the world. None for a block with no
+/// painting, and for one whose own model draws it. `held_block` is named `held:<block>` and is only built while it
+/// is in hand (`sync_held`), so a file's quads hold a cube or two and not one for every block.
+pub fn held_block(name: &str) -> Option<Loaded> {
+    let d = engine::items::ITEMS.named(name).and_then(|id| BLOCKS.get(id))?;
+    if d.model.is_some() {
+        return None;
+    }
+    let [top, side] = crate::gpu::painting(d);
+    let top = top?;
+    Some(held_cube(name, &top, &side.unwrap_or(top)))
+}
+
+/// `held_block`'s cube from its two paintings (the texture watcher's, or a test's): the top and the side each on
+/// every face that takes them.
+pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::textures::Pixels) -> Loaded {
+    let paint = block_net(top, side);
+    let model = Model {
+        colours: Vec::new(),
+        item: Some(BLOCK_M),
+        parts: vec![Part {
+            name: "block".into(),
+            parent: String::new(),
+            at: [0; 3],
+            pivot: [0.0; 3],
+            size: [1, 1, 1],
+            voxels: ".".into(),
+            turn: [0.0; 3],
+            // (in the cell's middle: `held` is then its own place in hand, and the cube turns about 0.5 m)
+            boxes: vec![Bx { at: [8.0, 8.0, 8.0], size: [16, 16, 16], turn: [0.0; 3], uv: [0, 0] }],
+            cells: vec![0],
+        }],
+        points: Vec::new(),
+        clips: Vec::new(),
+        rgb: Vec::new(),
+        up: vec![None],
+    };
+    Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint))
+}
+
+/// The painting net `Bx::rects` reads for a 16 x 16 x 16 box at (0, 0): top and bottom on the first row, the four
+/// sides (-x, +z, +x, -z) below, each face 16 x 16.
+fn block_net(top: &engine::textures::Pixels, side: &engine::textures::Pixels) -> Painting {
+    let mut px = vec![[0u8; 4]; 64 * 32];
+    let put = |px: &mut Vec<[u8; 4]>, dx: usize, dy: usize, p: &engine::textures::Pixels| {
+        for y in 0..16 {
+            for x in 0..16 {
+                px[(dy + y) * 64 + dx + x] = p[y * 16 + x];
+            }
+        }
+    };
+    put(&mut px, 16, 0, top);
+    put(&mut px, 32, 0, top);
+    put(&mut px, 0, 16, side);
+    put(&mut px, 16, 16, side);
+    put(&mut px, 32, 16, side);
+    put(&mut px, 48, 16, side);
+    Painting { w: 64, h: 32, px }
 }
 
 /// Every model in `dir`, read against `data/palette.toml` and meshed, its states against the effects file
@@ -776,6 +868,14 @@ pub struct Models {
     reloaded: bool,
     /// Counts the sets of models taken: what a kept look (`hud::Looks`) was made from.
     pub gen: u64,
+    /// The blocks wanted as a cube in hand this frame (`want_held`, from the frame's hand and offhand) and those
+    /// built; the quads in `list` that are no held cube (`base_len`, `base_used`: a held cube goes after them) and
+    /// the paintings' generation it was built from (2026-12-06).
+    want_held: Vec<String>,
+    held_built: Vec<String>,
+    base_len: usize,
+    base_used: usize,
+    held_gen: u64,
 }
 
 impl Models {
@@ -854,8 +954,25 @@ impl Models {
             piles: Vec::new(),
             reloaded: false,
             gen: 0,
+            want_held: Vec::new(),
+            held_built: Vec::new(),
+            base_len: 0,
+            base_used: 0,
+            held_gen: u64::MAX,
         }
     }
+
+    /// The blocks the hand and the offhand hold this frame: their cubes are built by the next `take` (only these,
+    /// so the quads of every block need not be kept).
+    pub fn want_held(&mut self, names: [Option<&str>; 2]) {
+        self.want_held.clear();
+        for n in names.into_iter().flatten() {
+            if !self.want_held.iter().any(|m| m == n) {
+                self.want_held.push(n.to_string());
+            }
+        }
+    }
+
 
     /// Puts the model in cell `b` into a state (None: back to `idle`), from the next frame.
     pub fn set_state(&mut self, b: Block, state: Option<&str>) {
@@ -999,7 +1116,13 @@ impl Models {
         if set.is_none() {
             for (gen, l) in self.dress_rx.try_iter().collect::<Vec<_>>() {
                 let n: usize = l.quads.iter().map(Vec::len).sum();
-                if gen != self.gen || !self.dressing.contains(&l.name) || drawn(&self.list, &l.name).is_some() || self.used + n > MAX_MQUADS {
+                if gen != self.gen || !self.dressing.contains(&l.name) || drawn(&self.list, &l.name).is_some() {
+                    continue;
+                }
+                // (the held cubes go after every file model and dressed look: the look is put where they were, and
+                // only the file models and the looks before it count against the room)
+                self.drop_held();
+                if self.used + n > MAX_MQUADS {
                     continue;
                 }
                 let mut parts = Vec::new();
@@ -1009,7 +1132,10 @@ impl Models {
                     self.used += q.len();
                 }
                 self.list.push((l, parts));
+                self.base_len = self.list.len();
+                self.base_used = self.used;
             }
+            self.sync_held(queue, buf);
             return;
         }
         let set = set.unwrap();
@@ -1034,11 +1160,50 @@ impl Models {
             queue.write_buffer(buf, 0, bytemuck::cast_slice(&quads));
         }
         self.used = quads.len();
+        self.base_len = self.list.len();
+        self.base_used = self.used;
+        self.held_built.clear();
         self.looks = self.list.iter().map(|l| l.0.name.clone()).filter(|n| n.starts_with(crate::looks::LOOKS) && !n.contains(DRESSED)).collect();
         self.looks.sort();
         self.reloaded = true;
         self.gen += 1;
         eprintln!("[technoape] models: {} loaded, {} quads", self.list.len(), quads.len());
+        self.sync_held(queue, buf);
+    }
+
+    /// Drops the held cubes at the end of `list` (before a dressed look goes there, or another hand).
+    fn drop_held(&mut self) {
+        self.list.truncate(self.base_len);
+        self.used = self.base_used;
+        self.held_built.clear();
+    }
+
+    /// Builds the cubes in hand that this frame's hand and offhand ask for (`want_held`), and only those: one 16 x 16
+    /// painted box's quads a cube, after every file model. Built again when another block is held or the paintings
+    /// reload; a block with no painting has none (the HUD's cube draws it).
+    fn sync_held(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
+        let gen = crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed);
+        if self.held_built == self.want_held && self.held_gen == gen {
+            return;
+        }
+        self.drop_held();
+        for name in self.want_held.clone() {
+            let Some(l) = held_block(&name) else { continue };
+            let n: usize = l.quads.iter().map(Vec::len).sum();
+            if self.used + n > MAX_MQUADS {
+                eprintln!("[technoape] models: {HELD}{name} not drawn, more than {MAX_MQUADS} quads in all");
+                continue;
+            }
+            let mut parts = Vec::new();
+            for q in &l.quads {
+                queue.write_buffer(buf, (self.used * 16) as u64, bytemuck::cast_slice(q));
+                parts.push((self.used as u32, q.len() as u32));
+                self.used += q.len();
+            }
+            self.list.push((l, parts));
+        }
+        self.held_built = self.want_held.clone();
+        self.held_gen = gen;
     }
 
     /// This frame's pieces and draws, uploaded. `cams`: per body the camera there and the turn into the
@@ -1394,10 +1559,22 @@ impl Models {
             let x = DMat4::from_mat3(turn) * DMat4::from_cols(r.x_axis.extend(0.0), r.y_axis.extend(0.0), r.z_axis.extend(0.0), (world.bodies[p.body as usize].centre + p.p.as_dvec3() - cam).extend(1.0)) * DMat4::from_translation(-foot.as_dvec3());
             inst[m].push((idle(m), t, x.as_mat4(), p.body as u32, 1.0));
         }
-        // in hand (ADR 0115): the item, or with none the figure's bare right arm, both on the one swing
+        // in hand (ADR 0115): the item, the block as its own painted cube, or the figure's bare right arm, all on
+        // the one swing; the hand bobs with the steps and the look lags on it (data/hand.toml, 2026-12-06)
         let mut bare: Option<(usize, usize, Mat4)> = None;
         // the held item's model and place in its instances
         let mut held: Option<(usize, usize)> = None;
+        // whether an item name is a block one can place
+        let block_of = |n: &str| engine::items::ITEMS.named(n).filter(|&id| id != engine::blocks::AIR && BLOCKS.get(id).is_some());
+        // the hand's pose in the eye's frame (without the camera's turn): the bob, the look's lag and the swing
+        // (the bob's roll about the hand's own point (`roll_at`: the arm's wrist, or the item's own place), then the
+        // swing's chop and wrist roll about the arm's hand)
+        let pose_of = |k: &engine::hand::Hand, h: &Hand, fwd: DVec3, right: DVec3, up: DVec3, mouth: DVec3, roll_at: DVec3| {
+            let (bob, roll) = k.bob(h.gait.0, h.gait.1, h.t);
+            let k2 = h.bob as f64;
+            let off = (right * (bob[0] + h.sway[0] as f64) + up * (bob[1] + h.sway[1] as f64)) * k2 + mouth;
+            DMat4::from_translation(off) * DMat4::from_translation(roll_at) * DMat4::from_axis_angle(fwd, roll * k2) * DMat4::from_translation(-roll_at) * k.turn(h.swing as f64, h.kind, fwd, right, up)
+        };
         if let Some(h) = hand {
             let (_, fwd, up) = eye;
             let right = fwd.cross(up).normalize();
@@ -1406,25 +1583,31 @@ impl Models {
             let k = engine::hand::HAND.now();
             let (hand_at, way) = (k.hand_at(fwd, right, up), k.way(fwd, right, up));
             // eating: the hand in to the middle, up and back to the mouth (bugs/2026-11-29_08-19-37)
-            let lift = (-right * 0.34 + up * 0.3 - fwd * 0.22) * h.mouth as f64;
-            let turn = DMat4::from_mat3(cams[cf].1) * DMat4::from_translation(lift) * k.turn(h.swing as f64, fwd, right, up);
+            let mouth = (-right * 0.34 + up * 0.3 - fwd * 0.22) * h.mouth as f64;
             // an item with no model drawn shows the bare arm (bugs/2026-11-29_15-08-29: else the hand was gone)
-            match h.item.and_then(|n| Some((n, drawn(&self.list, n)?))) {
+            let model = h.item.and_then(|n| Some((n, drawn(&self.list, n).or_else(|| block_of(n).and_then(|_| drawn(&self.list, &format!("{HELD}{n}"))))?)));
+            match model {
                 Some((n, m)) => {
+                    let l = &self.list[m].0;
+                    // a block's cube, drawn from its painting and turned to show its top and two sides
+                    let is_block = l.name.starts_with(HELD);
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                    let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+                    let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
                     // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
-                    let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
+                    let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
+                    let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
+                    let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
+                    let place = (turn * x).as_mat4() * hold * l.held();
                     held = Some((m, inst[m].len()));
-                    inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
-                    flames.push((0, m, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
+                    inst[m].push((idle(m), t, place, cf as u32, 1.0));
+                    flames.push((0, m, place, cf));
                 }
-                // a block with no model is the HUD's cube at the lower right (play.rs), no arm with it
+                // a block with no painting is the HUD's cube at the lower right (play.rs), no arm with it
                 // (bugs/2026-11-30_18-32-07)
-                None if h.item.and_then(|n| engine::items::ITEMS.named(n)).is_some_and(|id| id != engine::blocks::AIR && BLOCKS.get(id).is_some()) => {}
+                None if h.item.is_some_and(|n| block_of(n).is_some()) => {}
                 None => {
                     let m = drawn(&self.list, &self.look).or_else(|| drawn(&self.list, FIGURE));
                     if let Some((m, a)) = m.and_then(|m| Some((m, self.list[m].0.model.parts.iter().position(|p| p.name == ARM)?))) {
@@ -1436,23 +1619,33 @@ impl Models {
                         let o = hand_at - (ax * 0.5 + az) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
+                        let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
                         bare = Some((m, a, (turn * x * rest.inverse()).as_mat4()));
                     }
                 }
             }
         }
-        // the offhand's item (ADR 0321): the hand's place mirrored to the left, still (no swing), only one with a model
-        if let Some((n, m)) = hand.and_then(|h| h.off).and_then(|n| Some((n, drawn(&self.list, n)?))) {
+        // the offhand's item (ADR 0321): the hand's place mirrored to the left, bobbing with it, still on a swing;
+        // only one with a model (a block as its cube)
+        if let Some((n, m)) = hand.and_then(|h| h.off).and_then(|n| Some((n, drawn(&self.list, n).or_else(|| block_of(n).and_then(|_| drawn(&self.list, &format!("{HELD}{n}"))))?))) {
             let (_, fwd, up) = eye;
             let right = fwd.cross(up).normalize();
             let up = right.cross(fwd);
-            let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+            let k = engine::hand::HAND.now();
+            let l = &self.list[m].0;
+            let is_block = l.name.starts_with(HELD);
+            let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
-            let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
+            let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
-            inst[m].push((idle(m), t, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
-            flames.push((1, m, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
+            // the offhand does not swing: its own swing is at rest, but it bobs and lags with the hand
+            let still = Hand { item: Some(n), swing: 0.0, kind: engine::hand::Swing::Dig, mouth: 0.0, off: None, gait: hand.unwrap().gait, t: hand.unwrap().t, sway: hand.unwrap().sway, bob: hand.unwrap().bob };
+            let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
+            let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
+            let place = (turn * x).as_mat4() * hold * l.held();
+            inst[m].push((idle(m), t, place, cf as u32, 1.0));
+            flames.push((1, m, place, cf));
         }
         // a torch held still burns (the developer, 2026-12-01): its `placed` state's effects at their points, moved
         // with the hand each frame (unlit: the torch held is its own lamp); out under water
@@ -1863,7 +2056,7 @@ mod tests {
         let cams = vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()];
         let mut t = 0.0;
         while t < 2.0 {
-            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             t += 1.0 / 60.0;
         }
         let n = m.draws[0].count as usize;
@@ -1930,7 +2123,7 @@ mod tests {
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         m.pieces[..m.draws[0].count as usize].to_vec()
     }
 
@@ -1959,11 +2152,11 @@ mod tests {
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert_eq!(m.draws.iter().map(|d| d.count as usize).sum::<usize>(), n, "each box drawn once, in hand");
         assert!(m.draws.iter().all(|d| d.quads > 0));
-        // its middle where the hand holds things (not low in its cell, under the screen's edge), its painted top
-        // turned to the eye as a flat thing is held up to be seen
+        // its middle where the hand holds things (not low in its cell, under the screen's edge); a flat thing's
+        // painted top is turned to the eye, and a lump like the flint's new model (2026-12-06) shows its painted front
         let p = m.pieces[m.draws[0].first as usize];
         let at = |v: Vec4| Vec3::new(Vec4::from(p.x[0]).dot(v), Vec4::from(p.x[1]).dot(v), Vec4::from(p.x[2]).dot(v));
         let (fwd, up) = (eye.1, eye.2);
@@ -1972,7 +2165,7 @@ mod tests {
         let mid = size.extend(2.0) * 0.5;
         // (the model's middle is held there: a box of several lies within the model's half size of it)
         assert!((at(mid) - hold).length() < 0.03 + if n == 1 { 0.0 } else { half }, "{} against {hold}", at(mid));
-        assert!(at(Vec4::Y).normalize().dot(-fwd.as_vec3()) > 0.6, "top to the eye: {}", at(Vec4::Y));
+        assert!(at(Vec4::Z).normalize().dot(-fwd.as_vec3()) > 0.6, "its painted front to the eye: {}", at(Vec4::Z));
     }
 
     /// Review of ADR 0114: a painted model's painting missing, unreadable or too small for its boxes refuses the
@@ -2054,7 +2247,7 @@ voxels = \"a\"
         assert_eq!((lying.len(), cubes.len()), (0, 1), "its cube in the pile");
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert!(m.draws.is_empty(), "nothing in hand");
     }
 
@@ -2074,7 +2267,7 @@ voxels = \"a\"
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         // main's hold: the cell's corner so that its middle is at the hand's point, its axes 0.35 m
         let (fwd, up) = (eye.1, eye.2);
         let right = fwd.cross(up).normalize();
@@ -2106,7 +2299,8 @@ voxels = \"a\"
     }
 
     /// Review of ADR 0114: of the models that can be in hand (an item or block of their name), only the flat ones
-    /// (flint, the stick) are tipped; the voxel ones (creatures, the furnace) are held as on main.
+    /// (the stick; the flint was flat until its lump of 2026-12-06) are tipped; the voxel ones (creatures, the
+    /// furnace) are held as on main.
     #[test]
     fn only_flat_painted_models_are_tipped_in_hand() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
@@ -2124,7 +2318,7 @@ voxels = \"a\"
                 tipped.push(name);
             }
         }
-        assert_eq!(tipped, ["flint", "stick"]);
+        assert_eq!(tipped, ["stick"], "the flint is a lump now: held upright, not tipped");
     }
 
     /// ADR 0114: a model's `item` is the size of its cell in hand (IN_HAND times, first person), in place of the
@@ -2328,7 +2522,7 @@ want {want:?}");
     #[test]
     fn an_empty_hand_draws_the_figures_arm_only() {
         // ADR 0253: the arm is its upper arm and the forearm hung from it, the hand on the forearm
-        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, mouth: 0.0, off: None }));
+        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }));
         let arm = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
         let (upper, fore) = (arm("arm_r"), arm("fore_r"));
         let want: Vec<u32> = l.boxes.iter().enumerate().filter(|(_, b)| b.0 == upper || b.0 == fore).map(|(k, _)| (l.model.parts.len() + k) as u32 * 1000).collect();
@@ -2348,8 +2542,8 @@ want {want:?}");
     /// never nothing (bugs/2026-11-29_15-07-10, 15-08-29: the hand was gone and no click seemed to do anything).
     #[test]
     fn an_item_without_a_model_shows_the_arm() {
-        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0, off: None })).0;
-        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0, off: None })).0;
+        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None })).0;
+        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None })).0;
         assert!(!bare.pieces.is_empty());
         assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
     }
@@ -2358,7 +2552,99 @@ want {want:?}");
     /// (bugs/2026-11-30_18-32-07: "hand still there when holding items").
     #[test]
     fn a_block_in_hand_draws_no_arm() {
-        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, mouth: 0.0, off: None })).0.pieces.is_empty());
+        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None })).0.pieces.is_empty());
+    }
+
+    /// 2026-12-06: a block in hand is its own painted cube, drawn and lit in the world: six faces of 16 x 16
+    /// texels, half a metre a side, centred in its cell, so the hand's point holds its middle, and 0.375 m a side
+    /// on screen (BLOCK_M's cell at IN_HAND). It bobs with the steps and swings with the action.
+    #[test]
+    fn a_block_in_hand_is_drawn_as_its_painted_cube() {
+        // a top and a side that tell their texels apart
+        let top = std::array::from_fn(|k| [10 + (k % 16) as u8, 20 + (k / 16) as u8, 30, 255]);
+        let side = std::array::from_fn(|k| [200, 100, 50 + (k % 16) as u8, 255]);
+        let l = held_cube("granite", &top, &side);
+        assert_eq!(l.name, "held:granite");
+        assert!(l.painted_item());
+        assert_eq!(l.quads.len(), 2, "its one empty voxel part, then its painted box");
+        assert_eq!(l.quads[1].len(), 6 * 16 * 16, "six faces, a quad a texel");
+        let dirs: std::collections::BTreeSet<u32> = l.quads[1].iter().map(|q| q[0] >> 18 & 7).collect();
+        assert_eq!(dirs, (0..6).collect(), "all six faces");
+        assert!((l.bounds[0] - Vec3::splat(0.25)).length() < 1e-6 && (l.bounds[1] - Vec3::splat(0.75)).length() < 1e-6, "half a metre, centred in its cell: {:?}", l.bounds);
+        assert!(l.held().abs_diff_eq(Mat4::IDENTITY, 1e-6), "no shift: the cube is already about the cell's middle");
+        assert_eq!(l.model.item, Some(BLOCK_M));
+        // the top's texels on the top face, the side's on a side
+        let rgba = |c: [u8; 4]| u32::from_le_bytes(c);
+        let face = |dir: u32| l.quads[1].iter().find(|q| q[0] >> 18 & 7 == dir).copied().unwrap();
+        assert_eq!(face(2)[2], rgba(top[0]), "the top's first texel on +y");
+        assert_eq!(face(0)[2], rgba(side[0]), "the side's first texel on +x");
+        assert_eq!(face(1)[2], rgba(side[0]), "on -x too");
+        // and what a block's name is
+        assert!(block_in_hand("granite"), "a block with no model of its own");
+        assert!(!block_in_hand("flint"), "a painted item, not a block");
+        assert!(!block_in_hand("torch"), "a block drawn as its own model");
+        // drawn in hand: one piece, a cube 0.375 m a side at the hand's point
+        let w = World::new(768, 256, 1);
+        let b = &w.bodies[0];
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        let n = l.quads[1].len() as u32;
+        m.list = vec![(l, vec![(0, 0), (0, n)])];
+        let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+        let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
+        let hand = |swing: f32, kind: engine::hand::Swing, gait: (f64, f64), sway: [f32; 2], bob: f32| Hand { item: Some("granite"), swing, kind, gait, t: 0.0, sway, bob, mouth: 0.0, off: None };
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(0.0, engine::hand::Swing::Dig, (0.0, 0.0), [0.0; 2], 1.0)), &[], &mut fx, &mut audio);
+        assert_eq!(m.draws.iter().map(|d| d.count as usize).sum::<usize>(), 1, "one piece, in hand");
+        let p = m.pieces[m.draws[0].first as usize];
+        // (the piece maps box pixels: the 16-pixel box is 0.5 m of the model's cell, and IN_HAND 1.5 of that: 0.375)
+        let axis = |r: usize| Vec3::new(p.x[0][r], p.x[1][r], p.x[2][r]);
+        assert!((axis(0).length() * 16.0 - 0.375).abs() < 1e-5 && (axis(1).length() * 16.0 - 0.375).abs() < 1e-5, "a cube 0.375 m a side: {:?} {:?}", axis(0), axis(1));
+        // (the painted cube's middle, 8 of its 16 box pixels, is at the hand's point)
+        let at = |m: &Models| {
+            let p = m.pieces[m.draws[0].first as usize];
+            let v = Vec3::splat(8.0).extend(1.0);
+            Vec3::new(Vec4::from(p.x[0]).dot(v), Vec4::from(p.x[1]).dot(v), Vec4::from(p.x[2]).dot(v))
+        };
+        let (fwd, up) = (eye.1, eye.2);
+        let right = fwd.cross(up).normalize();
+        let hold = (fwd * 0.8 + right * BLOCK_HOLD.0 - right.cross(fwd) * BLOCK_HOLD.1).as_vec3();
+        assert!((at(&m) - hold).length() < 1e-5, "{} against {hold}", at(&m));
+        // the first person's view model: its depth is squeezed in front (ADR 0233)
+        assert_eq!(p._p[1] & 1, 1, "drawn as the view model");
+        // a step's bob moves it side by bob_side and up by bob_up at the step's high, and a place lifts it
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(0.0, engine::hand::Swing::Dig, (std::f64::consts::FRAC_PI_2, 1.0), [0.0; 2], 1.0)), &[], &mut fx, &mut audio);
+        let walked = at(&m);
+        let k = engine::hand::HAND.now();
+        // (the eye's up levelled across the look, as `models::frame` does)
+        let bob = (right * k.bob_side + right.cross(fwd) * k.bob_up).as_vec3();
+        assert!((walked - (hold + bob)).length() < 1e-5, "the bob: {walked} against {hold} plus {bob}");
+        // the bob's roll turns it about its middle: a corner moves, its distance to the middle does not
+        let corner = |m: &Models| {
+            let p = m.pieces[m.draws[0].first as usize];
+            let v = Vec3::ZERO.extend(1.0);
+            Vec3::new(Vec4::from(p.x[0]).dot(v), Vec4::from(p.x[1]).dot(v), Vec4::from(p.x[2]).dot(v))
+        };
+        let c1 = corner(&m) - walked;
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(0.0, engine::hand::Swing::Dig, (std::f64::consts::FRAC_PI_2, 1.0), [0.0; 2], 0.0)), &[], &mut fx, &mut audio);
+        let c0 = corner(&m) - at(&m);
+        assert!(c1.length() > 0.1 && (c1.length() - c0.length()).abs() < 1e-5 && (c1 - c0).length() > 1e-4, "the corner turns about the middle: {} then {}", c1, c0);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(1.0, engine::hand::Swing::Place, (0.0, 0.0), [0.0; 2], 1.0)), &[], &mut fx, &mut audio);
+        let swung = at(&m);
+        assert!(swung.dot(up.as_vec3()) > hold.dot(up.as_vec3()) + 0.02, "a place lifts the block: {swung} against {hold}");
+    }
+
+    /// The held cube's build cost (2026-12-06, `docs/perf-debt.md`): one block in hand, built when the slot changes.
+    #[test]
+    #[ignore]
+    fn a_held_cubes_build_cost() {
+        let top = [[120u8, 110, 100, 255]; 256];
+        let side = [[90u8, 80, 70, 255]; 256];
+        let n = 50;
+        let t = std::time::Instant::now();
+        let mut q = 0;
+        for _ in 0..n {
+            q = held_cube("granite", &top, &side).quads.iter().map(Vec::len).sum();
+        }
+        eprintln!("held cube: {q} quads, {:?} a build", t.elapsed() / n);
     }
 
     /// ADR 0115: nothing shown in hand (a hidden HUD, the death screen) draws no arm.
@@ -2371,7 +2657,7 @@ want {want:?}");
     /// pose turned it down and the arm left the screen for a third of the swing), and puts it back at its end.
     #[test]
     fn the_swing_strikes_toward_the_aim_and_back() {
-        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, mouth: 0.0, off: None })).0);
+        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None })).0);
         let (_, _, [fwd, up, _]) = ape_hand(None);
         let off = |p: DVec3| p.angle_between(fwd);
         let (rest, peak) = (at(0.0), at(1.0));
@@ -2452,7 +2738,7 @@ want {want:?}");
             assert!(!on || fx.live() > 0, "its flame plays");
             let n = w.lights.keys().filter(|b| **b == cell).count() + fx.lamps().len() + m.lamps().len();
             assert_eq!(n, 1, "placed, effects {on}: one lamp (block {:?}, fx {:?}, states {:?})", w.lights.get(&cell), fx.lamps(), m.lamps());
-            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             fx.step(&w, 0.1);
             let held = crate::gpu::held_lamp(&w, BLOCKS.get(BLOCKS.id("torch")), 0, eye.0, eye.1, eye.2);
             assert_eq!(held.iter().count() + m.lamps().len(), 1, "held: the hand's lamp alone");

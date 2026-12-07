@@ -267,7 +267,9 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             if (first < 0.0) { first = t; }
             let r = length(q);
             let up = q / r;
-            let hf = clamp((r - r0) / CL_THICK, 0.0, 1.0);
+            // (a filled cloud's light steps by layer, a stack of cells' worth, so its cubes read apart; the smooth
+            // volumetric look keeps the smooth height)
+            let hf = select(clamp((floor((r - r0) / CL_THICK * CL_LAYERS) + 0.5) / CL_LAYERS, 0.0, 1.0), clamp((r - r0) / CL_THICK, 0.0, 1.0), vol);
             // lit from above by the sun, darker underneath; rain clouds grey to slate
             // (by the sun's height where the cloud is: from orbit the night side's clouds are dark)
             let mu = dot(up, sd);
@@ -290,7 +292,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
                 amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.35 + 0.65 * smoothstep(0.0, 0.8, hf));
             }
             let albedo = mix(0.95, 0.32, smoothstep(0.15, 0.75, cs.rain));
-            let lit = albedo * (sun + amb + vec3f(0.9, 0.92, 1.0) * u.sky_amb.w);
+            // (a cell's own tone: the voxel clouds' faces differ as a block's do)
+            let lit = albedo * (sun + amb + vec3f(0.9, 0.92, 1.0) * u.sky_amb.w) * select(cs.shade, 1.0, vol);
             let a = 1.0 - exp(-CL_K * dt * min(cs.d, 1.0));
             col += tr * a * lit;
             tr *= 1.0 - a;

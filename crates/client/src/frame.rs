@@ -1577,7 +1577,6 @@ impl App {
         // (the ape's parts, the bodies' one shape; a box of the player's size before it loads)
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
-        self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
         // a full bucket is drawn at its fill: a quarter, half or three quarters of its water (its model's mouth at
         // that height), the full one its own (the developer, 2026-12-06: "make it so u can visualy see how full the
@@ -1594,10 +1593,31 @@ impl App {
                 }
             })
         };
-        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
-            .then(|| fill_name(self.inv.get(self.slot).copied().flatten()));
+        let hand = self.hand_shown_now().then(|| fill_name(self.inv.get(self.slot).copied().flatten()));
         let off_name = fill_name(self.inv.get(engine::items::OFFHAND).copied().flatten());
-        let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
+        // the held cubes (2026-12-06): a block with no model of its own in the hand or the offhand is drawn as its
+        // painting's cube, built for this frame's hand alone (models.rs `want_held`)
+        let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
+        let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
+        self.models.want_held([hand_block, off_block]);
+        self.models.take(&gpu.queue, &gpu.mquads);
+        // the swing: its action's own curve (data/hand.toml `[place]` and the rest)
+        let swing_t = self.start.elapsed().as_secs_f64();
+        let (swing, kind) = (engine::hand::HAND.curve_at(self.swing.0, swing_t - self.swing.1), self.swing.0);
+        // the look's lag on the hand: how fast it turns, eased to nothing (data/hand.toml's sway, 2026-12-06)
+        {
+            let dt_s = dt.clamp(1.0 / 1000.0, 0.1);
+            let right = p.fwd.cross(up).normalize();
+            // (the speed by the frame's own seconds: after a hitch a short look change is a slow turn, not a fast one)
+            let v = self.hand_look.map_or(DVec3::ZERO, |prev| (p.fwd - prev) / dt.max(1.0 / 1000.0));
+            let sway = engine::hand::HAND.now().sway;
+            let want = [-v.dot(right) * sway, -v.dot(up) * sway];
+            for (o, w) in self.hand_off.iter_mut().zip(want) {
+                *o += (w - *o) * (1.0 - (-dt_s * 16.0).exp());
+                *o = o.clamp(-0.06, 0.06);
+            }
+            self.hand_look = Some(p.fwd);
+        }
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
             .animals
@@ -1714,7 +1734,19 @@ impl App {
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at), off: off_name.as_deref() }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
+            crate::models::Hand {
+                item: n.as_deref(),
+                swing,
+                kind,
+                mouth: crate::play::mouth(swing_t, self.ate_at),
+                off: off_name.as_deref(),
+                gait: self.body.gait(),
+                t: swing_t,
+                sway: [self.hand_off[0] as f32, self.hand_off[1] as f32],
+                bob: (self.settings.get(crate::settings::S::HeadBob) / 100.0) as f32,
+            }
+        }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
@@ -2437,6 +2469,14 @@ impl crate::app::App {
 /// the title's world, not dead.
 fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) -> bool {
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
+}
+
+impl App {
+    /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
+    /// the third person, the telescope's look and the dev scope). The HUD's fallback cube asks too (play.rs).
+    pub(crate) fn hand_shown_now(&self) -> bool {
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking
+    }
 }
 
 /// The music's two voices: the title's (`music.menu`) and a world's. They play only where someone is at the window

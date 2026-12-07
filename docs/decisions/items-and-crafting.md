@@ -251,6 +251,30 @@ by name. Presentation only: the client reads the file again within a second of a
 unchanged.
 Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 
+### The hand's hold: a block as its cube, a bob, and a swing for each action [2026-12-06]
+- **A block in hand is its painted cube** (`models.rs` `held_block`/`held_cube`, the model `held:<block>`): a 16 x 16
+  painting a face from the block's own top and side (the texture watcher's `gpu::painting`), a 16 x 16 x 16 box 0.5 m
+  a side centred in its cell (`BLOCK_M`), drawn on the models path and lit where it is, at `BLOCK_HOLD` (0.55 m right,
+  0.42 down) and `IN_HAND` 1.5: 0.375 m a side on screen, turned `block_yaw` 35 and `block_pitch` 25 degrees about its
+  middle so its top and two sides show. It is built only while that block is held (`Models::want_held`, `sync_held`:
+  a cube or two, 1,536 quads each, after every file model and dressed look, dropped when another is held or the hand
+  hides), so a block with no painting keeps the HUD's flat cube (`hud::cube`; play.rs draws it only where the hand's
+  cube is not drawn: no painting, or no hand shown) and a block with a model of its own is drawn as that model as
+  before. The offhand's block is its cube too, its place mirrored to the left.
+- **The hand bobs, and the look lags on it** (data/hand.toml `bob_up` 0.012 m, `bob_side` 0.008, `bob_roll` 0.02 rad,
+  `sway` 0.008 m a rad/s, `idle` 0.004 m over `idle_s` 4.2): its own share of the walk's rhythm (the body's step phase
+  and pace, `Body::gait`, its rise the body's own `-cos(2 phi)` shape), rolled about the held thing's own middle, and
+  its lag on the look's turning (eased); standing still, a resting breath. The "Head bob and sway" setting scales all
+  of it as it scales the camera (0 holds the whole view still; the swing is not scaled and still happens).
+- **A swing for each action** (`engine::hand::Swing` `Dig`/`Place`/`Strike`/`Take`/`Drop`, and the file's `[place]`,
+  `[strike]`, `[take]`, `[drop]` tables, each number absent the dig's): a place pushes forward and lifts with the wrist
+  turned the other way (0.2 s), a strike is a quick short chop (0.18 s), a pick-up reaches in and lifts (0.22 s), a drop
+  flicks out (0.2 s). `App::swung(now, kind)` records it and `frame.rs` asks that action's curve; the arm and everything
+  held share it. The HUD's fallback cube keeps its dip.
+- A dig is 0115/0172's numbers, unchanged (a test holds `turn(Swing::Dig)` to the old matrix); the block's size, angle,
+  bob and the action tables are new. The all-or-nothing "no bob for a model in hand" and one-swing-for-everything of
+  0115 are replaced; the rest of 0115 stands (one arm, drawn at rest; no arm behind an item or block).
+
 ## Tools and knapping [0110]
 
 - Data: `data/items.toml` has `[[material]]` rows (`speed` over 1 to 20, `grade` 1..4, `uses` 1..10000) and item fields
@@ -1059,6 +1083,8 @@ Alternatives rejected: a block row per combination of sides (16 rows a machine, 
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
 - 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
 - 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).
+- 0115's "No bob for the arm or a model in hand" and its one swing for everything held: the hand bobs and each action
+  has its own swing, and a block in hand is its painted cube (2026-12-06, above).
 
 - 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).

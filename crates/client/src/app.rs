@@ -161,7 +161,7 @@ pub(crate) struct App {
     /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
     pub(crate) prospect_way: Option<(f64, f64)>,
     /// The effects (ADR 0031): the particle pool and the particles drawn this frame; the block in hand's dip
-    /// (a track, from the clock `start`); `walked` bobs it.
+    /// (a track, from the clock `start`; the HUD's fallback cube, a block with no painting to draw in hand).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
     pub(crate) models: models::Models,
@@ -171,6 +171,13 @@ pub(crate) struct App {
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,
+    /// The last swing: what the hand did (a dig, a place, a strike, a pick-up, a drop) and when it began (the
+    /// clock `start`); `engine::hand::HAND` gives the action's own curve (2026-12-06).
+    pub(crate) swing: (engine::hand::Swing, f64),
+    /// The hand's own bob and look-lag, (side, up) metres in the eye's frame, and the look last frame, for the
+    /// lag's speed (2026-12-06).
+    pub(crate) hand_off: [f64; 2],
+    pub(crate) hand_look: Option<glam::DVec3>,
     /// Blocks this player placed, growing into place: when their mesh may show (the clock `start`), the cell,
     /// the block, the grow's tag, and whether the mesh was asked for (play.rs `apply`).
     pub(crate) growing: Vec<(f64, Block, u16, u32, bool)>,
