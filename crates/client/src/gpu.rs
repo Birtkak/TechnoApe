@@ -1117,7 +1117,7 @@ pub(crate) struct Globals {
     /// The water (ADR 0071): x its ripples' clock in s (the sky's, so a view is the same every time), y the
     /// fog per metre with the camera under water (0 above), z the light down there (0 night .. 1 noon).
     pub(crate) water: [f32; 4],
-    /// The clouds (ADR 0076, clouds.wgsl): x the drift's phase 0 to 1, y its period s, z the planet's sea
+    /// The clouds (ADR 0076, clouds.wgsl): x the clouds' lives so far (0 to 64), y a life's seconds (0: clouds off), z the planet's sea
     /// radius (0: none), w the map's air columns a face edge (0: no map yet).
     pub(crate) cloud: [f32; 4],
     /// The plants (ADR 0091): xyz the wind at the camera in body 0's frame, m/s (0 in a shot: a still picture
@@ -1253,6 +1253,8 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
+    /// The clouds' noise (`weather::cloud_noise`), made once.
+    pub(crate) cloud_noise: wgpu::TextureView,
     /// The air's table (`AirTable`), marched before the G-buffer.
     pub(crate) air: AirTable,
     /// The pipelines' cache (`PipeCache`), for those made after the start.
@@ -1420,7 +1422,7 @@ const TEX_LAYERS: u32 = 2048;
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
 /// paintings, model quads, model pieces, globe, still faces, still paintings, far points
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
     let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
@@ -1451,6 +1453,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 24, resource: ecl_buf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 25, resource: wgpu::BindingResource::TextureView(&air.light) },
             wgpu::BindGroupEntry { binding: 26, resource: wgpu::BindingResource::TextureView(&air.depth) },
+            wgpu::BindGroupEntry { binding: 27, resource: wgpu::BindingResource::TextureView(sky.2) },
         ],
     })
 }
@@ -1529,7 +1532,7 @@ impl AirTable {
 
 impl Gpu {
     /// The bounce's share of the terrain's resources (`Gi::new`), with `tlas`.
-    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 16] {
+    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 17] {
         [
             self.globals.as_entire_binding(),
             self.quads.as_entire_binding(),
@@ -1547,13 +1550,14 @@ impl Gpu {
             self.ecl_buf.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.air.light),
             wgpu::BindingResource::TextureView(&self.air.depth),
+            wgpu::BindingResource::TextureView(&self.cloud_noise),
         ]
     }
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
         let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf];
-        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
+        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp, &self.cloud_noise), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
     }
 }
 
@@ -1970,6 +1974,20 @@ impl Gpu {
         });
         let sky_view = sky_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sky_samp = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+        let n = crate::weather::NOISE as u32 + 1;
+        let size = wgpu::Extent3d { width: n, height: n, depth_or_array_layers: n };
+        let noise_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cloud noise"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format: wgpu::TextureFormat::Rg8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(noise_tex.as_image_copy(), &crate::weather::cloud_noise(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 2), rows_per_image: Some(n) }, size);
+        let cloud_noise = noise_tex.create_view(&Default::default());
         let warp_view = warp_view(&device, &queue);
         let sea_blocks = (device.limits().max_texture_array_layers / 6).min(SEA_BLOCKS_MAX);
         eprintln!("[technoape] wind seas: {sea_blocks} drawn at once");
@@ -2090,11 +2108,18 @@ impl Gpu {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
                     count: None,
                 },
+                // the clouds' noise (clouds.wgsl `cl_puff`)
+                wgpu::BindGroupLayoutEntry {
+                    binding: 27,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                    count: None,
+                },
             ],
         });
         let air = AirTable::new(&device, pc);
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -2380,8 +2405,9 @@ impl Gpu {
                 ecl_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&air.light),
                 wgpu::BindingResource::TextureView(&air.depth),
+                wgpu::BindingResource::TextureView(&cloud_noise),
             ],
-            (&sky_view, &sky_samp),
+            (&sky_view, &sky_samp, &cloud_noise),
             &air,
             format,
             sw(),
@@ -2402,6 +2428,7 @@ impl Gpu {
             sky_tex,
             sky_view,
             sky_samp,
+            cloud_noise,
             air,
             window,
             sky_pipeline,

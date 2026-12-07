@@ -51,7 +51,7 @@ struct Globals {
     // the water (ADR 0071, gpu.rs `Globals::water`): x the ripples' clock in s, y the fog per metre with the
     // camera under water (0 above), z the light down there
     water: vec4f,
-    // the clouds (ADR 0076, clouds.wgsl): x the drift's phase, y its period s, z the planet's sea radius
+    // the clouds (ADR 0076, clouds.wgsl): x their lives so far, y one's seconds, z the planet's sea radius
     // (0: none), w the map's air columns a face edge (0: none yet); y 0 with the clouds off (no shadow, the
     // snow still lies)
     cloud: vec4f,
@@ -65,7 +65,7 @@ struct Globals {
     far: array<vec4f, MAX_BODIES>,
     // the gas giant (gpu.rs `Globals::gas`): x its body (negative: none), y its bands' turn, z its disc's share,
     // w its aurora's colatitude; gas2.x the aurora's brightness, gas2.y the world's body count (the sky's loops),
-    // gas2.z 1 plus the sun's share an eclipse leaves for the scattered air (ADR 0342, atmo.wgsl; 0 the flat), gas2.w the overcast's share of the flat sky under it
+    // gas2.z 1 plus the sun's share an eclipse leaves for the scattered air (ADR 0342, atmo.wgsl; the flat sky: minus that share), gas2.w the overcast's share of the flat sky under it
     gas: vec4f,
     gas2: vec4f,
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
@@ -83,6 +83,9 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(14) var cl_tex: texture_2d_array<f32>;
 @group(0) @binding(15) var cl_samp: sampler;
+// the clouds' noise (clouds.wgsl `cl_puff`); a hole broken into the planet is left out of their mirror image
+@group(0) @binding(27) var cl_n: texture_3d<f32>;
+fn cl_open(e: vec3f) -> f32 { return 1.0; }
 @group(0) @binding(1) var<storage, read> quads: array<vec2u>;
 @group(0) @binding(2) var<storage, read> chunks: array<Chunk>;
 // a block's look from data/blocks.toml (ADR 0013): info = pattern | metal (0..255) << 16 | gives light

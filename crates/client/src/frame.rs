@@ -1388,7 +1388,7 @@ impl App {
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
-        let cloud_k = b0.sea.map_or(1.0, |s| crate::weather::from_cloud(from - b0.layer_r(s))) as f32;
+        let cloud_k = b0.sea.map_or(1.0, |s| crate::weather::from_cloud(from - b0.layer_r(s), here.rain)) as f32;
         let wet = (here.rain / 6.0).sqrt().min(1.0) * air * cloud_k;
         let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
         let open = self.fall.open;
@@ -1400,7 +1400,11 @@ impl App {
         self.audio.music(world_music);
         // a grey sky under cloud, darker in rain (ADR 0076)
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
-        let grey = crate::weather::cl_cover(here.cover) * air;
+        // (only as they close over it: between heaps the sky keeps its colours, 2026-12-07)
+        let grey = {
+            let x = ((crate::weather::cl_cover(here.cover) - 0.55) / 0.4).clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x) * air
+        };
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
         let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
@@ -1545,7 +1549,7 @@ impl App {
         if !far_points.is_empty() {
             gpu.queue.write_buffer(&gpu.far_buf, 0, bytemuck::cast_slice(&far_points));
         }
-        (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { 0.0 }, grey);
+        (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { -lit }, grey);
         gpu.take_textures();
         // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
         // `bodies=n` more round the camera for a measure or a still; `proxy=0` none
@@ -1800,6 +1804,8 @@ impl App {
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
+            // (the air's share is taken off where the clouds are: clouds.wgsl `cl_sun`)
+            let cloud_sun = 0.65 * dust_sun;
             let eclipse = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
             [
                 [b.ctr[0], b.ctr[1], b.ctr[2], if clouds_on { g.cloud[2] } else { 0.0 }],
@@ -1807,7 +1813,7 @@ impl App {
                 b.rot[1],
                 b.rot[2],
                 [sun.x, sun.y, sun.z, eclipse],
-                [sun_light.x, sun_light.y, sun_light.z, [0.0, 12.0, 24.0, 32.0][self.settings.at(S::Clouds).min(3)]],
+                [cloud_sun, cloud_sun, cloud_sun, self.settings.at(S::Clouds) as f32],
                 [sky_amb.x, sky_amb.y, sky_amb.z, flash],
                 g.cloud,
                 aurora_post(&self.world, field_scale(&self.args), day * air, if self.shot.is_some() { self.time0 } else { wt }),

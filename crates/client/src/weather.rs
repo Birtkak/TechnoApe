@@ -2,12 +2,17 @@
 //! before them, and the cloud map on the GPU blended from one to the other over the grid's step, so clouds
 //! move rather than jump every `weather::DT` seconds. Everything here follows from the server's columns and
 //! the world's clock, so two clients see the same sky.
+use engine::bake::grid::Grid;
 use engine::weather::{Cell, DT};
 use glam::DVec3;
+use std::sync::{mpsc, Arc};
 
-/// Seconds the clouds' cells take to slide through one drift phase (clouds.wgsl `cl_sample`): long enough
-/// that one phase holds for minutes, short enough that a wind change does not shear the pattern far.
-pub const DRIFT: f64 = 240.0;
+/// Seconds a cloud lives, from nothing to nothing, blown along by the wind (clouds.wgsl `cl_col`).
+pub const LIFE: f64 = 300.0;
+/// How often the columns' winds are averaged with their neighbours' for the clouds: a cloud rides one wind for minutes,
+/// and winds a metre a second apart in neighbouring columns drew it out into ribbons.
+/// (fewer on a small planet, where so many would mix a whole face's: `smooth_wind`)
+const SMOOTH: usize = 40;
 /// The blend between the two steps is uploaded in this many steps a grid step (about 6 a second).
 const BLEND_STEPS: f64 = 64.0;
 
@@ -17,14 +22,23 @@ pub struct Sky {
     prev: Vec<Cell>,
     /// the world time `cur` landed
     t: f64,
-    /// the blend step last uploaded (None: upload again)
-    shown: Option<u32>,
+    /// the wind the clouds blow with, east and north m/s, the last columns' and these', smoothed (`smooth_wind`) on a
+    /// thread of its own; empty until the first is done
+    wind: [Vec<[f32; 2]>; 2],
+    /// the world time `wind`'s second landed
+    wind_t: f64,
+    grid: Option<Arc<Grid>>,
+    /// the smoothing under way
+    smoothing: Option<mpsc::Receiver<(Vec<[f32; 2]>, Arc<Grid>)>>,
+    /// the blend steps last uploaded, the map's and the wind's (None: upload again)
+    shown: Option<[u32; 2]>,
 }
 
 impl Sky {
     /// The server's message: every column, or the ones that changed.
     pub fn take(&mut self, t: f64, all: Vec<Cell>, changed: Vec<(u32, Cell)>) {
         if !all.is_empty() {
+            self.wind = Default::default();
             self.prev = all.clone();
             self.cur = all;
         } else if self.cur.len() == self.prev.len() {
@@ -42,6 +56,36 @@ impl Sky {
         }
         self.t = t;
         self.shown = None;
+        let m = self.m();
+        if m > 0 && 6 * m * m == self.cur.len() {
+            // (never on the frame thread, nor in the meshing's pool, whose queue it would wait behind; a newer message's
+            // takes the place of one still under way)
+            let (tx, rx) = mpsc::channel();
+            let (cur, grid) = (self.cur.clone(), self.grid.clone());
+            std::thread::spawn(move || {
+                let g = grid.filter(|g| g.m == m).unwrap_or_else(|| Arc::new(Grid::new(m, 1.0)));
+                let _ = tx.send((smooth_wind(&cur, &g), g));
+            });
+            self.smoothing = Some(rx);
+        }
+    }
+
+    /// Takes the smoothed winds when they are done (`wait`: waits for them), blended in from what shows at `now`.
+    fn land_wind(&mut self, now: f64, wait: bool) {
+        let Some(rx) = &self.smoothing else { return };
+        let got = if wait { rx.recv().ok() } else { rx.try_recv().ok() };
+        let Some((new, grid)) = got else { return };
+        (self.grid, self.smoothing) = (Some(grid), None);
+        let b = share(self.wind_t, now) as f32;
+        let old = std::mem::take(&mut self.wind);
+        self.wind = if old[1].len() == new.len() {
+            [old[0].iter().zip(&old[1]).map(|(p, c)| [p[0] + (c[0] - p[0]) * b, p[1] + (c[1] - p[1]) * b]).collect(), new]
+        } else {
+            [new.clone(), new]
+        };
+        // (a shot's clock stands at the end of every blend)
+        self.wind_t = if now.is_finite() { now } else { self.t };
+        self.shown = None;
     }
 
     /// The map's columns a face edge (0: none yet).
@@ -56,20 +100,28 @@ impl Sky {
 
     /// The share of the way from the last step to this one at world time `now`.
     fn blend(&self, now: f64) -> f64 {
-        ((now - self.t) / DT as f64).clamp(0.0, 1.0)
+        share(self.t, now)
     }
 
     /// The map as the GPU holds it at world time `now` (clouds.wgsl's layout): faces 0 to 5 (cover, rain,
-    /// wind east and north biased by a half) blended from the last step, then (snow, temperature, 0, 0).
+    /// the clouds' wind east and north, quarter metres a second from 128) blended from the last step, then (snow,
+    /// temperature, those winds' 256ths: a cloud rides its wind for minutes, so a quarter's step would tear it).
     pub fn texels(&self, now: f64) -> Vec<u8> {
         let b = (self.blend(now) * BLEND_STEPS).round() / BLEND_STEPS;
         let lerp = |a: u8, c: u8| (a as f64 + (c as f64 - a as f64) * b).round() as u8;
         let mut out = Vec::with_capacity(self.cur.len() * 8);
-        for (p, c) in self.prev.iter().zip(&self.cur) {
-            out.extend_from_slice(&[lerp(p[0], c[0]), lerp(p[1], c[1]), lerp(p[2] ^ 0x80, c[2] ^ 0x80), lerp(p[3] ^ 0x80, c[3] ^ 0x80)]);
+        let wb = (share(self.wind_t, now) * BLEND_STEPS).round() / BLEND_STEPS;
+        let wind = |k: usize| [0, 1].map(|a| {
+            let [p, c] = [0, 1].map(|i| self.wind[i].get(k).map_or(0.0, |w| w[a]));
+            (((p + (c - p) * wb as f32) * 4.0 + 128.0) * 256.0).round().clamp(0.0, 65535.0) as u16
+        });
+        for (k, (p, c)) in self.prev.iter().zip(&self.cur).enumerate() {
+            let w = wind(k);
+            out.extend_from_slice(&[lerp(p[0], c[0]), lerp(p[1], c[1]), (w[0] >> 8) as u8, (w[1] >> 8) as u8]);
         }
-        for c in &self.cur {
-            out.extend_from_slice(&[c[4], c[5], 0, 0]);
+        for (k, c) in self.cur.iter().enumerate() {
+            let w = wind(k);
+            out.extend_from_slice(&[c[4], c[5], w[0] as u8, w[1] as u8]);
         }
         out
     }
@@ -80,7 +132,8 @@ impl Sky {
         if m == 0 || m > crate::gpu::SKY_TEX as usize || 6 * m * m != self.cur.len() {
             return false;
         }
-        let step = (self.blend(now) * BLEND_STEPS).round() as u32;
+        self.land_wind(now, now.is_infinite());
+        let step = [self.t, self.wind_t].map(|t| (share(t, now) * BLEND_STEPS).round() as u32);
         if self.shown == Some(step) {
             return false;
         }
@@ -100,19 +153,119 @@ impl Sky {
         if m == 0 || m > crate::gpu::SKY_TEX as usize {
             return [0.0; 4];
         }
-        [(now / DRIFT).rem_euclid(1.0) as f32, DRIFT as f32, sea as f32, m as f32]
+        [(now / LIFE).rem_euclid(64.0) as f32, LIFE as f32, sea as f32, m as f32]
     }
+}
+
+/// The share of a grid step gone at world time `now` since `t`.
+fn share(t: f64, now: f64) -> f64 {
+    ((now - t) / DT as f64).clamp(0.0, 1.0)
+}
+
+/// The columns' winds, each averaged with its neighbours' `SMOOTH` times over, across the faces' edges.
+fn smooth_wind(cur: &[Cell], g: &Grid) -> Vec<[f32; 2]> {
+    // (averaged as arrows in space: east and north turn from place to place, at the poles all the way round)
+    let axes = |c: usize| {
+        let d = g.d(c as u32).as_vec3();
+        let e = glam::Vec3::Z.cross(d).normalize_or(glam::Vec3::X);
+        (e, d.cross(e))
+    };
+    let mut v: Vec<glam::Vec3> = cur.iter().enumerate().map(|(c, x)| {
+        let (w, (e, n)) = (engine::weather::decode(*x).2, axes(c));
+        e * w[0] + n * w[1]
+    }).collect();
+    for _ in 0..(g.m * g.m / 40).clamp(1, SMOOTH) {
+        v = (0..v.len()).map(|c| {
+            let (o, k) = g.neigh(c as u32);
+            (v[c] + o[..k].iter().map(|&i| v[i as usize]).sum::<glam::Vec3>()) / (k + 1) as f32
+        }).collect();
+    }
+    v.iter().enumerate().map(|(c, w)| {
+        let (e, n) = axes(c);
+        [w.dot(e), w.dot(n)]
+    }).collect()
 }
 
 /// The clouds' slab over the sea, metres: its base and its thickness (clouds.wgsl `CL_BASE`, `CL_THICK`; a test
 /// holds the two files to one number).
 pub const CL_BASE: f64 = 250.0;
-pub const CL_THICK: f64 = 64.0;
+pub const CL_THICK: f64 = 390.0;
 
-/// The share of today's rain or snow that falls at `over_sea` metres over the sea level (ADR 0108): all of it under
-/// the clouds' base, thinning through the slab, none over its top, since a drop comes out of a cloud.
-pub fn from_cloud(over_sea: f64) -> f64 {
-    ((CL_BASE + CL_THICK - over_sea) / CL_THICK).clamp(0.0, 1.0)
+/// Texels a side of the clouds' noise (`cloud_noise`; the 64 of clouds.wgsl `cl_puff`).
+pub const NOISE: usize = 64;
+
+/// The clouds' noise (clouds.wgsl `cl_puff`), two bytes a texel, `NOISE` + 1 a side with the first repeated last, so it
+/// tiles: where heaps stand (smooth noise) and their billows (near the middle of a round cell high, between cells low).
+/// Each is spread evenly over 0 to 255, so a cover of 0.4 fills 0.4 of the sky.
+pub fn cloud_noise() -> Vec<u8> {
+    use glam::{IVec3, Vec3};
+    use rayon::prelude::*;
+    const N: usize = NOISE;
+    let hash = |p: IVec3, n: i32, k: u32| {
+        let q = p.rem_euclid(IVec3::splat(n)).as_uvec3();
+        let mut h = (q.x | q.y << 8 | q.z << 16 | k << 24).wrapping_mul(0x9E37_79B1) ^ n as u32;
+        h = (h ^ h >> 15).wrapping_mul(0x85EB_CA77);
+        h = (h ^ h >> 13).wrapping_mul(0xC2B2_AE3D);
+        (h ^ h >> 16) as f32 / u32::MAX as f32
+    };
+    let smooth = |p: Vec3, n: i32| {
+        let (i, f) = (p.floor().as_ivec3(), p - p.floor());
+        let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        (0..8).map(|c| {
+            let o = IVec3::new(c & 1, c >> 1 & 1, c >> 2);
+            let w = Vec3::select(o.cmpeq(IVec3::ONE), u, 1.0 - u);
+            // (a slope a lattice point, not a height: heights line the heaps up with the lattice)
+            let g = Vec3::new(hash(i + o, n, 4), hash(i + o, n, 5), hash(i + o, n, 6)) - 0.5;
+            w.x * w.y * w.z * g.dot(f - o.as_vec3())
+        }).sum::<f32>()
+    };
+    let round = |p: Vec3, n: i32| {
+        let i = p.floor().as_ivec3();
+        let mut d = 9.0f32;
+        for c in 0..27 {
+            let o = i + IVec3::new(c % 3 - 1, c / 3 % 3 - 1, c / 9 - 1);
+            d = d.min((o.as_vec3() + Vec3::new(hash(o, n, 1), hash(o, n, 2), hash(o, n, 3))).distance_squared(p));
+        }
+        -d.sqrt()
+    };
+    let raw: Vec<[f32; 2]> = (0..N * N * N)
+        .into_par_iter()
+        .map(|k| {
+            let p = Vec3::new((k % N) as f32, (k / N % N) as f32, (k / N / N) as f32) / N as f32;
+            let sum = |f: &dyn Fn(Vec3, i32) -> f32| [(4, 0.62), (8, 0.26), (16, 0.12)].iter().map(|&(n, w)| w * f(p * n as f32, n)).sum::<f32>();
+            [sum(&smooth), sum(&round)]
+        })
+        .collect();
+    let even = |c: usize| {
+        let mut order: Vec<u32> = (0..raw.len() as u32).collect();
+        order.par_sort_unstable_by(|&a, &b| raw[a as usize][c].total_cmp(&raw[b as usize][c]).then(a.cmp(&b)));
+        let mut out = vec![0u8; raw.len()];
+        for (rank, k) in order.into_iter().enumerate() {
+            out[k as usize] = (rank * 256 / raw.len()) as u8;
+        }
+        out
+    };
+    let (a, b) = (even(0), even(1));
+    let side = N + 1;
+    (0..side * side * side)
+        .flat_map(|k| {
+            let i = k % side % N + N * (k / side % side % N + N * (k / side / side % N));
+            [a[i], b[i]]
+        })
+        .collect()
+}
+
+/// The share of `rain` (mm an hour) that falls at `over_sea` metres over the sea level (ADR 0108): all of it under the
+/// clouds' base, thinning through the cloud, none over its top, since a drop comes out of a cloud. The top is the lowest
+/// such a rain's cloud has (clouds.wgsl `cl_col`'s wet, `cl_field`'s height): a light rain's is a sheet.
+pub fn from_cloud(over_sea: f64, rain: f32) -> f64 {
+    let step = |a: f64, b: f64, x: f64| {
+        let x = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let wet = step(0.1, 0.5, (rain.max(0.0) / engine::weather::RAIN_TOP).sqrt() as f64);
+    let thick = (40.0 * (1.0 - wet) + 60.0 + 330.0 * step(0.25, 0.95, wet)).min(CL_THICK);
+    (1.0 - (over_sea - CL_BASE) / thick).clamp(0.0, 1.0)
 }
 
 /// How high over the camera rain drops start, metres: from `RAIN_UP` to 5 m over it (`Fall::drops`); the rain's
@@ -237,7 +390,7 @@ impl Fall {
             let land = rel + (s * a.cos() + t * a.sin()) * r;
             // none starts over the clouds, fewer inside them (ADR 0108)
             // (under the base no number is drawn: the drops there fall as before)
-            let k = sea.map_or(1.0, |sea| from_cloud((land + up * h).length() - sea));
+            let k = sea.map_or(1.0, |sea| from_cloud((land + up * h).length() - sea, here.rain));
             if k < 1.0 && self.rnd() >= k {
                 continue;
             }
@@ -309,6 +462,12 @@ impl Fall {
 pub(crate) mod tests {
     use super::*;
 
+    /// The clouds' winds once they are smoothed.
+    fn smoothed(s: &mut Sky) -> Vec<[f32; 2]> {
+        s.land_wind(s.t, true);
+        s.wind[1].clone()
+    }
+
     /// The top cell of the ground dug out and filled with lava in every column within `reach` columns of the
     /// spawn's on the home of `w`: a point in the lava of the spawn's column, and up there.
     pub(crate) fn lava_at_spawn(w: &mut engine::world::World, reach: i32) -> (DVec3, DVec3) {
@@ -368,16 +527,44 @@ pub(crate) mod tests {
         assert_eq!(s.m(), 4);
         s.take(100.0, Vec::new(), vec![(5, [200, 100, 4, (-4i8) as u8, 9, 128, 0])]);
         let half = s.texels(100.0 + DT as f64 / 2.0);
-        assert_eq!(&half[5 * 4..5 * 4 + 4], &[100, 50, 128, 128], "halfway, the winds through calm");
-        assert_eq!(&half[0..4], &[0, 0, 124, 132]);
+        assert_eq!(&half[5 * 4..5 * 4 + 2], &[100, 50]);
+        assert_eq!(&half[0..2], &[0, 0]);
         let done = s.texels(100.0 + DT as f64 * 2.0);
-        assert_eq!(&done[5 * 4..5 * 4 + 4], &[200, 100, 132, 124]);
+        assert_eq!(&done[5 * 4..5 * 4 + 2], &[200, 100]);
         assert_eq!(&done[n * 4..n * 4 + 2], &[9, 128], "the snow layers follow the faces'");
         // a step landing halfway goes on from what showed then, not from the last step's end
         s.take(100.0 + DT as f64 / 2.0, Vec::new(), vec![(5, [0, 0, 4, (-4i8) as u8, 9, 128, 0])]);
         assert_eq!(&s.texels(100.0 + DT as f64 / 2.0)[5 * 4..5 * 4 + 2], &[100, 50]);
+        // the wind is smoothed over its neighbours, its high byte by the cover and its low byte by the snow: a wind
+        // turned about everywhere is its opposite, through calm
+        let mut s = Sky::default();
+        let map = |w: i8| vec![[0, 0, w as u8, (-w) as u8, 9, 128, 0]; n];
+        let wind = |t: &[u8]| [2, 3].map(|a| t[5 * 4 + a] as i32 * 256 + t[(n + 5) * 4 + a] as i32 - 128 * 256);
+        s.take(0.0, map(-4), Vec::new());
+        smoothed(&mut s);
+        s.take(100.0, Vec::new(), map(4).into_iter().enumerate().map(|(k, c)| (k as u32, c)).collect());
+        smoothed(&mut s);
+        let at = |s: &Sky, steps: f64| wind(&s.texels(100.0 + DT as f64 * steps));
+        let (before, half, after) = (at(&s, 0.0), at(&s, 0.5), at(&s, 2.0));
+        assert!(before[1].abs() > 256, "a wind blows: {before:?}");
+        for a in 0..2 {
+            assert!((before[a] + after[a]).abs() <= 2 && half[a].abs() <= 1, "turned about: {before:?} {half:?} {after:?}");
+        }
         assert_eq!(s.cloud(0.0, 1000.0)[3], 4.0);
         assert_eq!(Sky::default().cloud(0.0, 1000.0), [0.0; 4]);
+    }
+
+    /// The smoothing spans a few columns, not a small planet's whole face: winds that turn about from one side of a
+    /// face to the other still blow both ways.
+    #[test]
+    fn a_small_planets_winds_do_not_smooth_away() {
+        let mut s = Sky::default();
+        let m = 8;
+        s.take(0.0, (0..6 * m * m).map(|k| [0, 0, 0, if k % m < m / 2 { 40i8 } else { -40 } as u8, 0, 128, 0]).collect(), Vec::new());
+        let w = smoothed(&mut s);
+        // (face 0's middle row, two columns in from each side)
+        let (a, b) = (w[4 * m + 1][1], w[4 * m + 6][1]);
+        assert!(a * b < 0.0 && a.abs().min(b.abs()) > 4.0, "{a} and {b} m/s of 10");
     }
 
     /// Lightning strikes only stormy columns, the same for every client of a seed, and once each: a window
@@ -407,16 +594,51 @@ pub(crate) mod tests {
     /// the slab's top, thinning inside it, all of today's under its base; and the slab is the shader's.
     #[test]
     fn precipitation_falls_only_from_the_cloud_layer_down() {
-        assert_eq!(from_cloud(327.0), 0.0, "over the top");
-        assert_eq!(from_cloud(CL_BASE + CL_THICK), 0.0);
-        assert_eq!(from_cloud(CL_BASE + CL_THICK * 0.5), 0.5, "half way up the slab");
-        assert_eq!(from_cloud(CL_BASE), 1.0);
-        assert_eq!(from_cloud(3.0), 1.0, "under the clouds as before");
-        assert_eq!(from_cloud(-40.0), 1.0, "under the sea level");
+        // (a storm's clouds fill the deck, a light rain's are a sheet: ADR 0392's review)
+        for rain in [1.0, 4.0, 20.0] {
+            assert_eq!(from_cloud(CL_BASE + CL_THICK, rain), 0.0, "over the top");
+            assert_eq!(from_cloud(CL_BASE, rain), 1.0);
+            assert_eq!(from_cloud(3.0, rain), 1.0, "under the clouds as before");
+            assert_eq!(from_cloud(-40.0, rain), 1.0, "under the sea level");
+        }
+        assert_eq!(from_cloud(450.0, 1.0), 0.0, "over a light rain's sheet");
+        assert_eq!(from_cloud(CL_BASE + CL_THICK * 0.5, 20.0), 0.5, "half way up a storm");
         let wgsl = include_str!("clouds.wgsl");
         for (name, v) in [("CL_BASE", CL_BASE), ("CL_THICK", CL_THICK)] {
             let line = wgsl.lines().find(|l| l.starts_with(&format!("const {name}: f32 = "))).unwrap();
             assert_eq!(line.trim_end_matches(';').rsplit(' ').next().unwrap().parse::<f64>().unwrap(), v, "{name}");
+        }
+    }
+
+    /// The clouds' noise is spread evenly, so a cover fills its share of the sky; and it tiles with no
+    /// step at its edge.
+    #[test]
+    fn the_clouds_noise_is_even_and_tiles() {
+        let (v, s) = (cloud_noise(), NOISE + 1);
+        assert_eq!(v.len(), 2 * s * s * s);
+        let at = |c: usize, x: usize, y: usize, z: usize| v[2 * (x + s * (y + s * z)) + c] as f64;
+        for c in 0..2 {
+            let mut under = [0usize; 3];
+            let mut step = [0.0f64; 2];
+            for k in 0..NOISE * NOISE * NOISE {
+                let (x, y, z) = (k % NOISE, k / NOISE % NOISE, k / NOISE / NOISE);
+                for (n, share) in under.iter_mut().zip([0.2, 0.5, 0.8]) {
+                    *n += (at(c, x, y, z) < share * 256.0) as usize;
+                }
+                let d = (at(c, x + 1, y, z) - at(c, x, y, z)).abs();
+                step[0] = step[0].max(d);
+                if x == NOISE - 1 {
+                    step[1] = step[1].max(d);
+                }
+            }
+            for (n, share) in under.iter().zip([0.2, 0.5, 0.8]) {
+                let got = *n as f64 / (NOISE * NOISE * NOISE) as f64;
+                assert!((got - share).abs() < 0.01, "channel {c}: {got} of it under {share}");
+            }
+            assert!(step[1] <= step[0] && step[0] < 128.0, "channel {c}: the largest step at the tile's edge {} against {} anywhere", step[1], step[0]);
+        }
+        for k in 0..s * s {
+            assert_eq!((at(0, 0, k % s, k / s), at(1, k % s, k / s, 0)), (at(0, NOISE, k % s, k / s), at(1, k % s, k / s, NOISE)), "the first texels again after the last");
         }
     }
 

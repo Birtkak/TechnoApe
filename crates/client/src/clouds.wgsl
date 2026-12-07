@@ -1,35 +1,34 @@
 // The planet's clouds from its air grid (ADR 0076), shared by shader.wgsl (their shadow on the ground, the
 // snow lying on it) and post.wgsl (the clouds themselves, marched over the finished picture). Each declares
-// `cl_tex` (texture_2d_array<f32>, frame.rs `Sky::upload`) and `cl_samp` (a linear sampler) before using these.
+// `cl_tex` (texture_2d_array<f32>, frame.rs `Sky::upload`), `cl_samp` (a linear sampler), `cl_n` (the noise,
+// texture_3d<f32>) and `cl_open` (how much cloud there may be along a direction: none over a hole in the planet).
 //
 // The map is one texel per air column, CL_TEX texels a side: layers 0 to 5 the six faces' (cover, rain's
 // root share, wind east, wind north; the winds biased by a half), layers 6 to 11 their (lying snow, the air's
-// temperature + 128 / 255). Its columns are laid as the engine's cube-sphere grid (`bake::grid`): column i
+// temperature + 128 / 255, the winds' low bytes). Its columns are laid as the engine's cube-sphere grid (`bake::grid`): column i
 // along a face's s axis, j along t, equal angles.
 //
-// A cloud is a slab of cells between CL_BASE and CL_BASE + CL_THICK over the sea, CL_SUB cells across an air
-// column (16 m on Terra): a cell is filled where the column's cover at its middle beats the cell's own number
-// (clumped by a coarser noise), its top higher the more it beats it, its edge soft where it barely does. The
-// cells slide with the wind about them (`cl_wind`) in two phases half a period apart, faded across (as a river's flow), so
-// the pattern never shears however long the wind blows; the cover itself moves as the grid carries it.
+// The clouds are heaps of small cubes (2026-12-07): the air from CL_BASE up is cut in cubes CL_SUB across an air
+// column (8 m on Terra), and a ray walks them one by one (`cl_march`), each cube's cloud and light read once at its
+// middle, so it is one flat tone with a sharp edge. They stand in three decks (`cl_field`, CL_DECKS): the low one, whose
+// base and height change from place to place (wide flat sheets, heaps, towers with an anvil), flakes over it and
+// thin streaks high up. How much there is of each is the air grid's cover. They blow with the grid's wind, smoothed
+// (weather.rs `Sky`), faster and turned to the right with height, and each lives a few minutes (`cl_col`).
 
 const CL_TEX: f32 = 128.0;
 // over the hills, under the mountains: the 4 km planet's stretched peaks (up to 350 m over the sea, bake::land
-// `stretch`) stand into and through the slab (ADR 0105; 0098 had 100 for the old 120 m peaks, 0076 300)
+// `stretch`) stand into the slab (ADR 0105)
 const CL_BASE: f32 = 250.0;
-const CL_THICK: f32 = 64.0;
-const CL_SUB: f32 = 8.0;
+const CL_THICK: f32 = 390.0;
+const CL_SUB: f32 = 16.0;
 const CL_PI: f32 = 3.14159265;
-// a filled cell's light falloff: 1 - exp(-CL_K * metres) of the light behind it is stopped
-// (0.14, was 0.09: a cell's edge is crisper, less of it half seen through; bug 2026-11-13_14-38-44; 0.09 again
-// with the softer edges of ADR 0108: "unforgivingly dense", bug 2026-11-14_02-03-05)
-const CL_K: f32 = 0.09;
-// How wide a filled cell's edge is, in margin (the share its cover beats its number by): a thin one, so a cell reads
-// as the cube it is and not as a soft blob (2026-12-06; 0.15 before: the clouds smeared).
-const CL_EDGE: f32 = 0.04;
-// The layers a column's shading steps by up the slab (2026-12-06): the light of the cells in one reads flat, as a
-// stack of blocks does, not a smooth height (the volumetric look keeps the smooth one).
-const CL_LAYERS: f32 = 4.0;
+// the light a full cube stops on its way to the eye, per metre, and on its way from the sun (less: what one drop
+// scatters out of the sun's beam mostly goes on forward)
+const CL_K: f32 = 0.13;
+const CL_KS: f32 = 0.045;
+
+// the night sky's own faint light on them, so they are not holes in the stars
+const CL_NIGHT: vec3f = vec3f(0.010, 0.013, 0.024);
 
 struct ClFace { n: vec3f, s: vec3f, t: vec3f };
 // (axes by bits, not local arrays: an array indexed at run time spills to slow memory on most GPUs)
@@ -67,7 +66,7 @@ fn cl_hash(p: vec3i) -> f32 {
     return f32((v.x + v.y * v.z) & 0xffffffu) / 16777216.0;
 }
 
-// what every cell's number is raised by: the sky a little more open than the cover says (bug 2026-11-13_14-38-44)
+// what every heap's number is raised by: the sky a little more open than the cover says (bug 2026-11-13_14-38-44)
 const CL_OPEN: f32 = 0.06;
 
 // the cover the cells fill to from the air grid's share: as it says up to 0.3, lower in the middle, so a fair sky
@@ -77,135 +76,289 @@ fn cl_cover(c: f32) -> f32 {
     return c - 1.4 * max(c - 0.3, 0.0) * (1.0 - c);
 }
 
-// the cell's own number: a clump noise over four cells and the cell's own, so clouds come in heaps
-fn cl_number(f: u32, c: vec2i) -> f32 {
-    let q = c >> vec2u(2u);
-    let t = (vec2f(c & vec2i(3)) + 0.5) / 4.0;
-    let fi = i32(f) * 977;
-    let a = mix(cl_hash(vec3i(q, fi)), cl_hash(vec3i(q + vec2i(1, 0), fi)), t.x);
-    let b = mix(cl_hash(vec3i(q + vec2i(0, 1), fi)), cl_hash(vec3i(q + vec2i(1, 1), fi)), t.x);
-    return 0.7 * mix(a, b, t.y) + 0.3 * cl_hash(vec3i(c, fi + 13)) + CL_OPEN;
+// the noise at p, its tile one unit wide: x where heaps stand, y billows, each spread evenly over 0 to 1 (so a cover
+// of 0.4 fills 0.4 of the sky); the texture repeats its first texels after its last
+fn cl_puff(p: vec3f) -> vec2f {
+    return textureSampleLevel(cl_n, cl_samp, (fract(p) * 64.0 + 0.5) / 65.0, 0.0).xy;
 }
 
-// The clouds drift with the wind of places this many air columns apart, blended between (2026-12-07). A cell slides for
-// minutes, so the columns' own winds, a metre a second apart side by side, drew it out into a ribbon of many cells.
-const CL_DRIFT: f32 = 12.0;
-
-// the map's wind at column coordinates xy of face f, body-frame metres a second (the planet spins about z: east is z x d)
-fn cl_wind_at(f: u32, xy: vec2f, m: f32) -> vec3f {
-    let at = clamp(xy, vec2f(0.5), vec2f(m - 0.5));
-    let fa = cl_face(f);
-    let a = tan((at / m * 2.0 - 1.0) * CL_PI * 0.25);
-    let d = normalize(fa.n + fa.s * a.x + fa.t * a.y);
-    let w = (cl_map(f, at, m, 0u).ba - 128.0 / 255.0) * 255.0 * 0.25;
-    let east = normalize(cross(vec3f(0.0, 0.0, 1.0), d) + vec3f(1e-6, 0.0, 0.0));
-    return east * w.x + cross(d, east) * w.y;
+// the decks' bottoms (x) and tops (y), metres over the sea, the lowest first
+const CL_DECK0: vec2f = vec2f(CL_BASE, CL_BASE + CL_THICK);
+const CL_DECK1: vec2f = vec2f(770.0, 820.0);
+const CL_DECK2: vec2f = vec2f(1060.0, 1085.0);
+fn cl_deck(z: f32) -> vec2f {
+    return select(select(CL_DECK2, CL_DECK1, z < CL_DECK1.y), CL_DECK0, z < CL_DECK0.y);
 }
 
-// the wind the clouds at body-frame direction d drift with
-fn cl_wind(d: vec3f, m: f32) -> vec3f {
-    let at = cl_locate(d, m);
-    let g = at.xy / CL_DRIFT;
-    let i = floor(g) * CL_DRIFT;
-    let t = fract(g);
-    return mix(mix(cl_wind_at(at.f, i, m), cl_wind_at(at.f, i + vec2f(CL_DRIFT, 0.0), m), t.x),
-        mix(cl_wind_at(at.f, i + vec2f(0.0, CL_DRIFT), m), cl_wind_at(at.f, i + CL_DRIFT, m), t.x), t.y);
+// what the clouds over one place are made of: the cover and the rain (the root share), how tall they grow (0 a wide
+// flat sheet, 1 a tower), the low deck's base over the sea, the wind (body-frame metres a second), and the two ages
+// the pattern is in: a cloud is a place in the noise carried by the wind from half a life ago to half a life ahead,
+// so it moves as the wind does and grows and dissolves on the way; two such, half a life apart, are blended before
+// the cloud's edge is drawn, so no cube is ever half of two clouds. x seconds from the first's middle, y the second's,
+// z the first's weight, w what keeps the blend as uneven as one noise is; s0, s1 where in the noise each life starts;
+// r the base's metres from the centre
+struct ClCol { cover: f32, rain: f32, tower: f32, base: f32, wind: vec3f, age: vec4f, s0: vec3f, s1: vec3f, r: f32 };
+fn cl_col(e: vec3f, cfg: vec4f) -> ClCol {
+    let at = cl_locate(e, cfg.w);
+    let tx = cl_map(at.f, at.xy, cfg.w, 0u);
+    let lo = cl_map(at.f, at.xy, cfg.w, 6u).ba;
+    let w = ((tx.ba + lo / 256.0) * 255.0 - 128.0) * 0.25;
+    let east = normalize(cross(vec3f(0.0, 0.0, 1.0), e) + vec3f(1e-6, 0.0, 0.0));
+    var c: ClCol;
+    c.r = cfg.z + CL_BASE;
+    c.cover = cl_cover(tx.r);
+    c.rain = tx.g;
+    c.wind = east * w.x + cross(e, east) * w.y;
+    let k = cl_puff(e / 1.1 + vec3f(0.0, 0.0, cfg.x / 64.0));
+    let wet = smoothstep(0.1, 0.5, c.rain);
+    c.tower = max(k.x, wet);
+    // (level over most of it, with steps between: a slope of cubes showed its contour lines from below)
+    let b = k.y * 3.0;
+    c.base = CL_BASE + 40.0 * (floor(b) + smoothstep(0.42, 0.58, fract(b))) * (1.0 - wet);
+    let f0 = fract(cfg.x);
+    let f1 = fract(cfg.x + 0.5);
+    let w0 = 1.0 - abs(2.0 * f0 - 1.0);
+    c.age = vec4f((f0 - 0.5) * cfg.y, (f1 - 0.5) * cfg.y, w0, 1.0 / sqrt(w0 * w0 + (1.0 - w0) * (1.0 - w0)));
+    c.s0 = floor(cfg.x) * vec3f(0.37, 0.61, 0.23);
+    c.s1 = (floor(cfg.x + 0.5) % 64.0) * vec3f(0.37, 0.61, 0.23) + 0.5;
+    return c;
 }
 
-// a point's cloud: its density 0 to 1 and the rain its cell holds (the root share). q is body-frame metres from
-// the centre; sea the sea's radius; wind the wind there (`cl_wind`, once a ray: it changes slowly); cfg as
-// `Globals::cloud` (x the drift's phase 0 to 1, y its period s, w the map's columns a face edge).
-struct ClS { d: f32, rain: f32, shade: f32 };
-fn cl_sample(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
-    var o = ClS(0.0, 0.0, 1.0);
-    let r = length(q);
-    let h = (r - sea - CL_BASE) / CL_THICK;
-    if (h < 0.0 || h > 1.0) { return o; }
-    let m = cfg.w;
-    let at = cl_locate(q / r, m);
-    let fa = cl_face(at.f);
-    // the wind in this face's cells a second (a column is a quarter turn over m of the sea's radius)
-    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
-    let p = at.xy * CL_SUB;
-    var tone = 0.0;
-    var wsum = 0.0;
-    for (var k = 0u; k < 2u; k++) {
-        let ph = fract(cfg.x + 0.5 * f32(k));
-        let wk = 1.0 - abs(2.0 * ph - 1.0);
-        if (wk <= 0.0) { continue; }
-        let off = wf * (ph * cfg.y);
-        let c = vec2i(floor(p - off));
-        let mid = (vec2f(c) + 0.5 + off) / CL_SUB;
-        let t = cl_map(at.f, mid, m, 0u);
-        let cover = cl_cover(t.r);
-        // (a cell's number is CL_OPEN or more: under it no cell fills, and its hashes are skipped; exact)
-        if (cover <= CL_OPEN) { continue; }
-        let margin = cover - cl_number(at.f, c);
-        // the more the cover beats the cell's number, the taller the cell; a thin cell is a soft one, and a cloud's
-        // edge cells thin enough to see through (CL_EDGE wide: a thin rim, 2026-12-06; 0.15 before)
-        if (margin > 0.0 && h < 0.3 + margin * 2.0) {
-            // (a cube's own tone, so neighbouring cells read apart; its layer too, and blended across the wind's two
-            // phases when both fill, so the tone does not jump at their hand-over)
-            let layer = i32(floor(h * CL_LAYERS));
-            let a = wk * smoothstep(0.0, CL_EDGE, margin);
-            o.d += a;
-            o.rain += wk * t.g;
-            tone += wk * (0.78 + 0.4 * cl_hash(vec3i(c, i32(at.f) * 977 + 31 + layer * 7)));
-            wsum += wk;
+// the noise at scale k metres a tile round p as the wind w carries it, billows rising `rise` m/s
+fn cl_blown(p: vec3f, w: vec3f, rise: vec3f, k: f32, c: ClCol) -> vec2f {
+    let a = cl_puff((p - (w + rise) * c.age.x) / k + c.s0);
+    let b = cl_puff((p - (w + rise) * c.age.y) / k + c.s1);
+    return 0.5 + (mix(b, a, c.age.z) - 0.5) * c.age.w;
+}
+
+// how far inside a cloud p is (over 0: inside), z metres over the sea in the air of `c`: x at most what the billows
+// could make it (under 0: nothing near), y with them, z how thick the cloud is (1: the low deck's)
+fn cl_field(p: vec3f, z: f32, c: ClCol, fine: bool) -> vec3f {
+    let up = normalize(p);
+    if (z >= CL_DECK0.y) {
+        // the higher the stronger the wind, and turned to the right of the low one (as friction lets go of it)
+        let side = cross(c.wind, up);
+        // (their weather is its own, wider than the heaps', and none in a clear sky)
+        let some = smoothstep(0.02, 0.3, c.cover);
+        if (z < CL_DECK1.y) {
+            // flakes in patches, a cube or three thick
+            let m = cl_blown(up * c.r, c.wind * 1.5 + side * 0.5, vec3f(0.0), 2600.0, c).x - 1.0 + 0.3 * some;
+            if (m + 0.1 <= 0.0) { return vec3f(m + 0.1, m, 0.0); }
+            let b = cl_blown(p, c.wind * 1.5 + side * 0.5, vec3f(0.0), 210.0, c).y - 0.5;
+            return vec3f(m + 0.1, min(m, 0.12) - 0.08 + b * 0.36 - 0.004 * abs(z - 790.0), 0.35);
         }
+        // streaks: the noise smeared along the wind
+        let w = c.wind * 2.0 + side * 1.2;
+        let m = cl_blown(up * c.r, w, vec3f(0.0), 3300.0, c).y - 1.0 + 0.45 * some;
+        if (m + 0.1 <= 0.0) { return vec3f(m + 0.1, m, 0.0); }
+        let along = normalize(w + vec3f(1e-3, 0.0, 0.0)) * 100.0;
+        var b = 0.0;
+        for (var i = -1; i < 2; i++) { b += cl_blown(p + along * f32(i), w, vec3f(0.0), 240.0, c).y / 3.0; }
+        return vec3f(m + 0.1, min(m, 0.1) - 0.06 + (b - 0.5) * 0.9, 0.07);
     }
-    o.shade = select(1.0, tone / max(wsum, 1e-6), wsum > 0.0);
-    return o;
+    // the low deck: its own height here, a sheet's 60 m to a tower's whole deck
+    let t = smoothstep(0.25, 0.95, c.tower);
+    let tall = min(60.0 + 330.0 * t, CL_DECK0.y - c.base);
+    let h = (z - c.base) / tall;
+    // (clear air over or under it: on by half as far as that is, since the next cloud may be taller)
+    if (h < 0.0 || h > 1.0) { return vec3f(-0.01 - 0.5 / 160.0 * max(c.base - z, z - c.base - tall), -1.0, 0.0); }
+    let sheet = 1.0 - smoothstep(0.2, 0.5, c.tower);
+    // a heap stands straight up: its number is read under the point, at the base; a sheet spreads wider, and a tower's
+    // top spreads out under the still air over it, an anvil
+    let m = c.cover - CL_OPEN + 0.05 * sheet * smoothstep(0.0, 0.2, c.cover) - cl_blown(up * c.r, c.wind, vec3f(0.0), 1350.0, c).x;
+    let v = m - 0.42 * pow(h, 1.4) + 0.3 * smoothstep(0.7, 0.85, h) * smoothstep(0.8, 0.95, c.tower) - 2.0 * max(h - 0.9, 0.0);
+    // the base is flat, the billows swell over it and rise
+    let k = mix(0.25, 1.0, smoothstep(0.0, 0.2, h)) * mix(1.0, 0.55, sheet);
+    let most = v + 0.28 * k;
+    if (most <= 0.0) { return vec3f(most, most, 0.0); }
+    var y = v + (cl_blown(p, c.wind, up * 0.8, 330.0, c).y - 0.5) * 0.40 * k;
+    // (its finest billows only where they decide anything)
+    if (fine && abs(y) < 0.14) { y += (cl_blown(p, c.wind, up * 0.8, 105.0, c).y - 0.5) * 0.16 * k; }
+    return vec3f(most, y, 1.0);
 }
 
-// `cl_number`'s clump read anywhere, not per cell: p in cells (a cell's middle gives its own clump)
-fn cl_clump(f: u32, p: vec2f) -> f32 {
-    let g = p / 4.0;
-    let q = vec2i(floor(g));
-    let t = fract(g);
-    let fi = i32(f) * 977;
-    let a = mix(cl_hash(vec3i(q, fi)), cl_hash(vec3i(q + vec2i(1, 0), fi)), t.x);
-    let b = mix(cl_hash(vec3i(q + vec2i(0, 1), fi)), cl_hash(vec3i(q + vec2i(1, 1), fi)), t.x);
-    return mix(a, b, t.y);
+// what lights the clouds: the way to the sun (body frame), its light, the sky's from overhead and from the horizon,
+// the lightning's flash; `Globals::cloud`; the Clouds setting (1 low: cubes twice as wide, 2 high, 3 volumetric: no
+// cubes, the field read where the ray is)
+struct ClEnv { sd: vec3f, sun: vec3f, up: vec3f, side: vec3f, flash: f32, cfg: vec4f, level: f32 };
+// the light the clouds send along a ray (premultiplied), the share of what is behind them that they let through, how
+// far the first is (-1: none), and the share hidden up to `near`
+struct ClRay { col: vec3f, tr: f32, first: f32, near: f32 };
+
+// Henyey-Greenstein's phase for cos of the angle to the light c, its 4 pi times (1 where scattering is even)
+fn cl_hg(c: f32, g: f32) -> f32 {
+    let k = 1.0 + g * g - 2.0 * g * c;
+    return (1.0 - g * g) / (k * sqrt(k));
 }
 
-// a point's cloud as its shadow sees it, 0 to 1: `cl_sample`'s field made smooth (the cover and the clump read
-// where the point is, the cells' own numbers by their mean, the edge as wide as those numbers spread), so a
-// shadow takes the cloud's shape with a soft edge and no cell's square in it
-fn cl_soft(q: vec3f, sea: f32, cfg: vec4f) -> f32 {
-    let m = cfg.w;
-    let up = normalize(q);
-    let at = cl_locate(up, m);
-    let fa = cl_face(at.f);
-    let tx = cl_map(at.f, at.xy, m, 0u);
-    let cover = cl_cover(tx.r);
-    // (open sky: the margin below is -0.15 or less whatever the clump, so nothing; exact)
-    if (cover <= CL_OPEN) { return 0.0; }
-    let wind = cl_wind(up, m);
-    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
-    var d = 0.0;
-    for (var k = 0u; k < 2u; k++) {
-        let ph = fract(cfg.x + 0.5 * f32(k));
-        let wk = 1.0 - abs(2.0 * ph - 1.0);
-        let margin = cover - (0.7 * cl_clump(at.f, at.xy * CL_SUB - wf * (ph * cfg.y)) + 0.15 + CL_OPEN);
-        d += wk * smoothstep(-0.15, 0.15, margin);
+// the share of the sun's light that comes through the air to the clouds with the sun h (a sine) over the horizon: the
+// long way takes green and blue alike (the ozone, atmo.wgsl ATMO_BO, and less of the haze than at the ground), so a low
+// sun lights them rose where it lights the ground orange
+fn cl_sun(h: f32) -> vec3f {
+    return exp(-vec3f(0.006, 0.028, 0.022) * (min(1.0 / (max(h, 0.0) + 0.035), 28.0) - 1.0));
+}
+
+// the light of a cube at p, z metres over the sea, v inside its cloud in the air of `c`; cg the cosine from the view
+// to the sun
+fn cl_light(p: vec3f, z: f32, v: f32, c: ClCol, cg: f32, e: ClEnv) -> vec3f {
+    // by the sun's height where the cloud is: from orbit the night side's clouds are dark; the higher the longer lit
+    let dayk = smoothstep(-0.25, 0.1, dot(normalize(p), e.sd) + z * 1e-4);
+    let deck = cl_deck(z);
+    let low = z < CL_DECK0.y;
+    let h = select(0.9, clamp((z - c.base) / 320.0, 0.0, 1.0), low);
+    var sun = vec3f(0.0);
+    if (dayk > 0.0) {
+        // the cloud between it and the sun, in five lengths, each about twice the last (three for the wide cubes)
+        var od = 0.0;
+        let few = e.level < 1.5;
+        var at = select(6.0, 14.0, few);
+        var len = select(12.0, 30.0, few);
+        for (var i = select(0, 2, few); i < 5; i++) {
+            let q = p + e.sd * at;
+            let zq = length(q) - e.cfg.z;
+            // (a thin deck is lit through and through)
+            if (!low || zq > deck.y) { break; }
+            if (zq > deck.x) { od += len * smoothstep(0.0, 0.08, cl_field(q, zq, c, i < 2).y); }
+            if (od * CL_KS > 4.0) { break; }
+            at += len * 1.4;
+            len *= 1.8;
+        }
+        // scattered once, a few times and many times: each goes deeper and more evenly than the last, so a thin edge
+        // against the sun is a bright rim and a thick heap's shade keeps a soft light
+        let x = od * CL_KS;
+        sun = e.sun * dayk * (0.6 * exp(-x) * (0.7 * cl_hg(cg, 0.6) + 0.3 * cl_hg(cg, -0.2))
+            + 0.4 * exp(-0.35 * x) * cl_hg(cg, 0.25) + 0.25 * exp(-0.1 * x));
     }
-    return clamp(d, 0.0, 1.0);
+    // the sky's light: from overhead on the tops, the horizon's on the sides, less of both deep in and underneath
+    let open = mix(1.0, 0.6, smoothstep(0.0, 0.3, v)) * mix(0.6, 1.0, smoothstep(0.0, 0.5, h));
+    let sky = mix(e.side, e.up * vec3f(1.05, 0.97, 1.08), 0.5 + 0.4 * h) * open * 0.7 * (0.06 + 0.94 * dayk) + CL_NIGHT;
+    let albedo = select(0.6, mix(1.0, 0.32, smoothstep(0.15, 0.75, c.rain)), low);
+    return albedo * (sun + sky + vec3f(0.9, 0.92, 1.0) * e.flash);
+}
+
+// the clouds along the ray from o along d (body frame) up to `far` metres, at most `most` cubes of them; jit 0 to 1
+// by the pixel. A cube's walls are the planes through the planet's centre along its face's grid and two spheres
+// round it, so the way to the next one is exact.
+fn cl_march(o: vec3f, d: vec3f, far_: f32, near: f32, jit: f32, most: i32, e: ClEnv) -> ClRay {
+    var out = ClRay(vec3f(0.0), 1.0, -1.0, 0.0);
+    let sea = e.cfg.z;
+    let oo = dot(o, o);
+    let b = dot(o, d);
+    let r0 = sea + CL_BASE;
+    let r1 = sea + CL_DECK2.y;
+    var far = far_;
+    // the planet hides what is past it: a ray ends at the sea's sphere. The sea is not in the G-buffer, so past
+    // the ground drawn there the clouds of the planet's far side showed through it (bug 2026-11-13_14-26-57)
+    let hs = b * b - (oo - sea * sea);
+    if (hs > 0.0 && -b - sqrt(hs) > 0.0) { far = min(far, -b - sqrt(hs)); }
+    let h1 = b * b - (oo - r1 * r1);
+    if (h1 <= 0.0) { return out; }
+    let t1 = min(-b + sqrt(h1), far);
+    var t = max(-b - sqrt(h1), 0.0);
+    if (t >= t1) { return out; }
+    let cg = dot(d, e.sd);
+    var an = -1.0;
+    for (var i = 0; i < most; i++) {
+        if (t >= t1) { break; }
+        if (an < 0.0 && t >= near) { an = 1.0 - out.tr; }
+        // (a little past the wall: which cube that is)
+        let p = o + d * (t + 0.02 + t * 2e-6);
+        let r = length(p);
+        let deck = cl_deck(r - sea);
+        if (r - sea < deck.x) {
+            // in the clear air under a deck: on to the next one the ray meets, the one below on its way down, else this
+            let below = select(select(CL_DECK1.y, CL_DECK0.y, deck.x == CL_DECK1.x), -1e4, deck.x == CL_DECK0.x) + sea;
+            let hb = b * b - (oo - below * below);
+            if (b + t < 0.0 && below > sea && hb > 0.0) {
+                t = max(-b - sqrt(hb), t + 0.1);
+            } else {
+                t = max(-b + sqrt(max(b * b - (oo - (sea + deck.x) * (sea + deck.x)), 0.0)), t + 0.1);
+            }
+            continue;
+        }
+        // cubes twice as wide for each doubling of the distance past where one is a pixel or so, dithered across
+        let lod = floor(max(log2(max(t, 1.0) / 3000.0) + jit, 0.0)) + select(0.0, 1.0, e.level < 1.5);
+        let n = max(floor(e.cfg.w * CL_SUB * exp2(-lod)), 4.0);
+        let cell = sea * CL_PI * 0.5 / n;
+        let at = cl_locate(p / r, n);
+        let fa = cl_face(at.f);
+        let c = floor(at.xy);
+        let l = floor((r - r0) / cell);
+        // the next wall across, along and up or down
+        let pn = dot(p, fa.n);
+        let dn = dot(d, fa.n);
+        let on = dot(o, fa.n);
+        let ps = vec2f(dot(p, fa.s), dot(p, fa.t));
+        let ds = vec2f(dot(d, fa.s), dot(d, fa.t));
+        let os = vec2f(dot(o, fa.s), dot(o, fa.t));
+        let go = ds * pn - ps * dn;
+        let w = tan(((c + select(vec2f(0.0), vec2f(1.0), go > vec2f(0.0))) / n * 2.0 - 1.0) * CL_PI * 0.25);
+        let den = ds - w * dn;
+        let tw = select((w * on - os) / den, vec2f(1e9), abs(den) < vec2f(1e-7));
+        var rl = r0 + l * cell;
+        var dl = b * b - (oo - rl * rl);
+        var tl = -b - sqrt(max(dl, 0.0));
+        if (b + t >= 0.0 || dl <= 0.0) {
+            rl += cell;
+            dl = b * b - (oo - rl * rl);
+            tl = -b + sqrt(max(dl, 0.0));
+        }
+        var tn = min(min(select(1e9, tw.x, tw.x > t), select(1e9, tw.y, tw.y > t)), select(1e9, tl, tl > t));
+        tn = min(max(tn, t + 0.05), t + 2.0 * cell);
+        // the cube's middle
+        var q = p;
+        if (e.level < 2.5) {
+            let m = tan(((c + 0.5) / n * 2.0 - 1.0) * CL_PI * 0.25);
+            q = normalize(fa.n + fa.s * m.x + fa.t * m.y) * (r0 + (l + 0.5) * cell);
+        } else {
+            q = o + d * mix(t, tn, jit);
+        }
+        let z = clamp(length(q) - sea, deck.x, deck.y - 0.01);
+        let e0 = normalize(q);
+        let col = cl_col(e0, e.cfg);
+        let v = cl_field(q, z, col, e.level > 1.5);
+        if (v.x <= 0.0) {
+            // nothing near: on by as far as the heaps' noise needs to make a cloud, less up or down (a sheet is thin)
+            t = max(tn, t - v.x * 160.0 / (1.0 + 3.0 * abs(b + t) / r));
+            continue;
+        }
+        if (v.y > 0.0) {
+            let dens = smoothstep(0.0, 0.05, v.y) * cl_open(e0) * v.z;
+            let a = 1.0 - exp(-CL_K * max(min(tn, t1) - t, 0.0) * dens);
+            if (a > 0.002) {
+                if (out.first < 0.0) { out.first = max(t, 0.01); }
+                // a cube's own tone, so it reads apart from its neighbours
+                let tone = select(0.95 + 0.1 * cl_hash(vec3i(vec2i(c), i32(l) + i32(at.f) * 977)), 1.0, e.level > 2.5);
+                out.col += out.tr * a * tone * cl_light(q, z, v.y, col, cg, e);
+                out.tr *= 1.0 - a;
+                if (out.tr < 0.04) { out.tr = 0.0; break; }
+            }
+        }
+        t = tn;
+    }
+    out.near = select(an, 1.0 - out.tr, an < 0.0);
+    return out;
 }
 
 // the share of the sun's light the clouds let through to a point p (body-frame metres from the centre) on its
-// way from direction sd: the cloud where that ray crosses the slab's middle
+// way from direction sd: the heap where that ray comes through the base, its edge soft
 fn cl_shadow(p: vec3f, sd: vec3f, sea: f32, cfg: vec4f) -> f32 {
     if (cfg.w <= 0.0) { return 1.0; }
-    let rm = sea + CL_BASE + CL_THICK * 0.5;
+    let rm = sea + CL_BASE + 60.0;
     let b = dot(p, sd);
     let c = dot(p, p) - rm * rm;
-    if (c > 0.0) { return 1.0; }
-    let t = -b + sqrt(b * b - c);
-    let q = p + sd * t;
-    // (a cloud's thin edge lets the sun through: the shade deepens with the field, 0.8 under a thick body; ADR 0108)
-    let s = cl_soft(q, sea, cfg);
-    return 1.0 - 0.8 * s * s * (3.0 - 2.0 * s);
+    let z = length(p) - sea;
+    if (z > CL_DECK0.y) { return 1.0; }
+    // (a summit or a flyer up among the clouds: the cloud a little way on toward the sun)
+    var q = p + sd * 30.0;
+    if (c <= 0.0) { q = p + sd * (-b + sqrt(b * b - c)); }
+    let col = cl_col(normalize(q), cfg);
+    if (col.cover <= CL_OPEN) { return 1.0; }
+    // (a cloud's thin edge lets the sun through: the shade deepens with the field, 0.8 under a thick body; ADR 0108. Read
+    // a little over the clouds' own base there)
+    let at = max(col.base + 12.0 + 30.0 * col.tower, select(0.0, length(q) - sea, c > 0.0));
+    if (at >= CL_DECK0.y) { return 1.0; }
+    return 1.0 - 0.8 * smoothstep(-0.06, 0.16, cl_field(q, at, col, false).y);
 }
 
 // lying snow at body-frame direction d, 0 to 1 (the share of SNOW_TOP in weather.rs)
@@ -213,66 +366,4 @@ fn cl_snow(d: vec3f, cfg: vec4f) -> f32 {
     if (cfg.w <= 0.0) { return 0.0; }
     let at = cl_locate(d, cfg.w);
     return cl_map(at.f, at.xy, cfg.w, 6u).r;
-}
-
-// the Clouds setting's "volumetric" (draft "Volumetric clouds"): its march takes this many steps at most, and the
-// number tells `clouds` (post.wgsl) to take `cl_vol`'s soft shape and light it through itself
-const CL_VOL_STEPS: f32 = 32.0;
-
-// smooth value noise, 0 to 1, a lattice a unit apart (8 hashes)
-fn cl_noise(p: vec3f, salt: i32) -> f32 {
-    let i = vec3i(floor(p));
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let o = vec3i(salt, 0, 0);
-    let a = mix(cl_hash(i + o), cl_hash(i + o + vec3i(1, 0, 0)), u.x);
-    let b = mix(cl_hash(i + o + vec3i(0, 1, 0)), cl_hash(i + o + vec3i(1, 1, 0)), u.x);
-    let c = mix(cl_hash(i + o + vec3i(0, 0, 1)), cl_hash(i + o + vec3i(1, 0, 1)), u.x);
-    let d = mix(cl_hash(i + o + vec3i(0, 1, 1)), cl_hash(i + o + vec3i(1, 1, 1)), u.x);
-    return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
-}
-
-// a point's soft cloud (the volumetric look): where `cl_soft` says a cloud is, as tall as its field is thick (a
-// flat base, a rounded top), its edges eaten by two octaves of noise riding the wind as the cells do (the same two
-// phases), so heaps billow instead of standing as squares; an overcast field stays a closed deck. Same `ClS`
-// as `cl_sample` (the rain the column holds), and the same `wind`.
-fn cl_vol(q: vec3f, sea: f32, wind: vec3f, cfg: vec4f) -> ClS {
-    var o = ClS(0.0, 0.0, 1.0);
-    let r = length(q);
-    let h = (r - sea - CL_BASE) / CL_THICK;
-    if (h < 0.0 || h > 1.0) { return o; }
-    let m = cfg.w;
-    let up = q / r;
-    let at = cl_locate(up, m);
-    let fa = cl_face(at.f);
-    let tx = cl_map(at.f, at.xy, m, 0u);
-    let cover = cl_cover(tx.r);
-    if (cover <= CL_OPEN) { return o; }
-    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
-    let fi = i32(at.f) * 977;
-    // the slab's height in cells (16 m on Terra), the noise's third axis
-    let z = h * CL_THICK / (sea * CL_PI * 0.5 / m) * CL_SUB;
-    for (var k = 0u; k < 2u; k++) {
-        let ph = fract(cfg.x + 0.5 * f32(k));
-        let wk = 1.0 - abs(2.0 * ph - 1.0);
-        let pc = at.xy * CL_SUB - wf * (ph * cfg.y);
-        let margin = cover - (0.7 * cl_clump(at.f, pc) + 0.15 + CL_OPEN);
-        let f = smoothstep(-0.15, 0.2, margin);
-        if (f <= 0.0) { continue; }
-        // a flat base, a top that rises with the field: thin wisps low, a thick heap's core the whole slab
-        // (the noise changes faster up than across: the slab is low over the ground, and a heap's outline carried
-        // straight up its height streaked to the zenith; so its sides billow out and in)
-        let n1 = cl_noise(vec3f(pc * 0.16, z * 0.7), fi);
-        let n2 = cl_noise(vec3f(pc * 0.55, z * 1.6), fi + 7);
-        // a dome: its top as high as the field and the large noise say, its base rolling a little with them
-        let top = 0.2 + 0.6 * f * (0.35 + 0.65 * n1);
-        let base = 0.12 * n1;
-        let prof = smoothstep(base, base + 0.12, h) * (1.0 - smoothstep(top - 0.35, top, h));
-        var v = f * prof * 1.6 - 0.55 * (1.0 - (0.6 * n1 + 0.4 * n2));
-        // a fine octave only where the edge is (the core is dense whatever it says): crisp wisps, not a blur
-        if (v > -0.15 && v < 0.35) { v -= 0.18 * (1.0 - cl_noise(vec3f(pc * 1.8, z * 3.0), fi + 19)); }
-        o.d += wk * clamp(v * 2.0, 0.0, 1.0);
-    }
-    o.rain = tx.g;
-    return o;
 }

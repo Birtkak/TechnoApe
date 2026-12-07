@@ -394,13 +394,38 @@ fn rippled(i: WOut, n0: vec3f, v: vec3f, p: vec2f, t: f32, k: f32) -> vec3f {
     return n;
 }
 
+// the sky's light `sky` along a reflected ray from p with the planet's clouds before it (clouds.wgsl), in cubes twice
+// as wide and few of them: a wave breaks the picture up anyway
+fn clouds_in(p: vec3f, d: vec3f, sky: vec3f) -> vec3f {
+    let b = g.bodies[0];
+    if (g.cloud.y <= 0.0 || g.cloud.w <= 0.0) { return sky; }
+    let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
+    let o = (p - b.ctr.xyz) * m;
+    let sd = normalize(g.sun_pos.xyz) * m;
+    let sun = g.sun_col.rgb / max(sun_tint(), vec3f(1e-3));
+    // (the share of the sun an eclipse leaves)
+    let lit = select(-g.gas2.z, g.gas2.z - 1.0, g.gas2.z > 0.5);
+    let eye = -b.ctr.xyz * m;
+    var e = ClEnv(sd, sun * lit * mix(vec3f(1.0), cl_sun(g.stars[1].w), g.stars[0].w), vec3f(0.25, 0.33, 0.45), vec3f(0.25, 0.33, 0.45), 0.0, g.cloud, 1.0);
+    if (g.gas2.z > 0.5) {
+        let s = cl_sky(air_l, air_o, cl_samp, eye, sd, sun * lit, g.cloud.z);
+        e.up = mix(s[0], e.up, s[2].x);
+        e.side = mix(s[1], e.side, s[2].x);
+    }
+    let c = cl_march(o, d * m, 1e9, 0.0, 0.5, 24, e);
+    if (c.first < 0.0) { return sky; }
+    // sunk into the air as far as they are (as the sky that way, a share that grows over the air's height)
+    let far = 1.0 - exp(-c.first / 2500.0);
+    return mix(c.col, sky * (1.0 - c.tr), far) + sky * c.tr;
+}
+
 // what a reflected ray from p sees, lit without rays of its own (the water's pass is the dearest near water,
 // and a shadow in a ripple's reflection is not missed): the terrain it hits in the sun as the water has it
-// (`day`) and the light from around, else the sky. `seen` traces the hit's light (a metal's mirror).
-fn seen_lit(p: vec3f, d: vec3f, body: u32, day: f32, sun: f32, tmax: f32) -> vec3f {
+// (`day`) and the light from around, else `sky`. `seen` traces the hit's light (a metal's mirror).
+fn seen_lit(p: vec3f, d: vec3f, body: u32, day: f32, sun: f32, tmax: f32, sky: vec3f) -> vec3f {
     let bb = g.bodies[body];
     let h = trace(to_body(bb, p), d * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz), body, tmax, 0u);
-    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return sky_colour(d); }
+    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return sky; }
     let c = chunks[h.instance_custom_data];
     let q = hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index);
     let m = quad_id(q.y);
@@ -491,11 +516,13 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     let rn = dot(r, n0);
     if (rn < 0.01) { r = normalize(r + n0 * (0.01 - rn)); }
     var refl = sky_colour(r);
+    // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
+    if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(i.rel, r, refl); }
     if (mode == 0u && (g.opt.x & 2u) == 0u && dist < WATER_MIRROR && fres > 0.08) {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth
         // of its reach, so no line shows where the tracing starts or ends
-        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, WATER_REACH);
+        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, WATER_REACH, refl);
         refl = mix(traced, refl, max(smoothstep(0.8 * WATER_MIRROR, WATER_MIRROR, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
     }
     refl += luna_in(i.rel, r, i.body);
