@@ -768,6 +768,15 @@ pub fn burns(world: &World, b: Block) -> bool {
 /// each they wash the scene and their own flames out to yellow-white (the developer could not see a tree burning).
 pub const BURNING_LIGHT: f32 = 0.1;
 
+/// The block rows changed: the world's lights and models of placed blocks again, and the burning cells' glow, which is
+/// told, not an edit's.
+pub fn refresh_defs(world: &mut World) {
+    world.refresh_defs();
+    for b in world.fires.clone() {
+        glow(world, b, true);
+    }
+}
+
 /// Cell b told burning (`on`) or out (`ToClient::Fires`): a burning cell of fire that spreads glows with the fire
 /// block's light while it burns, its own block's after (a furnace's light is its model's, untouched).
 pub fn glow(world: &mut World, b: Block, on: bool) {
@@ -2273,6 +2282,19 @@ mod tests {
         let over: Vec<&P> = fx.pool.iter().filter(|p| p.tag == 1 && col.holds(p.p, p.p.length())).collect();
         assert!(!over.is_empty());
         assert!(over.iter().all(|p| !p.rest), "debris over the broken block still lies on it");
+    }
+
+    /// Fires glow on after the block rows are read again: the lights made again from the edits had none of them.
+    #[test]
+    fn a_fire_glows_on_after_the_rows_change() {
+        let mut w = world();
+        let b = surface(&w);
+        w.fires.insert(b);
+        glow(&mut w, b, true);
+        let lit = w.lights.get(&b).copied();
+        assert!(lit.is_some());
+        refresh_defs(&mut w);
+        assert_eq!(w.lights.get(&b).copied(), lit);
     }
 
     #[test]

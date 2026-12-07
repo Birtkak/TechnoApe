@@ -1080,7 +1080,7 @@ impl App {
         // the block rows changed under the game (ADR 0134): this world's lights and models of placed blocks
         // again, then every chunk meshed again
         if self.streamer.set_defs(engine::live::rev()) {
-            self.world.refresh_defs();
+            crate::fx::refresh_defs(&mut self.world);
         }
         self.streamer.set_cutout(fancy);
         let still = self.gpu.as_ref().unwrap().still.clone();
@@ -1255,8 +1255,9 @@ impl App {
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
-            self.lay_piles();
             self.lay_rigid();
+            // (last: its contact shadows are the buffer's last quads, `shade_n` below)
+            self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
             let gpu = self.gpu.as_ref().unwrap();
