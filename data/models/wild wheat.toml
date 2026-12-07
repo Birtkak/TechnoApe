@@ -1,0 +1,80 @@
+# A draft wild wheat (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (five stalks with their ears, dry blades between them); made by tools/paint_bush_wheat.py.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 10.0]
+size = [1, 25, 1]
+turn = [5.0, 0.0, 6.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.38, 24.0, 10.35]
+size = [3, 8, 3]
+turn = [5.0, 0.0, 6.0]
+uv = [4, 0]
+
+[[part.boxes]]
+at = [17.0, 0.0, 7.0]
+size = [1, 29, 1]
+turn = [6.0, 0.0, -3.0]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [16.92, 28.0, 7.83]
+size = [3, 8, 3]
+turn = [6.0, 0.0, -3.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 16.0]
+size = [1, 24, 1]
+turn = [-3.0, 0.0, -7.0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [23.83, 23.0, 14.21]
+size = [3, 8, 3]
+turn = [-3.0, 0.0, -7.0]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 20.0]
+size = [1, 28, 1]
+turn = [-5.0, 0.0, 4.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [9.81, 27.0, 17.52]
+size = [3, 8, 3]
+turn = [-5.0, 0.0, 4.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [19.0, 0.0, 23.0]
+size = [1, 22, 1]
+turn = [-7.0, 0.0, -4.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [18.98, 21.0, 20.29]
+size = [3, 8, 3]
+turn = [-7.0, 0.0, -4.0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [1.0, 0.0, 16.0]
+size = [30, 32, 0]
+turn = [0.0, 30.0, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [1.0, 0.0, 16.0]
+size = [30, 32, 0]
+turn = [0.0, 120.0, 0.0]
+uv = [60, 30]

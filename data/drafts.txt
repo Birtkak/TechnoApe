@@ -604,3 +604,7 @@ data/textures/copper-stained rock rubble.png
 data/textures/quartz-veined rock rubble.png
 data/textures/greisen rubble.png
 data/textures/bleached rock rubble.png
+data/models/berry bush.toml
+data/models/berry bush.png
+data/models/wild wheat.toml
+data/models/wild wheat.png
