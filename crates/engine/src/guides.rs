@@ -151,7 +151,9 @@ impl Guide {
                 return Err(at(format!("wait {:?}: 0 to 60 seconds", s.wait.unwrap())));
             }
             let read = s.wait.unwrap_or((1.5 + s.text.chars().count() as f32 / 18.0).min(8.0));
-            let length = changes.len() as f32 * EVERY + if changes.is_empty() { 0.0 } else { FALL } + read;
+            // (the last change starts at `(n - 1) * EVERY` and lands `FALL` after it: a step with one change lasts
+            // its fall and its reading time, not an empty slot too)
+            let length = if changes.is_empty() { read } else { (changes.len() - 1) as f32 * EVERY + FALL + read };
             steps.push(Step { text: s.text, changes, callouts: s.callout, highlights: s.highlight, states: s.state, length });
         }
         Ok(Guide { name: name.into(), title: raw.title, of: raw.of, size: raw.size, floor, steps })
@@ -176,7 +178,9 @@ impl Guide {
                     s.cells.insert(c, (id, ((now - from) / FALL).min(1.0)));
                 }
             }
-            if now >= step.changes.len() as f32 * EVERY {
+            // (the states come once the last change has landed, not when its slot opened)
+            let states_at = if step.changes.is_empty() { 0.0 } else { (step.changes.len() - 1) as f32 * EVERY + FALL };
+            if now >= states_at {
                 for st in &step.states {
                     match st.state.as_str() {
                         "" => s.states.remove(&st.at),
@@ -252,8 +256,8 @@ wait = 1.0
         assert_eq!(g.steps[0].changes, vec![([0, 0, 1], granite), ([1, 0, 1], granite), ([2, 0, 1], granite)]);
         assert_eq!(g.steps[1].changes, vec![([1, 0, 1], AIR)]);
         // three cells, their fall, then the text's reading time; the second its own wait
-        assert!((g.steps[0].length - (3.0 * EVERY + FALL + 1.5 + 5.0 / 18.0)).abs() < 1e-4);
-        assert!((g.steps[1].length - (EVERY + FALL + 1.0)).abs() < 1e-4);
+        assert!((g.steps[0].length - (2.0 * EVERY + FALL + 1.5 + 5.0 / 18.0)).abs() < 1e-4);
+        assert!((g.steps[1].length - (FALL + 1.0)).abs() < 1e-4, "one change: its fall and its wait, no empty slot");
     }
 
     #[test]
@@ -294,7 +298,7 @@ wait = 1.0
         let s = g.scene(1, 0.0);
         assert_eq!(s.cells.keys().copied().collect::<Vec<_>>(), vec![[0, 0, 1], [2, 0, 1]]);
         assert!(s.states.is_empty(), "the state waits for the step's changes");
-        assert_eq!(g.scene(1, EVERY).states[&[2, 0, 1]], "lit");
+        assert_eq!(g.scene(1, FALL).states[&[2, 0, 1]], "lit");
         // back to step 1: the middle one is there again, the state gone
         let s = g.scene(0, f32::INFINITY);
         assert_eq!((s.cells.len(), s.states.len()), (3, 0));

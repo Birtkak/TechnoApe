@@ -1032,7 +1032,9 @@ impl App {
                 }
                 !on
             });
-            self.shown.extend(done);
+            if keeps_frames(&self.run, &self.args) {
+                self.shown.extend(done);
+            }
         }
         lap!("apply");
 
@@ -1080,7 +1082,7 @@ impl App {
         // the block rows changed under the game (ADR 0134): this world's lights and models of placed blocks
         // again, then every chunk meshed again
         if self.streamer.set_defs(engine::live::rev()) {
-            self.world.refresh_defs();
+            crate::fx::refresh_defs(&mut self.world);
         }
         self.streamer.set_cutout(fancy);
         let still = self.gpu.as_ref().unwrap().still.clone();
@@ -1257,8 +1259,9 @@ impl App {
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
-            self.lay_piles();
             self.lay_rigid();
+            // (last: its contact shadows are the buffer's last quads, `shade_n` below)
+            self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
             let gpu = self.gpu.as_ref().unwrap();
@@ -1323,7 +1326,7 @@ impl App {
                 self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
                 // (as save_settings, which the gpu's borrow here keeps out)
                 if self.revert.is_none() {
-                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                    let _ = menu::write_over(&self.settings_file, &self.settings.text());
                 }
             }
         }
@@ -1903,7 +1906,7 @@ impl App {
                 // its 240 s cap, 2026-12-04, saying only `surface: Discriminant(6)`; an off-screen run with no one
                 // at the window gives up too. An on-screen window may be back next frame - minimised, locked.)
                 let lost = crate::gpu::DEVICE_LOST.load(std::sync::atomic::Ordering::Relaxed);
-                if lost || surface_gives_up(!self.onscreen, self.surface_misses) {
+                if surface_gives_up(!self.onscreen, lost, self.surface_misses) {
                     eprintln!(
                         "[technoape] giving up: the surface gave no texture in {} frames{}",
                         self.surface_misses,
@@ -2732,18 +2735,22 @@ pub(crate) fn view_complete(missing: u32, rt_pending: usize, frame: u64) -> bool
 
 /// Whether a run with no one at the window gives up on a lost surface: an **off-screen** run (a shot, a bench)
 /// stops instead of retrying every frame (a views batch hung its 240 s cap on it, 2026-12-04), while an on-screen
-/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second.
-pub(crate) fn surface_gives_up(off_screen: bool, misses: u32) -> bool {
-    off_screen && misses >= 3
+/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second; one
+/// when the GPU device is `lost`. Play on screen with a lost device leaves by its event loop instead (`about_to_wait`):
+/// the local server saves after it, which an exit here would skip.
+pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> bool {
+    off_screen && (lost || misses >= 3)
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn an_off_screen_run_gives_up_on_a_lost_surface_and_an_on_screen_one_does_not() {
-        assert!(!super::surface_gives_up(true, 1), "one miss: the surface may be back next frame");
-        assert!(super::surface_gives_up(true, 3), "an off-screen run's third miss stops it");
-        assert!(!super::surface_gives_up(false, 100), "an on-screen window waits for its player");
+        assert!(!super::surface_gives_up(true, false, 1), "one miss: the surface may be back next frame");
+        assert!(super::surface_gives_up(true, false, 3), "an off-screen run's third miss stops it");
+        assert!(super::surface_gives_up(true, true, 1), "a lost device never comes back");
+        assert!(!super::surface_gives_up(false, false, 100), "an on-screen window waits for its player");
+        assert!(!super::surface_gives_up(false, true, 100), "play leaves by its event loop, so the local server saves");
     }
 
     #[test]

@@ -125,8 +125,11 @@ pub const fn word_body(v: u64) -> u16 {
     (v >> 56) as u16 | (((v >> 52) & 0xF) as u16) << 8
 }
 
+/// The columns `seep` looks up in the map for the first time a call, at most (4 us each).
+const AQ_LOOKS: usize = 2000;
+
 /// A column: body, face and column (i, j), packed.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Col(pub u64);
 
 impl Col {
@@ -734,6 +737,8 @@ pub struct Liquids {
     wake_order: Vec<Col>,
     /// Each stored column's aquifer as `seep` last looked it up (not saved).
     aq_of: FxMap<Col, Option<Aq>>,
+    /// The column `seep`'s look-ups go on from when one call's were not enough (not saved).
+    aq_from: Col,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
     /// than a block frozen through, into nothing. `counted_of(kind)` plus this is what was carried in.
     pub froze: std::collections::BTreeMap<u8, i64>,
@@ -922,14 +927,6 @@ impl Liquids {
         off - self.rim - SUB * self.ground_extra
     }
 
-    /// `dt` seconds of ground water (ADR 0190; the server's, once a second, at the calendar's pace, `Ground::calendar`):
-    /// every stored gap of water alone whose floor lies under its column's table is a well in its map cell, and trades
-    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), never
-    /// past the cell's head; whole units move, what is short of one waits in the cell. A touched cell draws from its
-    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness), each one untouched at its table's
-    /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
-    /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
-    /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
     /// Fills the aquifer cache for every stored column the home has (the first `seep` otherwise asks the map for
     /// every one of a broken world's columns at once: 2.9 s on the tick, `docs/perf-debt.md`). Call it where a wait is
     /// a load, before the first tick; what it fills is what `seep` would, so the sim sees the same answers.
@@ -950,6 +947,16 @@ impl Liquids {
         }
     }
 
+    /// `dt` seconds of ground water (ADR 0190; the server's, once a second, at the calendar's pace, `Ground::calendar`):
+    /// every stored gap of water alone whose floor lies under its column's table is a well in its map cell, and trades
+    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), never
+    /// past the cell's head; whole units move, what is short of one waits in the cell. A touched cell draws from its
+    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness), each one untouched at its table's
+    /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
+    /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
+    /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
+    /// At most `AQ_LOOKS` columns new to it are looked up a call, the rest in the next ones: a melt or a cut lake stores
+    /// tens of thousands at once.
     pub fn seep(&mut self, g: &impl Ground, dt: f64) {
         if !g.ground_water() {
             return;
@@ -962,10 +969,20 @@ impl Liquids {
         // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
         let Liquids { aq_of, cols: stored, .. } = self;
         aq_of.retain(|c, _| stored.contains_key(c));
+        let (mut looks, from) = (0, std::mem::take(&mut self.aq_from));
         for c in cols {
             let aq = match self.aq_of.get(&c) {
                 Some(&aq) => aq,
+                None if c < from => continue,
+                None if looks == AQ_LOOKS => {
+                    // (from here next: another body's none is not kept, and would be asked first every call)
+                    if self.aq_from == Col::default() {
+                        self.aq_from = c;
+                    }
+                    continue;
+                }
                 None => {
+                    looks += 1;
                     let aq = g.aquifer(c);
                     if aq.is_some() || c.body() == 0 {
                         self.aq_of.insert(c, aq);
@@ -4700,6 +4717,22 @@ mod tests {
     fn lava_loss(w: &Liquids, g: &Box3, a: u32) -> f64 {
         let hr = crate::fluids::FLUIDS.now().get(LAVA).heat.clone().unwrap();
         w.loss(g, a, &w.heat[&a], w.rest_of(g, a), &hr).0
+    }
+
+    /// Thousands of columns stored at once (a melt, a cut lake) are looked up over several `seep`s, every one in the end.
+    #[test]
+    fn a_seep_looks_up_only_so_many_new_columns() {
+        let g = Cross { k: 1.0 };
+        let mut w = Liquids::default();
+        let side = (AQ_LOOKS as f64 * 1.5).sqrt() as i32;
+        for (x, y) in (0..side).flat_map(|x| (0..side).map(move |y| (x, y))) {
+            w.materialize(&g, col(x, y));
+        }
+        assert!(w.cols.len() > AQ_LOOKS && w.cols.len() < 2 * AQ_LOOKS, "{} stored", w.cols.len());
+        w.seep(&g, 1.0);
+        assert_eq!(w.aq_of.len(), AQ_LOOKS, "one call's");
+        w.seep(&g, 1.0);
+        assert_eq!(w.aq_of.len(), w.cols.len(), "the rest in the next");
     }
 
     /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a broken world's melt is thousands of

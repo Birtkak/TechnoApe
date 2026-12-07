@@ -1118,9 +1118,12 @@ impl App {
                 self.typing = Some(if a == "/" { "/".into() } else { String::new() });
                 // the up arrow first recalls the lines sent before; typing shows the completions
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
+                // (the last hundred are kept to recall)
+                self.sent.drain(..self.sent.len().saturating_sub(100));
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                self.picking = None;
             }
             "f3" => self.f3 = !self.f3,
             // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
@@ -1139,6 +1142,7 @@ impl App {
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                self.picking = None;
             }
             "enter" => {
                 self.submit();
@@ -2389,7 +2393,9 @@ impl App {
         if self.fx.on && !dig && cells.len() == 1 && grows(m) {
             // the effect draws it this frame, so the click shows at once
             self.grow(cells[0], m);
-            self.shown.push((0, 0.0));
+            if keeps_frames(&self.run, &self.args) {
+                self.shown.push((0, 0.0));
+            }
         } else {
             for c in &cells {
                 self.streamer.touch_block(&self.world, *c);

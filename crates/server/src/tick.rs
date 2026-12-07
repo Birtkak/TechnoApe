@@ -351,7 +351,7 @@ impl Server {
                     // a dead player stays where it fell (ADR 0040)
                     Recv::Msg(ToServer::Move { .. }) if self.clients[i].vitals.dead.is_some() => {}
                     Recv::Msg(ToServer::Move { pos, fwd, pitch }) => {
-                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) {
+                        if pos.iter().all(|c| c.is_finite()) && fwd.iter().all(|c| c.is_finite()) && pitch.is_finite() {
                             self.put(i, DVec3::from_array(pos), DVec3::from_array(fwd.map(f64::from)));
                             self.clients[i].player.pitch = pitch;
                         }
@@ -648,7 +648,7 @@ impl Server {
             })
             .collect();
         lap.mark("r_wake");
-        rigid.step(&self.world);
+        rigid.tick(&self.world);
         lap.mark("r_step");
         self.carry(&rigid, &near);
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
@@ -1130,7 +1130,7 @@ impl Server {
                 // in the sun sublimates at the energy balance (`phases::carried_sublimation`), each block gone booked
                 // out of the items
                 let ice = BLOCKS.id("ice");
-                if items::count(&c.slots, ice) > 0 && !self.world.bodies[self.world.frame_at(c.phys.pos)].air {
+                if items::count(&c.slots, ice) > 0 && self.world.bodies.get(self.world.frame_at(c.phys.pos)).is_some_and(|b| !b.air) {
                     use engine::liquid::Ground;
                     let suns = self.world.suns();
                     let at = self.world.block_at(eye);

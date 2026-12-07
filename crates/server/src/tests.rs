@@ -5328,7 +5328,7 @@ fn lying(s: &Server) -> Vec<Slot> {
 fn settle(s: &mut Server, secs: f64) {
     for _ in 0..(secs * TICK_HZ as f64) as usize {
         let mut r = std::mem::take(&mut s.world.rigid);
-        r.step(&s.world);
+        r.tick(&s.world);
         s.world.rigid = r;
     }
 }
@@ -7317,6 +7317,62 @@ fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A player in space is in no body's frame (`INERTIAL`): the planet destroyer asked for there is refused in words, and
+/// ice carried there is left alone, neither takes the server down.
+#[test]
+fn a_player_in_space_is_on_no_body_for_the_destroyer_and_its_ice() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/give ice 5".into()));
+    s.tick();
+    let w = &s.world;
+    let (pc, mc) = (w.sky.planet(w.time).centre, w.sky.moon(w.time).centre);
+    let (pos, f) = w.locate(pc + (pc - mc).normalize() * w.sky.moon_orbit);
+    assert_eq!(f, engine::world::INERTIAL);
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    l.send(ToServer::Chat("/meteor destroyer".into()));
+    s.tick();
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(c) if c.contains("stand on a body"))));
+    assert!(s.meteors.is_empty());
+    // in survival the ice is looked at every AIR_EVERY ticks
+    s.clients[0].creative = false;
+    for _ in 0..2 * engine::net::AIR_EVERY {
+        s.clients[0].phys.pos = pos;
+        s.tick();
+    }
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), engine::world::INERTIAL);
+    assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("ice")), 5);
+}
+
+/// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
+#[test]
+fn a_move_with_a_pitch_that_is_no_number_is_dropped() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: f32::NAN });
+    s.tick();
+    assert!(s.clients[0].player.pitch.is_finite());
+}
+
+/// A chest whose stacks are over their size (a smaller `stack` in data/items.toml) is packed again at a load, once: its
+/// things are not laid on the ground as a pile's too.
+#[test]
+fn a_chest_packed_again_at_a_load_is_not_laid_out_as_well() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("chest"));
+    let snow = BLOCKS.id("snow");
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(snow, 100));
+    s.chests.insert(key(at), slots);
+    let back = Server::from_save(s.snapshot(), channel().1);
+    assert_eq!(items::count(&back.chests[&key(at)], snow), 100);
+    let out: u32 = lying(&back).iter().flatten().filter(|t| t.item == snow).map(|t| t.n as u32).sum();
+    assert_eq!(out, 0, "laid beside the chest too");
+}
+
 /// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
 /// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
 /// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in
@@ -7830,6 +7886,7 @@ fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_wal
     let b = s.world.rigid.get(id).expect("still there");
     let r = (b.pos - s.world.bodies[2].centre).length();
     assert!((r - r0).abs() < 0.01, "held: {r} m from Mars's centre, was {r0}");
+    assert!(!b.asleep, "held, not at rest: asleep it would hang there once the ground is in");
     assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
 }
 

@@ -396,10 +396,26 @@ impl Items {
     pub fn parse(text: &str) -> Result<Items, String> {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
         let block = |n: &str| BLOCKS.placeable().find(|d| d.name == n).map(|d| d.id);
+        // names are looked up folded (`named`): `Stick` and `stick` are one name, and a name with '_' can never
+        // be written, so those are refused here rather than left a row no lookup can reach
+        let name_key = |n: &str| n.replace('_', " ").to_lowercase();
+        let block_names: std::collections::HashSet<String> = BLOCKS.placeable().map(|d| name_key(&d.name)).collect();
+        let mut item_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (the id is ITEM_BASE + the row's place: past the u16 space it would wrap into the block ids)
+        if f.item.len() > ITEM_BASE as usize {
+            return Err(format!("items: {} rows, over the {} ids an item may have", f.item.len(), ITEM_BASE));
+        }
         let mut defs = Vec::new();
         for (k, r) in f.item.iter().enumerate() {
-            if block(&r.name).is_some() || f.item.iter().filter(|o| o.name == r.name).count() > 1 {
-                return Err(format!("item '{}': the name is a block's or another item's", r.name));
+            if r.name.contains('_') {
+                return Err(format!("item '{}': a name is written with spaces, not '_' (a lookup rewrites them)", r.name));
+            }
+            let key = name_key(&r.name);
+            if block_names.contains(&key) {
+                return Err(format!("item '{}': the name is a block's", r.name));
+            }
+            if !item_names.insert(key) {
+                return Err(format!("item '{}': the name is another item's (a name is used twice, by case)", r.name));
             }
             if !(1..=STACK).contains(&r.stack) {
                 return Err(format!("item '{}': stack outside 1..64", r.name));
@@ -584,7 +600,7 @@ pub fn open(slots: &[Slot]) -> usize {
 
 /// The ape's slots things go into, in order: the hotbar, then the open rows.
 pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
-    (0..HOTBAR).chain(ROWS_AT..open(slots).min(slots.len()))
+    (0..HOTBAR.min(slots.len())).chain(ROWS_AT..open(slots).min(slots.len()))
 }
 
 /// Whether an ape's slots keep the rules: every stack of a known item, 1 to its stack size; the worn slot
@@ -934,6 +950,30 @@ mod tests {
         assert_eq!(door, ["wooden door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));
+    }
+
+    /// A row's name is looked up folded in case and with '_' for a space (`named`), so rows that fold to one name
+    /// are refused here: a second row another case could never be found, and one named `foo_bar` no spelling could.
+    #[test]
+    fn item_names_that_the_lookup_folds_to_one_are_refused() {
+        let add = |row: &str| Items::parse(&format!("{}\n{row}", crate::live::ITEMS_TOML));
+        for (row, says) in [
+            ("[[item]]\nname = \"Stick\"\nlook = \"stone\"\n", "used twice"),
+            ("[[item]]\nname = \"Stone\"\nlook = \"stone\"\n", "block"),
+            ("[[item]]\nname = \"foo_bar\"\nlook = \"stone\"\n", "spaces"),
+        ] {
+            let e = add(row).err().unwrap_or_else(|| panic!("{row} loaded"));
+            assert!(e.contains(says), "{row}: {e}");
+        }
+    }
+
+    /// The slots a thing goes into are those the list has (a bot before its first inventory has a short one):
+    /// `give` never indexes a slot the list lacks.
+    #[test]
+    fn a_short_slot_list_takes_nothing_and_does_not_panic() {
+        let pick = ITEMS.named("flint pick").unwrap();
+        let mut short = vec![None; 3];
+        assert_eq!(give(&mut short, Stack::new(pick, 5)), 2, "three one-stack tools fit, two do not");
     }
 
     #[test]

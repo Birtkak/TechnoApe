@@ -634,7 +634,7 @@ fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {
     let held = |s: &Server, item: u16| s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|l| l.stack.item == item)).map(|b| (b.pos - centre).length()).expect("its loose stack");
     for _ in 0..8 * TICK_HZ as usize {
         let mut r = std::mem::take(&mut s.world.rigid);
-        r.step(&s.world);
+        r.tick(&s.world);
         s.world.rigid = r;
     }
     eprintln!("the log {:.2} m from the surface, the iron {:.2} over the floor", held(&s, log) - top, held(&s, iron) - floor);

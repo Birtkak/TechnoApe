@@ -282,8 +282,11 @@ pub fn impact_damage(speed: f64) -> u8 {
 /// moving into it.
 pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) -> (DVec3, f64) {
     let d = after.pos - before.pos;
-    if d.length() > 3.0 {
-        return (after.vel, 0.0); // a teleport, or a change of frame that tells the place in other axes
+    let free = before.vel * dt;
+    // a teleport, or a change of frame that tells the place in other axes: further than its own motion takes it. A fall
+    // the floor stops part way moves less than its free step, at any speed, and is a hit
+    if (d - free).length() > 3.0 && d.length() > free.length() + 1.0 {
+        return (after.vel, 0.0);
     }
     let left = after.vel * dt - d;
     let landed = after.on_ground && !before.on_ground;
@@ -767,6 +770,32 @@ mod tests {
         let after = phys::Player { pos: vel * phys::DT, vel, fwd, on_ground: true, up };
         let (_, lost) = impact(before.vel, &before, &after, phys::DT);
         assert!((lost - 6.0).abs() < 1e-9, "{lost}");
+    }
+
+    /// The teleport guard is the step's departure from its own free motion, and a landing never travels further
+    /// than that free step: a fall's last step stops it part way (or at the floor) and is a hit, whatever its speed.
+    #[test]
+    fn a_fast_fall_is_not_mistaken_for_a_teleport() {
+        let up = DVec3::Y;
+        for (speed, travelled) in [(300.0, 3.2), (390.0, 0.3), (390.0, 5.0)] {
+            let before = phys::Player { pos: DVec3::ZERO, vel: -up * speed, fwd: DVec3::X, on_ground: false, up };
+            let after = phys::Player { pos: -up * travelled, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: true, up };
+            let (_, lost) = impact(before.vel, &before, &after, phys::DT);
+            assert!(lost > speed - 1.0, "{speed} m/s, stopped after {travelled} m: {lost}");
+        }
+    }
+
+    /// A teleport, or a frame change whose origin moved, is no impact however fast the body was going: the guard
+    /// must not read a handover's jump as a landing just because the free-motion residual is large.
+    #[test]
+    fn a_teleport_or_frame_change_is_no_impact() {
+        let up = DVec3::Y;
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: false, up };
+        let a = phys::Player { pos: DVec3::X * 100.0, ..b };
+        assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "at rest, moved 100 m");
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::X * 500.0, fwd: DVec3::X, on_ground: false, up };
+        let a = phys::Player { pos: DVec3::X * 10_000.0, vel: -DVec3::X * 500.0, ..b };
+        assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "500 m/s, the frame's origin 10 km on");
     }
 
     #[test]

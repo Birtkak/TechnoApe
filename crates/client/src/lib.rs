@@ -316,6 +316,9 @@ impl ApplicationHandler for App {
                     self.looking = false;
                     self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
+                    // nor a zoom held, a pick-up, a slider or the dock dragged
+                    self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                    (self.picking, self.drag, self.dock_drag) = (None, None, false);
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -385,7 +388,9 @@ impl ApplicationHandler for App {
                 return;
             }
         }
-        if self.done {
+        // (a lost GPU never draws again: play ends as a closed window does, so the local server saves; an off-screen run
+        // exits with 2, `surface_gives_up`)
+        if self.done || self.onscreen && gpu::DEVICE_LOST.load(Ordering::Relaxed) {
             el.exit();
             return;
         }
