@@ -2115,6 +2115,8 @@ impl App {
                 rp.set_bind_group(0, &gpu.bind, &[]);
                 rp.set_pipeline(&gpu.fx_pipeline);
                 rp.draw(0..36, 0..self.fx_n - self.shade_n);
+                rp.set_pipeline(&gpu.puff_pipeline);
+                rp.draw(0..6, 0..self.fx_n - self.shade_n);
                 if self.shade_n > 0 {
                     rp.set_pipeline(&gpu.shade_pipeline);
                     rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);

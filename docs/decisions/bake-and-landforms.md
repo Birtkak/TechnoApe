@@ -955,7 +955,7 @@ continents reshaped: a taste call left to the developer.
 ### Pools 1 to 4 blocks deep in the swamps [0394, 2026-12-08]
 The developer's (2026-12-07): swamps are 1 to 4 blocks deep in water. `bake::swamp::pools` cuts pools into the swamp
 and the temperate marsh (`WETLAND`) as map lakes, so they fill, freeze and are drawn as lakes do; about half of those
-biomes' cells are water (seed 1337, 4 km planet: 4,928 of 9,959). The rest stays as banks to walk on. No pool
+biomes' cells are water (seed 1337, 4 km planet: 4,567 of 9,959). The rest stays as banks to walk on. No pool
 touches a lake or the sea, nor a river as far as it cuts its banks. A pool has no outlet, so it stands outside the water
 cycle (`hydro::Land`) and what runs down to it goes on to its river: in the cycle one rose 1.2 m in a year. Bogs, mangroves and salt marshes are unchanged. Map version 21, generation 30: new
 worlds only, an older save keeps its map.

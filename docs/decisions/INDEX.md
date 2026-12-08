@@ -402,3 +402,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0392 | Clouds of lit cubes in three decks, and gas that looks like them | [rendering-and-lighting.md](rendering-and-lighting.md) - Clouds of lit cubes in three decks | in force |
 | 0393 | Settling water is one thick surface joined over steps, goes round a placed block, stops a few blocks out on level ground and drains off steps | [sky-weather-and-water.md](sky-weather-and-water.md) - Settling water is one surface | in force |
 | 0394 | Pools 1 to 4 blocks deep in the swamps and temperate marshes, outside the water cycle (map version 21, generation 30) | [bake-and-landforms.md](bake-and-landforms.md) - Swamps under water | in force |
+| 0395 | Billows of gas are balls of lit cubes | [rendering-and-lighting.md](rendering-and-lighting.md) - Billows of gas are balls of lit cubes | in force |
