@@ -43,7 +43,7 @@ SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pe
 RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(88, 0.8, 0.0), "potato skin": rich_rgb(34, 0.42, 0.06),
               "carrot root": rich_rgb(24, 1.0, 0.1), "dead leaf": rich_rgb(36, 0.4, -0.02), "white petal": rich_rgb(60, 0.2, 0.34),
               "potato flower": rich_rgb(280, 0.35, 0.22)})
-RAMPS.update({"raw clay": rich_rgb(28, 0.16, 0.04), "fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
+RAMPS.update({"raw clay": rich_rgb(28, 0.16, 0.04), "fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04), "steel": rich_rgb(205, 0.1, 0.12), "brick": rich_rgb(12, 0.42, -0.06), "hide leather": rich_rgb(14, 0.38, -0.16)})
 
 
 def ramps():
@@ -1144,7 +1144,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + ingot("steel", "steel", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

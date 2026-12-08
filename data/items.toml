@@ -907,3 +907,18 @@ density = 8960
 mass = 0.5
 look = "copper"
 tip = ["A coil drawn from copper plate by a wire drawer"]
+
+# Steel (ADR 0399): iron melted in a blown blast furnace, its carbon the charcoal's.
+[[item]]
+name = "steel ingot"
+density = 7850
+mass = 1.0
+look = "iron"
+tip = ["Iron melted in a blast furnace blown by bellows"]
+
+[[item]]
+name = "steel plate"
+density = 7850
+mass = 1.0
+look = "iron"
+tip = ["An ingot beaten flat by a trip hammer"]

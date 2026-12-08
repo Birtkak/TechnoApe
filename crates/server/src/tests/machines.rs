@@ -224,6 +224,42 @@ fn a_trip_hammer_and_a_wire_drawer_work_metal() {
     }
 }
 
+/// A blast furnace (ADR 0399) on charcoal with bellows turning beside it passes iron's melting point and makes steel; with the
+/// shaft gone its fire falls back to charcoal's own heat and it makes none. The bellows take power only while they blow a fire.
+#[test]
+fn bellows_blow_a_blast_furnace_hot_enough_for_steel() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+    let (furnace, bellows, wheel) = (at(0, 1), at(0, 0), at(2, 0));
+    let edits = [(wheel, BLOCKS.id("water wheel")), (at(1, 0), BLOCKS.id("wooden shaft")), (bellows, BLOCKS.id("bellows")), (furnace, BLOCKS.id("blast furnace"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let load = |s: &mut Server| {
+        let mut f = Furnace { heat: 1000.0, ..Default::default() };
+        f.slots[IN] = Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 2));
+        f.slots[FUEL] = Some(Stack::new(ITEMS.named("charcoal").unwrap(), 32));
+        s.furnaces.insert(key(furnace), f);
+    };
+    wait(&mut s, 20.0);
+    let free = (s.shaft_speed(bellows), s.shaft_ledger().used);
+    assert!(free.0 > 0.0 && free.1 == 0.0, "no fire to blow: no work {free:?}");
+    load(&mut s);
+    wait(&mut s, 60.0);
+    let f = s.furnaces[&key(furnace)].clone();
+    assert!(count(&f.slots, "steel ingot") == 2 && s.shaft_ledger().used > 0.0, "{f:?}");
+    s.world.set_block(wheel, engine::blocks::AIR);
+    s.note_shafts(&[(wheel, engine::blocks::AIR)]);
+    wait(&mut s, 60.0);
+    load(&mut s);
+    wait(&mut s, 60.0);
+    let f = &s.furnaces[&key(furnace)];
+    assert!(count(&f.slots, "charcoal") == 32 && count(&f.slots, "iron ingot") == 2, "not blown: no charcoal burned for nothing: {f:?}");
+}
+
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
 /// shafts' and the chutes' part of 600 ticks timed. Prints; asserts nothing but that the lines run.
 #[test]

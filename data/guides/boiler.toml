@@ -8,7 +8,7 @@ floor = "grass"
 [[step]]
 text = "The portable boiler turns a shaft anywhere, no river needed. It is made at a workbench."
 place = [{ at = [1, 0, 1], block = "portable boiler" }]
-callout = [{ at = [1, 0, 1], text = "bronze, a bucket, stone" }]
+callout = [{ at = [1, 0, 1], text = "bronze, a bucket, stone rubble" }]
 
 [[step]]
 text = "A shaft runs through it. Join more shaft, or a machine, to either end."

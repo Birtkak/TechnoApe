@@ -6,8 +6,11 @@ use glam::IVec3;
 
 /// Whether block `a` and block `b`, one grid step `d` from it, are joined.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
+    // (a blast furnace and what blows it, side by side; and the chute that feeds it, standing in its stack's place)
+    let blast = |f: u16| crate::recipes::RECIPES.furnace(f).and_then(|f| f.blast).map(|b| b.0);
+    let blown = d.z == 0 && (blast(a) == Some(b) || blast(b) == Some(a));
     let chute = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == "chute");
-    crate::shaft::linked(a, b, d) || d.x == 0 && d.y == 0 && a == b && chute(a)
+    crate::shaft::linked(a, b, d) || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
 /// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
@@ -21,7 +24,7 @@ pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     // (a shaft or a gearbox before another load beside it)
     let along = |t: usize, drive: bool| {
         let d = IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0);
-        [d, -d].into_iter().any(|d| linked(id, next(d), d) && (!drive || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| !p.load())))
+        [d, -d].into_iter().any(|d| crate::shaft::linked(id, next(d), d) && (!drive || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| !p.load())))
     };
     let drive = along(0, true) || along(1, true);
     (!along(0, drive) && along(1, drive)) as u8
@@ -57,7 +60,7 @@ mod tests {
         let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
         let a = crate::shaft::axis(id("wooden shaft")).unwrap();
         assert_eq!(turn(id("gearbox"), |d| if d == b { id("wooden shaft 1") } else { 0 }), 0);
-        for m in ["crusher", "sawmill", "trip hammer", "wire drawer"] {
+        for m in ["crusher", "sawmill", "trip hammer", "wire drawer", "bellows"] {
             assert_eq!(turn(id(m), |d| if d == b { id("gearbox") } else if d == a { id("crusher") } else { 0 }), 1, "{m}");
         }
     }
@@ -72,6 +75,22 @@ mod tests {
         for m in ["chest", "crusher", "wooden shaft", "air"] {
             assert!(!linked(chute, id(m), IVec3::Z) && !linked(id(m), chute, -IVec3::Z), "{m}");
         }
+    }
+
+    /// Bellows join a blast furnace on their four sides and it them, and it the chute over it; none of it turns the bellows,
+    /// which lie along their shaft.
+    #[test]
+    fn bellows_link_to_a_blast_furnace() {
+        let id = |n: &str| BLOCKS.id(n);
+        let (bellows, furnace, chute) = (id("bellows"), id("blast furnace"), id("chute"));
+        for d in [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y] {
+            assert!(linked(bellows, furnace, d) && linked(furnace, bellows, d));
+            assert!(!linked(bellows, id("bloomery"), d) && !linked(furnace, furnace, d));
+        }
+        assert!(!linked(furnace, bellows, IVec3::Z) && linked(furnace, chute, IVec3::Z) && !linked(furnace, chute, -IVec3::Z));
+        let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
+        assert_eq!(turn(bellows, |d| if d == b { furnace } else { 0 }), 0);
+        assert_eq!(turn(bellows, |d| if d == b { id("wooden shaft 1") } else { furnace }), 1);
     }
 
     /// Shafts in line are joined, side by side not; a crusher takes a shaft on any of its four sides; a shaft

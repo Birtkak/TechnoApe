@@ -82,6 +82,8 @@ struct FurnaceRow {
     /// Turned by a shaft, not fired (`FurnaceDef::driven`).
     #[serde(default)]
     driven: bool,
+    /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
+    blast: Option<(String, f32)>,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +156,9 @@ pub struct FurnaceDef {
     /// Turned by a shaft, not fired (the crusher, ADR 0374): it takes no fuel and burns
     /// nothing; its works count their seconds at the share of its full rate its shaft gives (`Furnace::step`'s `drive`).
     pub driven: bool,
+    /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
+    /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
+    pub blast: Option<(u16, f32)>,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -590,7 +595,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven });
+        let blast = match &r.blast {
+            Some((n, t)) => {
+                let by = crate::blocks::BLOCKS.placeable().find(|d| d.name == *n).map(|d| d.id).filter(|b| crate::shaft::SHAFTS.of(*b).is_some_and(|p| p.load()));
+                Some((by.ok_or(format!("{who} blast: '{n}' is no load of data/shafts.toml"))?, heat(&format!("{who} blast"), *t)?))
+            }
+            None => None,
+        };
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven, blast });
     }
     Ok((works, fuels, furnaces))
 }
@@ -1044,6 +1056,15 @@ seconds=8
 
     /// Glass (ADR 0399) is sand and limestone in a bloomery and in no cooler fire; a telescope takes a lens of it, and a
     /// solar panel silicon, so glass alone makes no electricity.
+    /// A survival dig of rock leaves its rubble (ADR 0093), never the block: a recipe that takes only the block cannot be made.
+    #[test]
+    fn no_recipe_needs_a_rock_that_digging_breaks() {
+        let made = |i: u16| RECIPES.rows.iter().any(|r| r.out.0 == i) || RECIPES.works.iter().any(|w| w.out.0 == i);
+        let had = |i: u16| made(i) || crate::edit::dug(i, true) == crate::blocks::AIR;
+        let stuck: Vec<&str> = RECIPES.rows.iter().filter(|r| r.cells.iter().flatten().any(|c| !c.iter().any(|&i| had(i)))).map(|r| r.name.as_str()).collect();
+        assert!(stuck.is_empty(), "{stuck:?}");
+    }
+
     #[test]
     fn glass_is_melted_in_the_bloomery() {
         let id = |n: &str| ITEMS.named(n).unwrap();

@@ -40,6 +40,12 @@ impl Shafts {
         self.drives.get(&k).copied().unwrap_or(0.0)
     }
 
+    /// What blows the furnace `def` at `b`: the best share of its full rate of the bellows on its four sides.
+    pub fn blast(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> f32 {
+        let Some((by, _)) = def.blast else { return 0.0 };
+        beside(b).into_iter().filter(|n| world.block(*n) == by).map(|n| self.drive(key(n))).fold(0.0, f32::max)
+    }
+
     /// Cell k is no part now: the spin it held is lost to friction.
     fn forget(&mut self, k: PileKey) {
         let inertia = self.parts.remove(&k);
@@ -61,7 +67,18 @@ impl Shafts {
     }
 }
 
+/// The cells on the four sides of `b`.
+/// shortcut: on its own face of the planet only, as the shafts' networks are.
+fn beside(b: Block) -> [Block; 4] {
+    [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].map(|d| Block { pos: b.pos + d, ..b })
+}
+
 impl Server {
+    /// Whether the part `m` at `b` blows a fire now: a furnace beside it that burns and names it (`FurnaceDef::blast`).
+    fn blows(&self, b: Block, m: u16) -> bool {
+        beside(b).into_iter().any(|n| self.furnaces.get(&key(n)).is_some_and(|f| f.burning()) && RECIPES.furnace(self.world.block(n)).is_some_and(|d| d.blast.is_some_and(|x| x.0 == m)))
+    }
+
     /// What the edits did to the parts (`changed`, or a save's edits): one put down joins, one taken away or built
     /// over leaves. A wheel turned to its twin is another block in the same cell: the networks are built again.
     pub(super) fn note_shafts(&mut self, changed: &[(Block, u16)]) {
@@ -156,7 +173,10 @@ impl Server {
                     // (a portable boiler has steam up while its water boils)
                     Kind::Engine { .. } => Now::Engine { steam: RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) },
                     Kind::Load { .. } => {
-                        let working = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()));
+                        let working = match RECIPES.furnace(m) {
+                            Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()),
+                            None => self.blows(b, m),
+                        };
                         Now::Load { working }
                     }
                 };
