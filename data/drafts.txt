@@ -659,3 +659,5 @@ data/models/grapple hook.toml
 data/models/grapple hook.png
 data/models/grapple rope.toml
 data/models/grapple rope.png
+data/models/steel boiler.toml
+data/models/steel boiler.png

@@ -38,9 +38,9 @@ class Parts(pc.Model):
     def part(self, name, pivot, parent="body"):
         self.parts.append((name, pivot, parent, None))
 
-    def box(self, at, size, paint, turn=(0, 0, 0), share=None):
+    def box(self, at, size, paint, turn=(0, 0, 0), share=None, sides=None):
         n = len(self.boxes)
-        super().box(at, size, paint, turn, share)
+        super().box(at, size, paint, turn, share, sides)
         self.of += [self.parts[-1][0]] * (len(self.boxes) - n)
 
     def write(self, colours, note, item=None, more=""):
@@ -851,8 +851,167 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
     return m.write("copper", "a stone firebox, an upright bronze boiler with its chimney, and a cylinder turning the oak shaft through it", more=more)
 
 
+def plates(tone, hidden=lambda x, y, w, h: False, ramp="steel"):
+    """Steel plates riveted at seams 17 px apart along a drum, at `tone` (how much light that side gets); no pixel where `hidden`."""
+    def p(face, x, y, w, h):
+        if hidden(x, y, w, h):
+            return None
+        s = x % 17
+        n = 0.5 * pc.rnd(ramp, tone, x, y)
+        if s == 0:
+            return pc.R(ramp, tone - 1.6)
+        if s in (2, 15) and y % 4 == 1:
+            return pc.R(ramp, tone + 1.5)
+        return pc.R(ramp, tone + n - (0.7 if s == 1 else 0))
+    return p
+
+
+def steel_boiler():
+    """The big boiler (ADR 0402), 3 blocks each way and its chimney over them, its model from the middle cell of the bottom layer: a
+    brick firebox with a glowing door at each side, on it a riveted steel drum lying along the shaft, and at both ends of the
+    shaft an upright cylinder whose rod turns it by a crank."""
+    m = Parts("steel boiler", w=512, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    bronze = lambda key: pc.metal(key, ramp="bronze")
+    none = lambda face, x, y, w, h: None
+    # (its long sides, its ends and the rim of its top that shows round the drum)
+    ledge = lambda face, x, y, w, h: bricks("ledge")(face, x, y, w, h) if min(y, h - 1 - y) < 39 else None
+    m.box((-14, 0, -30), (60, 34, 92), bricks("firebox"), sides={"bottom": none, "top": ledge})
+    for k, y in enumerate([0, 30]):
+        for n, z in enumerate([-31, 61.5]):
+            m.box((-15, y + 0.2, z), (62, 4, 2), iron(("firebox band", k, n)))
+    for n, (z, door) in enumerate([(-31.2, -31.8), (61.2, 61.8)]):
+        m.box((3, 4, z), (26, 22, 2), iron(("door frame", n)))
+        m.box((6, 7, door), (20, 16, 2), embers(("door", n)))
+        for k in range(4):
+            m.box((8 + 5 * k, 6.8, door - 0.4 if n == 0 else door + 1.4), (1, 16, 1), iron(("bar", n, k)))
+    # the drum (its middle y 62, z 16): eight sides of three crossed boxes, only what shows of each painted
+    x0, long = -18, 68
+    # (each box gives two of the eight sides, its top and its bottom, and stands in the others)
+    def ring(x, deep, r, w, paint, ends):
+        for a in (0, 45, 90, 135):
+            light = 5.6 * math.cos(math.radians(a)) ** 2 + 3.8 * math.sin(math.radians(a)) ** 2
+            m.box((x + 0.02 * a / 45, 62 - r, 16 - w / 2), (deep, 2 * r, w), none, (a, 0, 0),
+                  sides={"top": paint(light), "bottom": paint(light - 1.4 - 1.4 * math.cos(math.radians(a))), **ends})
+    ring(x0, long, 28, 24, plates, {})
+    # (under the end plate nothing shows)
+    cap = plates(3.6, lambda x, y, w, h: 9 <= y < h - 9, "wrought iron")
+    for k, x in enumerate([x0 - 2, x0 + long]):
+        ring(x, 2, 26, 22, lambda t: plates(t - 1, ramp="wrought iron"), {"+x" if k else "-x": cap})
+        m.box((x + (1.2 if k else -1.2), 42, -4), (2, 40, 40), iron(("end plate", k)), sides={"-x" if k else "+x": none})
+    rim = lambda face, x, y, w, h: pc.R("bronze", 3.0) if min(y, h - 1 - y) == 0 else None
+    for k, x in enumerate([-12, 14, 40]):
+        ring(x, 4, 29, 25, lambda t: (lambda face, x, y, w, h: pc.R("bronze", t - 0.6 + 0.6 * pc.rnd("band", x, y) + (1.2 if y % 6 == 3 and x == 1 else 0))), {"+x": rim, "-x": rim})
+    # the steam dome, its pipes to the cylinders, the valve's lever; the chimney; the gauge over each door
+    m.box((8, 89, 8), (16, 8, 16), bronze("dome"))
+    m.box((10, 96.5, 10), (12, 3, 12), bronze("dome top"))
+    m.box((14, 99, 14), (4, 4, 4), iron("valve"))
+    m.box((13, 102.3, 15), (16, 1, 2), iron("lever"))
+    m.box((27, 99.5, 14.5), (3, 4, 3), iron("weight"))
+    m.box((-25.5, 92, 14.5), (34, 3, 3), bronze("pipe left"))
+    m.box((23.5, 92, 14.5), (34, 3, 3), bronze("pipe right"))
+    m.box((34, 88, 10), (12, 44, 12), iron("chimney"), sides={"bottom": none})
+    m.box((32.5, 128, 8.5), (15, 5, 15), iron("chimney cap"))
+    m.box((32.5, 97.5, 8.5), (15, 2, 15), iron("chimney band"))
+    for n, z in enumerate([-15, 45]):
+        m.box((10, 56, z), (12, 12, 2), bronze(("gauge", n)), sides={"-z" if n == 0 else "+z": dial})
+    # at each end: the cylinder high on the drum's end, its two guides, and the shaft's bearing under it
+    for k, x in enumerate([-30, 52]):
+        m.box((x, 62, 10), (10, 26, 12), bronze(("cylinder", k)), sides={"-x" if k else "+x": none})
+        for n, y in enumerate([60, 87]):
+            m.box((x - 0.5, y, 9.5), (11, 3, 13), pc.metal(("cylinder flange", k, n), ramp="steel"))
+        m.box((x + 3.4, 89.6, 14.3), (3, 5, 3), bronze(("elbow", k)))
+        for n, z in enumerate([2, 28]):
+            m.box((x + 4, 0, z), (2, 62, 2), iron(("guide", k, n)))
+        inner = -20 if k == 0 else 48
+        m.box((inner, 0, 8), (4, 22, 16), pc.stones(("pedestal", k)))
+        m.box((inner - 0.3, 10.5, 10), (5, 12, 12), bronze(("bearing", k)))
+    for k, x in enumerate([-28, 59]):
+        m.part(f"rod {k}", [4, 4, 4])
+        # (a slot across the crank's pin, 10 px up and down)
+        m.box((x, 18.5, 2.5), (1, 2, 27), iron(("yoke top", k)))
+        m.box((x, 11.5, 2.5), (1, 2, 27), iron(("yoke foot", k)))
+        for n, z in enumerate([2, 28.5]):
+            m.box((x - 0.5, 10.5, z), (2, 11, 2), bronze(("shoe", k, n)))
+        m.box((x - 0.5, 20.5, 15), (2, 45, 2), pc.metal(("rod", k), ramp="steel"))
+    m.part("shaft", [4, 4, 4])
+    for k, x in enumerate([-32, 46]):
+        m.box((x, 13, 13), (18, 6, 6), pc.wood(("boiler axle", k)))
+        m.box((x + 0.3, 13, 13), (17, 6, 6), pc.wood(("boiler axle corners", k)), (45, 0, 0))
+    # (a crank disc each end, its pin 10 px off the axle: up at the left, forward at the right, a quarter turn apart)
+    for k, x in enumerate([-26, 56]):
+        for n, (sy, sz) in enumerate([(26, 12), (12, 26), (20, 20)]):
+            m.box((x + 0.1 * n, 16 - sy / 2, 16 - sz / 2), (2, sy, sz), iron(("crank", k, n)))
+        y, z = (10, 0) if k == 0 else (0, 10)
+        m.box((x - 2.5 if k == 0 else x + 2, 14.5 + y, 14.5 + z), (3, 3, 3), bronze(("pin", k)))
+    n = 16
+    keys = []
+    for k in range(n + 1):
+        a = 2 * math.pi * k / n
+        # (turned by a about x, +y towards +z: the left pin's height 10 cos a, the right's -10 sin a)
+        for rod, y in [(0, math.cos(a)), (1, -math.sin(a))]:
+            keys.append(f'  {{ part = "rod {rod}", t = {4 * k / n:.4f}, move = [0, {10 / 4 * y:.4f}, 0] }},')
+    more = """
+# a fire door, over the chimney, and the valve
+[[point]]
+name = "door"
+part = "body"
+at = [4, 4, -9]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [10, 34, 4]
+
+[[point]]
+name = "steam"
+part = "body"
+at = [4, 26, 4]
+
+# the shaft turns as the ones joined to it (`TURNING`'s 4 s), each rod up and down with its crank's pin
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+""" + "\n".join(keys) + """
+]
+
+[[state]]
+name = "lit"
+effects = [{ effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 1.2 }
+
+[[state]]
+name = "turning"
+clip = "turn"
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = "steam" }]
+sound = "furnace.burn"
+light = { point = "door", colour = "lamp", strength = 1.2 }
+"""
+    return m.write("hematite", "a riveted steel drum on a brick firebox, a cylinder at each end turning the shaft under it", more=more)
+
+
+def dial(face, x, y, w, h):
+    """A gauge's face: cream, ticks round it, a red needle."""
+    dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
+    r = math.hypot(dx, dy)
+    if r > 5.6:
+        return pc.R("bronze", 4.0)
+    if abs(dx - dy) < 0.8 and -1 <= dx <= 4:
+        return pc.R("ember", 4)
+    return pc.R("wrought iron", 1) if r > 4.4 and (x + y) % 2 and dy > -3 else pc.R("fat", 6.5)
+
+
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
