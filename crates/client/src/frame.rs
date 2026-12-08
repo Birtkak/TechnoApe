@@ -1855,6 +1855,8 @@ impl App {
         };
         // (the shader's mist and haze are the planet's: body 0's sea and ground)
         let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
+        // (a lightning's light in it, for the gas: both passes write the one buffer)
+        let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
         // the traced scene's lanes (step 6b): the bodies with chunks or players in it, nearest first; a ray on a body
         // reads its lane from rot1.w
         {
@@ -2154,7 +2156,8 @@ impl App {
             if clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
             }
-            if clouds_seen && (!sea_args.is_empty() || self.wquad_n > 0) {
+            // (where `fs_water` reads it; from under the sea's level too, in a low pool)
+            if clouds_on && cl[7][3] > 0.0 && cf == 0 && air > 0.5 && (!sea_args.is_empty() || self.wquad_n > 0) {
                 gi.clouds_mirror(&mut enc);
             }
             gi.composite_pass(&mut enc);
@@ -2224,6 +2227,19 @@ impl App {
             });
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
+            let sky = |rp: &mut wgpu::RenderPass<'_>| {
+                if clouds_seen || aurora_on {
+                    gi.clouds(rp, clouds_seen && clouds_half);
+                    // what comes after it draws with the globals at group 0 again
+                    rp.set_bind_group(0, &gpu.bind, &[]);
+                }
+            };
+            // from under the clouds they are behind the water and the glass, and behind the gas behind those
+            // shortcut: from up among them they are drawn over a pane too; when anyone builds up there, split them at the veil
+            let under = v3(cl[0]).length() < cl[0][3] as f32 + crate::weather::CL_BASE as f32;
+            if under {
+                sky(&mut rp);
+            }
             // the opaque fluids' depth first: the sea, the water and their own sheets behind them are not shaded
             if self.wquad_opaque && self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
                 rp.set_pipeline(&gpu.opaque_pipeline);
@@ -2239,10 +2255,8 @@ impl App {
                 gi.fog_up(&mut rp);
                 rp.set_bind_group(0, &gpu.bind, &[]);
             }
-            if clouds_seen || aurora_on {
-                gi.clouds(&mut rp, clouds_seen && clouds_half);
-                // the ghost and the hud after it draw with the globals at group 0 again
-                rp.set_bind_group(0, &gpu.bind, &[]);
+            if !under {
+                sky(&mut rp);
             }
             // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them (those before
             // them are in their own light, `cs_puff`)

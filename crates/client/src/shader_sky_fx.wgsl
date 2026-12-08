@@ -623,14 +623,15 @@ fn fs_fx(i: FxOut) -> GOut {
 // is done once a billow (`cs_puff`), before any of them is drawn.
 
 // a billow's light: at the four corners of its square the sun's that reaches it and the lamps', the moon's and the sky's;
-// the light of the air before it, and what that air lets through; how far its shadow reaches down the sun's light (0:
+// the light of the air before it, and what that air lets through; the same of the fog, nearer than all of that; how far its shadow reaches down the sun's light (0:
 // none); 1 when it is in view, else all but the shadow is stale
-struct PuffL { sun: array<vec4f, 4>, around: array<vec4f, 4>, air: vec3f, shade: f32, thru: vec3f, seen: u32 };
+struct PuffL { sun: array<vec4f, 4>, around: array<vec4f, 4>, air: vec3f, shade: f32, thru: vec3f, seen: u32, fog: vec4f };
 @group(1) @binding(5) var<storage, read_write> puff_w: array<PuffL>;
 @group(1) @binding(6) var<storage, read> puff_l: array<PuffL>;
 
 // where a billow is: its middle from the camera, its radius (0: not drawn), and its cubes' axes, which stand level on the
 // ground under it whichever way the camera looks
+const PUFF_R: f32 = 0.625; // a billow's radius by its size
 struct PuffAt { c: vec3f, r: f32, up: vec3f, side: vec3f };
 fn puff_place(q: FxP) -> PuffAt {
     var o: PuffAt;
@@ -640,7 +641,7 @@ fn puff_place(q: FxP) -> PuffAt {
     o.c = brot(b, (qp - b.cam_hi) - b.cam_lo);
     // (a quarter over its size: room for the cubes that stand out of it. Never round the eye: it draws in as the eye
     // comes into it)
-    o.r = max(min(0.625 * q.size, length(o.c) / 1.3), 0.0);
+    o.r = max(min(PUFF_R * q.size, length(o.c) / 1.3), 0.0);
     let up = normalize(qp);
     o.up = brot(b, up);
     o.side = brot(b, normalize(cross(up, select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(up.z) > 0.7))));
@@ -705,13 +706,14 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     let d = length(o.c);
     if (part == 5u) {
         // its shadow: down the sun's light to the ground there and as far on as a low sun draws it out
+        let r = PUFF_R * q.size;
         var reach = 0.0;
         let sd = normalize(g.sun_pos.xyz - o.c);
         let high = dot(o.up, sd);
         if (o.r > 0.0 && high > 0.02 && q.body < MAX_BODIES) {
             let b = g.bodies[q.body];
             let h = trace(to_body(b, o.c), -sd * mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz), q.body, 1500.0, 0u);
-            if (h.kind != RAY_QUERY_INTERSECTION_NONE) { reach = h.t + o.r / max(high, 0.1) + 2.0; }
+            if (h.kind != RAY_QUERY_INTERSECTION_NONE) { reach = h.t + r / max(high, 0.1) + 2.0; }
         }
         puff_w[ii].shade = reach;
         return;
@@ -749,23 +751,30 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
         air = mix(a.light, air, g.gas2.w);
         thru = mix(a.trans, thru, g.gas2.w);
     }
+    var fog = vec4f(0.0, 0.0, 0.0, 1.0);
     if (fog_u.a.x + fog_u.a.z > 0.0) {
         // (as far as `fog_march` goes, the sun scattered as there; unshadowed)
         let fd = min(d, fog_u.b.y);
         let f = exp(-fog_density(length(fwd * (0.5 * fd) - b0.ctr.xyz) - rs) * fd);
         let gg = fog_u.b.z;
         let ph = (1.0 - gg * gg) / pow(1.0 + gg * gg - 2.0 * gg * dot(fwd, sn), 1.5);
-        air = air * f + (sky_light(o.c, 0u) * fog_u.b.w + g.sun_col.rgb * sunset(-normalize(b0.ctr.xyz), sn, 0u) * ph) * (1.0 - f);
-        thru *= f;
+        fog = vec4f((sky_light(o.c, 0u) * fog_u.b.w + g.sun_col.rgb * sunset(-normalize(b0.ctr.xyz), sn, 0u) * ph) * (1.0 - f), f);
     }
     // the clouds before it, with the eye or the gas up among them
     if (g.cloud.y > 0.0 && g.cloud.w > 0.0) {
         let m = mat3x3f(b0.rot0.xyz, b0.rot1.xyz, b0.rot2.xyz);
         let eye = -b0.ctr.xyz * m;
         if (max(length(b0.ctr.xyz), length(o.c - b0.ctr.xyz)) > g.cloud.z + CL_BASE && length(eye) > g.cloud.z) {
+            // (lit as post.wgsl's `cl_env` lights them)
             let sun = g.sun_col.rgb / max(sun_tint(), vec3f(1e-3)) * select(-g.gas2.z, g.gas2.z - 1.0, g.gas2.z > 0.5);
-            let sky = sky_light(o.c, 0u);
-            let c = cl_march(eye, fwd * m, d, 0.0, 0.5, 64, ClEnv(sn * m, sun, sky, sky, fog_u.c.w, g.cloud, 1.0));
+            let sd = sn * m;
+            var e = ClEnv(sd, sun * mix(vec3f(1.0), cl_sun(g.stars[1].w), g.stars[0].w), vec3f(0.25, 0.33, 0.45), vec3f(0.25, 0.33, 0.45), fog_u.c.w, g.cloud, 1.0);
+            if (g.gas2.z > 0.5) {
+                let s = cl_sky(air_l, air_o, cl_samp, eye, sd, sun, g.cloud.z);
+                e.up = mix(s[0], e.up, s[2].x);
+                e.side = mix(s[1], e.side, s[2].x);
+            }
+            let c = cl_march(eye, fwd * m, d, 0.0, 0.5, 64, e);
             air = air * c.tr + c.col;
             thru *= c.tr;
         }
@@ -778,6 +787,7 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     }
     puff_w[ii].air = air;
     puff_w[ii].thru = thru;
+    puff_w[ii].fog = fog;
 }
 
 struct PuffOut {
@@ -799,6 +809,16 @@ struct PuffOut {
 
 @vertex
 fn vs_puff(@builtin(vertex_index) k: u32, @builtin(instance_index) ii: u32) -> PuffOut {
+    var o = puff_vert(k, ii);
+    let f = puff_l[ii].fog;
+    o.air = o.air * f.a + f.rgb;
+    o.thru *= f.a;
+    return o;
+}
+// (behind water or glass: the fog's own pass comes over those, and it)
+@vertex
+fn vs_puff_behind(@builtin(vertex_index) k: u32, @builtin(instance_index) ii: u32) -> PuffOut { return puff_vert(k, ii); }
+fn puff_vert(k: u32, ii: u32) -> PuffOut {
     let q = fxp[ii];
     var o: PuffOut;
     o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
@@ -942,9 +962,10 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
 
 // ---- the gas's shadows (ADR 0399) ----
 // Each billow's shadow is a box from it down the sun's light to the ground (its far side drawn, so the eye may stand in
-// it), over the G-buffer's direct light, which it takes a share of: the gas between what a pixel shows and the sun.
-// shortcut: the direct light is the lamps' too, so by day a lamp's light in the shade of smoke dims with the sun's; and
-// the water's own surface, not in the G-buffer, takes none: keep the sun's light apart in it when either shows
+// it), and leaves in a target of its own the share of the sun's light that the gas lets through to what a pixel shows.
+// Then that is taken off the G-buffer's direct light once a pixel, as far as the sun reaches it (`fs_puff_dim`): under a
+// roof or in a cave the light is a lamp's.
+// shortcut: the water's own surface, not in the G-buffer, takes none: shade it in `fs_water` when that shows
 struct PuffShade {
     @builtin(position) clip: vec4f,
     @location(0) @interpolate(flat) c: vec3f,
@@ -959,10 +980,12 @@ fn vs_puff_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u3
     let q = fxp[ii];
     var o: PuffShade;
     o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
-    let at = puff_place(q);
+    var at = puff_place(q);
     let reach = puff_l[ii].shade;
     // (a fireball lights, it does not shade)
     if (at.r <= 0.0 || reach <= 0.0 || q.info >> 24u > 0u) { return o; }
+    // (its own size, however near the eye)
+    at.r = PUFF_R * q.size;
     let sd = normalize(g.sun_pos.xyz - at.c);
     let x = normalize(cross(sd, select(at.up, at.side, abs(dot(sd, at.up)) > 0.9)));
     let k = cube_corner(vi / 6u, vi % 6u) * 2.0 - 1.0;
@@ -978,9 +1001,8 @@ fn vs_puff_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u3
     o.a = q.a;
     return o;
 }
-@group(1) @binding(8) var alb_t: texture_2d<f32>;
 @fragment
-fn fs_puff_shade(i: PuffShade) -> @location(0) vec4f {
+fn fs_puff_shade(i: PuffShade) -> @location(0) f32 {
     let px = vec2i(i.clip.xy);
     let dist = bitcast<f32>(textureLoad(gb_t, px, 0).y);
     if (dist <= 0.0) { discard; }
@@ -998,9 +1020,6 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) vec4f {
     let t0 = max(-b - sqrt(disc), 0.0);
     let t1 = -b + sqrt(disc);
     if (t1 <= t0) { discard; }
-    // what gives its own light keeps it
-    let al = textureLoad(alb_t, px, 0).rgb;
-    if (max(al.r, max(al.g, al.b)) < 0.004) { discard; }
     // its cubes at five places on the way
     let gone = 0.6 * smoothstep(0.4, 1.0, i.age);
     let seed = puff_seed(fx_hash(i.a));
@@ -1011,5 +1030,38 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) vec4f {
     }
     // (much of what gas scatters goes on down: a thick one's shade is not black)
     let a = (1.0 - exp(-0.6 * puff_stops(i.r, 0.0, full * (t1 - t0)))) * puff_left(i.age) * 0.85;
-    return vec4f(vec3f(1.0 - a * smoothstep(0.02, 0.1, dot(i.up, sd))), 1.0);
+    return 1.0 - a * smoothstep(0.02, 0.1, dot(i.up, sd));
+}
+
+@group(1) @binding(8) var alb_t: texture_2d<f32>;
+@group(1) @binding(9) var dim_t: texture_2d<f32>;
+@vertex
+fn vs_puff_dim(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+    return vec4f(f32(vi & 1u) * 4.0 - 1.0, f32(vi >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+@fragment
+fn fs_puff_dim(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let px = vec2i(pos.xy);
+    let left = textureLoad(dim_t, px, 0).x;
+    if (left > 0.995) { discard; }
+    let al = textureLoad(alb_t, px, 0);
+    // what gives its own light keeps it
+    if (max(al.r, max(al.g, al.b)) < 0.004) { discard; }
+    let ge = textureLoad(gb_t, px, 0).xy;
+    let dist = bitcast<f32>(ge.y);
+    let body = gb_body(al.a);
+    if (dist <= 0.0 || body >= MAX_BODIES) { discard; }
+    let uv = pos.xy / vec2f(textureDimensions(gb_t));
+    let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let n = gb_normal(ge.x);
+    let p = normalize(w.xyz / w.w) * dist + n * (0.02 + dist * 2e-5);
+    let sd = normalize(g.sun_pos.xyz - p);
+    one_ray = true;
+    var seen = ray(p, n, sd, body, 1e5) * dot(ray_tint, vec3f(1.0 / 3.0));
+    if (body == 0u && seen > 0.0 && g.cloud.y > 0.0) {
+        let b0 = g.bodies[0];
+        let m = mat3x3f(b0.rot0.xyz, b0.rot1.xyz, b0.rot2.xyz);
+        seen *= cl_shadow((p - b0.ctr.xyz) * m, sd * m, g.cloud.z, g.cloud);
+    }
+    return vec4f(vec3f(1.0 - (1.0 - left) * clamp(seen, 0.0, 1.0)), 1.0);
 }

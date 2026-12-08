@@ -224,7 +224,7 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
     let d = dir * m;
     let sd = normalize(u.sun.xyz * m);
     let e = cl_env(o, sd, u.sun_col.w);
-    // by the pixel alone: nothing accumulates the clouds over frames, so a jitter by the frame would only shimmer
+    // by the pixel alone: a pixel is drawn on for three frames (`fs_clouds_join`), so a jitter by the frame would only shimmer
     let jit = fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715))));
     let c = cl_march(o, d, select(1e9, dist, dist > 0.0), near, jit, 200, e);
     cl_first = c.first;
@@ -533,11 +533,13 @@ fn fs_clouds_join(@builtin(position) pos: vec4f) -> CloudsHalf {
     if (u.cl_move.w == 0.0) {
         let hs = vec2f(textureDimensions(clo_col));
         let dir = cl_dir(hp);
-        // the last picture that way, then where the cloud it shows was (clear sky: what is far off)
+        // the last picture that way, then where the cloud it shows was (clear sky: the one the ray beside it has just met, whose
+        // edge may have moved here, else what is far off)
         var q = cl_was(dir, 1e6, hs);
         if (q.x >= 0.0) {
             var f = textureLoad(clo_first, vec2i(q), 0).x;
-            let away = select(min(s.y, 1e6), f, f > 0.0);
+            let by = textureLoad(clp_first, hp / 2, 0).x;
+            let away = select(select(min(s.y, 1e6), by, by > 0.0), f, f > 0.0);
             q = cl_was(dir, away, hs);
             // (too near for how far the camera moved: its sides turn)
             if (q.x >= 0.0 && length(u.cl_move.xyz) < 0.004 * away) {
@@ -577,7 +579,10 @@ fn fs_clouds_mirror(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
     let o = (-u.ctr.xyz) * m;
     let sd = normalize(u.sun.xyz * m);
-    let c = cl_march(o, d, 1e9, 0.0, 0.5, 64, cl_env(o, sd, 1.0));
+    // (no flash: it is over before the strips come round)
+    var e = cl_env(o, sd, 1.0);
+    e.flash = 0.0;
+    let c = cl_march(o, d, 1e9, 0.0, 0.5, 64, e);
     if (c.first < 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
     // sunk into the air as far as they are (as the sky that way, a share that grows over the air's height)
     let far = 1.0 - exp(-c.first / 2500.0);

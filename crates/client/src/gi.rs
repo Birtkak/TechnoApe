@@ -38,7 +38,7 @@ struct Post {
 }
 
 /// A billow's light on the GPU (shader_sky_fx.wgsl `PuffL`), and how many billows a group of `cs_puff` lights.
-const PUFF_BYTES: usize = 160;
+const PUFF_BYTES: usize = 176;
 const PUFF_GROUP: u32 = 8;
 
 /// What a picture of the clouds was drawn by: the view, the camera in its frame, and the `clouds` of `Gi::record`.
@@ -48,6 +48,30 @@ struct CloudView {
     cam: DVec3,
     cf: usize,
     sky: [[f32; 4]; 9],
+}
+
+/// The strips the mirror's map is drawn in, one a frame.
+const STRIPS: u64 = 16;
+
+/// How the mirror's map was last drawn: in which frame and by what view, and the last frame that drew all of it.
+#[derive(Clone, Copy)]
+struct Mirrored {
+    frame: u64,
+    view: CloudView,
+    whole: u64,
+}
+
+impl Mirrored {
+    /// Whether `frame` draws all of the map, not a strip: it was left for a while, or shows other clouds. Never twice within
+    /// the strips' round: a fast flight or time warp changes them every frame.
+    fn all(last: &Option<Mirrored>, frame: u64, view: &CloudView) -> bool {
+        last.is_none_or(|m| {
+            let mut old = m.view;
+            // (the map leaves a lightning's flash out)
+            old.sky[6][3] = view.sky[6][3];
+            frame >= m.whole + STRIPS && (m.frame + 1 != frame || view.since(&old).is_none())
+        })
+    }
 }
 
 impl CloudView {
@@ -121,10 +145,10 @@ pub struct Gi {
     clouds_join: wgpu::RenderPipeline,
     cloud_part: [wgpu::TextureView; 3],
     cloud_join: [wgpu::BindGroup; 2],
-    /// The mirror's map of the clouds (gpu.rs `AirTable::mirror`), the frame it was last drawn in and by what view.
+    /// The mirror's map of the clouds (gpu.rs `AirTable::mirror`) and how it was last drawn.
     clouds_mirror: wgpu::RenderPipeline,
     mirror: wgpu::TextureView,
-    mirrored: Option<(u64, CloudView)>,
+    mirrored: Option<Mirrored>,
     cloud_now: Option<CloudView>,
     cloud_was: Option<CloudView>,
     trace0: wgpu::BindGroup,
@@ -137,6 +161,10 @@ pub struct Gi {
     gas_light: wgpu::ComputePipeline,
     gas_light1: wgpu::BindGroup,
     gas_shade: wgpu::RenderPipeline,
+    gas_dim: wgpu::RenderPipeline,
+    /// The share of the sun's light the gas leaves each pixel, and `gas_dim`'s group 1.
+    dim: wgpu::TextureView,
+    dim1: [wgpu::BindGroup; 2],
     gas_behind: wgpu::RenderPipeline,
     gas: wgpu::RenderPipeline,
     gas1: [wgpu::BindGroup; 2],
@@ -598,7 +626,6 @@ impl Gi {
                 utexture(0, fs),
                 buffer(6, vs, wgpu::BufferBindingType::Storage { read_only: true }),
                 wgpu::BindGroupLayoutEntry { binding: 7, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
-                texture(8, fs),
             ],
         });
         let gas1 = [0, 1].map(|p| {
@@ -609,15 +636,14 @@ impl Gi {
                     wgpu::BindGroupEntry { binding: 0, resource: view(&gbuf[p]) },
                     wgpu::BindGroupEntry { binding: 6, resource: puffs.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 7, resource: view(&veil) },
-                    wgpu::BindGroupEntry { binding: 8, resource: view(&albedo) },
                 ],
             })
         });
         let glayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&gbgl)], immediate_size: 0 });
-        let gas_pipe = |v, f, target: wgpu::ColorTargetState, primitive, depth_stencil| {
+        let gas_pipe = |v, f, layout: &wgpu::PipelineLayout, target: wgpu::ColorTargetState, primitive, depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(f),
-                layout: Some(&glayout),
+                layout: Some(layout),
                 vertex: wgpu::VertexState { module: shader, entry_point: Some(v), buffers: &[], compilation_options: Default::default() },
                 fragment: Some(wgpu::FragmentState { module: shader, entry_point: Some(f), targets: &[Some(target)], compilation_options: Default::default() }),
                 primitive,
@@ -627,10 +653,11 @@ impl Gi {
                 cache,
             })
         };
-        let seen = |f| {
+        let seen = |v, f| {
             gas_pipe(
-                "vs_puff",
+                v,
                 f,
+                &glayout,
                 wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL },
                 wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
                 // (tested where the gas begins, against what the G-buffer lacks: lava and the other opaque fluids)
@@ -643,15 +670,26 @@ impl Gi {
                 }),
             )
         };
-        let (gas, gas_behind) = (seen("fs_puff"), seen("fs_puff_behind"));
+        let (gas, gas_behind) = (seen("vs_puff", "fs_puff"), seen("vs_puff_behind", "fs_puff_behind"));
         let times = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add };
-        let gas_shade = gas_pipe(
-            "vs_puff_shade",
-            "fs_puff_shade",
-            wgpu::ColorTargetState { format: TARGETS[0], blend: Some(wgpu::BlendState { color: times, alpha: times }), write_mask: wgpu::ColorWrites::COLOR },
-            wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Front), ..Default::default() },
-            None,
-        );
+        let blend = Some(wgpu::BlendState { color: times, alpha: times });
+        const DIM: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+        let gas_shade = gas_pipe("vs_puff_shade", "fs_puff_shade", &glayout, wgpu::ColorTargetState { format: DIM, blend, write_mask: wgpu::ColorWrites::ALL }, wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Front), ..Default::default() }, None);
+        let dim = tex("gas shade", DIM, rt);
+        let dbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("gas dim"), entries: &[utexture(0, fs), texture(8, fs), texture(9, fs)] });
+        let dim1 = [0, 1].map(|p| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &dbgl,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: view(&gbuf[p]) },
+                    wgpu::BindGroupEntry { binding: 8, resource: view(&albedo) },
+                    wgpu::BindGroupEntry { binding: 9, resource: view(&dim) },
+                ],
+            })
+        });
+        let dlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&dbgl)], immediate_size: 0 });
+        let gas_dim = gas_pipe("vs_puff_dim", "fs_puff_dim", &dlayout, wgpu::ColorTargetState { format: TARGETS[0], blend, write_mask: wgpu::ColorWrites::COLOR }, Default::default(), None);
         let fubgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("fog-up"), entries: &[texture(2, fs)] });
         let fog_up1 = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &fubgl, entries: &[wgpu::BindGroupEntry { binding: 2, resource: view(&fog_tex) }] });
         let fulayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&fubgl)], immediate_size: 0 });
@@ -682,7 +720,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -800,9 +838,9 @@ impl Gi {
         rp.draw(0..3, 0..1);
     }
 
-    /// The clouds over the screen, after the water (ADR 0076); none when the frame has none (`Post::clouds`).
+    /// The clouds over the screen, after the water or, from under them, before it (ADR 0076, 0399); none when the frame has none (`Post::clouds`).
     /// `half`: the upsample of `clouds_half`'s march (ADR 0206) instead of a march per pixel (`clouds_res=full`).
-    pub fn clouds<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>, half: bool) {
+    pub fn clouds(&self, rp: &mut wgpu::RenderPass, half: bool) {
         rp.set_pipeline(if half { &self.clouds_up } else { &self.clouds });
         rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
         if half {
@@ -849,19 +887,24 @@ impl Gi {
         cp.set_bind_group(1, &self.gas_light1, &[]);
         cp.dispatch_workgroups((puffs.end - puffs.start).div_ceil(PUFF_GROUP), 1, 1);
         drop(cp);
-        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("gas shade"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.direct, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        rp.set_pipeline(&self.gas_shade);
-        rp.set_bind_group(0, main, &[]);
         // (before `record` counts the frame)
-        rp.set_bind_group(1, &self.gas1[(self.frame % 2) as usize], &[]);
-        rp.draw(0..36, puffs);
+        let p = (self.frame % 2) as usize;
+        let mut pass = |label, view, load, pipe, group: &wgpu::BindGroup, v, n| {
+            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(label),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load, store: wgpu::StoreOp::Store } })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rp.set_pipeline(pipe);
+            rp.set_bind_group(0, main, &[]);
+            rp.set_bind_group(1, group, &[]);
+            rp.draw(0..v, n);
+        };
+        pass("gas shade", &self.dim, wgpu::LoadOp::Clear(wgpu::Color::WHITE), &self.gas_shade, &self.gas1[p], 36, puffs);
+        pass("gas dim", &self.direct, wgpu::LoadOp::Load, &self.gas_dim, &self.dim1[p], 3, 0..1);
     }
 
     /// The target of the nearest water and glass (`Gpu::veil_pipelines`), for a frame with gas.
@@ -880,9 +923,8 @@ impl Gi {
     /// The clouds' map for the water's mirror, before the screen's pass and after `record`, in frames that show water: a
     /// strip of it, or all of it when the last frame's is missing or shows other clouds.
     pub fn clouds_mirror(&mut self, enc: &mut wgpu::CommandEncoder) {
-        const STRIPS: u32 = 16;
         let Some(now) = self.cloud_now else { return };
-        let kept = self.mirrored.is_some_and(|(f, v)| f + 1 == self.frame && now.since(&v).is_some());
+        let all = Mirrored::all(&self.mirrored, self.frame, &now);
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("clouds-mirror"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.mirror, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
@@ -893,13 +935,14 @@ impl Gi {
         });
         rp.set_pipeline(&self.clouds_mirror);
         rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
-        if kept {
-            let h = crate::gpu::CL_MIRROR / STRIPS;
-            rp.set_scissor_rect(0, (self.frame % STRIPS as u64) as u32 * h, crate::gpu::CL_MIRROR, h);
+        if !all {
+            let h = crate::gpu::CL_MIRROR / STRIPS as u32;
+            rp.set_scissor_rect(0, (self.frame % STRIPS) as u32 * h, crate::gpu::CL_MIRROR, h);
         }
         rp.draw(0..3, 0..1);
         drop(rp);
-        self.mirrored = Some((self.frame, now));
+        let whole = self.mirrored.filter(|_| !all).map_or(self.frame, |m| m.whole);
+        self.mirrored = Some(Mirrored { frame: self.frame, view: now, whole });
     }
 
     /// The clouds at half resolution, in passes of their own before the screen's (ADR 0206); after `record`. One in four
@@ -935,7 +978,7 @@ impl Gi {
 
 #[cfg(test)]
 mod tests {
-    use super::{CloudView, PUFF_BYTES, PUFF_GROUP};
+    use super::{CloudView, Mirrored, PUFF_BYTES, PUFF_GROUP, STRIPS};
     use glam::DVec3;
     use wgpu::util::DeviceExt;
 
@@ -1351,13 +1394,30 @@ mod tests {
         assert_eq!(with(&|v| v.sky[7][0] += 10.0), None, "the clock");
     }
 
+    /// The water's map of the clouds is drawn whole after a gap or a jump, never in a row and not for a flash (ADR 0399).
+    #[test]
+    fn the_mirrors_map_is_drawn_whole_only_when_it_must() {
+        let view = CloudView { vp: glam::Mat4::IDENTITY, cam: DVec3::new(0.0, 4000.0, 0.0), cf: 0, sky: [[0.5; 4]; 9] };
+        let last = Some(Mirrored { frame: 100, view, whole: 50 });
+        let (mut flash, mut jump) = (view, view);
+        flash.sky[6][3] += 0.5;
+        jump.cam.x += 500.0;
+        assert!(Mirrored::all(&None, 7, &view), "the first");
+        assert!(!Mirrored::all(&last, 101, &view), "the next");
+        assert!(!Mirrored::all(&last, 101, &flash), "a flash");
+        assert!(Mirrored::all(&last, 101, &jump), "a jump");
+        assert!(Mirrored::all(&last, 130, &view), "a while without water");
+        assert!(!Mirrored::all(&Some(Mirrored { frame: 100, view, whole: 100 }), 101, &jump), "twice in a row");
+        assert!(Mirrored::all(&Some(Mirrored { frame: 100 + STRIPS - 1, view, whole: 100 }), 100 + STRIPS, &jump));
+    }
+
     /// What the shaders and the buffers must agree on: the mirror map's side, and a billow's light (`PuffL`).
     #[test]
     fn the_gas_and_the_mirror_are_laid_out_as_the_shaders_read_them() {
         assert!(include_str!("clouds.wgsl").contains(&format!("const CL_MIRROR: f32 = {}.0;", crate::gpu::CL_MIRROR)));
         let s = include_str!("shader_sky_fx.wgsl");
-        // (ten vec4f: a vec3f and the number after it are one)
-        assert!(s.contains("struct PuffL { sun: array<vec4f, 4>, around: array<vec4f, 4>, air: vec3f, shade: f32, thru: vec3f, seen: u32 };") && PUFF_BYTES == 10 * 16);
+        // (eleven vec4f: a vec3f and the number after it are one)
+        assert!(s.contains("struct PuffL { sun: array<vec4f, 4>, around: array<vec4f, 4>, air: vec3f, shade: f32, thru: vec3f, seen: u32, fog: vec4f };") && PUFF_BYTES == 11 * 16);
         let group = s.lines().zip(s.lines().skip(1)).find(|(_, l)| l.starts_with("fn cs_puff(")).unwrap().0;
         assert_eq!(group, format!("@compute @workgroup_size({})", PUFF_GROUP * 6), "six threads a billow");
     }
