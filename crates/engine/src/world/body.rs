@@ -519,17 +519,17 @@ impl Body {
         use std::sync::atomic::Ordering::SeqCst;
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
         // what was cached is freed outside the locks: the frame thread's physics takes them per column)
-        let tiles = {
+        // (the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
+        // before the scar in the new epoch; a part made before it is either dropped here or not kept, `heat_part`)
+        let (tiles, heat) = {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
-            std::mem::take(&mut *m)
+            (std::mem::take(&mut *m), std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
         };
         let (spots, levels) = match &self.baked {
             Some(b) => (std::mem::take(&mut *b.spots.lock().unwrap_or_else(|e| e.into_inner())), std::mem::take(&mut *b.levels.lock().unwrap_or_else(|e| e.into_inner()))),
             None => Default::default(),
         };
-        // (after the epoch moved: a part made before it is either dropped here or not kept, `heat_part`)
-        let heat = std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()));
         drop((tiles, spots, levels, heat));
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
@@ -761,6 +761,13 @@ impl Body {
             m.insert(key, p);
         }
         p
+    }
+    /// Column (face, i, j)'s height as `heat_part` keeps it, if it does.
+    pub(super) fn kept_height(&self, face: u8, i: i32, j: i32) -> Option<f64> {
+        if SCARS_SEEN.get() != usize::MAX {
+            return None;
+        }
+        self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).get(&(face, i, j)).copied().flatten().map(|p| p.2)
     }
     /// `heats` with its column's part made afresh (the reference of `heat_part`'s keeping).
     #[cfg(test)]

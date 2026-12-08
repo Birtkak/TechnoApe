@@ -221,6 +221,8 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - Version 27 (2026-12-08, the developer's call) lies on disk as a 26 does. A 26 or older has the water lying on its
   generated sea ice taken back once, as it loads (`Liquids::clear_sheets`): a bug had spilt the sea there. Water a player
   poured straight onto the ice goes with it. A build from before 27 refuses a 27.
+- Water stored over ground a strike has changed since loads at generation's level where it is the sea, a lake or a river
+  (`Liquids::level_reshaped`, 2026-12-08, every version); elsewhere it loads awake and runs to its new place.
 - What each version added (from the comment on `VERSION`; versions are by those ADRs, not 0016): 2 water (ADR
   0020); 3 the world's time (0022); 4 the world of 1 m blocks (0033); 5 every player's health and hunger (0040);
   6 and 7 the shared coordinates (0041) and the name of the baked map (0043); 8 the live air grid; 9 the river

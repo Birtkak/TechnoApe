@@ -271,6 +271,8 @@ impl Liquids {
             if n.kind != crate::fluids::WATER || n.water == 0 || n.stack != 1 || self.heat.contains_key(&a) {
                 continue;
             }
+            // (before the air: it keeps the column's height, which the air asks, 26 us made in a crater)
+            let [hf, hs] = g.heats(n.col, [n.floor as f64, n.surface() as f64 / U as f64]);
             let (ta, p) = g.air(n.col, n.surface() as f64 / U as f64);
             let tb = ph.boils_at(p);
             // shortcut: stored sea does not freeze, until ice by physics (roadmap step 7) gives the sea's sheet a rule
@@ -279,7 +281,6 @@ impl Liquids {
             let aired = lo >= hi && (n.ceil == OPEN || g.ice(n.col, n.ceil));
             // its held rock is looked at only where it could matter: rock under or at it over its boiling point, or
             // freezing air over it. shortcut: the walls' rock is taken as near the column's own as that tells
-            let [hf, hs] = g.heats(n.col, [n.floor as f64, n.surface() as f64 / U as f64]);
             let near = (hf as f64).max(hs as f64);
             let freezing = aired && (ta < ph.tf || p < ph.pt);
             if near < tb + REST_K && !freezing {

@@ -750,6 +750,10 @@ impl Body {
         if let Some(e) = self.tiles.map.lock().unwrap().get(&(face, 0, x, y)) {
             return e.0.h[(i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P];
         }
+        // (kept with the column's heat: 26 us made in a crater, and the stored water's air asks it every round)
+        if let Some(h) = self.kept_height(face, i, j) {
+            return h;
+        }
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         self.height_at(face as usize, ci, cj, self.dir(face as usize, ci, cj), 0)
     }
