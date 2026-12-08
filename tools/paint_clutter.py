@@ -475,6 +475,58 @@ def wire():
     return m.write("copper", "a coil of copper wire, tied twice", item=0.5)
 
 
+def tube(m, x, z, y, key, sealed, s=1.0):
+    """A glass tube standing on its foot at (x, z), `y` up: a filament between its plate and the glass; `sealed`, its glass closed in a silver tip
+    and its filament alight."""
+    def glass(face, px, py, w, h):
+        if face in ("top", "bottom"):
+            return R("tin", 6.4)
+        return R("glint", 7) if px == 1 and py < h - 2 else R("tin", 6.2) if px in (0, w - 1) or py in (0, h - 1) else None
+    a, b = round(8 * s), round(13 * s)
+    m.box((x - a / 2 + 0.5, y, z - a / 2 + 0.5), (a - 1, max(1, round(3 * s)), a - 1), metal((key, "foot"), None, "wrought iron"), share=f"{key} foot")
+    y += max(1, round(3 * s)) - 0.1
+    m.box((x - a / 2, y, z - a / 2), (a, b, a), glass, share=f"{key} glass")
+    inner = max(1, round(2 * s))
+    m.box((x - inner / 2 - 0.5 * s, y + 1, z - inner / 2), (inner, b - 3, inner), lambda f, px, py, w, h: R("ember", 5.4 if sealed else 2.0), share=f"{key} filament")
+    m.box((x - 2.4 * s, y + 2, z - 1.5 * s), (1, b - 5, round(3 * s)), metal((key, "plate"), None, "wrought iron"), share=f"{key} plate")
+    if sealed:
+        m.box((x - a / 4, y + b - 0.2, z - a / 4), (a // 2, max(1, round(2 * s)), a // 2), metal((key, "tip"), None, "tin"), share=f"{key} tip")
+    else:
+        m.box((x - 1, y + b - 0.2, z - 1), (2, 5, 2), lambda f, px, py, w, h: R("tin", 6.5 if f != "top" else 1.0), share=f"{key} neck")
+
+
+def circuitry():
+    """To the first circuit (ADR 0402): solder on its spool, a tube before and after the vacuum pump, and the circuit they make on a plank."""
+    m = Model("solder")
+    def wound(face, x, y, w, h):
+        return R("tin", (5.4 if y % 2 else 3.6) + 0.4 * rnd("solder", face, x, y))
+    for k in range(2):
+        m.box((11, 2, 11), (10, 8, 10), wound, (0, 45 * k, 0), share="solder")
+        for n, y in enumerate([0.1, 9.9]):
+            m.box((9 + 0.02 * k, y + 0.05 * k, 9), (14, 2, 14), wood("spool"), (0, 45 * k, 0), share="spool")
+    m.box((20.5, 5, 15), (7, 1, 1), metal("solder end", None, "tin"), (0, 0, 14))
+    written = m.write("cassiterite", "grey wire on a wooden spool", item=0.45)
+    for name, sealed, note in [("open tube", False, "a glass bulb with a filament, its neck open"), ("vacuum tube", True, "a glass bulb closed in silver, its filament alight")]:
+        m = Model(name)
+        tube(m, 16, 16, 2, "tube", sealed)
+        for k, (x, z) in enumerate([(13.5, 13.5), (17.5, 13.5), (13.5, 17.5), (17.5, 17.5)]):
+            m.box((x, 0, z), (1, 2, 1), metal(("pin", k), None, "copper nugget"))
+        written += m.write("snow", note, item=0.45)
+    m = Model("circuit", 128)
+    m.box((3, 0, 6), (26, 2, 20), wood("board", 7))
+    wire = lambda k: metal(("trace", k), None, "native copper")
+    for k, (x, z, w, d) in enumerate([(5, 8, 22, 1), (5, 23, 22, 1), (5, 9, 1, 14), (26, 9, 1, 14), (15.5, 9, 1, 14), (9, 19, 14, 1)]):
+        m.box((x, 1.8 + 0.03 * k, z), (w, 1, d), wire(k))
+    for k, (x, z) in enumerate([(4.5, 7.5), (25.5, 7.5), (4.5, 22.5), (25.5, 22.5), (15, 18.5), (15, 7.5)]):
+        m.box((x, 1.9, z), (2, 2, 2), metal("blob", None, "tin"), share="blob")
+    for k, x in enumerate([10, 21.5]):
+        tube(m, x, 13.5, 1.9, "small", True, 0.75)
+    # a coil lying between the wires
+    m.box((10, 2.2, 20.2), (12, 2, 2), lambda f, x, y, w, h: R("copper nugget", 5.6 if x % 2 else 3.2))
+    written += m.write("log", "two tubes on a plank, copper wires soldered between them", item=0.6)
+    return written
+
+
 def clay(seed, inside=None):
     """Hand-built fired clay (the crucible, ADR 0141): coils laid round and smoothed, so a darker line every few
     rows, wavering; paler and drier toward the top, soot under the rim, a crack or two; the top face the rim's
@@ -1278,7 +1330,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

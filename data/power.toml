@@ -2,12 +2,13 @@
 # touch face to face, or through copper cable, are one network: its panels' power goes first to its lamps, what is
 # left into its stores, and at night the stores give it back. Electricity is one logic, no voltage tiers (ADR 0303).
 # shortcut: no wire losses or overloads yet (progression.md "Two ways to get it wrong").
-# `block`: the block it is (data/blocks.toml). `kind`: panel, store, use or wire.
+# `block`: the block it is (data/blocks.toml). `kind`: panel, dynamo, store, use or wire.
 # panel: `area` (m2) and `efficiency` (0..1) of its cells: it makes the sunlight's flux (1361 W/m2 at Terra's
 #   distance from the sun, by the inverse square) times both, times the cosine of the sun from its face (`tracks`:
 #   turned to the sun, the cosine 1), and nothing in shadow.
+# dynamo: `watts` it makes at its shaft's full rate, less in proportion; a load on its shaft only while its network wants power.
 # store: `capacity` (J) and `rate` (W in or out at most).
-# use: `watts` it draws; `lit`: the block it is while it has its full power (it gives light), back without.
+# use: `watts` it draws (a block with a window: only while it has work, at the share it gets); `lit`: the block it is while it has its full power (it gives light), back without.
 # wire: carries power between the machines it joins.
 
 # A flat panel of silicon cells under glass: 20 % (taste default; good silicon today, 15 to 23 %).
@@ -44,3 +45,16 @@ lit = "electric lamp lit"
 [[machine]]
 block = "copper cable"
 kind = "wire"
+
+# The dynamo (ADR 0402): its shaft's 240 W (data/shafts.toml) less a sixth lost in its windings.
+[[machine]]
+block = "dynamo"
+kind = "dynamo"
+watts = 200.0
+
+# The vacuum pump (ADR 0402): draws only while it has a tube to empty, and works at the share of this it gets. A dynamo behind one step gear
+# (about 165 W) runs it and a lamp (taste default).
+[[machine]]
+block = "vacuum pump"
+kind = "use"
+watts = 100.0

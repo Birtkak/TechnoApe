@@ -91,6 +91,11 @@ pub(crate) enum Pot {
     Two,
 }
 
+/// Whether the driven machine `d` runs by wire, not off a shaft (the vacuum pump).
+fn by_wire(d: &engine::recipes::FurnaceDef) -> bool {
+    engine::power::MACHINES.of(d.block).is_some()
+}
+
 /// The slots the window of the furnace `f` (its row `d`) shows.
 fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     use engine::furnace::{IN2, MOULD};
@@ -831,7 +836,7 @@ pub(crate) fn cat_name(cat: Cat) -> String {
         // (a machine's works are its own: no fire's heat, and the shaft that turns it is not a temperature)
         Cat::Machine(m) => RECIPES.furnaces.get(m).map_or(String::new(), |f| {
             let name = cap(ITEMS.name(f.block));
-            if f.driven { format!("{name}, turned by a shaft") } else { name }
+            if by_wire(f) { format!("{name}, run by wire") } else if f.driven { format!("{name}, turned by a shaft") } else { name }
         }),
     }
 }
@@ -908,9 +913,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer and the two boilers, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump and the two boilers, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
-    assert!(machines == 7 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 8 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -2559,13 +2564,17 @@ impl App {
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
-                (Some(_), false) => ("Needs a turning shaft".to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) => (if by_wire(def) { "Needs power by wire" } else { "Needs a turning shaft" }.to_string(), [1.0, 0.55, 0.45, 1.0]),
                 // (what went in is something it works, so only the Out slot holds it up)
                 (None, _) if f.slots[IN].or(f.slots[IN2]).is_some() => ("Out is full".to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (None, _) => ("Nothing to work".to_string(), dim),
             };
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
-            let shaft = if turns { "The shaft turns" } else { "The shaft stands" };
+            let shaft = match (by_wire(def), turns) {
+                (true, _) => "Runs by wire",
+                (_, true) => "The shaft turns",
+                _ => "The shaft stands",
+            };
             p.text_px(i[0], i[1] + SIZE + 30.0, shaft, if turns { dim } else { faint }, small);
             return;
         }

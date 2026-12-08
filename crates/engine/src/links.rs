@@ -10,7 +10,10 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     let blast = |f: u16| crate::recipes::RECIPES.furnace(f).and_then(|f| f.blast).map(|b| b.0);
     let blown = d.z == 0 && (blast(a) == Some(b) || blast(b) == Some(a));
     let chute = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == "chute");
-    crate::shaft::linked(a, b, d) || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
+    // (a cable reaches out to every electric machine it touches, ADR 0402; they show nothing for it)
+    let electric = |id: u16| crate::power::MACHINES.of(id).map(|m| m.kind);
+    let cable = electric(a) == Some(crate::power::Kind::Wire) && electric(b).is_some();
+    crate::shaft::linked(a, b, d) || cable || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
 /// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
@@ -60,7 +63,7 @@ mod tests {
         let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
         let a = crate::shaft::axis(id("wooden shaft")).unwrap();
         assert_eq!(turn(id("gearbox"), |d| if d == b { id("wooden shaft 1") } else { 0 }), 0);
-        for m in ["crusher", "sawmill", "trip hammer", "wire drawer", "bellows"] {
+        for m in ["crusher", "sawmill", "trip hammer", "wire drawer", "bellows", "dynamo"] {
             assert_eq!(turn(id(m), |d| if d == b { id("gearbox") } else if d == a { id("crusher") } else { 0 }), 1, "{m}");
         }
     }
@@ -74,6 +77,18 @@ mod tests {
         assert!(!linked(chute, chute, IVec3::X) && !linked(chute, chute, -IVec3::Y));
         for m in ["chest", "crusher", "wooden shaft", "air"] {
             assert!(!linked(chute, id(m), IVec3::Z) && !linked(id(m), chute, -IVec3::Z), "{m}");
+        }
+    }
+
+    /// A cable reaches out to a cable, a lamp and a dynamo on any side, to no stone; a dynamo shows no shaft's coupling for a cable.
+    #[test]
+    fn a_cable_links_to_what_is_electric() {
+        let id = |n: &str| BLOCKS.id(n);
+        for d in [IVec3::X, -IVec3::Y, IVec3::Z, -IVec3::Z] {
+            for m in ["copper cable", "electric lamp", "electric lamp lit", "dynamo", "vacuum pump"] {
+                assert!(linked(id("copper cable"), id(m), d), "{m}");
+            }
+            assert!(!linked(id("copper cable"), id("granite"), d) && !linked(id("dynamo"), id("copper cable"), d));
         }
     }
 

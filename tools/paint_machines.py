@@ -1562,8 +1562,158 @@ def dial(face, x, y, w, h):
     return pc.R("wrought iron", 1) if r > 4.4 and (x + y) % 2 and dy > -3 else pc.R("fat", 6.5)
 
 
+def windings(key, across=False):
+    """A coil of copper wire, its turns one over another (`across`: along the box's length)."""
+    def p(face, x, y, w, h):
+        k = x if across else y
+        return pc.R("copper nugget", (5.6 if k % 2 else 3.4) + 0.5 * pc.rnd("windings", key, face, x, y) - (0.8 if face == "bottom" else 0.0))
+    return p
+
+
+def copper_cable():
+    """A cable in black cloth through the middle of its cell, an arm to every electric block it touches, a copper clamp where they meet."""
+    m = Parts("copper cable")
+    cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
+    m.box((13, 13, 13), (6, 6, 6), pc.metal("cable clamp", ramp="copper nugget"))
+    for side, at, size, ring, broad in [("+x", (18.5, 14, 14), (14, 4, 4), (27, 13.5, 13.5), (2, 5, 5)), ("-x", (-0.5, 14, 14), (14, 4, 4), (3, 13.5, 13.5), (2, 5, 5)),
+                                        ("+y", (14, 18.5, 14), (4, 14, 4), (13.5, 27, 13.5), (5, 2, 5)), ("-y", (14, -0.5, 14), (4, 14, 4), (13.5, 3, 13.5), (5, 2, 5)),
+                                        ("+z", (14, 14, 18.5), (4, 4, 14), (13.5, 13.5, 27), (5, 5, 2)), ("-z", (14, 14, -0.5), (4, 4, 14), (13.5, 13.5, 3), (5, 5, 2))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, cloth(side))
+        m.box(ring, broad, pc.metal(("cable ring", side), ramp="copper nugget"))
+    return m.write("copper", "a cable in black cloth, a copper clamp in its middle")
+
+
+def electric_lamp(lit):
+    """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`)."""
+    m = Parts("electric lamp lit" if lit else "electric lamp")
+    iron = lambda key: pc.metal(("lamp", key), ramp="wrought iron")
+    bronze = lambda key: pc.metal(("lamp", key), ramp="bronze")
+    m.box((7, 0, 7), (18, 3, 18), iron("foot"))
+    m.box((11, 2.8, 11), (10, 5, 10), bronze("socket"))
+    def glass(face, x, y, w, h):
+        return pc.R("glint", 7) if x == 2 and 1 < y < h - 2 else pc.R("tin", 6) if x in (0, w - 1) or y in (0, h - 1) else None
+    m.box((13, 7.6, 13), (6, 3, 6), glass)
+    m.box((9, 10.4, 9), (14, 13, 14), glass)
+    m.box((11, 23.2, 11), (10, 3, 10), glass)
+    if not lit:
+        m.box((15, 10, 15), (2, 9, 2), lambda face, x, y, w, h: pc.R("copper nugget", 4.5 if y % 2 else 2.5))
+    for k, (x, z) in enumerate([(7, 15), (23, 15), (15, 7), (15, 23)]):
+        m.box((x + 0.3 * (16 - x - 1) / 8, 2.9, z + 0.3 * (16 - z - 1) / 8), (2, 26, 2), iron("bar"), share="lamp bar")
+    m.box((6.8, 28, 14.8), (19, 2, 3), iron("top one"))
+    m.box((14.8, 28.2, 6.8), (3, 2, 19), iron("top two"))
+    glow = """
+[[point]]
+name = "bulb"
+part = "body"
+at = [4.0, 4.2, 4.0]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "lamp glow", point = "bulb" }]
+"""
+    return m.write("copper", "a glass bulb in an iron cage" + (", alight" if lit else ""), more=glow if lit else "")
+
+
+def dynamo():
+    """An early dynamo nearly two blocks tall, the shaft through it along x: two upright iron cores wound with copper under a heavy yoke, their
+    pole shoes round the armature on the shaft, and in front of it the commutator under its brushes."""
+    m = Parts("dynamo", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("dynamo", key), ramp="wrought iron")
+    bronze = lambda key: pc.metal(("dynamo", key), ramp="bronze")
+    m.box((1, 0, 1), (30, 4, 30), pc.wood("dynamo bed", 6))
+    m.box((6, 3.8, 3), (17, 3, 26), iron("foot"))
+    for k, z in enumerate([2, 21]):
+        # a pole shoe, hollowed round the armature by its two lips, and the core over it in its coil between two flanges
+        m.box((7, 6.6, z), (15, 20, 9), iron(("shoe", k)))
+        m.box((7.4, 21, 10.6 if k == 0 else 18.4), (14, 5, 3), iron(("lip over", k)))
+        m.box((7.4, 6.8, 10.6 if k == 0 else 18.4), (14, 4, 3), iron(("lip under", k)))
+        m.box((6, 26.4, z - 1), (17, 2, 11), bronze(("flange under", k)))
+        m.box((7, 28.2, z), (15, 20, 9), windings(("coil", k)))
+        m.box((8, 28.1, z - 0.8), (13, 20, 10), windings(("coil wide", k)))
+        m.box((6, 47.9, z - 0.7), (17, 2, 11), bronze(("flange over", k)))
+    m.box((5, 49.8, 1), (19, 9, 30), iron("yoke"))
+    for k, z in enumerate([5, 24]):
+        m.box((12.5, 58.5, z), (4, 2, 4), bronze(("yoke bolt", k)))
+    # the maker's plate, and two terminals on the yoke
+    m.box((4.5, 52, 11), (1, 5, 10), bronze("plate"))
+    # bearings, the far one past the commutator
+    for k, x in enumerate([1.2, 27.8]):
+        m.box((x, 3.7, 11), (3, 8, 10), iron(("bearing foot", k)))
+        m.box((x - 0.2, 11.5, 11.4), (3, 9, 9), bronze(("bearing", k)))
+    # the brushes: copper gauze held down on the commutator from either side, a lead from each up to its coil
+    for k, z in enumerate([6.8, 21.2]):
+        m.box((24.2, 15, z), (3, 2, 4), pc.metal(("brush", k), ramp="native copper"))
+        m.box((24.7, 16.8, z + 1), (2, 13, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.6 + (y % 3 == 0)))
+        m.box((21.8, 29.4, z + 1.1), (5, 2, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.8))
+    m.part("shaft", [4, 4, 4])
+    axle(m, "dynamo axle")
+    disc(m, 8, 13, 9, windings("armature", True), (16, 16), "dynamo armature")
+    def bars(face, x, y, w, h):
+        return pc.R("native copper", 5.5 if (x if w > h else y) % 2 else 2.2)
+    disc(m, 23.4, 4, 11, bars, (16, 16), "dynamo commutator")
+    ends(m, "dynamo coupling")
+    return m.write("copper", "two tall coils under an iron yoke, the armature between their feet", more=working(about("x", "shaft")))
+
+
+def vacuum_pump():
+    """A vacuum pump driven by a motor, a block and a half tall: the wound motor on an iron bed turns a wheel, behind it two bronze barrels whose
+    pistons go up and down in turn, and on the table over the motor a tube under a glass bell, a gauge beside it."""
+    m = Parts("vacuum pump", w=256)
+    iron = lambda key: pc.metal(("vacuum", key), ramp="wrought iron")
+    bronze = lambda key: pc.metal(("vacuum", key), ramp="bronze")
+    copper = lambda key: pc.metal(("vacuum", key), ramp="copper nugget")
+    m.box((1, 0, 1), (30, 3, 30), iron("bed"))
+    motor = (10.5, 9.5)
+    disc(m, 7, 13, 13, iron("motor"), motor, "vacuum motor")
+    for k, x in enumerate([4.5, 20.2]):
+        disc(m, x, 2, 11, windings("motor end"), motor, "vacuum motor end")
+    m.box((8, 2.8, 4), (11, 3, 11), iron("motor foot"))
+    # the table on four legs
+    for k, (x, z) in enumerate([(2, 1.6), (27, 1.6), (2, 16), (27, 16)]):
+        m.box((x, 2.9, z), (3, 16, 3), iron(("leg", k)))
+    m.box((1.5, 18.6, 1.2), (29, 2, 18), bronze("table"))
+    # the bell: clear glass, its edges and a streak of light drawn
+    def glass(face, x, y, w, h):
+        if face == "bottom":
+            return None
+        if face == "top":
+            return pc.R("glint", 6.5) if x in (0, w - 1) or y in (0, h - 1) else None
+        return pc.R("glint", 7) if x == 2 and 2 < y < h - 5 else pc.R("tin", 6.5) if x in (0, w - 1) or y in (0, h - 1) else None
+    m.box((6, 20.5, 4), (12, 17, 12), glass)
+    m.box((8, 37.4, 6), (8, 3, 8), lambda face, x, y, w, h: pc.R("tin", 6.3) if face != "bottom" else None)
+    m.box((10.5, 40.2, 8.5), (3, 3, 3), pc.metal("bell knob", ramp="tin"))
+    m.box((5, 20.4, 3), (14, 1, 14), copper("bell seat"))
+    m.box((10, 21.3, 8), (4, 3, 4), pc.wood("tube foot"))
+    m.box((10.5, 24.2, 8.5), (3, 8, 3), lambda face, x, y, w, h: pc.R("ember", 6.5) if x == 1 and 1 < y < 6 else pc.R("tin", 6) if (x + y) % 2 else None)
+    # the pipe from the bell to the barrels, and its gauge
+    m.box((22, 20.5, 8), (3, 9, 3), copper("gauge pipe"))
+    m.box((19.8, 29.2, 7.3), (7, 7, 4), bronze("gauge"), sides={"-z": dial, "+z": dial})
+    m.box((22.2, 21, 10.8), (3, 3, 12), copper("pipe back"))
+    # the barrels, eight sided
+    for k, x in enumerate([4, 19]):
+        m.box((x, 2.8, 21.5), (9, 23, 7), bronze(("barrel", k)))
+        m.box((x + 1, 2.7, 20.5), (7, 23, 9), bronze(("barrel wide", k)))
+        m.box((x - 0.5, 25.4, 20.2), (10, 2, 10), iron(("cap", k)))
+    m.box((12.8, 22, 23.5), (7, 3, 3), copper("cross pipe"))
+    for k, x in enumerate([8, 23]):
+        m.part(f"piston {k}", [4, 4, 4])
+        m.box((x - 0.5, 23, 24), (2, 14, 2), pc.metal(("vacuum rod", k), ramp="steel"))
+        m.box((x - 2.5, 36.6, 23), (6, 3, 4), iron(("rod head", k)))
+    m.part("wheel", [4, motor[0] / 4, motor[1] / 4])
+    m.box((3, motor[0] - 0.9, motor[1] - 0.9), (27, 2, 2), pc.metal("motor axle", ramp="steel"))
+    disc(m, 23.4, 3, 14, iron("wheel"), motor, "vacuum wheel")
+    disc(m, 23, 4, 5, bronze("wheel hub"), motor, "vacuum wheel hub")
+    m.box((26.2, motor[0] + 2.5, motor[1] - 1), (2, 2, 2), bronze("crank pin"))
+    n, secs = 12, 1.0
+    keys = about("x", "wheel", secs)
+    for part, way in [("piston 0", 1), ("piston 1", -1)]:
+        keys += [f'  {{ part = "{part}", t = {secs * k / n:.4f}, move = [0, {way * 0.9 * math.cos(2 * math.pi * k / n):.4f}, 0] }},' for k in range(n + 1)]
+    return m.write("copper", "two bronze barrels behind a motor, a tube under a glass bell on top", more=working(keys, secs).replace("its shaft does", "it has work and power by wire"))
+
+
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

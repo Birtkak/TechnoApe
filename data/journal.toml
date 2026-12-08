@@ -204,3 +204,30 @@ title = "Farming"
 question = "Could these be grown where they are wanted?"
 text = "A hoe turns dirt or grass into farmland; a potato or a carrot used on it is planted. Potatoes grow in spring and autumn and die in frost; carrots grow in spring and summer and stand a light frost. Ripe, a plant gives two to four."
 known_by = ["have:flint hoe", "have:copper hoe", "have:bronze hoe", "have:iron hoe", "have:steel hoe"]
+
+[[entry]]
+name = "lead"
+age = "steam"
+title = "Lead and solder"
+question = "Heavy grey cubes in the limestone."
+text = "Galena holds lead, which melts out in the crucible at 327 C. Lead and tin melted together give solder, which joins one wire to another."
+noticed_by = ["look:block:galena", "have:lead pebble"]
+known_by = ["have:lead ingot", "have:solder"]
+points_at = ["circuit"]
+
+[[entry]]
+name = "dynamo"
+age = "steam"
+title = "Dynamo"
+question = "A wire moved past iron twitches. Could a shaft do it without end?"
+text = "Iron plates wound with copper wire, on a turning shaft: a dynamo. Cable carries what it makes to lamps and to the vacuum pump. The faster it turns the more it gives."
+known_by = ["have:dynamo"]
+points_at = ["circuit"]
+
+[[entry]]
+name = "circuit"
+age = "steam"
+title = "The first circuit"
+question = "A wire carries power. Could it carry a choice?"
+text = "A glass bulb with a filament and a plate, pumped empty by a vacuum pump, lets a current through one way only. Two such tubes, copper wire and solder on planks make a circuit. The Steam Age is over."
+known_by = ["have:vacuum tube", "have:circuit"]

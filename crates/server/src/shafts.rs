@@ -144,7 +144,7 @@ impl Server {
     /// working while their furnace has work, its speed and its loads' drives kept; the parts that started or stopped
     /// turning told to everyone.
     pub(super) fn shafts(&mut self) {
-        if self.shafts.parts.is_empty() && self.world.turning.is_empty() {
+        if self.shafts.parts.is_empty() && self.world.turning.is_empty() && self.elec.working().next().is_none() {
             return;
         }
         self.shaft_nets();
@@ -182,7 +182,7 @@ impl Server {
                     Kind::Load { .. } => {
                         let working = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()),
-                            None => self.blows(b, m) || self.pumps_now(b) || self.digs_now(b),
+                            None => self.blows(b, m) || self.pumps_now(b) || self.digs_now(b) || self.elec.wanted(k),
                         };
                         Now::Load { working }
                     }
@@ -206,7 +206,9 @@ impl Server {
         }
         self.shafts.nets = if stale { None } else { Some(nets) };
         // the parts whose pace changed, set turning or standing too, to everyone
-        changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b))).map(|b| (*b, 0)));
+        // (an electric machine at work is told as one, at its clip's own pace)
+        changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0).map(|b| (*b, 0)));
+        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b)).map(|b| (b, shaft::LEVEL1)));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {

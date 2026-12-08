@@ -704,3 +704,23 @@ data/models/minecart.toml
 data/models/minecart.png
 data/models/ore cart.toml
 data/models/ore cart.png
+data/models/copper cable.toml
+data/models/copper cable.png
+data/models/dynamo.toml
+data/models/dynamo.png
+data/models/vacuum pump.toml
+data/models/vacuum pump.png
+data/models/lead ingot.toml
+data/models/lead ingot.png
+data/models/solder.toml
+data/models/solder.png
+data/models/open tube.toml
+data/models/open tube.png
+data/models/vacuum tube.toml
+data/models/vacuum tube.png
+data/models/circuit.toml
+data/models/circuit.png
+data/models/electric lamp.toml
+data/models/electric lamp.png
+data/models/electric lamp lit.toml
+data/models/electric lamp lit.png

@@ -253,6 +253,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the way you look, back brakes, jump gets out, the dig button takes it up. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, a chute over it and a digger beside it fill it where it stands; a chute under its rail and a conveyor that starts beside it
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
+- To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
+  (`["WIW", "ISI", "WIW"]`: 4 copper wire, 4 iron plates, a wooden shaft) takes 240 W by shaft and gives up to 200 W by wire: about 90 W straight on a portable boiler's
+  shaft, 165 W behind one step gear. `copper cable` joins it to what it touches: an `electric lamp` (60 W, lit only with all of it) and the `vacuum pump`
+  (`[" G ", "BCB", "IWI"]`: a pressure gauge, 2 bronze plates, a copper pipe, 2 iron plates, copper wire), which takes 100 W while it has work and turns an `open tube`
+  (`["GG", "WI"]`: 2 blown glass, copper wire, an iron plate make 2) into a `vacuum tube`. `["TWT", "WSW", "PPP"]` (2 vacuum tubes, 3 copper wire, solder, 3 planks) makes the
+  `circuit`; the world's first is told to everyone. Check: `cargo test -p server dynamo`, `cargo test -p server circuit`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

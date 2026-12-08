@@ -151,3 +151,10 @@ name = "steel"
 conduct = 48.0
 capacity = 3.85e6
 blocks = ["steel"]
+
+# Lead: 35 W/(m K), 11,340 kg/m3 x 129 J/(kg K).
+[[class]]
+name = "lead"
+conduct = 35.3
+capacity = 1.46e6
+blocks = ["lead"]

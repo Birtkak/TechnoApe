@@ -68,6 +68,11 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: driven rails", "/give driven rail 16"),
     ("Give: minecart", "/give minecart 1"),
     ("Give: ore cart", "/give ore cart 1"),
+    ("Give: dynamo", "/give dynamo 1"),
+    ("Give: copper cables", "/give copper cable 32"),
+    ("Give: electric lamps", "/give electric lamp 8"),
+    ("Give: vacuum pump", "/give vacuum pump 1"),
+    ("Give: open tubes", "/give open tube 8"),
     ("Give: boiler casings", "/give boiler casing 26"),
     ("Give: safety valve", "/give safety valve 1"),
     ("Give: pump", "/give pump 1"),
@@ -153,11 +158,17 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 Some(engine::shaft::Kind::Load { torque, speed }) => format!("Takes {:.0} W by shaft, ", torque * speed),
                 _ => String::new(),
             };
+            // (and what a wire carries from it or to it, ADR 0402)
+            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
+                Some(engine::power::Kind::Dynamo { watts }) => format!("gives up to {watts:.0} W by wire, "),
+                Some(engine::power::Kind::Use { watts, .. }) => format!("Takes {watts:.0} W by wire, "),
+                _ => String::new(),
+            };
             // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
             let hot = w.told_heat.get(&b).map_or(0.0, |h| *h as f32);
             let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("steam at {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
-            let mut note = format!("{power}{steam}{risk}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
+            let mut note = format!("{power}{wire}{steam}{risk}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
             }
@@ -3536,7 +3547,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
