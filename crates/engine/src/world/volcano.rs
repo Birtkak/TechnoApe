@@ -522,6 +522,11 @@ mod tests {
                 if made { b.heats_made(f, i, j, zs) } else { b.heats(f, i, j, zs) }
             }).collect()
         };
+        // and `col_height`, which reads the height kept with it
+        let heights = || cols.iter().all(|&(f, i, j)| {
+            let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
+            b.col_height(f, i, j) == b.height_at(f as usize, x, y, b.dir(f as usize, x, y), 0)
+        });
         let before = heats(true);
         PARTS_MADE.with(|n| n.set(0));
         assert_eq!(heats(false), before, "kept and made afresh");
@@ -529,11 +534,13 @@ mod tests {
         assert!(first <= cols.len(), "{first} parts for {} columns", cols.len());
         assert_eq!(heats(false), before);
         assert_eq!(PARTS_MADE.with(|n| n.get()), first, "the second time, none made");
+        assert!(cols.iter().all(|&(f, i, j)| b.kept_height(f, i, j).is_some()) && heights(), "the heights kept");
         // a scar at the spawn: its columns' heights are new, and so their heats
         b.add_scar(crate::world::Scar { dir: b.spawn, radius: 12.0, depth: 6.0, rim: 1.0 });
         let after = heats(true);
         assert_ne!(after, before, "the scar moved no heat");
         assert_eq!(heats(false), after, "kept across the scar");
+        assert!(heights(), "the heights, across the scar");
     }
 
     /// Lava lights what is round it as a lamp block does (lava basics): a lamp at a stored pool's surface beside the

@@ -8035,6 +8035,36 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     assert!(was == now, "what lies in its bowl loads as it lay: {} of {} columns differ", was.iter().zip(&now).filter(|(a, b)| a != b).count(), was.len());
 }
 
+/// Sea stored before a strike reshaped its bed loads as the sea there (`Liquids::level_reshaped`), the count held: it
+/// stood over the raised bed as a mound, and ran out over the sea (the report's world, 2026-12-08).
+#[test]
+fn the_sea_over_a_scar_loads_level() {
+    use engine::liquid::{Col, Ground, U};
+    let mut s = Server::new(2048, 32, 1, channel().1);
+    let b = s.world.bodies[0].clone();
+    let c = {
+        let g = s.world.ground();
+        (0..6u8).flat_map(|f| (1..20).flat_map(move |i| (1..20).map(move |j| Col::new(0, f, i * 100, j * 100)))).find(|&c| {
+            let (lo, hi) = g.generated(c);
+            hi - lo > 12 * U && g.gaps(c).len() == 1
+        }).expect("deep sea")
+    };
+    let cols: Vec<Col> = (-12..=12).flat_map(|x| (-12..=12).map(move |y| Col::new(0, c.face(), c.i() + x, c.j() + y))).collect();
+    for &c in &cols {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        water.materialize(&engine::world::Solid::at(bodies, edits, sky, *time), c);
+    }
+    let stored = s.world.water.stored();
+    s.world.add_scar(0, engine::world::Scar { dir: b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5), radius: 8.0, depth: 5.0, rim: 2.0 });
+    let was = s.world.water.counted();
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let (g, w) = (back.world.ground(), &back.world.water);
+    let off: Vec<i64> = cols.iter().filter_map(|&c| Some(w.column(c)?.last()?.surface() - g.generated(c).1)).filter(|d| d.abs() > U / 64).collect();
+    assert!(off.is_empty(), "{} columns off the sea's level: {off:?}", off.len());
+    assert!(w.stored() < stored, "those over the moved bed are the sea's again: {} of {stored} stored", w.stored());
+    assert_eq!(w.counted(), was);
+}
+
 /// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19:
 /// left there, 1,605 stacks woke in the new rock and over the new bowl, were thrown out at up to 486 m/s and held the
 /// tick at half a second); stacks beyond it stay.
