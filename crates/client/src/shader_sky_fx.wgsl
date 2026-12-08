@@ -615,8 +615,8 @@ fn fs_fx(i: FxOut) -> GOut {
 }
 
 // ---- billows of gas: smoke, steam, ash, dust (ADR 0395, 0397) ----
-// A billow is a ball of small cubes as the clouds are (clouds.wgsl): the ray through a pixel walks the cubes of the ball,
-// the clouds' own noise says which are filled, and the more of them it goes through the less is seen behind. Drawn over
+// A billow is a ball of cubes as the clouds are (clouds.wgsl): the ray through a pixel walks the cubes of the ball,
+// the clouds' own noise says which are filled, and the first it meets is a pane of even gas, seen through. Drawn over
 // the finished frame, far to near (fx.rs `gas_last`).
 // The shadows, the lamps and the sky's light are traced at the corners of its square and blended between: traced at each
 // cube, the light through a tree's leaves made a speckle of it, and every billow behind another would trace its own. That
@@ -655,7 +655,7 @@ fn puff_place(q: FxP) -> PuffAt {
 // The gas's cubes are the world's: a share of a block, the same for every billow there, so those that overlap fill the
 // same cubes and a plume is blocks, not a blur. They stand still and the gas drifts through them, as the clouds' do.
 // `w` a cube's sides by the radius, `at` the billow's middle in cubes (mod 64, for the numbers' sake), both along side, up
-// and their cross: two to four cubes across a billow
+// and their cross: two to four cubes across a billow (smaller ones as it draws in before the eye)
 struct PuffGrid { w: vec3f, at: vec3f };
 fn puff_grid(q: FxP, r: f32) -> PuffGrid {
     let b = g.bodies[min(q.body, MAX_BODIES - 1u)];
@@ -666,11 +666,13 @@ fn puff_grid(q: FxP, r: f32) -> PuffGrid {
     let i = tx_point(at.face, at.g + vec3f(1.0, 0.0, 0.0), gr) - o;
     let j = tx_point(at.face, at.g + vec3f(0.0, 1.0, 0.0), gr) - o;
     let l = length(qp) * (exp(gr.lnq) - 1.0);
-    let c = exp2(ceil(log2(max(r / length(i), 1e-3) * 0.45)));
+    // (by each side: near the planet's corners the columns are narrow)
+    let m = vec3f(length(i), l, length(j));
+    let c = exp2(ceil(log2(max(r / m, vec3f(1e-3)) * 0.45)));
     // (the columns j run along the cross or against it, by the face)
     let way = sign(dot(j, cross(i, qp)));
     let n = vec3f(at.g.x, at.g.z, at.g.y * way) / c;
-    return PuffGrid(vec3f(length(i), l, length(j)) * c / r, n - 64.0 * floor(n / 64.0));
+    return PuffGrid(m * c / r, n - 64.0 * floor(n / 64.0));
 }
 // the way from its middle to corner k of its square, which faces the eye (its half side 1)
 fn puff_corner(o: PuffAt, k: u32) -> vec3f {
@@ -732,7 +734,7 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     let d = length(o.c);
     if (part == 5u) {
         // its shadow: down the sun's light to the ground there and as far on as a low sun draws it out
-        let r = PUFF_R * q.size;
+        let r = PUFF_HULL * PUFF_R * q.size;
         var reach = 0.0;
         let sd = normalize(g.sun_pos.xyz - o.c);
         let high = dot(o.up, sd);
@@ -882,6 +884,12 @@ fn puff_at(p: vec3f, seed: vec3f, gone: f32) -> f32 {
 // hides the land, a fire's smoke does not); a glowing one (a fireball) hides more
 const PUFF_THICK: f32 = 0.9;
 
+// how much gas cube `cell` of a billow holds (0: none): by its middle, and always some in the one round the billow's own,
+// else a small billow would blink as it drifts from cube to cube
+fn puff_cube(cell: vec3f, at: vec3f, w: vec3f, seed: vec3f, gone: f32) -> f32 {
+    return max(puff_at((cell + 0.5 - at) * w, seed, gone), select(0.0, 0.05, all(cell == floor(at))));
+}
+
 struct PuffG { @location(0) col: vec4f, @builtin(frag_depth) depth: f32 };
 
 // how much light `thick` radii of a billow stop, as a rate
@@ -909,7 +917,7 @@ fn fs_puff_behind(i: PuffOut) -> PuffG {
     return puff_seen(i, v, 1e30);
 }
 
-// a billow's gas from `near` to `till` metres away
+// a billow's gas, when the first of it is from `near` to `till` metres away
 fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     let v = normalize(i.rel);
     let m = mat3x3f(i.side, i.up, cross(i.side, i.up));
@@ -922,7 +930,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     let disc = PUFF_HULL * PUFF_HULL - dot(q, q);
     if (disc <= 0.0) { discard; }
     var end = -b + sqrt(disc);
-    var t = max(-b - sqrt(disc), near / i.r);
+    var t = max(-b - sqrt(disc), 0.0);
     end = min(end, till / i.r);
     // only the gas before what the pixel shows
     let wall = bitcast<f32>(textureLoad(gb_t, vec2i(i.clip.xy), 0).y);
@@ -942,9 +950,8 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     var first = -1.0;
     // (a line crosses at most three walls a cube's width)
     for (var k = 0; k < 32; k++) {
-        let at = (cell + 0.5 - i.at) * w;
         let on = min(min(next.x, min(next.y, next.z)), end);
-        if (on - t > 0.01 * w.x && puff_at(at, seed, gone) > 0.0) { first = t; mid = at; break; }
+        if (on - t > 0.01 * w.x && puff_cube(cell, i.at, w, seed, gone) > 0.0) { first = t; mid = (cell + 0.5 - i.at) * w; break; }
         t = on;
         if (t >= end) { break; }
         let s = select(vec3f(0.0), vec3f(1.0), next <= vec3f(t));
@@ -952,7 +959,8 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
         cell += sg * s;
         next += s * w * abs(inv);
     }
-    if (first < 0.0) { discard; }
+    // (met before `near`: the other pass draws its pane)
+    if (first < 0.0 || first * i.r < near) { discard; }
     let p = v * (first * i.r);
     let clip = g.view_proj * vec4f(p, 1.0);
     // (nearer than the near plane: cut as everything is)
@@ -974,7 +982,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     let col = unpack4x8unorm(i.b).rgb * tone * l;
     // (one pane a cube, more of it the deeper in the gas: by the way through all of them the far cubes' edges drew lines
     // over the near ones)
-    let thick = 0.5 + puff_at(mid, seed, gone);
+    let thick = 0.5 + puff_cube(cell, i.at, w, seed, gone);
     let a = (1.0 - exp(-puff_stops(i.r, i.glow, thick))) * puff_left(i.age);
     var out: PuffG;
     out.depth = clip.z / clip.w;
@@ -1053,7 +1061,7 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) f32 {
     var full = 0.0;
     for (var k = 0; k < 5; k++) {
         let p = o + d * mix(t0, t1, (f32(k) + 0.5) / 5.0);
-        full += 0.2 * step(0.0, puff_at((floor(p / i.w + i.at) + 0.5 - i.at) * i.w, seed, gone));
+        full += 0.2 * select(0.0, 1.0, puff_cube(floor(p / i.w + i.at), i.at, i.w, seed, gone) > 0.0);
     }
     // (much of what gas scatters goes on down: a thick one's shade is not black)
     let a = (1.0 - exp(-0.6 * puff_stops(i.r, 0.0, full * (t1 - t0)))) * puff_left(i.age) * 0.85;
