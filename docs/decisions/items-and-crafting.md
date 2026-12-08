@@ -1130,6 +1130,22 @@ The developer: "time to add more rotation machinery", naming none; these two are
 - **Numbers** (taste defaults): the sawmill 200 N m at 0.75 rad/s, 3 s a log; a portable boiler runs it beside a crusher.
 Shortcuts: no gear ratio (speed for force) and no upright shaft yet; a machine's window says "Working", not what it does.
 
+### The Steam Age up to the first circuit; the trip hammer [0399, 2026-12-08]
+The developer agreed the order from the portable boiler on: trip hammer (plates), wire drawer, glass, lead and solder,
+bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the first circuit. With it:
+- **Steel is made in the Steam Age**, its blast furnace blown by bellows on a shaft: the steel boiler needs it. The design had
+  it after electricity.
+- **The first circuit is a vacuum tube's**: a plank board, copper wire, solder (lead and tin), a glass tube. Silicon is the second.
+- **The solar panel will need silicon**, so glass does not skip the dynamo. To be changed with the glass, which cannot be
+  made yet. The cable and the lamp move to copper wire, the electrolyser to a circuit, when those exist.
+- **No lodestone**: a dynamo is an iron core wound with copper, as the first real ones were.
+- **The trip hammer, built**: the crusher's pattern (a `driven` furnace row, a load of 150 W, a melt a metal). An ingot of copper,
+  bronze or iron gives a plate of its weight in 4 s at full rate (taste default). Three cams on its shaft lift the head,
+  three strikes a turn, each heard (`hammer.strike`, the clip's event). It strikes whenever its shaft turns, with work or without.
+  Its model is about 2 m long (the developer: a model may be taller and wider than its block); only its own cell is solid.
+- **Iron plates** make the empty tank, the electric flywheel and the electrolyser, in place of as many ingots. The portable
+  boiler keeps its ingots: it drives the hammer.
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

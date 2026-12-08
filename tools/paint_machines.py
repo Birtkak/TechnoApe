@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
-portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398),
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer (ADR 0399),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -260,6 +260,90 @@ def sawmill():
     return m.write("log", "the oak shaft through it, a thick iron blade with sharp copper teeth on it up through a plank table, an oak frame", more=TURNING % (("shaft",) * 5))
 
 
+def trip_hammer():
+    """A trip hammer about 2 m long (the developer, 2026-12-08: a model may leave its block), the wooden shaft running through
+    its cell along x: three iron cams on the shaft lift an oak helve from under, hung between two posts behind it; past the
+    top of a cam the helve drops and its iron head strikes the anvil before the shaft, three strikes a turn. Over its own
+    cell it stays under the top, where a chute stands."""
+    m = Parts("trip hammer", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    reach, hang = 10.0, (28.5, -7.0)  # a cam's tip from the axle; the helve's pin (y, z)
+    half, rest = 2.5, 13.0  # half the helve's thickness; its slope down to the head lying on the anvil, degrees
+    # two long sills with cross beams, and on each sill the shaft's bearing
+    for k, x in enumerate([2, 26]):
+        m.box((x, 0, -14), (4, 4, 31), pc.wood(("sill back", k)))
+        m.box((x, 0, 17), (4, 4, 31), pc.wood(("sill front", k)))
+        m.box((x + 0.25, 3.75, 10), (3, 8, 12), pc.wood(("bearing block", k)))
+        m.box((x, 11.5, 11.5), (4, 9, 9), iron(("bearing", k)))
+    for k, z in enumerate([-12, 5, 24]):
+        m.box((5.5, 0.5, z), (21, 3, 4), pc.wood(("cross beam", k)))
+    # the two posts the helve hangs between, each with a brace before it, and its pin through them
+    for k, x in enumerate([5, 22]):
+        m.box((x, 2.75, -11), (5, 31, 8), pc.wood(("hammer post", k)))
+        m.box((x - 0.5, 33, -11.5), (6, 2, 9), copper(("post cap", k)))
+        m.box((x - 0.4, 8, -11.4), (6, 2, 9), iron(("post band", k)))
+    m.box((3, hang[0] - 2, hang[1] - 2), (26, 4, 4), iron("pin"))
+    # the anvil on its banded oak stump, before the cams' reach
+    m.box((7, 0.25, 32), (18, 7, 16), pc.wood("stump"))
+    m.box((6.5, 4, 31.5), (19, 2, 17), copper("stump band"))
+    m.box((11, 6.75, 35), (10, 3, 10), iron("anvil waist"))
+    m.box((8, 9.5, 33), (16, 3, 14), iron("anvil"))
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the helve, drawn at rest (sloping to the head), and the head, drawn level as it strikes
+    m.part("helve", [4, hang[0] / 4, hang[1] / 4])
+    slope = math.radians(rest)
+
+    def along(d, size, paint, up=0.0):
+        """A box about the helve's line, its middle `d` px from the pin, `up` off the line."""
+        y = hang[0] - d * math.sin(slope) + up * math.cos(slope)
+        z = hang[1] + d * math.cos(slope) + up * math.sin(slope)
+        m.box((16 - size[0] / 2, y - size[1] / 2, z - size[2] / 2), size, paint, (rest, 0, 0))
+
+    along(9, (7, 5, 28), pc.wood("helve back"))
+    along(37, (7, 5, 28), pc.wood("helve front"))
+    along(0, (9, 7, 7), iron("eye"))
+    along(25.5, (8, 6, 12), iron("shoe"), 0.5)
+    along(38, (8, 6, 2), copper("helve band"))
+    m.box((8.5, 12.5, 35.5), (15, 12, 9), iron("head"))
+    m.box((8, 14, 35), (16, 2, 10), copper("head band"))
+    # the shaft, as `wooden_shaft` draws it, and the cams on it
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("hammer shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("hammer shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    for k in range(3):
+        about_x(m, (5, 4, 7), reach - 3.5, 120 * k + 180, iron(("cam", k)), 13.5, share="cam")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("hammer coupling", side))
+
+    # the helve's slope with a cam's tip at `a` degrees under it (the shaft turns 90 degrees a second, towards a smaller
+    # angle), or at rest; at the top it lets go, and falls in FALL seconds (the tip it leaves is hidden in the helve)
+    def held(a):
+        dy, dz = hang[0] - 16 - reach * math.sin(math.radians(a)), 16 + reach * math.cos(math.radians(a)) - hang[1]
+        return min(rest, math.degrees(math.atan2(dy, dz) - math.asin(half / math.hypot(dy, dz))))
+    FALL = 0.22
+    lift, keys, strikes = [(t / 30, held(180 - 3 * t)) for t in range(41)], [], []
+    top = min(range(41), key=lambda i: lift[i][1])
+    beat = [p for i, p in enumerate(lift[:top + 1]) if i % 3 == 0 or i == top]
+    beat += [(lift[top][0] + FALL * f, lift[top][1] + (rest - lift[top][1]) * f * f) for f in (0.4, 0.7, 1.0)]
+    for k in range(3):
+        keys += [(round(t + k * 4 / 3, 3), round(a - rest, 2)) for t, a in beat]
+        strikes.append(round(beat[-1][0] + k * 4 / 3, 3))
+    keys.append((4.0, keys[0][1]))
+    text = TURNING % (("shaft",) * 5)
+    rows = "".join(f'  {{ part = "helve", t = {t}, turn = [{a}, 0, 0] }},\n' for t, a in keys)
+    ring = ", ".join(f'{{ t = {t}, sound = "hammer.strike", point = "anvil" }}' for t in strikes)
+    text = text.replace("]\n\n[[state]]", rows + f"]\nevent = [{ring}]\n\n[[state]]")
+    text += '\n[[point]]\nname = "anvil"\npart = "body"\nat = [4, 3, 10]\n'
+    return m.write("log", "the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump", more=text)
+
+
 def flat(ramp, t):
     """One calm metal: its wide faces at tone `t`, its thin edges by the light they get, a little uneven."""
     def p(face, x, y, w, h):
@@ -498,7 +582,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

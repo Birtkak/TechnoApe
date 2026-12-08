@@ -3468,14 +3468,14 @@ mod looked_tests {
     }
 
     /// A shaft's machine tells its power first (the developer, 2026-12-08): the most a boiler gives, either way it is
-    /// turned, and what a crusher or a sawmill takes at full rate; a shaft and a gearbox have none.
+    /// turned, and what a crusher, a sawmill or a trip hammer takes at full rate; a shaft and a gearbox have none.
     #[test]
     fn the_panel_tells_what_a_boiler_gives_and_a_machine_takes() {
         let mut w = World::new(256, 32, 1);
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
