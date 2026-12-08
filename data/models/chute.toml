@@ -1,0 +1,107 @@
+# A draft chute (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a square pipe of boards, a funnel over it and a spout under it where it is not joined); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [14, 18, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 12.0, 8.0]
+size = [16, 2, 16]
+uv = [56, 0]
+
+[[part]]
+name = "open+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 17.0, 7.0]
+size = [18, 4, 18]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [4.5, 20.5, 4.5]
+size = [23, 4, 23]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [2.0, 24.0, 2.0]
+size = [28, 7, 2]
+uv = [92, 32]
+
+[[part.boxes]]
+at = [2.1, 24.1, 4.0]
+size = [2, 7, 24]
+uv = [152, 32]
+
+[[part.boxes]]
+at = [1.5, 26.0, 1.5]
+size = [29, 2, 3]
+uv = [0, 63]
+
+[[part.boxes]]
+at = [1.4, 26.1, 4.2]
+size = [3, 2, 23]
+uv = [64, 63]
+
+[[part.boxes]]
+at = [2.0, 24.0, 28.0]
+size = [28, 7, 2]
+uv = [116, 63]
+
+[[part.boxes]]
+at = [27.9, 24.1, 4.0]
+size = [2, 7, 24]
+uv = [176, 63]
+
+[[part.boxes]]
+at = [1.5, 26.0, 27.7]
+size = [29, 2, 3]
+uv = [0, 94]
+
+[[part.boxes]]
+at = [27.8, 26.1, 4.2]
+size = [3, 2, 23]
+uv = [64, 94]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 18.0, 9.0]
+size = [14, 14, 14]
+uv = [116, 94]
+
+[[part.boxes]]
+at = [8.0, 28.0, 8.0]
+size = [16, 2, 16]
+uv = [172, 94]
+
+[[part]]
+name = "open-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.5, -0.1, 7.5]
+size = [17, 3, 17]
+uv = [0, 122]

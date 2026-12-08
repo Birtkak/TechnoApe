@@ -1042,6 +1042,19 @@ seconds=8
         a.len() == b.len() && a.iter().all(|(e, m)| b.get(e).is_some_and(|x| (x - m).abs() < 1e-9 * m.abs().max(1.0)))
     }
 
+    /// Glass (ADR 0399) is sand and limestone in a bloomery and in no cooler fire; a telescope takes a lens of it, and a
+    /// solar panel silicon, so glass alone makes no electricity.
+    #[test]
+    fn glass_is_melted_in_the_bloomery() {
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let w = RECIPES.works.iter().find(|w| w.out.0 == id("glass")).expect("a work makes glass");
+        assert_eq!((w.input, w.with, w.out), ((id("sand"), 4), Some((id("limestone rubble"), 1)), (id("glass"), 3)));
+        let top = |n: &str| RECIPES.furnaces.iter().find(|f| f.block == id(n)).unwrap().top;
+        assert!(w.heat <= top("bloomery") && w.heat > top("campfire") && w.machine.is_none());
+        let takes = |out: &str, what: &str| RECIPES.rows.iter().find(|r| r.out.0 == id(out)).unwrap().cells.iter().flatten().any(|c| c.contains(&id(what)));
+        assert!(takes("telescope", "glass") && takes("solar panel", "silicon"));
+    }
+
     /// Luna's water, air and suit: every furnace work and grid recipe whose items all say what they are (`chem`)
     /// keeps each element and each tank: its inputs are its output and what its input slot is left holding.
     #[test]

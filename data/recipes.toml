@@ -100,12 +100,11 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
-# The telescope (bugs/2026-11-30_19-20-07): a tube of three copper ingots. shortcut: no lens, as glass cannot be
-# made yet; a glass lens in its recipe once glass can.
+# The telescope (bugs/2026-11-30_19-20-07): a glass lens (ADR 0399) on a tube of two copper ingots.
 [[recipe]]
 name = "telescope"
-grid = ["I", "I", "I"]
-key = { I = "copper ingot" }
+grid = ["G", "I", "I"]
+key = { G = "glass", I = "copper ingot" }
 out = ["telescope", 1]
 
 [[recipe]]
@@ -318,13 +317,14 @@ key = { C = "clay" }
 out = ["raw hoe head mould", 1]
 
 # Electricity (research features 7 and 8; data/power.toml). The solar panel: silicon cells under glass on copper
-# (shortcut: glass cannot be made yet, so the panel waits for it: creative or /give until then); the tracker is the
+# (ADR 0399: silicon, so glass does not skip the dynamo; shortcut: silicon is only won from regolith yet, so on Terra the
+# panel is creative's or /give's until sand gives it); the tracker is the
 # panel on a rare-earth magnet motor, by hand; the flywheel a rotor of iron plates (ADR 0399); the lamp a bulb on
 # copper wire; three coils of copper wire make three blocks of cable (ADR 0399).
 [[recipe]]
 name = "solar panel"
-grid = ["GGG", "CCC"]
-key = { G = "glass", C = "copper ingot" }
+grid = ["GGG", " S ", "CCC"]
+key = { G = "glass", S = "silicon", C = "copper ingot" }
 out = ["solar panel", 1]
 
 [[recipe]]
@@ -634,6 +634,16 @@ in = ["iron pebble", 4]
 out = ["iron ingot", 1]
 heat = 1400
 seconds = 10
+
+# Glass (ADR 0399): sand, and limestone to make it melt lower and last, in the bloomery on charcoal. About soda-lime glass's
+# shares (shortcut: no soda); 8.6 t in, 7.5 t of glass out, the rest is the limestone's CO2 and slag.
+[[melt]]
+name = "glass"
+in = ["sand", 4]
+with = ["limestone rubble", 1]
+out = ["glass", 3]
+heat = 1400
+seconds = 12
 
 # Alloys: `with` = [item, n] is a second input. Both are needed, one in each of the two input slots, either
 # order. A melt or cast of one input runs only while the other input slot is empty, so what runs is never in
