@@ -113,6 +113,9 @@ impl Server {
                 super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr);
             }
             let drive = if def.driven { self.shafts.drive(k) } else { self.shafts.blast(&self.world, def, b) };
+            // (a steel boiler's heat is its pressure: ADR 0402)
+            let pressed = self.pressed(b, def);
+            let def = pressed.as_ref().unwrap_or(def);
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
             if wet || choked {
@@ -132,8 +135,12 @@ impl Server {
             if f.burning() != was {
                 self.fires_changed.push((b, f.burning()));
             }
+            let heat = f.heat;
             if f.idle() {
                 self.furnaces.remove(&k);
+            }
+            if pressed.is_some() {
+                self.strained(b, heat);
             }
             if lit > 0.0 {
                 if let Some(a) = self.atmos_mut(b.body as usize) {
@@ -158,7 +165,10 @@ impl Server {
         // every furnace's heat to everyone as it passes a step; one gone or cold again as 0 (ADR 0276)
         let mut heats = Vec::new();
         for (k, f) in &self.furnaces {
-            let step = (f.heat / engine::net::HEAT_STEP).round() as u16 * engine::net::HEAT_STEP as u16;
+            // (finer where steam's pressure is read from it, ADR 0402)
+            let fine = (engine::boiler::STEAM - 5.0..engine::boiler::BURST + 5.0).contains(&f.heat);
+            let by = if fine { 2.0 } else { engine::net::HEAT_STEP };
+            let step = ((f.heat / by).round() * by) as u16;
             let step = if f.heat <= engine::furnace::AIR_C + engine::net::HEAT_STEP { 0 } else { step };
             if self.heats.get(k).copied().unwrap_or(0) != step {
                 heats.push((unkey(*k), step));

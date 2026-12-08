@@ -51,13 +51,15 @@ pub enum Event {
     Jet { by: u32 },
     /// Player `by`'s grapple gun holds block `at` (ADR 0402): sent as `Jet` is, for its rope.
     Hook { at: Block, by: u32 },
+    /// The steel boiler at `at` burst (ADR 0402): its steam and its bang.
+    Burst { at: Block },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } => None,
         }
@@ -67,7 +69,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } => None,
         }
     }
 }
@@ -108,6 +110,7 @@ mod tests {
             (Event::Erupt { at }, vec![9, 0, 2, 6, 7, 144, 3]),
             (Event::Jet { by: 7 }, vec![14, 7]),
             (Event::Hook { at, by: 7 }, vec![15, 0, 2, 6, 7, 144, 3, 7]),
+            (Event::Burst { at }, vec![16, 0, 2, 6, 7, 144, 3]),
             (Event::Killed { id: 9, kind: 1, at, pos: [0.0; 3], fwd: [0.0; 3] }, [vec![12, 9, 1, 0, 2, 6, 7, 144, 3], vec![0; 36]].concat()),
         ];
         for (e, want) in cases {

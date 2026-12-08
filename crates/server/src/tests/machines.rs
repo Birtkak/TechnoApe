@@ -395,3 +395,115 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
     wait(&mut s, 0.5);
     assert!(s.clients[0].vitals.health < full, "{} of {full}", s.clients[0].vitals.health);
 }
+
+/// The steel boiler's 27 pieces placed by edits round `heart`, the last one by the server's own tick; a safety valve with `valve`.
+fn steel_boiler(s: &mut Server, heart: Block, valve: bool) {
+    let place: Vec<(Block, u16)> = engine::boiler::cells()
+        .map(|d| {
+            let n = if d == glam::IVec3::ZERO { "steel firebox" } else if d == engine::boiler::TOP && valve { "safety valve" } else { "boiler casing" };
+            (Block { pos: heart.pos + d, ..heart }, BLOCKS.id(n))
+        })
+        .collect();
+    let mut changed = place.clone();
+    for (b, m) in place {
+        s.world.set_block(b, m);
+    }
+    s.boilers(&mut changed);
+    s.note_shafts(&changed);
+    assert!(engine::boiler::formed(s.world.block(heart)), "formed");
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut f = Furnace { heat: 170.0, ..Default::default() };
+    f.slots[IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(id("water bucket"), 1) });
+    f.slots[FUEL] = Some(Stack::new(id("log"), 64));
+    s.furnaces.insert(key(heart), f);
+}
+
+/// ADR 0402: a steel boiler drives a crusher off the end of its shaft; its steam hardly used it bursts, hurting who stands by, half its casings
+/// left, its logs laid, every item counted; with a safety valve it goes on at the valve's pressure, dry too.
+#[test]
+fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
+    for valve in [false, true] {
+        let (mut s, l) = server_with(1);
+        let (feet, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 0), ..air };
+        steel_boiler(&mut s, heart, valve);
+        let a = engine::shaft::axis(s.world.block(heart)).unwrap();
+        let crusher = Block { pos: heart.pos + a * 2, ..heart };
+        s.world.set_block(crusher, BLOCKS.id("crusher"));
+        s.note_shafts(&[(crusher, BLOCKS.id("crusher"))]);
+        let sand = Block { pos: heart.pos + glam::IVec3::new(1, 1, 3), ..heart };
+        s.world.set_block(sand, BLOCKS.id("sand"));
+        // a full bucket that waits for the empty one to be taken out is not dry
+        let def = engine::recipes::RECIPES.furnace(s.world.block(heart)).unwrap();
+        let climbs = |s: &Server| s.pressed(heart, def).unwrap().rise;
+        let empty = Some(Stack::new(ITEMS.named("bucket").unwrap(), 1));
+        s.furnaces.get_mut(&key(heart)).unwrap().heat = 185.0;
+        let wet = climbs(&s);
+        s.furnaces.get_mut(&key(heart)).unwrap().slots[OUT] = empty;
+        assert_eq!(climbs(&s), wet);
+        let full = s.furnaces.get_mut(&key(heart)).unwrap().slots[IN].take();
+        assert!(climbs(&s) > wet, "dry");
+        let f = s.furnaces.get_mut(&key(heart)).unwrap();
+        (f.slots[IN], f.slots[OUT], f.heat) = (full, None, 170.0);
+        s.clients[0].phys.pos = feet;
+        s.clients[0].input = Some(Default::default());
+        drain(&l[0]);
+        wait(&mut s, 60.0);
+        assert!(s.shaft_speed(crusher) > 0.5, "valve {valve}: {} rad/s", s.shaft_speed(crusher));
+        assert_eq!(s.clients[0].vitals.health, vitals::MAX, "not yet");
+        wait(&mut s, 80.0);
+        let at = |d: glam::IVec3| s.world.block(Block { pos: heart.pos + d, ..heart });
+        let told = events(&drain(&l[0])).contains(&Event::Burst { at: heart });
+        if valve {
+            assert!(engine::boiler::formed(at(glam::IVec3::ZERO)) && !told);
+            assert_eq!(s.furnaces[&key(heart)].heat, engine::boiler::VALVE);
+            s.furnaces.get_mut(&key(heart)).unwrap().slots[IN] = None;
+            wait(&mut s, 60.0);
+            assert!(engine::boiler::formed(s.world.block(heart)), "dry, its valve saves it");
+            continue;
+        }
+        assert_ne!(s.world.block(sand), BLOCKS.id("sand"), "what lay on it falls");
+        assert!(told && engine::boiler::cells().filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
+        assert!(s.clients[0].vitals.health < vitals::MAX || s.clients[0].vitals.dead.is_some(), "hurt");
+        assert!(!s.furnaces.contains_key(&key(heart)));
+        assert_eq!(s.shaft_speed(crusher), 0.0);
+        let casings: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("boiler casing")).map(|l| l.stack.n as u32).sum();
+        assert_eq!(casings, 13);
+    }
+}
+
+/// ADR 0402: a pump on the boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle without water.
+#[test]
+fn a_pump_keeps_a_boiler_full() {
+    for wet in [true, false] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        steel_boiler(&mut s, heart, true);
+        let a = engine::shaft::axis(s.world.block(heart)).unwrap();
+        let pump = Block { pos: heart.pos + a * 2, ..heart };
+        s.world.set_block(pump, BLOCKS.id("pump"));
+        s.note_shafts(&[(pump, BLOCKS.id("pump"))]);
+        // a tank of water three under it
+        let pool = Block { pos: pump.pos - glam::IVec3::Z * 3, ..pump };
+        for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+            s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
+        }
+        let u = engine::liquid::U;
+        if wet {
+            let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, u, engine::fluids::WATER));
+        }
+        let left = |s: &Server| s.furnaces[&key(heart)].slots[IN].map_or(0, |s| s.payload as i64);
+        let gone = s.removed;
+        wait(&mut s, 120.0);
+        let boiled = s.removed - gone;
+        assert!(boiled > u / 4, "{boiled}");
+        if wet {
+            assert!(left(&s) > u * 9 / 10, "{} of {u} left", left(&s));
+        } else {
+            assert_eq!(left(&s), u - boiled, "nothing to lift");
+        }
+    }
+}

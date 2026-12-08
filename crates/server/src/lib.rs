@@ -38,6 +38,7 @@ mod roles;
 mod furnaces;
 mod power;
 mod shafts;
+mod boilers;
 mod chutes;
 mod gas;
 mod atmos;
@@ -619,6 +620,8 @@ pub struct Server {
     shafts: shafts::Shafts,
     /// Every chute, by its cell, found as the crops are (`chutes`).
     chutes: BTreeSet<PileKey>,
+    /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
+    boilers: boilers::Boilers,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

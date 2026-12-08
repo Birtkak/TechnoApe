@@ -58,6 +58,10 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: space suit", "/give space suit 1"),
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
+    ("Give: steel firebox", "/give steel firebox 1"),
+    ("Give: boiler casings", "/give boiler casing 26"),
+    ("Give: safety valve", "/give safety valve 1"),
+    ("Give: pump", "/give pump 1"),
     ("Go to Luna (survival: space suit on first)", "/goto luna"),
     ("Go to Mars (survival: space suit on first)", "/goto mars"),
     ("Go home to the spawn", "/goto home"),
@@ -124,6 +128,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     }
     match look {
         edit::Look::Block(b) => {
+            // (any cell of a steel boiler is the boiler)
+            let b = engine::boiler::of(w, b).unwrap_or(b);
             let m = w.block(b);
             let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
@@ -133,7 +139,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 Some(engine::shaft::Kind::Load { torque, speed }) => format!("Takes {:.0} W by shaft, ", torque * speed),
                 _ => String::new(),
             };
-            let mut note = format!("{power}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
+            // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
+            let hot = w.told_heat.get(&b).map_or(0.0, |h| *h as f32);
+            let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("steam at {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
+            let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
+            let mut note = format!("{power}{steam}{risk}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
             }
@@ -572,7 +582,7 @@ fn the_playtest_command_rows_name_what_the_game_has() {
         let (verb, rest) = cmd[1..].split_once(' ').unwrap_or((&cmd[1..], ""));
         assert!(engine::net::complete("/").1.iter().any(|c| c == verb), "{row}: {cmd}");
         match verb {
-            "give" => assert!(engine::items::ITEMS.named(rest.trim_end_matches(" 1")).is_some(), "{row}: {cmd}"),
+            "give" => assert!(engine::items::ITEMS.named(rest.trim_end_matches(|c: char| c == ' ' || c.is_ascii_digit())).is_some(), "{row}: {cmd}"),
             "weather" | "goto" => assert!(engine::net::complete(&format!("/{verb} ")).1.iter().any(|o| o == rest), "{row}: {cmd}"),
             _ => {}
         }
@@ -2355,6 +2365,7 @@ impl App {
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
+        let hit = engine::boiler::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
@@ -3501,7 +3512,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");

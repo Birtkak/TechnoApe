@@ -7302,3 +7302,28 @@ ramp = "wolf eye rich"
 name = "wolf eye r8"
 rgb = "#efe09f"
 ramp = "wolf eye rich"
+
+[[colour]]
+name = "boiler casing dark"
+rgb = "#4d5567"
+ramp = "boiler casing"
+
+[[colour]]
+name = "boiler casing shade"
+rgb = "#656e7d"
+ramp = "boiler casing"
+
+[[colour]]
+name = "boiler casing"
+rgb = "#808791"
+ramp = "boiler casing"
+
+[[colour]]
+name = "boiler casing lit"
+rgb = "#989d9d"
+ramp = "boiler casing"
+
+[[colour]]
+name = "boiler casing light"
+rgb = "#b4b6aa"
+ramp = "boiler casing"

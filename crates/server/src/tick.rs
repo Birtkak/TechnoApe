@@ -605,6 +605,7 @@ impl Server {
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
         self.burn(&mut changed);
+        self.bursts(&mut changed);
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();
@@ -724,6 +725,7 @@ impl Server {
         let formed = changed.len()..changed.len() + forming.len();
         changed.extend(forming);
         lap.mark("falls");
+        self.boilers(&mut changed);
         self.note_crops(&changed);
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
@@ -985,6 +987,7 @@ impl Server {
         // the furnaces burn and work; one dug lays what it held (ADR 0141)
         lap.mark("changed");
         // the shafts turn (the first machines): each crusher's drive for its furnace step
+        self.pumps();
         self.shafts();
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)

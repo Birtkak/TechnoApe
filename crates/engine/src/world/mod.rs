@@ -820,6 +820,8 @@ pub struct World {
     /// The blocks the dev heat gun has warmed near this client, K over the place's rest (`ToClient::DevHot`): what the
     /// look-at panel adds to their temperature. Empty on the server, whose heat is `Server::dev_heat`.
     pub dev_hot: FxMap<Block, f32>,
+    /// On the client, each warm furnace's heat as the server told it, C (`net::ToClient::Heats`): a boiler's is its pressure.
+    pub told_heat: FxMap<Block, u16>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.
     pub water: Liquids,
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189): the server's live columns; what every

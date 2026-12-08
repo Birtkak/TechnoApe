@@ -475,7 +475,7 @@ impl Recipes {
     /// The furnace that block `m` is, if it is one.
     /// (a turned twin, the portable boiler's, is the block it drops)
     pub fn furnace(&self, m: u16) -> Option<&FurnaceDef> {
-        let base = crate::blocks::BLOCKS.get(m).and_then(|d| d.drops.filter(|_| d.turn != 0)).unwrap_or(m);
+        let base = crate::blocks::BLOCKS.get(m).map_or(m, |d| d.upright());
         self.furnaces.iter().find(|f| f.block == base)
     }
 

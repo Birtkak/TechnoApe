@@ -389,8 +389,12 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
 
 /// The item a turned twin is placed from (a laid log, a turned shaft, ladder or bed's foot); any other block itself.
 pub fn turned_of(m: u16) -> u16 {
-    let twin = |d: &&crate::blocks::Def| d.lays || d.climb || (d.lie && d.above.is_some()) || crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle());
-    BLOCKS.get(m).filter(twin).and_then(|d| d.drops).unwrap_or(m)
+    let twin = |d: &crate::blocks::Def| d.lays || d.climb || (d.lie && d.above.is_some());
+    match BLOCKS.get(m) {
+        Some(d) if twin(d) => d.drops.unwrap_or(m),
+        Some(d) if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) => d.upright(),
+        _ => m,
+    }
 }
 
 /// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a

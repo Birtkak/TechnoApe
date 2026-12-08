@@ -1453,3 +1453,45 @@ name = "grapple gun"
 grid = ["SCP", "WGW", " K "]
 key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
 out = ["grapple gun", 1]
+
+# The steel boiler's pieces (ADR 0402): 26 casings, the firebox, and a safety valve in one casing's place.
+[[recipe]]
+name = "boiler casing"
+grid = ["PP", "PP"]
+key = { P = "steel plate" }
+out = ["boiler casing", 4]
+
+[[recipe]]
+name = "steel firebox"
+grid = ["PCP", "GBG", "PPP"]
+key = { P = "steel plate", C = "copper pipe", G = "bronze cog", B = "portable boiler" }
+out = ["steel firebox", 1]
+
+[[recipe]]
+name = "safety valve"
+grid = ["W", "G", "C"]
+key = { W = "copper wire", G = "pressure gauge", C = "boiler casing" }
+out = ["safety valve", 1]
+
+[[recipe]]
+name = "pump"
+grid = ["BGB", "PKP", " P "]
+key = { B = "bronze plate", G = "bronze cog", P = "copper pipe", K = "bucket" }
+out = ["pump", 1]
+
+# Its fire, the portable boiler's grate four times over. Over 180 C (10 bar) its heat is its pressure, which the server raises while
+# its steam is not used (crates/engine/src/boiler.rs).
+[[furnace]]
+block = "steel boiler"
+top = 180
+rise = 4
+fall = 2
+hrr = 300000
+
+[[melt]]
+name = "boil water for the steel boiler"
+in = ["water bucket", 1]
+out = ["bucket", 1]
+heat = 100
+seconds = 300
+machine = "steel boiler"

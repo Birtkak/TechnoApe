@@ -23,9 +23,9 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] The grapple gun, off the same tank
 
 ## 4. The big boiler
-- [ ] The steel multiblock boiler, much stronger than the portable one
-- [ ] The pump: water to the boiler without buckets
-- [ ] Bursting when dry or over pressure, and the safety valve against it
+- [x] The steel multiblock boiler, much stronger than the portable one
+- [x] The pump: water to the boiler without buckets
+- [x] Bursting when dry or over pressure, and the safety valve against it
 
 ## 5. A factory on shafts
 - [ ] The steam digger: bores down and fills a chest

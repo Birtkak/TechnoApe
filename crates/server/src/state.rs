@@ -160,6 +160,7 @@ impl Server {
             elec: Default::default(),
             shafts: Default::default(),
             chutes: BTreeSet::new(),
+            boilers: Default::default(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),
@@ -239,6 +240,11 @@ impl Server {
         s.note_power(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
+        // a boiler that forms as it loads is a part and a furnace as one formed in play is
+        let mut formed = save.edits.iter().filter(|e| engine::boiler::heart(e.1)).copied().collect();
+        s.boilers(&mut formed);
+        s.note_crops(&formed);
+        s.note_shafts(&formed);
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once
         for (b, m) in &save.edits {

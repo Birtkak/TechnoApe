@@ -98,3 +98,34 @@ inertia = 20.0
 friction = 5.0
 torque = 200.0
 speed = 0.75
+
+# The steel boiler (ADR 0402): a firebox alone and the boiler's two ends are only shafts; formed, its two cylinders give
+# eight times the portable boiler's, 3000 W, at the same speed.
+[[part]]
+block = "steel firebox"
+kind = "shaft"
+inertia = 1.0
+friction = 1.0
+
+[[part]]
+block = "boiler axle"
+kind = "shaft"
+inertia = 1.0
+friction = 1.0
+
+[[part]]
+block = "steel boiler"
+kind = "engine"
+inertia = 400.0
+friction = 20.0
+torque = 8000.0
+speed = 1.5
+
+# The pump (ADR 0402): while it fills a boiler. 75 W lifts far more than it does; most is lost, as in the first ones.
+[[part]]
+block = "pump"
+kind = "load"
+inertia = 10.0
+friction = 5.0
+torque = 150.0
+speed = 0.5

@@ -2829,3 +2829,154 @@ grade = 3
 sound = "metal"
 colour = [0.58, 0.61, 0.65]
 metal = 0.6
+
+# The steel boiler (ADR 0402; crates/engine/src/boiler.rs): 26 casings, 3 x 3 x 3 round a steel firebox in the middle of the
+# bottom layer, become one boiler, its shaft along the firebox's; the casing over its middle may be a safety valve. A formed
+# piece drops what was placed. `alike`: the block whose rows in shafts.toml and recipes.toml a turned one follows.
+
+[[block]]
+id = 373
+name = "boiler casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 374
+name = "steel firebox"
+model = "steel firebox"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 375
+name = "steel firebox 1"
+model = "steel firebox"
+turn = 1
+drops = "steel firebox"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 376
+name = "safety valve"
+model = "safety valve"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 377
+name = "steel boiler"
+window = "crucible"
+model = "steel boiler"
+drops = "steel firebox"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 378
+name = "steel boiler 1"
+window = "crucible"
+model = "steel boiler"
+turn = 1
+drops = "steel firebox"
+alike = "steel boiler"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 379
+name = "boiler wall"
+model = "boiler wall"
+drops = "boiler casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 380
+name = "boiler axle"
+model = "boiler axle"
+drops = "boiler casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 381
+name = "boiler axle 1"
+model = "boiler axle"
+turn = 1
+drops = "boiler casing"
+alike = "boiler axle"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 382
+name = "boiler valve"
+model = "boiler valve"
+drops = "safety valve"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+# The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
+
+[[block]]
+id = 383
+name = "pump"
+model = "pump"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
