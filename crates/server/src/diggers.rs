@@ -24,11 +24,11 @@ impl Server {
         self.diggers.get(&key(b)).is_some_and(|d| d.at.is_some())
     }
 
-    /// The next block under the digger at `b`, layer by layer, and what it gives; None when it is done, or the block is not for it.
+    /// The next block under the digger at `b`, layer by layer, its middle last (the client stands the bit there), and what it gives; None when it is done, or the block is not for it.
     fn bores(&self, b: Block) -> Option<(Block, Vec<u16>)> {
         let w = &self.world;
         let n = w.bodies[b.body as usize].n;
-        let layer = |z: i32| (0..9).map(move |k| Block { pos: b.pos + IVec3::new((k + 4) % 9 % 3 - 1, (k + 4) % 9 / 3 - 1, -z), ..b });
+        let layer = |z: i32| (0..9).map(move |k| Block { pos: b.pos + IVec3::new((k + 5) % 9 % 3 - 1, (k + 5) % 9 / 3 - 1, -z), ..b });
         let inside = |c: &Block| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y);
         let at = (1..=DEEP).flat_map(layer).filter(inside).find(|c| BLOCKS.get(w.block(*c)).is_some_and(|d| d.solid || d.hardness > 0.0))?;
         let m = w.block(at);

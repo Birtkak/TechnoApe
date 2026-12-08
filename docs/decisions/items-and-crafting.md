@@ -1206,6 +1206,12 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   through it; a ring that does not agree stands. One gear, two to one, put in a row for more. The clutch is a door's pair: open, it is
   no part. The flywheel weighs far more than its size (taste default). `ToClient::Turning` tells a pace in doublings, not on or off,
   and each pace has one clock, so a line turns in step.
+- **Conveyor, built**: a part of the shaft line joined on its four sides, its speed the line's pace. The stacks on it are the loose bodies of ADR 0341, carried by friction:
+  the solver's ground has a speed there, and a pull to the belt's middle. A player rides by the same `World::turning` on both sides. It takes
+  from a holder behind and gives to one ahead, 8 at a time, so a belt holds a body about every 2 m and not one an item (taste default).
+- **Steam digger, built**: a 3 x 3 hole, 64 deep, into a chest beside it, rock as its rubble; it digs nothing that holds things. What it has bored is read off
+  the world, so nothing is saved. The rod and its bit are drawn by the client down the dug cells, no blocks (depth, width and speed
+  are taste defaults).
 
 ## No longer holds
 

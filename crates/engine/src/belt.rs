@@ -29,12 +29,13 @@ pub fn along(world: &World, b: Block, step: IVec3, p: DVec3) -> (f64, f64) {
     (0.5 + g.dot(step.as_dvec3()), 0.5 + g.dot(IVec3::new(-step.y, step.x, 0).as_dvec3()))
 }
 
-/// The belt that runs in cell `b`: its grid step, the metres a second it moves by now and the world's way along the grid's `d`.
+/// The belt that runs in cell `b`: its grid step and its speed now, m/s.
 fn moves(world: &World, b: Block) -> Option<(IVec3, f64)> {
     let l = *world.turning.get(&b)?;
     Some((runs(world.block(b))?, pace(l).min(MOST)))
 }
 
+/// The world's way along grid step `d` in cell `b`.
 fn way(world: &World, b: Block, d: IVec3) -> DVec3 {
     let (body, c) = (&world.bodies[b.body as usize], b.pos.as_dvec3() + 0.5);
     let (x, y) = (d.x as f64 * 0.5, d.y as f64 * 0.5);
@@ -105,7 +106,7 @@ mod tests {
             let (s, off) = along(&w, at(0), step, p);
             assert!((2.2..3.4).contains(&s) && (off - 0.5).abs() < 0.12, "turn {t}: {s} along, {off} across");
             // the player, on the second belt
-            let mut me = crate::phys::Player::new(&w, w.block_centre(at(0)) + up * 0.51);
+            let mut me = crate::phys::Player::at(w.block_centre(at(0)) + up * 0.51, side);
             let from = along(&w, at(0), step, me.pos).0;
             let rest = crate::phys::Input { fwd: me.fwd.as_vec3().to_array(), ..Default::default() };
             (0..(1.0 / crate::phys::DT) as usize).for_each(|_| drop(crate::phys::step(&w, &mut me, &rest, crate::phys::DT)));
