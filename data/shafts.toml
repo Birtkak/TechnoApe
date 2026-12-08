@@ -32,7 +32,7 @@ kind = "shaft"
 inertia = 0.5
 friction = 1.0
 
-# The gearbox (ADR 0397): two short oak axles crossed in a frame, a cog on each. Its cogs rub: the friction of five shafts.
+# The gearbox (ADR 0398): two short oak axles crossed in a copper frame, toothed wheels on each. Its cogs rub: the friction of five shafts.
 [[part]]
 block = "gearbox"
 kind = "gearbox"
@@ -60,7 +60,7 @@ friction = 5.0
 torque = 300.0
 speed = 0.5
 
-# The sawmill (ADR 0397): a round blade on the shaft through it. 200 N m at 0.75 rad/s is the crusher's 150 W, lighter and
+# The sawmill (ADR 0398): a round blade on the shaft through it. 200 N m at 0.75 rad/s is the crusher's 150 W, lighter and
 # quicker (taste default: the portable boiler runs a crusher and a sawmill together at about full rate).
 [[part]]
 block = "sawmill"

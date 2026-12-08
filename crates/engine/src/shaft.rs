@@ -27,7 +27,7 @@ pub enum Kind {
     /// Paddles of `width` m, reaching at most `dip` m into the stream, at `radius` m from the axle.
     Wheel { radius: f64, width: f64, dip: f64 },
     Shaft,
-    /// Bevel cogs in a frame (ADR 0397): joins shafts on its four sides, all at one speed.
+    /// Toothed wheels in a frame (ADR 0398): joins shafts on its four sides, all at one speed.
     Gearbox,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },

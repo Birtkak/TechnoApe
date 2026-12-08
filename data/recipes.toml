@@ -990,12 +990,12 @@ grid = ["P P", "P P"]
 key = { P = "planks" }
 out = ["chute", 2]
 
-# The gearbox and the sawmill (ADR 0397): a plank frame round crossed shafts, their cogs rimmed with copper; a plank table
+# The gearbox and the sawmill (ADR 0398): a copper frame and wheels round crossed shafts; a plank table
 # with a cast saw blade on a shaft. At a workbench.
 [[recipe]]
 name = "gearbox"
-grid = ["PSP", "SCS", "PSP"]
-key = { P = "planks", S = "wooden shaft", C = "copper ingot" }
+grid = ["CSC", "SPS", "CSC"]
+key = { C = "copper ingot", S = "wooden shaft", P = "planks" }
 out = ["gearbox", 1]
 
 [[recipe]]
@@ -1076,7 +1076,7 @@ heat = 1
 seconds = 6
 machine = "crusher"
 
-# The sawmill (ADR 0397): driven as the crusher. A log gives the planks the hand saw gives (a plank weighs a quarter of a
+# The sawmill (ADR 0398): driven as the crusher. A log gives the planks the hand saw gives (a plank weighs a quarter of a
 # log, so no more are in it); no saw wears and chutes feed it. One row a kind of log, as the charcoal's.
 [[furnace]]
 block = "sawmill"

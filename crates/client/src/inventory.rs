@@ -2523,6 +2523,8 @@ impl App {
             let (doing, c) = match (want, turns) {
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => ("Needs a turning shaft".to_string(), [1.0, 0.55, 0.45, 1.0]),
+                // (what went in is something it works, so only the Out slot holds it up)
+                (None, _) if f.slots[IN].or(f.slots[IN2]).is_some() => ("Out is full".to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (None, _) => ("Nothing to work".to_string(), dim),
             };
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);

@@ -1,4 +1,4 @@
-# The gearbox's and the sawmill's guide (ADR 0397; their numbers data/shafts.toml and data/recipes.toml). The boiler and its
+# The gearbox's and the sawmill's guide (ADR 0398; their numbers data/shafts.toml and data/recipes.toml). The boiler and its
 # shaft lie at turn 0, their axles along z; past the gearbox the line runs along x (`wooden shaft 1`).
 title = "Gearbox and sawmill"
 of = ["gearbox", "sawmill"]
@@ -12,7 +12,7 @@ place = [
     { at = [1, 0, 1], block = "wooden shaft" },
     { at = [1, 0, 2], block = "gearbox" },
 ]
-callout = [{ at = [1, 0, 2], text = "gearbox: planks, shafts, copper" }]
+callout = [{ at = [1, 0, 2], text = "gearbox: copper, shafts, a plank" }]
 
 [[step]]
 text = "Run shafts on from any side. Everything joined turns together at one speed."
