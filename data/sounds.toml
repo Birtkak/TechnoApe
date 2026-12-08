@@ -787,6 +787,17 @@ chain = [
 ]
 spread = { lowpass = 300 }
 
+# the trip hammer's head on its anvil, once a cam
+[[sound]]
+name = "hammer.strike"
+bus = "world"
+reach = 24
+gain = 0.45
+variants = 4
+pitch = 0.04
+from = [{ base = "base.ring", gain = 0.35 }, { base = "base.thud" }, { base = "base.click", gain = 0.5 }]
+chain = [{ pitch = -7 }, { highpass = 60 }, { lowpass = 3000 }]
+
 [[sound]]
 name = "furnace.clank"
 bus = "world"

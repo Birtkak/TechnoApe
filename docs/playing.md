@@ -205,3 +205,6 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with no saw worn; chutes feed and empty it. A portable boiler runs a crusher and a sawmill together. `/give gearbox`,
   `/give sawmill`. The look-at panel says what a boiler gives at most and what a machine takes at full rate
   ("Gives up to 375 W by shaft", "Takes 150 W by shaft"). Check: `cargo test -p server gearbox`, `cargo test -p engine gearbox`.
+- The trip hammer (ADR 0399), at a workbench (`["III", "PSP", "PIP"]`: 4 iron ingots, 4 planks, a wooden shaft): lines up with a shaft
+  or gearbox as the crusher does; right click: a copper, bronze or iron ingot in In gives a plate of it (4 s at full rate).
+  Iron plates make the empty tank, the electric flywheel and the electrolyser. `/give trip_hammer`. Check: `cargo test -p server trip_hammer`.

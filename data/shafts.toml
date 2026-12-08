@@ -69,3 +69,13 @@ inertia = 20.0
 friction = 5.0
 torque = 200.0
 speed = 0.75
+
+# The trip hammer (ADR 0399): three cams on the shaft lift its head. The crusher's load: 300 N m at 0.5 rad/s is 150 W
+# (taste default: the portable boiler runs it beside one other machine).
+[[part]]
+block = "trip hammer"
+kind = "load"
+inertia = 40.0
+friction = 5.0
+torque = 300.0
+speed = 0.5

@@ -319,7 +319,7 @@ out = ["raw hoe head mould", 1]
 
 # Electricity (research features 7 and 8; data/power.toml). The solar panel: silicon cells under glass on copper
 # (shortcut: glass cannot be made yet, so the panel waits for it: creative or /give until then); the tracker is the
-# panel on a rare-earth magnet motor, by hand; the flywheel an iron rotor in a case of ingots; the lamp a bulb on
+# panel on a rare-earth magnet motor, by hand; the flywheel a rotor of iron plates (ADR 0399); the lamp a bulb on
 # copper; three copper ingots draw out into three blocks of cable.
 [[recipe]]
 name = "solar panel"
@@ -336,7 +336,7 @@ out = ["solar tracker", 1]
 [[recipe]]
 name = "electric flywheel"
 grid = ["III", "ICI", "III"]
-key = { I = "iron ingot", C = "copper ingot" }
+key = { I = "iron plate", C = "copper ingot" }
 out = ["electric flywheel", 1]
 
 [[recipe]]
@@ -883,13 +883,13 @@ seconds = 20
 [[recipe]]
 name = "empty tank"
 grid = ["III", "I I", "III"]
-key = { I = "iron ingot" }
+key = { I = "iron plate" }
 out = ["empty tank", 1]
 
 [[recipe]]
 name = "electrolyser"
 grid = ["IGI", "CGC", "III"]
-key = { I = "iron ingot", G = "glass", C = "copper ingot" }
+key = { I = "iron plate", G = "glass", C = "copper ingot" }
 out = ["electrolyser", 1]
 
 [[recipe]]
@@ -1003,6 +1003,13 @@ name = "sawmill"
 grid = ["PBP", "PSP", "P P"]
 key = { P = "planks", B = "copper saw blade", S = "wooden shaft" }
 out = ["sawmill", 1]
+
+# The trip hammer (ADR 0399): an iron head on an oak helve, iron cams on the shaft and an iron anvil. At a workbench.
+[[recipe]]
+name = "trip hammer"
+grid = ["III", "PSP", "PIP"]
+key = { I = "iron ingot", S = "wooden shaft", P = "planks" }
+out = ["trip hammer", 1]
 
 # The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
 # bronze drum and cylinder beaten round a pail, on a stone firebox. At a workbench.
@@ -1132,6 +1139,38 @@ out = ["planks", 4]
 heat = 1
 seconds = 3
 machine = "sawmill"
+
+# The trip hammer (ADR 0399): driven as the crusher. An ingot gives a plate of its weight.
+[[furnace]]
+block = "trip hammer"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "beat copper plate"
+in = ["copper ingot", 1]
+out = ["copper plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+[[melt]]
+name = "beat bronze plate"
+in = ["bronze ingot", 1]
+out = ["bronze plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+[[melt]]
+name = "beat iron plate"
+in = ["iron ingot", 1]
+out = ["iron plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
 
 [[melt]]
 name = "copper from crushed chalcopyrite"
