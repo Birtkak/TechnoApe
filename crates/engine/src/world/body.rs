@@ -545,16 +545,18 @@ impl Body {
         v.iter().rev().find(|m| m.over(d, self.radius)).map(|m| m.stage)
     }
     /// The ground (top, band) melted ground of `stage` shows at unit direction `d`: a magma sea with plates of crust
-    /// adrift, a basalt crust with glowing cracks over magma, cold basalt. `far`: a cell of many patches, their commonest.
+    /// adrift, a basalt crust with glowing rivers and cracks over magma, cold basalt. The plates and rivers some hundreds
+    /// of metres apart show from orbit; the small ones only near (`far`: a cell of many of them).
     fn melt_ground(&self, stage: u8, d: DVec3, far: bool) -> [u16; 2] {
         let [magma, crust, basalt] = *MOLTEN;
-        let wave = |w: f64| self.baked.as_ref().filter(|_| !far).map_or(0.5, |b| {
+        let wave = |w: f64| self.baked.as_ref().map_or(0.3, |b| {
             let p = d * (self.radius * 24.0 / w);
-            b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32)
+            b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32).abs()
         });
         match stage {
-            0 => [if !far && wave(40.0) > 0.45 { crust } else { magma }, magma],
-            1 => [if far || wave(30.0).abs() < 0.12 { crust } else { basalt }, magma],
+            0 => [if wave(400.0) > 0.42 || (!far && wave(40.0) > 0.5) { crust } else { magma }, magma],
+            1 if wave(400.0) < 0.05 => [magma, magma],
+            1 => [if !far && wave(30.0) < 0.1 { crust } else { basalt }, magma],
             _ => [basalt, basalt],
         }
     }

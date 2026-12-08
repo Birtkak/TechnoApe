@@ -420,6 +420,8 @@ pub struct Streamer {
     look_dirty: bool,
     /// Slots touched since the last frame.
     touched: Vec<Key>,
+    /// A region was touched (`touch_ring`) and not all of it has gone out: `dispatch` keeps what the workers cannot take.
+    behind: bool,
     /// Walks done, for the benchmark line.
     pub walks: u64,
     /// Quad-buffer offsets released since the client last took them: their BLAS go too (ADR 0025, G).
@@ -695,6 +697,7 @@ impl Streamer {
             defs_rev: crate::live::rev(),
             look_dirty: false,
             touched: Vec::new(),
+            behind: false,
             walks: 0,
             released: Vec::new(),
             clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
@@ -1267,7 +1270,7 @@ impl Streamer {
     pub fn dispatch(&mut self, world: &World, reqs: &mut Vec<(f64, Key)>) {
         // no worker free: nothing goes out, whatever the order
         if self.inflight >= self.opts.max_inflight {
-            reqs.clear();
+            self.keep_behind(reqs);
             return;
         }
         // nearest first, as a stable sort hands them out (ties in the order asked), but sorted only as far as the
@@ -1295,6 +1298,19 @@ impl Streamer {
                 }
                 self.send(world, reqs[i as usize].1);
             }
+        }
+        self.keep_behind(reqs);
+    }
+
+    /// Empties `reqs`. While a touched region is behind, its chunks still to go out are touched again: a still camera's
+    /// frames ask only the touched ones, and a mesh that lands in place calls no walk.
+    fn keep_behind(&mut self, reqs: &mut Vec<(f64, Key)>) {
+        if self.behind {
+            let mut seen: FxMap<Key, ()> = FxMap::default();
+            let left = reqs.iter().map(|r| r.1).filter(|k| self.slots.get(k).is_some_and(|s| s.state != State::Pending && s.needs_job()) && seen.insert(*k, ()).is_none());
+            let left: Vec<Key> = left.collect();
+            self.behind = !left.is_empty() || self.inflight > 0;
+            self.touched.extend(left);
         }
         reqs.clear();
     }
@@ -1587,6 +1603,7 @@ impl Streamer {
             far < reach_m + bd.rad && far > from_m - bd.rad
         };
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();
+        self.behind = true;
         for k in keys {
             if let Some(sl) = self.slots.get_mut(&k) {
                 // (not urgent: a scar's region is thousands of chunks)
@@ -1986,6 +2003,21 @@ mod tests {
             assert!(t0.elapsed() < SETTLE_MAX, "never settled: {} missing, {} asked, {} in flight", st.missing, st.requests, s.inflight);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
+    }
+
+    /// Land changed over a whole region under a still camera: every chunk drawn is meshed again, however few the workers
+    /// take at once (the melting world's rings stayed green: an ask past `max_inflight` was forgotten, 2026-12-09).
+    #[test]
+    fn a_region_touched_is_all_meshed_again_under_a_still_camera() {
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 20.0;
+        settle(&mut s, &w, cam);
+        s.touch_region(&w, 0, w.bodies[0].spawn, w.bodies[0].radius * 4.0);
+        let out = settle(&mut s, &w, cam);
+        let stale = out.iter().filter(|d| d.key.body == 0 && s.slots.get(&d.key).is_some_and(|sl| sl.shown_v < sl.want_v)).count();
+        assert_eq!(stale, 0, "of {} drawn", out.len());
     }
 
     /// A body added at runtime (ADR 0357) streams as any other: a camera over its ground draws its chunks, and the

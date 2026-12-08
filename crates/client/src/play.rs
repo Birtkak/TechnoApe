@@ -1718,11 +1718,11 @@ impl App {
             }
             // the front's nearest point to the eye, and a stretch of it either way
             let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
-            for _ in 0..3 {
+            for _ in 0..4 {
                 self.front_n = self.front_n.wrapping_add(1);
                 // (golden steps fill the stretch evenly)
                 let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;
-                let round = a * SEEN_M / (b.radius * (run / b.radius).sin().abs().max(0.05));
+                let round = a * SEEN_M / 2.0 / (b.radius * (run / b.radius).sin().abs().max(0.05));
                 let d = glam::DQuat::from_axis_angle(m.dir, round) * mid;
                 let ground = b.height(d);
                 self.fx.play_named("fire front", &fx::At::point(i as u16, d * (ground + 10.0), DVec3::ZERO, ground));
