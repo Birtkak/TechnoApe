@@ -1,0 +1,368 @@
+//! Rails and the carts on them (ADR 0402). A rail's block is its shape: two ends, each a side of its cell at its floor or, at a slope's
+//! high end, at its top. A rail laid turns to meet the rails beside it (`shape`). A cart is a place on a rail and a speed along it, stepped by the
+//! server (`step`); a cell holds one cart at most, so what an ore cart carries is kept as a chest's, by its cell.
+//! shortcut: a line ends at a face seam of the grid; every cart weighs the same.
+use crate::blocks::BLOCKS;
+use crate::edit::TURNS;
+use crate::shaft::{pace, Kind, SHAFTS};
+use crate::world::{Block, World};
+use glam::{DVec3, IVec3};
+use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
+
+/// The items that are carts: to ride, and to carry a chest's worth.
+pub const RIDE: &str = "minecart";
+pub const ORE: &str = "ore cart";
+/// What a slope takes from or gives a cart, m/s2 along it: far less than a free fall, so a run of 8 m/s climbs about 7 blocks (taste default).
+const SLOPE: f64 = 3.0;
+/// Rolling friction, m/s2, and the share of its speed a cart loses a second.
+const ROLL: f64 = 0.1;
+const DRAG: f64 = 0.03;
+/// A driven rail: m/s a m/s of its line's pace, the most, and how hard it pulls or, its line standing, brakes, m/s2.
+const DRIVE: f64 = 4.0;
+const DRIVE_MOST: f64 = 12.0;
+const PULL: f64 = 6.0;
+/// The fastest a cart goes.
+pub const FASTEST: f64 = 16.0;
+/// Two carts' middles no nearer than this, m.
+pub const APART: f64 = 1.1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cart {
+    pub id: u32,
+    /// It carries items; else it is ridden.
+    pub ore: bool,
+    /// Its rail, how far along it, 0..1 from its first end, and its speed that way, m/s.
+    pub at: Block,
+    pub s: f64,
+    pub v: f64,
+    /// The player in it.
+    pub rider: Option<u32>,
+}
+
+fn flat(t: usize) -> IVec3 {
+    IVec3::new(TURNS[t][0], TURNS[t][1], 0)
+}
+
+/// Every rail: its block, and its two ends (a slope's high one last, with z 1; a driven rail's last is the way it points).
+static RAILS: LazyLock<Vec<(u16, [IVec3; 2])>> = LazyLock::new(|| {
+    let shape = |d: &crate::blocks::Def| {
+        let t = d.turn as usize;
+        match d.model.as_deref()? {
+            "rail" | "driven rail" => Some([-flat(t), flat(t)]),
+            "rail curve" => Some([flat(t), flat((t + 1) % 4)]),
+            "rail slope" => Some([-flat(t), flat(t) + IVec3::Z]),
+            _ => None,
+        }
+    };
+    BLOCKS.placeable().filter_map(|d| Some((d.id, shape(d)?))).collect()
+});
+
+/// The two ends of rail `m`; None for any other block.
+pub fn ends(m: u16) -> Option<[IVec3; 2]> {
+    RAILS.iter().find(|r| r.0 == m).map(|r| r.1)
+}
+
+/// Whether `m` is a driven rail: it keeps its shape.
+pub fn driven(m: u16) -> bool {
+    SHAFTS.of(m).is_some_and(|p| p.kind == Kind::Rail)
+}
+
+/// The rail that goes on from end `e` of the one at `b`, and which of its ends meets it.
+fn next(world: &World, b: Block, e: IVec3) -> Option<(Block, usize)> {
+    let n = world.bodies[b.body as usize].n;
+    [b.pos + e, b.pos + e - IVec3::Z].into_iter().find_map(|pos| {
+        let c = Block { pos, ..b };
+        if !(0..n).contains(&pos.x) || !(0..n).contains(&pos.y) || pos.z < 0 {
+            return None;
+        }
+        let k = ends(world.block(c))?.iter().position(|o| (o.x, o.y) == (-e.x, -e.y) && pos.z + o.z == b.pos.z + e.z)?;
+        Some((c, k))
+    })
+}
+
+/// The ends of the rail at `b` that meet another.
+fn met(world: &World, b: Block) -> Vec<IVec3> {
+    ends(world.block(b)).into_iter().flatten().filter(|e| next(world, b, *e).is_some()).collect()
+}
+
+/// The block the rail at `b` is when it meets the rails beside it: the ends that meet one kept, then the sides where a rail has an end to give,
+/// straight on before a curve; a rail alone as it lies. Only a straight rail climbs.
+pub fn shape(world: &World, b: Block) -> u16 {
+    let m = world.block(b);
+    if ends(m).is_none() || driven(m) {
+        return m;
+    }
+    let mut to = met(world, b);
+    for t in 0..4 {
+        let d = flat(t);
+        if to.iter().any(|e| (e.x, e.y) == (d.x, d.y)) {
+            continue;
+        }
+        let gives = |dz: i32| {
+            let c = Block { pos: b.pos + d + IVec3::Z * dz, ..b };
+            let Some(theirs) = ends(world.block(c)) else { return false };
+            // it has the end already, at the height of ours; or it can turn to: one end at most in use, and a slope only straight on
+            let ready = theirs.iter().any(|o| (o.x, o.y) == (-d.x, -d.y) && dz + o.z == dz.max(0));
+            let used = met(world, c);
+            let turns = match used[..] {
+                [] => true,
+                [o] => (o.x, o.y) == (d.x, d.y) || o.z == 0 && dz >= 0,
+                _ => false,
+            };
+            ready || !driven(world.block(c)) && turns
+        };
+        if let Some(dz) = [0, 1, -1].into_iter().find(|dz| gives(*dz)) {
+            to.push(d + IVec3::Z * dz.max(0));
+        }
+    }
+    let Some(&a) = to.first() else { return m };
+    let opposite = |e: &&IVec3| (e.x, e.y) == (-a.x, -a.y);
+    let z = to[1..].iter().find(opposite).or(to[1..].iter().find(|e| a.z == 0 && e.z == 0)).copied().unwrap_or(IVec3::new(-a.x, -a.y, 0));
+    // (a peak, both ends high, is a slope to the first)
+    let z = if a.z == 1 { IVec3::new(z.x, z.y, 0) } else { z };
+    let same = |e: &[IVec3; 2]| *e == [a, z] || *e == [z, a];
+    RAILS.iter().find(|r| !driven(r.0) && same(&r.1)).map_or(m, |r| r.0)
+}
+
+/// What an edit of `changed` does to the rails there and beside them: each one's new block, to be set in order.
+pub fn settle(world: &mut World, changed: &[(Block, u16)]) -> Vec<(Block, u16)> {
+    let laid: Vec<Block> = changed.iter().filter(|c| ends(c.1).is_some() && world.block(c.0) == c.1).map(|c| c.0).collect();
+    let mut out = Vec::new();
+    for b in laid {
+        let beside = [0, 1, -1].into_iter().flat_map(|dz| (0..4).map(move |t| Block { pos: b.pos + flat(t) + IVec3::Z * dz, ..b }));
+        for c in std::iter::once(b).chain(beside) {
+            let (was, now) = (world.block(c), shape(world, c));
+            if was != now {
+                world.set_block(c, now);
+                out.push((c, now));
+            }
+        }
+    }
+    out
+}
+
+/// How long the track of ends `e` is, m.
+fn length(e: [IVec3; 2]) -> f64 {
+    match e {
+        [a, b] if a.z + b.z > 0 => std::f64::consts::SQRT_2,
+        [a, b] if (a.x, a.y) == (-b.x, -b.y) => 1.0,
+        _ => std::f64::consts::FRAC_PI_4,
+    }
+}
+
+/// The point `s` (0..1) along the rail at `b`, on its cell's floor, and the unit way along it there; None off the rails.
+pub fn place(world: &World, b: Block, s: f64) -> Option<(DVec3, DVec3)> {
+    let [a, z] = ends(world.block(b))?.map(|e| e.as_dvec3() * DVec3::new(0.5, 0.5, 1.0));
+    let body = &world.bodies[b.body as usize];
+    let at = |s: f64| {
+        // (a curve is a quarter circle about the corner between its ends)
+        let g = if a.dot(z).abs() < 1e-9 && a.z + z.z == 0.0 {
+            let (sin, cos) = (s * std::f64::consts::FRAC_PI_2).sin_cos();
+            (a + z) - z * cos - a * sin
+        } else {
+            a.lerp(z, s)
+        };
+        let g = b.pos.as_dvec3() + DVec3::new(0.5, 0.5, 0.0) + g;
+        body.centre + body.dir(b.face as usize, g.x, g.y) * body.layer_r(g.z)
+    };
+    Some((at(s), (at(s + 0.01) - at(s - 0.01)).normalize_or_zero()))
+}
+
+/// The feet of who rides a cart at `p` (`place`).
+pub fn seat(world: &World, p: DVec3) -> DVec3 {
+    p + crate::phys::up(world, p) * 0.35
+}
+
+/// `v` brought towards `to` by at most `by`.
+pub fn towards(v: f64, to: f64, by: f64) -> f64 {
+    v + (to - v).clamp(-by, by)
+}
+
+/// Every cart `dt` seconds on: slopes, friction, driven rails, what stands in its way. One whose rail is gone stays where it was (the server takes
+/// it off).
+pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
+    for i in 0..carts.len() {
+        let mut c = carts[i];
+        let m = world.block(c.at);
+        let Some(mut e) = ends(m) else { continue };
+        if driven(m) {
+            let to = world.turning.get(&c.at).map_or(0.0, |l| (DRIVE * pace(*l)).min(DRIVE_MOST));
+            // on the way it goes; from rest, the way it points
+            c.v = towards(c.v, if c.v < -0.05 { -to } else { to }, PULL * dt);
+        } else {
+            c.v -= e[1].z as f64 * SLOPE * dt;
+            c.v = towards(c.v * (1.0 - DRAG * dt), 0.0, if e[1].z == 0 { ROLL * dt } else { 0.0 });
+        }
+        c.v = c.v.clamp(-FASTEST, FASTEST);
+        // a cart ahead and slower takes its speed, and gives its own
+        if let (true, Some((p, way))) = (c.v != 0.0, place(world, c.at, c.s)) {
+            for j in (0..carts.len()).filter(|j| *j != i) {
+                let o = carts[j];
+                let near = o.at.body == c.at.body && o.at.face == c.at.face && (o.at.pos - c.at.pos).abs().max_element() <= 2;
+                let Some((q, theirs)) = near.then(|| place(world, o.at, o.s)).flatten() else { continue };
+                let n = (q - p).normalize_or_zero();
+                let (mine, its) = (c.v * way.dot(n), o.v * theirs.dot(n));
+                if q.distance(p) < APART && mine > 0.0 && mine > its {
+                    carts[j].v = mine * if theirs.dot(n) < 0.0 { -0.9 } else { 0.9 };
+                    c.v = its * way.dot(n).signum();
+                }
+            }
+        }
+        let mut go = c.v * dt;
+        while go != 0.0 {
+            let (long, k) = (length(e), (go > 0.0) as usize);
+            let s = c.s + go / long;
+            let on = next(world, c.at, e[k]).filter(|(b, _)| carts.iter().enumerate().all(|(j, o)| j == i || o.at != *b));
+            if on.is_none() && (s - 0.5) * go > 0.0 {
+                // the last rail: it stops in its middle; before a cart in the next cell, where it is
+                let end = next(world, c.at, e[k]).is_none();
+                (c.s, c.v) = (if end { 0.5 } else { s.clamp(0.0, 1.0) }, if end || !(0.0..=1.0).contains(&s) { 0.0 } else { c.v });
+                break;
+            }
+            if (0.0..=1.0).contains(&s) {
+                c.s = s;
+                break;
+            }
+            let Some((b, k)) = on else { break };
+            let over = if s > 1.0 { s - 1.0 } else { -s } * long;
+            (c.at, c.s) = (b, k as f64);
+            let way = if k == 0 { 1.0 } else { -1.0 };
+            (go, c.v) = (over * way, c.v.abs() * way);
+            e = ends(world.block(b)).expect("a rail goes on into a rail");
+        }
+        carts[i] = c;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cell some blocks over the ground of a small world, and the cell `(i, j, z)` from it.
+    fn world() -> (World, impl Fn(i32, i32, i32) -> Block) {
+        let w = World::new(512, 32, 5);
+        let g = w.air_over_ground(0, DVec3::new(0.3, 0.5, 0.8).normalize());
+        (w, move |i, j, z| Block { pos: g.pos + IVec3::new(i, j, z + 12), ..g })
+    }
+
+    fn lay(w: &mut World, cells: &[Block]) {
+        for &b in cells {
+            w.set_block(b, BLOCKS.id("rail"));
+            settle(w, &[(b, BLOCKS.id("rail"))]);
+        }
+    }
+
+    fn cart(id: u32, at: Block, v: f64) -> Cart {
+        Cart { id, ore: false, at, s: 0.5, v, rider: None }
+    }
+
+    /// Rails laid one after another, in any order, meet: straight both ways, round a ring's corners, up a step and down again; a third beside a line that
+    /// is whole changes nothing of it.
+    #[test]
+    fn rails_laid_meet_their_neighbours() {
+        let name = |w: &World, b: Block| BLOCKS.get(w.block(b)).unwrap().name.clone();
+        let ring = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1)];
+        for shift in 0..8 {
+            for back in [false, true] {
+                let (mut w, at) = world();
+                let mut cells: Vec<Block> = (0..8).map(|k| ring[(k + shift) % 8]).map(|(i, j)| at(i, j, 0)).collect();
+                if back {
+                    cells.reverse();
+                }
+                lay(&mut w, &cells);
+                for &c in &cells {
+                    assert_eq!(met(&w, c).len(), 2, "{shift} {back} {}", name(&w, c));
+                }
+                assert_eq!(cells.iter().filter(|c| name(&w, **c).starts_with("rail curve")).count(), 4);
+                // beside the middle of a side
+                let was: Vec<u16> = cells.iter().map(|c| w.block(*c)).collect();
+                lay(&mut w, &[at(1, -1, 0)]);
+                assert_eq!(cells.iter().map(|c| w.block(*c)).collect::<Vec<_>>(), was);
+            }
+        }
+        for t in 0..4 {
+            let (mut w, at) = world();
+            let d = flat(t);
+            let hill: Vec<Block> = [0, 0, 1, 2, 2, 1, 0].iter().enumerate().map(|(k, z)| at(d.x * k as i32, d.y * k as i32, *z)).collect();
+            lay(&mut w, &hill);
+            let slopes = hill.iter().filter(|c| name(&w, **c).starts_with("rail slope")).count();
+            assert_eq!(slopes, 4, "{t}: {:?}", hill.iter().map(|c| name(&w, *c)).collect::<Vec<_>>());
+            assert!(hill[1..6].iter().all(|c| met(&w, *c).len() == 2));
+            let up = hill.iter().map(|c| place(&w, *c, 0.5).unwrap());
+            assert!(up.clone().zip(up.skip(1)).all(|(a, b)| (0.9..1.6).contains(&a.0.distance(b.0))), "one track, unbroken");
+        }
+    }
+
+    /// A cart let go on a ring goes round it with no jump and slows by friction; on a hill it rolls down and up the other side, and comes to rest; at a
+    /// line's end it stops on the last rail.
+    #[test]
+    fn a_cart_follows_the_track() {
+        let (mut w, at) = world();
+        let ring = [(0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (2, 2), (1, 2), (0, 2), (0, 1)].map(|(i, j)| at(i, j, 0));
+        lay(&mut w, &ring);
+        let mut c = [cart(1, ring[1], 5.0)];
+        let (mut seen, mut p) = (std::collections::HashSet::new(), place(&w, c[0].at, 0.5).unwrap().0);
+        for _ in 0..100 {
+            let v = c[0].v.abs();
+            step(&w, &mut c, 0.05);
+            let q = place(&w, c[0].at, c[0].s).unwrap().0;
+            assert!(q.distance(p) < v * 0.05 * 1.1 + 1e-6 && c[0].v.abs() < v, "{} at {v}", q.distance(p));
+            (p, _) = (q, seen.insert(c[0].at));
+        }
+        assert_eq!(seen.len(), ring.len());
+        let valley: Vec<Block> = [3, 2, 1, 0, 0, 0, 1, 2, 3, 3].iter().enumerate().map(|(k, z)| at(k as i32, 8, *z)).collect();
+        lay(&mut w, &valley);
+        let mut c = [cart(1, valley[1], 0.0)];
+        let mut far = 0;
+        for _ in 0..4000 {
+            step(&w, &mut c, 0.05);
+            far = far.max(c[0].at.pos.x - valley[0].pos.x);
+        }
+        assert!((6..9).contains(&far), "up the other side to {far}");
+        assert!(c[0].v.abs() < 0.3 && c[0].at.pos.z == valley[4].pos.z, "{c:?}");
+        let mut c = [cart(1, valley[8], 6.0)];
+        (0..40).for_each(|_| step(&w, &mut c, 0.05));
+        assert_eq!((c[0].at, c[0].s, c[0].v), (valley[9], 0.5, 0.0));
+    }
+
+    /// A driven rail starts a cart the way it points and speeds one up on the way it goes while its line turns, and stops it when the line stands.
+    #[test]
+    fn a_driven_rail_pulls_and_brakes() {
+        for t in 0..4 {
+            let (mut w, at) = world();
+            let d = flat(t);
+            let line: Vec<Block> = (0..30).map(|k| at(d.x * k, d.y * k, 0)).collect();
+            let m = BLOCKS.placeable().find(|b| driven(b.id) && b.turn as usize == t).unwrap().id;
+            w.set_block(line[0], m);
+            w.set_block(line[1], m);
+            lay(&mut w, &line[2..]);
+            let mut c = [cart(1, line[0], 0.0)];
+            (0..20).for_each(|_| step(&w, &mut c, 0.05));
+            assert_eq!((c[0].at, c[0].v), (line[0], 0.0), "stands with its line");
+            line[..2].iter().for_each(|b| drop(w.turning.insert(*b, crate::shaft::LEVEL1)));
+            (0..60).for_each(|_| step(&w, &mut c, 0.05));
+            assert!((2.5..4.5).contains(&c[0].v.abs()) && c[0].at.pos != line[0].pos, "{t}: {c:?}");
+            w.turning.clear();
+            let mut c = [cart(1, line[4], -3.0 * (ends(w.block(line[4])).unwrap()[1] - IVec3::ZERO).dot(d) as f64)];
+            (0..100).for_each(|_| step(&w, &mut c, 0.05));
+            assert!(c[0].v == 0.0 && driven(w.block(c[0].at)), "{t}: braked: {c:?}");
+        }
+    }
+
+    /// Carts never share a cell nor pass: one run into three at a line's end stops behind them.
+    #[test]
+    fn carts_push_and_never_share_a_cell() {
+        let (mut w, at) = world();
+        let line: Vec<Block> = [3, 2, 1, 0, 0, 0, 0, 0, 0].iter().enumerate().map(|(k, z)| at(k as i32, 0, *z)).collect();
+        lay(&mut w, &line);
+        let mut c: Vec<Cart> = [0, 1, 2, 4, 6].iter().enumerate().map(|(k, n)| cart(k as u32, line[*n], 0.0)).collect();
+        for _ in 0..1200 {
+            step(&w, &mut c, 0.05);
+            let cells: std::collections::HashSet<Block> = c.iter().map(|c| c.at).collect();
+            assert_eq!(cells.len(), c.len(), "{c:?}");
+        }
+        assert!(c.windows(2).all(|p| p[0].at.pos.x < p[1].at.pos.x), "none passed: {c:?}");
+        assert!(c[4].at.pos.x > line[6].pos.x, "the last was pushed on");
+    }
+}

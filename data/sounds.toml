@@ -1068,3 +1068,14 @@ loop = 2.0
 gain = 0.3
 from = [{ base = "base.rumble" }, { base = "base.hum", gain = 0.35 }]
 chain = [{ lowpass = 900 }]
+
+# A cart's wheels over the joint between two rails (ADR 0402).
+[[sound]]
+name = "cart.clack"
+bus = "world"
+reach = 40
+gain = 0.35
+variants = 3
+pitch = 0.06
+from = [{ base = "base.click" }, { base = "base.thud", gain = 0.5 }, { base = "base.ring", gain = 0.12, delay = 0.01 }]
+chain = [{ pitch = -5 }, { lowpass = 3500 }]

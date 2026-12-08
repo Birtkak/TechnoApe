@@ -162,6 +162,9 @@ impl Server {
             chutes: BTreeSet::new(),
             boilers: Default::default(),
             diggers: Default::default(),
+            carts: Vec::new(),
+            cart_next: 0,
+            carts_sent: Vec::new(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),
@@ -278,6 +281,13 @@ impl Server {
                 s.world.start_free(i);
             }
         }
+        // (nobody rides yet; one off this planet's grid, or two in a cell, from a damaged save, left out)
+        for c in &save.carts {
+            if s.exists(c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= engine::rail::FASTEST && s.carts.iter().all(|o| o.at != c.at && o.id != c.id) {
+                s.carts.push(engine::rail::Cart { rider: None, ..*c });
+            }
+        }
+        s.cart_next = s.carts.iter().map(|c| c.id).max().unwrap_or(0);
         // the scars on its land (ADR 0351), before its water, which lies in their bowls
         for &(b, sc) in &save.scars {
             if (b as usize) < s.world.bodies.len() {
@@ -499,6 +509,7 @@ impl Server {
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
             rigid: self.world.rigid.clone(),
             land: self.weather.as_ref().and_then(|w| w.land_state()),
+            carts: self.carts.clone(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -606,6 +617,9 @@ impl Server {
         }
         if !self.chests.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.chests).unwrap());
+        }
+        if !self.carts.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.carts).unwrap());
         }
         // the same for the volcanoes' chambers (a world without a live one keeps the hashes it had)
         if !w.chambers.is_empty() {

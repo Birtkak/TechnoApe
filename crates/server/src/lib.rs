@@ -39,6 +39,7 @@ mod furnaces;
 mod power;
 mod shafts;
 mod boilers;
+mod carts;
 mod diggers;
 mod chutes;
 mod gas;
@@ -408,6 +409,8 @@ struct Client {
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
     sent_seat: Option<(DVec3, DVec3)>,
+    /// Its seat is a cart's (ADR 0402), which moves it.
+    rides: bool,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -625,6 +628,10 @@ pub struct Server {
     boilers: boilers::Boilers,
     /// What each steam digger is at (`diggers`, ADR 0402).
     diggers: BTreeMap<PileKey, diggers::Bore>,
+    /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
+    carts: Vec<engine::rail::Cart>,
+    cart_next: u32,
+    carts_sent: Vec<engine::rail::Cart>,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

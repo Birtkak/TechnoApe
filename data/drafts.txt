@@ -692,3 +692,15 @@ data/models/digger rod.toml
 data/models/digger rod.png
 data/models/digger bit.toml
 data/models/digger bit.png
+data/models/rail.toml
+data/models/rail.png
+data/models/rail curve.toml
+data/models/rail curve.png
+data/models/rail slope.toml
+data/models/rail slope.png
+data/models/driven rail.toml
+data/models/driven rail.png
+data/models/minecart.toml
+data/models/minecart.png
+data/models/ore cart.toml
+data/models/ore cart.png

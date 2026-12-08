@@ -676,3 +676,103 @@ fn a_steam_digger_bores_down_into_its_chest() {
     wait(&mut s, 10.0);
     assert_eq!(s.world.block(at(0, 1, -1)), BLOCKS.id("chute"));
 }
+
+/// ADR 0402: an ore cart stands under a conveyor and is filled by it, runs down its line with all it carries and stops over a chute, which empties it into
+/// a chest; taken up, it spills what is left. A save keeps the carts and what they carry.
+#[test]
+fn an_ore_cart_carries_from_a_conveyor_to_a_chute() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, z: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6 + z), ..air };
+    let log = ITEMS.named("log").unwrap();
+    // a chest and two belts to the line's head, two blocks down, and its end over a chute and a chest
+    let mut edits = vec![(at(0, -3, 2), BLOCKS.id("chest")), (at(0, -2, 2), BLOCKS.id("conveyor 1")), (at(0, -1, 2), BLOCKS.id("conveyor 1"))];
+    let line: Vec<Block> = [2, 2, 1, 0, 0, 0, 0].iter().enumerate().map(|(k, z)| at(k as i32, 0, *z)).collect();
+    edits.extend(line.iter().map(|b| (Block { pos: b.pos - glam::IVec3::Z, ..*b }, BLOCKS.id("stone"))));
+    edits.extend([(at(6, 0, -1), BLOCKS.id("chute")), (at(6, 0, -2), BLOCKS.id("chest"))]);
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.note_chutes(&edits);
+    for b in &line {
+        s.world.set_block(*b, BLOCKS.id("rail"));
+        let mut changed = vec![(*b, BLOCKS.id("rail"))];
+        s.rails(&mut changed);
+    }
+    fired(&mut s, at(1, -2, 2));
+    s.world.turning.clear();
+    let mut from = vec![None; items::CHEST_SLOTS];
+    from[0] = Some(Stack::new(log, 24));
+    s.chests.insert(key(at(0, -3, 2)), from);
+    // put there by hand
+    let cart = ITEMS.named("ore cart").unwrap();
+    s.clients[0].creative = false;
+    s.clients[0].slots[0] = Some(Stack::new(cart, 1));
+    s.clients[0].hand = 0;
+    s.clients[0].phys.pos = s.world.block_centre(at(0, 1, 2));
+    l[0].send(ToServer::Strike(line[0]));
+    s.tick();
+    assert_eq!((s.carts.len(), s.clients[0].slots[0]), (1, None));
+    wait(&mut s, 30.0);
+    assert_eq!(s.chests.get(&key(line[0])).map(|c| count(c, "log")), Some(24), "filled where it stands");
+    // a save has it all
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((&back.carts, back.chests.get(&key(line[0]))), (&s.carts, s.chests.get(&key(line[0]))));
+    // pushed off
+    s.carts[0].v = 2.0 * (engine::rail::ends(s.world.block(line[0])).unwrap()[1].x as f64);
+    wait(&mut s, 6.0);
+    assert_eq!((s.carts[0].at, s.carts[0].v), (line[6], 0.0), "{:?}", s.carts);
+    let there = |s: &Server| s.chests.get(&key(at(6, 0, -2))).map_or(0, |c| count(c, "log"));
+    let some = there(&s);
+    assert!((4..24).contains(&some) && s.chests.get(&key(line[0])).is_none(), "{some}");
+    // taken up half empty: the cart and the rest lie there
+    let id = s.carts[0].id;
+    s.clients[0].phys.pos = s.world.block_centre(at(6, 1, 0));
+    s.use_cart(0, id, true);
+    assert!(s.carts.is_empty());
+    s.tick();
+    let lying = |s: &Server, i: u16| s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == i).map(|l| l.stack.n as u32).sum::<u32>() + s.clients[0].slots.iter().flatten().filter(|t| t.item == i).map(|t| t.n as u32).sum::<u32>();
+    assert_eq!((lying(&s, cart), lying(&s, log) + there(&s)), (1, 24));
+    assert_eq!(s.item_made.get(&cart).copied().unwrap_or(0), 0, "put down and taken up: none made");
+}
+
+/// ADR 0402: a minecart is ridden where it goes and left by the jump, where it is; its rail dug, it lies there and its rider stands.
+#[test]
+fn a_minecart_takes_its_rider_along() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 0, 6), ..air };
+    for i in 0..20 {
+        s.world.set_block(Block { pos: at(i).pos - glam::IVec3::Z, ..air }, BLOCKS.id("stone"));
+        s.world.set_block(at(i), BLOCKS.id("rail"));
+    }
+    s.carts.push(engine::rail::Cart { id: 7, ore: false, at: at(1), s: 0.5, v: 0.0, rider: None });
+    s.clients[0].phys.pos = s.world.block_centre(at(2));
+    l[0].send(ToServer::Cart { id: 7, take: false });
+    s.tick();
+    assert_eq!(s.carts[0].rider, Some(s.clients[0].player.id));
+    s.carts[0].v = 4.0;
+    wait(&mut s, 2.0);
+    let p = engine::rail::place(&s.world, s.carts[0].at, s.carts[0].s).unwrap().0;
+    assert!(s.carts[0].at.pos.x > at(6).pos.x && s.clients[0].phys.pos.distance(p) < 0.5, "it rides: {:?}", s.carts);
+    s.use_cart(0, 7, true);
+    assert_eq!(s.carts.len(), 1, "none takes a cart that is ridden");
+    let jump = Input { jump: true, fwd: s.clients[0].phys.fwd.as_vec3().to_array(), ..Default::default() };
+    l[0].send(ToServer::Input(jump));
+    s.tick();
+    s.tick();
+    assert!(s.carts[0].rider.is_none() && s.clients[0].seat.is_none() && !s.clients[0].rides);
+    assert!(s.clients[0].phys.pos.distance(p) < 1.5, "it stands where the cart was, not where it got in");
+    // in again, and the rail goes
+    l[0].send(ToServer::Input(Input { jump: false, ..jump }));
+    s.tick();
+    s.carts[0].v = 0.0;
+    s.clients[0].phys.pos = s.world.block_centre(s.carts[0].at);
+    s.use_cart(0, 7, false);
+    s.tick();
+    assert!(s.clients[0].rides);
+    s.world.set_block(s.carts[0].at, AIR);
+    s.tick();
+    assert!(s.carts.is_empty() && s.clients[0].seat.is_none());
+}

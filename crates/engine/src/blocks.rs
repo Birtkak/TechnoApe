@@ -867,8 +867,8 @@ holds = [\"flint\", 1.5]
     #[test]
     fn leaves_and_shrub_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
-            // (and a ladder, ADR 0307: the wall shows between its rungs)
-            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str());
+            // (and a ladder, ADR 0307: the wall shows between its rungs; and a rail, ADR 0402)
+            let plant = d.name.ends_with("leaves") || d.climb || crate::rail::ends(d.id).is_some() || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
@@ -977,7 +977,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));

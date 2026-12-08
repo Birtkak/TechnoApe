@@ -242,7 +242,7 @@ impl App {
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
             let mut inp = Input {
-                mv: [if auto { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
+                mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
                 // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
                 jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
@@ -368,6 +368,7 @@ impl App {
             // the look turns every frame; the position is drawn between the last two physics steps, plus what
             // is left of the last correction
             self.smooth *= (-dt / CORRECT_S).exp();
+            self.ride();
             let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
             // the body as last stepped, with the turn, tilt and roll the next step takes shown now; the head's
             // pitch over its horizon
@@ -734,6 +735,7 @@ impl App {
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
+                Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {
@@ -1832,6 +1834,7 @@ impl App {
         }
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
+        self.models.carts = self.carts_shown();
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)

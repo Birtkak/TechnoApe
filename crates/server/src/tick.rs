@@ -170,6 +170,9 @@ impl Server {
             if !turning.is_empty() {
                 link.send(ToClient::Turning(turning));
             }
+            if !self.carts_sent.is_empty() {
+                link.send(ToClient::Carts { seen: self.carts_sent.clone(), gone: Vec::new() });
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -227,6 +230,7 @@ impl Server {
                 hooked: None,
                 seat: None,
                 sent_seat: None,
+                rides: false,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -391,7 +395,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
@@ -483,7 +487,9 @@ impl Server {
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
                     Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
+                    Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) => {}
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
+                    Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
@@ -727,6 +733,7 @@ impl Server {
         changed.extend(forming);
         lap.mark("falls");
         self.boilers(&mut changed);
+        self.rails(&mut changed);
         self.note_crops(&changed);
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
@@ -991,6 +998,7 @@ impl Server {
         self.pumps();
         self.shafts();
         self.furnaces();
+        self.carts();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
         // the chutes pass items down between chests and furnaces
@@ -1460,7 +1468,7 @@ fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
 fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     let Some(s) = c.seat else { return false };
     let chair = BLOCKS.get(world.block(world.block_at(s.0))).is_some_and(|d| d.seat);
-    if !chair || c.phys.pos.distance(s.0) > 0.5 || c.vitals.dead.is_some() {
+    if !(chair || c.rides) || c.phys.pos.distance(s.0) > 0.5 || c.vitals.dead.is_some() {
         c.seat = None;
         return false;
     }

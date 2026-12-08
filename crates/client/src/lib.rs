@@ -17,6 +17,7 @@ pub mod fx;
 mod gi;
 mod ground;
 mod globe;
+mod carts;
 mod grapple;
 mod globe_ui;
 mod guide;
@@ -993,6 +994,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat: None,
         seat_told: None,
         jetted: Vec::new(),
+        carts: Default::default(),
+        aim_cart: None,
+        ride_way: None,
+        act_walk: false,
         hooks: Default::default(),
         hook: None,
         person: 0,

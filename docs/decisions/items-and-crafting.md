@@ -1212,6 +1212,12 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
 - **Steam digger, built**: a 3 x 3 hole, 64 deep, into a chest beside it, rock as its rubble; it digs nothing that holds things. What it has bored is read off
   the world, so nothing is saved. The rod and its bit are drawn by the client down the dug cells, no blocks (depth, width and speed
   are taste defaults).
+- **Rails and carts, built**: a rail's block is its shape (straight, bend, slope), which the server turns to meet the rails beside it when one is laid. The
+  driven rail is a part of the shaft line: it pulls a cart the way it goes, from rest the way it points, and its line standing it brakes; level only.
+  A cart is a place on a rail and a speed along it, stepped by the server, not a rigid body: it never leaves the track, and a line costs next to nothing.
+  A slope takes 3 m/s2, far less than gravity, so a run off driven rails climbs about 7 blocks (taste default). One cart a cell, and an
+  ore cart's slots are a chest's under the cell it is in, so every machine that knows a chest knows it, and a save already did. The carts are in the
+  save after the scars (a bit of the bodies' `next`). Protocol 0x7A_0008.
 
 ## No longer holds
 

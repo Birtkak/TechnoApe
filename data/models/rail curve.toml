@@ -1,0 +1,104 @@
+# A draft rail curve (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (two iron rails bent round a corner on four sleepers); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.307, 0.0, 26.879]
+size = [26, 2, 4]
+turn = [0.0, -11.25, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.696, 0.01, 21.111]
+size = [24, 2, 4]
+turn = [0.0, -33.75, 0.0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [10.111, 0.02, 16.696]
+size = [24, 2, 4]
+turn = [0.0, -56.25, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [15.879, 0.03, 14.307]
+size = [26, 2, 4]
+turn = [0.0, -78.75, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [24.135, 2.0, 28.634]
+size = [2, 3, 4]
+turn = [0.0, -11.25, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [25.18, 2.02, 26.111]
+size = [2, 3, 4]
+turn = [0.0, -33.75, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [27.111, 2.0, 24.18]
+size = [2, 3, 4]
+turn = [0.0, -56.25, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [29.634, 2.02, 23.135]
+size = [2, 3, 4]
+turn = [0.0, -78.75, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [6.12, 2.0, 26.55]
+size = [2, 3, 6]
+turn = [0.0, -5.625, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [7.076, 2.02, 21.743]
+size = [2, 3, 6]
+turn = [0.0, -16.875, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [8.952, 2.0, 17.215]
+size = [2, 3, 6]
+turn = [0.0, -28.125, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [11.675, 2.02, 13.14]
+size = [2, 3, 6]
+turn = [0.0, -39.375, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [15.14, 2.0, 9.675]
+size = [2, 3, 6]
+turn = [0.0, -50.625, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [19.215, 2.02, 6.952]
+size = [2, 3, 6]
+turn = [0.0, -61.875, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [23.743, 2.0, 5.076]
+size = [2, 3, 6]
+turn = [0.0, -73.125, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [28.55, 2.02, 4.12]
+size = [2, 3, 6]
+turn = [0.0, -84.375, 0.0]
+uv = [0, 7]

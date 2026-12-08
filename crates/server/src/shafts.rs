@@ -176,7 +176,7 @@ impl Server {
                         let (v, depth) = self.shafts.streams[&k];
                         Now::Wheel { v, depth }
                     }
-                    Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Step { .. } => Now::Shaft,
+                    Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Rail | Kind::Step { .. } => Now::Shaft,
                     // (a portable boiler has steam up while its water boils)
                     Kind::Engine { .. } => Now::Engine { steam: RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) },
                     Kind::Load { .. } => {

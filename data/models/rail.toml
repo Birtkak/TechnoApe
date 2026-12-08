@@ -1,0 +1,38 @@
+# A draft rail (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (two iron rails on four sleepers); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 2.0]
+size = [26, 2, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 10.0]
+size = [26, 2, 4]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 18.0]
+size = [26, 2, 4]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 26.0]
+size = [26, 2, 4]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [6.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [0, 6]
+
+[[part.boxes]]
+at = [24.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [0, 6]

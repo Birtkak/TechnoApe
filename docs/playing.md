@@ -247,6 +247,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `steam digger` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0402): put it on a shaft (300 W: one portable boiler) with a chest beside
   it, between its legs. It bores 3 x 3 straight down, 64 blocks deep, a block of stone in 1.5 s, and the chest fills with rubble and ore. It stands when the chest is
   full or it meets a machine or a chest. Check: `cargo test -p engine belt`, `cargo test -p server conveyors`, `cargo test -p server digger`.
+- The `rail` (6 iron ingots round a stick, `["I I", "ISI", "I I"]`, make 16; ADR 0402): lies along your look and turns to meet the rails beside it, round a bend or up a
+  block. The `driven rail` (`["IGI", "ISI", "IGI"]`: 6 iron ingots, 2 bronze cogs and a wooden shaft make 4) on a shaft pulls a cart on while the shaft turns, 8 m/s off
+  one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
+  the way you look, back brakes, jump gets out, the dig button takes it up. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
+  it to push it. A conveyor that ends at the rail, a chute over it and a digger beside it fill it where it stands; a chute under its rail and a conveyor that starts beside it
+  empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (the forward key held and let go).
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

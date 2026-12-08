@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0007;
+pub const PROTOCOL: u32 = 0x7A_0008;
 
 impl ToServer {
     /// This build's first message.
@@ -158,6 +158,9 @@ pub enum ToServer {
     /// The grapple gun in hand (ADR 0402) holds block `at` from the step numbered `from` on, or lets go: sent before that step is, so
     /// both sides are pulled through the same ones (`Input::hook`).
     Hook { from: u32, at: Option<Block> },
+    /// The dig (`take`) or the place button on cart `id` (ADR 0402), within `items::BENCH_REACH`, alive, no spectator: taken up as its item, what it
+    /// carried laid there (not one ridden); or ridden (`Seat` answers), an ore cart's slots opened (`Chest`).
+    Cart { id: u32, take: bool },
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -353,6 +356,8 @@ pub enum ToClient {
     /// everyone as they change and all turning ones to a joining client: each drawn in its `working` state while it
     /// turns (ADR 0374). Last of the variants.
     Turning(Vec<(Block, u8)>),
+    /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
+    Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -564,6 +569,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Turning(v) => v.iter().all(|(b, l)| ok(b) && *l <= crate::shaft::LEVELS),
+        ToClient::Carts { seen, .. } => seen.iter().all(|c| ok(&c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= crate::rail::FASTEST),
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)

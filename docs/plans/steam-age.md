@@ -34,6 +34,8 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] Upright shafts, and gear ratios
 
 ## 6. Minecarts and rails
+- [x] Rails that turn to meet each other, climb and bend; the driven rail on a shaft
+- [x] The minecart to ride, the ore cart that chutes, conveyors and the digger fill
 
 ## 7. To the first circuit
 - [ ] Lead, and solder

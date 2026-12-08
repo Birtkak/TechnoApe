@@ -228,6 +228,13 @@ pub(crate) struct App {
     pub(crate) seat_told: Option<(DVec3, DVec3)>,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
+    /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.
+    pub(crate) carts: std::collections::BTreeMap<u32, crate::carts::Seen>,
+    pub(crate) aim_cart: Option<u32>,
+    /// The way the cart ridden faced last frame: the look turns with it.
+    pub(crate) ride_way: Option<DVec3>,
+    /// `acts=`'s `walk` holds the forward key until `halt`.
+    pub(crate) act_walk: bool,
     /// The grapple guns' hooks out (ADR 0402), by player: the block held, when it was fired and when last told (`App::start`'s
     /// seconds; this player's own is held till let go).
     pub(crate) hooks: std::collections::BTreeMap<u32, (Block, f64, f64)>,
