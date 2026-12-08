@@ -362,6 +362,23 @@ Alternatives rejected: a new bake with a vadose zone (a new map version and gene
 gives); evaporating every pond (the water cycle's balance is the rain's and the reaches', not this step's).
 Open: the dry zone by the climate and the soil (one depth everywhere now); a pond's own evaporation.
 
+### Settling water is one surface, goes round a placed block, and stops a few blocks out [draft, 2026-12-07]
+The developer's (2026-12-07): settling water "looks like its stuck layer to block faces" and must look connected and
+flowing; a block placed in water pushes it to the side, not on top; water spreads only so many blocks from a full
+block.
+- **Placing.** The water a block displaces goes evenly to the neighbours whose gap is open beside it and has room
+  (`liquid::aside`, `push_aside`); with none (a shaft) it rises as before. Water only: other fluids rise. Every unit
+  is kept.
+- **Spread.** Water runs onto dry level ground only while it is deeper than `liquid::SPREAD`, 3/16 block (was 1/16).
+  On a flat floor one block of water reaches 2 blocks out, ten reach 8, thirty reach 13. It is a limit by depth, not a
+  count of blocks: nothing is lost and there are no endless sources, so more water still goes farther. At 1/4 block a
+  slowly fed lake kept 254 of its 576 nodes awake.
+- **Look.** The client's mesh (`water.rs`, `Near`) passes through each column's level at its middle and shares its
+  edge and corner points with the water it meets; at a shore it runs out on the ground, over a lip it bends into a
+  sheet. A bent top is four quads, a flat one stays one. Normals come from the surface's slope, ripples run along the
+  flow between columns, and the tint fades where the water thins out. Foam and ripples stay on the texel grid.
+Replaces: 0289's film sides (a film now has none).
+
 ### Snow lies in thin layers that build and melt [0189, 2026-11-23]
 The developer: "have snow be smaller layers that build or melt over time", a slice of a block as in Minecraft,
 "but our world interactions". Snow on the ground is a layer of a block's height in eighths, not a whole block. A player sinks into layers (feet on the ground under them, slowed by their depth) and walks on top of a full snow block. It is counted water: what falls leaves the air's vapour, a layer is its units, and
