@@ -4,6 +4,7 @@ pub mod bake;
 pub mod biomes;
 pub mod blocks;
 pub mod bodies;
+pub mod belt;
 pub mod boiler;
 pub mod caves;
 pub mod clutter;

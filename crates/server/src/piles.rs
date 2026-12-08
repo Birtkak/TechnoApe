@@ -15,7 +15,7 @@ const LOOSE_SCALE: f64 = 1.3;
 /// A stack as a loose body (ADR 0341): a block's a 26 cm cube, a tool a long flat box, any other item a flat one
 /// (the boxes below times `LOOSE_SCALE`), as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
 /// shortcut: one box a kind, not its model's own bounds, and a stack weighs its box whatever its count.
-fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
+pub(super) fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
     let size = if st.item < items::ITEM_BASE {
         DVec3::splat(0.2)
     } else if items::tool(Some(st)).is_some() {

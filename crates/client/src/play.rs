@@ -62,6 +62,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: step gear", "/give step gear 4"),
     ("Give: clutch", "/give clutch 2"),
     ("Give: flywheel", "/give flywheel 1"),
+    ("Give: conveyors", "/give conveyor 16"),
+    ("Give: steam digger", "/give steam digger 1"),
     ("Give: boiler casings", "/give boiler casing 26"),
     ("Give: safety valve", "/give safety valve 1"),
     ("Give: pump", "/give pump 1"),

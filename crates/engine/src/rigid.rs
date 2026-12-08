@@ -492,6 +492,8 @@ struct Contact {
     kt: [f64; 2],
     ln: f64,
     lt: [f64; 2],
+    /// The speed of the ground it touches (a conveyor's belt).
+    top: DVec3,
 }
 
 /// Every body of the world, in id order.
@@ -828,7 +830,7 @@ impl Bodies {
                 Some(&(n, ln, lt)) if n.dot(r.n) > 0.99 => (ln, lt),
                 _ => (0.0, [0.0; 2]),
             };
-            cs.push(Contact { a: r.a, b: r.b, n: r.n, depth: r.depth, key: r.key, ra, rb, t: [t1, t2], kn: k(r.n), kt: [k(t1), k(t2)], ln, lt });
+            cs.push(Contact { a: r.a, b: r.b, n: r.n, depth: r.depth, key: r.key, ra, rb, t: [t1, t2], kn: k(r.n), kt: [k(t1), k(t2)], ln, lt, top: if r.b.is_none() { crate::belt::touched(ground.world, r.p, r.n) } else { DVec3::ZERO } });
         }
         let mut vel: Vec<(DVec3, DVec3)> = self.list.iter().map(|b| (b.v, b.w)).collect();
         for c in &cs {
@@ -1011,7 +1013,7 @@ fn solve(cs: &mut [Contact], vel: &mut [(DVec3, DVec3)], inv: &[(f64, DMat3)], s
     for c in cs.iter_mut() {
         let rel = |vel: &[(DVec3, DVec3)]| {
             let va = vel[c.a].0 + vel[c.a].1.cross(c.ra);
-            let vb = c.b.map_or(DVec3::ZERO, |b| vel[b].0 + vel[b].1.cross(c.rb));
+            let vb = c.b.map_or(c.top, |b| vel[b].0 + vel[b].1.cross(c.rb));
             va - vb
         };
         for i in 0..2 {

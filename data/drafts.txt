@@ -688,3 +688,7 @@ data/models/conveyor.toml
 data/models/conveyor.png
 data/models/steam digger.toml
 data/models/steam digger.png
+data/models/digger rod.toml
+data/models/digger rod.png
+data/models/digger bit.toml
+data/models/digger bit.png

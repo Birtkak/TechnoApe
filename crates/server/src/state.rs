@@ -161,6 +161,7 @@ impl Server {
             shafts: Default::default(),
             chutes: BTreeSet::new(),
             boilers: Default::default(),
+            diggers: Default::default(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),

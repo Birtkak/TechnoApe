@@ -5,6 +5,8 @@
 //! furnace's own rules, `furnace::fits`). Nothing is made or lost, so the items' ledger does not move.
 //! shortcut: down only, one item a pass, no world piles taken or dropped; the chutes are found again among the edits,
 //! as the crops are.
+//! The conveyors' ends too (ADR 0402): a belt that moves takes a stack of up to `LOAD` every two seconds from the holder behind it and lays it on
+//! itself, and what it brings to the holder at its end goes in.
 use super::*;
 use engine::furnace;
 use engine::recipes::RECIPES;
@@ -14,6 +16,9 @@ use engine::items::Stack;
 const EVERY: u64 = TICK_HZ as u64 / 2;
 /// The longest run of chutes passed through.
 const RUN: usize = 64;
+
+/// The most of an item a conveyor takes at a time: few bodies to carry.
+const LOAD: u16 = 8;
 
 /// What a cell holds items as.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,6 +52,109 @@ impl Server {
         }
     }
 
+    /// The holder under the run of chutes from `b` down, or `b` itself where no chute is.
+    fn down_chutes(&self, mut b: Block) -> Block {
+        let chute = BLOCKS.id("chute");
+        for _ in 0..RUN {
+            if self.world.block(b) != chute {
+                break;
+            }
+            b.pos -= glam::IVec3::Z;
+        }
+        // (any cell of a steel boiler is the boiler)
+        engine::boiler::of(&self.world, b).unwrap_or(b)
+    }
+
+    /// As many of stack `s` as fit into the holder at `to` put in, one by one; how many are left.
+    pub(super) fn fill(&mut self, to: Block, s: Stack) -> u16 {
+        let Some(z) = self.holds(to) else { return s.n };
+        for left in (1..=s.n).rev() {
+            let Some(new) = self.put_into(z, to, Stack { n: 1, ..s }) else { return left };
+            match z {
+                Holds::Chest => drop(self.chests.insert(key(to), new)),
+                Holds::Furnace => self.furnaces.entry(key(to)).or_default().slots = new,
+            }
+        }
+        0
+    }
+
+    /// The first stack the holder at `from` gives, at most `most` of it, out of it.
+    fn draw(&mut self, from: Block, most: u16) -> Option<Stack> {
+        let slots: &mut [Slot] = match self.holds(from)? {
+            Holds::Chest => self.chests.get_mut(&key(from))?,
+            Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[furnace::OUT..=furnace::OUT],
+        };
+        let slot = slots.iter_mut().find(|s| s.is_some())?;
+        let s = slot.as_mut()?;
+        let out = Stack { n: s.n.min(most), ..*s };
+        s.n -= out.n;
+        if s.n == 0 {
+            *slot = None;
+        }
+        Some(out)
+    }
+
+    /// The conveyors' ends (`engine::belt` moves what lies on them), four times a second.
+    pub(super) fn conveyors(&mut self) {
+        if self.tick % (EVERY / 2) != 0 || self.world.turning.is_empty() {
+            return;
+        }
+        let mut belts: Vec<(Block, glam::IVec3)> = self.world.turning.keys().filter_map(|b| Some((*b, engine::belt::runs(self.world.block(*b))?))).collect();
+        if belts.is_empty() {
+            return;
+        }
+        // what lies near the end of a belt with a holder there, at its level or the stack's own, goes in
+        let w = &self.world;
+        let mut at_end = Vec::new();
+        for r in &w.rigid.list {
+            let Some(l) = &r.loose else { continue };
+            let up = phys::up(w, r.pos);
+            let b = w.block_at(r.pos - up * 0.35);
+            let Some(d) = engine::belt::runs(w.block(b)).filter(|_| w.turning.contains_key(&b)) else { continue };
+            if engine::belt::along(w, b, d, r.pos).0 > 0.5 {
+                at_end.push((r.id, l.stack, b, d));
+            }
+        }
+        for (id, s, b, d) in at_end {
+            for z in [0, 1] {
+                let to = self.down_chutes(Block { pos: b.pos + d + glam::IVec3::Z * z, ..b });
+                let left = self.fill(to, s);
+                if left == s.n {
+                    continue;
+                }
+                if left == 0 {
+                    self.world.rigid.remove(id);
+                } else {
+                    self.world.rigid.list.iter_mut().filter(|r| r.id == id).filter_map(|r| r.loose.as_mut()).for_each(|l| l.stack.n = left);
+                    self.world.rigid.changed(id);
+                }
+                break;
+            }
+        }
+        if self.tick % (4 * EVERY) != 0 {
+            return;
+        }
+        // (in the same order on every run)
+        belts.sort_unstable_by_key(|b| key(b.0));
+        let mut rigid = std::mem::take(&mut self.world.rigid);
+        for (b, d) in belts {
+            // one that waited asleep behind another goes on
+            rigid.wake_near(&self.world, b);
+            let mid = self.world.block_centre(b);
+            let (up, back) = (phys::up(&self.world, mid), self.world.block_centre(Block { pos: b.pos - d, ..b }) - mid);
+            let start = mid + up * 0.65 + back * 0.3;
+            let open = !BLOCKS.solid(self.world.block(Block { pos: b.pos + glam::IVec3::Z, ..b }));
+            if !open || rigid.list.iter().any(|r| r.loose.is_some() && r.pos.distance(start) < 0.5) {
+                continue;
+            }
+            let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::boiler::of(&self.world, c).unwrap_or(c));
+            let Some(s) = from.into_iter().find_map(|c| self.draw(c, LOAD)) else { continue };
+            let (turn, _) = engine::rigid::cell_turn(&self.world, b);
+            rigid.spawn_loose(super::piles::loose_of(s, (0, 0), 0), start, turn, -back, DVec3::ZERO);
+        }
+        self.world.rigid = rigid;
+    }
+
     /// Every half second each run of chutes passes one item down (`pass`).
     pub(super) fn chutes(&mut self) {
         if self.chutes.is_empty() || self.tick % EVERY != 0 {
@@ -67,14 +175,7 @@ impl Server {
             if self.world.block(up) == chute {
                 continue;
             }
-            let mut down = Block { pos: b.pos - glam::IVec3::Z, ..b };
-            for _ in 0..RUN {
-                if self.world.block(down) != chute {
-                    break;
-                }
-                down.pos -= glam::IVec3::Z;
-            }
-            self.pass(up, down);
+            self.pass(up, self.down_chutes(b));
         }
     }
 

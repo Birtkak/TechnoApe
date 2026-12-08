@@ -1373,6 +1373,28 @@ def steam_digger():
     return m.write("log", "a drilling rig of four leaning oak legs, an iron table of toothed wheels turning a steel rod in its middle", more=more)
 
 
+def digger_rod():
+    """A metre of the digger's drill rod, down its hole from the rig: square steel with a bronze collar."""
+    m = Parts("digger rod", w=64)
+    m.box((14, 0, 14), (4, 32, 4), pc.metal("digger rod", ramp="steel"))
+    m.box((13, 14, 13), (6, 4, 6), pc.metal("digger collar", ramp="bronze"))
+    return m.write("copper", "a metre of square steel rod with a bronze collar")
+
+
+def digger_bit():
+    """The digger's bit, near 3 blocks across on the rod's end: two crossed steel beams with picks under them round a pilot point."""
+    m = Parts("digger bit", w=256)
+    m.box((11, 6, 11), (10, 14, 10), pc.metal("bit hub", ramp="wrought iron"))
+    m.box((13, -2, 13), (6, 8, 6), pc.metal("bit point", ramp="steel"))
+    for k in range(2):
+        m.box((-26, 8 + 0.1 * k, 12), (84, 7, 8), pc.metal("bit beam", ramp="wrought iron"), (0, 90 * k, 0), "bit beam")
+        for n, x in enumerate([-25, -12, 1, 27, 40, 53]):
+            r = x + 2 - 16
+            at = (16 + r, 16) if k == 0 else (16, 16 + r)
+            m.box((at[0] - 2, 1 + 0.1 * n, at[1] - 2), (4, 8, 4), pc.metal("bit pick", ramp="steel"), share="bit pick")
+    return m.write("copper", "two crossed iron beams set with steel picks round a point")
+
+
 def dial(face, x, y, w, h):
     """A gauge's face: cream, ticks round it, a red needle."""
     dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
@@ -1385,7 +1407,7 @@ def dial(face, x, y, w, h):
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

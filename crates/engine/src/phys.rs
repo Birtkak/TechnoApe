@@ -858,6 +858,9 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             }
             // snappy: the horizontal velocity is the wish, on the ground and in the air
             p.vel = wish + up * v_up;
+            if p.on_ground {
+                p.vel += crate::belt::under(world, p.pos, up);
+            }
         }
     }
 

@@ -551,3 +551,84 @@ fn a_clutch_parts_a_line_and_a_step_gear_doubles_its_speed() {
     let e = s.shaft_ledger();
     assert!((e.put - e.used - e.friction - e.spin).abs() < 1e-6 * e.put, "{e:?}");
 }
+
+/// A portable boiler with steam up at `b`, its shaft along the grid's i.
+fn fired(s: &mut Server, b: Block) {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    s.world.set_block(b, BLOCKS.id("portable boiler"));
+    let mut f = Furnace { heat: 100.0, ..Default::default() };
+    f.slots[IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(id("water bucket"), 1) });
+    f.slots[FUEL] = Some(Stack::new(id("log"), 64));
+    s.furnaces.insert(key(b), f);
+    s.note_shafts(&[(b, BLOCKS.id("portable boiler"))]);
+}
+
+/// ADR 0402: conveyors turned by a boiler carry a chest's logs round a corner into a chest at their end, none lost; a full chest there stops them on the belt.
+#[test]
+fn conveyors_carry_from_chest_to_chest() {
+    for full in [false, true] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+        // (turn 0 runs along +i, turn 1 along +j)
+        let edits = [(at(0, 0), "chest"), (at(1, 0), "conveyor"), (at(2, 0), "conveyor"), (at(3, 0), "conveyor 1"), (at(3, 1), "conveyor 1"), (at(3, 2), "conveyor 1"), (at(3, 3), "chest")].map(|(b, n)| (b, BLOCKS.id(n)));
+        for (b, m) in edits {
+            s.world.set_block(b, m);
+        }
+        s.note_shafts(&edits);
+        fired(&mut s, at(4, 1));
+        let log = ITEMS.named("log").unwrap();
+        let mut from = vec![None; items::CHEST_SLOTS];
+        from[3] = Some(Stack::new(log, 30));
+        s.chests.insert(key(at(0, 0)), from);
+        if full {
+            s.chests.insert(key(at(3, 3)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
+        }
+        wait(&mut s, 40.0);
+        let lying: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == log).map(|l| l.stack.n as u32).sum();
+        let (left, there) = (count(&s.chests[&key(at(0, 0))], "log"), count(&s.chests[&key(at(3, 3))], "log"));
+        assert_eq!(left + there + lying, 30, "{left} {there} {lying}");
+        if full {
+            assert!(lying > 0 && there == 0);
+            for b in s.world.rigid.list.iter().filter(|b| b.loose.is_some()) {
+                assert!(s.world.block_at(b.pos).pos.z >= air.pos.z + 6, "none pushed off");
+            }
+        } else {
+            assert_eq!(there, 30, "{left} {lying}");
+        }
+    }
+}
+
+/// ADR 0402: a steam digger bores its 3 x 3 hole under itself and every block of it is in the chest beside it; with the chest gone it stands.
+#[test]
+fn a_steam_digger_bores_down_into_its_chest() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, z: i32| Block { pos: air.pos + glam::IVec3::new(i, j, z), ..air };
+    let hole = |z: i32| (0..9).map(move |k| at(k % 3 - 1, k / 3 - 1, -z));
+    // ten layers of dirt on stone
+    for z in 1..=12 {
+        for b in hole(z) {
+            s.world.set_block(b, BLOCKS.id(if z < 3 { "dirt" } else { "stone" }));
+        }
+    }
+    let edits = [(at(0, 0, 0), BLOCKS.id("steam digger")), (at(0, 1, 0), BLOCKS.id("chest"))];
+    for (b, m) in edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    fired(&mut s, at(1, 0, 0));
+    let open = |s: &Server| (1..=12).flat_map(hole).filter(|b| s.world.block(*b) == AIR).count() as u32;
+    wait(&mut s, 90.0);
+    let dug = open(&s);
+    let chest = &s.chests[&key(at(0, 1, 0))];
+    assert!((40..90).contains(&dug), "{dug}");
+    assert_eq!((count(chest, "dirt"), count(chest, "stone rubble")), (18, dug - 18));
+    assert!((1..=dug as i32 / 9).flat_map(hole).all(|b| s.world.block(b) == AIR), "layer by layer");
+    s.world.set_block(at(0, 1, 0), AIR);
+    s.chests.remove(&key(at(0, 1, 0)));
+    wait(&mut s, 5.0);
+    let dug = open(&s);
+    wait(&mut s, 10.0);
+    assert!(open(&s) == dug && !s.digs_now(at(0, 0, 0)), "no chest, no digging");
+}

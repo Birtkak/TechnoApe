@@ -1,0 +1,18 @@
+# A draft digger rod (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a metre of square steel rod with a bronze collar); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 0.0, 14.0]
+size = [4, 32, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 14.0, 13.0]
+size = [6, 4, 6]
+uv = [16, 0]
