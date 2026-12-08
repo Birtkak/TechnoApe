@@ -1246,6 +1246,7 @@ impl App {
         // the effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU
         self.fx_n = 0;
         self.shade_n = 0;
+        self.gas_fx_n = 0;
         if self.fx.on {
             self.fx.follow(self.settings.at(S::Particles));
             self.water.spray(&self.world, &of_slot, dt as f32, &mut self.fx);
@@ -1265,12 +1266,25 @@ impl App {
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
             let gpu = self.gpu.as_ref().unwrap();
+            // the gas after all of it, sorted from the eye in each body's frame, by the body's slot
+            let (world, cf) = (&self.world, self.world.frame_at(p.pos));
+            // (kept from one billow to the next: they are mostly one body's; one without a slot is not drawn)
+            let mut last = (u32::MAX, Vec3::ZERO);
+            let eye_in = |s: u32| {
+                if let Some(&bi) = of_slot.get(s as usize).filter(|_| last.0 != s) {
+                    let (r, off) = world.place(cf, bi as usize);
+                    last = (s, (r * (p.pos - world.nominal(cf)) + off - world.bodies[bi as usize].centre).as_vec3());
+                }
+                last.1
+            };
+            let gas = self.fx.gas_last(eye_in, MAX_FX);
             let d = self.fx.drawn();
             let k = d.len().min(MAX_FX);
             if k > 0 {
                 gpu.queue.write_buffer(&gpu.fx_buf, 0, bytemuck::cast_slice(&d[..k]));
             }
-            self.fx_n = k as u32;
+            self.fx_n = (k - gas) as u32;
+            self.gas_fx_n = gas as u32;
             // the contact shadows lie last (piles::lay); those the cap cut off are not drawn
             self.shade_n = self.fx.shades.saturating_sub(d.len() - k) as u32;
             if measuring {
@@ -2115,8 +2129,6 @@ impl App {
                 rp.set_bind_group(0, &gpu.bind, &[]);
                 rp.set_pipeline(&gpu.fx_pipeline);
                 rp.draw(0..36, 0..self.fx_n - self.shade_n);
-                rp.set_pipeline(&gpu.puff_pipeline);
-                rp.draw(0..6, 0..self.fx_n - self.shade_n);
                 if self.shade_n > 0 {
                     rp.set_pipeline(&gpu.shade_pipeline);
                     rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
@@ -2197,6 +2209,11 @@ impl App {
                 gi.clouds(&mut rp, clouds_seen && clouds_half);
                 // the ghost and the hud after it draw with the globals at group 0 again
                 rp.set_bind_group(0, &gpu.bind, &[]);
+            }
+            // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them
+            // shortcut: over the water, glass and clouds in front of them too; sort them in when that shows
+            if self.gas_fx_n > 0 && !in_lava {
+                gi.gas(&gpu.queue, &mut rp, vfog.is_some(), tune.2, flash, self.fx_n..self.fx_n + self.gas_fx_n);
             }
             if let Some(up) = &gpu.up {
                 drop(rp);

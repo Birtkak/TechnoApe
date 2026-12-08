@@ -92,6 +92,9 @@ pub struct Gi {
     /// numbers, and the pass that lays it over the screen with its group 1.
     fog: wgpu::ComputePipeline,
     fog1: [wgpu::BindGroup; 2],
+    /// The billows of gas over the frame (shader_sky_fx.wgsl `vs_puff`), and their group 1: the G-buffer and the fog.
+    gas: wgpu::RenderPipeline,
+    gas1: [wgpu::BindGroup; 2],
     fog_u: wgpu::Buffer,
     fog_up: wgpu::RenderPipeline,
     fog_up1: wgpu::BindGroup,
@@ -485,7 +488,7 @@ impl Gi {
         let flayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&fbgl)], immediate_size: 0 });
         let fog = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("fog"), layout: Some(&flayout), module: shader, entry_point: Some("fog_march"), compilation_options: Default::default(), cache });
         let fog_tex = tex_at("fog", f16, st, (w.div_ceil(2), h.div_ceil(2)));
-        let fog_u = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let fog_u = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let fog1 = [0, 1].map(|p| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
@@ -496,6 +499,44 @@ impl Gi {
                     wgpu::BindGroupEntry { binding: 4, resource: fog_u.as_entire_binding() },
                 ],
             })
+        });
+        let gbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("gas"),
+            entries: &[
+                utexture(0, fs),
+                wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::VERTEX, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+            ],
+        });
+        let gas1 = [0, 1].map(|p| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &gbgl,
+                entries: &[wgpu::BindGroupEntry { binding: 0, resource: view(&gbuf[p]) }, wgpu::BindGroupEntry { binding: 4, resource: fog_u.as_entire_binding() }],
+            })
+        });
+        let glayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&gbgl)], immediate_size: 0 });
+        let gas = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("gas"),
+            layout: Some(&glayout),
+            vertex: wgpu::VertexState { module: shader, entry_point: Some("vs_puff"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_puff"),
+                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+            // (tested where the gas begins, against what the G-buffer lacks: lava and the other opaque fluids)
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache,
         });
         let fubgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("fog-up"), entries: &[texture(2, fs)] });
         let fog_up1 = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &fubgl, entries: &[wgpu::BindGroupEntry { binding: 2, resource: view(&fog_tex) }] });
@@ -527,7 +568,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, fog, fog1, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, fog, fog1, gas, gas1, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -664,6 +705,21 @@ impl Gi {
         rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
         rp.set_bind_group(1, &self.fog_up1, &[]);
         rp.draw(0..3, 0..1);
+    }
+
+    /// The billows of gas `puffs` of the effects' buffer, far to near, over the screen (group 0 the terrain's); `fog`:
+    /// whether `fog_march` ran this frame, `air` the flat air's colour and density (`Post::air`),
+    /// `flash` a lightning's light.
+    pub fn gas<'a>(&'a self, queue: &wgpu::Queue, rp: &mut wgpu::RenderPass<'a>, fog: bool, air: [f32; 4], flash: f32, puffs: std::ops::Range<u32>) {
+        if !fog {
+            // (no density; the scale heights are divided by)
+            queue.write_buffer(&self.fog_u, 0, bytemuck::cast_slice(&[0.0f32, 1.0, 0.0, 1.0]));
+        }
+        // (after `fog_march`'s 48 bytes, whose last word is the flash's place)
+        queue.write_buffer(&self.fog_u, 44, bytemuck::cast_slice(&[flash, air[0], air[1], air[2], air[3]]));
+        rp.set_pipeline(&self.gas);
+        rp.set_bind_group(1, &self.gas1[((self.frame + 1) % 2) as usize], &[]);
+        rp.draw(0..4, puffs);
     }
 
     /// The clouds' march at half resolution, in a pass of its own before the screen's (ADR 0206); after `record`.
