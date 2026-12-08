@@ -384,13 +384,19 @@ def wire_drawer():
     m.box((4.5, 31, -9.25), (23, 3, 6), copper("die cap"))
     m.box((8.5, 17, -7.75), (15, 14, 3), iron("die"))
     m.box((13.5, line - 2.5, -8.75), (5, 5, 5), copper("die mouth"))
-    # the copper before the die, thick, and the wire after it, thin
-    m.box((15, line - 1, reel[1]), (2, 2, 12), flat("copper nugget", 4), share="rod")
-    m.box((15.5, line - 0.5, -4), (1, 1, 20), flat("copper nugget", 5), share="drawn")
     # driven from the side: an iron housing where that shaft goes in
     for side, z in [("+x", 0), ("-x", 29)]:
         m.part(f"link{side}", [4, 4, 4])
         m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the copper before the die, thick, and the wire after it, thin, each banded every 4 px so that it is seen to run: it slides a
+    # band on and starts again, its ends inside the die and on the coils (the developer, 2026-12-08: "the wire does not move")
+    def banded(face, x, y, w, h):
+        along = x if w > h else y
+        return pc.R("copper nugget", 5.9 if along % 4 < 2 else 3.6)
+    m.part("rod", [4, 4, 4])
+    m.box((15, line - 1, reel[1] - 2), (2, 2, 14), banded)
+    m.part("wire", [4, 4, 4])
+    m.box((15.5, line - 0.5, -8), (1, 1, 22), banded)
     # the reel, turning as the drum does: its smaller coil gives the copper slower, as it comes out longer
     m.part("reel", [4, reel[0] / 4, reel[1] / 4])
     m.box((3, reel[0] - 1.5, reel[1] - 1.5), (26, 3, 3), iron("reel axle"))
@@ -411,6 +417,10 @@ def wire_drawer():
         m.part(f"link{side}", [4, 4, 4], parent="shaft")
         coupling(m, x, ("drawer coupling", side))
     rows = "".join(f'  {{ part = "reel", t = {t}.0, turn = [{90 * t}, 0, 0] }},\n' for t in range(5))
+    # (the drum's coil runs 13 px a second, the reel's 9)
+    for part, n in [("rod", 9), ("wire", 13)]:
+        for k in range(n):
+            rows += f'  {{ part = "{part}", t = {4 * k / n:.4f}, move = [0, 0, 0] }},\n  {{ part = "{part}", t = {4 * (k + 1) / n - 0.002:.4f}, move = [0, 0, 1] }},\n'
     text = (TURNING % (("shaft",) * 5)).replace("]\n\n[[state]]", rows + "]\n\n[[state]]")
     return m.write("log", "the oak shaft through it, a drum of bright wire on it, an iron die and a reel of copper", more=text)
 
