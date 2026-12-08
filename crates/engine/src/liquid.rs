@@ -229,6 +229,11 @@ pub trait Ground {
     fn at_tide(&self, c: Col, _s: Still) -> (i64, i64) {
         self.generated(c)
     }
+    /// The layers over column c's ground that generation itself made solid (the frozen sea's sheet, a trunk in a lake) and
+    /// no edit changed, bottom-up: none of `generated`'s water lies in them (`generated_wet`).
+    fn grown(&self, _c: Col) -> Vec<i32> {
+        Vec::new()
+    }
     /// The fluids other than water generation puts in column `c` (a live volcano's lava, `Body::lava_col`), as a
     /// column is built from them: (bottom, top, units held under pressure, kind), units, bottom-up; each lies in one
     /// of the gaps generation leaves, and every one's head is its body's level, so untouched it lies still.
@@ -661,6 +666,27 @@ fn intervals(layers: impl Iterator<Item = (i32, i32, (u8, i64))>) -> Vec<(i64, i
         let (lo, hi) = (f + base.min(cap), f + (base + water).min(cap));
         wet.push((lo, hi, water - (hi - lo), kind));
         base += water;
+    }
+    wet
+}
+
+/// Generation's water in column `c` as `build` takes it: none in what generation made solid (`Ground::grown`), and what
+/// lies under that pressed as the open water beside it is, so that a column stored untouched is at rest.
+fn generated_wet(g: &impl Ground, c: Col) -> Vec<(i64, i64, i64, u8)> {
+    let (mut at, hi) = g.generated(c);
+    let mut wet = Vec::new();
+    if at >= hi {
+        return wet;
+    }
+    for z in g.grown(c) {
+        let (lo, top) = (z as i64 * U, (z as i64 + 1) * U);
+        if at < lo && lo < hi {
+            wet.push((at, lo, (hi - lo) / K, crate::fluids::WATER));
+        }
+        at = at.max(top);
+    }
+    if at < hi {
+        wet.push((at, hi, 0, crate::fluids::WATER));
     }
     wet
 }
@@ -1585,8 +1611,7 @@ impl Liquids {
         if self.cols.contains_key(&c) {
             return;
         }
-        let (lo, hi) = g.generated(c);
-        let mut wet = if lo < hi { vec![(lo, hi, 0, 0)] } else { Vec::new() };
+        let mut wet = generated_wet(g, c);
         wet.extend(g.generated_other(c));
         // asleep: generated water is level; a neighbour's flow wakes it
         self.build(g, c, &wet, false);
@@ -1601,9 +1626,9 @@ impl Liquids {
     /// is pushed out and booked (`spill`).
     fn build(&mut self, g: &impl Ground, c: Col, wet: &[(i64, i64, i64, u8)], wake: bool) {
         if !self.gen.contains_key(&c) {
-            let (lo, hi) = g.generated(c);
-            self.gen.insert(c, (hi - lo).max(0));
-            self.gen_total += (hi - lo).max(0);
+            let units = generated_wet(g, c).iter().map(|w| w.1 - w.0 + w.2).sum();
+            self.gen.insert(c, units);
+            self.gen_total += units;
             for (lo, hi, extra, kind) in g.generated_other(c) {
                 *self.gen_other.entry(kind).or_default() += hi - lo + extra;
             }
@@ -1758,7 +1783,7 @@ impl Liquids {
             });
             if wet {
                 // generation's water (and lava) poured into the gaps the edit left
-                let mut wet = if lo < hi { vec![(lo, hi, 0, 0)] } else { Vec::new() };
+                let mut wet = generated_wet(g, c);
                 wet.extend(other);
                 for d in g.neighbours(c).into_iter().flatten() {
                     self.materialize(g, d);
@@ -3685,6 +3710,8 @@ pub mod test_ground {
         pub air: (f64, f64),
         /// `Ground::humidity`, everywhere (None: not followed).
         pub humid: Option<f64>,
+        /// The cells generation made solid in its water (`Ground::grown`), solid too.
+        pub grown: Vec<(i32, i32, i32)>,
         /// The cells holding ice (`Ground::ice`), solid too.
         pub ice: Vec<(i32, i32, i32)>,
         /// How often generation was asked a column's water (`Ground::generated`, `still`): what a test bounds.
@@ -3695,7 +3722,7 @@ pub mod test_ground {
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default(), sun: 0.0 }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), sun: 0.0 }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -3735,6 +3762,9 @@ pub mod test_ground {
         }
         fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {
             self.humid
+        }
+        fn grown(&self, c: Col) -> Vec<i32> {
+            self.grown.iter().filter(|g| (g.0, g.1) == (c.i(), c.j())).map(|g| g.2).collect()
         }
         fn ice(&self, c: Col, z: i32) -> bool {
             self.ice.contains(&(c.i(), c.j(), z))
@@ -5046,6 +5076,57 @@ mod tests {
         w.regap(&g, col(0, 0));
         assert_eq!((w.counted_of(WATER), w.counted_of(oil), w.spilt.get(&oil).copied()), (U, U, Some(U)), "oil pushed out, booked");
         assert_eq!(layers(&w, 0, 0), vec![(WATER, U)]);
+    }
+
+    /// The sea frozen over (ADR 0107), 7/8 into its sheet's layer: a hole dug in it, a block set on it and water poured
+    /// over it each store the frozen columns they touch at rest, under their sheet's pressure and nothing on top, so it
+    /// all sleeps. (The sheet's 7/8 of a block of sea was set on top of it, ran to the next frozen column and stored that
+    /// one too: bugs/2026-12-06_19-16-54's world stored its polar sea without end, 100 ms a tick.)
+    #[test]
+    fn a_frozen_sea_touched_lies_still() {
+        for what in ["a hole", "a block", "poured"] {
+            for real in [true, false] {
+                let (n, level) = (48, 4 * U + 7 * U / 8);
+                let mut g = Box3::new(n, n, 8);
+                g.real = real;
+                g.with_sea(level);
+                for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+                    g.set(x, y, 4, true);
+                    g.grown.push((x, y, 4));
+                }
+                let mut w = Liquids::default();
+                let m = n / 2;
+                let poured = match what {
+                    "a hole" => {
+                        g.set(m, m, 4, false);
+                        g.grown.retain(|c| *c != (m, m, 4));
+                        w.regap(&g, col(m, m));
+                        0
+                    }
+                    "a block" => {
+                        g.set(m, m, 5, true);
+                        w.regap(&g, col(m, m));
+                        0
+                    }
+                    _ => {
+                        for d in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                            w.materialize(&g, col(m + d.0, m + d.1));
+                        }
+                        assert!(w.pour(&g, col(m, m), 5, U));
+                        U
+                    }
+                };
+                for _ in 0..3000 {
+                    w.step(&g);
+                }
+                let top: i64 = w.all().iter().flat_map(|c| &c.1).filter(|x| x.0 >= 5).map(|x| unpack(x.2).1).sum();
+                assert_eq!((w.counted(), top, w.awake()), (poured, poured, 0), "{what}, real {real}: the count, the water on the sheet, the awake");
+                assert!(w.stored() < 100, "{what}, real {real}: {} columns stored", w.stored());
+                if what == "a hole" {
+                    assert!((super::test_ground::level(&w, m, m) - level as f64 / U as f64).abs() < 0.04, "the hole stands at the sea's level: {}", super::test_ground::level(&w, m, m));
+                }
+            }
+        }
     }
 
     /// Lava under water (liquids.md "Mixing in the world"): one heat step freezes the lava's skin at the contact, a

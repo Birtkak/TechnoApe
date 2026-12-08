@@ -973,6 +973,26 @@ fn the_polar_sea_carries_a_sheet_of_ice_over_open_water() {
     assert_eq!(w6.bodies[0].ice_sheet(4, i, j), None, "a version 6 map");
 }
 
+/// A hole dug in the baked polar sea's sheet stores the frozen columns round it at rest: none of the sea on top of the
+/// sheet, no water made, all asleep (`Ground::grown`; bugs/2026-12-06_19-16-54's world).
+#[test]
+fn a_hole_in_the_polar_sheet_leaves_the_sea_under_it() {
+    let mut w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let b = &w.bodies[0];
+    let frozen = |i: i32, j: i32| (-4..=4).all(|a| (-4..=4).all(|c| b.ice_sheet(4, i + a, j + c).is_some()));
+    let (i, j) = (8..b.n - 8).step_by(7).flat_map(|i| (8..b.n - 8).step_by(7).map(move |j| (i, j))).find(|&(i, j)| frozen(i, j)).expect("a frozen sea at the pole");
+    let z = b.ice_sheet(4, i, j).unwrap().0;
+    let at = Block { body: 0, face: 4, pos: IVec3::new(i, j, z) };
+    w.set_block(at, AIR);
+    w.regap(at);
+    for _ in 0..1200 {
+        w.step_water();
+    }
+    let on: i64 = w.water.all().iter().flat_map(|c| &c.1).filter(|g| g.0 > z).map(|g| g.2).sum();
+    assert_eq!((on, w.water.counted(), w.water.awake()), (0, 0, 0), "units on the sheet, made, awake ({} stored)", w.water.stored());
+    assert!(w.water.stored() >= 5, "the hole and its neighbours are stored");
+}
+
 /// A map of version 1 keeps the uniform detail of ADR 0043 to the bit, at every level: a save on it holds
 /// only edits, so its ground must not move (ADR 00XX). The slow path is that detail written out again.
 #[test]
