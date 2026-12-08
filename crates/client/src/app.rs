@@ -231,10 +231,15 @@ pub(crate) struct App {
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.
     pub(crate) carts: std::collections::BTreeMap<u32, crate::carts::Seen>,
     pub(crate) aim_cart: Option<u32>,
+    /// Carts told of before the rail they are on: tried again each frame.
+    pub(crate) carts_late: Vec<engine::rail::Cart>,
+    /// The step this player jumped out of a cart in, until the server's answer is past it: a seat told before it is an old one.
+    pub(crate) got_out: Option<u32>,
     /// The way the cart ridden faced last frame: the look turns with it.
     pub(crate) ride_way: Option<DVec3>,
     /// `acts=`'s `walk` holds the forward key until `halt`.
     pub(crate) act_walk: bool,
+    pub(crate) act_jump: bool,
     /// The grapple guns' hooks out (ADR 0402), by player: the block held, when it was fired and when last told (`App::start`'s
     /// seconds; this player's own is held till let go).
     pub(crate) hooks: std::collections::BTreeMap<u32, (Block, f64, f64)>,

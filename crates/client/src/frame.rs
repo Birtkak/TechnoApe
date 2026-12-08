@@ -244,7 +244,7 @@ impl App {
             let mut inp = Input {
                 mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
                 // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
-                jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
+                jump: auto || self.act_jump || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
@@ -282,7 +282,11 @@ impl App {
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
+                let rode = self.rides().is_some();
                 self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
+                if rode && self.seat.is_none() {
+                    self.got_out = Some(self.next_step);
+                }
                 // the metres fallen since the ground was left (a flight or a swim is no fall)
                 // (nothing is added in the step that changes the frame the place is told in: `prev` is still
                 // in the old one)
@@ -563,7 +567,7 @@ impl App {
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     let was = self.seat.is_some();
-                    (self.seat, self.seat_told) = (s, s);
+                    (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
                     // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
                     // panel open (only once the server has laid the ape down; it closes when the ape gets up)
                     if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {

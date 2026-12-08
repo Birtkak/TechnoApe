@@ -285,6 +285,14 @@ impl Ground for Solid<'_> {
         let b = &self.bodies[0];
         (b.tide_layers(t, b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) * U as f64).round() as i64
     }
+    fn tile_tide(&self, t: Col) -> Option<i64> {
+        // one number at its four corner columns is one all over it, to a unit at the very crest: the tide is a wave round the
+        // whole planet, a tile 16 m
+        use crate::liquid::TILE;
+        let at = |a: i32, b: i32| self.tide(Col::new(t.body(), t.face(), t.i() * TILE + a, t.j() * TILE + b));
+        let x = at(0, 0);
+        [(TILE - 1, 0), (0, TILE - 1), (TILE - 1, TILE - 1)].iter().all(|&(a, b)| at(a, b) == x).then_some(x)
+    }
     fn g(&self, body: u16) -> f64 {
         // `step` asks for every slot up to `bodies::MAX`, more than a world may have
         match self.bodies.get(body as usize) {

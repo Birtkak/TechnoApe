@@ -16,7 +16,18 @@ impl Server {
 
     /// The rails of this tick's edits turned to meet the ones beside them, edits too.
     pub(super) fn rails(&mut self, changed: &mut Vec<(Block, u16)>) {
+        let way = |w: &World, c: &Cart| rail::place(w, c.at, c.s).map(|p| p.1);
+        let was: Vec<Option<DVec3>> = self.carts.iter().map(|c| way(&self.world, c)).collect();
         let turned = rail::settle(&mut self.world, changed);
+        // (a cart on a rail that turned goes on the way it went, and is told again: its place is another)
+        for (c, was) in self.carts.iter_mut().zip(was).filter(|(c, _)| turned.iter().any(|t| t.0 == c.at)) {
+            if let (Some(was), Some(now)) = (was, way(&self.world, c)) {
+                if was.dot(now) < 0.0 {
+                    (c.s, c.v) = (1.0 - c.s, -c.v);
+                }
+            }
+            self.carts_sent.iter_mut().filter(|o| o.id == c.id).for_each(|o| o.s = -1.0);
+        }
         changed.extend(turned);
     }
 
@@ -35,8 +46,7 @@ impl Server {
         }
         let Some((p, _)) = rail::place(&self.world, at, 0.5) else { return false };
         let near = c.phys.pos.distance(p) <= items::BENCH_REACH && c.vitals.dead.is_none();
-        let clear = self.carts.iter().all(|o| o.at != at && rail::place(&self.world, o.at, o.s).is_none_or(|q| q.0.distance(p) >= rail::APART));
-        if !near || !clear {
+        if !near || !rail::room(&self.world, &self.carts, at) {
             return true;
         }
         if !c.creative {
@@ -57,12 +67,13 @@ impl Server {
         *self.matter_out.entry("carts").or_default() -= mass(item) * n as f64;
     }
 
-    /// Cart k off the rails, as its item where it was; what it held is laid by `chests`.
+    /// Cart k off the rails, as its item where it was, with what it held (at once: another may roll into its cell this tick).
     fn lift(&mut self, k: usize) {
         let c = self.carts.remove(k);
         let item = ITEMS.named(if c.ore { rail::ORE } else { rail::RIDE }).expect("the carts are items");
         self.cart_matter(item, 1);
-        self.lay(c.at, vec![Stack::new(item, 1)], (0, 0));
+        let held = if c.ore { self.chests.remove(&key(c.at)) } else { None };
+        self.lay(c.at, std::iter::once(Stack::new(item, 1)).chain(held.into_iter().flatten().flatten()).collect(), (0, 0));
     }
 
     /// Client i uses cart `id` (`ToServer::Cart`): takes it up, or rides it, or opens what it carries.
@@ -87,7 +98,9 @@ impl Server {
             c.rides = true;
             (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
             c.player.pos = seat.to_array();
-            self.carts[k].rider = Some(c.player.id);
+            let id = c.player.id;
+            self.carts.iter_mut().filter(|o| o.rider == Some(id)).for_each(|o| o.rider = None);
+            self.carts[k].rider = Some(id);
         }
     }
 
@@ -99,7 +112,7 @@ impl Server {
         let mut carts = std::mem::take(&mut self.carts);
         let was: Vec<Block> = carts.iter().map(|c| c.at).collect();
         for cart in &mut carts {
-            let rider = cart.rider.and_then(|r| self.clients.iter().find(|c| c.player.id == r && c.rides && c.seat.is_some()));
+            let rider = cart.rider.and_then(|r| self.clients.iter().find(|c| c.player.id == r && c.rides && c.seat.is_some() && !c.spectator && c.vitals.dead.is_none()));
             cart.rider = rider.map(|c| c.player.id);
             let Some((p, way)) = rail::place(&self.world, cart.at, cart.s) else { continue };
             let by = SHOVE * self.dt;

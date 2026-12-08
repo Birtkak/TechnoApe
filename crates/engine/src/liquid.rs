@@ -297,6 +297,10 @@ pub trait Ground {
     fn tide(&self, _c: Col) -> i64 {
         0
     }
+    /// `tide` of every column of tile `t` (`Col::tile`) where it is one number for all of them; None: ask each.
+    fn tile_tide(&self, _t: Col) -> Option<i64> {
+        None
+    }
     /// The pull water flows by on body `body`, m/s^2 (ADR 0180: its own from real gravity on; `EARTH_G` before).
     fn g(&self, _body: u16) -> f64 {
         EARTH_G
@@ -553,6 +557,8 @@ pub struct Node {
     /// before real gravity does (6.3 mm, 26 units); save it if such a world needs exact replays from a save.
     eta: i32,
     laid: i32,
+    /// It never takes part in `seep`: its column has no aquifer, or its floor lies at or over the table.
+    no_well: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -786,6 +792,11 @@ pub struct Liquids {
     wake_order: Vec<Col>,
     /// Each stored column's aquifer as `seep` last looked it up (not saved).
     aq_of: FxMap<Col, Option<Aq>>,
+    /// Columns of `aq_of` taken out since the last `seep` (not saved).
+    aq_gone: Vec<Col>,
+    /// Each stored tile's one tide as `relay` last gave it to its nodes, where there was one and it moved none of them to be
+    /// laid again (not saved).
+    tile_eta: FxMap<Col, i32>,
     /// The column `seep`'s look-ups go on from when one call's were not enough (not saved).
     aq_from: Col,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
@@ -1011,13 +1022,24 @@ impl Liquids {
             return;
         }
         let (pace, um) = (g.calendar(), (U * SUB) as f64);
-        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        // (only the columns with a gap that may be a well: a look at all 140,000 a crater's flood stored was 27 ms)
+        let mut cols: Vec<Col> = self.nodes.iter().filter(|n| !n.no_well).map(|n| n.col).collect();
+        #[cfg(test)]
+        if self.slow_walks {
+            cols = self.cols.keys().copied().collect();
+        }
         cols.sort_unstable();
+        cols.dedup();
+        // (a freed node's column may be stored no more)
+        cols.retain(|c| self.cols.contains_key(c));
         let mut wells: Vec<(u64, (Col, i32))> = Vec::new();
         // (a column's aquifer is its map's, the same every second: 4 us a look, 26,000 stored columns after rain;
         // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
-        let Liquids { aq_of, cols: stored, .. } = self;
-        aq_of.retain(|c, _| stored.contains_key(c));
+        for c in std::mem::take(&mut self.aq_gone) {
+            if !self.cols.contains_key(&c) {
+                self.aq_of.remove(&c);
+            }
+        }
         let (mut looks, from) = (0, std::mem::take(&mut self.aq_from));
         for c in cols {
             let aq = match self.aq_of.get(&c) {
@@ -1039,11 +1061,23 @@ impl Liquids {
                     aq
                 }
             };
-            let Some(aq) = aq else { continue };
+            let Some(aq) = aq else {
+                // (another body's none is asked again: its map may not be in yet)
+                if c.body() == 0 {
+                    for &a in &self.cols[&c] {
+                        self.nodes[a as usize].no_well = true;
+                    }
+                }
+                continue;
+            };
             for k in 0..self.cols[&c].len() {
                 let a = self.cols[&c][k];
+                if self.nodes[a as usize].floor as f64 >= aq.table {
+                    self.nodes[a as usize].no_well = true;
+                    continue;
+                }
                 let n = &self.nodes[a as usize];
-                if n.stack != 1 || (n.water > 0 && n.kind != crate::fluids::WATER) || self.heat.contains_key(&a) || n.floor as f64 >= aq.table {
+                if n.stack != 1 || (n.water > 0 && n.kind != crate::fluids::WATER) || self.heat.contains_key(&a) {
                     continue;
                 }
                 let dev = self.aquifer.get(&aq.cell).map_or(0, |x| x.dev);
@@ -1264,7 +1298,7 @@ impl Liquids {
             return;
         }
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
-        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, seen: 0, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0 })).collect();
+        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, seen: 0, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
         self.cols.insert(*c, ids);
         self.tiles.entry(c.tile()).or_default().push(*c);
         if self.other {
@@ -1306,7 +1340,7 @@ impl Liquids {
         let ids = self.cols[&c].clone();
         let first = ids.iter().position(|&i| self.nodes[i as usize].floor == floor).expect("the gap is stored");
         let s = &self.nodes[ids[first] as usize];
-        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, seen: 0, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid };
+        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, seen: 0, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
         let a = self.alloc(n);
         let width = ids[first..].iter().take_while(|&&i| self.nodes[i as usize].floor == floor).count();
         self.cols.get_mut(&c).unwrap().insert(first + at.min(width), a);
@@ -1579,6 +1613,35 @@ impl Liquids {
         }
     }
 
+    /// After `restore` of `cols` and the save's accounts: the sea, a lake or a river over ground that changed since it was
+    /// stored (a strike's rim or bowl in the sea) is as generation gives it there, the difference to its account, and
+    /// stored no more. Left as `restore` poured it, it stood blocks over the sea (or under it) and ran out over it as a
+    /// wave. Only what was that water: three quarters as deep as it stood over the old ground, or more, and no further over
+    /// its level than the ground moved and a block. A room bailed dry stays dry. (A cave's gap under the bed is left.)
+    pub fn level_reshaped(&mut self, g: &impl Ground, cols: &[ColWater]) {
+        let mut level = Vec::new();
+        for (c, gaps) in cols {
+            let (Some(&(floor, OPEN, w)), Some(&a)) = (gaps.last(), self.cols.get(c).and_then(|ids| ids.last())) else { continue };
+            let n = &self.nodes[a as usize];
+            let moved = (n.floor - floor).abs() as i64 * U;
+            if moved == 0 || n.ceil != OPEN || n.kind != crate::fluids::WATER || n.stack > 1 || self.heat.contains_key(&a) {
+                continue;
+            }
+            let (lo, hi) = g.generated(*c);
+            let ((kind, w), deep) = (unpack(w), hi - floor as i64 * U);
+            if lo >= hi || n.floor as i64 * U != lo || kind != crate::fluids::WATER || w < deep * 3 / 4 || w - deep > moved + U {
+                continue;
+            }
+            let n = &mut self.nodes[a as usize];
+            let d = n.water - (hi - lo);
+            (n.water, n.sent) = (hi - lo, hi - lo);
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, *c);
+            self.book(acct, d);
+            level.push(*c);
+        }
+        self.forget(g, level);
+    }
+
     /// Takes back what a frozen sea's columns spilt onto their ice before they were stored without it (saves of 26 and
     /// older, `generated_wet`): the water lying on the generated sheet goes, what lies under it is as generation gives it,
     /// the difference to each column's account, and a column no edit changed is stored no more. How many units it took
@@ -1730,7 +1793,7 @@ impl Liquids {
             };
             let layers = if stack.is_empty() { vec![(0, 0)] } else { stack };
             for (kind, water) in layers {
-                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, seen: 0, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta }));
+                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, seen: 0, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
             }
         }
         let layered = ids.len() > gaps.len();
@@ -1939,6 +2002,9 @@ impl Liquids {
     /// if `wake`: not when `c` is forgotten as generation gives it, which changes nothing they would see.
     fn take_out(&mut self, c: Col, wake: bool) {
         let Some(ids) = self.cols.remove(&c) else { return };
+        if self.aq_of.contains_key(&c) {
+            self.aq_gone.push(c);
+        }
         if let Some(t) = self.tiles.get_mut(&c.tile()) {
             t.retain(|&d| d != c);
             if t.is_empty() {
@@ -2573,9 +2639,12 @@ impl Liquids {
         // hot place, awake or asleep. shortcut: every stored node is looked at once a second; a list of the contacts
         // kept by the step if worlds come to hold a great deal of stored fluid other than water
         let mut pairs: Vec<(u32, u32)> = Vec::new();
-        for &a in self.cols.values().flatten() {
-            let n = &self.nodes[a as usize];
-            if n.water == 0 || rows.get(n.kind).reacts.is_empty() {
+        // (in their list's order, not by the columns' map: 13 ms of 140,000 nodes, most of it water)
+        let active: Vec<bool> = (0..=u8::MAX).map(|k| !rows.get(k).reacts.is_empty()).collect();
+        for (a, n) in self.nodes.iter().enumerate() {
+            // (a freed node keeps its fluid)
+            let a = a as u32;
+            if n.water == 0 || !active[n.kind as usize] || !self.cols.get(&n.col).is_some_and(|ids| ids.contains(&a)) {
                 continue;
             }
             for b in self.touching(a) {
@@ -2586,6 +2655,13 @@ impl Liquids {
         }
         pairs.sort_unstable();
         pairs.dedup();
+        #[cfg(test)]
+        {
+            let mut all: Vec<(u32, u32)> = self.cols.values().flatten().filter(|&&a| self.nodes[a as usize].water > 0).flat_map(|&a| self.touching(a).into_iter().map(move |b| (a, b))).filter(|&(a, b)| reacts(self.nodes[a as usize].kind, self.nodes[b as usize].kind).is_some()).collect();
+            all.sort_unstable();
+            all.dedup();
+            assert_eq!(pairs, all, "the contacts of every stored node");
+        }
         let mut cols = Vec::new();
         for (r, w) in pairs {
             let (rn, wn) = (&self.nodes[r as usize], &self.nodes[w as usize]);
@@ -3192,15 +3268,31 @@ impl Liquids {
         self.coarse_at.clear();
         self.river_at.clear();
         let mut moved = Vec::new();
+        let was = std::mem::take(&mut self.tile_eta);
         let (cols, nodes) = (&self.cols, &mut self.nodes);
-        for (&c, ids) in cols {
-            let eta = g.tide(c) as i32;
-            for &a in ids {
-                let n = &mut nodes[a as usize];
-                n.eta = eta;
-                if n.quiet == u16::MAX && n.water > 0 && (n.eta - n.laid).abs() as i64 >= BAND {
-                    moved.push(a);
+        for (&t, list) in &self.tiles {
+            let one = g.tile_tide(t).map(|x| x as i32);
+            #[cfg(test)]
+            let one = one.filter(|_| !self.slow_walks);
+            // (the same as last second: its nodes hold it, a column stored since took it as it was built, and none was off
+            // its laying by BAND then; asked of each of 143,000 stored columns it was 25 ms)
+            if one.is_some() && was.get(&t).copied() == one {
+                self.tile_eta.insert(t, one.unwrap_or(0));
+                continue;
+            }
+            let before = moved.len();
+            for c in list {
+                let eta = one.unwrap_or_else(|| g.tide(*c) as i32);
+                for &a in &cols[c] {
+                    let n = &mut nodes[a as usize];
+                    n.eta = eta;
+                    if n.quiet == u16::MAX && n.water > 0 && (n.eta - n.laid).abs() as i64 >= BAND {
+                        moved.push(a);
+                    }
                 }
+            }
+            if let Some(eta) = one.filter(|_| moved.len() == before) {
+                self.tile_eta.insert(t, eta);
             }
         }
         moved.sort_unstable();
@@ -3575,6 +3667,8 @@ impl Liquids {
         for a in keep {
             let n = &mut self.nodes[a as usize];
             n.quiet = u16::MAX;
+            // (asleep as it lies, not laid by its tide: `relay` looks at its tile again)
+            self.tile_eta.remove(&n.col.tile());
             for l in &mut n.links {
                 (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
             }
@@ -3645,6 +3739,8 @@ impl Liquids {
         for a in keep {
             let n = &mut self.nodes[a as usize];
             n.quiet = u16::MAX;
+            // (asleep as it lies, not laid by its tide: `relay` looks at its tile again)
+            self.tile_eta.remove(&n.col.tile());
             for l in &mut n.links {
                 (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
             }
@@ -3899,6 +3995,11 @@ pub mod test_ground {
         }
         fn tide(&self, c: Col) -> i64 {
             self.tide.get((c.i() + c.j() * self.nx) as usize).copied().unwrap_or(0)
+        }
+        fn tile_tide(&self, t: Col) -> Option<i64> {
+            let mut all = (0..TILE * TILE).map(|k| (t.i() * TILE + k % TILE, t.j() * TILE + k / TILE)).filter(|&(x, y)| x < self.nx && y < self.ny).map(|(x, y)| self.tide(col(x, y)));
+            let first = all.next()?;
+            all.all(|x| x == first).then_some(first)
         }
         fn neighbours(&self, c: Col) -> [Option<Col>; 4] {
             let (x, y) = (c.i(), c.j());
@@ -5347,6 +5448,38 @@ mod tests {
         // (level with the sea, it is given back to generation)
         assert!(w.column(col(8, 8)).is_none_or(|c| (c.last().unwrap().surface() - 6 * U).abs() < U / 25), "{:?}", w.all());
         assert_eq!(w.awake(), 0);
+    }
+
+    /// Sea stored before a strike moved its bed, up or down, loads as the sea, not as a mound of it over the new bed (with a
+    /// cave under it too); a room bailed dry in it stays dry however far its bed moved, and every unit is counted.
+    #[test]
+    fn sea_over_a_moved_bed_loads_level() {
+        let mut g = Box3::new(24, 24, 12);
+        g.real = true;
+        g.fill(8..14, 8..14, 0..3, true);
+        g.set(12, 12, 1, false); // a cave under the raised bed
+        g.with_sea(8 * U);
+        // raised from 0, its sea up to 2 blocks low; raised from 1; lowered from 5 to 0
+        let mut cols: Vec<ColWater> = (8..14).flat_map(|x| (8..14).map(move |y| (col(x, y), vec![(0, OPEN, 8 * U - (x as i64 % 3) * U)]))).collect();
+        cols.extend((16..20).map(|x| (col(x, 16), vec![(5, OPEN, 3 * U)])));
+        let rooms = [(col(10, 10), (0, OPEN, U)), (col(8, 8), (5, OPEN, 0)), (col(22, 4), (5, OPEN, 0)), (col(22, 8), (6, OPEN, U / 4))];
+        for (c, gap) in rooms {
+            cols.retain(|x| x.0 != c);
+            cols.push((c, vec![gap]));
+        }
+        cols.sort_unstable_by_key(|c| c.0);
+        let mut w = Liquids::default();
+        w.restore(&g, &cols);
+        let was = w.counted();
+        w.level_reshaped(&g, &cols);
+        let mut left: Vec<Col> = rooms.iter().map(|r| r.0).chain([col(12, 12)]).collect();
+        left.sort_unstable();
+        assert_eq!(w.all().iter().map(|c| c.0).collect::<Vec<_>>(), left, "only the rooms and the column over the cave are stored");
+        for (c, _) in rooms {
+            assert!(w.column(c).unwrap().all(|n| n.water <= U), "a bailed room: {:?}", w.col_water(c));
+        }
+        assert_eq!(w.column(col(12, 12)).unwrap().last().unwrap().surface(), 8 * U, "over the cave");
+        assert_eq!(w.counted(), was);
     }
 
     /// A hole in a lake's sheet, whose underside lies on the lake's level, fills again from the lake after each bucket.

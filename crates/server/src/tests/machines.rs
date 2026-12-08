@@ -777,6 +777,72 @@ fn a_minecart_takes_its_rider_along() {
     assert!(s.carts.is_empty() && s.clients[0].seat.is_none());
 }
 
+/// The review of the carts: an ore cart taken up in the tick another rolls into its cell loses nothing; a rail turned under a moving cart does not
+/// turn the cart round, and one at rest there is told again; a rider who becomes a spectator, or sits on a chair, has left the cart.
+#[test]
+fn a_cart_taken_turned_under_or_left_for_a_chair() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, 6 + j, 0), ..air };
+    for (i, j) in (0..12).map(|i| (i, 0)).chain([(5, 1), (12, 0), (12, 1)]) {
+        s.world.set_block(Block { pos: at(i, j).pos - glam::IVec3::Z, ..air }, BLOCKS.id("stone"));
+    }
+    (0..12).for_each(|i| s.world.set_block(at(i, 0), BLOCKS.id("rail")));
+    let cart = |id: u32, ore: bool, i: i32, s: f64, v: f64| engine::rail::Cart { id, ore, at: at(i, 0), s, v, rider: None };
+    let way = engine::rail::ends(BLOCKS.id("rail")).unwrap()[1].x as f64;
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    s.carts = vec![cart(1, true, 5, 0.5, 0.0), cart(2, true, 4, if way > 0.0 { 0.99 } else { 0.01 }, 4.0 * way)];
+    for (i, item) in [(5, "log"), (4, "charcoal")] {
+        let mut slots = vec![None; items::CHEST_SLOTS];
+        slots[0] = Some(Stack::new(id(item), 9));
+        s.chests.insert(key(at(i, 0)), slots);
+    }
+    s.clients[0].phys.pos = s.world.block_centre(at(5, 1));
+    s.use_cart(0, 1, true);
+    s.carts();
+    assert_eq!(s.carts[0].at, at(5, 0), "rolled in");
+    assert_eq!(count(&s.chests[&key(at(5, 0))], "charcoal"), 9);
+    s.chests();
+    let lies: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == id("log")).map(|l| l.stack.n as u32).sum();
+    assert_eq!(lies, 9, "what the one taken up held");
+    // the line's last rail turned to one laid beside it
+    s.chests.clear();
+    s.carts = vec![cart(3, false, 11, 0.5, 2.0 * way)];
+    s.carts();
+    let go = |s: &Server| engine::rail::place(&s.world, s.carts[0].at, s.carts[0].s).unwrap().1 * s.carts[0].v;
+    for (b, v) in [(at(11, 1), 0.5), (at(11, -1), -0.5)] {
+        s.world.set_block(at(11, 0), BLOCKS.id("rail"));
+        s.world.set_block(b, BLOCKS.id("rail"));
+        s.carts = vec![cart(3, false, 11, 0.5, v)];
+        s.carts_sent = s.carts.clone();
+        let was = go(&s);
+        let mut changed = vec![(b, BLOCKS.id("rail"))];
+        s.rails(&mut changed);
+        assert!(changed.iter().any(|c| c.0 == at(11, 0)), "turned");
+        assert!(go(&s).dot(was) > 0.0, "it goes on as it went");
+        assert!(s.carts != s.carts_sent, "told again");
+        s.world.set_block(b, AIR);
+    }
+    s.carts = vec![cart(4, false, 2, 0.5, 0.0)];
+    let board = |s: &mut Server| {
+        s.clients[0].phys.pos = s.world.block_centre(at(2, 1));
+        s.use_cart(0, 4, false);
+        s.tick();
+        assert!(s.clients[0].rides && s.carts[0].rider.is_some());
+    };
+    board(&mut s);
+    s.clients[0].spectator = true;
+    s.tick();
+    assert!(!s.clients[0].rides && s.clients[0].seat.is_none() && s.carts[0].rider.is_none(), "a spectator rides nothing");
+    s.clients[0].spectator = false;
+    board(&mut s);
+    s.world.set_block(at(2, 2), BLOCKS.id("chair"));
+    s.use_block(0, at(2, 2), &mut Vec::new());
+    s.tick();
+    assert!(!s.clients[0].rides && s.clients[0].seat.is_some() && s.carts[0].rider.is_none(), "it sits on the chair");
+    drop(l);
+}
+
 /// ADR 0402: a boiler turns a dynamo, whose cable lights a lamp and, through a step gear, runs a vacuum pump that empties a tube; the dynamo
 /// loads its shaft only while something wants its power, the pump is told working, and with the fire's line cut the lamp goes out.
 #[test]

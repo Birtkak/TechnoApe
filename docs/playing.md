@@ -252,7 +252,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
   the way you look, back brakes, jump gets out, the dig button takes it up. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, a chute over it and a digger beside it fill it where it stands; a chute under its rail and a conveyor that starts beside it
-  empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (the forward key held and let go).
+  empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

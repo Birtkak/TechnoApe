@@ -192,6 +192,77 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     assert_eq!((w.water.counted(), w.water.ground_ledger()), (-bail, 0));
 }
 
+/// `seep` looks only at the gaps that may be wells, and `relay` only at the tiles whose tide changed: the same water, heat
+/// and aquifers as the walks of every stored column (`slow_walks`), side by side: a well dug, deepened and walled up again,
+/// water and lava poured beside it, the tide moving by hours.
+#[test]
+fn the_shorter_looks_seep_and_lay_the_same_water() {
+    let run = |slow: bool| {
+        let mut w = world();
+        w.water.slow_walks = slow;
+        w.sky.tide_moon = 0.006;
+        let (c, zs, t) = well_site(&w);
+        let mut set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
+            for z in z {
+                let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i() + i, c.j(), z) };
+                w.set_block(b, m);
+                w.regap(b);
+            }
+        };
+        let deep = t.floor() as i32;
+        set(&mut w, 0, zs - 1..zs, AIR);
+        let (mut out, mut most) = (Vec::new(), 0);
+        for s in 0..240 {
+            match s {
+                // over the table first, looked at and passed by, then under it
+                20 => set(&mut w, 0, deep - 3..zs, AIR),
+                60 => set(&mut w, 2, deep - 2..zs, AIR),
+                90 | 91 => {
+                    let World { bodies, edits, water, sky, time, .. } = &mut w;
+                    let d = Col::new(0, c.face(), c.i() + 6, c.j());
+                    assert!(water.pour_kind(&Solid::at(bodies, edits, sky, *time), d, zs + 8, 6 * U, if s == 90 { crate::fluids::WATER } else { super::volcano::lava().0 }));
+                }
+                150 => set(&mut w, 0, deep - 3..zs, BLOCKS.id("stone")),
+                _ => {}
+            }
+            w.time += 600.0;
+            second(&mut w);
+            most = most.max(w.water.aquifer.len());
+            if s % 10 == 9 {
+                out.push((w.water.all(), w.water.heats().len(), w.water.counted(), w.water.ground_ledger(), w.water.ground_extra));
+            }
+        }
+        assert!(most > 0, "the wells took from the aquifer");
+        out
+    };
+    let (fast, slow) = (run(false), run(true));
+    for (k, (a, b)) in fast.iter().zip(&slow).enumerate() {
+        assert!(a == b, "at {} s: {:?} against {:?}", k * 10 + 9, (a.0.len(), a.1, a.2, a.3, a.4), (b.0.len(), b.1, b.2, b.3, b.4));
+    }
+}
+
+/// A tile's one tide (`Ground::tile_tide`) is every column's of it, over the planet and the day.
+#[test]
+fn a_tiles_tide_is_every_columns() {
+    use crate::liquid::TILE;
+    let mut w = world();
+    // (this small planet's own tide is under a unit: a tide of Terra's before real gravity)
+    w.sky.tide_moon = 0.006;
+    let (mut one, mut tides) = (0, std::collections::BTreeSet::new());
+    for h in 0..8 {
+        w.time = h as f64 * 2000.0;
+        let g = w.ground();
+        for (f, k) in (0..6u8).flat_map(|f| (0..40).map(move |k| (f, k))) {
+            let side = w.bodies[0].n / TILE;
+            let t = Col::new(0, f, k * 37 % side, k * 61 % side);
+            let Some(x) = g.tile_tide(t) else { continue };
+            (one, _) = (one + 1, tides.insert(x));
+            assert!((0..TILE * TILE).all(|q| g.tide(Col::new(0, f, t.i() * TILE + q % TILE, t.j() * TILE + q / TILE)) == x), "tile {t:?} at {} s", w.time);
+        }
+    }
+    assert!(one > 1000 && tides.len() > 5, "{one} tiles of one tide, {tides:?}");
+}
+
 /// A spring is a cell where the table meets the ground; where its flow is a litre a second or more a stream starts
 /// there (a reach the map without ground water does not have), running down to a river, a lake or the sea with water
 /// in it.
