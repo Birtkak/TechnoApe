@@ -3550,6 +3550,9 @@ impl Liquids {
     /// each one's account. A dry one forgotten offers its neighbours too, so a patch's whole dry shore goes.
     fn forget(&mut self, g: &impl Ground, mut todo: Vec<Col>) {
         let mut tried: FxMap<Col, ()> = FxMap::default();
+        // (the awake ones taken off the list at the end: the list walked for each was 7 s of a tick as a strike's flood
+        // was given back, 2026-12-08)
+        let mut up: FxMap<u32, ()> = FxMap::default();
         while let Some(c) = todo.pop() {
             if tried.insert(c, ()).is_some() {
                 continue;
@@ -3564,7 +3567,10 @@ impl Liquids {
                 continue;
             }
             let w = n.water;
-            self.remove(c, false);
+            if n.quiet != u16::MAX {
+                up.insert(a, ());
+            }
+            self.take_out(c, false);
             let rec = self.gen.remove(&c).unwrap_or(0);
             self.gen_total -= rec;
             let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
@@ -3573,6 +3579,9 @@ impl Liquids {
             if want == 0 {
                 todo.extend(g.neighbours(c).into_iter().flatten().filter(|d| !tried.contains_key(d)));
             }
+        }
+        if !up.is_empty() {
+            self.awake.retain(|a| !up.contains_key(a));
         }
     }
 

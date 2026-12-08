@@ -175,8 +175,16 @@ comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
 - Lava asleep no longer wakes for every unit that freezes, only once it or a neighbour has cause to flow: a pool that
   cooled was awake whole until it was rock.
 - Every unit is in the ledger either way, and anything that disturbs the pool wakes it as it wakes a lake.
-- **Shortcuts:** two hollows with a sill between them fill to one level, not the nearer first; of two reshaping strikes
-  pouring at once only the last one's pool is laid, the other settles by flowing.
+- **Shortcut:** two hollows with a sill between them fill to one level, not the nearer first.
+
+### Water slows a rock, and ejecta far from everyone sink unseen [0396, 2026-12-08]
+After a strike the sea and whole lakes kilometres off ran for a minute and more (the developer: "Yes, fix it"). The rock
+it throws flew through water as through air and dug craters in the sea's floor.
+- **A liquid slows a meteoroid** by form drag on a sphere of its mass (`Meteoroid::drag`): a thrown block loses a factor e
+  of its speed in some 9 m of water, a 60 m meteorite in some 600 m.
+- **Ejecta that come down in a liquid over 256 m from every player are gone** (`SINK_M`): no crater, no body, the water
+  not touched. Nearer, they land as before.
+- Alternative not taken: water far from every player not stepped at all (a dam or a mill would stop as its owner left).
 
 ### A reshaping strike pours at most 180,000 m3 of live lava and buries what lies loose near it [0369, 2026-12-03]
 A scar's melt is poured as live lava up to `impact::LIVE_MELT` (180,000 m3, the pool whose cost was measured); the rest

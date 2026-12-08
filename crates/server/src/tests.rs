@@ -7897,6 +7897,60 @@ fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_wal
     assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
 }
 
+/// ADR 0396: a thrown block that comes down in water far from every player sinks unseen: no crater, no body, the water
+/// not stored or woken (a lake 750 m off ran for the rest of the run, 2026-12-08); beside one it is there.
+#[test]
+fn ejecta_far_off_sink_without_waking_the_water() {
+    for near in [false, true] {
+        let (tx, rx) = channel();
+        let mut s = Server::new(1536, 32, 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        s.tick();
+        let b = &s.world.bodies[0];
+        let (centre, sea) = (b.centre, b.layer_r(b.sea.unwrap()));
+        let d = (0..4000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 2000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).min_by(|a, c| b.height(*a).total_cmp(&b.height(*c))).unwrap();
+        let side = d.any_orthonormal_vector();
+        let at = centre + (if near { (d * 1000.0 + side * 20.0).normalize() } else { -d }) * (sea + 1.0);
+        l.send(ToServer::Creative(true));
+        l.send(ToServer::Move { pos: at.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        s.tick();
+        let id = s.throw_body(&engine::impact::Thrown { block: BLOCKS.id("stone"), pos: centre + d * (sea + 30.0), v: -d * 100.0, w: DVec3::ZERO });
+        s.flying.push((id, s.tick));
+        let stored = s.world.water.stored();
+        for _ in 0..400 {
+            s.tick();
+            if s.flying.is_empty() {
+                break;
+            }
+        }
+        assert!(s.flying.is_empty(), "it met the floor");
+        let there = !s.world.rigid.list.is_empty() || !s.forming.is_empty() || s.world.water.stored() > stored;
+        assert_eq!(there, near, "{} bodies, {} forming, {} columns stored", s.world.rigid.list.len(), s.forming.len(), s.world.water.stored() - stored);
+    }
+}
+
+/// ADR 0396: a small meteorite called down on the sea is slowed by it and still arrives (the review: it ran out of the
+/// time it was foreseen in, "it would miss the ground").
+#[test]
+fn a_small_meteorite_is_foreseen_through_the_sea() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(1536, 32, 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let b = &s.world.bodies[0];
+    let sea = b.layer_r(b.sea.unwrap());
+    let d = (0..4000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 2000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).min_by(|a, c| b.height(*a).total_cmp(&b.height(*c))).unwrap();
+    let at = b.centre + d * (sea + 2.0);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: at.to_array(), fwd: d.any_orthonormal_vector().as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Chat("/meteor ahead 0.3 300 10".into()));
+    s.tick();
+    assert_eq!(s.meteors.len(), 1, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
+}
+
 /// ADR 0350: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
 /// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
 /// iron), which throws nothing (the review: craters bred craters).
@@ -7910,7 +7964,7 @@ fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     let id = s.throw_body(&t);
     s.flying.push((id, s.tick));
     // on the path by gravity alone a client draws (`impact::flight`), not the solver's
-    let path = engine::impact::flight(&s.world, t.pos, t.v, 1.0 / TICK_HZ, 20);
+    let path = engine::impact::flight(&s.world, t.pos, t.v, engine::impact::block_size(), 1.0 / TICK_HZ, 20);
     for _ in 0..20 {
         s.tick();
     }

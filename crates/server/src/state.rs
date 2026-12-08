@@ -349,9 +349,9 @@ impl Server {
             }
         }
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
-        // ground); a lava bomb keeps to the solver
+        // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
-        s.flying = s.world.rigid.list.iter().filter(|b| b.cells.len() == 1 && b.loose.is_none() && b.cells[0] != bomb && b.v.length() > crate::commands::REST_V).map(|b| (b.id, 0)).collect();
+        s.flying = s.world.rigid.list.iter().filter(|b| b.cells.len() == 1 && b.loose.is_none() && b.cells[0] != bomb && !b.asleep && (b.v.length() > crate::commands::REST_V || s.world.fluid_surface(b.pos).is_some())).map(|b| (b.id, 0)).collect();
         // their shapes now: players step before the bodies do, and stand on them from the first tick
         for b in &mut s.world.rigid.list {
             b.shape();
