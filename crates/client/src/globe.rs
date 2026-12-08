@@ -1491,7 +1491,7 @@ mod tests {
     #[test]
     fn every_player_is_on_the_map() {
         let w = world_at(0.0);
-        let player = |id: u32, name: &str, pos: DVec3| engine::net::Player { id, name: name.into(), pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 4], off: 0 };
+        let player = |id: u32, name: &str, pos: DVec3| engine::net::Player { id, name: name.into(), pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 5], off: 0 };
         let (t, l) = (&w.bodies[0], &w.bodies[1]);
         let list = vec![
             player(1, "ape", t.centre + DVec3::X * (t.radius + 2.0)),

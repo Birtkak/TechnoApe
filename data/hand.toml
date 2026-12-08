@@ -72,3 +72,12 @@ reach = 0.2
 chop = 0.06
 lift = 0.02
 roll = -0.3
+
+# A steam drill's dig: a short push against the rock, again and again, no chop.
+[drill]
+seconds = 0.12
+snap = 1.2
+reach = 0.12
+chop = 0.02
+lift = 0.0
+roll = 0.06

@@ -437,7 +437,7 @@ mod lamp_tests {
         let w = World::new(768, 256, 1);
         let up = w.bodies[0].spawn;
         let feet = w.bodies[0].centre + up * w.bodies[0].height(up);
-        let p = |id: u32, hand: u16| engine::net::Player { id, name: format!("p{id}"), pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand, wear: [0; 4], off: 0 };
+        let p = |id: u32, hand: u16| engine::net::Player { id, name: format!("p{id}"), pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand, wear: [0; 5], off: 0 };
         let torch = b.id("torch");
         let got = others_lamps(&w, &[p(1, torch), p(2, torch), p(3, 0), p(4, b.id("dirt"))], 1);
         assert_eq!(got.len(), 1, "player 2's only: {got:?}");

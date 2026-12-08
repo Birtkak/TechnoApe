@@ -1428,3 +1428,22 @@ seconds = 10
 "regolith" = "12.5 SiO2"
 "silicon" = "12.5 Si"
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
+
+# Steam on your back (ADR 0402): a pressure tank on leather straps with its gauge, and the jetpack: a second tank and two nozzles.
+[[recipe]]
+name = "steam tank"
+grid = ["LGL", "LTL", " C "]
+key = { L = "leather", G = "pressure gauge", T = "pressure tank", C = "copper pipe" }
+out = ["steam tank", 1]
+
+[[recipe]]
+name = "steam jetpack"
+grid = ["CWC", "STS", "B B"]
+key = { C = "copper pipe", W = "steam tank", S = "steel plate", T = "pressure tank", B = "bronze plate" }
+out = ["steam jetpack", 1]
+
+[[recipe]]
+name = "steam drill"
+grid = ["PPS", "GCG", " K "]
+key = { P = "steel plate", S = "steel ingot", G = "bronze cog", C = "copper pipe", K = "stick" }
+out = ["steam drill", 1]
