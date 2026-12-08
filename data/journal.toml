@@ -203,4 +203,4 @@ age = "steam"
 title = "Farming"
 question = "Could these be grown where they are wanted?"
 text = "A hoe turns dirt or grass into farmland; a potato or a carrot used on it is planted. Potatoes grow in spring and autumn and die in frost; carrots grow in spring and summer and stand a light frost. Ripe, a plant gives two to four."
-known_by = ["have:flint hoe", "have:copper hoe", "have:bronze hoe"]
+known_by = ["have:flint hoe", "have:copper hoe", "have:bronze hoe", "have:iron hoe", "have:steel hoe"]

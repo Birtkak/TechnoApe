@@ -29,7 +29,7 @@ callout = [{ at = [1, 1, 3], text = "wooden shaft: two logs make four" }]
 [[step]]
 text = "The crusher has a shaft of its own through it: set it beside one, on any of its four sides, and it lines up, joins and turns with it. Everything joined turns together at one speed."
 place = [{ at = [1, 1, 5], block = "crusher" }]
-callout = [{ at = [1, 1, 5], text = "crusher: planks, copper, stone" }]
+callout = [{ at = [1, 1, 5], text = "crusher: planks, copper, stone rubble" }]
 
 [[step]]
 text = "Right click the crusher: ore rubble in, twice its weight of crushed ore out, faster the faster the shaft turns. One good wheel in a brisk stream runs one at full rate."

@@ -75,6 +75,11 @@ impl Furnace {
         r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine == machine)
     }
 
+    /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two.
+    pub fn mixes(&self, f: &FurnaceDef, r: &Recipes, of: Option<(u16, u16)>) -> bool {
+        self.runnable(f, r).any(|w| w.with.is_some_and(|x| of.is_none_or(|(a, b)| (w.input.0, x.0) == (a, b) || (w.input.0, x.0) == (b, a))))
+    }
+
     /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.
     pub fn takes(&self, f: &FurnaceDef, r: &Recipes, item: u16) -> bool {
         self.runnable(f, r).any(|w| w.input.0 == item || w.with.is_some_and(|x| x.0 == item))
@@ -163,18 +168,24 @@ impl Furnace {
     /// nothing to work, but in an open fire, which burns for its warmth: ADR 0251); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
     /// air without a fire; the work counts its seconds while the heat is at its own, then takes its input and
     /// gives its output. A driven machine (`FurnaceDef::driven`) has no fire: its work counts `drive` (its shaft's
-    /// share of its full rate, 0..1) of each second; every other furnace ignores `drive`. Returns each item it used
+    /// share of its full rate, 0..1) of each second; a blown furnace's (`FurnaceDef::blast`) fire burns hotter by that share
+    /// of its blast; every other furnace ignores `drive`. Returns each item it used
     /// (-) or made (+), for the items' ledger.
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32, drive: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
         // a cold fire waits for a spark (`kindle`, ADR 0283); a driven machine has none
-        let lights = !f.driven && (want.is_some() || f.open) && self.lit();
+        let blown = f.blast.map_or(0.0, |b| b.1 * drive.clamp(0.0, 1.0));
+        // a blown furnace whose bellows stand lights no fuel that would burn too cold for its work: the review, a chest of
+        // charcoal burned for nothing when the boiler ran dry
+        let next = self.slots[FUEL].and_then(|s| r.fuel(s.item)).map_or(0.0, |x| x.heat);
+        let reaches = f.blast.is_none() || want.is_some_and(|w| next + blown >= w.heat);
+        let lights = !f.driven && (want.is_some() || f.open) && self.lit() && reaches;
         if lights {
             self.light(r, &mut moved);
         }
         if self.burning() {
-            let to = self.flame.min(self.top(f));
+            let to = (self.flame + blown).min(self.top(f));
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
             self.burn = (self.burn - dt).max(0.0);
             // the next fuel item catches as this one burns out, so the fire is never out a step between them
@@ -256,6 +267,21 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// Bellows at about a third of their rate (a line with two crushers on it too) still make steel; with them standing no
+    /// charcoal is lit for it, and while it is warm it goes on by itself when they turn again.
+    #[test]
+    fn a_blast_furnace_lights_no_fuel_its_bellows_cannot_make_hot_enough() {
+        let def = RECIPES.furnace(id("blast furnace")).unwrap();
+        let mut f = Furnace { heat: 1000.0, ..Default::default() };
+        f.slots[IN] = Some(Stack::new(id("iron ingot"), 2));
+        f.slots[FUEL] = Some(Stack::new(id("charcoal"), 32));
+        let run = |f: &mut Furnace, secs: u32, drive: f32| (0..secs * 20).for_each(|_| drop(f.step(def, &RECIPES, 0.05, drive)));
+        run(&mut f, 20, 0.0);
+        assert!(f.slots[FUEL].unwrap().n == 32 && f.lit(), "{f:?}");
+        run(&mut f, 120, 0.36);
+        assert!(f.slots[OUT].is_some_and(|s| s.item == id("steel ingot") && s.n == 2), "{f:?}");
     }
 
     /// A machine (the electrolyser) runs only the works that name it, however hot: it is no better bloomery; and

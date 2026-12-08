@@ -1,0 +1,320 @@
+# A draft wolf (Claude's, listed in data/drafts.txt): a hunter on the deer's rig, its neck low, for data/creatures.toml and
+# data/herds.toml (ADR 0083), facing +z. Its walk is made from its row. Format: docs/design/studio-tools.md "Models".
+# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+colours = ["dirt dark", "dirt", "dirt light", "autumn rust", "stone dark"]
+
+[[part]]
+name = "body"
+parent = ""
+at = [2, 5, 0]
+pivot = [2, 1.5, 4]
+box = [4, 3, 8]
+voxels = """
+....
+....
+....
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+....
+....
+....
+"""
+
+[[part.boxes]]
+at = [1.0, -2.0, 17.0]
+size = [14, 14, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.5, 0.5, 1.0]
+size = [11, 11, 17]
+uv = [56, 0]
+
+[[part]]
+name = "neck"
+parent = "body"
+at = [1, 1, 7]
+pivot = [1, 0, 1]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [-1.5, -1.0, -2.0]
+size = [11, 13, 9]
+uv = [0, 28]
+
+[[part]]
+name = "head"
+parent = "neck"
+at = [0, 1, 1]
+pivot = [1, 0, 1]
+box = [2, 3, 3]
+voxels = """
+..
+..
+..
+
+..
+..
+..
+
+..
+..
+..
+"""
+
+[[part.boxes]]
+at = [-1.0, 1.0, 2.0]
+size = [10, 9, 8]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [2.0, 1.5, 10.0]
+size = [4, 4, 7]
+uv = [102, 50]
+
+[[part.boxes]]
+at = [-0.5, 10.0, 3.0]
+size = [3, 4, 2]
+uv = [88, 67]
+
+[[part.boxes]]
+at = [5.5, 10.0, 3.0]
+size = [3, 4, 2]
+uv = [98, 67]
+
+[[part]]
+name = "leg_fl"
+parent = "body"
+at = [3, -5, 6]
+pivot = [0.5, 5, 0.5]
+box = [1, 5, 1]
+voxels = """
+.
+
+.
+
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [-0.5, 9.0, -1.0]
+size = [5, 12, 6]
+uv = [40, 28]
+
+[[part]]
+name = "leg_fr"
+parent = "body"
+at = [0, -5, 6]
+pivot = [0.5, 5, 0.5]
+box = [1, 5, 1]
+voxels = """
+.
+
+.
+
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [-0.5, 9.0, -1.0]
+size = [5, 12, 6]
+uv = [62, 28]
+
+[[part]]
+name = "leg_bl"
+parent = "body"
+at = [3, -5, 1]
+pivot = [0.5, 5, 0.5]
+box = [1, 5, 1]
+voxels = """
+.
+
+.
+
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [-0.5, 9.0, -1.0]
+size = [5, 12, 6]
+uv = [84, 28]
+
+[[part]]
+name = "leg_br"
+parent = "body"
+at = [0, -5, 1]
+pivot = [0.5, 5, 0.5]
+box = [1, 5, 1]
+voxels = """
+.
+
+.
+
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [-0.5, 9.0, -1.0]
+size = [5, 12, 6]
+uv = [106, 28]
+
+[[part]]
+name = "tail"
+parent = "body"
+at = [1, 2, -1]
+pivot = [1, 0.5, 1]
+box = [2, 1, 1]
+voxels = """
+..
+"""
+
+[[part.boxes]]
+at = [1.5, -11.0, -1.0]
+size = [5, 9, 4]
+uv = [84, 50]
+
+[[part.boxes]]
+at = [2.0, -3.0, 0.0]
+size = [4, 6, 4]
+uv = [0, 67]
+
+[[part]]
+name = "shin_fl"
+parent = "leg_fl"
+at = [0, 0, 0]
+pivot = [0.5, 2.5, 0.5]
+box = [1, 3, 1]
+voxels = """
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [3, 10, 3]
+uv = [36, 50]
+
+[[part.boxes]]
+at = [0.25, -0.25, 0.25]
+size = [4, 2, 5]
+uv = [16, 67]
+
+[[part]]
+name = "shin_fr"
+parent = "leg_fr"
+at = [0, 0, 0]
+pivot = [0.5, 2.5, 0.5]
+box = [1, 3, 1]
+voxels = """
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [3, 10, 3]
+uv = [48, 50]
+
+[[part.boxes]]
+at = [0.25, -0.25, 0.25]
+size = [4, 2, 5]
+uv = [34, 67]
+
+[[part]]
+name = "shin_bl"
+parent = "leg_bl"
+at = [0, 0, 0]
+pivot = [0.5, 2.5, 0.5]
+box = [1, 3, 1]
+voxels = """
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [3, 10, 3]
+uv = [60, 50]
+
+[[part.boxes]]
+at = [0.25, -0.25, 0.25]
+size = [4, 2, 5]
+uv = [52, 67]
+
+[[part]]
+name = "shin_br"
+parent = "leg_br"
+at = [0, 0, 0]
+pivot = [0.5, 2.5, 0.5]
+box = [1, 3, 1]
+voxels = """
+.
+
+.
+
+.
+"""
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [3, 10, 3]
+uv = [72, 50]
+
+[[part.boxes]]
+at = [0.25, -0.25, 0.25]
+size = [4, 2, 5]
+uv = [70, 67]
+

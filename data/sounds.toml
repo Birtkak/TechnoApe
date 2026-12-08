@@ -787,6 +787,17 @@ chain = [
 ]
 spread = { lowpass = 300 }
 
+# the bellows' bag squeezed, once a turn
+[[sound]]
+name = "bellows.puff"
+bus = "world"
+reach = 18
+gain = 0.35
+variants = 4
+pitch = 0.05
+from = [{ base = "base.whoosh" }]
+chain = [{ pitch = -7 }, { lowpass = 1400 }]
+
 # the trip hammer's head on its anvil, once a cam
 [[sound]]
 name = "hammer.strike"
@@ -826,6 +837,22 @@ from = [{ base = "base.chirp", gain = 0.5 }, { base = "base.hum", gain = 0.4 }]
 chain = [
   { lowpass = 1600, q = 0.7 },
   { reverb = 0.4, damping = 0.5, mix = 0.25 },
+]
+
+[[sound]]
+name = "wolf.howl"
+bus = "world"
+reach = 90
+gain = 0.5
+variants = 3
+layer = [
+  { wave = "sine", freq = [330, 520], attack = 0.25, decay = 0.6, gain = 0.6 },
+  { wave = "sine", freq = [520, 430], attack = 0.3, decay = 1.6, delay = 0.5, gain = 0.8 },
+  { wave = "sine", freq = [1040, 860], attack = 0.3, decay = 1.2, delay = 0.5, gain = 0.15 },
+]
+chain = [
+  { lowpass = 1800, q = 0.7 },
+  { reverb = 0.7, damping = 0.4, mix = 0.35 },
 ]
 
 [[sound]]

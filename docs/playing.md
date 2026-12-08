@@ -179,7 +179,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
 - Luna's water, air and suit ([number at merge, 2026-12-02]): her polar shadow's ice (under 1 m of dust) digs as `ice`; ice dug out or carried into her sun sublimates (a block in a few game hours, at the energy balance), in shade or under a roof it keeps. In a furnace: ice and an `empty tank` (eight iron ingots, workbench) melt into a `water tank` at any fire; the `electrolyser` (iron, glass, copper) splits a water tank and an empty one into a `hydrogen tank` and an `oxygen tank`, and melts 2 regolith with an empty tank into an oxygen tank and silicon (1400 C, charcoal); the bloomery reduces 8 ilmenite rubble with a hydrogen tank into reduced ilmenite and a water tank. A hydrogen and an oxygen tank make `rocket propellant` (no rocket yet). The `space suit` (chest slot; leather, glass, iron, copper) keeps the vacuum off and is breathed from out of air (20 minutes), its heater holding you warm on its battery (one Luna hour of her -180 C night); the O2 and BAT bars show right of the core's sign; right click with an oxygen tank in hand fills it. Check: `cargo test -p engine suit` and `polar_ice`; `/give space_suit`, `/give oxygen_tank`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
-  shaft` (two logs end to end make 4), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, stone) and `chute`
+  shaft` (two logs end to end make 4), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, stone rubble) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
   the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
@@ -191,7 +191,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
-- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 stone, at a
+- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 stone rubble, at a
   workbench), a block and a half tall. A shaft runs through it, laid as a shaft is (out of the side clicked, on a top
   along the look); join shafts or a crusher to either end. Right click: a water bucket in In, wood, coal or charcoal in
   Fuel; light it with the bow drill as any furnace (water first: dry, it will not light).
@@ -199,8 +199,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   lasts 10 minutes, then the empty one lies in Out; dry, it burns no more fuel and stops. A chest of water buckets and wood
   over it with a chute, and a chute under it to a chest for the empty ones, keeps it going. Dug up, it gives itself and
   what was in it. `/give portable_boiler`. Check: `cargo test -p server boiler`, `cargo test -p engine boiler`.
-- The gearbox and the sawmill (ADR 0398), both at a workbench. The `gearbox` (`["CSC", "SPS", "CSC"]`: 4 copper
-  ingots, 4 wooden shafts, planks) takes a shaft's end on each of its four sides: a line goes round a corner or splits, all at one
+- The gearbox and the sawmill (ADR 0398), both at a workbench. The `gearbox` (`["CSC", "SGS", "CSC"]`: 4 copper
+  ingots, 4 wooden shafts, a bronze cog) takes a shaft's end on each of its four sides: a line goes round a corner or splits, all at one
   speed. The `sawmill` (`["PBP", "PSP", "P P"]`: 5 planks, a copper saw blade, a wooden shaft) lines up with the shaft or
   gearbox beside it as the crusher does; right click: any log in In gives 4 planks (3 s at full rate), as the hand saw does,
   with no saw worn; chutes feed and empty it. A portable boiler runs a crusher and a sawmill together. `/give gearbox`,
@@ -209,8 +209,20 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The trip hammer (ADR 0399), at a workbench (`["III", "PSP", "PIP"]`: 4 iron ingots, 4 planks, a wooden shaft): lines up with a shaft
   or gearbox as the crusher does; right click: a copper, bronze or iron ingot in In gives a plate of it (4 s at full rate).
   Iron plates make the empty tank, the electric flywheel and the electrolyser. `/give trip_hammer`. Check: `cargo test -p server trip_hammer`.
+- Parts and packs (ADR 0402): a hammer over a copper or bronze ingot beats a plate by hand (a use of the hammer each). 3 copper plates make 3
+  `copper pipe`, 4 bronze plates round a hole 4 `bronze cog`, a block of glass in a bloomery 8 `blown glass`; glass, a plate and a pipe in a
+  column a `pressure gauge`; 7 steel plates and a pipe a `pressure tank`. `basket` (7 plant fibre), `hide pack` (a basket in 7 leather), `frame pack`
+  (a hide pack, 6 sticks, 2 leather). Steel tools as iron's.
+- Copper armour (ADR 0402): `copper helmet`, `copper chestplate`, `copper leggings`, `copper boots`, each the leather piece and copper plates at a
+  workbench, worn in the clothes' slots. The set takes a third off bites and falling rock. Wolves hunt at night in the colder lands:
+  stay within 8 m of a burning campfire or furnace (a torch is too small), or behind a wall, or sprint.
+- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
+  "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
+  steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
+  fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
+  hammer makes steel plates. Check: `cargo test -p server bellows`.
 - Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (12 s). A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
-- The wire drawer (ADR 0399), at a workbench (`["PIP", "PSP", "PIP"]`: 2 iron plates, 6 planks, a wooden shaft): on a shaft as the
+- The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils make 3 copper cable, one and
   a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.

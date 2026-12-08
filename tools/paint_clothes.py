@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paint_clutter import DATA, Model, R, rnd  # noqa: E402
+from paint_clutter import DATA, Model, R, metal, rnd  # noqa: E402
 
 
 def cloth(fibre, key, lift=0.0):
@@ -69,8 +69,52 @@ def cap(m, fibre):
     m.box((12, 6, 13.5), (8, 1, 6), cloth(fibre, "top", 0.5))
 
 
+def copper(m, part):
+    """Copper armour (ADR 0402): the leather piece, plates over it with rivets along their edges, the leather showing between."""
+    def plate(key, lift=0.0):
+        beaten = metal(key)
+
+        def paint(face, x, y, w, h):
+            if face == "side" and w > 3 and h > 2 and y == 1 and x % 3 == 1:
+                return R("copper nugget", 7)
+            return R("copper nugget", 1.5) if face == "side" and h > 3 and y == h - 1 else beaten(face, x, y, w, h)
+        return paint
+    if part == "helmet":
+        m.box((9, 0, 10), (14, 3, 12), cloth(False, "band"))
+        m.box((8.5, 2, 9.5), (15, 6, 13), plate("bowl"))
+        m.box((10.5, 8, 11.5), (11, 2, 9), plate("crown"))
+        m.box((14.5, 2.5, 8.75), (3, 9, 15), plate("crest"))
+        m.box((15, -2, 22), (2, 5, 1), plate("nose"))
+    elif part == "chestplate":
+        m.box((10, 0, 14), (12, 21, 4), cloth(False, "torso"))
+        for k, y in enumerate([1, 5]):
+            m.box((9.5, y, 13.5 - 0.1 * k), (13, 4, 5), plate(("belly", k)))
+        m.box((9, 9.5, 13), (14, 10, 6), plate("breast"))
+        m.box((15.5, 10, 18.5), (1, 9, 1), plate("ridge"))
+        for k, x in enumerate((4.5, 21.5)):
+            m.box((x + 1, 8, 14), (4, 10, 4), cloth(False, ("sleeve", k)))
+            m.box((x, 16, 12.75), (6, 6, 6), plate(("shoulder", k)))
+    elif part == "leggings":
+        m.box((10, 15, 14), (12, 3, 4), cloth(False, "waist", 0.4))
+        for k, x in enumerate((10, 17)):
+            m.box((x, 0, 14), (5, 15, 4), cloth(False, ("leg", k)))
+            m.box((x - 0.5, 8.5, 13.5), (6, 6, 5), plate(("thigh", k)))
+            m.box((x - 0.25, 1, 13.75), (5, 5, 5), plate(("shin", k)))
+            m.box((x + 1, 6, 17), (3, 3, 2), plate(("knee", k)))
+    else:
+        for k, x in enumerate((5, 18)):
+            m.box((x + 3, 3, 14), (5, 8, 5), cloth(False, ("shaft", k)))
+            m.box((x + 2.5, 4, 13.5), (6, 5, 6), plate(("greave", k)))
+            m.box((x - 0.25, 1, 13.75), (9, 3, 5), plate(("toe", k)))
+            m.box((x - 0.5, 0, 13.5), (9, 1, 6), dark("leather", 0.5))
+
+
 def make():
     written = []
+    for part in ("helmet", "chestplate", "leggings", "boots"):
+        m = Model(f"copper {part}", w=128)
+        copper(m, part)
+        written += m.write("copper", f"copper {part}: riveted plates on leather", item=0.6)
     for fibre in (True, False):
         stuff = "fibre" if fibre else "leather"
         look = "savanna grass" if fibre else "mud"

@@ -99,6 +99,10 @@ pub struct Creature {
     /// Health points a hurt one's bite takes from the player it charges; 0: hurt, it flees.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bite: u8,
+    /// A hunter (ADR 0402, the wolf): at night it charges a player this near, metres, with no fire by them; hurt, its whole
+    /// pack charges. 0: it never begins.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hunts: u8,
     /// What `meat` is a piece of (a row of data/items.toml); "" for raw meat (fish, the developer, 2026-11-29).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub meat_item: String,

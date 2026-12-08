@@ -126,6 +126,9 @@ struct Row {
     wear: Option<String>,
     #[serde(default)]
     warmth: f32,
+    /// Armour (ADR 0402): the share of a bite or a falling rock this piece keeps off, worn; at most a quarter each.
+    #[serde(default)]
+    armour: f32,
     /// A pressure suit (worn on the chest): its tank and battery (`Suit`).
     suit: Option<Suit>,
     /// A tank of oxygen a suit is filled from (`refill`): the empty one it leaves and the kg it holds.
@@ -338,6 +341,8 @@ pub struct Def {
     /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
     pub wear: Option<u8>,
     pub warmth: f32,
+    /// Armour: the share of a blow it keeps off, worn (`armoured`).
+    pub armour: f32,
     /// A pressure suit's tank and battery.
     pub suit: Option<Suit>,
     /// A tank of oxygen: the empty one it leaves and the kg it holds (`refill`).
@@ -462,6 +467,9 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
+            if !(0.0..=0.25).contains(&r.armour) || (r.armour > 0.0 && wear.is_none()) {
+                return Err(format!("item '{}': armour is worn and keeps off 0 to 0.25 of a blow", r.name));
+            }
             // a suit is worn on the chest, its numbers over 0
             if let Some(s) = &r.suit {
                 let ok = [s.air_s, s.air_kg, s.battery_j, s.heater].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm);
@@ -469,7 +477,7 @@ impl Items {
                     return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
                 }
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, suit: r.suit, breathes: None });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, breathes: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -615,6 +623,20 @@ pub fn ape_fits(slots: &[Slot]) -> bool {
 /// The warmth of the clothes worn, C: what they lower the comfortable band's cold end by (ADR 0298).
 pub fn warmth(slots: &[Slot]) -> f64 {
     slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
+}
+
+/// The share of a blow the armour worn keeps off (ADR 0402), 0 to 1.
+pub fn armour(slots: &[Slot]) -> f64 {
+    slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.armour as f64).sum::<f64>().min(1.0)
+}
+
+/// What a blow of `n` points (a bite, a falling rock; not a fall or a fire) costs in the armour worn. Blows are a few whole points, so
+/// the part of one kept off is carried in `kept` to the next: over many, each piece takes its share.
+pub fn armoured(slots: &[Slot], n: u8, kept: &mut f64) -> u8 {
+    *kept += n as f64 * armour(slots);
+    let off = (*kept + 1e-6).floor().min(n as f64);
+    *kept = (*kept - off).max(0.0);
+    n - off as u8
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -1063,6 +1085,28 @@ mod tests {
         let feeds = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().feeds;
         assert!(feeds("berries") > 0 && feeds("mushroom") > 0);
         assert_eq!((feeds("flint"), feeds("flint pick")), (0, 0));
+    }
+
+    /// ADR 0402: a whole copper set keeps a third off a blow, worn and not carried; never all of one.
+    #[test]
+    fn armour_worn_takes_its_share_off_a_blow() {
+        let mut s = vec![None; SLOTS];
+        let mut kept = 0.0;
+        assert_eq!((armoured(&s, 3, &mut kept), armoured(&s, 0, &mut kept)), (3, 0));
+        for (k, n) in ["copper helmet", "copper chestplate", "copper leggings", "copper boots"].iter().enumerate() {
+            s[k] = Some(Stack::new(ITEMS.named(n).unwrap(), 1));
+        }
+        assert_eq!(armour(&s), 0.0, "carried, it keeps nothing off");
+        (0..4).for_each(|k| s.swap(k, WEAR_AT + k));
+        assert!(ape_fits(&s) && (0.30..0.36).contains(&armour(&s)), "{}", armour(&s));
+        // a hundred bites of 2: a third off with the set, and a helmet alone its 7 %
+        let hundred = |s: &[Slot]| {
+            let mut kept = 0.0;
+            (0..100).map(|_| armoured(s, 2, &mut kept) as u32).sum::<u32>()
+        };
+        assert_eq!(hundred(&s), 134);
+        (1..4).for_each(|k| s[WEAR_AT + k] = None);
+        assert_eq!(hundred(&s), 186);
     }
 
     /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.

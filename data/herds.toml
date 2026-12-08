@@ -29,3 +29,10 @@ creature = "fish"
 water = true
 share = 0.6
 size = [3, 7]
+
+# Wolves (ADR 0402): small packs in the colder woods and the open north, out of what the rows above leave empty.
+[[herd]]
+creature = "wolf"
+biomes = ["temperate forest", "cold forest", "montane forest", "forest tundra", "tundra", "steppe"]
+share = 0.12
+size = [2, 3]

@@ -2786,3 +2786,34 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.66, 0.47, 0.26]
 pattern = "planks"
+
+# The bellows (ADR 0399): an eccentric on the shaft through them squeezes a leather bag; turning beside a blast furnace they
+# make its fire hotter (data/recipes.toml `blast`). No window.
+
+[[block]]
+id = 370
+name = "bellows"
+model = "bellows"
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.45, 0.28, 0.16]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+
+# The blast furnace (ADR 0399): a brick stack that bellows blow past iron's melting point, for steel. The bloomery's window, and
+# all the bloomery's works too. Its stack stands in the cell over it, which stays free; a chute there takes its place.
+
+[[block]]
+id = 371
+name = "blast furnace"
+window = "crucible"
+model = "blast furnace"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.50, 0.27, 0.20]
+colour2 = [0.34, 0.35, 0.37]
+pattern = "bricks"
