@@ -1,6 +1,7 @@
 //! Peaceful animals in the world (ADR 0083, `docs/design/creatures.md`): herds that are a pure function of the
 //! seed per site of `SITE` x `SITE` columns until a player comes near, then simulated by the server with the
 //! player's own physics, and kept (the delta) once met.
+use crate::blocks::BLOCKS;
 use crate::phys::{self, Input, Player};
 use crate::world::{fnv, World, FNV0};
 use glam::DVec3;
@@ -344,6 +345,10 @@ impl Herds {
         self.live.retain(|s| self.sites[s].awake(tick));
         let awake: Vec<Site> = self.live.iter().filter(|s| !self.sites[s].animals.is_empty()).copied().collect();
         let first = if awake.is_empty() { 0 } else { tick as usize % awake.len() };
+        // a hunter (ADR 0402) never goes for a player with a fire by them, whatever it was doing
+        let hunters = awake.iter().any(|s| self.sites[s].animals.iter().any(|a| self.kinds[a.kind as usize].hunts > 0.0));
+        let fire = |feet: DVec3| world.fires.iter().any(|b| (world.block_centre(*b) - feet).length() < FIRE_KEEPS);
+        let hunted: Vec<bool> = players.iter().enumerate().filter(|_| hunters).map(|(k, p)| prey.get(k).copied().unwrap_or(true) && !fire(p.0)).collect();
         // those that took fright this tick: where, and which way they run (ADR 0269)
         let mut fright: Vec<(DVec3, DVec3, u16)> = Vec::new();
         for s in awake[first..].iter().chain(&awake[..first]) {
@@ -355,6 +360,7 @@ impl Herds {
                 }
                 stepped += 1;
                 let kind = &self.kinds[a.kind as usize];
+                let prey = if kind.hunts > 0.0 { &hunted[..] } else { prey };
                 if think(world, a, kind, herd.home, players, prey, sun, centre, seed, tick) {
                     dead.push(a.id);
                 } else if dt > 0.0 {
@@ -393,7 +399,7 @@ impl Herds {
         }
         // a wound left alone heals whole (and one of an animal gone otherwise is forgotten)
         if tick % 20 == 0 {
-            self.wounds.retain(|_, w| tick < w.hit + HEAL_TICKS);
+            self.wounds.retain(|_, w| (w.taken > 0 && tick < w.hit + HEAL_TICKS) || tick < w.bite);
         }
         self.awake = stepped;
         self.clock = tick + 1;
@@ -453,10 +459,10 @@ impl Herds {
             let a = herd.animals.remove(k);
             return Struck::Killed { kind: a.kind, at: a.p.pos, fwd: a.p.fwd };
         }
-        let (bites, pack) = (kind.bite > 0, kind.hunts > 0.0);
+        let (bites, pack, struck) = (kind.bite > 0, kind.hunts > 0.0, herd.animals[k].kind);
         let at = herd.animals[k].p.pos;
         for a in herd.animals.iter_mut().filter(|a| a.id == id || (a.mind != Mind::Charge && (a.p.pos - at).length() < CHASE)) {
-            if bites && (pack || a.id == id) {
+            if bites && (a.id == id || (pack && a.kind == struck)) {
                 (a.mind, a.until) = (Mind::Charge, tick + CHARGE_TICKS);
             } else {
                 let up = phys::up(world, a.p.pos);
@@ -659,6 +665,12 @@ fn turn(fwd: DVec3, up: DVec3, angle: f64) -> DVec3 {
 /// The longest a scare's flight lasts, ticks (`think`: 80 + 0..=40).
 const SCARE_TICKS: u64 = 120;
 
+/// No solid block between `a` and `b`, looked at every half metre.
+fn open(world: &World, a: DVec3, b: DVec3) -> bool {
+    let n = ((b - a).length() * 2.0).ceil().max(1.0);
+    (1..n as u32).all(|k| !BLOCKS.solid(world.block(world.block_at(a + (b - a) * (k as f64 / n)))))
+}
+
 /// One animal's mind this tick. True when it is dead: it did not get off a volcano's hot ground in its time.
 fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DVec3, DVec3)], prey: &[bool], sun: DVec3, centre: DVec3, seed: u64, tick: u64) -> bool {
     let up = (a.p.pos - centre).normalize_or(DVec3::Z);
@@ -698,14 +710,16 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     if rule(world) && a.mind == Mind::Flee && a.until > tick + SCARE_TICKS {
         a.until = tick + 40;
     }
-    // a hunter at night (ADR 0402): at a player near with no fire by them, its growl first. Looked at twice a second
+    // a hunter at night (ADR 0402): at a player near that it sees and no fire keeps (`tick_with`), its growl first. Looked at
+    // twice a second
     let night = sun.dot(up) < -0.05;
     if kind.hunts > 0.0 && night && (tick + a.id as u64) % 10 == 0 && a.mind != Mind::Flee {
-        let fire = |feet: DVec3| world.fires.iter().any(|b| (world.block_centre(*b) - feet).length() < FIRE_KEEPS);
-        let sees = |(k, (feet, _)): (usize, &(DVec3, DVec3))| prey.get(k).copied().unwrap_or(true) && (*feet - a.p.pos).length() < kind.hunts && !fire(*feet);
+        let sees = |(k, (feet, _)): (usize, &(DVec3, DVec3))| prey.get(k).copied().unwrap_or(true) && (*feet - a.p.pos).length() < kind.hunts && open(world, a.p.pos + up * 0.7, *feet + up * phys::EYE);
         if players.iter().enumerate().any(sees) {
+            if a.mind != Mind::Charge {
+                a.call = a.call.wrapping_add(1);
+            }
             (a.mind, a.until, a.go) = (Mind::Charge, tick + CHARGE_TICKS, DVec3::ZERO);
-            a.call = a.call.wrapping_add(1);
             return false;
         }
     }
@@ -1212,6 +1226,27 @@ mod tests {
         let (bites, _, _, me) = run(&w, true);
         assert!(bites > 1, "at night it hunts: {bites}");
         assert_eq!(run(&w, false).0, 0, "not one in creative");
+        // in a world past the first wounds' healing it bites no faster, and a fire lit in the hunt ends it
+        let mut h = herds();
+        let t0 = HEAL_TICKS * 2;
+        h.tick(&w, &[(p, DVec3::ZERO)], t0, 0.05);
+        let id = h.add(&w, "wolf", (p - c).normalize(), DVec3::X, t0).unwrap();
+        let calls = h.find(id).unwrap().call;
+        let at: Vec<u64> = (t0 + 1..t0 + 400).filter(|t| !h.tick_with(&w, &[(me, DVec3::ZERO)], &[true], *t, 0.05).is_empty()).collect();
+        assert!(at.len() > 5 && at.windows(2).all(|p| p[1] - p[0] >= BITE_EVERY), "{at:?}");
+        assert_eq!(h.find(id).unwrap().call, calls.wrapping_add(1), "one howl a hunt");
+        w.fires.insert(w.block_at(me));
+        assert!((t0 + 400..t0 + 500).all(|t| h.tick_with(&w, &[(me, DVec3::ZERO)], &[true], t, 0.05).is_empty()), "a fire lit ends the hunt");
+        w.fires.clear();
+        // walled in, unseen
+        let walls: Vec<crate::world::Block> = {
+            let b = w.block_at(me + phys::up(&w, me) * 0.5);
+            (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (0..=2).map(move |z| (i, j, z)))).filter(|&(i, j, z)| (i, j) != (0, 0) || z == 2).map(|(i, j, z)| crate::world::Block { pos: b.pos + glam::IVec3::new(i, j, z), ..b }).collect()
+        };
+        let was: Vec<u16> = walls.iter().map(|b| w.block(*b)).collect();
+        walls.iter().for_each(|b| w.set_block(*b, BLOCKS.id("granite")));
+        assert_eq!(run(&w, true).0, 0, "not one it cannot see");
+        walls.iter().zip(was).for_each(|(b, m)| w.set_block(*b, m));
         w.fires.insert(w.block_at(me));
         assert_eq!(run(&w, true).0, 0, "not one by a fire");
         w.fires.clear();

@@ -7,7 +7,7 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 ## 1. Holes and shared parts
 - [x] Recipes for the basket, the hide pack and the frame pack
 - [x] Iron hoe; steel pick, axe, shovel, knife, hammer and hoe
-- [x] Plates of copper and bronze beaten by hand at the workbench (a hammer, worn a use), so armour comes before iron
+- [x] Plates of copper and bronze beaten by hand (a hammer, worn a use), so armour comes before iron
 - [x] Parts several things share: copper pipe, bronze cog, blown glass, pressure gauge, pressure tank (steel)
 
 ## 2. Armour and what it is for

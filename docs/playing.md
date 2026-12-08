@@ -215,7 +215,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (a hide pack, 6 sticks, 2 leather). Steel tools as iron's.
 - Copper armour (ADR 0402): `copper helmet`, `copper chestplate`, `copper leggings`, `copper boots`, each the leather piece and copper plates at a
   workbench, worn in the clothes' slots. The set takes a third off bites and falling rock. Wolves hunt at night in the colder lands:
-  stay within 8 m of a lit fire, or sprint.
+  stay within 8 m of a burning campfire or furnace (a torch is too small), or behind a wall, or sprint.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

@@ -630,9 +630,13 @@ pub fn armour(slots: &[Slot]) -> f64 {
     slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.armour as f64).sum::<f64>().min(1.0)
 }
 
-/// What a blow of `n` points (a bite, a falling rock; not a fall or a fire) costs in the armour worn: at least one.
-pub fn armoured(slots: &[Slot], n: u8) -> u8 {
-    ((n as f64 * (1.0 - armour(slots))).round() as u8).max(n.min(1))
+/// What a blow of `n` points (a bite, a falling rock; not a fall or a fire) costs in the armour worn. Blows are a few whole points, so
+/// the part of one kept off is carried in `kept` to the next: over many, each piece takes its share.
+pub fn armoured(slots: &[Slot], n: u8, kept: &mut f64) -> u8 {
+    *kept += n as f64 * armour(slots);
+    let off = (*kept + 1e-6).floor().min(n as f64);
+    *kept = (*kept - off).max(0.0);
+    n - off as u8
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -1087,14 +1091,22 @@ mod tests {
     #[test]
     fn armour_worn_takes_its_share_off_a_blow() {
         let mut s = vec![None; SLOTS];
-        assert_eq!((armoured(&s, 3), armoured(&s, 0)), (3, 0));
+        let mut kept = 0.0;
+        assert_eq!((armoured(&s, 3, &mut kept), armoured(&s, 0, &mut kept)), (3, 0));
         for (k, n) in ["copper helmet", "copper chestplate", "copper leggings", "copper boots"].iter().enumerate() {
             s[k] = Some(Stack::new(ITEMS.named(n).unwrap(), 1));
         }
         assert_eq!(armour(&s), 0.0, "carried, it keeps nothing off");
         (0..4).for_each(|k| s.swap(k, WEAR_AT + k));
         assert!(ape_fits(&s) && (0.30..0.36).contains(&armour(&s)), "{}", armour(&s));
-        assert_eq!([0, 1, 3, 4, 12].map(|n| armoured(&s, n)), [0, 1, 2, 3, 8]);
+        // a hundred bites of 2: a third off with the set, and a helmet alone its 7 %
+        let hundred = |s: &[Slot]| {
+            let mut kept = 0.0;
+            (0..100).map(|_| armoured(s, 2, &mut kept) as u32).sum::<u32>()
+        };
+        assert_eq!(hundred(&s), 134);
+        (1..4).for_each(|k| s[WEAR_AT + k] = None);
+        assert_eq!(hundred(&s), 186);
     }
 
     /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
