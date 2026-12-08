@@ -47,7 +47,9 @@ use std::path::Path;
 /// `dev_heat`, after `gen`); a 24 lies on disk as a `Save<_, _, ()>` and reads with none. 26 keeps the cells broken
 /// bodies lost (ADR 0340 4b: `cells`, after `free`), a fragment's cut (`Fragment::cut`) and a break on its way (ADR
 /// 0362: `breaking`, after `cells`); a 25, 24 or 23 lies on disk with `Fragment24`s and reads with none.
-pub const VERSION: u32 = 26;
+/// 27 lies on disk as a 26 does: it says that a frozen sea's water is under its ice; a 26 or older has the water that
+/// lies on its sea ice taken back on loading (`Liquids::clear_sheets`).
+pub const VERSION: u32 = 27;
 /// A break on its way when the world was saved (ADR 0362, `Server::breaking`): the ticks left to it, the struck body,
 /// the chat's numbers (Q_R over Q_RD*, the remnant's share, the masses' total), its plan and the plan's time, s.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -80,7 +82,7 @@ const LOOSE_BIT: u32 = 1 << 31;
 /// `next`'s bit that says the scars follow the bodies (ADR 0351).
 const SCARS_BIT: u32 = 1 << 30;
 
-/// A save of this version (26): `Save21`'s fields, every body in a list, the fragments and their free states, the
+/// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the fragments and their free states, the
 /// cells taken out of broken bodies, a break on its way, the dev heat; `Save<Vec<Fragment24>, _, _, (), ()>` is a 25,
 /// `Save<Vec<Fragment24>, _, (), (), ()>` a 24, `Save<Vec<Fragment24>, (), (), (), ()>` a 23, `Save<(), (), (), (), ()>`
 /// a 22 (`()` is no bytes).
@@ -545,7 +547,7 @@ impl Save {
         // (a 22 has no fragments, a 23 no free states and a 24 no dev heat: their tails follow as they do a 25's)
         let now = postcard::take_from_bytes::<Save>(b)
             .ok()
-            .filter(|s| s.0.version == VERSION)
+            .filter(|s| s.0.version == VERSION || s.0.version == 26)
             .or_else(|| postcard::take_from_bytes::<Save<Vec<Fragment24>, Vec<(u16, engine::bodies::Free)>, DevHeat, (), ()>>(b).ok().filter(|s| s.0.version == 25).map(|(s, rest)| {
                 let (f, r, h) = (s.fragments.iter().cloned().map(Into::into).collect(), s.free.clone(), s.dev_heat.clone());
                 (s.with(f, r, h, Vec::new(), None), rest)
@@ -936,7 +938,10 @@ mod tests {
         let (fragments, free): (Vec<_>, Vec<_>) = p.pieces.iter().cloned().enumerate().map(|(k, (f, st))| (f, (2 + k as u16, st))).unzip();
         let bodies = vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None), (64, None)];
         let s = Save { bodies, fragments, free, cells: vec![(0, p.cap.clone())], ..Save::from(save(VERSION, registry())) };
-        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (26, s.clone()));
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (27, s.clone()));
+        // a 26 lies on disk as a 27 does, and is still a 26 when read (its sea ice is cleared as it loads)
+        let was = Save { version: 26, ..s.clone() };
+        assert_eq!(Save::from_bytes(&was.to_bytes()).unwrap(), was);
         let bad = Save { cells: vec![(9, p.cap.clone())], ..s.clone() };
         assert!(Save::from_bytes(&bad.to_bytes()).is_err());
         // a break on its way, read back; one of no body refused
@@ -980,7 +985,7 @@ mod tests {
         let b = Block { body: 0, face: 4, pos: IVec3::new(255, 7, 90) };
         let dev_heat = (vec![(b, 1.5e9), (Block { face: 5, pos: IVec3::new(0, 7, 90), ..b }, 3.25)], vec![(2, 0.51), (3, 0.125)]);
         let s = Save { dev_heat, looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
-        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (26, s.clone()));
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (27, s.clone()));
         let old = Save { version: 24, ..s.clone() };
         let old = old.clone().with(old.fragments.iter().map(f24).collect::<Vec<_>>(), old.free.clone(), (), (), ());
         assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, dev_heat: DevHeat::default(), ..s });

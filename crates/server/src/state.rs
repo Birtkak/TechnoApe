@@ -287,6 +287,12 @@ impl Server {
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
+        if save.version < 27 {
+            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, sky, *time));
+            if took > 0 {
+                eprintln!("[technoape-server] an older save: {} blocks of water taken off the sea ice", took / engine::liquid::U);
+            }
+        }
         s.tick0 = save.tick;
         // a break on its way lands as it would have (ADR 0362)
         s.breaking = save.breaking.clone().map(|p| {
