@@ -186,7 +186,7 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
-    // Deep in a body (the hole a break opened) the columns and the layers are thinner than the box: past 256 cells it is
+    // Deep in a body the columns and the layers are thinner than the box: past 256 cells it is
     // met point by point in metres, so it keeps its size and no place stalls a tick (a box 1.1 m from Terra's centre
     // asked 56,402,685 cells, 50 s of one `blocked`; bugs/2026-12-03_17-28-50). shortcut: a wall thinner than 0.2 m
     // between two points is missed.
@@ -520,7 +520,7 @@ pub fn hooked(world: &World, p: &Player, inp: &Input) -> Option<DVec3> {
     let b = inp.hook.filter(|b| inp.fly <= 0.0 && b.face < 6 && (b.body as usize) < world.bodies.len() && b.body as usize == world.frame_at(p.pos))?;
     // (a block off its face has no column to look up)
     let side = 0..world.bodies[b.body as usize].n;
-    if !side.contains(&b.pos.x) || !side.contains(&b.pos.y) || !world.in_grid(b) || !BLOCKS.solid(world.block(b)) {
+    if !side.contains(&b.pos.x) || !side.contains(&b.pos.y) || b.pos.z < 0 || !BLOCKS.solid(world.block(b)) {
         return None;
     }
     let (up, c) = (up(world, p.pos), world.block_centre(b));
@@ -1010,7 +1010,7 @@ mod tests {
         assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
     }
 
-    /// A box whose grid comes out in the thousands is not on it (under layer 0, or a broken body's centre): it
+    /// A box whose grid comes out in the thousands is not on it (under layer 0): it
     /// asks the few cells its middle covers instead, so no position stalls a tick (bugs/2026-12-03_17-28-50: a
     /// spawn 1.1 m from Terra's centre asked 56,402,685 cells).
     #[test]
@@ -1531,25 +1531,6 @@ mod tests {
         assert!(p.up.angle_between(-u0) < 1e-3 && p.fwd.angle_between(f0) < 1e-3, "rolled upside down");
     }
 
-    /// A break's hole reaching under layer 0 (ADR 0340 4b) has a floor of the core's rock to stand on: dropped over
-    /// it, a player lands there and stands on a solid block, not falling on into the core.
-    #[test]
-    fn lands_on_a_holes_floor_in_the_core() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let r = w.bodies[0].radius;
-        // the cap over the plane 0.3 R up +y: its floor is under layer 0 and faces away from the centre
-        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.3 * r }], noise_seed: 1, noise_amp: 0.0 });
-        let b = &w.bodies[0];
-        let floor = b.centre + DVec3::new(0.05 * r, 0.3 * r, 0.02 * r);
-        assert!((floor - b.centre).length() < b.r0, "the floor is under layer 0");
-        let up = up(&w, floor);
-        let mut p = Player::at(floor + up * 3.0, DVec3::X);
-        run(&w, &mut p, &Input::default(), 3.0);
-        assert!(p.on_ground, "stands: {:.2} m from the centre, the floor at {:.2}", (p.pos - b.centre).length(), (floor - b.centre).length());
-        let below = w.block(w.block_at(p.pos - up * 0.01));
-        assert!(below != 0 && (p.pos - floor).dot(up).abs() < 1.5, "on the floor's rock: block {below}, {:.2} m off it", (p.pos - floor).dot(up));
-    }
-
     #[test]
     fn falls_and_lands_on_the_surface() {
         let w = world();
@@ -1632,7 +1613,7 @@ mod tests {
     #[test]
     fn a_body_floats_as_deep_where_the_pull_is_weak() {
         let (mut w, d, r) = pit(crate::fluids::WATER);
-        w.set_mass(0, w.mass(0) * 0.25);
+        w.body_mut(0).interior.surface_g *= 0.25;
         let mut p = Player::at(w.bodies[0].centre + d * (r - 0.5), DVec3::X);
         run(&w, &mut p, &Input::default(), 15.0);
         let under = r - (p.pos - w.bodies[0].centre).length();

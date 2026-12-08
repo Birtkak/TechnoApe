@@ -228,8 +228,7 @@ impl Ground for Solid<'_> {
         }
     }
     fn gases(&self, body: u16) -> Option<crate::bodies::Gases> {
-        // (the file's row of that name: a fragment, ADR 0357, has none and is airless; a world of an older generation
-        // may have one where the file's next row is)
+        // (the file's row of that name: a test's rows are not the file's)
         self.gases.get(body as usize).copied().flatten().or_else(|| crate::bodies::BODIES.get(body as usize).filter(|r| self.bodies.get(body as usize).is_some_and(|b| b.name == r.name)).and_then(|r| r.gases))
     }
     fn humidity(&self, c: Col, z: f64) -> Option<f64> {

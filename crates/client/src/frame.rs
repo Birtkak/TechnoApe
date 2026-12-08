@@ -71,29 +71,14 @@ impl App {
         });
         for (b, r) in done {
             match r {
-                Ok(body) => {
-                    self.world.put(b, body);
-                    // its pieces cut while it was a stub are cut again from its map (`World::put`): meshed again
-                    for j in self.world.pieces_of(b) {
-                        self.streamer.touch_region(&self.world, j as u16, glam::DVec3::Y, f64::INFINITY);
-                    }
-                }
+                Ok(body) => self.world.put(b, body),
                 Err(e) => {
                     eprintln!("[technoape] {}: {e}", self.world.bodies[b].name);
                     self.body_loads.1.push(b);
                 }
             }
         }
-        // a body with pieces is wanted while they last: their ground is its map's, loaded here off the frame thread
-        // and never let go (the review of T2: a break or a joining client baked it on the frame thread, and the
-        // next frame unloaded it)
-        let mut want = want.to_vec();
-        for b in self.world.cut_parents() {
-            if !want.contains(&b) {
-                want.push(b);
-            }
-        }
-        for &b in &want {
+        for &b in want {
             let (loads, failed) = &mut self.body_loads;
             if failed.contains(&b) || loads.iter().any(|l| l.0 == b) {
                 continue;
@@ -207,10 +192,6 @@ impl App {
             self.world.time += dt.min(0.1) * warp;
             self.world.time += (target - self.world.time) * (1.0 - (-dt / 0.3).exp());
         }
-        // the fragments move on to this clock by the server's live gravity (ADR 0358)
-        // (one chunk of the n-body a frame, as at real time; a warp's longer steps ride the Kepler orbits until the
-        // server's states come, W4)
-        self.world.free_to_within(self.world.time, 1);
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
@@ -773,37 +754,6 @@ impl App {
                 }
                 // each body's whole air and liquids (ADR 0333): the map's panels
                 Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
-                // a body added at runtime (ADR 0357; `fits` checked it): the world, the streamer and the map add it
-                Recv::Msg(ToClient::Fragment(f)) => {
-                    add_fragment(&mut self.world, &mut self.streamer, &mut self.globe, f);
-                }
-                // a body broken (ADR 0340 4b; `fits` checked it): applied as the server did, its pieces streamed and
-                // on the map, every chunk the cap reaches meshed again
-                Recv::Msg(ToClient::Shatter(s)) => {
-                    // one standing on a piece rides it, as the server hands it over (`Server::apply_break`)
-                    let first = self.world.bodies.len();
-                    let on = (self.world.frame_at(self.me.pos) == s.body as usize).then(|| self.world.piece_at(&s, first, self.me.pos)).flatten();
-                    let added = self.world.shatter(&s).unwrap_or_else(|e| panic!("the server's break: {e}"));
-                    if let Some(k) = on {
-                        let turn = self.world.ride(&mut self.me.pos, &mut self.me.vel, k);
-                        (self.me.fwd, self.me.up) = (turn * self.me.fwd, turn * self.me.up);
-                        self.prev = self.me.pos;
-                    }
-                    for b in added {
-                        self.streamer.add_body(&self.world, b);
-                        self.globe.grow(&self.world.rows[b]);
-                    }
-                    self.streamer.cut_out(&self.world, s.body, &s.cap);
-                }
-                // the cells broken bodies lost (ADR 0340 4b), on joining
-                Recv::Msg(ToClient::Removed(v)) => {
-                    for (b, c) in v {
-                        self.world.remove_cell(b as usize, c.clone());
-                        self.streamer.cut_out(&self.world, b, &c);
-                    }
-                }
-                // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
-                Recv::Msg(ToClient::Free(v)) => self.world.set_free(v),
                 // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
                 Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
                 Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),
@@ -1127,7 +1077,7 @@ impl App {
         // the look-ahead only requests chunks, so every `prefetch_every`th frame is enough
         let every: u64 = self.args.get("prefetch_every", 4);
         // (a drawn walk that asks many times what the workers hold has its own backlog: the look-ahead's asks would
-        // only wait behind it, and its walk cost 35 ms every fourth frame among a break's pieces, bugs/2026-12-04_18-48-59)
+        // only wait behind it)
         let backlog = reqs.len() > 16 * self.streamer.opts.max_inflight;
         if backlog {
             self.streamer.ahead_reqs.clear();
@@ -1183,34 +1133,6 @@ impl App {
         let body_dist: Vec<f64> = (0..self.world.bodies.len()).map(|b| (at - self.world.pose(b, self.world.time).centre).length() - self.world.bodies[b].radius).collect();
         let (of_slot, moved) = crate::gpu::set_slots(&body_dist);
         self.water.reslot(&moved);
-        // a broken body's pieces small on screen: one mesh each, not their chunks (far_piece.rs); `pieces=0` draws
-        // their chunks at every size, as before
-        {
-            use crate::far_piece as fp;
-            let on = self.args.get("pieces", 1) == 1;
-            let px = (self.fov() as f64).to_radians() / h() as f64;
-            let (world, pieces) = (&self.world, &mut self.pieces);
-            if on {
-                if !pieces.indices_up {
-                    if let Some(b) = (0..world.bodies.len()).find(|&b| world.is_fragment(b)) {
-                        gpu.queue.write_buffer(&gpu.piece_ib, 0, bytemuck::cast_slice(&fp::indices(&world.bodies[b])));
-                        pieces.indices_up = true;
-                    }
-                }
-                pieces.update(world, |b, v| gpu.queue.write_buffer(gpu.piece_verts(), (b * fp::VERTS * std::mem::size_of::<fp::Vert>()) as u64, bytemuck::cast_slice(v)));
-            }
-            pieces.small.resize(world.bodies.len(), false);
-            pieces.draws.clear();
-            for b in 0..world.bodies.len() {
-                let r = world.bodies[b].radius;
-                let size = engine::stream::apparent_px(r, body_dist[b] + r, px);
-                let built = on && world.is_fragment(b) && pieces.built(world, b);
-                pieces.small[b] = fp::small(pieces.small[b], size, built, self.streamer.ready(b));
-                if let Some(s) = crate::gpu::slot(b as u16).filter(|_| pieces.small[b]) {
-                    pieces.draws.push((b, s));
-                }
-            }
-        }
         // the indirect args per frame; the chunk table's entries only for meshes new to it (ADR 0025, B), or whose
         // body's slot moved
         let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
@@ -1268,8 +1190,7 @@ impl App {
                 // (ADR 0069, 0081, 0090, 0091): [cut][glass][still] at the land's end, contiguous whether cut is in or not
                 insts.push(rt::Inst { off: d.off, land: land + cast, cut: ray_cut + d.glass + cast, still: cast, low: cast.min(d.low), near: grass, dist: d.dist, base, info, body: gs as u16, ci });
             }
-            // (a piece drawn small: its chunks only traced)
-            if d.hidden || self.pieces.small.get(k.body as usize) == Some(&true) {
+            if d.hidden {
                 continue;
             }
             // the opaque quads, then the cutout blocks' through the pipeline that discards (ADR 0069)
@@ -1292,7 +1213,6 @@ impl App {
             }
             nquads += d.len as u64;
         }
-        nquads += crate::far_piece::QUADS * self.pieces.draws.len() as u64;
         // (shortcut: each list holds MAX_CHUNKS draws, its region of `indirect`; past that, which chunks split at
         // QUAD_INDEX quads or by the ways they face can reach, the farthest are not drawn: when a view holds over 20,000)
         // near to far, so the depth test drops what is hidden before its fragments trace their rays (ADR 0025, D)
@@ -1634,7 +1554,7 @@ impl App {
         }
         // the far bodies as points, the giant's disc (step 6a)
         let px = (self.fov() as f64).to_radians() / h() as f64;
-        let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b) && self.pieces.small.get(b) != Some(&true)).collect();
+        let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
         // the scattered air (ADR 0342): on over the planet's air while the camera is not under water or in lava, and
         // the overcast's share, whose grey only the flat sky knows
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
@@ -1910,7 +1830,6 @@ impl App {
                 g.cloud[1] = 0.0;
             }
         }
-        let holes = self.holes.update(&self.world.bodies[0]);
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
@@ -1965,12 +1884,6 @@ impl App {
         let rows = crate::gpu::eclipse_masks_by_receiver(&g);
         g.eclipse = crate::gpu::eclipse_words(crate::gpu::eclipse_union(&rows));
         gpu.queue.write_buffer(&gpu.ecl_buf, 0, bytemuck::cast_slice(&rows));
-        // the small pieces outside the view are not drawn: a sphere test each (its centre and reach, camera frame)
-        let planes = frustum_planes(vp);
-        self.pieces.draws.retain(|&(_, s)| {
-            let c = g.bodies[s].ctr;
-            planes.iter().all(|p| p.truncate().dot(Vec3::new(c[0], c[1], c[2])) + p.w >= -c[3])
-        });
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
         self.slots.sweep(frame_no);
         for (ci, c) in &table {
@@ -2141,24 +2054,7 @@ impl App {
                 rp.set_pipeline(&gpu.sky_pipeline);
                 rp.draw(0..3, 0..1);
             }
-            // a broken body's pieces small on screen (far_piece.rs): one mesh each, the instance its body's slot; their
-            // depth before the land's light, so neither is lit where the other hides it (`prepass=0` one pass after)
             let prepass = self.args.get("prepass", 1) == 1;
-            let pieces = |rp: &mut wgpu::RenderPass, p: &wgpu::RenderPipeline| {
-                use crate::far_piece as fp;
-                if self.pieces.draws.is_empty() {
-                    return;
-                }
-                rp.set_pipeline(p);
-                rp.set_vertex_buffer(0, gpu.piece_verts().slice(..));
-                rp.set_index_buffer(gpu.piece_ib.slice(..), wgpu::IndexFormat::Uint32);
-                for &(b, s) in &self.pieces.draws {
-                    rp.draw_indexed(0..fp::INDICES as u32, (b * fp::VERTS) as i32, s as u32..s as u32 + 1);
-                }
-            };
-            if prepass {
-                pieces(&mut rp, &gpu.piece_depth_pipeline);
-            }
             if bare {
                 // (the land is still there for the light: only its picture is left out)
             } else {
@@ -2202,7 +2098,6 @@ impl App {
                     rp.draw(0..d.quads * 6, d.first..d.first + d.count);
                 }
             }
-            pieces(&mut rp, if prepass { &gpu.piece_lit_pipeline } else { &gpu.piece_pipeline });
             drop(rp);
             stamp(&mut enc, 2);
             // the effects (ADR 0031): over the terrain into the same G-buffer, in a pass of their own to time it
@@ -2241,7 +2136,7 @@ impl App {
                 gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, holes, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
@@ -2705,14 +2600,6 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
 }
 
-/// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the
-/// map's (the GPU's tables are of `gpu::MAX_BODIES` slots and the wind seas grow as told).
-pub(crate) fn add_fragment(world: &mut World, streamer: &mut engine::stream::Streamer, globe: &mut crate::globe::State, f: engine::bodies::Fragment) {
-    let b = world.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
-    streamer.add_body(world, b);
-    globe.grow(&world.rows[b]);
-}
-
 /// The far bodies' points of light and the gas giant's disc (step 6a): `Globals::far` by slot, `gas`, `gas2`, and
 /// the points of the bodies without a slot (ADR 0359: past the 256 nearest, a point is all they show). Each body's
 /// point by `sky::point_light` from the eye at inertial `eye`, in its row's colour, none where another body is in the
@@ -2966,66 +2853,13 @@ mod tests {
 
     use super::*;
 
-    /// A client told of a fragment (ADR 0357) adds it to its world, streamer and map: every list it keeps by body
-    /// holds the new one, and asking them of it does not panic.
-    #[test]
-    fn a_fragment_told_grows_the_clients_lists() {
-        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
-        let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
-        let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
-        // (6 radii out: its Hill sphere holds it short of Luna's highest ground, ADR 0358)
-        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (6.0, 0.0), cut: None };
-        assert!(engine::net::fits(&w, &ToClient::Fragment(f.clone())));
-        add_fragment(&mut w, &mut s, &mut g, f);
-        let b = w.bodies.len() - 1;
-        assert_eq!((b, w.rows.len(), w.lazy.len(), g.slots.len(), g.seen.len(), g.zeros.len(), g.caps.len()), (2, 3, 3, 3, 3, 3, 3));
-        assert!(!s.ready(b) && !g.stale(b, 0.0));
-        g.ask_with(b, || None);
-        g.set_scars(b, w.bodies[b].scars(), w.bodies[b].radius);
-        let cam = w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + 10.0);
-        let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        s.seen(&w, &view, 1000.0);
-        assert_eq!(hud::air_dot(&w, w.block_at(cam)), engine::gas::VACUUM, "airless");
-    }
-
-    /// The fragments' free states the server sends (ADR 0358) are the client's, stepped on to its own clock: within
-    /// centimetres of where the server's own step has them.
-    #[test]
-    fn free_states_told_are_the_clients() {
-        let mut w = World::new(1536, 64, 1337);
-        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
-        let b = w.add_fragment(f).unwrap();
-        let mut server = w.fresh();
-        server.time += 0.5;
-        server.free_to(server.time);
-        let m = ToClient::Free(server.free_states());
-        assert!(engine::net::fits(&w, &m));
-        w.time = server.time + 0.1;
-        let ToClient::Free(v) = m else { unreachable!() };
-        w.set_free(v);
-        server.time += 0.1;
-        server.free_to(server.time);
-        let (mine, theirs) = (w.free[b].unwrap(), server.free[b].unwrap());
-        assert!(mine.t == w.time && (mine.p - theirs.p).length() < 0.01, "{mine:?} against {theirs:?}");
-    }
-
     /// ADR 0359: a body past the 256 nearest is still a point of light. A world of 400 bodies: the 144 without a GPU
     /// slot each have a point in the far list (its centre from the camera, finite, and its colour lit), and the
     /// slotted ones keep theirs in `Globals::far` and in the same list.
     #[test]
     fn the_bodies_without_a_slot_are_far_points() {
-        let mut w = World::new(1536, 64, 1337);
-        let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
-        let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
-        let mut k = 0;
-        while w.bodies.len() < 400 {
-            let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0), cut: None };
-            add_fragment(&mut w, &mut s, &mut g, f);
-            k += 1;
-        }
-        // far out across the line the fragments stand on (each its own point, none behind another; the slots are the
+        let w = many_bodies(400);
+        // far out across the line the moons stand on (each its own point, none behind another; the slots are the
         // process's default: the first 256 bodies)
         let home = w.pose(0, w.time).centre;
         let along = (w.pose(300, w.time).centre - home).normalize();
@@ -3314,26 +3148,27 @@ fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::wo
     out
 }
 
+/// A world of `n` bodies: the home, its moon and small moons of it ever farther out.
+#[cfg(test)]
+fn many_bodies(n: usize) -> World {
+    let mut rows = engine::bodies::of(0).to_vec();
+    let moon = rows[1].clone();
+    rows.extend((0..n - rows.len()).map(|k| engine::bodies::Row { name: format!("Moon {k}"), orbit: Some((3.0 + k as f64 * 0.05, 0.0)), ..moon.clone() }));
+    let list = (0..n).map(|b| ([1536, 64].get(b).copied().unwrap_or(32), None)).collect();
+    World::of(&rows, list, 1337, 0.0, 0)
+}
+
 #[cfg(test)]
 mod many_body_cost {
     use super::*;
 
-    /// `far_lights` at 23, 256 and 1024 bodies (fragments of the home on a line of orbits, the eye far across them,
+    /// `far_lights` at 23, 256 and 1024 bodies (small moons of the home on a line of orbits, the eye far across them,
     /// each body its own point): printed, for `docs/perf-debt.md`.
     #[test]
     #[ignore = "measures: far_lights at 23, 256 and 1024 bodies"]
     fn far_lights_cost_at_many_bodies() {
         for n in [23, 256, 1024] {
-            let mut w = World::new(1536, 64, 1337);
-            let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-            let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
-            let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
-            let mut k = 0;
-            while w.bodies.len() < n {
-                let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0), cut: None };
-                add_fragment(&mut w, &mut s, &mut g, f);
-                k += 1;
-            }
+            let w = many_bodies(n);
             let home = w.pose(0, w.time).centre;
             let along = (w.pose(w.bodies.len() - 1, w.time).centre - home).normalize();
             let eye = home + along.cross(DVec3::Z).normalize() * w.bodies[0].radius * 400.0;

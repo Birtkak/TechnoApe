@@ -32,9 +32,9 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 /// moon"; the small one 60 m ahead gone, ADR 0338): 6 m of iron, slow, watched from the side of its
 /// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
-/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (ADR 0362; `/meteor ahead
+/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (`/meteor ahead
 /// destroyer`), watched from five times as far (`run=impact destroyer=1`).
-pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: breaks the body you stand on";
+pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: strikes the body you stand on";
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
 /// path, 600 m over its strike, out of its blast and its crater's blanket (some 550 m on the 4 km planet).
 const DESTROYER_FAR: f64 = 5.0;

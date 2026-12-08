@@ -196,21 +196,6 @@ impl Server {
         }
     }
 
-    /// A crater too wide for blocks (ADR 0351): the land itself reshaped, a scar `diameter` m across on the body's
-    /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground thrown
-    /// (`impact::scar_ejecta`) before it is reshaped, the fast ones flying by gravity; its vaporised rock lofted as
-    /// dust as its plume throws it; its heat boils the water there and melts rock, poured as lava on its floor, the gas
-    /// its rock gives off goes into the air, and the impactor's iron lies in its floor, laid over ticks as a crater's
-    /// edits are (`impact::scar_heat`). shortcut: builds and stored water in its bowl stay where they were, over the
-    /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
-    pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
-        // a strike past the body's binding energy breaks it (ADR 0340 4b)
-        if self.meteor_break(hit, dir, s, diameter, block) {
-            return;
-        }
-        self.meteor_crater(hit, dir, s, diameter, block);
-    }
-
     /// A scar's `units` of boiled water on body `body`, booked: on Terra taken from the open sea's account into steam.
     /// The sea's account is Terra's alone (`atmos::totals`); another body's generated water is in no account, so its
     /// steam is booked nowhere (bug hunt S14). shortcut: no water account per body until another body's water is kept.
@@ -222,8 +207,14 @@ impl Server {
         *self.world.water.vapour.entry(engine::fluids::WATER).or_default() += units;
     }
 
-    /// `meteor_scar`'s crater, the strike not breaking the body (or its break's worker failed).
-    fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
+    /// A crater too wide for blocks (ADR 0351): the land itself reshaped, a scar `diameter` m across on the body's
+    /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground thrown
+    /// (`impact::scar_ejecta`) before it is reshaped, the fast ones flying by gravity; its vaporised rock lofted as
+    /// dust as its plume throws it; its heat boils the water there and melts rock, poured as lava on its floor, the gas
+    /// its rock gives off goes into the air, and the impactor's iron lies in its floor, laid over ticks as a crater's
+    /// edits are (`impact::scar_heat`). shortcut: builds and stored water in its bowl stay where they were, over the
+    /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
+    pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
         let t0 = Instant::now();
         let body = hit.body as usize;
         let mid = self.world.block_centre(hit);
@@ -311,130 +302,6 @@ impl Server {
                 t0.elapsed().as_secs_f64() * 1000.0
             ));
         }
-    }
-
-    /// The seed of a break on this tick: from the world's seed and the tick, so a replay breaks alike.
-    pub(super) fn break_seed(&self) -> u64 {
-        (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick ^ 0xB12E
-    }
-
-    /// A strike past the body's catastrophic threshold (Leinhardt and Stewart, `World::plan_break`) breaks it
-    /// `BREAK_TICKS` after (ADR 0340 4b, 0362): the strike's flash and event now, the break planned on a worker from
-    /// the body's numbers at that tick, and applied there by `apply_break`. False where it does not break it, or while
-    /// another break is on its way (shortcut: one at a time; a strike meanwhile digs its crater).
-    pub(super) fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) -> bool {
-        if self.breaking.is_some() {
-            return false;
-        }
-        let body = hit.body as usize;
-        let site = self.world.block_centre(hit) - self.world.bodies[body].centre;
-        let tick = self.tick + BREAK_TICKS;
-        let at = self.tick0.wrapping_add(tick) as f64 / TICK_HZ;
-        let seed = self.break_seed();
-        let Some(mut job) = self.world.break_job(body, site, s, dir, seed, engine::world::PER_BREAK, at) else { return false };
-        // a stub that breaks is planned on its map, not its noise land (the pieces' reach)
-        if !self.world.loaded(body) {
-            self.load_now(body);
-            if !self.world.loaded(body) {
-                return false;
-            }
-            let Some(again) = self.world.break_job(body, site, s, dir, seed, engine::world::PER_BREAK, at) else { return false };
-            job = again;
-        }
-        let m_imp = engine::impact::impactor_kg(s);
-        let d = engine::impact::disruption(self.world.mass(body), self.world.bodies[body].radius, m_imp, s.speed, self.world.big_g());
-        // (its own pool of half the cores: the global one's mesh jobs and the frame thread are not queued behind it)
-        let (tx, worker) = channel();
-        let spawned = std::thread::Builder::new().name("break".into()).spawn(move || {
-            let t0 = Instant::now();
-            let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
-            let plan = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
-                Ok(pool) => pool.install(|| job.plan()),
-                Err(_) => job.plan(),
-            };
-            let _ = tx.send((plan, t0.elapsed().as_secs_f64()));
-        });
-        if let Err(e) = spawned {
-            self.say(format!("the strike would break {}, but no thread was had for it ({e}): a crater instead", self.world.rows[body].name));
-            return false;
-        }
-        let crater = Some(Crater { hit, dir, strike: *s, diameter, block });
-        self.breaking = Some(Breaking { tick, body, ratio: d.q_r / d.q_rd, lr: d.lr, m_tot: self.world.mass(body) + m_imp, crater, worker, done: Default::default() });
-        self.events.push(Event::Impact { at: hit, radius: self.world.bodies[body].radius as f32, joules: engine::impact::energy(s) as f32 });
-        true
-    }
-
-    /// The break `meteor_break` started, at its tick: the cap at the impact site taken out, the body lighter and
-    /// recoiling, its pieces added as fragments flying off, everyone standing in a piece's cell handed to that
-    /// piece's frame to ride it, every client told. A worker not done yet is waited for (said in the chat), so the
-    /// break is the same whenever it finishes and a replay breaks alike. shortcut: the break's heat, dust and gas are
-    /// not reckoned, the animals in the cap are taken out, rigid bodies, piles and edits there stay where they were, the unresolved bound
-    /// mass is not drawn (a debris ring); upgrade when the break should glow, darken the sky and leave a ring.
-    pub(super) fn apply_break(&mut self) {
-        let Some(b) = self.breaking.take() else { return };
-        let t0 = Instant::now();
-        let Some((mut plan, worker_s)) = b.plan().cloned() else {
-            // (a worker that panicked: the strike digs its crater, the server goes on)
-            self.say(format!("the break of {} failed on its worker: a crater instead", self.world.rows[b.body].name));
-            if let Some(c) = b.crater {
-                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
-            }
-            return;
-        };
-        let waited = t0.elapsed().as_secs_f64();
-        let late = waited > 0.001;
-        let t1 = Instant::now();
-        // its ground in through the ledger's way before `shatter` cuts from it (a save's break of a stub)
-        self.load_now(b.body);
-        if !self.world.loaded(b.body) {
-            self.say(format!("{}'s ground cannot be loaded: a crater instead of the break", self.world.bodies[b.body].name));
-            if let Some(c) = b.crater {
-                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
-            }
-            return;
-        }
-        // the world as it is now: room for the pieces and their names (a `/fragment` meanwhile)
-        self.world.fit_break(&mut plan);
-        let first = self.world.bodies.len();
-        let riders: Vec<(usize, usize)> = self.clients.iter().enumerate().filter(|(_, c)| self.world.frame_at(c.phys.pos) == b.body).filter_map(|(i, c)| self.world.piece_at(&plan, first, c.phys.pos).map(|k| (i, k))).collect();
-        if let Err(e) = self.world.shatter(&plan) {
-            // (nothing changed: `shatter` takes all of it or none; said rather than a server down, the crater dug)
-            self.say(format!("the break failed: {e}; a crater instead"));
-            if let Some(c) = b.crater {
-                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
-            }
-            return;
-        }
-        // the animals in the cap fly off with it (shortcut: taken out, not carried on the pieces)
-        if b.body == 0 {
-            let centre = self.world.bodies[0].centre;
-            self.herds.remove_where(|a| plan.cap.inside(a.p.pos - centre));
-        }
-        for (i, k) in riders {
-            let c = &mut self.clients[i];
-            let turn = self.world.ride(&mut c.phys.pos, &mut c.phys.vel, k);
-            (c.phys.fwd, c.phys.up) = (turn * c.phys.fwd, turn * c.phys.up);
-            c.player.pos = c.phys.pos.to_array();
-        }
-        for c in &mut self.clients {
-            c.link.send(ToClient::Shatter(plan.clone()));
-        }
-        let applied = t1.elapsed().as_secs_f64();
-        self.last_break_ms = applied * 1000.0;
-        self.say(format!(
-            "{} broke: Q_R {:.2} of its Q_RD*, {:.0}% of the mass in it, {} pieces of {:.0} m or more ({:.0}% of the mass), {:.0}% fell back as dust, {:.0}% gone (planned in {:.0} ms on a worker{}, applied in {:.1} ms)",
-            self.world.rows[b.body].name,
-            b.ratio,
-            100.0 * b.lr,
-            plan.pieces.len(),
-            engine::world::R_MIN,
-            100.0 * plan.pieces.iter().map(|p| p.1.m).sum::<f64>() / b.m_tot,
-            100.0 * plan.returned / b.m_tot,
-            100.0 * plan.lost.0 / b.m_tot,
-            worker_s * 1000.0,
-            if late { format!(", the tick waited {:.0} ms for it", waited * 1000.0) } else { String::new() },
-            applied * 1000.0
-        ));
     }
 
     /// Ejecta faster than the solver holds (`flying`) fly a tick by gravity alone, swept for what they meet as a
@@ -773,8 +640,7 @@ impl Server {
     /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
     fn set_clock(&mut self, t: f64) -> f64 {
         // a time before this session's start wraps the tick counter
-        // (half `T_MAX` at most: past it every free state is out of reach, so no save loads and no client takes them;
-        // the clock runs on from there for years of the fastest warp)
+        // (half `T_MAX` at most: the clock runs on from there for years of the fastest warp)
         let ticks = (t.min(engine::bodies::T_MAX / 2.0) * TICK_HZ).round() as u64;
         self.tick0 = ticks.wrapping_sub(self.tick);
         self.world.time = ticks as f64 / TICK_HZ;
@@ -912,9 +778,6 @@ impl Server {
                     },
                     _ => return "usage:\n  /time\n  /time set <sunrise|day|noon|sunset|night|midnight|hh:mm|seconds>\n  /time set <spring|summer|autumn|winter>\n  /time add <seconds>".into(),
                 };
-                if to.is_some() && self.breaking.is_some() {
-                    return "the clock waits for the break coming (3 s)".into();
-                }
                 let t = to.map_or(now, |t| self.set_clock(t));
                 let (day, h) = sky::clock(t);
                 let what = if to.is_some() { "time set to" } else { "it is" };
@@ -983,8 +846,7 @@ impl Server {
             }
             Some("goto") if self.clients[i].vitals.dead.is_some() => "you are dead: respawn first".into(),
             Some("goto") => {
-                // (the whole rest: a fragment's name has spaces, ADR 0358)
-                let to = w.get(1..).unwrap_or_default().join(" ").to_lowercase();
+                let to = w.get(1).copied().unwrap_or_default().to_lowercase();
                 // x,y,z: Terra's ground over that direction from its centre, as chat lines give places (a volcano's;
                 // a click on one in the chat sends this, bugs/2026-11-25_20-15-07); creative's, as /goto sun
                 if let Some(d) = engine::net::place_in(&to) {
@@ -994,7 +856,7 @@ impl Server {
                     let b = &self.world.bodies[0];
                     let at = b.stand_point(d);
                     let at = if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at };
-                    // (`/goto x,y,z h`: h metres over that ground, to watch a whole body from space; ADR 0340 4b)
+                    // (`/goto x,y,z h`: h metres over that ground, to watch a whole body from space)
                     let over = w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| (0.0..=1e6).contains(h)).unwrap_or(0.0);
                     let at = at + d * over;
                     self.put(i, at, d.any_orthonormal_vector());
@@ -1174,33 +1036,6 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
                 format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
             }
-            Some("fragment") => {
-                // a body added at runtime (ADR 0357), to try what the break will make: a piece of the body you stand
-                // on, a moon of it 3 of its radii out
-                let usage = "usage: /fragment [size]: a piece of the body you stand on that circles it, size times smaller than the home (8 if left out)";
-                if !self.clients[i].creative {
-                    return "/fragment is creative's: /playmode creative first".into();
-                }
-                let Some(size) = w.get(1).map_or(Some(8.0), |s| s.parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 1.0) else {
-                    return usage.into();
-                };
-                let from = self.world.frame_at(self.clients[i].phys.pos);
-                if from >= self.world.bodies.len() {
-                    return "you stand on no body".into();
-                }
-                let parent = self.world.bodies[from].name.clone();
-                let k = 1 + self.world.fragments.iter().filter(|f| f.from as usize == from).count();
-                let f = engine::bodies::Fragment { name: format!("{parent} fragment {k}"), from: from as u16, size, orbit: (3.0, 0.0), cut: None };
-                match self.world.add_fragment(f.clone()) {
-                    Ok(b) => {
-                        for c in &self.clients {
-                            c.link.send(ToClient::Fragment(f.clone()));
-                        }
-                        format!("body {b}: {}, {size} times smaller than the home, round {parent}", f.name)
-                    }
-                    Err(e) => e,
-                }
-            }
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
@@ -1222,7 +1057,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     }
                     // (a player in space is in no body's frame)
                     let Some(b) = self.world.bodies.get(self.world.frame_at(c.phys.pos)) else {
-                        return "/meteor destroyer breaks the body you stand on: stand on a body first".into();
+                        return "/meteor destroyer strikes the body you stand on: stand on a body first".into();
                     };
                     (engine::impact::destroyer(b.radius), DESTROYER_S)
                 } else {

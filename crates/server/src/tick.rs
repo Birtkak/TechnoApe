@@ -38,23 +38,8 @@ impl Server {
             }
         }
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
-        // (not while a break comes: it lands at the world time it was planned for, ADR 0362)
-        if self.breaking.is_none() {
-            self.tick0 = self.tick0.wrapping_add(self.warp - 1);
-        }
+        self.tick0 = self.tick0.wrapping_add(self.warp - 1);
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
-        // the fragments move by live gravity on the server's clock (ADR 0358), and everyone is told where once a second
-        self.world.free_to(self.world.time);
-        // a break planned on a worker lands at its tick (ADR 0362)
-        if self.breaking.as_ref().is_some_and(|b| b.tick <= self.tick) {
-            self.apply_break();
-        }
-        if self.tick % TICK_HZ as u64 == 0 && self.world.free.iter().any(Option::is_some) {
-            let free = self.world.free_states();
-            for c in &self.clients {
-                c.link.send(ToClient::Free(free.clone()));
-            }
-        }
         let mut landed = Vec::new();
         if let Some(w) = &mut self.weather {
             if self.air_ready {
@@ -121,15 +106,7 @@ impl Server {
             if let Some((blocks, items)) = engine::live::reloaded() {
                 link.send(ToClient::Defs { blocks, items });
             }
-            link.send(ToClient::Welcome { version: engine::net::PROTOCOL, id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen, fragments: self.world.fragments.clone() });
-            // the cells broken bodies lost (ADR 0340 4b), right after the bodies
-            let removed = self.world.removed_cells();
-            if !removed.is_empty() {
-                link.send(ToClient::Removed(removed));
-            }
-            if self.world.free.iter().any(Option::is_some) {
-                link.send(ToClient::Free(self.world.free_states()));
-            }
+            link.send(ToClient::Welcome { version: engine::net::PROTOCOL, id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen });
             link.send(ToClient::Kinds(self.herds.kinds.iter().map(|k| k.name.clone()).collect()));
             // the scars on the land (ADR 0351), before the edits made on it
             let scars: Vec<(u16, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect();

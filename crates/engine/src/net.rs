@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0008;
+pub const PROTOCOL: u32 = 0x7A_0009;
 
 impl ToServer {
     /// This build's first message.
@@ -47,7 +47,7 @@ impl Wire for ToServer {
 impl Wire for ToClient {
     fn other_version(bytes: &[u8]) -> Option<Self> {
         let ((variant, version), _) = postcard::take_from_bytes::<(u32, u32)>(bytes).ok()?;
-        (variant == 0 && version != PROTOCOL).then(|| ToClient::Welcome { version, id: 0, seed: 0, bodies: Vec::new(), blocks: 0, items: 0, gen: 0, fragments: Vec::new() })
+        (variant == 0 && version != PROTOCOL).then(|| ToClient::Welcome { version, id: 0, seed: 0, bodies: Vec::new(), blocks: 0, items: 0, gen: 0 })
     }
 }
 pub const TICK_HZ: f64 = 20.0;
@@ -198,11 +198,10 @@ pub enum ToClient {
     /// and the hash of the baked map it stands on (ADR 0043, 0070), None for the seed's noise; a client that
     /// lacks a map asks for it (`fetch_map`). `items`: the item
     /// registry's hash (`ITEMS.hash`, ADR 0074), refused the same way as `blocks`. `gen`: the world's generation (`Body::gen`; from 1 the planet's grid
-    /// goes down through the mantle, ADR 0152), which the client builds its world of (`World::of`). `fragments`: the
-    /// bodies added at runtime (ADR 0357), the last of `bodies`, which the client adds in order (`World::add_fragment`).
+    /// goes down through the mantle, ADR 0152), which the client builds its world of (`World::of`).
     /// `version`: the server's `PROTOCOL`, first and in the first variant forever, so a client of another build reads
     /// it even when nothing after it decodes (`Wire::other_version`) and refuses with `other_version`'s reason.
-    Welcome { version: u32, id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8, fragments: Vec<crate::bodies::Fragment> },
+    Welcome { version: u32, id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8 },
     /// The block and item files' text in force on the server (`live::apply`, ADR 0134): to everyone when the
     /// server reloads them, and before `Welcome` to a client that joins a server whose files are not the build's.
     Defs { blocks: String, items: String },
@@ -330,20 +329,9 @@ pub enum ToClient {
     /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
     /// made, wherever they are (the land is everyone's).
     Scars(Vec<(u16, crate::world::Scar)>),
-    /// A body added at runtime (ADR 0357), to everyone as the server adds it: the client adds it too
-    /// (`World::add_fragment`), so it is the next body.
-    Fragment(crate::bodies::Fragment),
-    /// Every free body's state at the server's time (ADR 0358), to everyone once a second and on join: the client sets
-    /// them and steps them on to its own clock (`World::free_to`).
-    Free(Vec<(u16, crate::bodies::Free)>),
     /// The other players' dev tool beams firing near this player (ADR 0361), each drawn as its own: sent when one
     /// starts, changes or stops, and once a second while any fire; empty once the last stops.
     Beams(Vec<Beam>),
-    /// A body broken (ADR 0340 4b, `World::plan_break`), to everyone as it breaks: the client applies it in the
-    /// server's order (`World::shatter`: the cap out, the mass and recoil, the pieces in) and meshes what it reaches.
-    Shatter(crate::world::Shatter),
-    /// The cells taken out of bodies that broke (`Body::removed`), by body, to a client right after its `Welcome`.
-    Removed(Vec<(u16, crate::world::Cell)>),
     /// This player's radiation (`radiation`, Luna features 5 and 6), about once a second while what it shows changes
     /// and at once on a storm's change of phase: its dose, mSv, the
     /// rate, mSv an hour of the game's day, and a solar storm where they bite: (on, seconds to its start or its end).
@@ -575,18 +563,6 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         // (a scar on a body there is, its numbers finite: ADR 0351)
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
-        // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)
-        ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
-        // (bodies there are, each relative to the sun or another body there, every number finite and its mass over 0:
-        // ADR 0358)
-        ToClient::Free(v) => crate::bodies::free_states_ok(world.bodies.len(), v),
-        // (a rocky body there, every cell within reach, the pieces fragments of it with room for all, their states
-        // round it at the break's time, every number finite: ADR 0340 4b)
-        ToClient::Shatter(s) => {
-            let n = world.bodies.len();
-            (s.body as usize) < n && !world.bodies[s.body as usize].gas && s.sane() && n + s.pieces.len() <= crate::bodies::MAX && s.pieces.iter().all(|(f, _)| f.check(&world.rows).is_ok())
-        }
-        ToClient::Removed(v) => v.iter().all(|(b, c)| (*b as usize) < world.bodies.len() && c.valid()),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -845,12 +821,10 @@ pub const HELP: &[&str] = &[
     "                       iron at 1000 m/s, 30 degrees up",
     "                       (a unit or none: 1.5km 20km/s;",
     "                       a plain number metres, m/s)",
-    "  /meteor [ahead]      the destroyer: breaks the body",
-    "    destroyer          you stand on into pieces",
+    "  /meteor [ahead]      the destroyer: a world-ending",
+    "    destroyer          strike on the body you stand on",
     "  /dust <kg> [reach]   fine dust lofted over you (1e7:",
     "                       night at noon)",
-    "  /fragment [size]     a piece of the body you stand on that",
-    "                       circles it, size times under the home",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
@@ -1013,7 +987,7 @@ mod tests {
         // (the review of 38cc9f0f) a server from before the version: its Welcome began with the player's id, from 1
         // up; read as this layout that id is the version, which must never match
         for id in [1u32, 2, 1000, 1 << 20] {
-            let old = postcard::to_stdvec(&(0u32, id, 7i32, vec![(1536i32, Some(42u64))], 9u64, 8u64, 2u8, Vec::<crate::bodies::Fragment>::new())).unwrap();
+            let old = postcard::to_stdvec(&(0u32, id, 7i32, vec![(1536i32, Some(42u64))], 9u64, 8u64, 2u8)).unwrap();
             let version = match postcard::from_bytes::<ToClient>(&old).ok().or_else(|| ToClient::other_version(&old)) {
                 Some(ToClient::Welcome { version, .. }) => version,
                 other => panic!("{other:?}"),
@@ -1037,8 +1011,8 @@ mod tests {
         client.send(e.clone());
         assert_eq!(server.rx.recv().unwrap(), ToServer::hello("bot".into()));
         assert_eq!(server.rx.recv().unwrap(), e);
-        server.send(ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
-        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
+        server.send(ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2 });
+        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2 });
         drop(server);
         assert!(client.rx.recv().is_err(), "a dropped peer closes the link");
     }
@@ -1154,64 +1128,6 @@ mod tests {
         assert!(!fits(&w, &ToClient::Waves { body: 0, m: 65535, cells: Vec::new() }), "a sea of no such size");
         assert!(!fits(&w, &ToClient::Waves { body: 0, m, cells: vec![(6 * m as u32 * m as u32, [0; 3])] }), "a cell past the sea");
         assert!(!fits(&w, &ToClient::Waves { body: 9, m, cells: Vec::new() }), "no body 9");
-    }
-
-    /// A fragment (ADR 0357) fits when it comes from a rocky body the world has, its numbers finite and over 0.
-    #[test]
-    fn a_fragment_of_no_body_or_bad_numbers_does_not_fit() {
-        let w = crate::world::World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
-        let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
-        assert!(fits(&w, &ToClient::Fragment(f.clone())));
-        use crate::bodies::Fragment as F;
-        for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }, F { size: 1e-300, ..f.clone() }, F { size: 0.5, ..f.clone() }, F { size: 1e300, ..f.clone() }, F { orbit: (1e300, 0.0), ..f.clone() }, F { orbit: (3.0, 1e300), ..f.clone() }] {
-            assert!(!fits(&w, &ToClient::Fragment(bad.clone())), "{bad:?}");
-        }
-        // one too big for its own sphere of influence (its Hill sphere, ADR 0358: a player on it would be in its
-        // parent's frame) is refused: one as big as Terra all but touching it
-        let mut w = w;
-        let big = F { size: 1.0, orbit: (1.2, 0.0), ..f.clone() };
-        let e = w.add_fragment(big).unwrap_err();
-        assert!(e.contains("sphere of influence") && w.bodies.len() == 2 && w.rows.len() == 2, "{e}");
-        assert_eq!(w.add_fragment(f).unwrap(), 2, "one that fits still goes in");
-        // its free state (ADR 0358) fits; one of a body not there, round itself or none, or not finite, does not
-        let s = w.free[2].unwrap();
-        assert!(fits(&w, &ToClient::Free(vec![(2, s), (0, crate::bodies::Free { around: crate::bodies::SUN, ..s })])));
-        use crate::bodies::Free as R;
-        for bad in [(3, s), (2, R { around: 2, ..s }), (2, R { around: 7, ..s }), (2, R { v: glam::DVec3::NAN, ..s }), (2, R { t: f64::INFINITY, ..s }), (2, R { m: 0.0, ..s })] {
-            assert!(!fits(&w, &ToClient::Free(vec![bad])), "{bad:?}");
-        }
-        // nor a loop of bodies round each other, states of two times, or numbers past any world's
-        let home = R { around: 2, ..s };
-        for bad in [vec![(2, s), (0, home)], vec![(2, s), (0, R { around: crate::bodies::SUN, t: s.t + 1.0, ..s })], vec![(2, R { p: glam::DVec3::X * 1e300, ..s })], vec![(2, R { v: glam::DVec3::X * 1e300, ..s })], vec![(2, R { t: 1e300, ..s })]] {
-            assert!(!fits(&w, &ToClient::Free(bad.clone())), "{bad:?}");
-        }
-    }
-
-    /// A break (ADR 0340 4b) fits when its numbers do; one of a body not there, a cell of no or too many planes or a
-    /// plane not unit, a number past reach, or a piece of another body does not; nor removed cells of no body.
-    #[test]
-    fn a_break_of_bad_numbers_does_not_fit() {
-        let w = crate::world::World::new(768, 256, 7);
-        let s = w.plan_break(0, glam::DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), glam::DVec3::NEG_Y, 1, 3).unwrap();
-        assert!(fits(&w, &ToClient::Shatter(s.clone())));
-        use crate::world::{Plane, Shatter as S};
-        let mut no_planes = s.clone();
-        no_planes.cap.planes.clear();
-        let mut many = s.clone();
-        many.cap.planes = vec![many.cap.planes[0]; 129];
-        let mut skew = s.clone();
-        skew.cap.planes[0] = Plane { n: glam::DVec3::X * 2.0, d: 0.0 };
-        let mut other = s.clone();
-        other.pieces[0].0.from = 1;
-        let mut nan = s.clone();
-        nan.pieces[1].1.v = glam::DVec3::NAN;
-        let mut cell = s.clone();
-        cell.pieces[0].0.cut.as_mut().unwrap().cell.planes[0].d = f64::INFINITY;
-        for bad in [S { body: 9, ..s.clone() }, S { mass: 0.0, ..s.clone() }, S { dv: glam::DVec3::NAN, ..s.clone() }, S { t: f64::NAN, ..s.clone() }, no_planes, many, skew, other, nan, cell] {
-            assert!(!fits(&w, &ToClient::Shatter(bad.clone())), "{bad:?}");
-        }
-        assert!(fits(&w, &ToClient::Removed(vec![(0, s.cap.clone())])));
-        assert!(!fits(&w, &ToClient::Removed(vec![(5, s.cap.clone())])));
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.
@@ -1343,7 +1259,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "fragment", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
