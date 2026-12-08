@@ -124,7 +124,7 @@ pub(crate) fn row_bytes() -> u32 {
 }
 pub(crate) const MAX_CHUNKS: usize = 1 << 16;
 /// Quads of the water mesh the GPU holds (48 bytes each).
-pub(crate) const MAX_WQUADS: usize = 1 << 18;
+pub(crate) const MAX_WQUADS: usize = 1 << 19;
 /// The sea's quads are drawn in SEA_SUB x SEA_SUB pieces (shader.wgsl vs_sea has the same number).
 pub(crate) const SEA_SUB: u32 = 8;
 /// A chunk's sea instances: chunk * SEA_STRIDE + the first of its grid (`sea_grid`), as vs_sea reads them.

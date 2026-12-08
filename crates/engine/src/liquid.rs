@@ -39,6 +39,10 @@ const VMAX: i64 = 1 << (VF - 1);
 const ACAP: i64 = 16 * U;
 /// Water shallower than this does not spread over level ground (surface tension; puddles stay puddles).
 pub const MIN: i64 = U / 32;
+/// Water this deep still runs out over dry level ground; shallower, its front stops (the developer, 2026-12-07: "have
+/// water spread out only so many blocks from a full block"): a block poured out reaches 2
+/// blocks, ten reach 8 (from 2 MIN: 3 and 11). From U / 4 a slowly fed lake over a sill no longer sleeps.
+const SPREAD: i64 = 3 * U / 16;
 /// Friction: a link loses 1/2^FRICTION of its speed a step, and up to 1/THIN more in water under a block deep.
 const FRICTION: u32 = 9;
 const THIN: i64 = 128;
@@ -102,10 +106,23 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
 }
 
 /// Thin water runs downhill but spreads over level ground only while it is deeper than MIN, and onto dry
-/// ground only while it could leave both sides that deep: a puddle's edge stops instead of crawling on.
+/// ground only from SPREAD deep: a puddle's edge stops instead of crawling on. Not where that ground leads to a drop
+/// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
 /// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
-fn spreads(a: &Node, b: &Node) -> bool {
-    b.floor < a.floor || a.water >= if b.water == 0 || b.kind != a.kind { 2 * MIN } else { MIN }
+fn spreads(nodes: &[Node], a: &Node, b: &Node) -> bool {
+    b.floor < a.floor || a.water >= SPREAD || a.water >= MIN && (b.water != 0 && b.kind == a.kind || b.floor == a.floor && nearer(nodes, a, b))
+}
+/// Whether a drop lies within DROP blocks of b, and nearer to it than to a: water runs to the edge, not along it or back.
+fn nearer(nodes: &[Node], a: &Node, b: &Node) -> bool {
+    (1..=DROP).find(|&k| drops(nodes, b, k)).is_some_and(|k| !drops(nodes, a, k))
+}
+/// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
+const DROP: u32 = 4;
+/// Whether a drop lies within `far` blocks of b over level ground, as far as the gaps are stored (the water that came
+/// by stored them).
+fn drops(nodes: &[Node], b: &Node, far: u32) -> bool {
+    let to = |l: &Link| &nodes[l.to as usize];
+    b.links.iter().any(|l| to(l).floor < b.floor) || far > 1 && b.links.iter().any(|l| to(l).floor == b.floor && drops(nodes, to(l), far - 1))
 }
 /// Layers of fluid a gap may hold (liquids.md "Mixing in the world": the first guess). At the cap a pour of a new
 /// fluid is refused, a flow of one passes nothing, and what an edit joins past it is pushed out and booked.
@@ -483,6 +500,9 @@ pub const SEA: u32 = u32::MAX;
 pub const POURED: u32 = u32::MAX - 1;
 /// The wire's dead band: water this close to generation is generation (a reach's patch is forgotten).
 pub const DEAD: i64 = U / 64;
+/// `DEAD` in a running river: a pillar in it backs its water up by 2 cm for good (the flow goes round it), and the patch
+/// round it would stay awake for that. (3 cm, as `SETTLE_DH` and `SEA_DH`.)
+const RIVER_DEAD: i64 = U / 32;
 
 /// One gap of a column, with its water and its links to the neighbours' gaps.
 #[derive(Clone, Debug)]
@@ -800,7 +820,7 @@ struct Push {
 /// while the speed a step gives it outlasts its friction (else it never sleeps).
 fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, x: &Node, y: &Node) -> bool {
     let (lo, hi) = window(x, y);
-    let Some(hy) = (if spreads(x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
+    let Some(hy) = (if spreads(nodes, x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
     let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
     let visc = p.rows[(x.kind as usize).min(p.rows.len() - 1)];
     let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, p.cgs[x.col.body() as usize], visc, area) };
@@ -1573,8 +1593,8 @@ impl Liquids {
     }
 
     /// Builds column `c`'s nodes from its gaps and pours `wet` into them: intervals of water in units, each
-    /// with the units it held under pressure, which stay with the gap that holds the interval's bottom. Water
-    /// in what is solid now goes to the gap above it.
+    /// with the units it held under pressure, which stay with the gap that holds the interval's bottom. Fluid
+    /// in what is solid now goes to the gap above it (water with a side to go to was taken out before, `aside`).
     /// Each interval is of one fluid (its fourth number) and lies on what came before it in its gap, a layer of its
     /// own unless it is the fluid of the layer it lies on (where an edit joins two gaps, the upper's fluid lies on the
     /// lower's, and a denser one sinks from there); past the cap of layers it joins its own fluid's layer there, else
@@ -1740,15 +1760,21 @@ impl Liquids {
                 // generation's water (and lava) poured into the gaps the edit left
                 let mut wet = if lo < hi { vec![(lo, hi, 0, 0)] } else { Vec::new() };
                 wet.extend(other);
-                self.build(g, c, &wet, true);
                 for d in g.neighbours(c).into_iter().flatten() {
                     self.materialize(g, d);
                 }
+                let aside = self.aside(g, c, &mut wet);
+                self.build(g, c, &wet, true);
+                self.push_aside(g, aside);
             }
             return;
         };
-        let wet = intervals(ids.iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, (n.kind, n.water))));
+        let mut wet = intervals(ids.iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, (n.kind, n.water))));
         let kept = self.take_heat(g, &ids);
+        for d in g.neighbours(c).into_iter().flatten() {
+            self.materialize(g, d);
+        }
+        let aside = self.aside(g, c, &mut wet);
         self.take_out(c, true);
         self.build(g, c, &wet, true);
         // (`build` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for
@@ -1757,8 +1783,62 @@ impl Liquids {
             self.awake.retain(|a| !ids.contains(a) || self.cols[&c].contains(a));
         }
         self.give_heat(c, kept);
-        for d in g.neighbours(c).into_iter().flatten() {
-            self.materialize(g, d);
+        self.push_aside(g, aside);
+    }
+
+    /// Takes out of `wet` (column c's intervals, before `build`) the water in what is solid now that has a side to go
+    /// to, and says where: (node, units), evenly over the neighbours whose gap is open beside it with the room. Water
+    /// with none (a shaft, a full closed cave), and any other fluid, stays in `wet` and rises (`build`).
+    /// shortcut: of blocks placed side by side in one tick in water not stored yet, the later ones' rises and runs off;
+    /// pass the edit's columns together if a tool that places many at once makes it seen.
+    fn aside(&self, g: &impl Ground, c: Col, wet: &mut Vec<(i64, i64, i64, u8)>) -> Vec<(u32, i64)> {
+        let mut out: Vec<(u32, i64)> = Vec::new();
+        let mut below = i64::MIN;
+        for (floor, ceil) in g.gaps(c) {
+            // the solid run under this gap, down to the gap below
+            let (lo, hi) = (below, floor as i64 * U);
+            below = if ceil == OPEN { i64::MAX } else { ceil as i64 * U };
+            for k in (0..wet.len()).rev() {
+                let (wl, wh, extra, kind) = wet[k];
+                let (s, e) = (wl.max(lo), wh.min(hi));
+                if s >= e || kind != crate::fluids::WATER {
+                    continue;
+                }
+                let to: Vec<u32> = g
+                    .neighbours(c)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|d| {
+                        self.cols.get(&d)?.iter().copied().find(|&a| {
+                            let n = &self.nodes[a as usize];
+                            let held: i64 = out.iter().filter(|o| o.0 == a).map(|o| o.1).sum();
+                            let meets = (n.floor as i64 * U) < e && (n.ceil == OPEN || n.ceil as i64 * U > s);
+                            meets && n.above == 0 && (n.kind == kind || n.water == 0) && n.cap() - n.fill() - held >= e - s
+                        })
+                    })
+                    .collect();
+                let n = to.len() as i64;
+                if n == 0 {
+                    continue;
+                }
+                out.extend(to.into_iter().zip(0..).map(|(a, i)| (a, (e - s) / n + (i < (e - s) % n) as i64)));
+                wet[k] = (wl, s, extra, kind);
+                wet.insert(k + 1, (e, wh, 0, kind));
+            }
+        }
+        out
+    }
+    /// The water `aside` took, onto its nodes (at the heat they have, as water poured is).
+    fn push_aside(&mut self, g: &impl Ground, aside: Vec<(u32, i64)>) {
+        for (a, units) in aside.into_iter().filter(|o| o.1 > 0) {
+            let n = &mut self.nodes[a as usize];
+            n.kind = crate::fluids::WATER;
+            n.water += units;
+            let c = n.col;
+            self.touch(g, a);
+            if self.other {
+                self.restack(c);
+            }
         }
     }
 
@@ -2757,7 +2837,7 @@ impl Liquids {
                 // (a layer flows through its own depth in the window)
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
-                let hb = if area > 0 && spreads(n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
+                let hb = if area > 0 && spreads(nodes, n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
                 // (an open gap only: a closed one takes what levels the heads, ADR 0071; a link past the 64th is left out)
                 if hb.is_some() && b.ceil == OPEN && b.surface() < n.floor as i64 * U && outs.len() - first < 64 {
                     edges |= 1u64 << (outs.len() - first);
@@ -2820,8 +2900,9 @@ impl Liquids {
             // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
             // (bugs/2026-11-30_18-37-16, 18-32-47): the thin sheet's friction let it out ever slower, so it stood on
             // a block for good, awake, its links drawn as falls
-            // (water alone in its gap: a layer over another fluid is that one's to move)
-            if edges != 0 && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
+            // (water alone in its gap: a layer over another fluid is that one's to move; and none while more comes in:
+            // what runs over a step's edge is as deep as its flow makes it, else the edge of every step stood dry in it)
+            if edges != 0 && came.iter().all(|c| c.0 == 0) && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
                 let k = edges.count_ones() as i64;
                 let mut e = 0;
                 for (j, o) in outs[first..].iter_mut().enumerate() {
@@ -3351,7 +3432,7 @@ impl Liquids {
                     let n = &self.nodes[body[k - 1] as usize];
                     let dug = lo < hi && n.floor as i64 * U < lo;
                     let want = if lo < hi && (n.floor as i64 * U == lo || dug) { hi - n.floor as i64 * U } else { 0 };
-                    ok &= self.cols[&c].len() == 1 && n.ceil == OPEN && n.kind == crate::fluids::WATER && (n.water - want).abs() < DEAD;
+                    ok &= self.cols[&c].len() == 1 && n.ceil == OPEN && n.kind == crate::fluids::WATER && (n.water - want).abs() < if n.drag > 0 { RIVER_DEAD } else { DEAD };
                     if dug {
                         kept.push(body[k - 1]);
                     }
@@ -3423,7 +3504,7 @@ impl Liquids {
                 let n = &self.nodes[body[k - 1] as usize];
                 let dug = lo < hi && n.floor as i64 * U < lo;
                 let want = if lo < hi && (n.floor as i64 * U == lo || dug) { hi - n.floor as i64 * U } else { 0 };
-                ok &= self.cols[&c].len() == 1 && n.ceil == OPEN && n.kind == crate::fluids::WATER && (n.water - want).abs() < DEAD;
+                ok &= self.cols[&c].len() == 1 && n.ceil == OPEN && n.kind == crate::fluids::WATER && (n.water - want).abs() < if n.drag > 0 { RIVER_DEAD } else { DEAD };
                 if dug {
                     kept.push(body[k - 1]);
                 }
@@ -3482,7 +3563,7 @@ impl Liquids {
             let (lo, hi) = g.generated(c);
             let want = if lo < hi && n.floor as i64 * U == lo { hi - lo } else { 0 };
             // (a column generation fills with another fluid is never given back: it would come back full)
-            if n.ceil != OPEN || n.kind != crate::fluids::WATER || self.heat.contains_key(&a) || (n.water - want).abs() >= DEAD || (want == 0 && lo < hi) || g.gaps(c) != [(n.floor, OPEN)] || !g.generated_other(c).is_empty() {
+            if n.ceil != OPEN || n.kind != crate::fluids::WATER || self.heat.contains_key(&a) || (n.water - want).abs() >= if n.drag > 0 { RIVER_DEAD } else { DEAD } || (want == 0 && lo < hi) || g.gaps(c) != [(n.floor, OPEN)] || !g.generated_other(c).is_empty() {
                 continue;
             }
             let w = n.water;
@@ -4075,7 +4156,101 @@ mod tests {
         assert!(wet < 64 * 64 / 2, "{wet} wet columns: the puddle crawled over the floor");
     }
 
-    /// A block placed in a pool pushes its water up; a floor dug out lets the water down into the hole.
+    /// A block of water poured on a flat floor stays a puddle round where it fell: no column over 2 blocks off is wet.
+    /// More water reaches farther, but stops too.
+    #[test]
+    fn a_block_of_water_spreads_only_a_few_blocks() {
+        for (blocks, reach) in [(1, 2), (10, 8), (30, 14)] {
+            let mut g = Box3::new(64, 64, 40);
+            g.fill(0..64, 0..64, 0..1, true);
+            let mut w = stored(&g);
+            w.pour(&g, col(32, 32), 1, blocks * U);
+            for _ in 0..60 * 30 {
+                w.step(&g);
+            }
+            assert_eq!((w.total(), w.awake()), (blocks * U, 0));
+            let far = (0..64 * 64).filter(|k| w.column(col(k % 64, k / 64)).unwrap().any(|n| n.water > 0)).map(|k| (k % 64 - 32).abs() + (k / 64 - 32).abs()).max();
+            assert!(far <= Some(reach), "{blocks} blocks poured reach {far:?} off");
+        }
+    }
+
+    /// Water poured on a stair of wide steps runs all the way down (the developer, 2026-12-07: what stayed on the steps,
+    /// block by block, was "not even connected anymore"): no step keeps more than a film, the pool below has the rest.
+    #[test]
+    fn steps_drain_into_the_pool_below() {
+        for wide in [1, 2, 3, 4] {
+            let mut g = Box3::new(4 * wide + 8, 7, 12);
+            g.fill(0..4 * wide + 8, 0..7, 0..1, true);
+            for k in 0..4 {
+                g.fill(0..(4 - k) * wide, 0..7, 1 + k..2 + k, true);
+            }
+            let mut w = stored(&g);
+            w.pour(&g, col(0, 3), 5, 8 * U);
+            for _ in 0..60 * 60 {
+                w.step(&g);
+            }
+            // (a film of a few units, its column forgotten as dry, is booked to its account)
+            let booked = w.sea_extra + w.reach_extra.values().sum::<i64>();
+            assert_eq!((w.total() + booked, w.awake()), (8 * U, 0), "steps {wide} wide");
+            let most = (0..4 * wide).flat_map(|x| (0..7).map(move |y| (x, y))).map(|(x, y)| (w.column(col(x, y)).unwrap().last().unwrap().water, x, y)).max().unwrap();
+            assert!(most.0 < MIN, "steps {wide} wide keep {most:?}");
+        }
+    }
+
+    /// Thin water at a step's edge goes over it, never back over the dry step behind it.
+    #[test]
+    fn thin_water_runs_to_the_drop_and_not_from_it() {
+        let mut g = Box3::new(12, 7, 6);
+        g.fill(0..12, 0..7, 0..1, true);
+        g.fill(0..8, 0..7, 1..2, true);
+        let mut w = stored(&g);
+        w.pour(&g, col(7, 3), 2, SPREAD - 1);
+        for k in 0..300 {
+            w.step(&g);
+            for (x, y) in (0..7).flat_map(|x| (0..7).map(move |y| (x, y))) {
+                assert_eq!(w.column(col(x, y)).unwrap().last().unwrap().water, 0, "step {k}: at {x},{y}");
+            }
+        }
+        assert!(w.column(col(7, 3)).unwrap().last().unwrap().water < MIN);
+    }
+
+    /// A block placed in water pushes it aside (the developer, 2026-12-07: "displace water to the side when i place a
+    /// block inside it not on top"): at once its four neighbours hold it, evenly, and what lay over the block stays; on
+    /// its top nothing is added. In a shaft a block wide there is no side: it rises.
+    #[test]
+    fn a_block_placed_in_water_pushes_it_to_the_sides() {
+        for real in [false, true] {
+            for (z, over) in [(3, U / 2), (4, 0)] {
+                let mut g = Box3::new(6, 6, 10);
+                g.real = real;
+                g.fill(0..6, 0..6, 0..3, true);
+                let mut w = stored(&g);
+                for k in 0..36 {
+                    w.pour(&g, col(k % 6, k / 6), 3, U + U / 2);
+                }
+                let t = w.total();
+                g.set(2, 2, z, true);
+                w.regap(&g, col(2, 2));
+                assert_eq!(w.total(), t);
+                let top = w.column(col(2, 2)).unwrap().last().unwrap();
+                assert_eq!((top.floor, top.water), (z + 1, over), "layer {z}: nothing lifted onto the block");
+                let share = if z == 3 { U } else { U / 2 } / 4;
+                for (x, y) in [(1, 2), (3, 2), (2, 1), (2, 3)] {
+                    assert_eq!(w.column(col(x, y)).unwrap().last().unwrap().water, U + U / 2 + share, "layer {z}: beside it at {x},{y}");
+                }
+            }
+        }
+        let mut g = Box3::new(3, 3, 8);
+        g.fill(0..3, 0..3, 0..6, true);
+        g.fill(1..2, 1..2, 1..6, false);
+        let mut w = stored(&g);
+        w.pour(&g, col(1, 1), 1, 2 * U);
+        g.set(1, 1, 1, true);
+        w.regap(&g, col(1, 1));
+        assert_eq!(w.column(col(1, 1)).unwrap().map(|n| (n.floor, n.water)).collect::<Vec<_>>(), vec![(2, 2 * U)], "no side to go: up the shaft");
+    }
+
+    /// A block placed in a pool pushes its water aside; a floor dug out lets the water down into the hole.
     #[test]
     fn edits_move_water_but_keep_every_unit() {
         let mut g = Box3::new(6, 6, 10);
@@ -4091,7 +4266,7 @@ mod tests {
         w.regap(&g, col(2, 2));
         assert_eq!(w.total(), t);
         let n: Vec<_> = w.column(col(2, 2)).unwrap().map(|n| (n.floor, n.water)).collect();
-        assert_eq!(n, vec![(4, 2 * U)], "the water moved up over the new block");
+        assert_eq!(n, vec![(4, U)], "the water over the new block stays, the block's own went aside");
         g.set(4, 4, 2, false);
         g.set(4, 4, 1, false);
         w.regap(&g, col(4, 4));
@@ -4331,9 +4506,10 @@ mod tests {
     /// river; the count holds every step; broken, its wave runs down and the patch is forgotten.
     #[test]
     fn a_dam_backs_the_river_up_and_its_wave_goes_when_broken() {
-        let mut g = Channel::new(200, 0.02, 1.5, 0.0);
+        // (long enough that the pond does not back up to the channel's end, where no river comes in)
+        let mut g = Channel::new(400, 0.02, 1.5, 0.0);
         let mut w = Liquids::default();
-        let (xd, top) = (100, (g.level(100) / U) as i32 + 1);
+        let (xd, top) = (300, (g.level(300) / U) as i32 + 1);
         for y in 2..2 + W {
             let z = g.gen_floor(xd, y)..top;
             g.set(&mut w, xd, y, z, true);
@@ -4512,6 +4688,7 @@ mod tests {
     /// run's every column and gap after every step, hashed, against the number the build before layers made: the
     /// same trace run on commit cddfd4f2's engine (the parent of layers) printed this hash and ledger, seen equal.
     /// Re-pinned when films began to drip off edges (bugs/2026-11-30_18-37-16): the ledger the same, the trace not.
+    /// And when a front began to stop at `SPREAD` and a fed edge no longer dripped dry (2026-12-07), the ledger the same.
     #[test]
     fn water_alone_steps_to_the_bit_as_before_layers() {
         let mut g = Box3::new(30, 30, 6);
@@ -4534,7 +4711,7 @@ mod tests {
                 gaps.iter().for_each(|&(f, t, u)| [f as i64, t as i64, u].into_iter().for_each(&mut eat));
             }
         }
-        assert_eq!((h, w.counted()), (4826152611789252108, 164620), "the trace's hash and the ledger");
+        assert_eq!((h, w.counted()), (16552820061897122174, 164620), "the trace's hash and the ledger");
     }
 
     const LAVA: u8 = 1;
