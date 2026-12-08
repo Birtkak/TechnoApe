@@ -678,9 +678,10 @@ fn generated_wet(g: &impl Ground, c: Col) -> Vec<(i64, i64, i64, u8)> {
     if at >= hi {
         return wet;
     }
-    for z in g.grown(c) {
+    // (what grew at the water's top or over it, a crown's leaves, takes none of it)
+    for z in g.grown(c).into_iter().filter(|&z| (z as i64) * U < hi) {
         let (lo, top) = (z as i64 * U, (z as i64 + 1) * U);
-        if at < lo && lo < hi {
+        if at < lo {
             wet.push((at, lo, (hi - lo) / K, crate::fluids::WATER));
         }
         at = at.max(top);
@@ -2918,6 +2919,10 @@ impl Liquids {
                         most = most.min((over + (sa - hb.max(lo)).max(0) / 2) / n.links.len().max(1) as i64);
                     }
                     flow = flow.min(most.max(0) << VF);
+                    // (nothing passes: a speed kept for it would hold a level patch awake for ever)
+                    if most <= 0 {
+                        v = 0;
+                    }
                 }
                 outs.push((v as i32, (flow >> VF) as i32, (flow & ((1 << VF) - 1)) as i32));
                 total += flow >> VF;
@@ -3332,11 +3337,20 @@ impl Liquids {
             let open = self.cols[&c].iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
             let own = gen_of(&mut self.gen_at, g, c);
             let mut sea = None;
+            // water under a roof set into generation's level (the sea under its ice), from its bed up
+            let under = self.cols[&c].iter().copied().find(|&a| {
+                let n = &self.nodes[a as usize];
+                n.ceil != OPEN && n.floor as i64 * U == own.0 && (n.ceil as i64) * U < own.1 && n.kind == crate::fluids::WATER && n.stack == 1
+            });
+            let mut roofed = None;
             let mut grow: Vec<Col> = Vec::new();
             let mut feed: Vec<(i64, u32)> = Vec::new();
             let mut rainfed: Vec<(i64, u32)> = Vec::new();
             for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
                 let (lo, hi) = gen_of(&mut self.gen_at, g, d);
+                if !start && under.is_some() && lo < hi && hi == own.1 {
+                    roofed = Some(acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d));
+                }
                 match open.map(|a| &self.nodes[a as usize]) {
                     // (only water alone trades with open water; another fluid, or layers, store the column)
                     Some(n) if lo < hi && n.floor as i64 * U < hi && n.kind == crate::fluids::WATER && n.stack == 1 => {
@@ -3378,6 +3392,20 @@ impl Liquids {
                 }
             }
             if !start {
+                // the still water under the ice goes on past the stored patch as the open sea does: its edge is held at
+                // that water's pressure, the difference to its account
+                if let (Some(a), Some(acct)) = (under, roofed) {
+                    let n = &mut self.nodes[a as usize];
+                    let roof = n.ceil as i64 * U;
+                    let want = roof - own.0 + (own.1 - roof) / K;
+                    let d = n.water - want;
+                    n.water = want;
+                    let unsent = n.quiet == u16::MAX && n.water != n.sent;
+                    self.book(acct, d);
+                    if unsent {
+                        self.dirty.insert(c, ());
+                    }
+                }
                 // after the flow: the open ends that hold a level put it back exactly (what is sent and saved)
                 if let (Some(a), Some((hi, acct))) = (open, sea) {
                     let n = &mut self.nodes[a as usize];
@@ -5127,6 +5155,51 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What generation grew over the water (a crown's leaves, a lake's sheet on its whole level) takes none of it: the
+    /// column is stored as full as without.
+    #[test]
+    fn water_under_a_crown_or_a_sheet_on_it_is_stored_whole() {
+        for z in [4, 6] {
+            let mut g = Box3::new(3, 3, 8);
+            g.with_sea(4 * U);
+            g.set(1, 1, z, true);
+            g.grown.push((1, 1, z));
+            let mut w = Liquids::default();
+            w.materialize(&g, col(1, 1));
+            let held: i64 = w.all().iter().flat_map(|c| &c.1).map(|x| unpack(x.2).1).sum();
+            assert_eq!(held, 4 * U, "grown at {z}");
+        }
+    }
+
+    /// A trench dug hole by hole through a sea's sheet stands at the sea's level all along it, as the first hole does:
+    /// the sea under the sheet that is not stored fills it.
+    #[test]
+    fn a_trench_through_a_frozen_sea_stands_at_its_level() {
+        let (n, level) = (48, 4 * U + 7 * U / 8);
+        let mut g = Box3::new(n, n, 8);
+        g.real = true;
+        g.with_sea(level);
+        for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+            g.set(x, y, 4, true);
+            g.grown.push((x, y, 4));
+        }
+        let mut w = Liquids::default();
+        for x in 20..26 {
+            g.set(x, 24, 4, false);
+            g.grown.retain(|c| *c != (x, 24, 4));
+            w.regap(&g, col(x, 24));
+            for _ in 0..3000 {
+                w.step(&g);
+            }
+            for h in 20..=x {
+                let at = super::test_ground::level(&w, h, 24);
+                assert!((at - level as f64 / U as f64).abs() < 0.04, "{} holes: the one at {h} stands at {at}", x - 19);
+            }
+            assert_eq!((w.counted(), w.awake()), (0, 0), "{} holes: the count, the awake", x - 19);
+        }
+        assert!(w.stored() < 200, "{} columns stored", w.stored());
     }
 
     /// Lava under water (liquids.md "Mixing in the world"): one heat step freezes the lava's skin at the contact, a

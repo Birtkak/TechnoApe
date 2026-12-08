@@ -982,15 +982,20 @@ fn a_hole_in_the_polar_sheet_leaves_the_sea_under_it() {
     let frozen = |i: i32, j: i32| (-4..=4).all(|a| (-4..=4).all(|c| b.ice_sheet(4, i + a, j + c).is_some()));
     let (i, j) = (8..b.n - 8).step_by(7).flat_map(|i| (8..b.n - 8).step_by(7).map(move |j| (i, j))).find(|&(i, j)| frozen(i, j)).expect("a frozen sea at the pole");
     let z = b.ice_sheet(4, i, j).unwrap().0;
-    let at = Block { body: 0, face: 4, pos: IVec3::new(i, j, z) };
-    w.set_block(at, AIR);
-    w.regap(at);
-    for _ in 0..1200 {
-        w.step_water();
+    for (k, di) in [0, 1].into_iter().enumerate() {
+        let at = Block { body: 0, face: 4, pos: IVec3::new(i + di, j, z) };
+        w.set_block(at, AIR);
+        w.regap(at);
+        for _ in 0..1200 {
+            w.step_water();
+        }
+        let on: i64 = w.water.all().iter().flat_map(|c| &c.1).filter(|g| g.0 > z).map(|g| g.2).sum();
+        assert_eq!((on, w.water.counted(), w.water.awake()), (0, 0, 0), "{} holes: units on the sheet, made, awake ({} stored)", k + 1, w.water.stored());
+        let sea = w.ground().generated(World::col(at)).1;
+        let stands = w.water.column(World::col(at)).unwrap().last().unwrap().surface();
+        assert!((stands - sea).abs() < crate::liquid::U / 25, "{} holes: the last stands at {stands}, the sea at {sea}", k + 1);
     }
-    let on: i64 = w.water.all().iter().flat_map(|c| &c.1).filter(|g| g.0 > z).map(|g| g.2).sum();
-    assert_eq!((on, w.water.counted(), w.water.awake()), (0, 0, 0), "units on the sheet, made, awake ({} stored)", w.water.stored());
-    assert!(w.water.stored() >= 5, "the hole and its neighbours are stored");
+    assert!(w.water.stored() >= 8, "the holes and their neighbours are stored");
 }
 
 /// A map of version 1 keeps the uniform detail of ADR 0043 to the bit, at every level: a save on it holds
