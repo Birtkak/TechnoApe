@@ -651,3 +651,11 @@ data/models/steam jetpack.toml
 data/models/steam jetpack.png
 data/models/steam drill.toml
 data/models/steam drill.png
+data/models/grapple gun.toml
+data/models/grapple gun.png
+data/models/grapple gun fired.toml
+data/models/grapple gun fired.png
+data/models/grapple hook.toml
+data/models/grapple hook.png
+data/models/grapple rope.toml
+data/models/grapple rope.png

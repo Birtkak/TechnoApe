@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0004;
+pub const PROTOCOL: u32 = 0x7A_0005;
 
 impl ToServer {
     /// This build's first message.
@@ -155,6 +155,9 @@ pub enum ToServer {
     /// server clamps the power (`DEV_POWER`) and fires it every tick from the eye while the tool is in hand and the
     /// player an operator (everyone on singleplayer's server), alive and no spectator.
     Beam(Option<([f32; 3], f32)>),
+    /// The grapple gun in hand (ADR 0402) holds block `at` from the step numbered `from` on, or lets go: sent before that step is, so
+    /// both sides are pulled through the same ones (`Input::hook`).
+    Hook { from: u32, at: Option<Block> },
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.

@@ -391,6 +391,17 @@ fn vessel(name: &str) -> bool {
     items.named(name.trim_end_matches([' ', '1', '2', '3'])).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some())
 }
 
+/// The grapple gun with its hook out, the hook, and a metre of its rope (ADR 0402; both along +z).
+pub const FIRED: &str = "grapple gun fired";
+const HOOK: &str = "grapple hook";
+const ROPE: &str = "grapple rope";
+
+/// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill.
+fn barrelled(item: &str) -> bool {
+    let items = &engine::items::ITEMS;
+    item == FIRED || items.named(item).and_then(|i| items.get(i)).is_some_and(|d| d.grapple || d.tool.as_ref().is_some_and(|t| t.draws > 0.0))
+}
+
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
     let c = Vec3::splat(0.5);
@@ -398,7 +409,7 @@ fn tool_turn(item: &str) -> Mat4 {
         return Mat4::from_translation(c) * Mat4::from_rotation_x(VESSEL_TIP.to_radians()) * Mat4::from_translation(-c);
     }
     let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
-    if !matches!(kind, Some("pick" | "axe" | "hammer")) {
+    if !barrelled(item) && !matches!(kind, Some("pick" | "axe" | "hammer")) {
         return Mat4::IDENTITY;
     }
     Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c)
@@ -970,6 +981,8 @@ pub struct Models {
     pub slosh: Slosh,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
+    /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
+    pub ropes: Vec<(usize, DVec3, DVec3)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -1072,6 +1085,7 @@ impl Models {
             held_wear: 0.0,
             slosh: Slosh::default(),
             figures: Vec::new(),
+            ropes: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -1654,10 +1668,27 @@ impl Models {
                 let s = self.list[i].0.model.item.unwrap_or(engine::models::ITEM_M);
                 let o = at - (x + z) * (s * 0.5) - y * (s * 0.25);
                 let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
+                // a gun or a drill points along the arm
+                let c = Vec3::splat(0.5);
+                let cell = if barrelled(&self.list[i].0.name) { cell * Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_rotation_z(-std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c) } else { cell };
                 tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0, 0.0));
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
                 flames.push((2 + 2 * g.id as u64 + side as u64, i, cell * self.list[i].0.held(), g.body));
             }
+        }
+        // the ropes: their model once a metre or so, the hook at the end
+        for &(body, from, to) in &self.ropes {
+            let (Some(rope), Some(hook), Some(&(cam, turn))) = (by_name(ROPE), by_name(HOOK), cams.get(body)) else { continue };
+            let (z, n) = ((to - from).normalize_or(DVec3::Z), (to - from).length().ceil().max(1.0));
+            let x = z.any_orthonormal_vector();
+            let mut put = |m: usize, at: DVec3, long: f64| {
+                let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), (z * long).extend(0.0), (at - cam).extend(1.0));
+                inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
+            };
+            for k in 0..n as usize {
+                put(rope, from + (to - from) * (k as f64 / n), (to - from).length() / n);
+            }
+            put(hook, to - z * 0.3, 1.0);
         }
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
         // falling onto the ground as it is

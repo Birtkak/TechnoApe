@@ -228,6 +228,10 @@ pub(crate) struct App {
     pub(crate) seat_told: Option<(DVec3, DVec3)>,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
+    /// The grapple guns' hooks out (ADR 0402), by player: the block held, when it was fired and when last told (`App::start`'s
+    /// seconds; this player's own is held till let go).
+    pub(crate) hooks: std::collections::BTreeMap<u32, (Block, f64, f64)>,
+    pub(crate) hook: Option<Block>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
     /// The other players as the rosters tell them, by id, for their figures (ADR 0209); and the metres this

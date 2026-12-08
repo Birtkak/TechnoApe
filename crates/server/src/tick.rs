@@ -222,6 +222,9 @@ impl Server {
                 hand: 0,
                 sent_hand: (AIR, [0; 5], 0),
                 jetted: false,
+                hook: None,
+                hooks: Default::default(),
+                hooked: None,
                 seat: None,
                 sent_seat: None,
                 beam: None,
@@ -495,6 +498,16 @@ impl Server {
                     }
                     Recv::Msg(ToServer::Charts(_)) => {}
                     Recv::Msg(ToServer::Beam(b)) => self.aim_beam(i, b),
+                    Recv::Msg(ToServer::Hook { from, at }) => {
+                        let at = at.filter(|b| self.exists(*b));
+                        let c = &mut self.clients[i];
+                        let at = at.filter(|_| items::grapple_at(&c.slots, c.hand as usize));
+                        // (no more wait than steps can)
+                        if c.hooks.len() >= QUEUE_MAX {
+                            c.hooks.pop_front();
+                        }
+                        c.hooks.push_back((from, at));
+                    }
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
@@ -1399,6 +1412,11 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
         (c.acked, c.player.pitch) = (seq, inp.pitch);
         return true;
     }
+    while let Some(&(_, at)) = c.hooks.front().filter(|h| h.0 <= seq) {
+        c.hook = at;
+        c.hooks.pop_front();
+    }
+    let inp = Input { hook: c.hook.filter(|_| items::steam_worn(&c.slots).is_some_and(|s| s.1 > 0.0)), ..inp };
     let inp = if c.creative { inp } else { Input { fly: 0.0, ..inp } };
     let inp = if dead { vitals::still(inp) } else { inp };
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
@@ -1411,11 +1429,19 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
-/// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it will push: creative uses none.
+/// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it or the grapple gun's hook will
+/// pull: creative uses none.
 fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
     let inp = Input { jet: items::jets(&c.slots), ..inp };
-    if c.seat.is_none() && phys::jetting(world, &c.phys, &inp).is_some() {
-        c.jetted = true;
+    if c.seat.is_some() {
+        return inp;
+    }
+    if phys::hooked(world, &c.phys, &inp).is_some() {
+        c.hooked = inp.hook;
+    }
+    let jets = phys::jetting(world, &c.phys, &inp).is_some();
+    c.jetted |= jets;
+    if jets || phys::reeled(world, &c.phys, &inp) {
         if let Some((s, _)) = items::steam_worn(&c.slots).filter(|_| !c.creative) {
             c.inv_dirty |= items::use_steam(&mut c.slots, phys::DT / s.seconds);
         }
@@ -1442,6 +1468,8 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
 fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     // (held over a body whose ground is not in yet, its speed kept: standing still there is no hit)
     let held = phys::held_by_a_body(world, before.pos, before.vel.length() * phys::DT);
+    // (nor is being drawn against a wall by the grapple gun; a fall faster than it pulls still is)
+    let held = held || c.was.length() <= phys::HOOK_PULL + 1.0 && phys::hooked(world, before, inp).is_some();
     let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
     if c.creative {

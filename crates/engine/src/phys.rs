@@ -83,6 +83,9 @@ pub struct Input {
     /// slots (`items::jets`) before a step.
     #[serde(skip)]
     pub jet: bool,
+    /// The block a grapple gun's hook holds (ADR 0402). Not on the wire either: it rides `ToServer::Hook`.
+    #[serde(skip)]
+    pub hook: Option<crate::world::Block>,
     /// Creative flight (ADR 0023): the speed in m/s, 0 walking. No gravity; jump rises, `down` sinks, and
     /// the box still collides. The server takes it from creative players only.
     #[serde(default)]
@@ -496,7 +499,7 @@ pub fn over_ground(world: &World, feet: DVec3, up: DVec3, most: f64) -> Option<f
 /// The jetpack pushes in the step `inp` takes `p` through: jump held in the air, not rising faster than it lifts, and how high
 /// the feet are. What its steam is counted by.
 pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
-    if !(inp.jet && inp.jump) || inp.fly > 0.0 || p.on_ground {
+    if !(inp.jet && inp.jump) || inp.hook.is_some() || inp.fly > 0.0 || p.on_ground {
         return None;
     }
     let up = up(world, p.pos);
@@ -504,6 +507,46 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
         return None;
     }
     over_ground(world, p.pos, up, JET_TOP)
+}
+
+/// How far from the eye a grapple gun's hook flies, m, and how fast it pulls its player, m/s.
+pub const HOOK_REACH: f64 = 24.0;
+pub const HOOK_PULL: f64 = 14.0;
+
+/// The velocity a grapple gun's hook gives in the step `inp` takes `p` through (ADR 0402), slowing as it gets there; None: no hook,
+/// or it holds nothing (its block gone, or far off after a teleport). Onto the block where there is room to stand, else up to
+/// it, and there it hangs.
+pub fn hooked(world: &World, p: &Player, inp: &Input) -> Option<DVec3> {
+    let b = inp.hook.filter(|b| inp.fly <= 0.0 && b.face < 6 && (b.body as usize) < world.bodies.len() && b.body as usize == world.frame_at(p.pos))?;
+    // (a block off its face has no column to look up)
+    let side = 0..world.bodies[b.body as usize].n;
+    if !side.contains(&b.pos.x) || !side.contains(&b.pos.y) || !world.in_grid(b) || !BLOCKS.solid(world.block(b)) {
+        return None;
+    }
+    let (up, c) = (up(world, p.pos), world.block_centre(b));
+    let top = c + self::up(world, c) * (0.5 * BLOCK + 0.1);
+    // (the head against a ceiling: that is as far up as it goes, whatever is on top)
+    let stands = !blocked(world, top) && !blocked(world, p.pos + up * 0.1);
+    let (to, rest) = if stands { (top, 0.0) } else { (c - up * (0.5 * HEIGHT), 1.3) };
+    let way = to - p.pos;
+    let far = way.length();
+    if far > HOOK_REACH + 8.0 {
+        return None;
+    }
+    let (dir, level) = (way.normalize_or_zero(), way.reject_from(up));
+    // hanging against it: pressed there lightly (a block is not a metre high everywhere, so its middle may be further than `rest`)
+    let there = !stands && level.length() < rest && blocked(world, p.pos + dir * 0.1);
+    let mut v = dir * ((far - rest) * 6.0).clamp(0.0, if there { 0.5 } else { HOOK_PULL });
+    // a wall on the way there is climbed
+    if level.length() > 0.6 + rest && blocked(world, p.pos + level.normalize() * 0.1) {
+        v += up * (HOOK_PULL * 0.5 - v.dot(up)).max(0.0);
+    }
+    Some(v)
+}
+
+/// The hook draws its player in, which takes steam; hanging from it takes none.
+pub fn reeled(world: &World, p: &Player, inp: &Input) -> bool {
+    hooked(world, p, inp).is_some_and(|v| v.length() > 1.0)
 }
 
 /// One step at the input's own world time (`Input::t`; the world's when 0), the world's clock put back after.
@@ -671,6 +714,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     out_of_bodies(world, p);
     let start = p.pos;
     let jet = jetting(world, p, inp);
+    let hook = hooked(world, p, inp);
     let (up, pull) = pull(world, p.pos);
     let down = -up;
     let flying = inp.fly > 0.0;
@@ -731,12 +775,14 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
     let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
     // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
-    let crouch = crouches(inp, sub) && p.on_ground;
+    let crouch = crouches(inp, sub) && p.on_ground && hook.is_none();
     let ladder = !flying && on_ladder(world, p.pos);
     if flying {
         // the move and up or down at the asked speed, nothing else
         let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
         p.vel = ((right * mv.x + fwd * mv.z).clamp_length_max(1.0) + up * vert) * (inp.fly as f64).min(FLY_MAX);
+    } else if let Some(v) = hook {
+        p.vel += (v - p.vel) * (12.0 * dt).min(1.0);
     } else {
         let dir = (right * mv.x + fwd * mv.z).clamp_length_max(1.0) * if crouch { CROUCH } else { 1.0 };
         // sprint (ADR 0118): the forward share of the walk, out of the water (wading to the shins still sprints)
@@ -921,6 +967,44 @@ mod tests {
         let dry = Input { jet: false, ..hold };
         (0..(1.0 / DT) as usize).for_each(|_| drop(step(&w, &mut p, &dry, DT)));
         assert!(height(&p) < 10.0, "{:.2}", height(&p));
+    }
+
+    /// ADR 0402: a grapple gun's hook pulls up a wall and onto its top, hangs its player under a ceiling without falling, lets
+    /// it fall when let go, and holds nothing in the air or far off.
+    #[test]
+    fn a_hook_pulls_onto_a_wall_and_hangs_from_a_ceiling() {
+        let mut w = world();
+        let spot = ground(&w);
+        let up = super::up(&w, spot);
+        let feet = w.block_at(spot + up * 0.3);
+        let at = |i: i32, l: i32| Block { pos: feet.pos + glam::IVec3::new(i, 0, l), ..feet };
+        let stone = BLOCKS.id("granite");
+        // open air round the wall, 8 high and 3 wide, 6 columns off
+        for (i, j, l) in (-2..10).flat_map(|i| (-2..3).flat_map(move |j| (0..14).map(move |l| (i, j, l)))) {
+            w.set_block(Block { pos: feet.pos + glam::IVec3::new(i, j, l), ..feet }, if i >= 6 && l < 8 { stone } else { crate::blocks::AIR });
+        }
+        let mut p = Player::at(spot, up.any_orthonormal_vector());
+        let pull = |b: Block| Input { hook: Some(b), ..Default::default() };
+        let run = |w: &World, p: &mut Player, inp: &Input, s: f64| (0..(s / DT) as usize).filter(|_| { let r = reeled(w, p, inp); step(w, p, inp, DT); r }).count();
+        // up the wall to its top edge, and over it
+        let n = run(&w, &mut p, &pull(at(6, 7)), 3.0);
+        assert_eq!(w.block_at(p.pos + up * 0.3), at(6, 8), "on the wall's top");
+        assert!((30..150).contains(&n) && !reeled(&w, &p, &pull(at(6, 7))), "drawn in {n} steps, then held for nothing");
+        run(&w, &mut p, &Input::default(), 0.5);
+        assert!(p.on_ground);
+        // a lone block overhead: hung under it, not through it, and down again when let go
+        w.set_block(at(0, 12), stone);
+        p = Player::at(spot, p.fwd);
+        run(&w, &mut p, &pull(at(0, 12)), 3.0);
+        let h = (p.pos - spot).dot(up);
+        assert!((9.0..10.8).contains(&h) && p.vel.length() < 1.0 && !reeled(&w, &p, &pull(at(0, 12))), "hangs {h:.2} m up at {:?}", p.vel.length());
+        run(&w, &mut p, &Input::default(), 0.5);
+        assert!((p.pos - spot).dot(up) < h - 1.0);
+        // nothing to hold
+        assert!(hooked(&w, &p, &pull(at(0, 11))).is_none() && hooked(&w, &p, &pull(Block { body: 99, ..feet })).is_none());
+        assert!([-1, 10_000_000, i32::MIN].iter().all(|&x| hooked(&w, &p, &pull(Block { pos: glam::IVec3::new(x, 5, 100), ..feet })).is_none()), "off its face");
+        p.pos = spot + up * 60.0;
+        assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
     }
 
     /// A box whose grid comes out in the thousands is not on it (under layer 0, or a broken body's centre): it

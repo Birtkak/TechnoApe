@@ -17,6 +17,7 @@ pub mod fx;
 mod gi;
 mod ground;
 mod globe;
+mod grapple;
 mod globe_ui;
 mod guide;
 pub mod gpu;
@@ -314,6 +315,7 @@ impl ApplicationHandler for App {
                     self.dig_again = false;
                     self.held = None;
                     self.looking = false;
+                    self.let_go();
                     self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
                     // nor a zoom held, a pick-up, a slider or the dock dragged
@@ -991,6 +993,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat: None,
         seat_told: None,
         jetted: Vec::new(),
+        hooks: Default::default(),
+        hook: None,
         person: 0,
         seen: Default::default(),
         strode: 0.0,

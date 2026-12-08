@@ -1,0 +1,60 @@
+# A draft grapple gun fired (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a steam gun with a reel of wire under its barrel); made by tools/paint_clutter.py.
+colours = ["hematite"]
+item = 0.7
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 14.5]
+size = [3, 10, 3]
+turn = [0.0, 0.0, -12.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 9.0, 13.0]
+size = [12, 6, 6]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [16.0, 10.0, 14.0]
+size = [10, 4, 4]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [24.3, 9.5, 13.5]
+size = [2, 5, 5]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [15.0, 9.5, 13.5]
+size = [2, 5, 5]
+uv = [90, 0]
+
+[[part.boxes]]
+at = [15.0, 3.5, 13.5]
+size = [5, 5, 5]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [14.5, 3.0, 12.5]
+size = [6, 6, 1]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [14.5, 3.0, 18.5]
+size = [6, 6, 1]
+uv = [14, 13]
+
+[[part.boxes]]
+at = [5.0, 15.0, 14.75]
+size = [2, 3, 2]
+uv = [28, 13]
+
+[[part.boxes]]
+at = [1.2, 17.0, 14.5]
+size = [6, 2, 3]
+uv = [36, 13]

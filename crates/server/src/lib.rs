@@ -385,6 +385,11 @@ struct Client {
     sent_hand: (u16, [u16; 5], u16),
     /// Its jetpack pushed since the last `Event::Jet` (ADR 0402).
     jetted: bool,
+    /// Its grapple gun's hook (ADR 0402): the block it holds, the changes told that wait for their step (`ToServer::Hook`), and the
+    /// block held since the last `Event::Hook`.
+    hook: Option<Block>,
+    hooks: VecDeque<(u32, Option<Block>)>,
+    hooked: Option<Block>,
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).

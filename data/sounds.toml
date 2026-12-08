@@ -1008,3 +1008,24 @@ variants = 4
 pitch = 0.05
 from = [{ base = "base.whoosh" }, { base = "base.scrape", gain = 0.7 }]
 chain = [{ pitch = -2 }, { lowpass = 2400 }, { tremolo = 28.0, depth = 0.8 }]
+
+# the grapple gun fired (ADR 0402): steam let go at once, and its hook's clank on the block
+[[sound]]
+name = "grapple"
+bus = "world"
+reach = 32
+gain = 0.4
+variants = 3
+pitch = 0.04
+from = [{ base = "base.pop" }, { base = "base.whoosh", gain = 0.8 }, { base = "base.ring", gain = 0.4, delay = 0.18 }]
+chain = [{ pitch = -2 }, { lowpass = 4200 }]
+
+# its trigger with no steam, or nothing in reach
+[[sound]]
+name = "grapple.dry"
+bus = "world"
+gain = 0.35
+variants = 2
+pitch = 0.04
+from = [{ base = "base.click" }]
+chain = [{ pitch = -4 }]

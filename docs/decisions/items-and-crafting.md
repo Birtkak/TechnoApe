@@ -1188,6 +1188,11 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   (`Event::Jet`). All numbers are taste defaults.
 - **Steam drill, built**: a pick of iron's grade at twice steel's speed, 4000 uses, that also goes through the rubble its rock leaves. Each
   block takes 0.1 s of the steam worn (a steam tank digs 200, a jetpack 120); with none it is a bare hand (taste defaults).
+- **Grapple gun, built**: hold the place button; the hook holds a solid block within 24 m and draws the player in at up to 14 m/s, onto it where there
+  is room to stand, else to hang from it. Steam by the second of pull, none hanging; being drawn into a wall does not hurt. The server
+  trusts the block the client names within 32 m (no line of sight asked), as it collides the way there. The hook is told by
+  the step it starts at (`ToServer::Hook`), so both sides pull the same steps and nothing is corrected; `Input`'s bytes are as they
+  were (reach, speed and steam are taste defaults).
 
 ## No longer holds
 
