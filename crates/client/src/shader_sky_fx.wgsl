@@ -960,7 +960,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     return out;
 }
 
-// ---- the gas's shadows (ADR 0399) ----
+// ---- the gas's shadows (ADR 0400) ----
 // Each billow's shadow is a box from it down the sun's light to the ground (its far side drawn, so the eye may stand in
 // it), and leaves in a target of its own the share of the sun's light that the gas lets through to what a pixel shows.
 // Then that is taken off the G-buffer's direct light once a pixel, as far as the sun reaches it (`fs_puff_dim`): under a

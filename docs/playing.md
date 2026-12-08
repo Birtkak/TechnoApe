@@ -88,8 +88,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   under `"audio":{"devices":[..]}`; `sound_device=2` in a settings file picks the second (ADR 0280).
 - Display's Brightness (under View, also on the Accessibility page): 0.5 to 1.5 times, 1.0 by default (today's
   picture); a gamma lift at the end of the frame, for dark nights and caves (`brightness=` in the settings file)
-- `clouds_res=full` marches the clouds for every pixel as before; the default (`half`) marches one ray for each
-  2 x 2 pixels and upsamples (sky-weather-and-water.md "Clouds at half resolution"): take a shot of each to compare.
+- `clouds_res=full` marches the clouds for every pixel, `clouds_res=half` one ray for each 2 x 2 pixels
+  (sky-weather-and-water.md "Clouds at half resolution"); the default marches a quarter of those a frame and takes the rest
+  from the last picture (ADR 0400): take a shot of each to compare.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
   the start, `creatures=0` makes the local server keep no animals (no herd is made, live data is off, no save is read or written), so a fixed
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a

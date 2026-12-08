@@ -2138,7 +2138,7 @@ impl App {
                     rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
                 }
             }
-            // the gas's light, once a billow, and its shadows (ADR 0399)
+            // the gas's light, once a billow, and its shadows (ADR 0400)
             let gas = self.fx_n..self.fx_n + if in_lava { 0 } else { self.gas_fx_n };
             if !gas.is_empty() {
                 gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());

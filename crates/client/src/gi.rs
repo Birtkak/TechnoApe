@@ -838,7 +838,7 @@ impl Gi {
         rp.draw(0..3, 0..1);
     }
 
-    /// The clouds over the screen, after the water or, from under them, before it (ADR 0076, 0399); none when the frame has none (`Post::clouds`).
+    /// The clouds over the screen, after the water or, from under them, before it (ADR 0076, 0400); none when the frame has none (`Post::clouds`).
     /// `half`: the upsample of `clouds_half`'s march (ADR 0206) instead of a march per pixel (`clouds_res=full`).
     pub fn clouds(&self, rp: &mut wgpu::RenderPass, half: bool) {
         rp.set_pipeline(if half { &self.clouds_up } else { &self.clouds });
@@ -1375,7 +1375,7 @@ mod tests {
         assert_eq!(&out[0][..3], &[3.3, 4.7, 5.1]);
     }
 
-    /// Last frame's clouds are drawn on only while they are this frame's (ADR 0399): a jump, another body, a flash, the
+    /// Last frame's clouds are drawn on only while they are this frame's (ADR 0400): a jump, another body, a flash, the
     /// setting or the clouds' clock set elsewhere draws them afresh.
     #[test]
     fn the_last_clouds_are_kept_only_while_they_are_the_same() {
@@ -1394,7 +1394,7 @@ mod tests {
         assert_eq!(with(&|v| v.sky[7][0] += 10.0), None, "the clock");
     }
 
-    /// The water's map of the clouds is drawn whole after a gap or a jump, never in a row and not for a flash (ADR 0399).
+    /// The water's map of the clouds is drawn whole after a gap or a jump, never in a row and not for a flash (ADR 0400).
     #[test]
     fn the_mirrors_map_is_drawn_whole_only_when_it_must() {
         let view = CloudView { vp: glam::Mat4::IDENTITY, cam: DVec3::new(0.0, 4000.0, 0.0), cf: 0, sky: [[0.5; 4]; 9] };
