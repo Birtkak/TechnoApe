@@ -1222,7 +1222,8 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   shaft only while its network wants power (a lamp, a machine with work, a store not full), and then whole: what is not used is lost. A machine with works that is a `use` of
   `data/power.toml` runs at the share of its power it gets; a lamp still needs all of it. The vacuum pump is the first. Its 100 W lets one dynamo behind one
   step gear run it and a lamp (taste default). Lead is got as tin is, and has its molten form and its block. The first circuit in a world ends the Steam Age, told in the
-  chat; nothing is locked behind it yet. The copper cable and the electric lamp have models now, a cable's arms to what it joins.
+  chat; nothing is locked behind it yet. The copper cable and the electric lamp have models now, a cable's arms to what it joins;
+  both stay solid, so a cable through a wall still keeps water and gas out. A time warp hurries neither a dynamo's charge nor a machine's draw.
 
 ## No longer holds
 

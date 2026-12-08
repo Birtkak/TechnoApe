@@ -914,3 +914,35 @@ fn the_first_circuit_ends_the_steam_age() {
     s.craft(0, "circuit", 1);
     assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (2, 0, 0));
 }
+
+/// The review: in a warped step (a sleep) the world's clock runs ahead of the boiler's fire and the pump's work, so a dynamo charges no store and a
+/// pump draws no more than in the second that passed for them; a lamp stays lit.
+#[test]
+fn a_warped_step_makes_no_free_power() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 0, 3), ..air };
+    let edits = [(at(1), "step gear"), (at(2), "dynamo"), (at(3), "electric flywheel"), (at(4), "electric lamp"), (at(5), "vacuum pump")].map(|(b, n)| (b, BLOCKS.id(n)));
+    for (b, m) in edits {
+        s.world.set_block(b, m);
+    }
+    fired(&mut s, at(0));
+    s.note_shafts(&edits);
+    s.note_power(&edits);
+    wait(&mut s, 20.0);
+    let warp = |s: &mut Server| {
+        let (e, l) = (s.stored_energy(), s.power_ledger());
+        s.elec.t -= 1800.0;
+        wait(s, 1.0);
+        (s.stored_energy() - e, s.power_ledger().used - l.used)
+    };
+    let (gained, _) = warp(&mut s);
+    assert!(gained > 0.0 && gained < 250.0, "{gained} J in a second");
+    assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp lit"));
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("open tube").unwrap(), 8));
+    s.furnaces.insert(key(at(5)), f);
+    wait(&mut s, 3.0);
+    let (_, used) = warp(&mut s);
+    assert!((60.0 * 1801.0 - 1.0..60.0 * 1801.0 + 110.0).contains(&used), "the lamp's all night, the pump's a second: {used}");
+}

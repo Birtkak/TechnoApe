@@ -162,6 +162,9 @@ impl Server {
             self.elec.nets = Some(nets);
             return;
         }
+        // the share of this step that passed for the shafts and the machines' work, which a time warp does not hurry: past it a dynamo keeps the
+        // lamps lit but charges no store, and a machine draws nothing
+        let real = (hz as f64 * self.dt / dt).min(1.0);
         let mut stale = false;
         for net in &nets {
             let (mut made, mut want, mut stores, mut lamps, mut panels) = (0.0, 0.0, Vec::new(), Vec::new(), Vec::new());
@@ -192,7 +195,7 @@ impl Server {
                     Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() => {
                         self.elec.shares.remove(&key(b));
                         if RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) {
-                            want += watts;
+                            want += watts * real;
                             works.push(key(b));
                         }
                     }
@@ -221,7 +224,7 @@ impl Server {
                     }
                 }
             }
-            made_k.iter_mut().for_each(|m| *m += turned);
+            made_k.iter_mut().for_each(|m| *m += turned.min((want - *m).max(0.0) + turned * real));
             let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
             let mut share = 1.0;
             for &made in &made_k {

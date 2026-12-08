@@ -2353,7 +2353,6 @@ joins = true
 [[block]]
 id = 345
 name = "copper cable"
-solid = false
 model = "copper cable"
 hardness = 0.6
 tool = "pick"

@@ -367,6 +367,7 @@ impl Server {
             self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         // the world's first circuit ends the Steam Age (docs/design/progression.md)
+        // shortcut: the first while nobody holds one, so one given hides it and one lost tells it again; a saved mark once circuits are used up
         let first = made > 0 && ITEMS.name(r.out.0) == "circuit" && self.item_made.get(&r.out.0).is_none_or(|n| *n <= 0);
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
         // a grid keeps matter (`recipes::mass`): what it lost is the kept tool's wear
@@ -377,10 +378,9 @@ impl Server {
             self.events.push(Event::Craft { recipe: r.name.clone(), n: made as u32, by: c.player.id });
         }
         if first {
-            let line = format!("{} made the first circuit. The Steam Age is over.", c.player.name);
-            for c in &self.clients {
-                c.link.send(ToClient::Chat(line.clone()));
-            }
+            let name = if c.player.name.is_empty() { "?" } else { &c.player.name };
+            let line = format!("{name} made the first circuit. The Steam Age is over.");
+            self.say(line);
         }
     }
 
