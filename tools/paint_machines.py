@@ -486,7 +486,7 @@ def bellows():
     for k, z in enumerate([4, 25]):
         m.box((-0.25, top + 0.5, z), (32, 2, 3), iron(("board strap", k)))
     # the pipe, where a furnace stands beside them
-    for side, z, out in [("+x", 0, -3), ("-x", 28, 28)]:
+    for side, z, out in [("+x", 0, -2.75), ("-x", 28, 27.75)]:
         m.part(f"link{side}", [4, 4, 4])
         m.box((13.5, 9, z), (5, 55, 4), copper(("pipe", side)))
         m.box((12.5, 7, out), (7, 7, 7), copper(("nozzle", side)))
@@ -564,7 +564,7 @@ def blast_furnace():
     for k in range(4):
         # (an arch of stone and its mouth, about the cell's middle to each side)
         a = math.radians(90 * k)
-        for (w, h, out, y, paint) in [(14, 14, 14.4, 5, pc.stones(("arch", k))), (10, 10, 14.7, 5, embers(("mouth", k)))]:
+        for (w, h, out, y, paint) in [(14, 14, 14.4, 5, pc.stones(("arch", k))), (10, 10, 14.7, 5.25, embers(("mouth", k)))]:
             cx, cz = 16 + out * math.sin(a), 16 + out * math.cos(a)
             m.box((cx - w / 2, y, cz - 0.5), (w, h, 1), paint, (0, 90 * k, 0))
     for side, (x, z) in {"+x": (1, 0), "-x": (-1, 0), "+z": (0, 1), "-z": (0, -1)}.items():

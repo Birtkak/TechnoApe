@@ -1144,7 +1144,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + ingot("steel", "steel", "iron") + plate("steel", "steel", "iron") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + ingot("steel", "steel", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

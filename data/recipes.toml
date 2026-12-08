@@ -382,7 +382,8 @@ fall = 25
 hrr = 75000
 
 # The blast furnace (ADR 0399): `blast = [block, C]`: with that part of a shaft's line turning beside it its fuel burns so much
-# hotter, at the part's full rate. Charcoal's 1450 C and 200 are held to its 1600; by itself it is a bloomery.
+# hotter, at the part's full rate. Charcoal's 1450 C and 300 are held to its 1600, so
+# bellows at a third of their rate still make steel, on coal at full rate too, never on wood; by itself it is a bloomery.
 # hrr: twice the bloomery's (taste default).
 [[furnace]]
 block = "blast furnace"
@@ -390,7 +391,7 @@ top = 1600
 rise = 60
 fall = 20
 hrr = 150000
-blast = ["bellows", 200]
+blast = ["bellows", 300]
 
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
 # has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
@@ -1011,7 +1012,7 @@ out = ["wooden shaft", 4]
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = "stone" }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "stone"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1059,7 +1060,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = "stone", B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
@@ -1067,7 +1068,7 @@ out = ["blast furnace", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = "stone" }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "stone"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an

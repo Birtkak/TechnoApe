@@ -1,6 +1,6 @@
 # A draft steel ingot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
 # boxes at 32 px a metre (a cast bar, narrower on top); made by tools/paint_clutter.py.
-colours = ["iron"]
+colours = ["hematite"]
 item = 0.4
 
 [[part]]

@@ -1151,10 +1151,14 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
 - **Glass, built**: 4 sand and 1 limestone rubble give 3 glass in the bloomery (taste default; no soda). The telescope takes a lens of
   it in place of one of its three ingots.
 - **Bellows and the blast furnace, built**: the bellows are a load of 150 W with no window, at work while a fire beside them burns.
-  A furnace row's `blast = ["bellows", 200]` says what blows it and how much hotter its fuel then burns, at their full
-  rate: charcoal's 1450 C goes to the furnace's 1600, past iron's melting point. They blow a blast furnace on any of their four
+  A furnace row's `blast = ["bellows", 300]` says what blows it and how much hotter its fuel then burns, at their full
+  rate: charcoal's 1450 C goes to the furnace's 1600, past iron's melting point, from a third of that rate (300, not 200: the
+  review, a line with two crushers on it burned charcoal and made nothing). While they stand it lights no fuel for steel. They blow a blast furnace on any of their four
   sides. Not blown, it is a bloomery. **Steel** is one iron ingot in 12 s (taste default), with no limestone: a chute fills
   only the first input, and the line must run untouched. A steel ingot beats into a steel plate.
+- **Machines take stone rubble**: the crusher, the portable boiler and the blast furnace asked for stone, which a survival dig
+  never gives (ADR 0093). A test now holds every recipe to what can be had. The bloomery's window shows its second input
+  (glass could not be put in by hand).
 - **The chute has a model** (the developer asked what that block was): a pipe of boards, a funnel on top and an iron spout below.
   Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
   while that side is not joined, the other way round from `link+y`.

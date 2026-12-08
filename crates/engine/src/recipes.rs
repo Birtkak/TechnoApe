@@ -1056,6 +1056,15 @@ seconds=8
 
     /// Glass (ADR 0399) is sand and limestone in a bloomery and in no cooler fire; a telescope takes a lens of it, and a
     /// solar panel silicon, so glass alone makes no electricity.
+    /// A survival dig of rock leaves its rubble (ADR 0093), never the block: a recipe that takes only the block cannot be made.
+    #[test]
+    fn no_recipe_needs_a_rock_that_digging_breaks() {
+        let made = |i: u16| RECIPES.rows.iter().any(|r| r.out.0 == i) || RECIPES.works.iter().any(|w| w.out.0 == i);
+        let had = |i: u16| made(i) || crate::edit::dug(i, true) == crate::blocks::AIR;
+        let stuck: Vec<&str> = RECIPES.rows.iter().filter(|r| r.cells.iter().flatten().any(|c| !c.iter().any(|&i| had(i)))).map(|r| r.name.as_str()).collect();
+        assert!(stuck.is_empty(), "{stuck:?}");
+    }
+
     #[test]
     fn glass_is_melted_in_the_bloomery() {
         let id = |n: &str| ITEMS.named(n).unwrap();

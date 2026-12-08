@@ -257,7 +257,7 @@ fn bellows_blow_a_blast_furnace_hot_enough_for_steel() {
     load(&mut s);
     wait(&mut s, 60.0);
     let f = &s.furnaces[&key(furnace)];
-    assert!(f.burning() && f.heat == 1450.0 && count(&f.slots, "iron ingot") == 2, "not blown, charcoal's own heat: {f:?}");
+    assert!(count(&f.slots, "charcoal") == 32 && count(&f.slots, "iron ingot") == 2, "not blown: no charcoal burned for nothing: {f:?}");
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the

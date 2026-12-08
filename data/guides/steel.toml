@@ -6,7 +6,7 @@ size = [5, 3, 4]
 floor = "grass"
 
 [[step]]
-text = "Steel is iron melted: 1540 C, hotter than charcoal burns by itself. A blast furnace holds that heat. A bloomery, six stone and two iron plates make one at a workbench."
+text = "Steel is iron melted: 1540 C, hotter than charcoal burns by itself. A blast furnace holds that heat. A bloomery, six stone rubble and two iron plates make one at a workbench."
 place = [{ at = [2, 0, 2], block = "blast furnace" }]
 callout = [{ at = [2, 0, 2], text = "blast furnace, to 1600 C" }]
 
@@ -16,7 +16,7 @@ place = [{ at = [1, 0, 2], block = "bellows" }]
 callout = [{ at = [1, 0, 2], text = "bellows" }]
 
 [[step]]
-text = "Turn them: a shaft in line with the bellows, from a boiler or a wheel. A copper pipe shows where they blow."
+text = "Turn them: a shaft in line with the bellows, from a boiler or a wheel. The furnace goes at their side, not in line with the shaft."
 place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block = "wooden shaft" }]
 callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
 
