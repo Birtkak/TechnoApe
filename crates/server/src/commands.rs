@@ -79,6 +79,9 @@ pub const MAX_BOMBS: usize = 24;
 pub(crate) const REST_V: f64 = 40.0;
 /// Ejecta flying longer than this (10 minutes of ticks) have left the body (ADR 0350).
 const FLY_TICKS: u64 = 600 * TICK_HZ as u64;
+/// Ejecta that come down in a liquid further than this from every player, m, are gone (ADR 0396). shortcut: one block of
+/// matter each, and someone who goes there later finds no crater.
+const SINK_M: f64 = 256.0;
 /// At most this many flying ejecta meet the ground a tick; the rest wait a tick where they were (ADR 0350 review:
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
@@ -473,6 +476,11 @@ impl Server {
         }
         for (id, block, hit, prev, m) in met {
             self.world.rigid.remove(id);
+            // in water far from everyone it sinks unseen (ADR 0396: each woke the sea or a whole lake for a minute and more)
+            let at = self.world.block_centre(prev);
+            if self.world.fluid_surface(at).is_some() && self.clients.iter().all(|c| c.phys.pos.distance(at) > SINK_M) {
+                continue;
+            }
             self.meteor_contact(hit, prev, m, None, Some(block), changed);
         }
     }

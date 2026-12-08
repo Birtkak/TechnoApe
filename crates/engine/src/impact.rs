@@ -925,6 +925,8 @@ pub struct Meteoroid {
     pub size: f64,
 }
 
+/// A tumbling rock's drag coefficient in a liquid (a cube's, about 1).
+const FORM_DRAG: f64 = 1.0;
 /// Higher than this over every body's sea a path is not swept for cells (no land stands that high), m.
 const CLEAR_M: f64 = 3000.0;
 
@@ -946,7 +948,21 @@ impl Meteoroid {
         if len == 0.0 || world.altitude(from).min(world.altitude(self.p)) > CLEAR_M {
             return None;
         }
-        crate::edit::aim(world, from, d / len, len)
+        let hit = crate::edit::aim(world, from, d / len, len);
+        self.drag(world, hit.map_or(self.p, |h| world.block_centre(h.1)), d / len, len);
+        hit
+    }
+
+    /// The liquid it came through to `at`, at most `len` m of it along `dir`, slows it as it does a sphere (form drag,
+    /// a factor e every 4 rho D / (3 C rho_liquid) m: some 8 m for a thrown block, 600 m for a 60 m meteorite).
+    /// shortcut: the liquid's depth at `at` taken over its whole path; the air slows nothing.
+    fn drag(&mut self, world: &World, at: DVec3, dir: DVec3, len: f64) {
+        let Some((top, kind)) = world.fluid_surface(at) else { return };
+        let up = crate::phys::up(world, at);
+        let depth = top - at.distance(world.bodies[world.nearest(at)].centre);
+        let wet = (depth / (-dir.dot(up)).max(0.05)).clamp(0.0, len);
+        let per_m = 0.75 * FORM_DRAG * crate::fluids::FLUIDS.now().get(kind).density as f64 / (IMPACTOR_RHO * self.size.max(0.01));
+        self.v *= (-per_m * wet).exp();
     }
 
     /// The path that meets the point `at` at velocity `v` after `secs` s of flight: flown backward from there,
@@ -1030,6 +1046,29 @@ mod flight_tests {
         assert!((vs - v).length() < 1.0, "{vs} against {v}");
         let (s, dir) = Meteoroid { v: vs, ..m }.strike(&w, b);
         assert!((s.angle - 30.0).abs() < 2.0 && (s.speed - 300.0).abs() < 1.0 && dir.dot(v.normalize()) > 0.999, "{s:?}");
+    }
+
+    /// Water slows a rock by its size (ADR 0396): a thrown block loses more than half its speed in 9 m of sea, and on a
+    /// slant, its way through it longer, digs no crater, where it dug one as if the sea were air (a strike's
+    /// ejecta, 2026-12-08: their waves ran for a minute); a big meteorite hardly notices.
+    #[test]
+    fn the_sea_stops_a_thrown_block_and_not_a_big_meteorite() {
+        let w = World::new(512, 32, 5);
+        let b = &w.bodies[0];
+        let sea = b.layer_r(b.sea.expect("a sea"));
+        let d = (0..20_000).map(|k| DVec3::new((k as f64 * 0.7).sin(), (k as f64 * 0.013).cos(), (k as f64 * 0.31).cos()).normalize()).min_by(|a, c| b.height(*a).total_cmp(&b.height(*c))).unwrap();
+        assert!(sea - b.height(d) > 8.0, "the sea is {:.0} m deep", sea - b.height(d));
+        let met = |size: f64, v: DVec3| {
+            let mut m = Meteoroid { p: b.centre + d * (sea + 5.0), v, size };
+            let (hit, _) = (0..2000).find_map(|_| m.step(&w, DT)).expect("it meets the floor");
+            (m.v.length(), contact(&m.strike(&w, hit).0, 9.81, ground_strength(&w, hit)))
+        };
+        let (v, _) = met(block_size(), -d * 120.0);
+        assert!((20.0..60.0).contains(&v), "a block straight down at {v:.0} m/s");
+        let (v, c) = met(block_size(), (d.any_orthonormal_vector() - d * 0.25).normalize() * 120.0);
+        assert!(v < 20.0 && !matches!(c, Contact::Crater(_)), "a block on a slant at {v:.0} m/s: {c:?}");
+        let (v, c) = met(60.0, -d * 300.0);
+        assert!(v > 290.0 && matches!(c, Contact::Crater(_)), "a 60 m rock at {v:.0} m/s: {c:?}");
     }
 
     /// ADR 0343: it strikes whatever is first in its way: a pillar built in its path, not the ground behind it.
