@@ -64,6 +64,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
 | 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
 | 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0328, 0329 |
+| 21 | the layout of 20; pools cut into the swamps and marshes (`land::Params::swamps`, generation 30) | 0394 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -948,6 +949,16 @@ planet (`relief_report`, the largest basin's share of the land, 3 % before): the
 "low coasts" (3 to 5 %), the starting surface tilted the same (3 to 5 %), the uplift swelling and sagging over a few
 thousand km (up to 10 %, but the sags fill into flat plateaus and the land loses its hills). Bigger basins need the
 continents reshaped: a taste call left to the developer.
+
+## Swamps under water
+
+### Pools 1 to 4 blocks deep in the swamps [0394, 2026-12-08]
+The developer's (2026-12-07): swamps are 1 to 4 blocks deep in water. `bake::swamp::pools` cuts pools into the swamp
+and the temperate marsh (`WETLAND`) as map lakes, so they fill, freeze and are drawn as lakes do; about half of those
+biomes' cells are water (seed 1337, 4 km planet: 4,567 of 9,959). The rest stays as banks to walk on. No pool
+touches a lake or the sea, nor a river as far as it cuts its banks. A pool has no outlet, so it stands outside the water
+cycle (`hydro::Land`) and what runs down to it goes on to its river: in the cycle one rose 1.2 m in a year. Bogs, mangroves and salt marshes are unchanged. Map version 21, generation 30: new
+worlds only, an older save keeps its map.
 
 ## No longer holds
 

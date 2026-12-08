@@ -362,6 +362,30 @@ Alternatives rejected: a new bake with a vadose zone (a new map version and gene
 gives); evaporating every pond (the water cycle's balance is the rain's and the reaches', not this step's).
 Open: the dry zone by the climate and the soil (one depth everywhere now); a pond's own evaporation.
 
+### Settling water is one surface, goes round a placed block, and stops a few blocks out [0393, 2026-12-08]
+The developer's (2026-12-07): settling water "looks like its stuck layer to block faces" and must look connected and
+flowing; a block placed in water pushes it to the side, not on top; water spreads only so many blocks from a full
+block.
+- **Placing.** The water a block displaces goes evenly to the neighbours whose gap is open beside it and has room
+  (`liquid::aside`, `push_aside`); with none (a shaft) it rises as before. Water only: other fluids rise. Every unit
+  is kept.
+- **Spread.** Water runs onto dry level ground only while it is deeper than `liquid::SPREAD`, 3/16 block (was 1/16).
+  On a flat floor one block of water reaches 2 blocks out, ten reach 8, thirty reach 14. It is a limit by depth, not a
+  count of blocks: nothing is lost and there are no endless sources, so more water still goes farther. At 1/4 block a
+  slowly fed lake kept 254 of its 576 nodes awake.
+- **Steps.** With a drop within `liquid::DROP`, 4 blocks, over level ground, thin water runs toward it all the same (from
+  `MIN`; `liquid::nearer`), so a step drains whole into what lies below; the limit alone stranded a puddle behind every step's edge. An
+  edge drips its film off at once (2026-11-30) only when nothing feeds it: a flow over steps stays joined.
+- **Look.** The client's mesh (`water.rs`, `Near`) passes through each column's level at its middle and shares its
+  edge and corner points with the water it meets. It is at least `THICK`, 0.2 block, deep; on dry ground it ends in a
+  rounded front (`EDGE`, 0.6 of its depth), over a lip it bends into a sheet (`LIP`). A film under `MIN` is not drawn.
+  A bent top is four quads, a flat one stays one. Normals come from the surface's slope and ripples run along the flow
+  between columns; foam and ripples stay on the texel grid.
+- **Lakes.** Generation's surface is drawn once a column (`sea_quads` leaves out what a lake or river stands over, also
+  where its bed lies under the sea) and not on a bank just at its level.
+Alternatives rejected: an edge run out to nothing on the ground (the developer: "super thin and not even connected").
+Replaces: 0289's drawing of films and its 0.1 block.
+
 ### Snow lies in thin layers that build and melt [0189, 2026-11-23]
 The developer: "have snow be smaller layers that build or melt over time", a slice of a block as in Minecraft,
 "but our world interactions". Snow on the ground is a layer of a block's height in eighths, not a whole block. A player sinks into layers (feet on the ground under them, slowed by their depth) and walks on top of a full snow block. It is counted water: what falls leaves the air's vapour, a layer is its units, and

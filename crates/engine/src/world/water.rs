@@ -2,7 +2,7 @@
 use super::*;
 
 /// Generation's water is drawn at least this far (layers) over a floor right under it, as the client's stored
-/// water is (`water.rs` THICK): in its plane the two fought for the pixels (bugs/2026-12-03_14-33-41).
+/// water is (`water.rs` THICK, thicker there): in its plane the two fought for the pixels (bugs/2026-12-03_14-33-41).
 pub const THICK: f32 = 0.1;
 
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
@@ -30,11 +30,14 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
     // 0 no sea, 1 sea over air, 2 sea in a solid cell
     let mut sea = vec![0u8; n * n];
     let heights = body.tile(key.face, key.level, key.pos.x, key.pos.y);
+    // a lake or a river over the sea's level is the water there, also where its bed lies under the sea (`river_quads`)
+    let inland = inland_near(body, key).is_some();
+    let over = |ci: i32, cj: i32| inland && body.water_at(key.face, ci + s / 2, cj + s / 2).is_some_and(|w| w.1 != crate::liquid::SEA);
     for y in 0..n {
         for x in 0..n {
             let (ci, cj) = (base.x + x as i32 * s, base.y + y as i32 * s);
             // the same sample as `generate`: the middle of the (coarse) column
-            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && body.sea_tide(key.face, ci, cj, None).is_some() {
+            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && body.sea_tide(key.face, ci, cj, None).is_some() && !over(ci, cj) {
                 let solid = match gen {
                     Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
                     Gen::Solid => true,
@@ -80,23 +83,12 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
     out
 }
 
-/// The generated rivers' and lakes' surface in chunk `key` (W5, ADR 0059), after the sea's quads: kind 5,
-/// one quad per wet column whose level lies in this chunk, as a plane: q.y is its level at the column's middle
-/// in 1/64 layer over the chunk's base (18 bits), and its fall along i and j in 1/256 layer a column (7 bits
-/// each, signed: a steeper one is drawn in steps). Level columns (a lake) are merged as the sea's are.
-/// Columns in a `wet` tile are the client's water mesh's; a far coarse cell that is solid at the level has its
-/// water on its top. None past level 6, where a river is narrower than a cell.
-pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
-    // water stands at most this far over the ground under it (m): a lake over its bed
-    const DEEPEST: f64 = 60.0;
-    let Some(b) = body.baked.as_ref().filter(|_| key.level <= 6) else { return Vec::new() };
+/// The lowest and highest level of the rivers and lakes under chunk `key` and its ring, if any (`Map::wet_near`); None
+/// past level 6, where they are not drawn.
+fn inland_near(body: &Body, key: Key) -> Option<(f32, f32)> {
+    let b = body.baked.as_ref().filter(|_| key.level <= 6)?;
     let s = 1i32 << key.level;
-    let (base, n) = (key.base(), CS as usize);
-    let heights = body.tile(key.face, key.level, key.pos.x, key.pos.y);
-    if body.layer_r(base.z as f64) > heights.max as f64 + DEEPEST || body.layer_r((base.z + key.span()) as f64) < heights.min as f64 {
-        return Vec::new();
-    }
-    // no river line or lake under the chunk and its ring: nothing to look up column by column
+    let base = key.base();
     let cell = |c: f64| (c * b.map.m as f64 / body.n as f64).floor() as i32;
     let (lo, hi) = ((base.x - s) as f64, (base.x + key.span() + s) as f64);
     let (lo_j, hi_j) = ((base.y - s) as f64, (base.y + key.span() + s) as f64);
@@ -114,8 +106,28 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
         }
         (cell(a.0) - 1, cell(a.1) - 1, cell(c.0) + 1, cell(c.1) + 1)
     };
-    // nor a level in the chunk's layers: a chunk above or under the water's surface draws none of it
-    let Some((lo, hi)) = b.map.wet_near(key.face as usize, x0, y0, x1, y1) else { return Vec::new() };
+    b.map.wet_near(key.face as usize, x0, y0, x1, y1)
+}
+
+/// The generated rivers' and lakes' surface in chunk `key` (W5, ADR 0059), after the sea's quads: kind 5,
+/// one quad per wet column whose level lies in this chunk, as a plane: q.y is its level at the column's middle
+/// in 1/64 layer over the chunk's base (18 bits), and its fall along i and j in 1/256 layer a column (7 bits
+/// each, signed: a steeper one is drawn in steps). Level columns (a lake) are merged as the sea's are.
+/// Columns in a `wet` tile are the client's water mesh's; a far coarse cell that is solid at the level has its
+/// water on its top. None past level 6, where a river is narrower than a cell.
+pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
+    // water stands at most this far over the ground under it (m): a lake over its bed
+    const DEEPEST: f64 = 60.0;
+    let Some(b) = body.baked.as_ref().filter(|_| key.level <= 6) else { return Vec::new() };
+    let s = 1i32 << key.level;
+    let (base, n) = (key.base(), CS as usize);
+    let heights = body.tile(key.face, key.level, key.pos.x, key.pos.y);
+    if body.layer_r(base.z as f64) > heights.max as f64 + DEEPEST || body.layer_r((base.z + key.span()) as f64) < heights.min as f64 {
+        return Vec::new();
+    }
+    // no river line or lake under the chunk and its ring: nothing to look up column by column; nor a level in the
+    // chunk's layers: a chunk above or under the water's surface draws none of it
+    let Some((lo, hi)) = inland_near(body, key) else { return Vec::new() };
     let layer = |v: f32| body.layer_of(body.radius - SEA_DEPTH + v as f64);
     if layer(hi) < (base.z - 1) as f64 || layer(lo) > (base.z + key.span() + 1) as f64 {
         return Vec::new();
@@ -176,7 +188,11 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
                 }
                 (l, gx, gy) = (((cz + 1) * s) as f64, 0.0, 0.0);
             } else if matches!(gen, Gen::Cells(c) if c[pidx(x + 1, y + 1, zl)] != 0) {
-                // a floor right under it: drawn at least THICK over it, never in its plane
+                // a floor right under it: just at its level there is no water; else drawn at least THICK over it, never
+                // in its plane
+                if key.level == 0 && l - (cz as f64) < 1.0 / U as f64 {
+                    continue;
+                }
                 l = l.max((cz * s) as f64 + THICK as f64);
             }
             let q = |g: f64| ((g * 256.0).round().clamp(-63.0, 63.0) as i32 & 127) as u32;

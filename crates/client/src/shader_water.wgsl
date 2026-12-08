@@ -3,7 +3,7 @@
 // The generated sea is drawn from the chunks' trailing quads (`vs_sea`), laid at the exact sea level; the
 // water mesh of tiles that hold stored water (`vs_water`, crates/client/src/water.rs) moves its heights from
 // `prev` to `cur` over one server tick. Both are blended over the terrain, seen from above and below.
-struct WQuad { i: i32, j: i32, info: u32, t0: f32, prev: vec4f, cur: vec4f };
+struct WQuad { i: i32, j: i32, info: u32, t0: f32, prev: vec4f, cur: vec4f, slope: vec4u, flow: vec4u };
 @group(0) @binding(4) var<storage, read> wq: array<WQuad>;
 const MOVE_S: f32 = 0.05;
 
@@ -282,6 +282,9 @@ fn water_vert(vi: u32) -> WOut {
     // (the body's high 4 bits in j's top byte, water.rs `col_j`)
     let bi = ((q.info >> 3u) & 15u) | ((u32(q.j) >> 24u) << 4u);
     let qj = f32(u32(q.j) & 0xffffffu);
+    // the part of its column it covers (water.rs `WQuad`), in i's top byte
+    let part = u32(q.i) >> 24u;
+    let qi = f32(u32(q.i) & 0xffffffu);
     let b = g.bodies[bi];
     let kind = (q.info >> 7u) & 7u;
     var du = 0.0;
@@ -295,10 +298,24 @@ fn water_vert(vi: u32) -> WOut {
         var cv = array<f32, 4>(0., 0., 1., 1.);
         du = cu[c] * wide;
         dv = cv[c] * wide;
+        if (part != 0u) {
+            du = (du + f32((part - 1u) & 1u)) * 0.5;
+            dv = (dv + f32((part - 1u) >> 1u)) * 0.5;
+        }
         z = hh[c];
         if (kind == 0u) {
-            // the wind sea over the stored water near the players (ADR 0255), as `vs_sea` lays it
-            z += sea_wave(bi, face, vec2f(f32(q.i) + du, qj + dv), z, g.water.x, 1.0).x / (b.r0 * exp(z * b.lnq) * b.lnq);
+            // the wind sea over the stored water near the players (ADR 0255), as `vs_sea` lays it; a point inside a
+            // column takes the mean of the corners round it, as the whole quad beside it is drawn there
+            let lo = vec2f(qi, qj) + floor(vec2f(du, dv));
+            let hi = vec2f(qi, qj) + ceil(vec2f(du, dv));
+            var wv = sea_wave(bi, face, lo, z, g.water.x, 1.0).x;
+            if (any(lo != hi)) {
+                wv = 0.5 * (wv + sea_wave(bi, face, hi, z, g.water.x, 1.0).x);
+                if (all(lo != hi)) {
+                    wv = 0.5 * wv + 0.25 * (sea_wave(bi, face, vec2f(lo.x, hi.y), z, g.water.x, 1.0).x + sea_wave(bi, face, vec2f(hi.x, lo.y), z, g.water.x, 1.0).x);
+                }
+            }
+            z += wv / (b.r0 * exp(z * b.lnq) * b.lnq);
         }
     } else {
         // the edge's two ends A and B; corners 0 A low, 1 B low, 2 B high, 3 A high
@@ -308,19 +325,25 @@ fn water_vert(vi: u32) -> WOut {
         var bv = array<f32, 4>(1., 1., 0., 1.);
         let e = kind - 1u;
         let at_b = c == 1u || c == 2u;
-        du = select(au[e], bu[e], at_b);
-        dv = select(av[e], bv[e], at_b);
+        let along = (f32(part - 1u) + f32(at_b)) * 0.5;
+        du = mix(au[e], bu[e], along);
+        dv = mix(av[e], bv[e], along);
         var zs = array<f32, 4>(hh.z, hh.w, hh.y, hh.x);
         z = zs[c];
+        if (c < 2u) {
+            // a fall leaps clear of the rock it falls past, farther the deeper it falls
+            let out = min(0.15 * max(select(hh.x, hh.y, at_b) - z, 0.0), 0.35);
+            let turn = unpack2x16snorm(q.slope[c]) * 4.0; // (round a corner: along the next side's way out too)
+            du += out * (f32(kind == 2u) - f32(kind == 1u) + turn.x);
+            dv += out * (f32(kind == 4u) - f32(kind == 3u) + turn.y);
+        }
     }
-    let f = frame_at(face, b, f32(q.i) + du, qj + dv);
+    let f = frame_at(face, b, qi + du, qj + dv);
     var normal = f.up;
     if (top) {
-        // the slope from the corners: a layer is r * lnq high, a column r * theta wide
-        let k = b.lnq / b.theta;
-        let gi = (hh.y + hh.z - hh.x - hh.w) * 0.5;
-        let gj = (hh.z + hh.w - hh.x - hh.y) * 0.5;
-        normal = normalize(f.up - (f.s * gi + f.t * gj) * k);
+        // the surface's own slope at the corner: a layer is r * lnq high, a column r * theta wide
+        let sl = unpack2x16snorm(q.slope[c]) * 4.0;
+        normal = normalize(f.up - (f.s * sl.x + f.t * sl.y) * (b.lnq / b.theta));
     } else if (kind <= 2u) {
         normal = f.si * select(-1.0, 1.0, kind == 2u);
     } else {
@@ -332,8 +355,13 @@ fn water_vert(vi: u32) -> WOut {
     let tint = (glow >> 21u) != 0u;
     var o = wout(bi, f.up, z, normal, u32(!top) | select(select(0u, 6u, glow != 0u), 8u, tint));
     o.flow = vec4f(vec3f(f32(glow & 127u), f32((glow >> 7u) & 127u), f32((glow >> 14u) & 127u)) * select(4.0 / 127.0, 1.0 / 127.0, tint), 0.0);
-    o.grid = vec3f(f32(q.i) + du, qj + dv, z);
+    o.grid = vec3f(qi + du, qj + dv, z);
     o.face = face;
+    if (top && glow == 0u) {
+        o.gflow = unpack2x16snorm(q.flow[c]) * 4.0;
+        o.side |= 16u;
+    }
+    if (!top && q.flow[0] == 0u) { o.side |= 32u; }
     return o;
 }
 
@@ -380,13 +408,14 @@ fn ripple(p: vec2f, t: f32) -> f32 {
 }
 
 // the flat normal n0 tilted by the ripples at p (columns of the face) by k, flat over each texel, never turned away
-// from the eye v
-fn rippled(i: WOut, n0: vec3f, v: vec3f, p: vec2f, t: f32, k: f32) -> vec3f {
+// from the eye v; `run` how far they ran from where p's texel lies (a flow that differs from pixel to pixel would
+// smear the texels themselves)
+fn rippled(i: WOut, n0: vec3f, v: vec3f, p: vec2f, run: vec2f, t: f32, k: f32) -> vec3f {
     var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
     var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
     let b = g.bodies[i.body];
     let q = 1.0 / RIPPLE_PX;
-    let cell = (floor(p * RIPPLE_PX) + 0.5) * q;
+    let cell = (floor(p * RIPPLE_PX) + 0.5) * q - run;
     let h0 = ripple(cell, t);
     let gr = vec2f(ripple(cell + vec2f(q, 0.0), t) - h0, ripple(cell + vec2f(0.0, q), t) - h0) * RIPPLE_PX;
     var n = normalize(n0 - (brot(b, fsv[i.face]) * gr.x + brot(b, ftv[i.face]) * gr.y) * k);
@@ -481,7 +510,9 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     let below = behind && g.water.y > 0.0;
     if (behind && !fall && !below) { discard; }
     let speed = length(i.gflow);
-    if (!fall && speed == 0.0) {
+    // stored water (`vs_water`): its flow changes from place to place and from tick to tick
+    let stored = (i.side & 16u) != 0u;
+    if (!fall && (speed == 0.0 || stored)) {
         // the wind sea's slope (ADR 0255), its bands finer than a few pixels left out
         var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
         var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
@@ -492,10 +523,19 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     // the ripples: on the blocks' grid, calm where a pixel spans more than a few of its texels
     let calm = 1.0 - smoothstep(0.04, 0.4, foot);
     let q = 1.0 / RIPPLE_PX;
-    let p = i.grid.xy - i.gflow * t;
+    // a river's pattern runs with the clock for good; stored water's, whose flow turns and dies, runs 2 s and starts
+    // again, two of them half a turn apart, each unseen as it starts (one clock would shear it to shreds)
+    let turn = vec2f(fract(t * 0.5), fract(t * 0.5 + 0.5));
+    let late = abs(2.0 * turn.x - 1.0);
+    let p = i.grid.xy - select(i.gflow * t, vec2f(0.0), stored);
     var n = n0;
     if (!fall && calm > 0.0) {
-        n = rippled(i, n0, v, p, t, (0.07 + 0.05 * min(speed, 3.0)) * calm);
+        let k = (0.07 + 0.05 * min(speed, 3.0)) * calm;
+        if (stored && speed > 0.02) {
+            n = normalize(mix(rippled(i, n0, v, p, i.gflow * 2.0 * turn.x, t, k), rippled(i, n0, v, p, i.gflow * 2.0 * turn.y, t, k), late));
+        } else {
+            n = rippled(i, n0, v, p, vec2f(0.0), t, k);
+        }
     }
     let l = light(i.rel, n, i.body);
     let cosv = max(dot(n, v), 0.0);
@@ -536,7 +576,8 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         // (bug 2026-11-29_15-22-48) and as pale walls round water heaped on a beach (15-12-19)
         let fp = vec2f(i.grid.x + i.grid.y, i.grid.z + t * 2.5);
         let fc = floor(fp * RIPPLE_PX) * q;
-        foam = 0.75 * step(0.68, wnoise(fc * vec2f(RIPPLE_PX, 1.5)));
+        // (none on the low front of water that ends on the ground: vs_water's bit 32)
+        foam = select(0.35 * step(0.68, wnoise(fc * vec2f(RIPPLE_PX, 4.0))), 0.0, (i.side & 32u) != 0u);
         len = 1.0;
     } else if (mode == 0u) {
         let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
@@ -560,8 +601,8 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         let bank = h.kind != RAY_QUERY_INTERSECTION_NONE && ((hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).x >> 28u) & 7u) / 2u < 2u;
         foam = select(0.0, 1.0, bank && abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
-    // rapids churn white, in texels
-    foam = max(foam, select(0.0, 1.0, grain < 0.6 * smoothstep(1.5, 3.0, speed)));
+    // rapids churn white, in texels; a poured bucket's run down a slope only flecks
+    foam = max(foam, select(0.0, 1.0, grain < select(0.6, 0.15, stored) * smoothstep(1.5, 3.0, speed)));
     // at least 2.5 m's tint: a shallow sheet over sand reads as water, not a wet floor (the developer, 2026-11-26)
     let tr = exp(-WATER_ABSORB * max(len, 2.5));
     let tm = dot(tr, vec3f(0.25, 0.45, 0.3));
@@ -677,7 +718,7 @@ fn tinted(i: WOut, foot: f32) -> vec4f {
     var n = n0;
     let calm = 1.0 - smoothstep(0.04, 0.4, foot);
     if ((i.side & 1u) == 0u && calm > 0.0) {
-        n = rippled(i, n0, v, i.grid.xy * 0.5, t * 0.35, 0.05 * calm);
+        n = rippled(i, n0, v, i.grid.xy * 0.5, vec2f(0.0), t * 0.35, 0.05 * calm);
     }
     let cosv = max(dot(n, v), 0.0);
     // (a refractive index of about 1.47 gives 3.6 % straight on; 6 % for a glossier slick)
