@@ -79,3 +79,12 @@ inertia = 40.0
 friction = 5.0
 torque = 300.0
 speed = 0.5
+
+# The wire drawer (ADR 0399): a drum on the shaft pulls the wire. The sawmill's load: 200 N m at 0.75 rad/s is 150 W.
+[[part]]
+block = "wire drawer"
+kind = "load"
+inertia = 20.0
+friction = 5.0
+torque = 200.0
+speed = 0.75
