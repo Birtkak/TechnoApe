@@ -3029,13 +3029,13 @@ want {want:?}");
 
     /// The crusher and the boiler turn true (bugs/2026-12-06_15-06-51: "the crusher model moves around weird and
     /// wrongly"): the shaft through each lies on the cell's middle line from end to end, as the wooden shaft's does, and
-    /// turns about it, once in the wooden shaft's time; nothing of the crusher leaves its cell (a chute stands on it, ADR
+    /// turns about it, once in the wooden shaft's time; nothing of the crusher or the sawmill leaves its cell (a chute stands on it, ADR
     /// 0374).
     #[test]
     fn a_machines_shaft_turns_true_and_with_the_line() {
         use engine::models::{Bx, PIXEL};
         let line = shipped("wooden shaft");
-        for name in ["crusher", "portable boiler"] {
+        for name in ["crusher", "sawmill", "trip hammer", "portable boiler"] {
             let l = shipped(name);
             let m = &l.model;
             let p = m.parts.iter().position(|p| p.name == "shaft").unwrap();
@@ -3049,10 +3049,44 @@ want {want:?}");
                 let t = k as f32 / 20.0;
                 let (a, b) = (corners(&line.model, p0, &line.model.parts[p0].boxes[b0], t), corners(m, p, &m.parts[p].boxes[b1], t));
                 assert!(a.iter().zip(&b).all(|(a, b)| a.distance(*b) < 0.02), "{name} at {t} s: {b:?} against the line's {a:?}");
-                for (i, q) in m.parts.iter().enumerate().filter(|_| name == "crusher") {
+                for (i, q) in m.parts.iter().enumerate().filter(|_| ["crusher", "sawmill"].contains(&name)) {
                     for c in q.boxes.iter().flat_map(|b| corners(m, i, b, t)) {
                         assert!(c.min_element() > -0.01 && c.max_element() < 32.01, "at {t} s '{}' leaves the cell: {c}", q.name);
                     }
+                }
+            }
+        }
+    }
+
+    /// The gearbox's two axles turn as the shafts joined to them do, whichever way each lies: the same way round and in
+    /// step, and nothing of it leaves its cell.
+    #[test]
+    fn a_gearboxs_axles_turn_with_their_shafts() {
+        use engine::models::PIXEL;
+        let (line, g) = (shipped("wooden shaft"), shipped("gearbox"));
+        let part = |l: &Loaded, n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+        let mid = Vec3::splat(0.5);
+        for (row, axle) in [("wooden shaft", "axle z"), ("wooden shaft 1", "axle x")] {
+            let turn = turned(BLOCKS.get(BLOCKS.id(row)).unwrap().turn);
+            // how far each has turned since the start, as the turn it makes of any direction
+            let spun = |l: &Loaded, p: usize, t: f32| l.model.pose(Some("turn"), t)[p] * l.model.pose(Some("turn"), 0.0)[p].inverse();
+            for k in 0..=40 {
+                let t = k as f32 / 10.0;
+                let (a, b) = (turn * spun(&line, part(&line, "shaft"), t) * turn.inverse(), spun(&g, part(&g, axle), t));
+                for v in [Vec3::X, Vec3::Y, Vec3::Z] {
+                    assert!(a.transform_vector3(v).distance(b.transform_vector3(v)) < 1e-3, "{row} at {t} s");
+                }
+                assert!(b.transform_point3(mid).distance(mid) < 1e-3, "{axle} turns about the cell's middle");
+            }
+        }
+        for k in 0..=40 {
+            let pose = g.model.pose(Some("turn"), k as f32 / 10.0);
+            for (i, p) in g.model.parts.iter().enumerate() {
+                for (b, c) in p.boxes.iter().flat_map(|b| (0..8).map(move |c| (b, c))) {
+                    let s = Vec3::new((c & 1) as f32 * b.size[0] as f32, (c >> 1 & 1) as f32 * b.size[1] as f32, (c >> 2) as f32 * b.size[2] as f32);
+                    let v = (pose[i] * b.frame()).transform_point3(s) / PIXEL;
+                    // (an axle's end goes round inside its neighbour's collar)
+                    assert!(v.min_element() > -0.01 && v.max_element() < 32.01, "'{}' leaves the cell: {v}", p.name);
                 }
             }
         }
@@ -3096,7 +3130,7 @@ want {want:?}");
     /// and the crusher has one on each of its four sides; nothing else of them waits for a side.
     #[test]
     fn the_connected_parts_face_the_way_they_join() {
-        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1)] {
+        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1), ("sawmill", 1), ("trip hammer", 1), ("gearbox", 1)] {
             let l = shipped(name);
             let sides = l.links.iter().fold(0, |a, b| a | b);
             assert_eq!(sides.count_ones(), if rows == 2 { 2 } else { 4 }, "{name}: {sides:b}");

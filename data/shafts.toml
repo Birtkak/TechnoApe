@@ -1,14 +1,15 @@
 # Shafts (docs/design/networks.md "Shafts and cogs"; schema and checks in crates/engine/src/shaft.rs). The parts of
 # a shaft network are joined rigidly, so they turn together at one speed: each tick the wheels' torque at that
 # speed, less the loads' and the friction's, over the network's inertia, is the change in speed.
-# shortcut: no gears or cogs yet (one speed, no ratios), no vertical shafts, no network across a face seam of the grid.
+# shortcut: no gear ratios yet (one speed; a gearbox only turns a corner), no vertical shafts, no network across a face seam of the grid.
 # `block`: the block it is (data/blocks.toml); a block's turned twins (`turn` 1, `drops` this one) are the same part.
-# `kind`: wheel, shaft, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
+# `kind`: wheel, shaft, gearbox, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
 # wheel (an axle along its turn): `radius` (m) to its paddles' middle, `width` (m) of its paddles, and `dip` (m), how
 #   deep they reach into the stream at most. The stream pushes the paddles in it: force = rho A (v - u)^2 for paddles
 #   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
 #   Cd about 2); its torque that force times the radius.
 # shaft (an axle along its turn): joins parts along its axle.
+# gearbox (joined on its four sides): turns a line round a corner and branches it, all at one speed.
 # engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
 #   falling evenly to nothing at `speed` (rad/s), so it never runs away; without steam, nothing.
 # load (joined on its four sides): while it works it takes `torque` (N m) from the shaft and works at full rate at
@@ -31,6 +32,13 @@ kind = "shaft"
 inertia = 0.5
 friction = 1.0
 
+# The gearbox (ADR 0398): two short oak axles crossed in a copper frame, toothed wheels on each. Its cogs rub: the friction of five shafts.
+[[part]]
+block = "gearbox"
+kind = "gearbox"
+inertia = 2.0
+friction = 5.0
+
 # The portable boiler (ADR 0384), its piston and its flywheel. At the crusher's 0.5 rad/s it gives 667 N m: one or two
 # crushers at full rate, no more (the developer, 2026-12-07: "only enough to power 1 or 2 small machines"). Its best is
 # 375 W, 0.5 % of its fire's 75 kW, as the first steam engines gave (Newcomen's: 0.5 to 1 %).
@@ -46,6 +54,26 @@ speed = 1.5
 # 150 W (taste default: one good wheel in a brisk stream runs one at full rate).
 [[part]]
 block = "crusher"
+kind = "load"
+inertia = 40.0
+friction = 5.0
+torque = 300.0
+speed = 0.5
+
+# The sawmill (ADR 0398): a round blade on the shaft through it. 200 N m at 0.75 rad/s is the crusher's 150 W, lighter and
+# quicker (taste default: the portable boiler runs a crusher and a sawmill together at about full rate).
+[[part]]
+block = "sawmill"
+kind = "load"
+inertia = 20.0
+friction = 5.0
+torque = 200.0
+speed = 0.75
+
+# The trip hammer (ADR 0399): three cams on the shaft lift its head. The crusher's load: 300 N m at 0.5 rad/s is 150 W
+# (taste default: the portable boiler runs it beside one other machine).
+[[part]]
+block = "trip hammer"
 kind = "load"
 inertia = 40.0
 friction = 5.0

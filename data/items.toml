@@ -876,3 +876,26 @@ look = "cassiterite"
 name = "crushed hematite"
 mass = 20.0
 look = "hematite"
+
+# Plates (ADR 0399): an ingot beaten flat by a trip hammer, nothing lost.
+
+[[item]]
+name = "copper plate"
+density = 8960
+mass = 1.0
+look = "copper"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "bronze plate"
+density = 8800
+mass = 1.0
+look = "copper"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "iron plate"
+density = 7874
+mass = 1.0
+look = "hematite"
+tip = ["An ingot beaten flat by a trip hammer"]

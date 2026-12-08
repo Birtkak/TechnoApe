@@ -1,0 +1,333 @@
+# A draft trip hammer (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [2.0, 0.0, -14.0]
+size = [4, 4, 31]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 17.0]
+size = [4, 4, 31]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [2.25, 3.75, 10.0]
+size = [3, 8, 12]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [2.0, 11.5, 11.5]
+size = [4, 9, 9]
+uv = [170, 0]
+
+[[part.boxes]]
+at = [26.0, 0.0, -14.0]
+size = [4, 4, 31]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [26.0, 0.0, 17.0]
+size = [4, 4, 31]
+uv = [70, 35]
+
+[[part.boxes]]
+at = [26.25, 3.75, 10.0]
+size = [3, 8, 12]
+uv = [140, 35]
+
+[[part.boxes]]
+at = [26.0, 11.5, 11.5]
+size = [4, 9, 9]
+uv = [170, 35]
+
+[[part.boxes]]
+at = [5.5, 0.5, -12.0]
+size = [21, 3, 4]
+uv = [196, 35]
+
+[[part.boxes]]
+at = [5.5, 0.5, 5.0]
+size = [21, 3, 4]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [5.5, 0.5, 24.0]
+size = [21, 3, 4]
+uv = [50, 70]
+
+[[part.boxes]]
+at = [5.0, 2.75, -11.0]
+size = [5, 31, 8]
+uv = [100, 70]
+
+[[part.boxes]]
+at = [4.5, 33.0, -11.5]
+size = [6, 2, 9]
+uv = [126, 70]
+
+[[part.boxes]]
+at = [4.6, 8.0, -11.4]
+size = [6, 2, 9]
+uv = [156, 70]
+
+[[part.boxes]]
+at = [22.0, 2.75, -11.0]
+size = [5, 31, 8]
+uv = [186, 70]
+
+[[part.boxes]]
+at = [21.5, 33.0, -11.5]
+size = [6, 2, 9]
+uv = [212, 70]
+
+[[part.boxes]]
+at = [21.6, 8.0, -11.4]
+size = [6, 2, 9]
+uv = [0, 109]
+
+[[part.boxes]]
+at = [3.0, 26.5, -9.0]
+size = [26, 4, 4]
+uv = [30, 109]
+
+[[part.boxes]]
+at = [7.0, 0.25, 32.0]
+size = [18, 7, 16]
+uv = [90, 109]
+
+[[part.boxes]]
+at = [6.5, 4.0, 31.5]
+size = [19, 2, 17]
+uv = [158, 109]
+
+[[part.boxes]]
+at = [11.0, 6.75, 35.0]
+size = [10, 3, 10]
+uv = [0, 132]
+
+[[part.boxes]]
+at = [8.0, 9.5, 33.0]
+size = [16, 3, 14]
+uv = [40, 132]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 0.0]
+size = [8, 8, 3]
+uv = [100, 132]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 29.0]
+size = [8, 8, 3]
+uv = [122, 132]
+
+[[part]]
+name = "helve"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 7.125, -1.75]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 23.975, -12.231]
+size = [7, 5, 28]
+turn = [13.0, 0.0, 0.0]
+uv = [144, 132]
+
+[[part.boxes]]
+at = [12.5, 17.677, 15.052]
+size = [7, 5, 28]
+turn = [13.0, 0.0, 0.0]
+uv = [0, 165]
+
+[[part.boxes]]
+at = [11.5, 25.0, -10.5]
+size = [9, 7, 7]
+turn = [13.0, 0.0, 0.0]
+uv = [70, 165]
+
+[[part.boxes]]
+at = [12.0, 20.251, 11.959]
+size = [8, 6, 12]
+turn = [13.0, 0.0, 0.0]
+uv = [102, 165]
+
+[[part.boxes]]
+at = [12.0, 16.952, 29.026]
+size = [8, 6, 2]
+turn = [13.0, 0.0, 0.0]
+uv = [142, 165]
+
+[[part.boxes]]
+at = [8.5, 12.5, 35.5]
+size = [15, 12, 9]
+uv = [162, 165]
+
+[[part.boxes]]
+at = [8.0, 14.0, 35.0]
+size = [16, 2, 10]
+uv = [0, 198]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [32, 6, 6]
+uv = [52, 198]
+
+[[part.boxes]]
+at = [0.5, 13.0, 13.0]
+size = [31, 6, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [128, 198]
+
+[[part.boxes]]
+at = [1.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [202, 198]
+
+[[part.boxes]]
+at = [30.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [220, 198]
+
+[[part.boxes]]
+at = [13.5, 14.0, 6.0]
+size = [5, 4, 7]
+turn = [-180.0, 0.0, 0.0]
+uv = [0, 214]
+
+[[part.boxes]]
+at = [13.5, 8.371, 15.75]
+size = [5, 4, 7]
+turn = [-300.0, 0.0, 0.0]
+uv = [0, 214]
+
+[[part.boxes]]
+at = [13.5, 19.629, 15.75]
+size = [5, 4, 7]
+turn = [-420.0, 0.0, 0.0]
+uv = [0, 214]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [24, 214]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [36, 214]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 1.0, turn = [90, 0, 0] },
+  { part = "shaft", t = 2.0, turn = [180, 0, 0] },
+  { part = "shaft", t = 3.0, turn = [270, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+  { part = "helve", t = 0.0, turn = [0.0, 0, 0] },
+  { part = "helve", t = 0.1, turn = [0.0, 0, 0] },
+  { part = "helve", t = 0.2, turn = [0.0, 0, 0] },
+  { part = "helve", t = 0.3, turn = [0.0, 0, 0] },
+  { part = "helve", t = 0.4, turn = [0.0, 0, 0] },
+  { part = "helve", t = 0.5, turn = [-2.72, 0, 0] },
+  { part = "helve", t = 0.6, turn = [-6.69, 0, 0] },
+  { part = "helve", t = 0.7, turn = [-9.63, 0, 0] },
+  { part = "helve", t = 0.8, turn = [-11.59, 0, 0] },
+  { part = "helve", t = 0.9, turn = [-12.67, 0, 0] },
+  { part = "helve", t = 1.0, turn = [-13.0, 0, 0] },
+  { part = "helve", t = 1.088, turn = [-10.92, 0, 0] },
+  { part = "helve", t = 1.154, turn = [-6.63, 0, 0] },
+  { part = "helve", t = 1.22, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.333, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.433, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.533, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.633, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.733, turn = [0.0, 0, 0] },
+  { part = "helve", t = 1.833, turn = [-2.72, 0, 0] },
+  { part = "helve", t = 1.933, turn = [-6.69, 0, 0] },
+  { part = "helve", t = 2.033, turn = [-9.63, 0, 0] },
+  { part = "helve", t = 2.133, turn = [-11.59, 0, 0] },
+  { part = "helve", t = 2.233, turn = [-12.67, 0, 0] },
+  { part = "helve", t = 2.333, turn = [-13.0, 0, 0] },
+  { part = "helve", t = 2.421, turn = [-10.92, 0, 0] },
+  { part = "helve", t = 2.487, turn = [-6.63, 0, 0] },
+  { part = "helve", t = 2.553, turn = [0.0, 0, 0] },
+  { part = "helve", t = 2.667, turn = [0.0, 0, 0] },
+  { part = "helve", t = 2.767, turn = [0.0, 0, 0] },
+  { part = "helve", t = 2.867, turn = [0.0, 0, 0] },
+  { part = "helve", t = 2.967, turn = [0.0, 0, 0] },
+  { part = "helve", t = 3.067, turn = [0.0, 0, 0] },
+  { part = "helve", t = 3.167, turn = [-2.72, 0, 0] },
+  { part = "helve", t = 3.267, turn = [-6.69, 0, 0] },
+  { part = "helve", t = 3.367, turn = [-9.63, 0, 0] },
+  { part = "helve", t = 3.467, turn = [-11.59, 0, 0] },
+  { part = "helve", t = 3.567, turn = [-12.67, 0, 0] },
+  { part = "helve", t = 3.667, turn = [-13.0, 0, 0] },
+  { part = "helve", t = 3.755, turn = [-10.92, 0, 0] },
+  { part = "helve", t = 3.821, turn = [-6.63, 0, 0] },
+  { part = "helve", t = 3.887, turn = [0.0, 0, 0] },
+  { part = "helve", t = 4.0, turn = [0.0, 0, 0] },
+]
+event = [{ t = 1.22, sound = "hammer.strike", point = "anvil" }, { t = 2.553, sound = "hammer.strike", point = "anvil" }, { t = 3.887, sound = "hammer.strike", point = "anvil" }]
+
+[[state]]
+name = "working"
+clip = "turn"
+
+[[point]]
+name = "anvil"
+part = "body"
+at = [4, 3, 10]

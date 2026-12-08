@@ -49,11 +49,14 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 | **Tin and bronze** | tin is a walk away, not at your door; charcoal for the heat; melted with copper in the crucible | the first journey; bronze for boilers, pipes and gears |
 | **Hand crank and pump** | your muscle turns a shaft; the shaft lifts water | water uphill into a tank; the same crank turns a millstone (flour, and crushed ore that gives more metal) |
 | **Boiler and steam engine** | first the portable boiler (ADR 0384, built): bronze, one block, a bucket of water and a fire, enough for one or two small machines; then the steel multiblock boiler, much stronger: pumped water over a firebox, steam pushes a piston, dry it bursts | a shaft that turns without you: the first thing that works while you are away |
-| **Cogs, shafts, gearboxes** | wood first, bronze later | one engine drives many machines; trade speed for force |
-| **Shaft machines** | crusher, saw, bellows, trip hammer, fan, a slow conveyor | planks, plates, more metal per ore, items that move without hands |
+| **Cogs, shafts, gearboxes** | wood first, bronze later (the gearbox built, ADR 0398; no ratios yet) | one engine drives many machines; trade speed for force |
+| **Shaft machines** | crusher, sawmill and trip hammer (built), wire drawer, bellows, fan, a slow conveyor | planks, plates, wire, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
-| **Iron** | a bloomery furnace (below) on charcoal; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
-| **Steam generator** | a steam engine turning a dynamo of magnets and copper windings | the first electricity. The Steam Age is over. |
+| **Iron** | a bloomery furnace (below) on charcoal | iron tools, a hand cart on rails, the trip hammer and a dynamo's core |
+| **Glass and lead** | sand and limestone in the bloomery; galena in the crucible | bulbs, lenses, windows; solder, with tin |
+| **Steel** | a blast furnace blown by bellows on a shaft: iron, charcoal and limestone | the steel multiblock boiler |
+| **Steam generator** | a steam engine turning a dynamo: an iron core wound with copper wire (no lodestone, ADR 0399) | the first electricity |
+| **The first circuit** | a plank board, copper wire, solder and a glass vacuum tube | The Steam Age is over. |
 
 A water wheel and a windmill are side power, not a step: rotation without fuel, at the mercy of the weather.
 
@@ -65,7 +68,7 @@ only works what its heat reaches.
 |---|---|---|---|
 | **Crucible** | 1100 C | copper (melts at 1085 C), tin, bronze, gold | the first half hour |
 | **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
-| **Blast furnace** | 1600 C | molten iron, steel | the Electric age, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
+| **Blast furnace** | 1600 C | molten iron, steel | late in the Steam Age, with bellows on a shaft (ADR 0399); a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
 ### The Electric age (about 4 hours to first orbit at 10 to 15)
 One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
@@ -79,14 +82,14 @@ is in "Power" below.
 | **Electric light** | a bulb | work and farming at night and underground |
 | **Cold store** | a closed room cooled by a compressor | food stops spoiling: the food need becomes a factory |
 | **Belts and sorters** | powered conveyors that split by item | a line that feeds itself |
-| **Steel** | a blast furnace with an electric blower | drills, rails, pressure |
+| **Steel in bulk** | the blast furnace with an electric blower | drills, rails, pressure |
 | **Drills and the ore line** | the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | ore found by instrument, bulk digging, more metal from the same finite ore |
 | **Electrolyser** | splits water and ores with current | aluminium; hydrogen and oxygen. The first way water leaves the cycle. |
 | **Railway and locomotive** | steel track, a steam or electric engine | bulk ore from far away |
 | **Chimney, filter, scrubber** | height, then a filter bed, then machines that take dirt out of air and water | the answers to smog (`reactive-world.md` stage 3) |
 | **Turbine and storage** | a big boiler's steam through a turbine; water pumped uphill, flywheels, battery banks | several times the power per fuel; the night survived on stored day |
-| **Solar field** | panels that want sun and no cloud | clean power that follows the day |
-| **Circuits and logic** | sensors, switches, arms | a factory that decides for itself |
+| **Solar field** | panels of silicon (so after the dynamo, ADR 0399) that want sun and no cloud | clean power that follows the day |
+| **Circuits and logic** | silicon circuits, the second kind after the vacuum tube (ADR 0399); sensors, switches, arms | a factory that decides for itself |
 | **Plastics, rubber and fuel** | chemistry on grown crops and wood; hydrogen and oxygen, or methane | seals, suits, the jetpack, rocket engines |
 | **Pressure suit** | sealed, with air tanks | high altitude and vacuum: the air need in a bottle |
 | **Rocket or launcher** | a chemical rocket, or an electric rail up a mountain (orbit is 204 m/s on the 4 km Terra) | orbit: the Space age |

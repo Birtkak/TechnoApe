@@ -13,16 +13,16 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
 /// where it is joined neither way or both.
 pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     let row = crate::blocks::BLOCKS.get(id).map_or(0, |d| d.turn);
-    if !crate::shaft::SHAFTS.of(id).is_some_and(|p| !p.axle()) {
+    if !crate::shaft::SHAFTS.of(id).is_some_and(|p| p.load()) {
         return row;
     }
-    // (a shaft before another load beside it)
-    let along = |t: usize, axle: bool| {
+    // (a shaft or a gearbox before another load beside it)
+    let along = |t: usize, drive: bool| {
         let d = IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0);
-        [d, -d].into_iter().any(|d| linked(id, next(d), d) && (!axle || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| p.axle())))
+        [d, -d].into_iter().any(|d| linked(id, next(d), d) && (!drive || crate::shaft::SHAFTS.of(next(d)).is_some_and(|p| !p.load())))
     };
-    let axle = along(0, true) || along(1, true);
-    (!along(0, axle) && along(1, axle)) as u8
+    let drive = along(0, true) || along(1, true);
+    (!along(0, drive) && along(1, drive)) as u8
 }
 
 #[cfg(test)]
@@ -46,6 +46,18 @@ mod tests {
             assert_eq!((two, beside(b * s, "crusher")), (1, 1), "its shaft before a crusher beside it");
         }
         assert_eq!(turn(id("wooden shaft 1"), |_| 0), BLOCKS.get(id("wooden shaft 1")).unwrap().turn);
+    }
+
+    /// A gearbox is drawn one way whatever is joined to it, and a machine beside one lines up with it as with a shaft.
+    #[test]
+    fn a_gearbox_never_turns_and_machines_line_up_with_it() {
+        let id = |n: &str| BLOCKS.id(n);
+        let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
+        let a = crate::shaft::axis(id("wooden shaft")).unwrap();
+        assert_eq!(turn(id("gearbox"), |d| if d == b { id("wooden shaft 1") } else { 0 }), 0);
+        for m in ["crusher", "sawmill", "trip hammer"] {
+            assert_eq!(turn(id(m), |d| if d == b { id("gearbox") } else if d == a { id("crusher") } else { 0 }), 1, "{m}");
+        }
     }
 
     /// Shafts in line are joined, side by side not; a crusher takes a shaft on any of its four sides; a shaft

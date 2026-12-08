@@ -585,3 +585,15 @@ data/models/water bucket 2.toml
 data/models/water bucket 2.png
 data/models/water bucket 3.toml
 data/models/water bucket 3.png
+data/models/gearbox.toml
+data/models/gearbox.png
+data/models/sawmill.toml
+data/models/sawmill.png
+data/models/trip hammer.toml
+data/models/trip hammer.png
+data/models/copper plate.toml
+data/models/copper plate.png
+data/models/bronze plate.toml
+data/models/bronze plate.png
+data/models/iron plate.toml
+data/models/iron plate.png

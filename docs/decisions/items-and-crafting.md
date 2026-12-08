@@ -456,7 +456,7 @@ leans.
 The developer's call: a model's painting has no size limit (was 128 px a side, ADR 0081), for big models (a drill of
 5 x 5 x 5 blocks). A painted box is at most `models::MAX_BOX_PX` 255 px a side (its pixel grid is a `Quad`'s u8
 corner); the client draws a box over 63 px (`vs_model`'s 6-bit corner) as tiles of `models::TILE` 63 px, each with
-its own frame. `MAX_BOXES` 64 a model stands.
+its own frame. `MAX_BOXES` 64 a model stands (192 since 0398).
 Replaces: 0141's clay mould (2 clay side by side) and its cast chosen in the window; 0142's casts offered by shape.
 
 ### A furnace takes only what it can work; the crucible seen in the fire [0325, 2026-12-01]
@@ -1055,7 +1055,7 @@ The roadmap's "one line that turns ore into ingots with no ape touching it" (ADR
 - **Rows**: blocks 346 to 351 (`water wheel` and twin, `wooden shaft` and twin, `crusher`, `chute`), their grid
   recipes at a workbench, `driven` on the crusher's furnace row, eight melts, four items. Models by
   `tools/paint_machines.py` (drafts): the wheel and the shaft turn, the crusher's roller turns (0391).
-Shortcuts: networks are found again by a flood after an edit (as `power`'s), not the shared graph; no gears, vertical
+Shortcuts: networks are found again by a flood after an edit (as `power`'s), not the shared graph; no gear ratios (0398's gearbox turns corners), vertical
 shafts or networks across a face seam; speeds are not saved; the rain's extra flow is not added to a wheel's stream;
 the clip turns at one speed whatever the shaft's; chutes pass down only, one item a pass, never into an alloy's
 second input, never from or to the ground's piles.
@@ -1114,6 +1114,37 @@ frame, a hopper over it and a stone trough under it.
   its shaft lies along the grid's i and the other way shows an iron housing.
 - **It turns with the line**: everything on a shaft's line is drawn on one clock, so a part joined later is in step.
 Shortcut: the clip turns at one speed whatever the shaft's, as before (0374).
+
+### The gearbox and the sawmill [0398, 2026-12-08]
+The developer: "time to add more rotation machinery", naming none; these two are picked from `progression.md`'s list.
+- **The gearbox first, because shafts only ran straight**: shaft kind `gearbox`, joined on its four sides, at one speed with
+  everything on the line. Its model never turns; an axle runs out to a side only where a shaft is joined there.
+  Its look is the developer's picture of a clockwork cube: solid toothed wheels on every side and on top in an old
+  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64).
+- **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
+  gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
+  (`recipes::masses`). What it saves is the saw's wear and the hands.
+- **Rotation is told in watts "by shaft"** (the developer, 2026-12-08, after a try in pascals): the look-at panel says "Gives
+  up to 375 W by shaft" on a portable boiler and "Takes 150 W by shaft" on a crusher or a sawmill. One unit with
+  electricity, so a dynamo's two sides compare; an electric machine will say "by wire". Pascals are for real pressure.
+- **Numbers** (taste defaults): the sawmill 200 N m at 0.75 rad/s, 3 s a log; a portable boiler runs it beside a crusher.
+Shortcuts: no gear ratio (speed for force) and no upright shaft yet; a machine's window says "Working", not what it does.
+
+### The Steam Age up to the first circuit; the trip hammer [0399, 2026-12-08]
+The developer agreed the order from the portable boiler on: trip hammer (plates), wire drawer, glass, lead and solder,
+bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the first circuit. With it:
+- **Steel is made in the Steam Age**, its blast furnace blown by bellows on a shaft: the steel boiler needs it. The design had
+  it after electricity.
+- **The first circuit is a vacuum tube's**: a plank board, copper wire, solder (lead and tin), a glass tube. Silicon is the second.
+- **The solar panel will need silicon**, so glass does not skip the dynamo. To be changed with the glass, which cannot be
+  made yet. The cable and the lamp move to copper wire, the electrolyser to a circuit, when those exist.
+- **No lodestone**: a dynamo is an iron core wound with copper, as the first real ones were.
+- **The trip hammer, built**: the crusher's pattern (a `driven` furnace row, a load of 150 W, a melt a metal). An ingot of copper,
+  bronze or iron gives a plate of its weight in 4 s at full rate (taste default). Three cams on its shaft lift the head,
+  three strikes a turn, each heard (`hammer.strike`, the clip's event). It strikes whenever its shaft turns, with work or without.
+  Its model is about 2 m long (the developer: a model may be taller and wider than its block); only its own cell is solid.
+- **Iron plates** make the empty tank, the electric flywheel and the electrolyser, in place of as many ingots. The portable
+  boiler keeps its ingots: it drives the hammer.
 
 ## No longer holds
 

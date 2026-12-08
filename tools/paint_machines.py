@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher and the
-portable boiler (ADR 0384),
+"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer (ADR 0399),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -196,6 +196,280 @@ def crusher():
     return m.write("log", "the oak shaft through it, an iron roller with copper teeth, an open frame, a hopper and a stone trough", more=TURNING % (("shaft",) * 5))
 
 
+def ground(size):
+    """A round saw's plate, painted on a square of `size` px about its middle: calm iron in rings, a dark groove, and a
+    bright ground band at the rim; its thin edges bright. By the distance from the middle alone, so crossed plates make
+    one disc."""
+    def p(face, x, y, w, h):
+        if min(w, h) < size:
+            return pc.R("wrought iron", 6)
+        r = math.hypot(x + 0.5 - w / 2, y + 0.5 - h / 2)
+        t = 6 if r > 0.5 * size else 2.6 if abs(r - 0.39 * size) < 0.5 else 4.6 - 0.8 * (r < 0.3 * size)
+        return pc.R("wrought iron", t)
+    return p
+
+
+def sawmill():
+    """A sawmill inside its one cell (a chute stands on it), the wooden shaft running right through it along x: on the
+    shaft a thick round iron blade with sharp copper teeth that comes up through a slit in a plank table, on an oak frame with sawdust under it."""
+    m = Parts("sawmill", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    # the frame: four legs on two sills, and at either end the shaft's bearing between two rails
+    for k, x in enumerate([2, 27]):
+        m.box((x - 0.5, 0, 1), (4, 3, 30), pc.wood(("sill", k)))
+        for n, z in enumerate([2, 27]):
+            m.box((x, 2.75, z), (3, 18, 3), pc.wood(("leg", k, n)))
+        m.box((x + 0.5, 9, 4.5), (2, 3, 23), pc.wood(("rail", k)))
+        m.box((x, 11.75, 12), (3, 8, 8), iron(("bearing", k)))
+    # sawdust, heaped under the blade
+    m.box((8, 0, 8), (16, 1, 16), pc.wood("sawdust"))
+    m.box((11, 0.75, 11), (10, 1, 11), pc.wood("sawdust heap"), (0, 20, 0))
+    # the table: a wide plank either side of the blade, joined before and behind it, and an iron fence to push along
+    for k, x in enumerate([1.25, 17.75]):
+        m.box((x, 20.5, 1), (13, 2, 30), pc.wood(("table", k)))
+    for k, z in enumerate([0.75, 30.25]):
+        m.box((14, 20.75, z), (4, 2, 1), pc.wood(("table end", k)))
+    m.box((26, 22.25, 2), (2, 2, 28), iron("fence"))
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the shaft, as `wooden_shaft` draws it, and the blade on it: two crossed plates and its teeth
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("sawmill shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("sawmill shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    for k in range(2):
+        m.box((14 + k / 8, 12, 12), (4, 8, 8), iron(("hub", k)), (45 * k, 0, 0))
+    # (four plates a sixteenth turn apart, a hair apart along the shaft so no two faces flicker on one plane)
+    for k in range(4):
+        m.box((14.85 + k / 10, 7, 7), (2, 18, 18), ground(18), (22.5 * k, 0, 0), share="blade")
+    # the teeth, thicker than the plate: each a block leant so its front corner is a sharp point 15 px out and its back
+    # sinks into the plate, pointing the way it turns (+y towards +z, so towards a smaller angle)
+    lean, long, deep = 30, 6, 4
+    for k in range(16):
+        a = 22.5 * k
+        at = lambda r, d: (r * math.sin(math.radians(d)), r * math.cos(math.radians(d)))
+        tip, back, down = at(15, a), at(long / 2, a - 90 + lean), at(deep / 2, a + lean)
+        y, z = 16 + tip[0] - back[0] - down[0], 16 + tip[1] - back[1] - down[1]
+        m.box((14.5 + 0.1 * (k % 2), y - deep / 2, z - long / 2), (3, deep, long), flat("copper nugget", 4.4), (90 - lean - a, 0, 0), share="saw tooth")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("sawmill coupling", side))
+    return m.write("log", "the oak shaft through it, a thick iron blade with sharp copper teeth on it up through a plank table, an oak frame", more=TURNING % (("shaft",) * 5))
+
+
+def trip_hammer():
+    """A trip hammer about 2 m long (the developer, 2026-12-08: a model may leave its block), the wooden shaft running through
+    its cell along x: three iron cams on the shaft lift an oak helve from under, hung between two posts behind it; past the
+    top of a cam the helve drops and its iron head strikes the anvil before the shaft, three strikes a turn. Over its own
+    cell it stays under the top, where a chute stands."""
+    m = Parts("trip hammer", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    reach, hang = 10.0, (28.5, -7.0)  # a cam's tip from the axle; the helve's pin (y, z)
+    half, rest = 2.5, 13.0  # half the helve's thickness; its slope down to the head lying on the anvil, degrees
+    # two long sills with cross beams, and on each sill the shaft's bearing
+    for k, x in enumerate([2, 26]):
+        m.box((x, 0, -14), (4, 4, 31), pc.wood(("sill back", k)))
+        m.box((x, 0, 17), (4, 4, 31), pc.wood(("sill front", k)))
+        m.box((x + 0.25, 3.75, 10), (3, 8, 12), pc.wood(("bearing block", k)))
+        m.box((x, 11.5, 11.5), (4, 9, 9), iron(("bearing", k)))
+    for k, z in enumerate([-12, 5, 24]):
+        m.box((5.5, 0.5, z), (21, 3, 4), pc.wood(("cross beam", k)))
+    # the two posts the helve hangs between, each with a brace before it, and its pin through them
+    for k, x in enumerate([5, 22]):
+        m.box((x, 2.75, -11), (5, 31, 8), pc.wood(("hammer post", k)))
+        m.box((x - 0.5, 33, -11.5), (6, 2, 9), copper(("post cap", k)))
+        m.box((x - 0.4, 8, -11.4), (6, 2, 9), iron(("post band", k)))
+    m.box((3, hang[0] - 2, hang[1] - 2), (26, 4, 4), iron("pin"))
+    # the anvil on its banded oak stump, before the cams' reach
+    m.box((7, 0.25, 32), (18, 7, 16), pc.wood("stump"))
+    m.box((6.5, 4, 31.5), (19, 2, 17), copper("stump band"))
+    m.box((11, 6.75, 35), (10, 3, 10), iron("anvil waist"))
+    m.box((8, 9.5, 33), (16, 3, 14), iron("anvil"))
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the helve, drawn at rest (sloping to the head), and the head, drawn level as it strikes
+    m.part("helve", [4, hang[0] / 4, hang[1] / 4])
+    slope = math.radians(rest)
+
+    def along(d, size, paint, up=0.0):
+        """A box about the helve's line, its middle `d` px from the pin, `up` off the line."""
+        y = hang[0] - d * math.sin(slope) + up * math.cos(slope)
+        z = hang[1] + d * math.cos(slope) + up * math.sin(slope)
+        m.box((16 - size[0] / 2, y - size[1] / 2, z - size[2] / 2), size, paint, (rest, 0, 0))
+
+    along(9, (7, 5, 28), pc.wood("helve back"))
+    along(37, (7, 5, 28), pc.wood("helve front"))
+    along(0, (9, 7, 7), iron("eye"))
+    along(25.5, (8, 6, 12), iron("shoe"), 0.5)
+    along(38, (8, 6, 2), copper("helve band"))
+    m.box((8.5, 12.5, 35.5), (15, 12, 9), iron("head"))
+    m.box((8, 14, 35), (16, 2, 10), copper("head band"))
+    # the shaft, as `wooden_shaft` draws it, and the cams on it
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("hammer shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("hammer shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    for k in range(3):
+        about_x(m, (5, 4, 7), reach - 3.5, 120 * k + 180, iron(("cam", k)), 13.5, share="cam")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("hammer coupling", side))
+
+    # the helve's slope with a cam's tip at `a` degrees under it (the shaft turns 90 degrees a second, towards a smaller
+    # angle), or at rest; at the top it lets go, and falls in FALL seconds (the tip it leaves is hidden in the helve)
+    def held(a):
+        dy, dz = hang[0] - 16 - reach * math.sin(math.radians(a)), 16 + reach * math.cos(math.radians(a)) - hang[1]
+        return min(rest, math.degrees(math.atan2(dy, dz) - math.asin(half / math.hypot(dy, dz))))
+    FALL = 0.22
+    lift, keys, strikes = [(t / 30, held(180 - 3 * t)) for t in range(41)], [], []
+    top = min(range(41), key=lambda i: lift[i][1])
+    beat = [p for i, p in enumerate(lift[:top + 1]) if i % 3 == 0 or i == top]
+    beat += [(lift[top][0] + FALL * f, lift[top][1] + (rest - lift[top][1]) * f * f) for f in (0.4, 0.7, 1.0)]
+    for k in range(3):
+        keys += [(round(t + k * 4 / 3, 3), round(a - rest, 2)) for t, a in beat]
+        strikes.append(round(beat[-1][0] + k * 4 / 3, 3))
+    keys.append((4.0, keys[0][1]))
+    text = TURNING % (("shaft",) * 5)
+    rows = "".join(f'  {{ part = "helve", t = {t}, turn = [{a}, 0, 0] }},\n' for t, a in keys)
+    ring = ", ".join(f'{{ t = {t}, sound = "hammer.strike", point = "anvil" }}' for t in strikes)
+    text = text.replace("]\n\n[[state]]", rows + f"]\nevent = [{ring}]\n\n[[state]]")
+    text += '\n[[point]]\nname = "anvil"\npart = "body"\nat = [4, 3, 10]\n'
+    return m.write("log", "the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump", more=text)
+
+
+def flat(ramp, t):
+    """One calm metal: its wide faces at tone `t`, its thin edges by the light they get, a little uneven."""
+    def p(face, x, y, w, h):
+        return pc.R(ramp, t + {"top": 1.0, "bottom": -1.4}.get(face, 0) + 0.5 * pc.rnd(ramp, face, x, y))
+    return p
+
+
+def rim(size, ramp, hollow):
+    """A wheel's disc on a square of `size` px: a bright rim, a dark groove, and (`hollow`) the dark between four spokes."""
+    def p(face, x, y, w, h):
+        if w != size or h != size:
+            return pc.R(ramp, 3)
+        dx, dy = abs(x + 0.5 - size / 2), abs(y + 0.5 - size / 2)
+        r, out = math.hypot(dx, dy), size / 2
+        if hollow and out * 0.42 < r < out * 0.8 and min(dx, dy) > 0.9:
+            return pc.R("wrought iron", 0)
+        return pc.R(ramp, 1.4 if abs(r - out * 0.8) < 0.6 else 4.6 if r > out * 0.8 else 3.4)
+    return p
+
+
+def socket(size):
+    """A shaft's socket: an iron flange with a bright edge, four copper bolts, and a square hole in the middle."""
+    def p(face, x, y, w, h):
+        if w != size or h != size:
+            return pc.R("wrought iron", 3.5)
+        dx, dy = abs(x + 0.5 - size / 2), abs(y + 0.5 - size / 2)
+        if max(dx, dy) < 3:
+            return pc.R("wrought iron", 0)
+        if max(dx, dy) < 4:
+            return pc.R("wrought iron", 6.5)
+        return pc.R("copper nugget", 5) if dx > size / 2 - 1.2 and dy > size / 2 - 1.2 else pc.R("wrought iron", 4.4)
+    return p
+
+
+def aged(face, x, y, w, h):
+    """Old copper, dark and worn bright along its long edges, with a fleck of verdigris."""
+    if pc.rnd("aged", face, x, y) > 0.96:
+        return pc.R("verdigris", 2.6)
+    worn = (min(x, w - 1 - x) if w < h else min(y, h - 1 - y)) == 0
+    return pc.R("copper nugget", (3.4 if worn else 2.2) + (0.5 if face == "top" else 0) + 0.8 * pc.rnd("aged tone", face, x, y))
+
+
+def gearbox():
+    """A cube of clockwork inside its one cell (the developer's picture, 2026-12-08), every wheel solid, 3 px thick: an old
+    copper frame with iron corners round dark works; on each side a large wheel on the axle to that side, an iron socket at
+    its middle where a shaft goes in, and two small wheels it drives; on top a train of five wheels in two tiers."""
+    m = Parts("gearbox", w=256)
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    m.box((6.5, 1.5, 6.5), (19, 24, 19), lambda face, x, y, w, h: pc.R("wrought iron", 0.9 * (pc.rnd("works", face, x, y) > 0.7)))
+    for x in [2.5, 26.5]:
+        for z in [2.5, 26.5]:
+            m.box((x, 3.75, z), (3, 22, 3), aged, share="gearbox post")
+            for y in [0, 25.5]:
+                m.box((x - 0.5, y, z - 0.5), (4, 4, 4), iron("gearbox corner"), share="gearbox corner")
+    for y in [0.5, 26]:
+        for o in [2.5, 26.5]:
+            m.box((5.5, y, o), (21, 3, 3), aged, share="gearbox rail x")
+            m.box((o, y + 0.15, 5.5), (3, 3, 21), aged, share="gearbox rail z")
+    keys = []
+
+    def turns(name, axis, pivot, turn):
+        """A part turning about `axis` through `pivot` (px), `turn` degrees in the clip's 4 s."""
+        m.part(name, [v / 4 for v in pivot])
+        end = ", ".join(str(turn if a == axis else 0) for a in "xyz")
+        keys.extend([f'  {{ part = "{name}", t = 0.0, turn = [0, 0, 0] }},', f'  {{ part = "{name}", t = 4.0, turn = [{end}] }},'])
+
+    def slab(axis, c, u, thick, w, h, paint, a=0.0, share=None):
+        """A box `thick` px along `axis` from `u`, `w` by `h` about the middle `c` (across, up; for y: x, z), turned `a`."""
+        p, q = c[0] - w / 2, c[1] - h / 2
+        at, size, turn = {"z": ((p, q, u), (w, h, thick), (0, 0, a)), "x": ((u, q, p), (thick, h, w), (a, 0, 0)), "y": ((p, u, q), (w, thick, h), (0, a, 0))}[axis]
+        m.box(at, size, paint, turn, share and f"{share} {axis}")
+
+    def wheel(axis, c, u, out, length, teeth, ramp, thick=3, hollow=False, discs=2):
+        """A solid wheel: a bar `length` px from tip to tip for each two teeth, and over them a disc of crossed squares that
+        stands half a pixel out towards `out` (1 or -1). Each box lies a hair off the last, so no two faces flicker."""
+        bars, wide = teeth // 2, 3 if length > 14 else 2
+        for k in range(bars):
+            slab(axis, c, u + 0.05 * k, thick, length, wide, flat(ramp, 3.4), 180 * k / bars, f"gearbox tooth {length} {thick} {ramp}")
+        size = round(length * (0.64 if discs == 3 else 0.6))
+        for k in range(discs):
+            slab(axis, c, u + out * (0.6 - 0.08 * k), thick, size, size, rim(size, ramp, hollow), 90 * k / discs, f"gearbox disc {length} {thick} {ramp} {hollow}")
+
+    for axis in "zx":
+        turns(f"axle {axis}", axis, (16, 16, 16), 360)
+        for out, u in [(-1, 2), (1, 26.65)]:
+            wheel(axis, (16, 16), u, out, 19, 12, "bronze", discs=3)
+            # the socket, standing out of the wheel
+            slab(axis, (16, 16), 0.4 if out < 0 else 28.6, 3, 10, 10, socket(10), share="gearbox socket")
+        # joined: the shaft's end in its socket, and an iron collar round it
+        for side, u, c in [("-", 0.1, 0), ("+", 28.9, 31)]:
+            m.part(f"link{side}{axis}", [4, 4, 4], parent=f"axle {axis}")
+            slab(axis, (16, 16), u, 3, 6, 6, pc.wood("gearbox end"), share="gearbox end")
+            slab(axis, (16, 16), c, 1, 9, 9, iron("gearbox collar"), share="gearbox collar")
+        # the small wheels, 6 teeth to the large one's 12: seen from outside one at the upper left and one at the lower
+        # right, so two sides' never meet at an edge
+        for side, out, u, right in [("-", -1, 2.1, -1 if axis == "z" else 1), ("+", 1, 26.8, 1 if axis == "z" else -1)]:
+            for n, (across, y, ramp) in enumerate([(16 - 8.5 * right, 24.5, "copper nugget"), (16 + 8.5 * right, 7.5, "wrought iron")]):
+                turns(f"pinion{side}{axis} {n}", axis, (across, y, 16) if axis == "z" else (16, y, across), -720)
+                wheel(axis, (across, y), u, out, 8, 6, ramp)
+    # on top: a large wheel drives two beside it, and the small one on its axle, a tier up, a fifth
+    for name, c, u, length, teeth, ramp, thick, turn in [
+        ("top 1", (12.5, 12.5), 25.8, 14, 12, "bronze", 3, 360),
+        ("top 2", (20.5, 19.8), 25.9, 9, 8, "copper nugget", 3, -540),
+        ("top 3", (22, 10), 26, 7, 6, "wrought iron", 3, -720),
+        ("top 4", (12.5, 12.5), 29.2, 7, 6, "copper nugget", 2, 360),
+        ("top 5", (9.5, 18.8), 29.1, 8, 6, "wrought iron", 2, -360),
+    ]:
+        turns(name, "y", (c[0], 16, c[1]), turn)
+        wheel("y", c, u, 1, length, teeth, ramp, thick, hollow=length > 8)
+    more = """
+# working: the axles turn as the shafts joined to them do, every other wheel as its teeth are driven
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+""" + "\n".join(keys) + """
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+"""
+    return m.write("copper", "an old copper frame with iron corners round dark works, solid toothed wheels on every side and on top, an iron socket a side for a shaft", more=more)
+
+
 def portable_boiler():
     """A portable boiler a block and a half tall (ADR 0384), the wooden shaft running right through it along x: a stone
     firebox under it, behind the shaft an upright eight-sided bronze boiler with its chimney, and in front a cylinder
@@ -308,7 +582,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

@@ -13,11 +13,12 @@ pub const MAX_BOX: u32 = 32;
 pub const PIXEL: f32 = 1.0 / 32.0;
 /// A painted box is at most this many pixels a side (8 m): its pixels' grid is a `Quad`'s u8 corner. A painting has
 /// no limit (ADR 0323, the developer: big models, a drill of 5 x 5 x 5 blocks); the client draws a box over the
-/// quad's 6 bits in tiles (`TILE`). A model holds at most `MAX_BOXES` boxes (ADR 0081, the design's first guess).
+/// quad's 6 bits in tiles (`TILE`). A model holds at most `MAX_BOXES` boxes (ADR 0081's 64, raised for
+/// the gearbox's solid wheels, ADR 0398).
 pub const MAX_BOX_PX: u32 = 255;
 /// The side of a tile of a box's pixel grid the client draws as one: what `vs_model`'s 6-bit corner reaches.
 pub const TILE: u32 = 63;
-pub const MAX_BOXES: usize = 64;
+pub const MAX_BOXES: usize = 192;
 /// A model's cell drawn as an item when its file sets no `item`, metres (the in-hand size before ADR 0114).
 pub const ITEM_M: f32 = 0.35;
 /// The letters of the voxel rows, in the order of `colours`; '.' is empty.
