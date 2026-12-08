@@ -1,0 +1,119 @@
+# A draft steam jetpack (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (two steel drums side by side over bronze nozzles, a gauge between them); made by tools/paint_clutter.py.
+colours = ["hematite"]
+item = 0.8
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.5, 8.0, 13.0]
+size = [8, 18, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 7.0, 12.25]
+size = [6, 20, 9]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [4.5, 9.0, 14.0]
+size = [10, 16, 6]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [4.25, 11.0, 11.75]
+size = [11, 2, 10]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [4.25, 21.0, 11.75]
+size = [11, 2, 10]
+uv = [42, 29]
+
+[[part.boxes]]
+at = [7.5, 4.5, 15.0]
+size = [4, 4, 4]
+uv = [84, 29]
+
+[[part.boxes]]
+at = [6.5, 1.5, 14.0]
+size = [6, 4, 6]
+uv = [100, 29]
+
+[[part.boxes]]
+at = [5.5, 0.0, 13.25]
+size = [8, 2, 8]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [8.5, 26.0, 16.0]
+size = [2, 3, 2]
+uv = [32, 41]
+
+[[part.boxes]]
+at = [18.5, 8.0, 13.0]
+size = [8, 18, 8]
+uv = [40, 41]
+
+[[part.boxes]]
+at = [19.5, 7.0, 12.25]
+size = [6, 20, 9]
+uv = [72, 41]
+
+[[part.boxes]]
+at = [17.5, 9.0, 14.0]
+size = [10, 16, 6]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [17.25, 11.0, 11.75]
+size = [11, 2, 10]
+uv = [32, 70]
+
+[[part.boxes]]
+at = [17.25, 21.0, 11.75]
+size = [11, 2, 10]
+uv = [74, 70]
+
+[[part.boxes]]
+at = [20.5, 4.5, 15.0]
+size = [4, 4, 4]
+uv = [0, 92]
+
+[[part.boxes]]
+at = [19.5, 1.5, 14.0]
+size = [6, 4, 6]
+uv = [16, 92]
+
+[[part.boxes]]
+at = [18.5, 0.0, 13.25]
+size = [8, 2, 8]
+uv = [40, 92]
+
+[[part.boxes]]
+at = [21.5, 26.0, 16.0]
+size = [2, 3, 2]
+uv = [72, 92]
+
+[[part.boxes]]
+at = [9.5, 28.0, 16.25]
+size = [13, 2, 2]
+uv = [80, 92]
+
+[[part.boxes]]
+at = [13.0, 15.5, 18.0]
+size = [6, 7, 4]
+uv = [0, 102]
+
+[[part.boxes]]
+at = [10.75, 9.0, 9.5]
+size = [2, 16, 4]
+uv = [20, 102]
+
+[[part.boxes]]
+at = [19.25, 9.0, 9.5]
+size = [2, 16, 4]
+uv = [32, 102]

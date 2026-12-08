@@ -1636,6 +1636,20 @@ pub fn suit(p: &mut Paint, air: f32, charge: f32) {
     let low = air < 0.2 || charge < 0.2;
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, low, if low { WARN } else { CYAN });
 }
+/// The steam worn (ADR 0402), a share 0 to 1: a pane where a suit's is, over it when one is worn too (`over`).
+pub fn steam(p: &mut Paint, left: f32, over: bool) {
+    let (pw, bar_h) = (262.0, 10.0);
+    let row = (VITALS_H + 8.0) * if over { 2.0 } else { 1.0 };
+    let (x, y0) = (p.w / 2.0 + 22.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - row);
+    glass(p, x, y0, pw, VITALS_H);
+    let by = y0 + (VITALS_H - bar_h) / 2.0;
+    let name = "STEAM";
+    let track = pw - 24.0 - text_width(name);
+    p.rect(x + 8.0, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
+    p.rect(x + 8.0, by, track * left.clamp(0.0, 1.0), bar_h, [0.86, 0.88, 0.9, 1.0], 0);
+    p.text(x + pw - 8.0 - text_width(name), by - 2.0, name, [1.0, 1.0, 1.0, 0.9]);
+    brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, left < 0.2, if left < 0.2 { WARN } else { CYAN });
+}
 /// The core body temperature's sign (ADR 0296, the developer 2026-11-29: "like Tough As Nails", whose sign is one
 /// round icon over the hotbar): a 16-pixel picture of our own drawn 2 px a pixel, centred over the vitals' panes, one
 /// of five by the core's level (`core_level`): a snowflake (icy, hypothermia), a pale blue orb (cold), a grey one

@@ -79,6 +79,10 @@ pub struct Input {
     pub tilt: f32,
     #[serde(default)]
     pub roll: f32,
+    /// A steam jetpack worn with steam in it (ADR 0402). Not on the wire: the server and the client each say it of their own
+    /// slots (`items::jets`) before a step.
+    #[serde(skip)]
+    pub jet: bool,
     /// Creative flight (ADR 0023): the speed in m/s, 0 walking. No gravity; jump rises, `down` sinks, and
     /// the box still collides. The server takes it from creative players only.
     #[serde(default)]
@@ -466,6 +470,40 @@ pub fn sane(inp: &Input) -> bool {
     inp.fwd.iter().chain(inp.mv.iter()).chain([&inp.pitch, &inp.fly, &inp.turn, &inp.tilt, &inp.roll]).all(|c| c.is_finite()) && inp.t.is_finite()
 }
 
+/// The steam jetpack (ADR 0402; taste defaults): it lifts to `JET_TOP` blocks over the ground or fluid straight below, weaker
+/// over the last `JET_FADE`, at most at `JET_RISE` m/s, and can brake a fall at `JET_PUSH` m/s^2.
+pub const JET_TOP: f64 = 20.0;
+const JET_FADE: f64 = 3.0;
+pub const JET_RISE: f64 = 6.0;
+const JET_PUSH: f64 = 12.0;
+
+/// How far the feet are over the solid block or the fluid straight below, if that is under `most` metres.
+pub fn over_ground(world: &World, feet: DVec3, up: DVec3, most: f64) -> Option<f64> {
+    (0..=most.ceil() as u32).find_map(|k| {
+        let q = feet - up * (k as f64 * BLOCK + 0.05);
+        let top = if solid_at(world, q) {
+            (feet - world.block_centre(world.block_at(q))).dot(up) - 0.5 * BLOCK
+        } else {
+            let r = world.fluid_surface(q)?.0;
+            (feet - world.bodies[world.nearest(feet)].centre).length() - r
+        };
+        Some(top.max(0.0))
+    }).filter(|h| *h < most)
+}
+
+/// The jetpack pushes in the step `inp` takes `p` through: jump held in the air, not rising faster than it lifts, and how high
+/// the feet are. What its steam is counted by.
+pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
+    if !(inp.jet && inp.jump) || inp.fly > 0.0 || p.on_ground {
+        return None;
+    }
+    let up = up(world, p.pos);
+    if p.vel.dot(up) >= JET_RISE || world.fluid_surface(p.pos + up * 0.05).is_some() || on_ladder(world, p.pos) {
+        return None;
+    }
+    over_ground(world, p.pos, up, JET_TOP)
+}
+
 /// One step at the input's own world time (`Input::t`; the world's when 0), the world's clock put back after.
 /// True when it sprinted, as `step`.
 pub fn step_at(world: &mut World, p: &mut Player, inp: &Input, dt: f64) -> bool {
@@ -630,6 +668,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     }
     out_of_bodies(world, p);
     let start = p.pos;
+    let jet = jetting(world, p, inp);
     let (up, pull) = pull(world, p.pos);
     let down = -up;
     let flying = inp.fly > 0.0;
@@ -765,6 +804,10 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                     v_up = if climb { CLIMB } else { JUMP };
                 }
             }
+            if let Some(h) = jet {
+                let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
+                v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
+            }
             // snappy: the horizontal velocity is the wish, on the ground and in the air
             p.vel = wish + up * v_up;
         }
@@ -850,6 +893,33 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 0402: the jetpack lifts to 20 blocks over the ground below and holds there, pushes nothing over that, and without
+    /// steam or with jump let go the body falls.
+    #[test]
+    fn a_jetpack_lifts_twenty_blocks_and_no_more() {
+        let w = world();
+        let spot = ground(&w);
+        let up = super::up(&w, spot);
+        let mut p = Player::at(spot, up.any_orthonormal_vector());
+        let hold = Input { jump: true, jet: true, ..Default::default() };
+        let height = |p: &Player| (p.pos - spot).dot(up);
+        let (mut top, mut pushed) = (0.0f64, 0);
+        for _ in 0..(10.0 / DT) as usize {
+            pushed += jetting(&w, &p, &hold).is_some() as u32;
+            step(&w, &mut p, &hold, DT);
+            top = top.max(height(&p));
+        }
+        assert!((17.0..=20.5).contains(&height(&p)) && top < 20.5 && pushed > 500, "held at {:.2}, top {top:.2}, {pushed} steps", height(&p));
+        // thrown over its top it has nothing to push on till it is back down
+        p.pos = spot + up * 40.0;
+        assert!(jetting(&w, &p, &hold).is_none());
+        // no steam: down it comes
+        p.pos = spot + up * 15.0;
+        let dry = Input { jet: false, ..hold };
+        (0..(1.0 / DT) as usize).for_each(|_| drop(step(&w, &mut p, &dry, DT)));
+        assert!(height(&p) < 10.0, "{:.2}", height(&p));
+    }
 
     /// A box whose grid comes out in the thousands is not on it (under layer 0, or a broken body's centre): it
     /// asks the few cells its middle covers instead, so no position stalls a tick (bugs/2026-12-03_17-28-50: a

@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0003;
+pub const PROTOCOL: u32 = 0x7A_0004;
 
 impl ToServer {
     /// This build's first message.
@@ -452,9 +452,9 @@ pub struct Player {
     /// The item in its hand (its selected slot's; 0 none), sent with the roster once a second (ADR 0117): a
     /// client lights the world from another player's held torch or lamp by it.
     pub hand: u16,
-    /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
+    /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, then the pack's (ADR 0402), 0 none; with the roster, so
     /// its figure is drawn dressed.
-    pub wear: [u16; 4],
+    pub wear: [u16; 5],
     /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
     /// torch there lights the world as one in its hand does.
     pub off: u16,

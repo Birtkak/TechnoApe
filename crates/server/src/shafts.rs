@@ -73,6 +73,10 @@ fn beside(b: Block) -> [Block; 4] {
     [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].map(|d| Block { pos: b.pos + d, ..b })
 }
 
+/// Seconds a boiler fills a worn steam tank in, and how near its middle the feet must be, m (ADR 0402; taste defaults).
+const FILL_S: f64 = 8.0;
+const FILL_REACH: f64 = 2.5;
+
 impl Server {
     /// Whether the part `m` at `b` blows a fire now: a furnace beside it that burns and names it (`FurnaceDef::blast`).
     fn blows(&self, b: Block, m: u16) -> bool {
@@ -218,5 +222,38 @@ impl Server {
     /// Every step's work summed.
     pub fn shaft_ledger(&self) -> shaft::Ledger {
         self.shafts.ledger
+    }
+
+    /// The steam carried on players' backs (ADR 0402): a jetpack that pushed since is told ten times a second (`Event::Jet`), and a
+    /// tank worn beside a boiler with steam up fills in `FILL_S`, a whole one for a tenth of a bucket of the boiler's water.
+    pub(super) fn steam_gear(&mut self) {
+        if self.tick % 2 == 0 {
+            let jetted = self.clients.iter_mut().filter_map(|c| std::mem::take(&mut c.jetted).then_some(c.player.id));
+            self.events.extend(jetted.map(|by| Event::Jet { by }));
+        }
+        const EVERY: u64 = 5;
+        if self.tick % EVERY != 0 {
+            return;
+        }
+        let share = EVERY as f64 / TICK_HZ / FILL_S;
+        for c in self.clients.iter_mut().filter(|c| c.vitals.dead.is_none() && items::steam_worn(&c.slots).is_some_and(|s| s.1 < 1.0)) {
+            for (k, f) in self.furnaces.iter_mut() {
+                let b = unkey(*k);
+                if b.body as usize != self.world.frame_at(c.phys.pos) || self.world.block_centre(b).distance(c.phys.pos) > FILL_REACH {
+                    continue;
+                }
+                let m = self.world.block(b);
+                let steams = SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) && RECIPES.furnace(m).is_some_and(|d| f.working(d, &RECIPES));
+                // (a bucket `/give` made holds no counted units and gives them free, as it boils free)
+                if let Some(w) = f.slots.iter_mut().flatten().find(|s| steams && ITEMS.get(s.item).is_some_and(|d| d.full.is_some())) {
+                    // (its last unit is the boiler's own: at none it would count as one `/give` made)
+                    let take = ((engine::liquid::U as f64 * 0.1 * share) as u64).min(w.payload.saturating_sub(1));
+                    w.payload -= take;
+                    self.removed += take as i64;
+                    c.inv_dirty |= items::use_steam(&mut c.slots, -share);
+                    break;
+                }
+            }
+        }
     }
 }

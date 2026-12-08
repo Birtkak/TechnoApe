@@ -986,3 +986,14 @@ variants = 2
 pitch = 0.06
 from = [{ base = "base.crack", gain = 1.0 }, { base = "base.crunch", gain = 0.7, delay = 0.03 }, { base = "base.thud", gain = 0.5 }]
 chain = [{ pitch = -3 }, { lowpass = 4000, q = 0.7 }]
+
+# a jetpack's push, ten a second over each other: steam out of two nozzles, low enough not to hurt the ears
+[[sound]]
+name = "jet"
+bus = "world"
+reach = 32
+gain = 0.16
+variants = 6
+pitch = 0.04
+from = [{ base = "base.whoosh" }]
+chain = [{ pitch = 3 }, { lowpass = 2600 }]

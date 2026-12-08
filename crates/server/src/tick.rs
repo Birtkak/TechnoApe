@@ -181,7 +181,7 @@ impl Server {
             let spawn = self.spawn();
             self.clients.push(Client {
                 link,
-                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 4], off: 0 },
+                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 5], off: 0 },
                 phys: phys::Player::at(spawn, DVec3::X),
                 input: None,
                 queue: VecDeque::new(),
@@ -220,7 +220,8 @@ impl Server {
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
-                sent_hand: (AIR, [0; 4], 0),
+                sent_hand: (AIR, [0; 5], 0),
+                jetted: false,
                 seat: None,
                 sent_seat: None,
                 beam: None,
@@ -553,6 +554,7 @@ impl Server {
                     let inp = if c.vitals.dead.is_some() { vitals::still(inp) } else { inp };
                     // a sprint takes hunger over the floor, at the hunger of this step (ADR 0118)
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
+                    let inp = jet(c, &self.world, inp);
                     let before = c.phys;
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
@@ -581,6 +583,7 @@ impl Server {
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
+        self.steam_gear();
         lap.mark("steps");
         for line in deaths {
             self.died(&line);
@@ -1202,7 +1205,7 @@ impl Server {
         // (with what each holds, ADR 0117: another's held torch lights the world for everyone; a change of it is
         // sent at once)
         // (and what each wears, ADR 0300: a change sent at once too)
-        let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), std::array::from_fn(|k| c.slots.get(items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item)), c.slots.get(items::OFFHAND).copied().flatten().map_or(0, |s| s.item));
+        let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), items::seen_worn(&c.slots), c.slots.get(items::OFFHAND).copied().flatten().map_or(0, |s| s.item));
         if roster || self.tick % TICK_HZ as u64 == 0 || self.clients.iter().any(|c| c.sent_hand != holds(c)) {
             for c in &mut self.clients {
                 c.sent_hand = holds(c);
@@ -1399,12 +1402,25 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     let inp = if c.creative { inp } else { Input { fly: 0.0, ..inp } };
     let inp = if dead { vitals::still(inp) } else { inp };
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
+    let inp = jet(c, world, inp);
     let before = c.phys;
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
     live(c, world, gas, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
+}
+
+/// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it will push: creative uses none.
+fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
+    let inp = Input { jet: items::jets(&c.slots), ..inp };
+    if c.seat.is_none() && phys::jetting(world, &c.phys, &inp).is_some() {
+        c.jetted = true;
+        if let Some((s, _)) = items::steam_worn(&c.slots).filter(|_| !c.creative) {
+            c.inv_dirty |= items::use_steam(&mut c.slots, phys::DT / s.seconds);
+        }
+    }
+    inp
 }
 
 /// A seated client's step (ADR 0216): true when it sat this step (`phys::sit`), which then stands

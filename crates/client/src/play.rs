@@ -2841,6 +2841,9 @@ impl App {
                 let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
                 hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
             }
+            if let Some((_, left)) = engine::items::steam_worn(&self.inv) {
+                hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
+            }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
             hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
             rects.extend(p.out);

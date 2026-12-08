@@ -1023,7 +1023,37 @@ def parts():
         round_(m, y, 19, 2, ("band", n), bronze)
     m.box((14.5, 25, 14.5), (3, 4, 3), copper("outlet"))
     m.box((12.5, 27.5, 15), (7, 2, 2), metal("tap", None, "wrought iron"))
-    return written + m.write("hematite", "a steel drum, two bronze bands, a tap on top", item=0.6)
+    written += m.write("hematite", "a steel drum, two bronze bands, a tap on top", item=0.6)
+
+    # steam on your back: one drum upright on leather straps, and the jetpack's two over their nozzles
+    def drum(m, x, n, y=5):
+        m.box((x - 4, y, 13), (8, 18, 8), steel((n, "drum")))
+        m.box((x - 3, y - 1, 12.25), (6, 20, 9), steel((n, "deep")))
+        m.box((x - 5, y + 1, 14), (10, 16, 6), steel((n, "wide")))
+        for k, dy in enumerate([3, 13]):
+            m.box((x - 5.25, y + dy, 11.75), (11, 2, 10), bronze((n, "band", k)))
+
+    def strap(face, x, y, w, h):
+        return R("leather", 3 + rnd("strap", face, x, y))
+    m = Model("steam tank", 128)
+    drum(m, 16, 0)
+    for k, x in enumerate([11.5, 18.5]):
+        m.box((x, 6, 9.5), (2, 17, 3), strap)
+    m.box((15, 23, 15.5), (2, 4, 2), copper("outlet"))
+    m.box((13, 25.5, 14), (6, 6, 2), bronze("gauge"), sides={"+z": dial})
+    written += m.write("hematite", "a steel drum on leather straps, its gauge on top", item=0.7)
+    m = Model("steam jetpack", 128)
+    for n, x in enumerate([9.5, 22.5]):
+        drum(m, x, n, 8)
+        m.box((x - 2, 4.5, 15), (4, 4, 4), copper((n, "neck")))
+        m.box((x - 3, 1.5, 14), (6, 4, 6), bronze((n, "nozzle")))
+        m.box((x - 4, 0, 13.25), (8, 2, 8), bronze((n, "mouth")))
+        m.box((x - 1, 26, 16), (2, 3, 2), copper((n, "outlet")))
+    m.box((9.5, 28, 16.25), (13, 2, 2), copper("crossover"))
+    m.box((13, 15.5, 18), (6, 7, 4), bronze("gauge"), sides={"+z": dial})
+    for k, x in enumerate([10.75, 19.25]):
+        m.box((x, 9, 9.5), (2, 16, 4), strap)
+    return written + m.write("hematite", "two steel drums side by side over bronze nozzles, a gauge between them", item=0.8)
 
 
 def flint_tools():

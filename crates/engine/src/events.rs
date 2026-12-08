@@ -47,6 +47,8 @@ pub enum Event {
     /// A meteoroid on its way (ADR 0343; `Meteor` is no longer sent): it is at `from` metres from cell `at`'s
     /// centre flying at `v` m/s, `size` m across, and by its path (`impact::flight`) strikes `at` in `secs` s.
     Meteoroid { at: Block, from: [f32; 3], v: [f32; 3], secs: f32, size: f32 },
+    /// Player `by`'s jetpack pushes (ADR 0402): sent a few times a second while it does, for its steam and its hiss.
+    Jet { by: u32 },
 }
 
 impl Event {
@@ -55,14 +57,14 @@ impl Event {
         match self {
             Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
-            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
+            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } => None,
         }
     }
     /// The player it happened to or who caused it.
     pub fn by(&self) -> Option<u32> {
         match self {
             Event::Edit { by, .. } => *by,
-            Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
+            Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } => Some(*by),
             Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } => None,
         }
     }
@@ -102,6 +104,7 @@ mod tests {
             (Event::Laid { at, by: 7 }, vec![7, 0, 2, 6, 7, 144, 3, 7]),
             (Event::Boil { at, kind: 0 }, vec![8, 0, 2, 6, 7, 144, 3, 0]),
             (Event::Erupt { at }, vec![9, 0, 2, 6, 7, 144, 3]),
+            (Event::Jet { by: 7 }, vec![14, 7]),
             (Event::Killed { id: 9, kind: 1, at, pos: [0.0; 3], fwd: [0.0; 3] }, [vec![12, 9, 1, 0, 2, 6, 7, 144, 3], vec![0; 36]].concat()),
         ];
         for (e, want) in cases {

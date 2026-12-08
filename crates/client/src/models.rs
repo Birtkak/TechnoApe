@@ -214,8 +214,8 @@ impl Loaded {
 
 /// The name of look `look` dressed in `wear` (the items in `items::WEAR`'s slots, 0 none): the look itself when
 /// nothing is worn.
-pub fn dressed_name(look: &str, wear: [u16; 4]) -> String {
-    if wear == [0; 4] {
+pub fn dressed_name(look: &str, wear: [u16; 5]) -> String {
+    if wear == [0; 5] {
         return look.to_string();
     }
     format!("{look}{DRESSED}{}", wear.map(|w| w.to_string()).join(","))
@@ -228,7 +228,7 @@ pub const DRESSED: &str = " dressed ";
 /// shirt or chestpiece over the body and the upper arms, the pants over the thighs and the shins' upper half, the
 /// boots over the shins' lower half (a cap only over the head's boxes that reach its top). The cloths are painted below the look's own painting. None for a look with no
 /// painting kept.
-pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
+pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let paint = base.paint.as_ref()?;
     let mut model = base.model.clone();
     // (part names, the share of each box's height covered: from, to, of its height from the foot)
@@ -243,6 +243,28 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         let stuff = ["leather", "copper"].iter().position(|s| d.name.starts_with(s)).map_or(0, |k| k + 1);
         let cloth = [[196, 172, 112], [122, 80, 46], [206, 116, 66]][stuff];
+        // steam gear on the back (ADR 0402): a drum and its pipe, a jetpack's two drums over bronze nozzles
+        if k == 4 {
+            let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
+            let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
+            let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
+            let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
+                let cloth = [[124, 130, 138], [186, 124, 62]][stuff - 3];
+                add.push((pi, engine::models::Bx { at: [x, b.at[1] + y, z], size, turn: [0.0; 3], uv: [0, 0] }, cloth, stuff));
+            };
+            put(mid - 4.0, 4.0, z - 0.5, [8, 7, 2], 4);
+            if d.steam.is_some_and(|s| s.jet) {
+                for x in [mid - 6.5, mid + 1.5] {
+                    put(x, 2.0, z - 5.0, [5, 12, 5], 3);
+                    put(x + 1.0, 1.0, z - 4.0, [3, 14, 3], 4);
+                    put(x + 0.5, -2.0, z - 4.5, [4, 3, 4], 4);
+                }
+            } else {
+                put(mid - 3.5, 1.0, z - 6.0, [7, 12, 6], 3);
+                put(mid - 2.5, 0.0, z - 5.0, [5, 15, 4], 4);
+            }
+            continue;
+        }
         for &(name, lo, hi) in COVER[k] {
             let Some(pi) = model.parts.iter().position(|p| p.name == name) else { continue };
             // a cap only over the boxes that reach the head's top: not the muzzle, not the ears
@@ -285,6 +307,10 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
                 let row = y.saturating_sub(b.size[2]) % 4;
                 let k = if stuff == 2 {
                     0.9 + n as f32 * 0.02 + [0.22, if x % 4 == 1 { 0.3 } else { 0.0 }, -0.04, -0.3][row as usize]
+                } else if stuff > 2 {
+                    // sheet metal, a darker seam near each end
+                    let y = y.saturating_sub(b.size[2]);
+                    0.92 + n as f32 * 0.025 - if y == 2 || y + 3 == b.size[1] { 0.25 } else { 0.0 } + if y == 0 { 0.15 } else { 0.0 }
                 } else if stuff == 1 {
                     0.86 + n as f32 * 0.04 - if y == b.size[2] || y + 1 == nh { 0.25 } else { 0.0 }
                 } else {
@@ -1210,7 +1236,7 @@ impl Models {
 
     /// Look `look` dressed in `wear` (ADR 0300): its name when it is made; else asked of a worker once, and the
     /// look undressed meanwhile (or when it cannot be dressed).
-    pub fn dressed(&mut self, look: &str, wear: [u16; 4]) -> String {
+    pub fn dressed(&mut self, look: &str, wear: [u16; 5]) -> String {
         let name = dressed_name(look, wear);
         if name == look || drawn(&self.list, &name).is_some() {
             return name;
@@ -3213,10 +3239,10 @@ want {want:?}");
     fn a_look_is_dressed_over_the_parts_its_clothes_cover() {
         let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
         let base = shipped("ape chimp brown");
-        assert!(dress(&base, [0; 4]).is_none());
+        assert!(dress(&base, [0; 5]).is_none());
         let boxes = |l: &Loaded, part: &str| l.model.parts.iter().find(|p| p.name == part).map_or(0, |p| p.boxes.len());
-        let all = dress(&base, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots")]).unwrap();
-        assert_eq!(all.name, dressed_name(&base.name, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots")]));
+        let all = dress(&base, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]).unwrap();
+        assert_eq!(all.name, dressed_name(&base.name, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]));
         for (part, more) in [("body", 1), ("arm_l", 1), ("fore_l", 0), ("leg_r", 1), ("shin_r", 2)] {
             assert_eq!(boxes(&all, part), boxes(&base, part) * (1 + more), "{part}");
         }
@@ -3225,11 +3251,15 @@ want {want:?}");
         // the cap: over the head's top, wider than it, its foot above the head's middle
         let head = |l: &Loaded| l.model.parts.iter().find(|p| p.name == "head").unwrap().boxes.clone();
         let n = head(&base).len();
-        let (h, cap) = (head(&base)[0].clone(), head(&dress(&base, [it("fibre cap"), 0, 0, 0]).unwrap())[n].clone());
+        let (h, cap) = (head(&base)[0].clone(), head(&dress(&base, [it("fibre cap"), 0, 0, 0, 0]).unwrap())[n].clone());
         assert!(cap.at[1] > h.at[1] + h.size[1] as f32 / 2.0 && cap.at[1] + cap.size[1] as f32 > h.at[1] + h.size[1] as f32 && cap.size[0] == h.size[0] + 2);
         // and the boots only on the shins' lower part
-        let only_boots = dress(&base, [0, 0, 0, it("fibre boots")]).unwrap();
+        let only_boots = dress(&base, [0, 0, 0, it("fibre boots"), 0]).unwrap();
         assert_eq!((boxes(&only_boots, "shin_l"), boxes(&only_boots, "head")), (boxes(&base, "shin_l") * 2, boxes(&base, "head")));
+        // a jetpack hangs behind the back, clear of the body in front (ADR 0402)
+        let jet = dress(&base, [0, 0, 0, 0, it("steam jetpack")]).unwrap();
+        let back = |l: &Loaded| l.model.parts.iter().find(|p| p.name == "body").unwrap().boxes.iter().map(|b| b.at[2]).fold(f32::MAX, f32::min);
+        assert!(back(&jet) < back(&base) - 4.0 && boxes(&jet, "head") == boxes(&base, "head"));
         // its picture for the inventory is made too
         assert!(all.pictures[1].is_some());
     }

@@ -287,3 +287,47 @@ fn twenty_lines_cost() {
     println!("{{\"lines\":20,\"shafts_and_chutes_us_a_tick\":{us:.1}}}");
     assert!(s.shaft_speed(edits[5].0) > 0.0);
 }
+
+/// ADR 0402: a jetpack lifts its player on the server while its steam lasts, is told to who sees it, and fills again beside a boiler
+/// with steam up, for some of its water; a cold boiler fills nothing.
+#[test]
+fn a_jetpack_burns_its_steam_and_fills_at_a_boiler() {
+    let (mut s, l) = server_with(1);
+    let (feet, air) = on_land(&s);
+    let boiler = Block { pos: air.pos + glam::IVec3::new(1, 0, 0), ..air };
+    let edits = [(boiler, BLOCKS.id("portable boiler"))];
+    s.world.set_block(boiler, edits[0].1);
+    s.note_shafts(&edits);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    s.clients[0].slots[items::WORN] = Some(Stack::new(id("steam jetpack"), 1));
+    s.clients[0].phys.pos = feet;
+    let up = phys::up(&s.world, feet);
+    s.clients[0].input = Some(Input { jump: true, ..Default::default() });
+    drain(&l[0]);
+    wait(&mut s, 6.0);
+    let (high, left) = ((s.clients[0].phys.pos - feet).dot(up), items::steam_worn(&s.clients[0].slots).unwrap().1);
+    assert!(high > 10.0 && high < 21.0 && left > 0.35 && left < 0.65, "{high:.1} m up, {left:.2} of the steam left");
+    let by = s.clients[0].player.id;
+    assert!(events(&drain(&l[0])).contains(&Event::Jet { by }), "told");
+    wait(&mut s, 8.0);
+    assert!(!items::jets(&s.clients[0].slots), "empty");
+    // back down beside the boiler, cold, then with steam up
+    let c = &mut s.clients[0];
+    (c.phys.pos, c.phys.vel, c.input) = (feet, DVec3::ZERO, Some(Default::default()));
+    c.vitals = Default::default();
+    c.was = DVec3::ZERO;
+    let mut f = Furnace::default();
+    let full = engine::liquid::U;
+    f.slots[IN] = Some(Stack { payload: full as u64, ..Stack::new(id("water bucket"), 1) });
+    f.slots[FUEL] = Some(Stack::new(id("log"), 64));
+    s.furnaces.insert(key(boiler), f);
+    wait(&mut s, 10.0);
+    assert!(!items::jets(&s.clients[0].slots), "a cold boiler gives no steam");
+    let def = engine::recipes::RECIPES.furnace(BLOCKS.id("portable boiler")).unwrap();
+    assert!(s.furnaces.get_mut(&key(boiler)).unwrap().kindle(def, &engine::recipes::RECIPES, &mut Vec::new()));
+    let gone = s.removed;
+    wait(&mut s, 40.0);
+    assert_eq!(items::steam_worn(&s.clients[0].slots).unwrap().1, 1.0, "full");
+    let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
+    assert!(s.removed - gone == full - left && full - left > full / 10 && full - left < full / 5, "{left} of {full} left");
+}
