@@ -564,6 +564,16 @@ Limits: the water's own surface takes no shadow of gas; from up among the clouds
 Cost: `docs/perf-debt.md`.
 Replaces: 0392's march in the water, and 0397's limits and its light in the vertex stage.
 
+## Gas is see-through blocks on the world's grid [0401, 2026-12-08]
+The developer: "Make the steam and soot still as see trough and clean but more voxy and blocky". Each billow had cubes of its
+own, ten across, and twenty billows over one another were a blur.
+- **One grid for all gas** (`puff_grid`, shader_sky_fx.wgsl): the cubes are a power-of-two share of a block, along the blocks'
+  own columns and layers, so billows that overlap fill the same cubes. The cubes stand still and the gas drifts through them,
+  as the clouds' do. Two to four across a billow.
+- **A pane a cube:** a billow shows its front cubes only, each one even see-through tone, its faces lit apart as a block's.
+- The shadows fall by the same cubes.
+Replaces: 0395's grid of 10 x 10 x 10 a billow, and 0397's way through every cube of it.
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
