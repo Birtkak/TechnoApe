@@ -220,9 +220,12 @@ tried. Newest first; strike a line out when it is done.
     `locate` and three `upsample_at`) for the same column and height; a memo a second would halve it. **Tried 2026-12-01 (perf batch), dropped:** a memo a second of each column's direction, air column, humidity and `Weather::here` at a height (shared by the water's heat, `here` and the snow's air; same hash) left a second's tick level (10 players on the 1536 planet, `snow_always`, 10,890 live columns, play build, `slot.sh measure`: 15.7 ms before, 15.5 and 16.0 after; the others 3.2-3.3). `s_snow` is about 6.7 ms of it: the cost is `Snow::step`'s own per-column reads (`Solid::air`'s height, rock heat and pressure, `open_floor`), not the repeated directions.
   - `liquid.rs::open_ends`'s second pass (`start == false`) still fills `grow`, `feed` and `rainfed`, which it
     drops; guarding them needs a careful read of what `river_of` memoises.
-  - `clutter::aim_thing` asks `World::block_at` (a warped `locate`) every 5 cm along the ray, about 100 a frame,
-    and `clutter::column` builds a chunk's whole edit list (`edits_for`) to test one column: both on the frame
-    thread.
+  - `clutter::aim_thing` asks `World::block_at` (a warped `locate`) every 5 cm along the ray, about 100 a frame, on the
+    frame thread: 57 us a call looking ahead over untouched land (2026-12-08, `clutter::tests::aim_over_a_mine_cost`,
+    play profile, PC shared). ~~`clutter::column` builds a chunk's whole edit list (`edits_for`) to test one column~~:
+    done 2026-12-08, the column's cells are asked; over a mine of 18,432 dug blocks 1,190 -> 45 us a frame.
+  - A flame the water reached (`server/tick.rs`, `wet`): every placed torch is asked for water on each tick any water
+    moved, 0.45 ms for 500 torches (2026-12-08). Left: only worth it in a base with very many.
   - The journal's look ray (`server/tick.rs` about line 740, `edit::aim`): up to 160 `block_at` a player every
     10 ticks. Skipping it when the journal has no `look:` entry left would keep the hash; spreading players over
     ticks would not.

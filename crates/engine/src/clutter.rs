@@ -539,14 +539,18 @@ fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>>
         return None;
     }
     let key = Key { body: b.body, face: b.face, level: 0, pos: under.pos.div_euclid(IVec3::splat(CS)) };
-    let c0 = key.pos * CS - 1;
-    let col = (i - c0.x) as usize + (j - c0.y) as usize * P;
-    if world.edits_for(key).iter().any(|&(c, _)| c as usize % (P * P) == col) {
+    if touched(world, key, i, j) {
         return None;
     }
     // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
     let wet = body.water_at(b.face, i, j).is_some_and(|w| z as f64 <= w.0 && (body.gen < crate::world::LAKE_SILLS || (z as f64) < w.0));
     Some((body, seed, tile, top, biome, wet))
+}
+
+/// Whether column (i, j) of chunk `key` (level 0) holds an edit in the chunk's padded layers, those its mesh reads.
+fn touched(world: &World, key: Key, i: i32, j: i32) -> bool {
+    // (asked cell by cell: the chunk's whole list, copied for each column the aim passes, took 1.2 ms a frame over a mine)
+    (-1..=CS).any(|dz| world.edit(Block { body: key.body, face: key.face, pos: IVec3::new(i, j, key.pos.z * CS + dz) }).is_some())
 }
 
 /// A plant's hit box in its cell (ADR 0147): this wide each way of the plant's middle (times its width), as high
@@ -1120,6 +1124,72 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             std::hint::black_box(aim_thing(&w, &still, e, d, 8.0, 0.0, VEGETATION[2], |_, _| true));
         }
         eprintln!("aim_thing: {:.1} us a call", t0.elapsed().as_secs_f64() * 1e6 / n as f64);
+    }
+
+    /// A column is touched when the chunk's whole list of edits, as its mesh reads it, has one in it: one at each
+    /// padded layer and one past either end, with the client's far summary and without.
+    #[test]
+    fn a_touched_column_is_one_the_mesh_sees_an_edit_in() {
+        let mut w = World::new(256, 32, 1);
+        let key = Key { body: 0, face: 2, level: 0, pos: IVec3::new(1, 2, 1) };
+        let at = key.pos * CS;
+        // columns (k, 0) to (k, 31) by layer, -2 to CS + 1, and the neighbours' columns beside the chunk
+        for (n, dz) in (-2..CS + 2).enumerate() {
+            let n = n as i32;
+            w.set_block(Block { body: 0, face: 2, pos: at + IVec3::new(n % CS, 5 + n / CS, dz) }, 1);
+            w.set_block(Block { body: 0, face: 2, pos: at + IVec3::new(-1, n % CS, dz) }, 1);
+        }
+        for far in [false, true] {
+            if far {
+                w.open_far();
+            }
+            let slow: std::collections::HashSet<usize> = w.edits_for(key).iter().map(|e| e.0 as usize % (P * P)).collect();
+            let mut n = 0;
+            for (i, j) in (0..CS).flat_map(|i| (0..CS).map(move |j| (i, j))) {
+                let is = touched(&w, key, at.x + i, at.y + j);
+                assert_eq!(is, slow.contains(&((i + 1) as usize + (j + 1) as usize * P)), "column {i} {j}, far {far}");
+                n += is as i32;
+            }
+            assert_eq!(n, CS + 2, "the padded layers' columns alone");
+        }
+    }
+
+    /// The aim's cost over a mine, as the client asks it each frame (`open_far`): every other column dug `deep`
+    /// blocks from 3 under the ground, 48 m about the spawn.
+    /// `cargo test --profile play -p engine aim_over_a_mine_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn aim_over_a_mine_cost() {
+        use glam::DVec3;
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let mut w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
+        w.open_far();
+        let (f, si, sj) = w.bodies[0].locate(w.bodies[0].spawn);
+        let mut dug = 0;
+        for deep in [0, 2, 16] {
+            for (i, j) in (-24..24).flat_map(|a| (-24..24).map(move |c| (si as i32 + a, sj as i32 + c))) {
+                let tile = w.bodies[0].tile(f as u8, 0, i.div_euclid(CS), j.div_euclid(CS));
+                let z = w.bodies[0].first_air(tile.h[(i.rem_euclid(CS) + 1) as usize + (j.rem_euclid(CS) + 1) as usize * P]);
+                for d in (0..deep).filter(|_| (i + j) % 2 == 0) {
+                    w.set_block(Block { body: 0, face: f as u8, pos: IVec3::new(i, j, z - 4 - d) }, 0);
+                    dug += 1;
+                }
+            }
+            let b = &w.bodies[0];
+            let e = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+            let t0 = std::time::Instant::now();
+            for k in 0..2000 {
+                // ahead and down, a turn about
+                let a = k as f64 * 0.7;
+                let (x, y) = (b.spawn.any_orthonormal_vector(), b.spawn.cross(b.spawn.any_orthonormal_vector()));
+                let d: DVec3 = (x * a.cos() + y * a.sin() - b.spawn * 0.3).normalize();
+                std::hint::black_box(aim_thing(&w, &still, e, d, 8.0, 0.0, VEGETATION[2], |_, _| true));
+            }
+            println!("{{\"dug\":{},\"aim_us\":{:.1}}}", w.edits.values().map(|m| m.len()).sum::<usize>(), t0.elapsed().as_secs_f64() * 1e6 / 2000.0);
+        }
+        assert!(dug > 0);
     }
 
     /// A plant is aimed at by its hit box (ADR 0147): from above at its middle it is hit before the
