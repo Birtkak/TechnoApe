@@ -1,11 +1,13 @@
-//! Which neighbours are joined, for the connected looks: a model's parts named `link+x`, `link-x`, `link+z` and
-//! `link-z` are drawn only on the sides where `linked` holds (client `models.rs`, the guide screen). One rule for
-//! every kind of network, each asked in turn: shafts today; pipes and belts add theirs here.
+//! Which neighbours are joined, for the connected looks: a model's parts named `link+x`, `link-x` and so on for y (up)
+//! and z are drawn only on the sides where `linked` holds, parts named `open+y` and so on only where it does not
+//! (client `models.rs`, the guide screen). One rule for every kind of network, each asked in turn: shafts and chutes
+//! today; pipes and belts add theirs here.
 use glam::IVec3;
 
 /// Whether block `a` and block `b`, one grid step `d` from it, are joined.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    crate::shaft::linked(a, b, d)
+    let chute = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == "chute");
+    crate::shaft::linked(a, b, d) || d.x == 0 && d.y == 0 && a == b && chute(a)
 }
 
 /// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
@@ -57,6 +59,18 @@ mod tests {
         assert_eq!(turn(id("gearbox"), |d| if d == b { id("wooden shaft 1") } else { 0 }), 0);
         for m in ["crusher", "sawmill", "trip hammer", "wire drawer"] {
             assert_eq!(turn(id(m), |d| if d == b { id("gearbox") } else if d == a { id("crusher") } else { 0 }), 1, "{m}");
+        }
+    }
+
+    /// Chutes one on another are joined, side by side not; a chute joins no chest or machine over or under it, nor those it.
+    #[test]
+    fn chutes_link_up_and_down() {
+        let id = |n: &str| BLOCKS.id(n);
+        let chute = id("chute");
+        assert!(linked(chute, chute, IVec3::Z) && linked(chute, chute, -IVec3::Z));
+        assert!(!linked(chute, chute, IVec3::X) && !linked(chute, chute, -IVec3::Y));
+        for m in ["chest", "crusher", "wooden shaft", "air"] {
+            assert!(!linked(chute, id(m), IVec3::Z) && !linked(id(m), chute, -IVec3::Z), "{m}");
         }
     }
 

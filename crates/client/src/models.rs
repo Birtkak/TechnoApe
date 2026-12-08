@@ -59,21 +59,34 @@ pub struct Loaded {
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)>>,
     /// A player's look's painting, kept to dress it (`dress`, ADR 0300); none for every other model.
     pub paint: Option<std::sync::Arc<engine::models::Painting>>,
-    /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn,
-    /// 0 always drawn (a missing entry too).
+    /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn, or
+    /// with `OPEN` must not be (`shows`); 0 always drawn (a missing entry too).
     pub links: Vec<u8>,
 }
 
 /// The connected looks' sides (`engine::links`): a part named so, and the parts under it, is drawn only while the
-/// neighbour on that side of the model as drawn at turn 0 is joined; its bit is 1 << its place here. (x, z) in the
-/// model's axes.
-pub const LINKS: [(&str, [i32; 2]); 4] = [("link+x", [1, 0]), ("link-x", [-1, 0]), ("link+z", [0, 1]), ("link-z", [0, -1])];
+/// neighbour on that side of the model as drawn at turn 0 is joined; its bit is 1 << its place here. (x, y up, z) in the
+/// model's axes. A part named `open` in place of `link` is drawn only while that neighbour is not joined (`OPEN`).
+pub const LINKS: [(&str, [i32; 3]); 6] = [("link+x", [1, 0, 0]), ("link-x", [-1, 0, 0]), ("link+z", [0, 0, 1]), ("link-z", [0, 0, -1]), ("link+y", [0, 1, 0]), ("link-y", [0, -1, 0])];
+/// On a side's bit of `Loaded::links`: drawn while that side is not joined (a chute's funnel, its spout).
+pub const OPEN: u8 = 1 << 7;
 
-/// The side bit part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS`, else 0.
+/// Whether what waits for `side` (`Loaded::links`) is drawn with the sides `joined`.
+pub fn shows(side: u8, joined: u8) -> bool {
+    side == 0 || (joined & side & !OPEN != 0) == (side & OPEN == 0)
+}
+
+/// The side part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS` (with `OPEN` for an `open`), else 0.
 fn link_of(m: &Model, mut i: usize) -> u8 {
     loop {
-        if let Some(k) = LINKS.iter().position(|(n, _)| *n == m.parts[i].name) {
-            return 1 << k;
+        let name = &m.parts[i].name;
+        for (k, (n, _)) in LINKS.iter().enumerate() {
+            if name == n {
+                return 1 << k;
+            }
+            if name.strip_prefix("open").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
+                return 1 << k | OPEN;
+            }
         }
         match m.up[i] {
             Some(u) => i = u,
@@ -82,11 +95,10 @@ fn link_of(m: &Model, mut i: usize) -> u8 {
     }
 }
 
-/// The grid step (i, j, 0) to side `k` of `LINKS` of a model turned `turn` quarter turns (`turned`).
+/// The grid step (i, j, layer) to side `k` of `LINKS` of a model turned `turn` quarter turns (`turned`).
 pub(crate) fn side_step(turn: u8, k: usize) -> glam::IVec3 {
-    let [x, z] = LINKS[k].1;
-    let v = turned(turn).transform_vector3(Vec3::new(x as f32, 0.0, z as f32));
-    glam::IVec3::new(v.z.round() as i32, v.x.round() as i32, 0)
+    let v = turned(turn).transform_vector3(Vec3::from(LINKS[k].1.map(|v| v as f32)));
+    glam::IVec3::new(v.z.round() as i32, v.x.round() as i32, v.y.round() as i32)
 }
 
 /// The sides (bits of `LINKS`) of the model of block `id` placed in cell `b` whose neighbour is joined to it
@@ -1881,7 +1893,7 @@ impl Models {
                 let first = self.pieces.len() as u32;
                 let side = l.links.get(pi).copied().unwrap_or(0);
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if side != 0 && joined.get(&(m, k)).copied().unwrap_or(0) & side == 0 {
+                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(0)) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
@@ -1929,10 +1941,10 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
 /// one, nearly level; both from its painting when it has painted boxes.
 fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
     let (yaw, pitch) = picture_view(l);
-    // (an item's picture shows none of its connected looks: nothing is joined to it)
+    // (nothing is joined to an item's picture)
     // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
     let mut bare = l.model.clone();
-    for i in (0..bare.parts.len()).filter(|&i| link_of(&l.model, i) != 0) {
+    for i in (0..bare.parts.len()).filter(|&i| !shows(link_of(&l.model, i), 0)) {
         bare.parts[i].boxes.clear();
     }
     let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();
@@ -3124,6 +3136,32 @@ want {want:?}");
         assert_eq!(linked_sides(&w, b, crusher), 1 << 2, "the crusher's coupling on its shaft's end, where the shaft is");
         w.set_block(next, shaft);
         assert_eq!(linked_sides(&w, b, crusher), 1 << 2 | 1 << 0, "driven both ways: in line with the one, the other at its side");
+    }
+
+    /// A lone chute shows its funnel and its spout; stacked, the funnel is on the top one only, the spout on the bottom one
+    /// only, and a pipe runs up between; a chest or a machine over or under it changes nothing.
+    #[test]
+    fn stacked_chutes_are_one_pipe() {
+        let chute = BLOCKS.id("chute");
+        let l = shipped("chute");
+        let mut w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: glam::IVec3::new(10, 10, 20) };
+        let at = |k: i32| Block { pos: b.pos + glam::IVec3::Z * k, ..b };
+        let seen = |w: &World, b: Block| -> Vec<&str> {
+            let joined = linked_sides(w, b, chute);
+            ["open+y", "link+y", "open-y"].into_iter().filter(|n| shows(link_of(&l.model, l.model.parts.iter().position(|p| p.name == *n).unwrap()), joined)).collect()
+        };
+        w.set_block(at(0), chute);
+        w.set_block(at(1), BLOCKS.id("chest"));
+        w.set_block(at(-1), BLOCKS.id("crusher"));
+        assert_eq!(seen(&w, at(0)), ["open+y", "open-y"]);
+        w.set_block(at(1), chute);
+        w.set_block(at(2), chute);
+        assert_eq!(seen(&w, at(0)), ["link+y", "open-y"]);
+        assert_eq!(seen(&w, at(1)), ["link+y"]);
+        assert_eq!(seen(&w, at(2)), ["open+y"]);
+        // an item is joined to nothing: the whole chute
+        assert!(shows(OPEN | 1 << 4, 0) && !shows(1 << 4, 0) && shows(0, 0));
     }
 
     /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,

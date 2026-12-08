@@ -2471,6 +2471,7 @@ pattern = "planks"
 [[block]]
 id = 351
 name = "chute"
+model = "chute"
 hardness = 1.5
 tool = "axe"
 loose = true

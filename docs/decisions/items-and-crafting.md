@@ -1148,6 +1148,9 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
 - **The wire drawer, built** the same day: the same pattern, 150 W. A copper plate gives two coils of copper wire in 4 s (taste
   default). The cable and the lamp are made of wire now, so a block of cable takes half the copper it did. Its drum on the
   shaft pulls wire off a reel through a die whenever the shaft turns. Copper only: no other metal's wire has a use.
+- **The chute has a model** (the developer asked what that block was): a pipe of boards, a funnel on top and an iron spout below.
+  Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
+  while that side is not joined, the other way round from `link+y`.
 
 ## No longer holds
 

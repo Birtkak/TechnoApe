@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
-portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer and the wire drawer (ADR 0399),
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer and the wire drawer (ADR 0399), the chute,
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -13,6 +13,7 @@ z: a block's turn points the model's +z along `edit::TURNS` (client `models::tur
 Connected looks: a part named `link+x`, `link-x`, `link+z` or `link-z` (the side of the model as drawn at turn 0;
 under it, its children too) is drawn only while the neighbour on that side is joined to this block
 (`engine::links::linked`): a shaft's coupling where it meets the next, the crusher's bearing where a shaft drives it.
+`link+y` and `link-y` are over and under it; `open+y` and so on are drawn only while that neighbour is not joined.
 """
 import math
 import sys
@@ -414,6 +415,47 @@ def wire_drawer():
     return m.write("log", "the oak shaft through it, a drum of bright wire on it, an iron die and a reel of copper", more=text)
 
 
+def boards(seed, wide=5):
+    """Upright boards: grain down the face, a dark seam every `wide` px; darker at the foot."""
+    def p(face, x, y, w, h):
+        if face in ("top", "bottom"):
+            return pc.R("bench wood", 5.0 if face == "top" else 1.8)
+        n = (pc.rnd(seed, face, x, y // 5) - 0.5) * 1.3 + (pc.rnd(seed, face, x, y) - 0.5) * 0.4
+        return pc.R("bench wood", 2.0 if x % wide == wide - 1 and x < w - 1 else 4.5 + n - 0.8 * y / h)
+    return p
+
+
+def mouth(face, x, y, w, h):
+    """The funnel's inside from above: boards running down into a dark square hole."""
+    if face != "top":
+        return boards("hopper foot")(face, x, y, w, h)
+    d = max(abs(x + 0.5 - w / 2), abs(y + 0.5 - h / 2))
+    return pc.R("bench wood", 0 if d < 5 else 1.0 + 0.35 * (d - 5))
+
+
+def chute():
+    """A chute: a square pipe of upright boards in copper bands. Open at the top it ends in a funnel as wide as a chest, at
+    the bottom in an iron spout; stacked, the pipe runs on through."""
+    m = Parts("chute", w=256)
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    m.box((9, 0, 9), (14, 18, 14), boards("pipe"))
+    m.box((8, 12, 8), (16, 2, 16), copper("pipe band"))
+    m.part("open+y", [4, 4, 4])
+    m.box((7, 17, 7), (18, 4, 18), boards("hopper low"))
+    m.box((4.5, 20.5, 4.5), (23, 4, 23), mouth)
+    for k, o in enumerate([2, 28]):
+        m.box((2, 24, o), (28, 7, 2), boards(("hopper side", k)))
+        m.box((o + 0.1 - 0.2 * k, 24.1, 4), (2, 7, 24), boards(("hopper end", k)))
+        m.box((1.5, 26, o - 0.5 + 0.2 * k), (29, 2, 3), copper(("rim", k)))
+        m.box((o - 0.5 + 0.2 * k, 26.1, 4), (3, 2, 24), copper(("rim end", k)))
+    m.part("link+y", [4, 4, 4])
+    m.box((9, 18, 9), (14, 14, 14), boards("pipe"))
+    m.box((8, 28, 8), (16, 2, 16), copper("upper band"))
+    m.part("open-y", [4, 4, 4])
+    m.box((7.5, 0, 7.5), (17, 3, 17), pc.metal("spout", ramp="wrought iron"))
+    return m.write("log", "a square pipe of boards, a funnel over it and a spout under it where it is not joined")
+
+
 def flat(ramp, t):
     """One calm metal: its wide faces at tone `t`, its thin edges by the light they get, a little uneven."""
     def p(face, x, y, w, h):
@@ -652,7 +694,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

@@ -270,7 +270,7 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
             // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
             // the normal change pixels; the review of 2026-11-28)
             for &(o, eu, ev, n, col, side) in model_quads(m) {
-                if side == 0 || joined & side != 0 {
+                if crate::models::shows(side, joined) {
                     c.quad(cam, base + turn.transform_point3(o), turn.transform_vector3(eu), turn.transform_vector3(ev), turn.transform_vector3(n), &|_, _| Some(tint(col, warm)));
                 }
             }
@@ -346,7 +346,7 @@ fn water(c: &mut Canvas, cam: &Cam, cell: [i32; 3], base: Vec3, fallen: f32, clo
 
 /// The block a grid step `s` from diorama cell `cell`.
 fn beside(scene: &Scene, cell: [i32; 3], s: glam::IVec3) -> u16 {
-    scene.cells.get(&[cell[0] + s.y, cell[1], cell[2] + s.x]).map_or(engine::blocks::AIR, |c| c.0)
+    scene.cells.get(&[cell[0] + s.y, cell[1] + s.z, cell[2] + s.x]).map_or(engine::blocks::AIR, |c| c.0)
 }
 
 /// The sides (bits of `models::LINKS`) of block `id`'s model in diorama cell `cell` joined to the cells beside it
