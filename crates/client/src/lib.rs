@@ -1002,6 +1002,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         fx_n: 0,
         pieces: Default::default(),
         shade_n: 0,
+        gas_fx_n: 0,
         dip: fx::Track { tween: fx::Tween::new(-10.0, 0.18, fx::Curve::Pulse), from: [0.0; 2], to: [0.0; 2] },
         swing: (engine::hand::Swing::Dig, -10.0),
         hand_off: [0.0; 2],

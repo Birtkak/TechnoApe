@@ -1321,7 +1321,6 @@ pub(crate) struct Gpu {
     /// The wind seas' layer blocks `waves_tex` holds (`SEA_BLOCKS_MAX` at most; ADR 0359).
     pub(crate) sea_blocks: u32,
     pub(crate) fx_pipeline: wgpu::RenderPipeline,
-    pub(crate) puff_pipeline: wgpu::RenderPipeline,
     pub(crate) shade_pipeline: wgpu::RenderPipeline,
     pub mquads: wgpu::Buffer,
     pub mpieces: wgpu::Buffer,
@@ -2058,7 +2057,8 @@ impl Gpu {
                 storage(10),
                 wgpu::BindGroupLayoutEntry {
                     binding: 5,
-                    visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                    // (the vertex stage too: a billow of gas is lit at its corners, `vs_puff`)
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::AccelerationStructure { vertex_return: false },
                     count: None,
                 },
@@ -2180,8 +2180,6 @@ impl Gpu {
         };
         let gbuffer_pipeline = |vs, fs, cull| gbuffer_pass(vs, fs, cull, true, wgpu::CompareFunction::Greater);
         let fx_pipeline = gbuffer_pipeline("vs_fx", "fs_fx", Some(wgpu::Face::Back));
-        // the billows of gas among them (ADR 0395), which write their own depth: apart, so the rest keep the early test
-        let puff_pipeline = gbuffer_pipeline("vs_puff", "fs_puff", None);
         // the contact shadows under lying things (ADR 0114): multiplied into the albedo's colour only, where the
         // floor is the nearest thing (depth tested, not written); the light, the normal and the depth untouched
         let multiply = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add };
@@ -2456,7 +2454,6 @@ impl Gpu {
             far_buf,
             ecl_buf,
             fx_pipeline,
-            puff_pipeline,
             shade_pipeline,
             mquads,
             mpieces,
