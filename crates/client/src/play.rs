@@ -1243,9 +1243,10 @@ impl App {
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
             "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => {
-                self.recipe_view.close();
                 // opened from a page of the journal's book: back to that page (draft ADR quest-book)
-                if std::mem::take(&mut self.book.lent) {
+                let lent = self.recipe_view.lent;
+                self.recipe_view.close();
+                if lent {
                     self.set_menu(Some(Menu::Book));
                 }
             }

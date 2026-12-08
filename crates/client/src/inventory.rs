@@ -906,6 +906,11 @@ fn a_closed_window_leaves_no_way_back() {
     s.close();
     s.show(id("tin ingot"), false);
     assert!(!s.can_go_back(), "Back went to the closed copper ingot");
+    // nor to the journal's book that opened it (the review of the quest book: Fill and a click beside the window
+    // close it too)
+    s.lent = true;
+    s.close();
+    assert!(!s.lent, "a window closed keeps no way back to the book");
 }
 
 #[test]
@@ -1102,6 +1107,9 @@ pub(crate) struct Shown {
     pub cat: usize,
     pub row: usize,
     pub open: bool,
+    /// Opened from a page of the journal's book: Esc closes it back to the book (draft ADR quest-book); closed
+    /// any other way, forgotten.
+    pub lent: bool,
     back: Vec<(u16, bool, usize, usize)>,
 }
 
@@ -1135,7 +1143,7 @@ impl Shown {
 
     /// The window closed (Esc), its way back forgotten.
     pub(crate) fn close(&mut self) {
-        (self.open, self.item) = (false, None);
+        (self.open, self.item, self.lent) = (false, None, false);
         self.back.clear();
     }
 

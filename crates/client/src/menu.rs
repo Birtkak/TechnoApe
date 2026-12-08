@@ -1190,8 +1190,9 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
-            // a press held in the inventory ends with it
+            // a press held in the inventory ends with it, as the journal's map held
             self.inv_drag = None;
+            self.book.drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
@@ -1212,8 +1213,6 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
-            // (a recipe window the journal's book opened: closed any other way, Esc no longer leads back)
-            self.book.lent = false;
             self.recipe_view.close();
             self.search_on = false;
         }

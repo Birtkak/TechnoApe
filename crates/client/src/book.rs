@@ -289,8 +289,6 @@ pub(crate) struct Book {
     pub page_scroll: f32,
     /// Where the pointer was while the map is dragged.
     pub drag: Option<(f32, f32)>,
-    /// The recipe window was opened from a page: Esc there comes back to the book.
-    pub lent: bool,
 }
 
 impl Book {
@@ -512,7 +510,7 @@ impl App {
                 self.lifted = None;
                 self.set_menu(Some(Menu::Inventory));
                 self.recipe_view.show(i, right);
-                self.book.lent = true;
+                self.recipe_view.lent = true;
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
             None if !right && inside(l.map, self.pointer) => self.book.drag = Some(self.pointer),
