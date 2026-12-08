@@ -953,7 +953,6 @@ pub const AIR_R: i32 = 8;
 /// The most gas overlay cells drawn (ADR 0337): the server's and the air's; their vertices, six faces of two
 /// triangles each.
 pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * AIR_R + 1) * (2 * AIR_R + 1) * (2 * AIR_R + 1)) as usize;
-pub const GAS_MAX: usize = GAS_CELLS * 36;
 
 /// A gas's colour on the overlay (ADR 0337; the developer's: oxygen green, CO2 dark red, nitrogen light red, argon
 /// purple, vacuum grey; steam pale blue, smoke dark brown).

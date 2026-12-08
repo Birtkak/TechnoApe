@@ -769,18 +769,19 @@ fn the_fast_canopy_matches_the_plants() {
 fn far_tile_cost() {
     let w = world();
     let b = &w.bodies[0];
-    for level in 1..=4u8 {
+    for (level, each) in (0..=4u8).flat_map(|l| [(l, true), (l, false)]) {
+        heights::ASKS_EACH.set(each);
         let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().take(40).collect();
         let mut us: Vec<f64> = tiles
             .iter()
             .map(|&(f, x, y)| {
                 let s = std::time::Instant::now();
-                std::hint::black_box(b.build_tile(f, level, x, y));
+                std::hint::black_box(b.build_tile_as(f, level, x, y, true));
                 s.elapsed().as_secs_f64() * 1e6
             })
             .collect();
         us.sort_by(f64::total_cmp);
-        println!("{{\"far_tile\":{{\"level\":{level},\"tiles\":{},\"median_us\":{:.0},\"max_us\":{:.0}}}}}", us.len(), us[us.len() / 2], us[us.len() - 1]);
+        println!("{{\"far_tile\":{{\"level\":{level},\"laid\":{},\"tiles\":{},\"median_us\":{:.0},\"max_us\":{:.0}}}}}", !each, us.len(), us[us.len() / 2], us[us.len() - 1]);
     }
 }
 
@@ -2930,6 +2931,60 @@ fn a_wet_cover_cells_skip_builds_the_slow_paths_tile() {
     }
     eprintln!("{wet} wet cover cells");
     assert!(wet > 1000, "only {wet} wet cover cells were held to the slow path");
+}
+
+/// A tile's trees laid into it once each build the tile that asking every column and point for its own plants does, at
+/// every level, over seams, shores and ice, with far colour and without.
+#[test]
+fn laid_trees_build_the_slow_paths_tile() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    let (mut plants, mut covered) = (0, 0);
+    for level in 0..=b.root_level {
+        let n = (b.n >> level) / CS;
+        // (every tile of the far levels; of the near ones a third)
+        let some = if level < 2 { 3 } else { 1 };
+        for (face, x, y) in (0..6).flat_map(|f| (0..n).flat_map(move |x| (0..n).map(move |y| (f, x, y)))).filter(|t| (t.0 as i32 + t.1 + t.2) % some == 0) {
+            for avg in [true, false] {
+                let fast = b.build_tile_as(face, level, x, y, avg);
+                heights::ASKS_EACH.set(true);
+                let slow = b.build_tile_as(face, level, x, y, avg);
+                heights::ASKS_EACH.set(false);
+                let at = format!("face {face} level {level} tile {x},{y} avg {avg}");
+                assert!(fast.h == slow.h && fast.g == slow.g && fast.leaf == slow.leaf && fast.rock == slow.rock && fast.biome == slow.biome, "{at}: the columns differ");
+                assert_eq!((&fast.plants, &fast.trees, fast.min, fast.max), (&slow.plants, &slow.trees, slow.min, slow.max), "{at}");
+                plants += fast.plants.len();
+                covered += fast.g.iter().filter(|g| g[0] >> 12 != 0).count();
+            }
+        }
+    }
+    assert!(plants > 10_000 && covered > 1000, "{plants} plant blocks, {covered} covered cells");
+}
+
+/// The rivers' and lakes' levels a far tile keeps for `river_quads` are those it would work out itself.
+#[test]
+fn a_far_tile_keeps_the_water_river_quads_asks() {
+    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, grid_warp(GENERATION), GENERATION);
+    let b = &w.bodies[0];
+    let mut wet = 0;
+    for level in heights::FLAT_CANOPY..=b.root_level {
+        let (s, nl) = (1 << level, b.n >> level);
+        for (face, x, y) in (0..6).flat_map(|f| (0..nl / CS).flat_map(move |x| (0..nl / CS).map(move |y| (f, x, y)))) {
+            let key = (face as u8, level, x, y);
+            b.baked.as_ref().unwrap().levels.lock().unwrap().remove(&key);
+            b.build_tile_as(face, level, x, y, true);
+            let kept = b.baked.as_ref().unwrap().levels.lock().unwrap().get(&key).cloned();
+            assert!(kept.is_none() || level <= 6, "{key:?}: none asks past level 6");
+            for k in 0..P * P {
+                let (i, j) = (x * CS + (k % P) as i32 - 1, y * CS + (k / P) as i32 - 1);
+                let want = if (0..nl).contains(&i) && (0..nl).contains(&j) { b.water_at(face as u8, i * s + s / 2, j * s + s / 2) } else { None };
+                let want = want.filter(|w| w.1 != crate::liquid::SEA && level <= 6).map(|w| w.0);
+                assert_eq!(kept.as_ref().and_then(|l| l[k]), want, "{key:?}: the water over {i},{j}");
+                wet += want.is_some() as u32;
+            }
+        }
+    }
+    assert!(wet > 20, "{wet} cells of rivers and lakes");
 }
 
 /// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest

@@ -412,6 +412,19 @@ impl App {
         // what wgpu itself holds at the end, finer than the driver's 256 MB blocks in vram_mb (ADR 0025, G)
         if let Some(r) = gpu.device.generate_allocator_report() {
             stages += &format!("\"gpu_alloc_mb\":{:.0},\"gpu_reserved_mb\":{:.0},", r.total_allocated_bytes as f64 / 1e6, r.total_reserved_bytes as f64 / 1e6);
+            // `gpu_list=1`: what holds it, by name, largest first, on stderr
+            if self.args.0.get("gpu_list").is_some_and(|v| v == "1") {
+                let mut by = std::collections::HashMap::<&str, (u64, u32)>::new();
+                for a in &r.allocations {
+                    let e = by.entry(&a.name).or_default();
+                    *e = (e.0 + a.size, e.1 + 1);
+                }
+                let mut by: Vec<_> = by.into_iter().collect();
+                by.sort_unstable_by_key(|(_, (size, _))| std::cmp::Reverse(*size));
+                for (name, (size, n)) in by.into_iter().take(40) {
+                    eprintln!("[technoape] gpu {:7.1} MB {n:5} x {name}", size as f64 / 1e6);
+                }
+            }
         }
         stages += &format!("\"fx_live_avg\":{:.0},", s.fx_live as f64 / s.frames.max(1) as f64);
         stages += &format!("\"job_us_after_load\":{job_us_after:.0},\"jobs_after_load\":{later},\"walks\":{},\"tlas_builds\":{},\"rt_dead_peak\":{},", self.streamer.walks, self.rt.as_ref().map_or(0, |r| r.tlas_builds), self.rt.as_ref().map_or(0, |r| r.dead_peak()));

@@ -708,6 +708,14 @@ pub struct Still {
     pub back: Vec<Option<(u32, u32)>>,
 }
 
+impl Still {
+    /// Whether still quad `q` is a low plant's: it has shrunk into the ground by the plants' reach, where a shrub and
+    /// a model stand on.
+    pub fn low(&self, q: &[u32; 2]) -> bool {
+        self.faces[(q[1] & 0xffff) as usize][13] & (PLANT | SHRUB) == PLANT
+    }
+}
+
 /// A face's flags in the table's word 13: a plant's plane, drawn from both sides, swayed, tinted and faded far
 /// away (ADR 0091).
 pub const PLANT: u32 = 1;
@@ -901,10 +909,11 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
 /// The still quads of the clutter on level-0 chunk `key` (its padded `cells`, the `edits` it was generated with):
 /// on each column whose generated top lies in it, untouched by an edit, what `pick` puts there, unless it was
 /// `taken` (cell, year) and has not come back by the year of the sky's time `t`. Each column takes its own season
-/// at `t` (its hemisphere's), as `pickup_at` does.
+/// at `t` (its hemisphere's), as `pickup_at` does. The low plants' (`Still::low`) come last: past their reach the
+/// client leaves them off the end.
 #[allow(clippy::too_many_arguments)]
 pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16)], still: &Still, t: f64, vegetation: f32, taken: &[(IVec3, u32)]) -> Vec<[u32; 2]> {
-    let mut out = Vec::new();
+    let (mut out, mut low) = (Vec::new(), Vec::new());
     let Some(seed) = body.baked_seed() else { return out };
     if key.level != 0 || still.faces.is_empty() {
         return out;
@@ -985,11 +994,13 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                 };
                 let (first, n) = still.looks[t.row].iter().find(|l| l.0 >> p8 & 1 == 1).map_or(alt, |l| l.1);
                 for f in first..first + n {
-                    out.push(quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn));
+                    let q = quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn);
+                    if still.low(&q) { low.push(q) } else { out.push(q) }
                 }
             }
         }
     }
+    out.extend(low);
     out
 }
 

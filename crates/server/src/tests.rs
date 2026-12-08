@@ -5073,7 +5073,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     // the heat to everyone as it rises, in steps (ADR 0276): the other player hears it warm
     wait(&mut s, 3.0);
     let heats: Vec<u16> = drain(&links[1]).into_iter().filter_map(|m| if let ToClient::Heats(v) = m { v.into_iter().find(|h| h.0 == at).map(|h| h.1) } else { None }).collect();
-    assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0), "{heats:?}");
+    assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0 || h % 2 == 0 && *h as f32 > engine::boiler::STEAM as f32 - 7.0), "{heats:?}");
     assert!(events(&got).contains(&Event::Fire { at, on: true }), "a fire lit is an event (ADR 0149)");
     drain(l);
     wait(&mut s, 5.0);

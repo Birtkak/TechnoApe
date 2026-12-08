@@ -19,6 +19,66 @@ pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 // side by side)
 #[cfg(test)]
 thread_local! { pub(super) static COVER_ASKS_WET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+// the slow path the laid trees are held to: every column and point asks for its own plants
+#[cfg(test)]
+thread_local! { pub(super) static ASKS_EACH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// A tile's trees laid into it, each crown built once (a column at a time built it for every column under it, most of
+/// a far forest's job): the blocks over each place of a square, as a list a place.
+struct Laid {
+    side: i32,
+    /// the first of each place's blocks in `blocks` (`NONE`: no plant)
+    first: Vec<u32>,
+    /// layer, block, wood, the next of that place
+    blocks: Vec<(i32, u16, bool, u32)>,
+}
+impl Laid {
+    const NONE: u32 = u32::MAX;
+    fn new(side: i32) -> Self {
+        Laid { side, first: vec![Self::NONE; (side * side) as usize], blocks: Vec::new() }
+    }
+    /// The first plant at a layer keeps it unless a later one is wood over its leaves, as in `plants_with`.
+    fn put(&mut self, x: i32, y: i32, z: i32, m: u16, wood: bool) {
+        let at = (x + y * self.side) as usize;
+        let mut k = self.first[at];
+        while k != Self::NONE {
+            let o = &mut self.blocks[k as usize];
+            if o.0 == z {
+                if wood && !o.2 {
+                    (o.1, o.2) = (m, wood);
+                }
+                return;
+            }
+            k = o.3;
+        }
+        self.blocks.push((z, m, wood, self.first[at]));
+        self.first[at] = self.blocks.len() as u32 - 1;
+    }
+    /// The blocks over a place, by layer.
+    fn over(&self, x: i32, y: i32, out: &mut Vec<(i32, u16)>) {
+        out.clear();
+        let mut k = self.first[(x + y * self.side) as usize];
+        while k != Self::NONE {
+            let o = self.blocks[k as usize];
+            out.push((o.0, o.1));
+            k = o.3;
+        }
+        out.sort_unstable_by_key(|o| o.0);
+    }
+    /// The highest block over a place.
+    fn top(&self, x: i32, y: i32) -> Option<(i32, u16)> {
+        let mut k = self.first[(x + y * self.side) as usize];
+        let mut best: Option<(i32, u16)> = None;
+        while k != Self::NONE {
+            let o = self.blocks[k as usize];
+            if best.is_none_or(|b| o.0 > b.0) {
+                best = Some((o.0, o.1));
+            }
+            k = o.3;
+        }
+        best
+    }
+}
 
 impl Body {
     /// The surface radius at face point (i, j) in columns, as level 0 makes it.
@@ -147,6 +207,68 @@ impl Body {
                 visit(&f, p, dx, dz);
             }
         }
+    }
+    /// The plants of `face` over `side` x `side` of its level-0 columns, `step` apart from `from`: `plants_with`'s blocks
+    /// without the ice (`tops`: each tree's highest alone, for `plant_top_with`'s, and `cand` not asked), in the same
+    /// order, so the same plant wins where two meet. Only the places `need` names, each at least `REACH` inside the face.
+    fn lay(&self, face: usize, from: (i32, i32), step: i32, side: i32, tops: bool, need: impl Fn(i32, i32) -> bool, cand: &mut impl FnMut(usize, i32, i32) -> Option<Foot>) -> Laid {
+        let mut out = Laid::new(side);
+        // a tree's highest block over each place, its layer from the foot
+        let mut seen: Vec<(i32, i32, i32, u16, bool)> = Vec::new();
+        // the places within columns lo..=hi
+        let places = |o: i32, lo: i32, hi: i32| (lo - o + step - 1).div_euclid(step).max(0)..=(hi - o).div_euclid(step).min(side - 1);
+        let last = (side - 1) * step + REACH;
+        for cy in (from.1 - REACH).div_euclid(SPACING)..=(from.1 + last).div_euclid(SPACING) {
+            let ys = places(from.1, cy * SPACING - REACH, cy * SPACING + SPACING - 1 + REACH);
+            if ys.is_empty() {
+                continue;
+            }
+            for cx in (from.0 - REACH).div_euclid(SPACING)..=(from.0 + last).div_euclid(SPACING) {
+                let mut xs = places(from.0, cx * SPACING - REACH, cx * SPACING + SPACING - 1 + REACH);
+                // (a spot only wet cells or a seam's could see is not looked at)
+                if !xs.any(|x| ys.clone().any(|y| need(x, y))) {
+                    continue;
+                }
+                // each place under the plant's round reach, with its crown
+                let each = |f: &Foot, visit: &mut dyn FnMut(i32, i32, i32, i32, &crate::biomes::Crown)| {
+                    let p = &ROWS.plants[f.plant];
+                    let mut crown = None;
+                    for y in places(from.1, f.j - p.radius, f.j + p.radius) {
+                        for x in places(from.0, f.i - p.radius, f.i + p.radius) {
+                            let (dx, dz) = (from.0 + x * step - f.i, from.1 + y * step - f.j);
+                            if (dx * dx + dz * dz) as f32 <= (p.radius * p.radius) as f32 + 0.5 && need(x, y) {
+                                visit(x, y, dx, dz, crown.get_or_insert_with(|| p.shape_of(f.h, f.v)));
+                            }
+                        }
+                    }
+                };
+                if tops {
+                    // the crown first: between points far apart most trees stand under none, and whether one grows at
+                    // all is the dear question
+                    seen.clear();
+                    let foot = self.candidate_of(face, cx, cy, true, false, |f| {
+                        let p = &ROWS.plants[f.plant];
+                        each(f, &mut |x, y, dx, dz, crown| {
+                            seen.extend((0..=f.h).rev().find_map(|z| p.cell(crown, f.h, f.v, dx, dz, z).map(|(m, wood)| (x, y, z, m, wood))));
+                        });
+                        !seen.is_empty()
+                    });
+                    if let Some(f) = foot {
+                        seen.iter().for_each(|&(x, y, z, m, wood)| out.put(x, y, f.z + z, m, wood));
+                    }
+                } else if let Some(f) = cand(face, cx, cy) {
+                    let p = &ROWS.plants[f.plant];
+                    each(&f, &mut |x, y, dx, dz, crown| {
+                        for z in 0..=f.h {
+                            if let Some((m, wood)) = p.cell(crown, f.h, f.v, dx, dz, z) {
+                                out.put(x, y, f.z + z, m, wood);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        out
     }
     /// `plants_with` over level-0 column (i, j): from its cached tile, else computed.
     pub fn col_plants(&self, face: u8, i: i32, j: i32) -> Vec<(i32, u16)> {
@@ -406,6 +528,15 @@ impl Body {
                 *other.entry((g, cx, cy)).or_insert_with(|| ask(self, g, cx, cy))
             }
         };
+        // each column's face and place, direction, height, and whether its trees are laid (below) or asked for one by one:
+        // within reach of a seam the next face's trees reach over it
+        let q = 1i32 << level;
+        let (cover, counted) = (avg && level >= FLAT_CANOPY, avg && level > 0 && level < FLAT_CANOPY);
+        let inside = |c: i32| (c << level) >= REACH && ((c + 1) << level) <= self.n - REACH;
+        let mut cols = Vec::with_capacity(P * P);
+        let mut laid = [false; P * P];
+        // the rivers' and lakes' levels under the cells' middles, which `river_quads` asks for next
+        let (mut levels, epoch) = (vec![None; if cover { P * P } else { 0 }], self.scar_epoch());
         for v in 0..P {
             for u in 0..P {
                 let (ci, cj) = (c0x + u as i32, c0y + v as i32);
@@ -413,8 +544,44 @@ impl Body {
                 let (f, fi, fj) = fold(face, ci, cj, nl);
                 // (the warped grid is not separable: its directions a point each)
                 let d = if (f, fi, fj) == (face, ci, cj) && self.warp == 0.0 { self.dir_tan(face, ta[u], tb[v]) } else { self.dir(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s) };
+                let hv = self.height_at(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s, d, level);
+                // (the middle's water throws the cover away: a sea's cells take no points)
+                let water = if cover && self.baked.is_some() { self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2) } else { None };
+                let wet = water.is_some_and(|w| w.0 > self.layer_of(hv));
+                // (`river_quads` reads them, up to level 6)
+                if cover && level <= 6 && (0..nl).contains(&ci) && (0..nl).contains(&cj) {
+                    levels[u + v * P] = water.filter(|w| w.1 != crate::liquid::SEA).map(|w| w.0);
+                }
+                laid[u + v * P] = !wet && inside(ci) && inside(cj);
+                cols.push((f, fi, fj, d, hv, wet));
+            }
+        }
+        if let Some(b) = self.baked.as_ref().filter(|_| levels.iter().any(|l: &Option<f64>| l.is_some())) {
+            let mut c = b.levels.lock().unwrap();
+            if c.len() >= LEVEL_GRIDS {
+                c.clear();
+            }
+            if self.scar_epoch() == epoch {
+                c.insert((face as u8, level, x, y), std::sync::Arc::new(levels));
+            }
+        }
+        #[cfg(test)]
+        if ASKS_EACH.get() {
+            laid = [false; P * P];
+        }
+        // (places a cell's side: four points under a far canopy, else its columns)
+        let side = if cover { 4 } else { q };
+        let trees = (self.baked.is_some() && (level == 0 || cover || counted)).then(|| {
+            let (step, off) = if cover { (q / 4, q / 8) } else { (1, 0) };
+            self.lay(face, ((c0x << level) + off, (c0y << level) + off), step, side * P as i32, cover, |x, y| laid[(x / side + y / side * P as i32) as usize], &mut spots)
+        });
+        let mut over: Vec<(i32, u16)> = Vec::new();
+        for v in 0..P {
+            for u in 0..P {
+                let (f, fi, fj, d, hv, wet) = cols[u + v * P];
+                // the tile's trees over this column, when they are laid
+                let trees = trees.as_ref().filter(|_| laid[u + v * P]).map(|t| (t, u as i32 * side, v as i32 * side));
                 let (pi, pj) = ((fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s);
-                let hv = self.height_at(f, pi, pj, d, level);
                 t.min = t.min.min(hv as f32);
                 t.max = t.max.max(hv as f32);
                 t.h[u + v * P] = hv;
@@ -424,7 +591,17 @@ impl Body {
                     (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
                     t.rock[u + v * P] = if self.gen < 4 && crate::bake::luna::is(b.map.version) { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
-                        for (z, m) in self.plants_with(f, fi, fj, &mut spots) {
+                        match trees {
+                            Some((laid, x, y)) => {
+                                laid.over(x, y, &mut over);
+                                if let Some(ice) = self.ice_sheet(f, fi, fj) {
+                                    over.push(ice);
+                                    over.sort_by_key(|o| o.0);
+                                }
+                            }
+                            None => over = self.plants_with(f, fi, fj, &mut spots),
+                        }
+                        for &(z, m) in &over {
                             t.max = t.max.max(self.layer_r(z as f64 + 1.0) as f32);
                             t.plants.push(((u + v * P) as u16, z, m));
                         }
@@ -432,9 +609,6 @@ impl Body {
                         // far chunks: the trees' canopy is the ground, as tall as the highest real tree over the
                         // coarse column's middle (level 1) or its four quarter points, with that tree's top block,
                         // so a forest reads as one (ADR 0100)
-                        let q = 1 << level;
-                        let cover = avg && level >= FLAT_CANOPY;
-                        let counted = avg && level < FLAT_CANOPY;
                         if counted {
                             // far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
                             // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell
@@ -445,7 +619,11 @@ impl Body {
                             // `generate` stamps `plants` into the chunks
                             let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
                             for k in 0..q * q {
-                                for (z, m) in self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots) {
+                                match trees {
+                                    Some((laid, x, y)) => laid.over(x + k % q, y + k / q, &mut over),
+                                    None => over = self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots),
+                                }
+                                for &(z, m) in &over {
                                     // (a clump may be its own trunk: a cutout block counts as leaves)
                                     let leaf = leaves.contains(&m);
                                     let wood = !leaf && trunks.contains(&m);
@@ -478,9 +656,7 @@ impl Body {
                         }
                         if cover {
                             // sixteen points, four a side: how many lie under leaves is the cell's cover, the
-                            // commonest of those leaves its canopy's (a tie to the lower id). The middle's water
-                            // throws the cover away, so it is asked first: a sea's cells take no sixteen points
-                            let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
+                            // commonest of those leaves its canopy's (a tie to the lower id); a wet cell has none
                             let mut tops: Vec<(usize, u16)> = Vec::new();
                             #[cfg(test)]
                             let skip = wet && !COVER_ASKS_WET.get();
@@ -488,7 +664,10 @@ impl Body {
                             let skip = wet;
                             if !skip {
                                 for k in 0..16 {
-                                    let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
+                                    let top = match trees {
+                                        Some((laid, x, y)) => laid.top(x + k % 4, y + k / 4),
+                                        None => self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots),
+                                    };
                                     if let Some(l) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv).and_then(|o| leaves.iter().position(|&l| l == o.1)) {
                                         match tops.iter_mut().find(|c| c.0 == l) {
                                             Some(c) => c.1 += 1,
@@ -624,5 +803,40 @@ impl Body {
             rad2 = rad2.max((d * r_in - c).length_squared()).max((d * r_out - c).length_squared());
         }
         Bounds { c: self.centre + c, rad: rad2.sqrt() }
+    }
+
+    /// The chunk's faces' directions, for leaving out those that look away from the camera (`Facing::sees`).
+    pub fn facing(&self, k: Key) -> Facing {
+        let (b, s, f) = (k.base(), k.span() as f64, k.face as usize);
+        let bd = self.bounds(k);
+        // the normals of the faces across i, j and the layers at (i, j), toward the larger of each
+        let normals = |i: f64, j: f64| {
+            let up = self.dir(f, i, j);
+            // (the warp is made for the face alone)
+            let (lo, hi) = (|x: f64| (x - 0.5).max(0.0), |x: f64| (x + 0.5).min(self.n as f64));
+            let (di, dj) = (self.dir(f, hi(i), j) - self.dir(f, lo(i), j), self.dir(f, i, hi(j)) - self.dir(f, i, lo(j)));
+            let (ni, nj) = (dj.cross(up).normalize(), di.cross(up).normalize());
+            [ni * ni.dot(di).signum(), nj * nj.dot(dj).signum(), up]
+        };
+        // five lines each way: the middle and the edges, and between, where the warped grid bends
+        let at = |t: usize| (b.x as f64 + s * (t % 5) as f64 / 4.0, b.y as f64 + s * (t / 5) as f64 / 4.0);
+        let mid = normals(at(12).0, at(12).1);
+        let (r_in, r_out) = (self.layer_r(b.z as f64), self.layer_r(b.z as f64 + s));
+        let mut n = mid.map(|m| (m, 0f64, 0f64));
+        for (i, j) in (0..25).map(at) {
+            let (here, up) = (normals(i, j), self.dir(f, i, j));
+            for (a, (m, spread, reach)) in n.iter_mut().enumerate() {
+                *spread = spread.max((here[a] - *m).length());
+                for r in [r_in, r_out] {
+                    *reach = reach.max(m.dot(self.centre + up * r - bd.c).abs());
+                }
+            }
+        }
+        for (_, spread, reach) in &mut n {
+            // a quarter more for what bends between the lines
+            *spread = *spread * 1.25 + 1e-3;
+            *reach = *reach * 1.05 + *spread * bd.rad;
+        }
+        Facing { c: bd.c, n }
     }
 }

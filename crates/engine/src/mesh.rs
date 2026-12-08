@@ -24,6 +24,8 @@ pub struct Mesh {
     /// Still model quads (ADR 0068, 0082: clutter), after the glass ones and before the water: their own pipeline,
     /// not in the BLAS.
     pub still: u32,
+    /// How many of `still`, last among them, are low plants' (`clutter::Still::low`).
+    pub low: u32,
     pub water: u32,
 }
 
@@ -395,7 +397,7 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
         }
     }
     let n_cut = groups[6].len() as u32;
-    Mesh { quads, counts, cut: n_cut, ray_cut: if cut == Cut::Full { n_cut } else { 0 }, fluff: n_fluff, glass: groups[7].len() as u32, still: 0, water: 0 }
+    Mesh { quads, counts, cut: n_cut, ray_cut: if cut == Cut::Full { n_cut } else { 0 }, fluff: n_fluff, glass: groups[7].len() as u32, still: 0, low: 0, water: 0 }
 }
 
 /// The slopes of a chunk's loose blocks (ADR 0101), from its padded cells.

@@ -101,7 +101,7 @@ const DIGITS = array<u32, 10>(31599u, 11415u, 29671u, 29647u, 23497u, 31183u, 31
 
 // FONT, the 8 x 8 font (ADR 0023), is appended by the client from `hud::font_wgsl`
 // The globe map (ADR 0077, globe.rs): its head (the view), then every body's picture (RGBA8, latitude rows from
-// the north, longitude from 180 W) and their seen bits, in `globe::layout`'s order; the head names the focused one's.
+// the north, longitude from 180 W) after their seen bits, in `globe::layout`'s order; the head names the focused one's.
 @group(0) @binding(20) var<storage, read> globe: array<u32>;
 fn gf(k: u32) -> f32 { return bitcast<f32>(globe[k]); }
 
