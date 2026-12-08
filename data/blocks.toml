@@ -2722,3 +2722,34 @@ sound = "metal"
 colour = [0.66, 0.47, 0.26]
 colour2 = [0.45, 0.44, 0.42]
 pattern = "bricks"
+
+# The gearbox (ADR 0398): toothed wheels round two crossed axles in a copper frame; joins a shaft's end on any of its four sides, so
+# a line goes round a corner and branches.
+
+[[block]]
+id = 366
+name = "gearbox"
+model = "gearbox"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.47, 0.26]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "bricks"
+
+# The sawmill (ADR 0398): a round blade on a shaft through a plank table, joined and turned as the crusher. Its window is a
+# furnace's (in, out): it saws logs into planks while its shaft turns (data/recipes.toml `machine = "sawmill"`).
+
+[[block]]
+id = 367
+name = "sawmill"
+window = "crucible"
+model = "sawmill"
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.46, 0.50, 0.54]
+pattern = "planks"

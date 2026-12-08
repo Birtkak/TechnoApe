@@ -162,6 +162,37 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     assert_eq!(s.removed - gone, half);
 }
 
+/// A wheel drives a sawmill round a corner through a gearbox: every wood's log becomes as many
+/// planks as by the hand saw, no hand on it. The gearbox dug out, the sawmill stands.
+#[test]
+fn a_gearbox_drives_a_sawmill_round_a_corner() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+    let (gearbox, saw) = (at(0, 0), at(0, 2));
+    let edits = [(at(2, 0), BLOCKS.id("water wheel")), (at(1, 0), BLOCKS.id("wooden shaft")), (gearbox, BLOCKS.id("gearbox")), (at(0, 1), BLOCKS.id("wooden shaft 1")), (saw, BLOCKS.id("sawmill"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let by_hand = engine::recipes::RECIPES.rows.iter().find(|r| r.name == "planks").unwrap().out.1;
+    for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
+        let mut f = Furnace::default();
+        f.slots[IN] = Some(Stack::new(ITEMS.named(log).unwrap(), 2));
+        s.furnaces.insert(key(saw), f);
+        wait(&mut s, 30.0);
+        let f = s.furnaces.get(&key(saw)).cloned().unwrap_or_default();
+        assert!(count(&f.slots, "planks") == 2 * by_hand as u32 && f.slots[IN].is_none(), "{log}: {f:?}");
+    }
+    assert!(s.shaft_speed(saw) > 0.0);
+    let dug = [(gearbox, engine::blocks::AIR)];
+    s.world.set_block(gearbox, engine::blocks::AIR);
+    s.note_shafts(&dug);
+    wait(&mut s, 30.0);
+    assert!(s.shaft_speed(saw) == 0.0 && s.shaft_speed(at(1, 0)) > 0.0);
+}
+
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
 /// shafts' and the chutes' part of 600 ticks timed. Prints; asserts nothing but that the lines run.
 #[test]

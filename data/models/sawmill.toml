@@ -1,0 +1,324 @@
+# A draft sawmill (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the oak shaft through it, a thick iron blade with sharp copper teeth on it up through a plank table, an oak frame); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [1.5, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.75, 2.0]
+size = [3, 18, 3]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [2.0, 2.75, 27.0]
+size = [3, 18, 3]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [2.5, 9.0, 4.5]
+size = [2, 3, 23]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [2.0, 11.75, 12.0]
+size = [3, 8, 8]
+uv = [142, 0]
+
+[[part.boxes]]
+at = [26.5, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [27.0, 2.75, 2.0]
+size = [3, 18, 3]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [27.0, 2.75, 27.0]
+size = [3, 18, 3]
+uv = [244, 0]
+
+[[part.boxes]]
+at = [27.5, 9.0, 4.5]
+size = [2, 3, 23]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [27.0, 11.75, 12.0]
+size = [3, 8, 8]
+uv = [50, 33]
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 1, 16]
+uv = [72, 33]
+
+[[part.boxes]]
+at = [11.0, 0.75, 11.0]
+size = [10, 1, 11]
+turn = [0.0, 20.0, 0.0]
+uv = [136, 33]
+
+[[part.boxes]]
+at = [1.25, 20.5, 1.0]
+size = [13, 2, 30]
+uv = [0, 59]
+
+[[part.boxes]]
+at = [17.75, 20.5, 1.0]
+size = [13, 2, 30]
+uv = [86, 59]
+
+[[part.boxes]]
+at = [14.0, 20.75, 0.75]
+size = [4, 2, 1]
+uv = [172, 59]
+
+[[part.boxes]]
+at = [14.0, 20.75, 30.25]
+size = [4, 2, 1]
+uv = [182, 59]
+
+[[part.boxes]]
+at = [26.0, 22.25, 2.0]
+size = [2, 2, 28]
+uv = [192, 59]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 0.0]
+size = [8, 8, 3]
+uv = [0, 91]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 29.0]
+size = [8, 8, 3]
+uv = [22, 91]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [32, 6, 6]
+uv = [44, 91]
+
+[[part.boxes]]
+at = [0.5, 13.0, 13.0]
+size = [31, 6, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [120, 91]
+
+[[part.boxes]]
+at = [1.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [194, 91]
+
+[[part.boxes]]
+at = [30.0, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [212, 91]
+
+[[part.boxes]]
+at = [14.0, 12.0, 12.0]
+size = [4, 8, 8]
+uv = [230, 91]
+
+[[part.boxes]]
+at = [14.125, 12.0, 12.0]
+size = [4, 8, 8]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [14.85, 7.0, 7.0]
+size = [2, 18, 18]
+uv = [24, 107]
+
+[[part.boxes]]
+at = [14.95, 7.0, 7.0]
+size = [2, 18, 18]
+turn = [22.5, 0.0, 0.0]
+uv = [24, 107]
+
+[[part.boxes]]
+at = [15.05, 7.0, 7.0]
+size = [2, 18, 18]
+turn = [45.0, 0.0, 0.0]
+uv = [24, 107]
+
+[[part.boxes]]
+at = [15.15, 7.0, 7.0]
+size = [2, 18, 18]
+turn = [67.5, 0.0, 0.0]
+uv = [24, 107]
+
+[[part.boxes]]
+at = [14.5, 15.598, 24.768]
+size = [3, 4, 6]
+turn = [60.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 19.98, 23.261]
+size = [3, 4, 6]
+turn = [37.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 23.451, 20.191]
+size = [3, 4, 6]
+turn = [15.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 25.484, 16.027]
+size = [3, 4, 6]
+turn = [-7.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 25.768, 11.402]
+size = [3, 4, 6]
+turn = [-30.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 24.261, 7.02]
+size = [3, 4, 6]
+turn = [-52.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 21.191, 3.549]
+size = [3, 4, 6]
+turn = [-75.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 17.027, 1.516]
+size = [3, 4, 6]
+turn = [-97.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 12.402, 1.232]
+size = [3, 4, 6]
+turn = [-120.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 8.02, 2.739]
+size = [3, 4, 6]
+turn = [-142.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 4.549, 5.809]
+size = [3, 4, 6]
+turn = [-165.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 2.516, 9.973]
+size = [3, 4, 6]
+turn = [-187.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 2.232, 14.598]
+size = [3, 4, 6]
+turn = [-210.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 3.739, 18.98]
+size = [3, 4, 6]
+turn = [-232.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.5, 6.809, 22.451]
+size = [3, 4, 6]
+turn = [-255.0, 0.0, 0.0]
+uv = [64, 107]
+
+[[part.boxes]]
+at = [14.6, 10.973, 24.484]
+size = [3, 4, 6]
+turn = [-277.5, 0.0, 0.0]
+uv = [64, 107]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [82, 107]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [94, 107]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 1.0, turn = [90, 0, 0] },
+  { part = "shaft", t = 2.0, turn = [180, 0, 0] },
+  { part = "shaft", t = 3.0, turn = [270, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

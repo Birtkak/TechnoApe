@@ -5,7 +5,7 @@
 //! friction, over its inertia, is the change in speed. An overloaded line slows everything on it; a flywheel is
 //! inertia. Work is conserved: in = used + friction + the change in spin energy.
 //! shortcut: networks are found again by a flood after an edit (as `power`'s are), not the shared graph of
-//! networks.md; no gears (one speed, no ratios), no vertical shafts, no network across a face seam; it never turns
+//! networks.md; a gearbox turns a corner but has no ratio (one speed), no vertical shafts, no network across a face seam; it never turns
 //! backwards.
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::Block;
@@ -27,6 +27,8 @@ pub enum Kind {
     /// Paddles of `width` m, reaching at most `dip` m into the stream, at `radius` m from the axle.
     Wheel { radius: f64, width: f64, dip: f64 },
     Shaft,
+    /// Toothed wheels in a frame (ADR 0398): joins shafts on its four sides, all at one speed.
+    Gearbox,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
     /// Takes `torque` N m while it works; full rate at `speed` rad/s.
@@ -44,7 +46,12 @@ pub struct Part {
 impl Part {
     /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
-        !matches!(self.kind, Kind::Load { .. })
+        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox)
+    }
+
+    /// A machine the shaft drives: its model lies along the way it is joined (`links::turn`).
+    pub fn load(&self) -> bool {
+        matches!(self.kind, Kind::Load { .. })
     }
 
     /// The wheel's torque at `omega` rad/s in water of speed `v` m/s and depth `depth` m: the force on its paddles in
@@ -102,10 +109,11 @@ impl Parts {
             let kind = match r.kind.as_str() {
                 "wheel" if !load => Kind::Wheel { radius: pos(r.radius, "radius")?, width: pos(r.width, "width")?, dip: pos(r.dip, "dip")? },
                 "shaft" if !load && !wheel => Kind::Shaft,
+                "gearbox" if !load && !wheel => Kind::Gearbox,
                 "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
                 "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "wheel" | "shaft" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
-                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, engine, load)")),
+                "wheel" | "shaft" | "gearbox" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
+                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, gearbox, engine, load)")),
             };
             if !(r.friction.is_finite() && r.friction >= 0.0) {
                 return Err(format!("{who}: friction is a number, 0 or more"));
@@ -127,14 +135,14 @@ impl Parts {
 
 pub static SHAFTS: LazyLock<Parts> = LazyLock::new(|| Parts::parse(include_str!("../../../data/shafts.toml"), &BLOCKS).unwrap_or_else(|e| panic!("data/shafts.toml: {e}")));
 
-/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load.
+/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load or a gearbox.
 pub fn axis(id: u16) -> Option<IVec3> {
     let p = SHAFTS.of(id)?;
     let t = crate::edit::TURNS[BLOCKS.get(id).map_or(0, |d| d.turn as usize) % 2];
     p.axle().then_some(IVec3::new(t[0], t[1], 0))
 }
 
-/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load on its four sides.
+/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load or a gearbox on its four sides.
 fn joins(id: u16, d: IVec3) -> bool {
     d.z == 0 && axis(id).is_none_or(|a| a == d || a == -d)
 }
@@ -279,6 +287,7 @@ mod tests {
             (row("load", "torque = 1.0"), "speed"),
             (row("load", "torque = -1.0\nspeed = 1.0"), "torque"),
             (row("shaft", "radius = 1.0"), "another kind"),
+            (row("gearbox", "torque = 1.0\nspeed = 1.0"), "another kind"),
             (row("engine", "torque = 1.0"), "speed"),
             (row("engine", "torque = 1.0\nspeed = 1.0\ndip = 1.0"), "another kind"),
             (row("cog", ""), "no kind 'cog'"),
@@ -349,6 +358,34 @@ mod tests {
         let nets = networks(&cells);
         assert_eq!(nets[0], vec![0, 1, 2, 3, 5], "{nets:?}");
         assert_eq!(nets.len(), 4, "{nets:?}");
+    }
+
+    /// A gearbox joins a shaft's end on each of its four sides, so a line goes round a corner and branches: what is
+    /// joined to it on either way turns as one network. A shaft lying past its side is not joined, nor anything over it.
+    #[test]
+    fn a_gearbox_turns_a_corner_and_branches() {
+        let id = |n: &str| BLOCKS.id(n);
+        assert_eq!((part("gearbox").kind, axis(id("gearbox"))), (Kind::Gearbox, None));
+        let (along, across) = if axis(id("wooden shaft")).unwrap().x != 0 { ("wooden shaft", "wooden shaft 1") } else { ("wooden shaft 1", "wooden shaft") };
+        let cells = vec![
+            cell(0, 0, along),
+            cell(1, 0, "gearbox"),
+            cell(1, 1, across),  // round the corner
+            cell(1, 2, "crusher"),
+            cell(1, -1, across), // the other way
+            cell(2, 0, "gearbox"), // straight on, into a second one
+            cell(2, 1, along),   // past the second one's side: not joined
+            (Block { body: 0, face: 0, pos: IVec3::new(1, 0, 11) }, id("gearbox")),
+        ];
+        assert_eq!(networks(&cells), [vec![0, 1, 2, 3, 4, 5], vec![6], vec![7]]);
+    }
+
+    /// The portable boiler runs a crusher and a sawmill on one line at about full rate, two machines as it should.
+    #[test]
+    fn a_boiler_runs_a_crusher_and_a_sawmill() {
+        let parts = [(part("portable boiler"), Now::Engine { steam: true }), (part("gearbox"), Now::Shaft), (part("crusher"), Now::Load { working: true }), (part("sawmill"), Now::Load { working: true })];
+        let w = (0..20 * 120).fold(0.0, |w, _| step(w, &parts, 1.0 / 20.0).0);
+        assert!(rate(part("crusher"), w) == 1.0 && rate(part("sawmill"), w) > 0.9, "{w}");
     }
 
     /// A wheel in a stream spins a crusher up to where its torque meets the crusher's and the friction, and the work
