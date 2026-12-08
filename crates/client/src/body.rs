@@ -349,7 +349,7 @@ impl crate::app::App {
             let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
             let m = self.world.block_at(mouth);
             // (not into a wall the face is against)
-            if !(self.world.in_grid(m) && BLOCKS.solid(self.world.block(m))) {
+            if !(m.pos.z >= 0 && BLOCKS.solid(self.world.block(m))) {
                 self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, self.me.vel + eye.fwd * 0.4, 0.0));
             }
         }

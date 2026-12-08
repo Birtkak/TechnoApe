@@ -83,9 +83,8 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(14) var cl_tex: texture_2d_array<f32>;
 @group(0) @binding(15) var cl_samp: sampler;
-// the clouds' noise (clouds.wgsl `cl_puff`); a hole broken into the planet is left out of their mirror image
+// the clouds' noise (clouds.wgsl `cl_puff`)
 @group(0) @binding(27) var cl_n: texture_3d<f32>;
-fn cl_open(e: vec3f) -> f32 { return 1.0; }
 @group(0) @binding(1) var<storage, read> quads: array<vec2u>;
 @group(0) @binding(2) var<storage, read> chunks: array<Chunk>;
 // a block's look from data/blocks.toml (ADR 0013): info = pattern | metal (0..255) << 16 | gives light

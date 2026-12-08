@@ -248,13 +248,9 @@ impl Herds {
         let hs = h64(&[self.seed as u64, s.0 as u64, s.1 as u64, s.2 as u64]);
         let (i, j) = ((s.1 * SITE) as f64 + unit(h64(&[hs, 1])) * SITE as f64, (s.2 * SITE) as f64 + unit(h64(&[hs, 2])) * SITE as f64);
         let d = b.dir(s.0 as usize, i, j);
-        let ground = b.height(d);
-        // where a break took the ground (none left over the inner quarter of the radius, as `Body::stand_point`
-        // reads it) no herd lives: its home stays on the old surface, not at the centre, whose direction is no number
-        let gone = b.has_removed() && ground < 0.25 * b.radius;
-        let home = b.centre + d * if gone { b.radius } else { ground };
+        let home = b.centre + d * b.height(d);
         let mut herd = Herd { home, animals: Vec::new(), near: tick };
-        if gone || i >= b.n as f64 || j >= b.n as f64 || i < 0.0 || j < 0.0 {
+        if i >= b.n as f64 || j >= b.n as f64 || i < 0.0 || j < 0.0 {
             return herd;
         }
         // the noise land has no biomes: it counts as grassland
@@ -500,16 +496,11 @@ impl Herds {
     pub fn all(&self) -> impl Iterator<Item = &Animal> {
         self.sites.values().flat_map(|h| h.animals.iter())
     }
-    /// Every animal `gone` says taken out (a break's cap took them with it, ADR 0362: left, they fell through the
-    /// hole and their sweeps grew each tick); how many.
-    pub fn remove_where(&mut self, gone: impl Fn(&Animal) -> bool) -> usize {
-        let mut n = 0;
+    /// Every animal `gone` says taken out (the ones a melting world burnt).
+    pub fn remove_where(&mut self, gone: impl Fn(&Animal) -> bool) {
         for h in self.sites.values_mut() {
-            let k = h.animals.len();
             h.animals.retain(|a| !gone(a));
-            n += k - h.animals.len();
         }
-        n
     }
 
     /// The kept delta, for the save and the hash: the next id, the clock, the kinds by name (an animal keeps
@@ -557,8 +548,7 @@ fn drift(world: &World, h: &mut Herd, kinds: &[Kind], seed: u64, tick: u64) {
         let (f, i, j) = b.locate(d);
         b.biome_at(f, i, j, d)
     };
-    // (a herd saved with its home at the centre, made on ground a break took before `generate` knew: it stays)
-    let Some(up) = (h.home - b.centre).try_normalize() else { return };
+    let up = (h.home - b.centre).normalize();
     let home_biome = biome(up);
     // the herds ran on for SLEEP_TICKS after the last player left
     let away = (tick - h.near - SLEEP_TICKS) as f64 / crate::net::TICK_HZ;
@@ -916,36 +906,8 @@ mod tests {
         assert!(e.contains("boar") && h.kinds[boar].run == 9.5, "{e}");
     }
 
-    /// No herd is made where a break took the ground (the game hung on a broken Terra: such a site's home was the
-    /// body's centre, its animals stood beside it, and a drift from there went the way of a zero vector, NaN).
-    #[test]
-    fn no_herd_is_made_where_a_break_took_the_ground() {
-        use crate::world::{Cell, Plane};
-        let w = world();
-        let b = &w.bodies[0];
-        let d = b.spawn.normalize();
-        b.remove(Cell::new([Plane { n: -d, d: 0.2 * b.radius }], 7, 0.0));
-        let h = herds();
-        let (mut gone, mut made) = (0, 0);
-        for f in 0..6u8 {
-            for i in 0..(b.n + SITE - 1) / SITE {
-                for j in 0..(b.n + SITE - 1) / SITE {
-                    let herd = h.generate(&w, (f, i, j), &mut 1, 0);
-                    let up = (herd.home - b.centre).normalize();
-                    assert!(up.is_finite(), "site {f} {i} {j}: home {} at the centre", herd.home);
-                    let bare = b.height(up) < 0.25 * b.radius;
-                    gone += bare as usize;
-                    made += (!bare && !herd.animals.is_empty()) as usize;
-                    assert!(!bare || herd.animals.is_empty(), "site {f} {i} {j}: {} animals over no ground", herd.animals.len());
-                    assert!(herd.animals.iter().all(|a| a.p.pos.is_finite()));
-                }
-            }
-        }
-        assert!(gone > 20 && made > 0, "{gone} sites without ground, {made} with a herd");
-    }
-
     /// Herds live on the ground: a player far under it or high over it wakes none (bugs/2026-12-04_18-48-59: flying near
-    /// a broken Terra's centre, the sites under the player swept the whole surface and made 25 herds a tick, 400 ms),
+    /// Terra's centre, the sites under the player swept the whole surface and made 25 herds a tick, 400 ms),
     /// one at the ground or in a cave wakes those round it.
     #[test]
     fn only_a_player_near_the_ground_wakes_herds() {

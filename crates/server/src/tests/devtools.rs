@@ -298,9 +298,9 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
     let rest = s.dev_heat_at(hit);
     let per_k = crate::devtools::rock_per_k();
     let e0 = 800.0 * per_k;
-    s.dev_heat.1.insert(hit, e0);
+    s.dev_heat.insert(hit, e0);
     let under = Block { pos: hit.pos - glam::IVec3::Z, ..hit };
-    let total = |s: &Server| s.dev_heat.1.values().sum::<f64>();
+    let total = |s: &Server| s.dev_heat.values().sum::<f64>();
     let (mut faces, mut gone) = (0.0, 0.0);
     let mut warmed = false;
     for k in 0..600 {
@@ -316,25 +316,25 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
         assert!(err < 1e-6 * e0, "step {k}: {err} J not kept");
     }
     let after = s.dev_heat_at(hit);
-    eprintln!("800 K over rest: {:.0} K over after 10 minutes; {:.0} % lost at the faces, {:.1} % forgotten, {} cells", after - rest, 100.0 * faces / e0, 100.0 * gone / e0, s.dev_heat.1.len());
+    eprintln!("800 K over rest: {:.0} K over after 10 minutes; {:.0} % lost at the faces, {:.1} % forgotten, {} cells", after - rest, 100.0 * faces / e0, 100.0 * gone / e0, s.dev_heat.len());
     assert!(after < rest + 600.0, "cooled: {after} C");
     assert!(warmed, "the rock under it warmed");
     let t0 = Instant::now();
     let mut n = 600;
     let (mut steps, mut most) = (0, 0);
-    while !s.dev_heat.1.is_empty() && n < 2_000_000 {
-        most = most.max(s.dev_heat.1.len());
+    while !s.dev_heat.is_empty() && n < 2_000_000 {
+        most = most.max(s.dev_heat.len());
         s.dev_conduct(60.0, &mut Vec::new());
         n += 60;
         steps += 1;
     }
     eprintln!("back at rest in {n} s; {steps} steps of up to {most} cells, {:.3} ms a step", t0.elapsed().as_secs_f64() * 1000.0 / steps as f64);
-    assert!(s.dev_heat.1.is_empty(), "every cell forgotten at rest");
+    assert!(s.dev_heat.is_empty(), "every cell forgotten at rest");
     // its cost: a step over 32,768 held cells (a 32 m cube under the ground at 100 K), the cap's half
     for i in -16..16 {
         for j in -16..16 {
             for l in -32..0 {
-                s.dev_heat.1.insert(Block { pos: hit.pos + glam::IVec3::new(i, j, l), ..hit }, 100.0 * per_k);
+                s.dev_heat.insert(Block { pos: hit.pos + glam::IVec3::new(i, j, l), ..hit }, 100.0 * per_k);
             }
         }
     }
@@ -363,7 +363,7 @@ fn a_beam_melts_no_more_than_its_energy_and_the_heat_already_there() {
     s.world.set_block(hit, BLOCKS.id("snow"));
     let (_, _, snow) = engine::fluids::melt_of(BLOCKS.id("snow"));
     // 200 snow blocks' melt kept in it (some 8 GJ: more than a block of rock takes)
-    s.dev_heat.1.insert(hit, 200.0 * snow);
+    s.dev_heat.insert(hit, 200.0 * snow);
     let taken = s.dev_taken;
     // 1x for a tick: 0.5 MJ, not a block of rock's 4.6 GJ
     beam(&links[0], down, 1.0);
@@ -386,7 +386,7 @@ fn snow_beside_hot_rock_melts_by_conduction() {
     let (mut melted, mut changed) = (0.0, Vec::new());
     // (held at 1000 K over its rest: snow passes heat poorly, 0.08 W/(m K), so it takes some fifteen minutes)
     for _ in 0..3600 {
-        s.dev_heat.1.insert(ground, 1000.0 * per_k);
+        s.dev_heat.insert(ground, 1000.0 * per_k);
         melted += s.dev_conduct(1.0, &mut changed).2;
         if s.world.block(snow) != BLOCKS.id("snow") {
             break;
@@ -407,17 +407,17 @@ fn a_full_heat_map_keeps_its_hottest_cells() {
     let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
     let per_k = crate::devtools::rock_per_k();
     let hot = Block { pos: hit.pos - glam::IVec3::Z * 3, ..hit };
-    s.dev_heat.1.insert(hot, 900.0 * per_k);
+    s.dev_heat.insert(hot, 900.0 * per_k);
     // the rest of the map cold rock far under (2 K over its rest), to the cap
     let mut k = 0;
-    while s.dev_heat.1.len() < crate::devtools::HEAT_CELLS {
+    while s.dev_heat.len() < crate::devtools::HEAT_CELLS {
         let b = Block { pos: glam::IVec3::new(k % 200, (k / 200) % 200, 5 + k / 40_000), ..hit };
-        s.dev_heat.1.insert(b, 2.0 * per_k);
+        s.dev_heat.insert(b, 2.0 * per_k);
         k += 1;
     }
     beam(&links[0], down, 1.0);
     s.tick();
-    assert!(s.dev_heat.1.len() <= crate::devtools::HEAT_CELLS && s.dev_heat.1.len() > crate::devtools::HEAT_CELLS / 2, "{}", s.dev_heat.1.len());
+    assert!(s.dev_heat.len() <= crate::devtools::HEAT_CELLS && s.dev_heat.len() > crate::devtools::HEAT_CELLS / 2, "{}", s.dev_heat.len());
     assert!(s.dev_heat_at(hot) > 800.0, "the hottest kept");
     assert!(s.dev_heat_at(hit) > s.dev_heat_at(Block { pos: glam::IVec3::new(0, 0, 5), ..hit }), "the beam's cell held");
 }
@@ -476,15 +476,15 @@ fn the_heat_map_is_kept_through_a_save() {
     let n = s.world.bodies[0].n;
     let cells = [Block { pos: ground.pos - glam::IVec3::Z * 4, ..ground }, Block { pos: glam::IVec3::new(n - 1, 3, ground.pos.z - 9), ..ground }];
     for (k, b) in cells.into_iter().enumerate() {
-        s.dev_heat.1.insert(b, 4.0e8 * (k + 1) as f64);
+        s.dev_heat.insert(b, 4.0e8 * (k + 1) as f64);
     }
     s.dev_owed.insert(2, 0.51);
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.dev_heat.1, s.dev_heat.1, "every cell's heat");
+    assert_eq!(back.dev_heat, s.dev_heat, "every cell's heat");
     assert_eq!(back.dev_owed, s.dev_owed, "what the melts owe");
     let mut back = back;
     back.tick();
-    assert!(cells.iter().all(|b| back.dev_heat.1.contains_key(b)), "not forgotten as another world's");
+    assert!(cells.iter().all(|b| back.dev_heat.contains_key(b)), "not forgotten as another world's");
 }
 
 /// Each material holds and passes heat as it does (ADR 0361 amended, data/thermal.toml): a copper cell 100 K over
@@ -505,10 +505,10 @@ fn heat_flows_from_hot_copper_into_cold_rock_at_the_series_rate() {
     let ((kc, cc), (kr, cr)) = (th.of(copper), th.of(granite));
     assert!(kc > 100.0 * kr && cc != cr, "copper and rock are not alike");
     let t = 100.0;
-    s.dev_heat.1.insert(c, t * cc);
+    s.dev_heat.insert(c, t * cc);
     let (f, g, _) = s.dev_conduct(1.0, &mut Vec::new());
     let pair = 2.0 * kc * kr / (kc + kr) * HEAT_PACE * LIGHT * t;
-    let lost = t * cc - s.dev_heat.1[&c];
+    let lost = t * cc - s.dev_heat[&c];
     assert!((lost - 6.0 * pair).abs() < 1e-9 * lost, "{lost} J given, {} J by the series conductance", 6.0 * pair);
     let rest = engine::liquid::AMBIENT as f64;
     for b in six(c) {
@@ -530,23 +530,23 @@ fn energy_is_kept_across_a_material_boundary() {
     let th = &*engine::thermal::THERMAL;
     for b in six(c) {
         s.world.set_block(b, granite);
-        s.dev_heat.1.insert(b, 50.0 * th.of(granite).1);
+        s.dev_heat.insert(b, 50.0 * th.of(granite).1);
     }
-    s.dev_heat.1.insert(c, 50.0 * th.of(copper).1);
+    s.dev_heat.insert(c, 50.0 * th.of(copper).1);
     s.dev_conduct(1.0, &mut Vec::new());
     assert!((s.dev_heat_at(c) - engine::liquid::AMBIENT as f64 - 50.0).abs() < 1e-9, "no flow at one temperature: {} C", s.dev_heat_at(c));
-    s.dev_heat.1.clear();
+    s.dev_heat.clear();
     let e0 = 600.0 * th.of(copper).1;
-    s.dev_heat.1.insert(c, e0);
+    s.dev_heat.insert(c, e0);
     let (mut faces, mut gone) = (0.0, 0.0);
     for k in 0..300 {
         let (f, g, _) = s.dev_conduct(1.0, &mut Vec::new());
         faces += f;
         gone += g;
-        let err = (s.dev_heat.1.values().sum::<f64>() + faces + gone - e0).abs();
+        let err = (s.dev_heat.values().sum::<f64>() + faces + gone - e0).abs();
         assert!(err < 1e-6 * e0, "step {k}: {err} J not kept");
     }
-    assert!(s.dev_heat.1.keys().any(|b| s.world.block(*b) == granite), "the rock took heat");
+    assert!(s.dev_heat.keys().any(|b| s.world.block(*b) == granite), "the rock took heat");
 }
 
 /// An ore melts into lava and its metal (ADR 0361 amended): a malachite block gives its ingot's kilogram of copper as
@@ -599,7 +599,7 @@ fn heat_and_the_beams_ball_cross_a_face_edge() {
     let granite = BLOCKS.id("granite");
     s.world.set_block(a, granite);
     s.world.set_block(b, granite);
-    s.dev_heat.1.insert(a, 500.0 * engine::thermal::THERMAL.of(granite).1);
+    s.dev_heat.insert(a, 500.0 * engine::thermal::THERMAL.of(granite).1);
     s.dev_conduct(1.0, &mut Vec::new());
     assert!(s.dev_heat_at(b) > engine::liquid::AMBIENT as f64 + 0.01, "the next face's cell warmed: {} C", s.dev_heat_at(b));
     let cells = crate::devtools::ball(&s.world, a, 3.0, |_| true);
@@ -631,15 +631,15 @@ fn a_melt_with_no_room_keeps_its_heat() {
     for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
         let hot = Block { pos: ground.pos + d, ..ground };
         s.world.set_block(hot, granite);
-        s.dev_heat.1.insert(hot, 1000.0 * crate::devtools::cap_of(granite));
+        s.dev_heat.insert(hot, 1000.0 * crate::devtools::cap_of(granite));
     }
-    s.dev_heat.1.insert(ground, melt - 1.0);
-    let e0: f64 = s.dev_heat.1.values().sum();
+    s.dev_heat.insert(ground, melt - 1.0);
+    let e0: f64 = s.dev_heat.values().sum();
     let (f, g, m) = s.dev_conduct(1.0, &mut Vec::new());
     assert_eq!(s.world.block(ground), tin, "no room: not melted");
     assert_eq!(m, 0.0);
-    assert!(s.dev_heat.1.get(&ground).is_some_and(|&e| e >= melt), "its heat kept");
-    let err = (s.dev_heat.1.values().sum::<f64>() + f + g - e0).abs();
+    assert!(s.dev_heat.get(&ground).is_some_and(|&e| e >= melt), "its heat kept");
+    let err = (s.dev_heat.values().sum::<f64>() + f + g - e0).abs();
     assert!(err < 1e-6 * e0, "{err} J lost");
 }
 
@@ -735,11 +735,11 @@ fn a_beams_melt_with_no_room_keeps_the_heat_it_put_in() {
         s.tick();
     }
     let melt = engine::fluids::melt_of(tin).2;
-    s.dev_heat.1.insert(hit, melt - 1000.0);
+    s.dev_heat.insert(hit, melt - 1000.0);
     beam(&links[0], down, 1.0);
     s.tick();
     assert_eq!(s.world.block(hit), tin, "no room: not melted");
-    assert!(s.dev_heat.1.get(&hit).is_some_and(|&e| e >= melt), "the beam's 1000 J kept: {:?} of {melt}", s.dev_heat.1.get(&hit));
+    assert!(s.dev_heat.get(&hit).is_some_and(|&e| e >= melt), "the beam's 1000 J kept: {:?} of {melt}", s.dev_heat.get(&hit));
 }
 
 /// The bug hunt of 2026-12-02 (S6): a hot cell dug by hand or taken by the laser keeps no heat, so what is put there
@@ -753,24 +753,24 @@ fn a_hot_cell_dug_or_lasered_keeps_no_heat() {
     let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
     let under = Block { pos: hit.pos - glam::IVec3::Z, ..hit };
     let hot = 3.0e9;
-    s.dev_heat.1.insert(hit, hot);
+    s.dev_heat.insert(hit, hot);
     links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(hit), material: AIR, put: None });
     s.tick();
     assert_eq!(s.world.block(hit), AIR, "dug");
-    assert!(!s.dev_heat.1.contains_key(&hit), "the dug cell's heat forgotten");
+    assert!(!s.dev_heat.contains_key(&hit), "the dug cell's heat forgotten");
     // the laser: one block a second for a second, the cell it meets first
-    s.dev_heat.1.insert(under, hot);
+    s.dev_heat.insert(under, hot);
     beam(&links[0], down, 1.0);
     for _ in 0..TICK_HZ as u32 {
         s.tick();
     }
     assert_eq!(s.world.block(under), AIR, "lasered");
-    assert!(!s.dev_heat.1.contains_key(&under), "the lasered cell's heat forgotten");
+    assert!(!s.dev_heat.contains_key(&under), "the lasered cell's heat forgotten");
     // an open cell held (a fall's, a crater's) is forgotten by conduction, its heat counted as forgotten
-    s.dev_heat.1.clear();
-    s.dev_heat.1.insert(hit, hot);
+    s.dev_heat.clear();
+    s.dev_heat.insert(hit, hot);
     let (_, gone, _) = s.dev_conduct(1.0, &mut Vec::new());
-    assert!(s.dev_heat.1.is_empty() && gone == hot, "{:?}, {gone} J forgotten", s.dev_heat.1);
+    assert!(s.dev_heat.is_empty() && gone == hot, "{:?}, {gone} J forgotten", s.dev_heat);
 }
 
 /// The bug hunt of 2026-12-02 (S7): a closed floor cell (ADR 0179), which `set_block` refuses, warmed past its melt by
@@ -790,10 +790,10 @@ fn a_closed_floor_cell_pours_no_lava() {
     s.world.set_block(over, iron);
     let e_iron = 1500.0 * crate::devtools::cap_of(iron);
     assert!(e_iron < engine::fluids::melt_of(iron).2);
-    s.dev_heat.1.insert(over, e_iron);
+    s.dev_heat.insert(over, e_iron);
     for d in [glam::IVec3::ZERO, glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y] {
         let b = Block { pos: floor.pos + d, ..floor };
-        s.dev_heat.1.insert(b, engine::fluids::melt_of(s.world.block(b)).2 - 1.0);
+        s.dev_heat.insert(b, engine::fluids::melt_of(s.world.block(b)).2 - 1.0);
     }
     let erupted = s.world.water.erupted;
     let mut changed = Vec::new();
@@ -821,8 +821,8 @@ fn conduction_melts_count_against_the_cap_and_a_failed_one_leaves_no_edit() {
         let under = Block { pos: c.pos - glam::IVec3::Z, ..c };
         s.world.set_block(under, rock);
         s.world.set_block(c, snow);
-        s.dev_heat.1.insert(under, 1000.0 * per_k);
-        s.dev_heat.1.insert(c, melt - 1.0);
+        s.dev_heat.insert(under, 1000.0 * per_k);
+        s.dev_heat.insert(c, melt - 1.0);
     }
     let (mut left, mut changed) = (1, Vec::new());
     s.dev_conduct_part(1.0, None, &mut left, &mut changed);
@@ -887,7 +887,7 @@ fn a_player_is_told_the_cells_its_heat_gun_warmed() {
     let held = s.dev_heat_at(hit) - engine::liquid::AMBIENT as f64;
     assert!(k > 100.0 && (k - held).abs() < 0.05 * held, "{k} K over the rest told, {held} K held");
     // forgotten: told once empty, then nothing
-    s.dev_heat.1.clear();
+    s.dev_heat.clear();
     for _ in 0..TICK_HZ as u32 {
         s.tick();
     }

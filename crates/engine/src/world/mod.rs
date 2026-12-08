@@ -19,16 +19,10 @@ mod heights;
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
-mod cells;
-pub use cells::{Cell, Plane};
 mod solid;
 pub use solid::*;
 mod frames;
 pub use frames::lazy_row;
-mod free;
-pub use free::kepler;
-mod shatter;
-pub use shatter::{Shatter, PER_BREAK, R_MIN};
 mod edits;
 mod far;
 mod water;
@@ -435,7 +429,7 @@ pub struct Body {
     /// Columns per face edge: 32 * m * 2^root_level with a small m, so the chunk quadtree tiles the face.
     pub n: i32,
     pub root_level: u8,
-    /// Radius of the bottom of layer 0. Below it is the core: generated, drawn and dug only where a break opened it.
+    /// Radius of the bottom of layer 0. Nothing below it is stored, meshed or dug.
     pub r0: f64,
     /// Each layer is exp(lnq) times thicker than the one below.
     pub lnq: f64,
@@ -489,12 +483,6 @@ pub struct Body {
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
     /// The ground impacts melted (`Body::set_melt`).
     melts: std::sync::RwLock<Vec<Melt>>,
-    /// The cells that flew off it when it broke (`Body::remove`): air at every depth inside each.
-    removed: std::sync::RwLock<Vec<Cell>>,
-    /// How many: the cells' fast path (a body with scars alone asks no cell).
-    removed_n: std::sync::atomic::AtomicUsize,
-    /// A fragment's land: its parent's inside a cell, moved (`Body::with_cell`); None for every other body.
-    piece: Option<Box<cells::Piece>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.
     baked: Option<Box<Baked>>,
 }
@@ -857,16 +845,8 @@ pub const AIR_TOP_M: f64 = 1500.0;
 
 pub struct World {
     pub bodies: Arc<Vec<Arc<Body>>>,
-    /// The rows its bodies were built of (`bodies::of` the generation's, a test's), then a row for each fragment
-    /// added (`add_fragment`): what a body's row is read from by its index, a fragment having none in the file.
+    /// The rows its bodies were built of (`bodies::of` the generation's, a test's).
     pub rows: Vec<crate::bodies::Row>,
-    /// The bodies added at runtime (ADR 0357), in order: they are the last bodies, after the rows built at the start.
-    pub fragments: Vec<crate::bodies::Fragment>,
-    /// Per body, the free state of one that moves by live gravity (ADR 0358: every fragment; None for every row's
-    /// body, posed by the analytic orbits). `step_free` moves them; `pose` reads them.
-    pub free: Vec<Option<crate::bodies::Free>>,
-    /// The seed the bodies were made from (a fragment's ground is its noise).
-    pub seed: i32,
     /// The sky's mechanics, and the world's time in seconds that poses them (ADR 0022).
     pub sky: Sky,
     /// The home's first moon (`bodies::moon`): the body the sky's eclipses, tides and moonlight are of.
@@ -1045,12 +1025,6 @@ mod tests;
 
 #[cfg(test)]
 mod water_tests;
-
-#[cfg(test)]
-mod break_tests;
-
-#[cfg(test)]
-mod shatter_tests;
 
 #[cfg(test)]
 mod frame_tests {

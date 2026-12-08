@@ -3427,7 +3427,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (4, 6));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
-    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1, 0).is_ok());
+    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
     c.send(ToServer::Input(Input::default())); // walking, so the server steps the fall
     for _ in 0..120 {
@@ -3545,7 +3545,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (5, 7));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7, 0).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -3580,38 +3580,6 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies.len(), gen)) } else { None }).unwrap();
     assert_eq!(welcome, (4, 6));
     assert_eq!(engine::bodies::find("callisto"), Some(4));
-}
-
-/// A load of Mars on its way when a break took Mars in (`load_now`) changes nothing when it lands: the ledger's
-/// opening spliced once, the body the break cut from kept (the review of T2: `put_body` ignores a body in).
-#[test]
-fn a_late_load_of_a_body_a_break_took_in_changes_nothing() {
-    let (_tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
-    assert!(!s.world.loaded(2), "Mars is a stub");
-    let late = s.world.loader(2).unwrap()().unwrap();
-    s.load_now(2);
-    assert!(s.world.loaded(2), "in for the break");
-    let (open, body) = (s.ore_open.clone(), s.world.bodies[2].clone());
-    assert!(!s.put_body(2, late), "a body in already is not put in again");
-    assert_eq!(s.ore_open, open, "the ledger's opening spliced once");
-    assert!(std::sync::Arc::ptr_eq(&s.world.bodies[2], &body), "the body the break cut from kept");
-}
-
-/// A stub whose map cannot come in (this build bakes another than its hash) is not broken on its noise land: the
-/// strike digs its crater (the review of tfix2: the server simulated noise-land pieces its clients cut from the map).
-#[test]
-fn a_stub_whose_map_cannot_load_is_not_broken_on_its_noise_land() {
-    let (_tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
-    s.world.lazy[2].as_mut().unwrap().hash ^= 1;
-    let (centre, top, r) = (s.world.bodies[2].centre, s.world.bodies[2].top(glam::DVec3::Y), s.world.bodies[2].radius);
-    let hit = s.world.block_at(centre + glam::DVec3::Y * (top - 0.5));
-    let strike = engine::impact::destroyer(r);
-    let site = s.world.block_centre(hit) - centre;
-    assert!(s.world.break_job(2, site, &strike, -glam::DVec3::Y, 1, engine::world::PER_BREAK, 0.0).is_some(), "a test of a strike that breaks Mars");
-    assert!(!s.meteor_break(hit, -glam::DVec3::Y, &strike, 100.0, None), "no break of a stub whose map cannot load");
-    assert!(s.breaking.is_none() && !s.world.loaded(2));
 }
 
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
@@ -5980,11 +5948,11 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
 #[test]
 #[should_panic(expected = "this world has 0 bodies")]
 fn a_save_without_bodies_says_so() {
-    Server::on_map(&[], &[], 3, engine::world::GENERATION, channel().1);
+    Server::on_map(&[], 3, engine::world::GENERATION, channel().1);
 }
 
-/// The bug hunt of 2026-12-02 (S2): `/time set` or `/time add` past any world's clock is held short of `T_MAX`, so
-/// every free state stays in reach: the save loads again and the clients take them. 1e12 itself was let through.
+/// The bug hunt of 2026-12-02 (S2): `/time set` or `/time add` past any world's clock is held short of `T_MAX`,
+/// and its save loads again. 1e12 itself was let through.
 #[test]
 fn the_clock_set_far_ahead_keeps_the_world_loadable() {
     let (mut s, links) = server_with(1);
@@ -5994,8 +5962,6 @@ fn the_clock_set_far_ahead_keeps_the_world_loadable() {
         links[0].send(ToServer::Chat(cmd.into()));
         s.tick();
         assert!(s.world.time < engine::bodies::T_MAX, "{cmd}: {}", s.world.time);
-        let free = s.world.free_states();
-        assert!(engine::bodies::free_states_ok(s.world.bodies.len(), &free), "{cmd}: {free:?}");
         assert!(Save::from_bytes(&s.snapshot().to_bytes()).is_ok(), "{cmd}: the save loads");
     }
 }

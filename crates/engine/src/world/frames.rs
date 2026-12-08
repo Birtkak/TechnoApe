@@ -121,9 +121,6 @@ impl World {
         World {
             bodies: Arc::new(bodies),
             rows: rows.to_vec(),
-            fragments: Vec::new(),
-            free: vec![None; rows.len()],
-            seed,
             sky,
             moon,
             time: 0.0,
@@ -154,9 +151,6 @@ impl World {
         World {
             bodies: self.bodies.clone(),
             rows: self.rows.clone(),
-            fragments: self.fragments.clone(),
-            free: self.free.clone(),
-            seed: self.seed,
             sky: self.sky,
             moon: self.moon,
             time: 0.0,
@@ -204,82 +198,21 @@ impl World {
         self.bodies[i].set_melt(m);
         self.water.forget_generated(i as u16);
     }
-    /// A cell taken out of body `i` when it broke (step 4a of ADR 0340's 4b, `Body::remove`), its generated water
-    /// asked again, as `add_scar`'s.
-    pub fn remove_cell(&mut self, i: usize, cell: Cell) {
-        self.bodies[i].remove(cell);
-        self.water.forget_generated(i as u16);
-    }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
     }
-    /// Adds fragment `f` as the last body (ADR 0357): its row `Row::fragment`, generated from the seed, a moon of the
-    /// body it came from posed as any moon, its grid on -x (`MOON_AT` times its index the other way: the rows' grids
-    /// run along +x, a gas body's ten times as far, so the two never meet). Every per-body list grows with it.
-    /// Err when the world is full (`bodies::MAX`) or `f` is not a fragment of a rocky body here (`Fragment::check`).
-    pub fn add_fragment(&mut self, f: crate::bodies::Fragment) -> Result<usize, String> {
-        self.push_fragment(f, None)
+    /// The body named `w` (any case; a row's name or word): `/goto`'s.
+    pub fn find(&self, w: &str) -> Option<usize> {
+        self.rows.iter().position(|r| r.named(w))
     }
-    /// `add_fragment`, a piece's body built already (`shatter` builds them on every core).
-    pub(super) fn push_fragment(&mut self, f: crate::bodies::Fragment, built: Option<Body>) -> Result<usize, String> {
-        f.check(&self.rows)?;
-        let i = self.bodies.len();
-        let b = match (&f.cut, built) {
-            (Some(_), Some(b)) => {
-                self.rows.push(Row::fragment(&self.rows, &f));
-                Arc::new(b)
-            }
-            (Some(c), None) => {
-                let b = Arc::new(self.cut_body(i, &f, c));
-                self.rows.push(Row::fragment(&self.rows, &f));
-                b
-            }
-            (None, _) => {
-                self.rows.push(Row::fragment(&self.rows, &f));
-                let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
-                make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen).0
-            }
-        };
-        // one a player on it would stand outside of its own frame in is refused: its Hill sphere short of its parent's
-        // ground (ADR 0358, `room_of`) holds its radius (`reframe` would hand them to its parent)
-        // (a piece of a break starts where it was, in its parent: `soi_of` holds its own ground)
-        let soi = self.room_of(&b, i);
-        if f.cut.is_none() && b.radius > soi {
-            self.rows.pop();
-            return Err(format!("fragment '{}': {:.0} m across does not fit in its sphere of influence ({:.0} m): make it smaller or farther out", f.name, 2.0 * b.radius, soi));
-        }
-        Arc::make_mut(&mut self.bodies).push(b);
-        self.lazy.push(None);
-        if !self.gases.is_empty() {
-            self.gases.push(None);
-        }
-        if let Some(left) = self.ore_left.as_mut() {
-            left.extend(crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64));
-        }
-        // (a piece of a break is given its motion by the break, `shatter`, or by the save or the server)
-        let cut = f.cut.is_some();
-        self.fragments.push(f);
-        self.free.push(None);
-        if !cut {
-            self.start_free(i);
-        }
-        Ok(i)
+    /// The one G of real gravity (ADR 0180), m3/(kg s2), as `make_body` reckons it.
+    pub fn big_g(&self) -> f64 {
+        crate::interior::constant(self.rows[0].makeup_at(self.bodies[0].gen), self.bodies[0].radius)
     }
-    /// Fragment `f`'s body as body i when it is a piece of a break (`Body::from_cell` of its parent): its grid on -x
-    /// as any fragment's, its row's name and the parent's ground, its interior of its row's make-up at its own size
-    /// (its mass is its free state's), a moon of the parent at the distance it was cut from.
-    pub(super) fn cut_body(&self, i: usize, f: &crate::bodies::Fragment, c: &crate::bodies::Cut) -> Body {
-        let parent = self.bodies[f.from as usize].clone();
-        let mut b = Body::of_cell(parent.clone(), c.cell.clone(), c.t, c.far, c.scars as usize);
-        let row = Row::fragment(&self.rows, f);
-        (b.centre, b.name, b.air, b.ground, b.warp, b.gen) = (-MOON_AT * i as f64, row.name.clone(), false, parent.ground, parent.warp, parent.gen);
-        b.parent = f.from as usize;
-        b.orbit = c.t.inverse().translation.length().max(1.0);
-        b.interior = Interior::new(row.makeup_at(b.gen), b.radius, 0.0, Some(&self.bodies[0].interior));
-        b.period = std::f64::consts::TAU * (b.orbit.powi(3) / (self.big_g() * (parent.interior.mass + b.interior.mass))).sqrt();
-        b.year = self.bodies[0].period;
-        b
+    /// Body i's mass, kg.
+    pub fn mass(&self, i: usize) -> f64 {
+        self.bodies[i].interior.mass
     }
     /// Whether body `i`'s ground is in: every body but one loaded on approach that is not (step 6b).
     pub fn loaded(&self, i: usize) -> bool {
@@ -309,33 +242,6 @@ impl World {
             Ok(b)
         })
     }
-    /// Body `i`'s ground in now, on this thread, when it is a stub (`loader` and `put`): a server's at its start before
-    /// the pieces of a save are cut from it (the bug hunt's T2). Whether it came in now. Never a frame thread's: a
-    /// client cuts pieces from a stub and has them cut again when its map comes in off the frame (`put`).
-    pub fn load_now(&mut self, i: usize) -> Result<bool, String> {
-        let Some(load) = self.loader(i) else { return Ok(false) };
-        let b = load()?;
-        self.put(i, b);
-        Ok(true)
-    }
-    /// The pieces of the breaks of body `i` (its fragments with a cut).
-    pub fn pieces_of(&self, i: usize) -> Vec<usize> {
-        let first = self.bodies.len() - self.fragments.len();
-        self.fragments.iter().enumerate().filter(|(_, f)| f.from as usize == i && f.cut.is_some()).map(|(k, _)| first + k).collect()
-    }
-    /// The bodies loaded on approach that have pieces, in order: their pieces' ground is their maps' (a client keeps
-    /// them in).
-    pub fn cut_parents(&self) -> Vec<usize> {
-        let mut v: Vec<usize> = self.fragments.iter().filter(|f| f.cut.is_some()).map(|f| f.from as usize).filter(|&b| self.lazy.get(b).is_some_and(Option::is_some)).collect();
-        v.sort_unstable();
-        v.dedup();
-        v
-    }
-    /// The body whose map body `i`'s ground is of: a piece's parent, else itself.
-    pub fn land_of(&self, i: usize) -> usize {
-        let first = self.bodies.len() - self.fragments.len();
-        i.checked_sub(first).and_then(|k| self.fragments.get(k)).filter(|f| f.cut.is_some()).map_or(i, |f| f.from as usize)
-    }
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
@@ -347,10 +253,6 @@ impl World {
         let body = body.into();
         let l = self.lazy[i].as_mut().expect("a lazy body");
         assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
-        // (a load that was on its way when a break loaded it, `load_now`: it is in already)
-        if l.loaded {
-            return;
-        }
         l.loaded = true;
         // (the scars made while it was a stub, ADR 0351)
         for s in self.bodies[i].scars() {
@@ -359,29 +261,9 @@ impl World {
         for m in self.bodies[i].melts() {
             body.set_melt(m);
         }
-        // and the cells it lost (a save's, a late client's `Removed`: the bug hunt's T1, the cap came back)
-        for c in self.bodies[i].removed() {
-            body.remove(c);
-        }
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
-        // its pieces cut while it was a stub (a joining client's, a far break's) are cut again from its map, as the
-        // server's were (the review of T2), keeping what was done to them since
-        for j in self.pieces_of(i) {
-            if self.bodies[j].piece.as_ref().is_some_and(|p| p.parent.map().is_none()) {
-                let f = self.fragments[j + self.fragments.len() - self.bodies.len()].clone();
-                let b = self.cut_body(j, &f, f.cut.as_ref().expect("a piece has its cut"));
-                for s in self.bodies[j].scars() {
-                    b.add_scar(s);
-                }
-                for c in self.bodies[j].removed() {
-                    b.remove(c);
-                }
-                Arc::make_mut(&mut self.bodies)[j] = Arc::new(b);
-                self.water.forget_generated(j as u16);
-            }
-        }
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
@@ -409,10 +291,6 @@ impl World {
         }
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
-        }
-        let removed = self.bodies[i].removed();
-        for c in removed.into_iter().skip(stub.removed().len()) {
-            stub.remove(c);
         }
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);
@@ -470,24 +348,11 @@ impl World {
     }
     /// A body's sphere of influence: within it, a position belongs to the body's frame.
     pub fn soi(&self, i: usize) -> f64 {
-        self.soi_of(&self.bodies[i], i)
-    }
-    /// `soi` of body `b` as body `i` (`add_fragment` asks it of one not in the list yet).
-    fn soi_of(&self, b: &Body, i: usize) -> f64 {
+        let b = &self.bodies[i];
         // a moon of the home a quarter of its orbit; a moon of another body by Laplace's rule against its parent, at
         // most that (the giant's icy moon's 16 km, inside the giant's); one that circles the sun the home's, or by
         // Laplace's rule from its mass and orbit against the home's where that is larger (the giant's 7.5 Mm;
         // Mars's would be 0.65 of the home's)
-        // a fragment's its Hill sphere round the body its state is relative to, at its distance now (ADR 0358: a big
-        // piece beside its parent keeps a frame its size), short of that body's ground but holding its own
-        // (`room_of`), at most a quarter of the grids' spacing so frames never meet. shortcut: a piece within 2 AMP
-        // of its parent's ground (resting on it) has a sphere that reaches into that ground; a player there is the
-        // piece's; split the ground between them when standing beside a resting piece matters.
-        // shortcut: a row's body keeps its sphere when it is free; give it its Hill sphere when frames should follow
-        // a moved planet
-        if self.is_fragment(i) {
-            return (self.room_of(b, i).max(b.radius + AMP)).min(0.25 * MOON_AT.x);
-        }
         if b.parent == 0 {
             return b.orbit * 0.25;
         }
@@ -501,40 +366,10 @@ impl World {
         let h = &self.bodies[0];
         home.max(home * b.orbit / h.orbit * (b.interior.mass / h.interior.mass).powf(0.4))
     }
-    /// Fragment `b` (as body i)'s Hill sphere round the body its state is relative to, at their distance now, ended
-    /// `AMP` short of that body's ground so a player on it is never handed to the piece (ADR 0358). `soi_of` keeps
-    /// at least the piece's own ground (one resting on the home), `add_fragment` refuses one this does not hold.
-    fn room_of(&self, b: &Body, i: usize) -> f64 {
-        let s = self.free.get(i).copied().flatten();
-        let (d, around) = s.map_or((b.orbit, b.parent as u16), |s| (s.p.length(), s.around));
-        let m = s.map_or(b.interior.mass, |s| s.m);
-        // (its highest ground: a map's AMP, the noise land's NOISE_AMP; a stub's its map's, loaded or not, so a server
-        // and a client agree, W2)
-        let ground = match self.bodies.get(around as usize) {
-            Some(a) => d - a.radius - if self.map_hash(around as usize).is_some() { AMP } else { NOISE_AMP },
-            None => f64::INFINITY,
-        };
-        (d * (m / (3.0 * self.mass_of(around))).cbrt()).min(ground)
-    }
-    /// Frame `f`'s pose at time t: its coordinates to the inertial frame. A free body (ADR 0358) is where its state
-    /// has it (`centre_at`: away from the state's time on its two-body orbit), a fragment turning at its spin, a row's
-    /// body as its row turns it; any other on its analytic orbit (`rail_pose`).
+    /// Frame `f`'s pose at time t: its coordinates to the inertial frame. A body is on its analytic orbit, posed on its
+    /// parent's pose down the rows (0163-n-bodies): the home by the sky, a moon on its circle around its parent, one that
+    /// circles the sun not home on its ring (`Sky::round_sun`).
     pub fn pose(&self, f: usize, t: f64) -> Pose {
-        match self.free.get(f).copied().flatten() {
-            Some(_) => Pose { centre: self.centre_at(f as u16, t), rot: self.turn(f, t) },
-            None => self.rail_pose(f, t),
-        }
-    }
-    /// `pose`'s turning alone: a free body's centre (its two-body orbit, solved) is not asked for it.
-    pub(super) fn turn(&self, f: usize, t: f64) -> DQuat {
-        match self.free.get(f).copied().flatten() {
-            Some(s) if self.is_fragment(f) => s.base * DQuat::from_rotation_z(s.angle + s.spin * (t - s.t)),
-            _ => self.rail_pose(f, t).rot,
-        }
-    }
-    /// Body f's pose on its analytic orbit, posed on its parent's pose down the rows (0163-n-bodies): the home by the
-    /// sky, a moon on its circle around its parent, one that circles the sun not home on its ring (`Sky::round_sun`).
-    fn rail_pose(&self, f: usize, t: f64) -> Pose {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
@@ -621,11 +456,6 @@ impl World {
         let inside = |i: usize, k: f64| (x - self.pose(i, t).centre).length() < self.soi(i) * k;
         // the innermost sphere that holds it: a moon's comes after its parent's in the rows (a moon of the giant lies
         // in the giant's), and the frame it is in keeps it to its whole sphere, another takes it inside 0.97 of its
-        // (a piece keeps whoever is within its sphere: a break's pieces overlap as spheres where they were cut, and the
-        // one ridden is not handed to its neighbour; ADR 0340 4b; a `/fragment` hands on to one inside it, as a moon)
-        if f != INERTIAL && self.kin(f).is_some() && inside(f, 1.0) {
-            return None;
-        }
         let g = (0..self.bodies.len()).rev().find(|&i| inside(i, if i == f { 1.0 } else { 0.97 })).unwrap_or(INERTIAL);
         if g == f {
             return None;
@@ -681,18 +511,12 @@ impl World {
                     let d = centre[i] - x;
                     let r = d.length().max(1e-6);
                     let b = &self.bodies[i].interior;
-                    let g = d / r * b.surface_g * b.pull(r / b.radius);
-                    // (a mass set since, ADR 0358: its pull with it)
-                    match self.free[i] {
-                        Some(s) if s.m != b.mass => g * (s.m / b.mass),
-                        _ => g,
-                    }
+                    d / r * b.surface_g * b.pull(r / b.radius)
                 })
                 .sum()
         };
         let g = pull_at(p);
-        // (one on rails round the sun falls round nothing that pulls; a free one falls with what pulls it, ADR 0358, W3)
-        if f == INERTIAL || self.bodies[f].parent == INERTIAL && self.free[f].is_none() {
+        if f == INERTIAL || self.bodies[f].parent == INERTIAL {
             return g;
         }
         let k = 1.0 - smooth01(((p - self.nominal(f)).length() / self.soi(f) - 0.5) / 0.47);
@@ -742,7 +566,7 @@ impl World {
     }
 }
 
-/// Body `i` of `rows` (`World::of_sources`' every body, `add_fragment`'s new one): of `n` columns on `map`, its grid at
+/// Body `i` of `rows` (`World::of_sources`): of `n` columns on `map`, its grid at
 /// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
 #[allow(clippy::too_many_arguments)]
 fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[Arc<Body>], sky: &Sky, seed: i32, warp: f64, gen: u8) -> (Arc<Body>, Option<Lazy>) {

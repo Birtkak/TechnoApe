@@ -675,26 +675,6 @@ impl State {
             caps: rows.iter().map(|r| relief_max(&r.name)).collect(),
         }
     }
-    /// A body added at runtime (ADR 0357), of `row`, the last: no picture (it has no map), nothing seen, every list one
-    /// longer.
-    pub fn grow(&mut self, row: &engine::bodies::Row) {
-        assert!(size_of(row).is_none(), "a body added at runtime has no map, so no picture");
-        self.slots.push(None);
-        self.asked.push(false);
-        self.got.push(false);
-        self.drawn.push((Mode::Terrain, 0.0));
-        self.scars.push(Scars::default());
-        self.scars_new.push(false);
-        self.busy.push(false);
-        self.range.push((0.0, 0.0));
-        self.maps.push(None);
-        self.heights.push(Vec::new());
-        self.relief.push(0.0);
-        self.seen.push(None);
-        self.zeros.push(-DVec3::X);
-        self.waiting.push(Default::default());
-        self.caps.push(relief_max(&row.name));
-    }
     /// Starts body `b`'s picture of `map` on a worker of its own (tens of ms), once.
     pub fn ask(&mut self, b: usize, map: std::sync::Arc<Map>) {
         self.ask_with(b, move || Some(map));

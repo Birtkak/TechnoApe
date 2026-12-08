@@ -1,7 +1,7 @@
 // The planet's clouds from its air grid (ADR 0076), shared by shader.wgsl (their shadow on the ground, the
 // snow lying on it) and post.wgsl (the clouds themselves, marched over the finished picture). Each declares
-// `cl_tex` (texture_2d_array<f32>, frame.rs `Sky::upload`), `cl_samp` (a linear sampler), `cl_n` (the noise,
-// texture_3d<f32>) and `cl_open` (how much cloud there may be along a direction: none over a hole in the planet).
+// `cl_tex` (texture_2d_array<f32>, frame.rs `Sky::upload`), `cl_samp` (a linear sampler) and `cl_n` (the noise,
+// texture_3d<f32>).
 //
 // The map is one texel per air column, CL_TEX texels a side: layers 0 to 5 the six faces' (cover, rain's
 // root share, wind east, wind north; the winds biased by a half), layers 6 to 11 their (lying snow, the air's
@@ -341,7 +341,7 @@ fn cl_march(o: vec3f, d: vec3f, far_: f32, near: f32, jit: f32, most: i32, e: Cl
             continue;
         }
         if (v.y > 0.0) {
-            let dens = smoothstep(0.0, 0.05, v.y) * cl_open(e0) * v.z;
+            let dens = smoothstep(0.0, 0.05, v.y) * v.z;
             let a = 1.0 - exp(-CL_K * max(min(tn, t1) - t, 0.0) * dens);
             if (a > 0.002) {
                 if (out.first < 0.0) { out.first = max(t, 0.01); }

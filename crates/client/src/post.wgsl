@@ -35,9 +35,6 @@ struct Post {
     // y the overcast's share (that flat fade's under cloud); atmo_sun the sun's light above the air
     atmo: vec4f,
     atmo_sun: vec4f,
-    // the holes broken into the planet (ADR 0340 4b, gi.rs `holes`): a cone from its centre each, xyz its middle in
-    // its frame, w the cosine of its half angle (2: none); the clouds keep out of them
-    holes: array<vec4f, 8>,
     // the clouds' last half-resolution picture: the view it was drawn by, the camera's move since (w 1: there is none to use)
     cl_vp: mat4x4f,
     cl_move: vec4f,
@@ -178,19 +175,6 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(13) var air_s: sampler;
 // the clouds' noise (clouds.wgsl `cl_puff`)
 @group(0) @binding(14) var cl_n: texture_3d<f32>;
-
-// how much cloud there may be along direction e (the planet's frame): none over a hole broken into it, thinning in
-// over a rim a tenth of the hole's angle wide (the holes come widest first, the unused last)
-fn cl_open(e: vec3f) -> f32 {
-    var k = 1.0;
-    for (var i = 0; i < 8; i++) {
-        let h = u.holes[i];
-        if (h.w > 1.5) { break; }
-        let f = max(0.1 * (1.0 - h.w), 1e-4);
-        k *= 1.0 - smoothstep(h.w - f, h.w, dot(e, h.xyz));
-    }
-    return k;
-}
 
 // what lights the planet's clouds for an eye at o, the sun towards sd (its frame)
 fn cl_env(o: vec3f, sd: vec3f, level: f32) -> ClEnv {

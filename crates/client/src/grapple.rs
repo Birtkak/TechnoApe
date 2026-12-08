@@ -29,7 +29,7 @@ impl App {
         let (me, pitch) = (&self.me, self.pitch);
         let (eye, dir) = (me.pos + me.up * self.eye_h(), me.fwd * pitch.cos() + me.up * pitch.sin());
         let w = &self.world;
-        let hit = (1..=(phys::HOOK_REACH * 10.0) as u32).map(|k| w.block_at(eye + dir * (k as f64 * 0.1))).find(|b| w.in_grid(*b) && BLOCKS.solid(w.block(*b)));
+        let hit = (1..=(phys::HOOK_REACH * 10.0) as u32).map(|k| w.block_at(eye + dir * (k as f64 * 0.1))).find(|b| b.pos.z >= 0 && BLOCKS.solid(w.block(*b)));
         let Some(b) = hit else {
             self.audio.play("grapple.dry", None, 1.0, 1.0, false);
             return;

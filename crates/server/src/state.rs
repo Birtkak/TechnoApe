@@ -22,26 +22,14 @@ impl Server {
     /// that comes out other than the hash stops the game, as a save this build cannot read does: its edits
     /// belong to other ground, and the next autosave would write over the old map's name.
     /// `gen`: the world's generation (`Body::gen`), as the save says (a save from before it had one says 0), on
-    /// the noise land too since `World::new` makes the newest (2026-12-05). `fragments`: the bodies added at runtime (ADR 0357),
-    /// the last of `bodies`, added again in order.
-    pub fn on_map(bodies: &[(i32, Option<u64>)], fragments: &[engine::bodies::Fragment], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
+    /// the noise land too since `World::new` makes the newest (2026-12-05).
+    pub fn on_map(bodies: &[(i32, Option<u64>)], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
         // a world has the rows of its generation (a world from before generation 5 has no Mars)
         let baked = bodies.first().is_some_and(|b| b.1.is_some());
         let rows = engine::bodies::of(gen);
-        assert_eq!(bodies.len(), rows.len() + fragments.len(), "this world has {} bodies and data/bodies.toml {} of its generation {gen} and {} fragments: it cannot be carried on", bodies.len(), rows.len(), fragments.len());
-        let bodies = &bodies[..rows.len()];
-        let add = |mut w: World| {
-            for f in fragments {
-                // a piece is cut from its parent's map: a body loaded on approach in first, at the start (T2)
-                if f.cut.is_some() {
-                    w.load_now(f.from as usize).unwrap_or_else(|e| panic!("this world's {e}: it cannot be carried on"));
-                }
-                w.add_fragment(f.clone()).unwrap_or_else(|e| panic!("this world's {e}: it cannot be carried on"));
-            }
-            w
-        };
+        assert_eq!(bodies.len(), rows.len(), "this world has {} bodies and data/bodies.toml {} of its generation {gen}: it cannot be carried on", bodies.len(), rows.len());
         if !baked {
-            return Server::with_world(add(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, gen)), seed, accept);
+            return Server::with_world(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, gen), seed, accept);
         }
         // (a body loaded on approach is checked against its hash when it comes in, `World::loader`)
         let list = bodies
@@ -59,7 +47,7 @@ impl Server {
                 }
             })
             .collect();
-        Server::with_world(add(World::of_sources(rows, list, seed, 0.0, gen)), seed, accept)
+        Server::with_world(World::of_sources(rows, list, seed, 0.0, gen), seed, accept)
     }
     pub fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
         // WORLD_LAPS=1: what a load spends its seconds on (a ledger opened, the weather, the seas), as the bake's
@@ -141,8 +129,6 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             flying: Vec::new(),
-            breaking: None,
-            last_break_ms: 0.0,
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,
@@ -178,7 +164,7 @@ impl Server {
             digs: Vec::new(),
             forming: Vec::new(),
             pouring: Vec::new(),
-            dev_heat: ((0, 0, 0), FxMap::default()),
+            dev_heat: FxMap::default(),
             dev_owed: FxMap::default(),
             dev_taken: 0,
             burning: Default::default(),
@@ -232,11 +218,7 @@ impl Server {
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
     pub fn from_save(save: Save, accept: Receiver<ServerLink>) -> Server {
         engine::world::known_generation(save.gen).unwrap_or_else(|e| panic!("{e}"));
-        let mut s = Server::on_map(&save.bodies, &save.fragments, save.seed, save.gen, accept);
-        // the cells broken bodies lost (ADR 0340 4b; `Save::from_bytes` refused one of no body)
-        for (b, c) in &save.cells {
-            s.world.remove_cell(*b as usize, c.clone());
-        }
+        let mut s = Server::on_map(&save.bodies, save.seed, save.gen, accept);
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
@@ -266,21 +248,6 @@ impl Server {
         // the clock of the save's last step first (a save's tick is one past it): its water is restored at that
         // step's tide, and the next step retides exactly when the running world's did (ADR 0067)
         s.world.time = save.tick.saturating_sub(1) as f64 / TICK_HZ;
-        // the fragments where the save had them moving (ADR 0358); a 23's start on their circles at its time
-        // (`Save::from_bytes` refused one of no body)
-        let n = s.world.free.len();
-        for (i, f) in save.free.iter().filter(|(i, _)| (*i as usize) < n) {
-            s.world.free[*i as usize] = Some(*f);
-        }
-        if save.free.is_empty() {
-            // (none free first, so they start at the save's time)
-            for i in 0..n {
-                s.world.free[i] = None;
-            }
-            for i in n - save.fragments.len()..n {
-                s.world.start_free(i);
-            }
-        }
         // (nobody rides yet; one off this planet's grid, or two in a cell, from a damaged save, left out)
         for c in &save.carts {
             if s.exists(c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= engine::rail::FASTEST && s.carts.iter().all(|o| o.at != c.at && o.id != c.id) {
@@ -322,12 +289,6 @@ impl Server {
             }
         }
         s.tick0 = save.tick;
-        // a break on its way lands as it would have (ADR 0362)
-        s.breaking = save.breaking.clone().map(|p| {
-            let done = std::sync::OnceLock::new();
-            let _ = done.set((p.plan, p.worker_s));
-            Breaking { tick: s.tick + p.left, body: p.body as usize, ratio: p.ratio, lr: p.lr, m_tot: p.m_tot, crater: None, worker: channel().1, done }
-        });
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
@@ -454,7 +415,7 @@ impl Server {
             }
         }
         // the dev heat gun's heat (ADR 0361 amended), kept under the world as loaded
-        s.dev_heat = (super::devtools::heat_key(&s.world), save.dev_heat.0.iter().copied().collect());
+        s.dev_heat = save.dev_heat.0.iter().copied().collect();
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.loaded = Some(save);
         s
@@ -473,14 +434,7 @@ impl Server {
             version: save::VERSION,
             seed: self.seed,
             bodies: self.bodies(),
-            fragments: self.world.fragments.clone(),
-            free: self.world.free_states(),
-            cells: self.world.removed_cells(),
-            // (its worker waited for: a save keeps the plan, ADR 0362)
-            breaking: self.breaking.as_ref().and_then(|b| {
-                let (plan, worker_s) = b.plan()?.clone();
-                Some(save::Pending { left: b.tick.saturating_sub(self.tick), body: b.body as u16, ratio: b.ratio, lr: b.lr, m_tot: b.m_tot, plan, worker_s })
-            }),
+            pieces: [0; 4],
             blocks: save::registry(),
             edits,
             players: players.into_values().collect(),
@@ -497,7 +451,7 @@ impl Server {
             held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
             gen: self.world.bodies[0].gen,
             dev_heat: {
-                let mut cells: Vec<(Block, f64)> = self.dev_heat.1.iter().map(|(b, e)| (*b, *e)).collect();
+                let mut cells: Vec<(Block, f64)> = self.dev_heat.iter().map(|(b, e)| (*b, *e)).collect();
                 cells.sort_unstable_by_key(|c| key(c.0));
                 let mut owed: Vec<(u8, f64)> = self.dev_owed.iter().map(|(k, u)| (*k, *u)).collect();
                 owed.sort_unstable_by_key(|o| o.0);

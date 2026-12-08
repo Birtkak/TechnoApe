@@ -302,12 +302,12 @@ impl Bot {
                 }
             }
             match got {
-                Recv::Msg(ToClient::Welcome { version, id, seed, bodies, blocks, items, gen, fragments }) => {
+                Recv::Msg(ToClient::Welcome { version, id, seed, bodies, blocks, items, gen }) => {
                     if let Some(why) = engine::net::other_version(version, engine::net::PROTOCOL) {
                         panic!("{why}");
                     }
                     let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-                    engine::bodies::known_bodies(bodies.len(), gen, fragments.len()).unwrap_or_else(|e| panic!("{e}"));
+                    engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
                     assert_eq!(blocks, engine::blocks::BLOCKS.hash, "the server's build has other blocks (data/blocks.toml)");
                     assert_eq!(items, engine::items::ITEMS.hash, "the server's build has other items (data/items.toml)");
                     // the baked map (ADR 0043): shared with a server in this process, from the disk, or fetched
@@ -322,8 +322,7 @@ impl Bot {
                         Some(w) => w,
                         None => {
                             let rows = engine::bodies::of(gen);
-                            // (the fragments, ADR 0357, the last bodies: added once the rows' bodies are built)
-                            let list = bodies[..bodies.len() - fragments.len()]
+                            let list = bodies
                                 .iter()
                                 .enumerate()
                                 .map(|(i, &(n, h))| match h {
@@ -331,10 +330,7 @@ impl Bot {
                                     h => (n, engine::world::Source::Now(h.map(|h| engine::net::fetch_map(&mut self.link, seed, n, h).unwrap_or_else(|e| panic!("{e}"))))),
                                 })
                                 .collect();
-                            let mut w = World::of_sources(rows, list, seed, 0.0, gen);
-                            for f in fragments {
-                                w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
-                            }
+                            let w = World::of_sources(rows, list, seed, 0.0, gen);
                             self.shared.keep(key.clone(), &w);
                             w
                         }
@@ -348,33 +344,6 @@ impl Bot {
                     self.link.send(ToServer::Input(Input::default()));
                     // bots build in creative: a script places without digging first
                     self.link.send(ToServer::Creative(true));
-                }
-                // a body added at runtime (ADR 0357): the bot's world adds it too (`fits` checked it)
-                Recv::Msg(ToClient::Fragment(f)) => {
-                    if let Some(w) = self.world.as_mut() {
-                        w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
-                    }
-                }
-                // a body broken and the cells broken bodies lost (ADR 0340 4b; `fits` checked them): the bot stands on
-                // the pieces as the client does
-                Recv::Msg(ToClient::Shatter(s)) => {
-                    if let Some(w) = self.world.as_mut() {
-                        w.shatter(&s).unwrap_or_else(|e| panic!("the server's break: {e}"));
-                    }
-                }
-                Recv::Msg(ToClient::Removed(v)) => {
-                    if let Some(w) = self.world.as_mut() {
-                        for (b, c) in v {
-                            w.remove_cell(b as usize, c);
-                        }
-                    }
-                }
-                // the fragments' free states (ADR 0358; `fits` checked them): the bot's world moves them as the client's
-                // does, since it stands and walks on them
-                Recv::Msg(ToClient::Free(v)) => {
-                    if let Some(w) = self.world.as_mut() {
-                        w.set_free(v);
-                    }
                 }
                 Recv::Msg(ToClient::Melts(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -415,7 +384,6 @@ impl Bot {
                     // the world's clock, as the client takes it: the sky's poses (the felt dust's sun on Luna)
                     if let Some(w) = self.world.as_mut() {
                         w.time = time;
-                        w.free_to(time);
                     }
                     if !self.flying {
                         self.pos = me.pos;
@@ -533,8 +501,7 @@ impl Bot {
         // it, else built (some tenths of a second, this thread) and handed to them; one this build cannot make
         // stays a stub, as the client's (the server holds or lets go a player there by its own rule)
         if let (Some(w), Some(key)) = (self.world.as_mut(), self.welcome.as_ref()) {
-            // (on a piece of a break, the body its ground is of: one Mars for all of this driver's bots)
-            let i = w.land_of(w.frame_at(self.pos));
+            let i = w.frame_at(self.pos);
             if !w.loaded(i) && !self.failed.contains(&i) {
                 if let Some(b) = self.shared.body(key, i) {
                     w.put(i, b);
@@ -829,7 +796,7 @@ mod tests {
         let bodies = engine::bodies::sizes(rows, 256, 32).into_iter().enumerate().map(|(i, n)| (n, lazy.contains(&i).then_some(0x5eed_u64))).collect();
         let (c, s) = local::<ToServer, ToClient>();
         let mut bot = Bot::new("lazy", c);
-        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 3, bodies, blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen, fragments: Vec::new() });
+        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 3, bodies, blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen });
         // (a server gone: a map asked of it would never come)
         drop(s);
         bot.receive();
@@ -842,7 +809,7 @@ mod tests {
     fn over_mars(bot_name: &str, mars: u64, shared: &Shared) -> (Bot, Link<ToClient, ToServer>) {
         let (c, s) = local::<ToServer, ToClient>();
         let mut bot = Bot::sharing(bot_name, c, shared);
-        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 1, bodies: vec![(1536, None), (32, None), (832, Some(mars))], blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen: 5, fragments: Vec::new() });
+        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 1, bodies: vec![(1536, None), (32, None), (832, Some(mars))], blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen: 5 });
         bot.receive();
         let w = bot.world.as_ref().expect("welcomed");
         assert!(!w.loaded(2), "Mars waits");
@@ -883,7 +850,7 @@ mod tests {
         let welcomed = |name: &str| {
             let (c, s) = local::<ToServer, ToClient>();
             let mut bot = Bot::sharing(name, c, &shared);
-            s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 11, bodies: bodies.clone(), blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen, fragments: Vec::new() });
+            s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 11, bodies: bodies.clone(), blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen });
             drop(s);
             bot.receive();
             bot
@@ -896,7 +863,7 @@ mod tests {
         assert_eq!((wa.edit_count, b.world.as_ref().unwrap().edit_count), (1, 0), "an edit is its own bot's");
         let (c, s) = local::<ToServer, ToClient>();
         let mut other = Bot::new("other", c);
-        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 11, bodies: bodies.clone(), blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen, fragments: Vec::new() });
+        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 11, bodies: bodies.clone(), blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen });
         other.receive();
         assert!(!std::sync::Arc::ptr_eq(&other.world.as_ref().unwrap().bodies, &b.world.as_ref().unwrap().bodies), "another driver's are its own");
     }

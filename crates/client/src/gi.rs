@@ -31,7 +31,6 @@ struct Post {
     /// The scattered air (ADR 0342, post.wgsl `atmo`): the sea radius (0: off) and the overcast's share; the sun
     /// above the air.
     atmo: [[f32; 4]; 2],
-    holes: [[f32; 4]; HOLES],
     /// The clouds' last picture (post.wgsl `cl_vp`, `cl_move`).
     cl_vp: [[f32; 4]; 4],
     cl_move: [f32; 4],
@@ -83,39 +82,6 @@ impl CloudView {
         let turned = |p: f32, q: f32| (p - q).abs().min(64.0 - (p - q).abs()) * a[7][1];
         let step = (self.cam - old.cam).as_vec3();
         (self.cf == 0 && old.cf == 0 && step.length() < 20.0 && near(4, 2e-3) && near(5, 1e-3) && near(6, 1e-3) && turned(a[7][0], b[7][0]) < 1.0 && a[7][1..] == b[7][1..]).then_some(step)
-    }
-}
-
-/// The most holes in the planet the clouds keep out of (post.wgsl `holes`).
-pub(crate) const HOLES: usize = 8;
-
-/// The cones over the cells taken out of the planet, for the clouds: no cloud over a hole (`Cell::footprint` at
-/// its radius, each worked out once).
-#[derive(Default)]
-pub(crate) struct Holes {
-    seen: Vec<Option<(glam::DVec3, f64)>>,
-    /// As post.wgsl's `holes`: the widest first, the unused a cone no direction is in (w 2); empty before the first.
-    pub(crate) cones: Option<[[f32; 4]; HOLES]>,
-}
-
-impl Holes {
-    /// Catches up with the body's removed cells, `PER_FRAME` at most a call (a cell of many planes takes 4096
-    /// samples: a break of hundreds must not stall the frame thread); the cones to draw.
-    pub(crate) fn update(&mut self, body: &engine::world::Body) -> [[f32; 4]; HOLES] {
-        const PER_FRAME: usize = 2;
-        if self.seen.len() < body.removed_count() || self.cones.is_none() {
-            let cells = body.removed();
-            let new = &cells[self.seen.len().min(cells.len())..];
-            self.seen.extend(new.iter().take(PER_FRAME).map(|c| c.footprint(body.radius)));
-            let mut v: Vec<_> = self.seen.iter().flatten().collect();
-            v.sort_by(|a, b| a.1.total_cmp(&b.1));
-            let mut out = [[0.0, 1.0, 0.0, 2.0]; HOLES];
-            for (o, (d, c)) in out.iter_mut().zip(v) {
-                *o = [d.x as f32, d.y as f32, d.z as f32, *c as f32];
-            }
-            self.cones = Some(out);
-        }
-        self.cones.unwrap()
     }
 }
 
@@ -746,7 +712,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], holes: [[f32; 4]; HOLES], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -781,7 +747,6 @@ impl Gi {
                 amb: tune.3,
                 clouds,
                 atmo,
-                holes,
                 cl_vp: cl_vp.to_cols_array_2d(),
                 cl_move,
             };
