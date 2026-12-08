@@ -24,5 +24,9 @@ text = "Bog iron, haematite rubble or four iron pebbles in, charcoal in the fuel
 callout = [{ at = [3, 0, 2], text = "one ore, one ingot" }]
 
 [[step]]
+text = "It melts glass too: four sand in one input and one limestone rubble in the other give three blocks of glass."
+callout = [{ at = [3, 0, 2], text = "4 sand, 1 limestone: 3 glass" }]
+
+[[step]]
 text = "Iron does not melt here, so it is not cast: ingots and sticks at the workbench make the iron tools."
 callout = [{ at = [0, 0, 2], text = "pick, axe, shovel, knife, hammer" }]

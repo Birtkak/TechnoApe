@@ -452,7 +452,7 @@ def chute():
     m.box((9, 18, 9), (14, 14, 14), boards("pipe"))
     m.box((8, 28, 8), (16, 2, 16), copper("upper band"))
     m.part("open-y", [4, 4, 4])
-    m.box((7.5, 0, 7.5), (17, 3, 17), pc.metal("spout", ramp="wrought iron"))
+    m.box((7.5, -0.1, 7.5), (17, 3, 17), pc.metal("spout", ramp="wrought iron"))
     return m.write("log", "a square pipe of boards, a funnel over it and a spout under it where it is not joined")
 
 
