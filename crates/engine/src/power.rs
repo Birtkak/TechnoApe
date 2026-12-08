@@ -437,10 +437,10 @@ mod tests {
         assert!((kg(th.out) / kg(th.with.unwrap()) - 0.01).abs() < 1e-9 && th.leaves == Some(it("bucket")));
         let he = work("helium-3 from mare regolith");
         assert!((kg(he.out) / m("mare regolith") - 1e-8).abs() < 1e-10 && he.input.0 == id("mare regolith"));
-        // the tracker is the panel and the magnet; the cable a third of three ingots each
+        // the tracker is the panel and the magnet; the cable a third of three coils of wire each
         assert!((m("solar tracker") - m("solar panel") - m("rare earth magnet")).abs() < 1e-9);
         assert!((m("solar panel") - 3.0 * m("glass") - 3.0 * m("copper ingot")).abs() < 1e-9);
-        assert!((m("electric flywheel") - 8.0 * m("iron plate") - m("copper ingot")).abs() < 1e-9 && (m("copper cable") - m("copper ingot")).abs() < 1e-9);
+        assert!((m("electric flywheel") - 8.0 * m("iron plate") - m("copper ingot")).abs() < 1e-9 && (m("copper cable") - m("copper wire")).abs() < 1e-9);
         // every machine can be made, the lit lamp only by its network
         for r in &MACHINES.rows {
             assert!(RECIPES.rows.iter().any(|x| x.out.0 == r.block), "no recipe makes '{}'", BLOCKS.get(r.block).unwrap().name);

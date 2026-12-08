@@ -2769,3 +2769,19 @@ sound = "metal"
 colour = [0.46, 0.50, 0.54]
 colour2 = [0.55, 0.40, 0.24]
 pattern = "planks"
+
+# The wire drawer (ADR 0399): a drum on the shaft through it pulls copper off a reel through an iron die, joined and turned as
+# the crusher. Its window is a furnace's (in, out): a copper plate into wire (data/recipes.toml `machine = "wire drawer"`).
+
+[[block]]
+id = 369
+name = "wire drawer"
+window = "crucible"
+model = "wire drawer"
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.66, 0.47, 0.26]
+pattern = "planks"

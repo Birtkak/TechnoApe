@@ -1137,7 +1137,7 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   it after electricity.
 - **The first circuit is a vacuum tube's**: a plank board, copper wire, solder (lead and tin), a glass tube. Silicon is the second.
 - **The solar panel will need silicon**, so glass does not skip the dynamo. To be changed with the glass, which cannot be
-  made yet. The cable and the lamp move to copper wire, the electrolyser to a circuit, when those exist.
+  made yet. The electrolyser moves to a circuit when there is one.
 - **No lodestone**: a dynamo is an iron core wound with copper, as the first real ones were.
 - **The trip hammer, built**: the crusher's pattern (a `driven` furnace row, a load of 150 W, a melt a metal). An ingot of copper,
   bronze or iron gives a plate of its weight in 4 s at full rate (taste default). Three cams on its shaft lift the head,
@@ -1145,6 +1145,9 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   Its model is about 2 m long (the developer: a model may be taller and wider than its block); only its own cell is solid.
 - **Iron plates** make the empty tank, the electric flywheel and the electrolyser, in place of as many ingots. The portable
   boiler keeps its ingots: it drives the hammer.
+- **The wire drawer, built** the same day: the same pattern, 150 W. A copper plate gives two coils of copper wire in 4 s (taste
+  default). The cable and the lamp are made of wire now, so a block of cable takes half the copper it did. Its drum on the
+  shaft pulls wire off a reel through a die whenever the shaft turns. Copper only: no other metal's wire has a use.
 
 ## No longer holds
 

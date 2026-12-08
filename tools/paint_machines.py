@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
-portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer (ADR 0399),
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer and the wire drawer (ADR 0399),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -344,6 +344,76 @@ def trip_hammer():
     return m.write("log", "the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump", more=text)
 
 
+def wound(face, x, y, w, h):
+    """Wire laid turn by turn on a drum along x: a bright crest and a dark gap, pixel about."""
+    return pc.R("copper nugget", 5.2 - 2.0 * (x % 2) + 0.5 * pc.rnd("wound", face, x, y))
+
+
+def disc(m, x, thick, across, paint, middle, share):
+    """A round of `across` px about x through `middle` (y, z): four bars an eighth turn apart make an octagon (a hair apart
+    along x, so no two faces flicker on one plane)."""
+    wide = round(across * math.tan(math.pi / 8))
+    for k in range(4):
+        m.box((x + 0.06 * k, middle[0] - wide / 2, middle[1] - across / 2), (thick, wide, across), paint, (45 * k, 0, 0), share=share)
+
+
+def wire_drawer():
+    """A wire drawer about 2 m long, the wooden shaft running through its cell along x: on the shaft an oak drum wound with
+    bright wire, which it pulls over its top from behind, through an upright iron die, off a reel of thick copper. Over
+    its own cell it stays under the top, where a chute stands."""
+    m = Parts("wire drawer", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    reel = (18.5, -20.0)  # its axle (y, z): its coil's top on the wire's line, as the drum's
+    line = 24.5
+    # two long sills with cross beams, and on each sill the shaft's bearing
+    for k, x in enumerate([2, 26]):
+        m.box((x, 0, -30), (4, 4, 31), pc.wood(("drawer sill back", k)))
+        m.box((x, 0, 1), (4, 4, 30), pc.wood(("drawer sill front", k)))
+        m.box((x + 0.25, 3.75, 10), (3, 8, 12), pc.wood(("drawer bearing block", k)))
+        m.box((x, 11.5, 11.5), (4, 9, 9), iron(("bearing", k)))
+        # the reel's stand
+        m.box((x + 0.25, 3.75, reel[1] - 3), (3, 18, 6), pc.wood(("reel post", k)))
+        m.box((x - 0.25, reel[0] - 2.5, reel[1] - 3.5), (4, 5, 7), iron(("reel bearing", k)))
+    for k, z in enumerate([-29, -8.5, 26]):
+        m.box((5.5, 0.5, z), (21, 3, 4), pc.wood(("drawer beam", k)))
+    # the die: an iron plate in an oak frame capped with copper, a bright mouth where the wire goes through
+    for k, x in enumerate([5, 23]):
+        m.box((x, 3.25, -8.75), (4, 28, 5), pc.wood(("die post", k)))
+    m.box((4.5, 31, -9.25), (23, 3, 6), copper("die cap"))
+    m.box((8.5, 17, -7.75), (15, 14, 3), iron("die"))
+    m.box((13.5, line - 2.5, -8.75), (5, 5, 5), copper("die mouth"))
+    # the copper before the die, thick, and the wire after it, thin
+    m.box((15, line - 1, reel[1]), (2, 2, 12), flat("copper nugget", 4), share="rod")
+    m.box((15.5, line - 0.5, -4), (1, 1, 20), flat("copper nugget", 5), share="drawn")
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the reel, turning as the drum does: its smaller coil gives the copper slower, as it comes out longer
+    m.part("reel", [4, reel[0] / 4, reel[1] / 4])
+    m.box((3, reel[0] - 1.5, reel[1] - 1.5), (26, 3, 3), iron("reel axle"))
+    disc(m, 10, 12, 12, flat("copper nugget", 3.4), reel, "reel coil")
+    for k, x in enumerate([8, 21.75]):
+        disc(m, x, 2, 17, pc.wood("reel flange"), reel, "reel flange")
+    # the shaft, as `wooden_shaft` draws it, and the drum on it
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("drawer shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("drawer shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    disc(m, 9.5, 13, 17, wound, (16, 16), "drum coil")
+    for k, x in enumerate([7.5, 22.25]):
+        disc(m, x, 2, 22, pc.wood("drum flange"), (16, 16), "drum flange")
+        disc(m, x - 0.4, 3, 10, iron("drum hub"), (16, 16), "drum hub")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("drawer coupling", side))
+    rows = "".join(f'  {{ part = "reel", t = {t}.0, turn = [{90 * t}, 0, 0] }},\n' for t in range(5))
+    text = (TURNING % (("shaft",) * 5)).replace("]\n\n[[state]]", rows + "]\n\n[[state]]")
+    return m.write("log", "the oak shaft through it, a drum of bright wire on it, an iron die and a reel of copper", more=text)
+
+
 def flat(ramp, t):
     """One calm metal: its wide faces at tone `t`, its thin edges by the light they get, a little uneven."""
     def p(face, x, y, w, h):
@@ -582,7 +652,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

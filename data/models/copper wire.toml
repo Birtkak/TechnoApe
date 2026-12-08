@@ -1,0 +1,66 @@
+# A draft copper wire (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a coil of copper wire, tied twice); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 0.0, 21.0]
+size = [7, 4, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.449747468305834, 0.05, 18.949747468305834]
+size = [7, 4, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [19.5, 0.0, 14.0]
+size = [7, 4, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.449747468305834, 0.05, 9.050252531694168]
+size = [7, 4, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [12.5, 0.0, 7.0]
+size = [7, 4, 4]
+turn = [0.0, 180.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.550252531694168, 0.05, 9.050252531694166]
+size = [7, 4, 4]
+turn = [0.0, 225.0, 0.0]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [5.5, 0.0, 13.999999999999998]
+size = [7, 4, 4]
+turn = [0.0, 270.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.550252531694166, 0.05, 18.94974746830583]
+size = [7, 4, 4]
+turn = [0.0, 315.0, 0.0]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [6.5, 0.0, 15.0]
+size = [5, 5, 2]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [20.5, 0.0, 15.0]
+size = [5, 5, 2]
+uv = [0, 8]

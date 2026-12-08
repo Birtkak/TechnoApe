@@ -11,6 +11,7 @@ root and in shade, lit at the tips and on top, no painted outlines (real shadow 
 in its cell with its corner at 0 (x and z 0..32 px, y up from the ground), roughly centred, as the mesher turns it
 about the cell's middle. A plane is a box with no thickness on one axis; its painting has empty pixels.
 """
+import math
 import hashlib
 import sys
 from pathlib import Path
@@ -460,6 +461,19 @@ def plate(metal_name, ramp, look):
     m.box((7, 0, 10), (18, 1, 12), metal("plate", None, ramp))
     m.box((8, 0.1, 9), (16, 1, 14), metal("plate long", None, ramp))
     return m.write(look, "a beaten plate, its corners off", item=0.4)
+
+
+def wire():
+    """A wire drawer's coil (ADR 0399): a ring of bright windings lying flat, tied in two places."""
+    def wound(face, x, y, w, h):
+        return R("copper nugget", (5.4 if face == "top" else 4.4) - 1.6 * (y % 2) + 0.4 * rnd("wound", face, x, y))
+    m = Model("copper wire")
+    for k in range(8):
+        a = math.radians(45 * k)
+        m.box((16 + 7 * math.sin(a) - 3.5, 0.05 * (k % 2), 16 + 7 * math.cos(a) - 2), (7, 4, 4), wound, (0, 45 * k, 0), share=f"wound {k % 2}")
+    for k, x in enumerate([6.5, 20.5]):
+        m.box((x, 0, 15), (5, 5, 2), metal(("tie", k), None, "wrought iron"))
+    return m.write("copper", "a coil of copper wire, tied twice", item=0.5)
 
 
 def clay(seed, inside=None):
@@ -1130,7 +1144,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

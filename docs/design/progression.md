@@ -50,7 +50,7 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 | **Hand crank and pump** | your muscle turns a shaft; the shaft lifts water | water uphill into a tank; the same crank turns a millstone (flour, and crushed ore that gives more metal) |
 | **Boiler and steam engine** | first the portable boiler (ADR 0384, built): bronze, one block, a bucket of water and a fire, enough for one or two small machines; then the steel multiblock boiler, much stronger: pumped water over a firebox, steam pushes a piston, dry it bursts | a shaft that turns without you: the first thing that works while you are away |
 | **Cogs, shafts, gearboxes** | wood first, bronze later (the gearbox built, ADR 0398; no ratios yet) | one engine drives many machines; trade speed for force |
-| **Shaft machines** | crusher, sawmill and trip hammer (built), wire drawer, bellows, fan, a slow conveyor | planks, plates, wire, more metal per ore, items that move without hands |
+| **Shaft machines** | crusher, sawmill, trip hammer and wire drawer (built), bellows, fan, a slow conveyor | planks, plates, wire, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
 | **Iron** | a bloomery furnace (below) on charcoal | iron tools, a hand cart on rails, the trip hammer and a dynamo's core |
 | **Glass and lead** | sand and limestone in the bloomery; galena in the crucible | bulbs, lenses, windows; solder, with tin |

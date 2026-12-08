@@ -899,3 +899,11 @@ density = 7874
 mass = 1.0
 look = "hematite"
 tip = ["An ingot beaten flat by a trip hammer"]
+
+# Copper wire (ADR 0399): a plate drawn through a wire drawer's die gives two coils, nothing lost.
+[[item]]
+name = "copper wire"
+density = 8960
+mass = 0.5
+look = "copper"
+tip = ["A coil drawn from copper plate by a wire drawer"]

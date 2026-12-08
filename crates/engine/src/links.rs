@@ -55,7 +55,7 @@ mod tests {
         let b = crate::shaft::axis(id("wooden shaft 1")).unwrap();
         let a = crate::shaft::axis(id("wooden shaft")).unwrap();
         assert_eq!(turn(id("gearbox"), |d| if d == b { id("wooden shaft 1") } else { 0 }), 0);
-        for m in ["crusher", "sawmill", "trip hammer"] {
+        for m in ["crusher", "sawmill", "trip hammer", "wire drawer"] {
             assert_eq!(turn(id(m), |d| if d == b { id("gearbox") } else if d == a { id("crusher") } else { 0 }), 1, "{m}");
         }
     }

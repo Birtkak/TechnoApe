@@ -193,35 +193,35 @@ fn a_gearbox_drives_a_sawmill_round_a_corner() {
     assert!(s.shaft_speed(saw) == 0.0 && s.shaft_speed(at(1, 0)) > 0.0);
 }
 
-/// A trip hammer on a turning shaft beats each metal's ingots into as many plates, no hand on it (ADR 0399); the wheel
-/// gone, an ingot stays an ingot.
+/// On a turning shaft a trip hammer beats each metal's ingots into as many plates, and a wire drawer pulls a copper plate
+/// into two coils of wire, no hand on them (ADR 0399); the wheel gone, what is in stays.
 #[test]
-fn a_trip_hammer_beats_ingots_into_plates() {
-    let (mut s, _l) = server_with(0);
-    let (_, air) = on_land(&s);
-    let at = |di: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, 4), ..air };
-    let hammer = at(0);
-    let edits = [(at(2), BLOCKS.id("water wheel")), (at(1), BLOCKS.id("wooden shaft")), (hammer, BLOCKS.id("trip hammer"))];
-    for &(b, m) in &edits {
-        s.world.set_block(b, m);
+fn a_trip_hammer_and_a_wire_drawer_work_metal() {
+    let ours = [("trip hammer", "copper ingot", "copper plate", 2), ("trip hammer", "bronze ingot", "bronze plate", 2), ("trip hammer", "iron ingot", "iron plate", 2), ("wire drawer", "copper plate", "copper wire", 4)];
+    for (machine, from, to, n) in ours {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |di: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, 4), ..air };
+        let edits = [(at(2), BLOCKS.id("water wheel")), (at(1), BLOCKS.id("wooden shaft")), (at(0), BLOCKS.id(machine))];
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        s.note_shafts(&edits);
+        s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+        let work = |s: &mut Server| {
+            let mut f = Furnace::default();
+            f.slots[IN] = Some(Stack::new(ITEMS.named(from).unwrap(), 2));
+            s.furnaces.insert(key(at(0)), f);
+            wait(s, 30.0);
+            let f = s.furnaces.get(&key(at(0))).cloned().unwrap_or_default();
+            (count(&f.slots, from), count(&f.slots, to))
+        };
+        assert_eq!(work(&mut s), (0, n), "{machine}: {from}");
+        s.world.set_block(at(2), engine::blocks::AIR);
+        s.note_shafts(&[(at(2), engine::blocks::AIR)]);
+        wait(&mut s, 60.0);
+        assert_eq!(work(&mut s), (2, 0), "{machine}: no shaft turning, no {to}");
     }
-    s.note_shafts(&edits);
-    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
-    let beat = |s: &mut Server, metal: &str| {
-        let mut f = Furnace::default();
-        f.slots[IN] = Some(Stack::new(ITEMS.named(&format!("{metal} ingot")).unwrap(), 2));
-        s.furnaces.insert(key(hammer), f);
-        wait(s, 30.0);
-        let f = s.furnaces.get(&key(hammer)).cloned().unwrap_or_default();
-        (count(&f.slots, &format!("{metal} ingot")), count(&f.slots, &format!("{metal} plate")))
-    };
-    for metal in ["copper", "bronze", "iron"] {
-        assert_eq!(beat(&mut s, metal), (0, 2), "{metal}");
-    }
-    s.world.set_block(at(2), engine::blocks::AIR);
-    s.note_shafts(&[(at(2), engine::blocks::AIR)]);
-    wait(&mut s, 60.0);
-    assert_eq!(beat(&mut s, "iron"), (2, 0), "no shaft turning, no plate");
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
