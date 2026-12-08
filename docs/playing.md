@@ -203,5 +203,5 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   speed. The `sawmill` (`["PBP", "PSP", "P P"]`: 5 planks, a copper saw blade, a wooden shaft) lines up with the shaft or
   gearbox beside it as the crusher does; right click: any log in In gives 4 planks (3 s at full rate), as the hand saw does,
   with no saw worn; chutes feed and empty it. A portable boiler runs a crusher and a sawmill together. `/give gearbox`,
-  `/give sawmill`. The look-at panel says what a boiler gives at most and what a machine takes at full rate, in pascals
-  (375 Pa, and 150 Pa each). Check: `cargo test -p server gearbox`, `cargo test -p engine gearbox`.
+  `/give sawmill`. The look-at panel says what a boiler gives at most and what a machine takes at full rate
+  ("Gives up to 375 W by shaft", "Takes 150 W by shaft"). Check: `cargo test -p server gearbox`, `cargo test -p engine gearbox`.

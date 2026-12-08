@@ -1124,9 +1124,9 @@ The developer: "time to add more rotation machinery", naming none; these two are
 - **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
   gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
   (`recipes::masses`). What it saves is the saw's wear and the hands.
-- **Rotation is told in pascals** (the developer, 2026-12-08: "it gives pascals not watts"): the look-at panel says "Gives up
-  to 375 Pa" on a portable boiler and "Takes 150 Pa" on a crusher or a sawmill. The game's unit, one to the watt of
-  `data/shafts.toml`'s torque times speed; the simulation is unchanged.
+- **Rotation is told in watts "by shaft"** (the developer, 2026-12-08, after a try in pascals): the look-at panel says "Gives
+  up to 375 W by shaft" on a portable boiler and "Takes 150 W by shaft" on a crusher or a sawmill. One unit with
+  electricity, so a dynamo's two sides compare; an electric machine will say "by wire". Pascals are for real pressure.
 - **Numbers** (taste defaults): the sawmill 200 N m at 0.75 rad/s, 3 s a log; a portable boiler runs it beside a crusher.
 Shortcuts: no gear ratio (speed for force) and no upright shaft yet; a machine's window says "Working", not what it does.
 
