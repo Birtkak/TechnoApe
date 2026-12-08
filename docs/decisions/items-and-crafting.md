@@ -1156,6 +1156,7 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   review, a line with two crushers on it burned charcoal and made nothing). While they stand it lights no fuel for steel. They blow a blast furnace on any of their four
   sides. Not blown, it is a bloomery. **Steel** is one iron ingot in 12 s (taste default), with no limestone: a chute fills
   only the first input, and the line must run untouched. A steel ingot beats into a steel plate.
+  Steel has a cast block and a molten form as iron has (melting at 1480 C: 0.8 % carbon); neither has a recipe.
 - **Machines take stone rubble**: the crusher, the portable boiler and the blast furnace asked for stone, which a survival dig
   never gives (ADR 0093). A test now holds every recipe to what can be had. The bloomery's window shows its second input
   (glass could not be put in by hand).
