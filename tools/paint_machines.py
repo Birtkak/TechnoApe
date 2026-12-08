@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
-portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer and the wire drawer (ADR 0399), the chute,
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0398), the trip hammer, the wire drawer, the bellows and the blast furnace (ADR 0399), the chute,
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -456,6 +456,154 @@ def chute():
     return m.write("log", "a square pipe of boards, a funnel over it and a spout under it where it is not joined")
 
 
+def pleat(seed):
+    """A fold of the bellows' leather: dark in the creases at its top and bottom, worn bright along its middle."""
+    def p(face, x, y, w, h):
+        n = 0.7 * pc.rnd(seed, face, x // 2, y)
+        if face in ("top", "bottom"):
+            return pc.R("hide leather", 2.0 + n)
+        return pc.R("hide leather", 2.2 + 2.6 * (1 - abs(y + 0.5 - h / 2) / (h / 2)) + n)
+    return p
+
+
+def bellows():
+    """Bellows two blocks tall, the wooden shaft running through their cell along x: an eccentric iron wheel on the shaft lifts
+    a rod, which pushes the lower board of a leather bag up against a fixed upper board between four posts. On the side
+    where a blast furnace stands, a copper pipe brings the air down and into it."""
+    m = Parts("bellows", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    throw, across, board, top, folds = 5.0, 18, 38.0, 64.0, 5  # px: the wheel off its axle, its width, the lower board's middle height
+    for k, x in enumerate([1, 28]):
+        m.box((x - 0.5, 0, 0.5), (4, 3, 31), pc.wood(("bellows sill", k)))
+        for n, z in enumerate([1, 28]):
+            m.box((x, 2.75, z), (3, 31, 3), pc.wood(("bellows post", k, n)))
+            m.box((x, 33.75, z), (3, 31, 3), pc.wood(("bellows post top", k, n)))
+        m.box((x + 0.25, 8, 3.5), (2, 3, 25), pc.wood(("bellows rail", k)))
+        m.box((x - 0.25, 11, 11.5), (3, 9, 9), iron(("bearing", k)))
+    m.box((0.25, top, 0.25), (31, 3, 31), pc.wood("upper board", 6))
+    m.box((11, top + 2.75, 11), (10, 3, 10), copper("valve"))
+    for k, z in enumerate([4, 25]):
+        m.box((-0.25, top + 0.5, z), (32, 2, 3), iron(("board strap", k)))
+    # the pipe, where a furnace stands beside them
+    for side, z, out in [("+x", 0, -3), ("-x", 28, 28)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((13.5, 9, z), (5, 55, 4), copper(("pipe", side)))
+        m.box((12.5, 7, out), (7, 7, 7), copper(("nozzle", side)))
+        for n, y in enumerate([24, 46]):
+            m.box((13, y, z - 0.25), (6, 2, 4), iron(("pipe clip", side, n)))
+    # the bag: its folds between the boards, each moving its share; the lowest and the board the whole way
+    keys = []
+
+    def lifts(name, share):
+        for k in range(9):
+            y = throw * share * math.sin(math.radians(45 * k)) / 4
+            keys.append(f'  {{ part = "{name}", t = {0.5 * k}, move = [0, {round(y, 3)}, 0] }},')
+    rise = (top - board - 2) / folds
+    for k in range(folds):
+        share = 1 - k / folds
+        m.part(f"fold {k}", [4, 4, 4])
+        # (a hair narrower each, so the folds pushed into each other share no face)
+        m.box((5 + 0.15 * k, board + 2.5 + rise * k, 5 + 0.15 * k), (22, 3, 22), pleat(("fold", k)))
+        m.box((7.5 + 0.15 * k, board + 1.5 + rise * k, 7.5 + 0.15 * k), (17, 7, 17), lambda face, x, y, w, h: pc.R("hide leather", 0.6))
+        lifts(f"fold {k}", share)
+    m.part("board", [4, 4, 4])
+    m.box((4.25, board, 4.25), (23, 2, 23), pc.wood("lower board", 6))
+    foot = 16 + across / 2
+    m.box((14, foot + 1, 14), (4, int(board - foot - 1), 4), iron("rod"))
+    m.box((12, foot, 10), (8, 2, 12), iron("rod foot"))
+    lifts("board", 1)
+    # the shaft, as `wooden_shaft` draws it, and the eccentric wheel on it, its high side to -z at the start, so on top a quarter turn later
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("bellows shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("bellows shaft corners"), (45, 0, 0))
+    for k, x in enumerate([0.75, 30.25]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    disc(m, 13.5, 5, across, iron("eccentric"), (16, 16 - throw), "eccentric")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("bellows coupling", side))
+    text = (TURNING % (("shaft",) * 5)).replace("]\n\n[[state]]", "\n".join(keys) + '\n]\nevent = [{ t = 3.2, sound = "bellows.puff", point = "bag" }]\n\n[[state]]')
+    text += '\n[[point]]\nname = "bag"\npart = "body"\nat = [4, 12, 4]\n'
+    return m.write("log", "the oak shaft through them, an eccentric wheel, a leather bag between two boards on four posts", more=text)
+
+
+def bricks(seed):
+    """Fired bricks, 8 by 4 px, each its own tone, in dark joints; sooty toward the top."""
+    def p(face, x, y, w, h):
+        row = y // 4
+        along = x + 4 * (row % 2)
+        if y % 4 == 3 or along % 8 == 7:
+            return pc.R("brick", 1.0)
+        return pc.R("brick", 3.2 + 1.8 * pc.rnd(seed, face, along // 8, row) + 0.6 * pc.rnd(seed, face, x, y) + (0.6 if y % 4 == 0 else 0))
+    return p
+
+
+def embers(seed):
+    """A hearth's mouth: black round its edge, banked coals in it, a few red, more of them low."""
+    def p(face, x, y, w, h):
+        if min(x, w - 1 - x, y) < 1:
+            return pc.R("coal lump", 0.5)
+        hot = pc.rnd(seed, face, x // 2, y // 2) < 0.15 + 0.5 * y / h
+        return pc.R("ember", 1.5 + 3.0 * pc.rnd(seed, face, x, y) * y / h + 1.0) if hot else pc.R("coal lump", 1.0 + pc.rnd(seed, face, x, y))
+    return p
+
+
+def blast_furnace():
+    """A blast furnace over two blocks tall: a square brick hearth on a stone foot, a glowing arch on each side, bound with
+    iron; over it a stack in three courses to a glowing throat. Bellows beside it: an iron plate on that arch for their
+    nozzle. A chute over it stands in the stack's place, on an iron lid."""
+    m = Parts("blast furnace", w=256)
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    m.box((0.5, 0, 0.5), (31, 5, 31), pc.stones("furnace foot"))
+    m.box((2, 4.75, 2), (28, 26, 28), bricks("hearth"))
+    for k, x in enumerate([1.5, 27.5]):
+        for n, z in enumerate([1.5, 27.5]):
+            m.box((x, 4.5, z), (3, 26, 3), iron(("corner", k, n)))
+    m.box((1.25, 22, 1.25), (29, 3, 29), iron("hearth band"))
+    for k in range(4):
+        # (an arch of stone and its mouth, about the cell's middle to each side)
+        a = math.radians(90 * k)
+        for (w, h, out, y, paint) in [(14, 14, 14.4, 5, pc.stones(("arch", k))), (10, 10, 14.7, 5, embers(("mouth", k)))]:
+            cx, cz = 16 + out * math.sin(a), 16 + out * math.cos(a)
+            m.box((cx - w / 2, y, cz - 0.5), (w, h, 1), paint, (0, 90 * k, 0))
+    for side, (x, z) in {"+x": (1, 0), "-x": (-1, 0), "+z": (0, 1), "-z": (0, -1)}.items():
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((16 + 15 * x - (1 if x else 6), 4.75, 16 + 15 * z - (1 if z else 6)), (2 if x else 12, 12, 2 if z else 12), iron(("tuyere", side)))
+    m.part("open+y", [4, 4, 4])
+    for k, (y, h, w) in enumerate([(30.5, 14, 24), (44.25, 14, 20), (58, 12, 16)]):
+        m.box((16 - w / 2, y, 16 - w / 2), (w, h, w), bricks(("stack", k)))
+        m.box((15.5 - w / 2, y + h - 3, 15.5 - w / 2), (w + 1, 2, w + 1), iron(("stack band", k)))
+    m.box((7, 69.5, 7), (18, 3, 18), lambda face, x, y, w, h: pc.throat("stack throat")(face, x, y, w, h) if face == "top" else pc.stones("crown")(face, x, y, w, h))
+    m.part("link+y", [4, 4, 4])
+    m.box((5, 30.5, 5), (22, 1, 22), iron("lid"))
+    more = """
+# the throat's coals, and over them (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 18.2, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 19, 4]
+
+[[point]]
+name = "hearth"
+part = "body"
+at = [4, 3, -0.5]
+
+# working: a fire in the throat and smoke over it, it roars and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "hearth", colour = "lamp", strength = 1.2 }
+"""
+    return m.write("clay", "a brick hearth with glowing arches bound in iron, and a stack over it", more=more)
+
+
 def flat(ramp, t):
     """One calm metal: its wide faces at tone `t`, its thin edges by the light they get, a little uneven."""
     def p(face, x, y, w, h):
@@ -694,7 +842,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

@@ -2546,11 +2546,17 @@ impl App {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
+        let blown = def.blast.is_none_or(|(by, _)| {
+            let at = self.furnace.as_ref().unwrap().0;
+            [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].into_iter().map(|d| Block { pos: at.pos + d, ..at }).any(|n| self.world.block(n) == by && self.turning.contains(&n))
+        });
         let doing = match want {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
+            Some(w) if f.burning() && w.heat > f.flame && !blown => "Needs turning bellows".into(),
             Some(w) => format!("Needs {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),

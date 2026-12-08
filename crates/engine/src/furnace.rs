@@ -163,7 +163,8 @@ impl Furnace {
     /// nothing to work, but in an open fire, which burns for its warmth: ADR 0251); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
     /// air without a fire; the work counts its seconds while the heat is at its own, then takes its input and
     /// gives its output. A driven machine (`FurnaceDef::driven`) has no fire: its work counts `drive` (its shaft's
-    /// share of its full rate, 0..1) of each second; every other furnace ignores `drive`. Returns each item it used
+    /// share of its full rate, 0..1) of each second; a blown furnace's (`FurnaceDef::blast`) fire burns hotter by that share
+    /// of its blast; every other furnace ignores `drive`. Returns each item it used
     /// (-) or made (+), for the items' ledger.
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32, drive: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
@@ -174,7 +175,7 @@ impl Furnace {
             self.light(r, &mut moved);
         }
         if self.burning() {
-            let to = self.flame.min(self.top(f));
+            let to = (self.flame + f.blast.map_or(0.0, |b| b.1 * drive.clamp(0.0, 1.0))).min(self.top(f));
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
             self.burn = (self.burn - dt).max(0.0);
             // the next fuel item catches as this one burns out, so the fire is never out a step between them

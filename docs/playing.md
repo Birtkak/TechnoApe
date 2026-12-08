@@ -209,6 +209,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The trip hammer (ADR 0399), at a workbench (`["III", "PSP", "PIP"]`: 4 iron ingots, 4 planks, a wooden shaft): lines up with a shaft
   or gearbox as the crusher does; right click: a copper, bronze or iron ingot in In gives a plate of it (4 s at full rate).
   Iron plates make the empty tank, the electric flywheel and the electrolyser. `/give trip_hammer`. Check: `cargo test -p server trip_hammer`.
+- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone, a bloomery) with `bellows` (`["PPP", "LLL",
+  "ISI"]`: 3 planks, 3 leather, 2 iron plates, a wooden shaft) beside it, turned by a shaft: an iron ingot on charcoal gives a
+  steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works. A trip
+  hammer makes steel plates. Check: `cargo test -p server bellows`.
 - Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (12 s). A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "PSP", "PIP"]`: 2 iron plates, 6 planks, a wooden shaft): on a shaft as the

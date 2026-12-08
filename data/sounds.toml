@@ -787,6 +787,17 @@ chain = [
 ]
 spread = { lowpass = 300 }
 
+# the bellows' bag squeezed, once a turn
+[[sound]]
+name = "bellows.puff"
+bus = "world"
+reach = 18
+gain = 0.35
+variants = 4
+pitch = 0.05
+from = [{ base = "base.whoosh" }]
+chain = [{ pitch = -7 }, { lowpass = 1400 }]
+
 # the trip hammer's head on its anvil, once a cam
 [[sound]]
 name = "hammer.strike"

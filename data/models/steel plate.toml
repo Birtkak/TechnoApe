@@ -1,0 +1,19 @@
+# A draft steel plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a beaten plate, its corners off); made by tools/paint_clutter.py.
+colours = ["iron"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 10.0]
+size = [18, 1, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 0.1, 9.0]
+size = [16, 1, 14]
+uv = [0, 13]

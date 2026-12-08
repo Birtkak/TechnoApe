@@ -1150,6 +1150,11 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   shaft pulls wire off a reel through a die whenever the shaft turns. Copper only: no other metal's wire has a use.
 - **Glass, built**: 4 sand and 1 limestone rubble give 3 glass in the bloomery (taste default; no soda). The telescope takes a lens of
   it in place of one of its three ingots.
+- **Bellows and the blast furnace, built**: the bellows are a load of 150 W with no window, at work while a fire beside them burns.
+  A furnace row's `blast = ["bellows", 200]` says what blows it and how much hotter its fuel then burns, at their full
+  rate: charcoal's 1450 C goes to the furnace's 1600, past iron's melting point. They blow a blast furnace on any of their four
+  sides. Not blown, it is a bloomery. **Steel** is one iron ingot in 12 s (taste default), with no limestone: a chute fills
+  only the first input, and the line must run untouched. A steel ingot beats into a steel plate.
 - **The chute has a model** (the developer asked what that block was): a pipe of boards, a funnel on top and an iron spout below.
   Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
   while that side is not joined, the other way round from `link+y`.

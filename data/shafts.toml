@@ -88,3 +88,13 @@ inertia = 20.0
 friction = 5.0
 torque = 200.0
 speed = 0.75
+
+# The bellows (ADR 0399): an eccentric on the shaft squeezes the bag, at work only while a fire beside them burns. The
+# sawmill's load: 200 N m at 0.75 rad/s is 150 W.
+[[part]]
+block = "bellows"
+kind = "load"
+inertia = 20.0
+friction = 5.0
+torque = 200.0
+speed = 0.75

@@ -82,6 +82,8 @@ struct FurnaceRow {
     /// Turned by a shaft, not fired (`FurnaceDef::driven`).
     #[serde(default)]
     driven: bool,
+    /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
+    blast: Option<(String, f32)>,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +156,9 @@ pub struct FurnaceDef {
     /// Turned by a shaft, not fired (the crusher, ADR 0374): it takes no fuel and burns
     /// nothing; its works count their seconds at the share of its full rate its shaft gives (`Furnace::step`'s `drive`).
     pub driven: bool,
+    /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
+    /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
+    pub blast: Option<(u16, f32)>,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -590,7 +595,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven });
+        let blast = match &r.blast {
+            Some((n, t)) => {
+                let by = crate::blocks::BLOCKS.placeable().find(|d| d.name == *n).map(|d| d.id).filter(|b| crate::shaft::SHAFTS.of(*b).is_some_and(|p| p.load()));
+                Some((by.ok_or(format!("{who} blast: '{n}' is no load of data/shafts.toml"))?, heat(&format!("{who} blast"), *t)?))
+            }
+            None => None,
+        };
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven, blast });
     }
     Ok((works, fuels, furnaces))
 }

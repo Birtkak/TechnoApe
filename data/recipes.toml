@@ -381,6 +381,17 @@ fall = 25
 # at about 29 MJ/kg: about 75 kW
 hrr = 75000
 
+# The blast furnace (ADR 0399): `blast = [block, C]`: with that part of a shaft's line turning beside it its fuel burns so much
+# hotter, at the part's full rate. Charcoal's 1450 C and 200 are held to its 1600; by itself it is a bloomery.
+# hrr: twice the bloomery's (taste default).
+[[furnace]]
+block = "blast furnace"
+top = 1600
+rise = 60
+fall = 20
+hrr = 150000
+blast = ["bellows", 200]
+
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
 # has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
 # (ADR 0283).
@@ -643,6 +654,15 @@ in = ["sand", 4]
 with = ["limestone rubble", 1]
 out = ["glass", 3]
 heat = 1400
+seconds = 12
+
+# Steel (ADR 0399): past iron's melting point (1538 C), so only in a blown blast furnace. One input, so a chute can feed it
+# (shortcut: no pig iron and no limestone; the charcoal it burns on gives the carbon).
+[[melt]]
+name = "steel"
+in = ["iron ingot", 1]
+out = ["steel ingot", 1]
+heat = 1540
 seconds = 12
 
 # Alloys: `with` = [item, n] is a second input. Both are needed, one in each of the two input slots, either
@@ -1028,6 +1048,20 @@ grid = ["PIP", "PSP", "PIP"]
 key = { I = "iron plate", S = "wooden shaft", P = "planks" }
 out = ["wire drawer", 1]
 
+# The bellows and the blast furnace (ADR 0399): leather between planks, worked by the shaft; a bloomery walled in stone and
+# bound with iron plates. At a workbench.
+[[recipe]]
+name = "bellows"
+grid = ["PPP", "LLL", "ISI"]
+key = { P = "planks", L = "leather", I = "iron plate", S = "wooden shaft" }
+out = ["bellows", 1]
+
+[[recipe]]
+name = "blast furnace"
+grid = ["ISI", "SBS", "SSS"]
+key = { I = "iron plate", S = "stone", B = "bloomery" }
+out = ["blast furnace", 1]
+
 # The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
 # bronze drum and cylinder beaten round a pail, on a stone firebox. At a workbench.
 [[recipe]]
@@ -1204,6 +1238,14 @@ out = ["copper wire", 2]
 heat = 1
 seconds = 4
 machine = "wire drawer"
+
+[[melt]]
+name = "beat steel plate"
+in = ["steel ingot", 1]
+out = ["steel plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
 
 [[melt]]
 name = "copper from crushed chalcopyrite"

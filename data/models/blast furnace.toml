@@ -1,0 +1,220 @@
+# A draft blast furnace (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a brick hearth with glowing arches bound in iron, and a stack over it); made by tools/paint_machines.py.
+colours = ["clay"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [31, 5, 31]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 4.75, 2.0]
+size = [28, 26, 28]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [1.5, 4.5, 1.5]
+size = [3, 26, 3]
+uv = [236, 0]
+
+[[part.boxes]]
+at = [1.5, 4.5, 27.5]
+size = [3, 26, 3]
+uv = [0, 54]
+
+[[part.boxes]]
+at = [27.5, 4.5, 1.5]
+size = [3, 26, 3]
+uv = [12, 54]
+
+[[part.boxes]]
+at = [27.5, 4.5, 27.5]
+size = [3, 26, 3]
+uv = [24, 54]
+
+[[part.boxes]]
+at = [1.25, 22.0, 1.25]
+size = [29, 3, 29]
+uv = [36, 54]
+
+[[part.boxes]]
+at = [9.0, 5.0, 29.9]
+size = [14, 14, 1]
+uv = [152, 54]
+
+[[part.boxes]]
+at = [11.0, 5.0, 30.2]
+size = [10, 10, 1]
+uv = [182, 54]
+
+[[part.boxes]]
+at = [23.4, 5.0, 15.5]
+size = [14, 14, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [204, 54]
+
+[[part.boxes]]
+at = [25.7, 5.0, 15.5]
+size = [10, 10, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [234, 54]
+
+[[part.boxes]]
+at = [9.0, 5.0, 1.1]
+size = [14, 14, 1]
+turn = [0.0, 180.0, 0.0]
+uv = [0, 86]
+
+[[part.boxes]]
+at = [11.0, 5.0, 0.8]
+size = [10, 10, 1]
+turn = [0.0, 180.0, 0.0]
+uv = [30, 86]
+
+[[part.boxes]]
+at = [-5.4, 5.0, 15.5]
+size = [14, 14, 1]
+turn = [0.0, 270.0, 0.0]
+uv = [52, 86]
+
+[[part.boxes]]
+at = [-3.7, 5.0, 15.5]
+size = [10, 10, 1]
+turn = [0.0, 270.0, 0.0]
+uv = [82, 86]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [30.0, 4.75, 10.0]
+size = [2, 12, 12]
+uv = [104, 86]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 4.75, 10.0]
+size = [2, 12, 12]
+uv = [132, 86]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 4.75, 30.0]
+size = [12, 12, 2]
+uv = [160, 86]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 4.75, 0.0]
+size = [12, 12, 2]
+uv = [188, 86]
+
+[[part]]
+name = "open+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 30.5, 4.0]
+size = [24, 14, 24]
+uv = [0, 110]
+
+[[part.boxes]]
+at = [3.5, 41.5, 3.5]
+size = [25, 2, 25]
+uv = [96, 110]
+
+[[part.boxes]]
+at = [6.0, 44.25, 6.0]
+size = [20, 14, 20]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [5.5, 55.25, 5.5]
+size = [21, 2, 21]
+uv = [80, 148]
+
+[[part.boxes]]
+at = [8.0, 58.0, 8.0]
+size = [16, 12, 16]
+uv = [164, 148]
+
+[[part.boxes]]
+at = [7.5, 67.0, 7.5]
+size = [17, 2, 17]
+uv = [0, 182]
+
+[[part.boxes]]
+at = [7.0, 69.5, 7.0]
+size = [18, 3, 18]
+uv = [68, 182]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 30.5, 5.0]
+size = [22, 1, 22]
+uv = [140, 182]
+
+# the throat's coals, and over them (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 18.2, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 19, 4]
+
+[[point]]
+name = "hearth"
+part = "body"
+at = [4, 3, -0.5]
+
+# working: a fire in the throat and smoke over it, it roars and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "hearth", colour = "lamp", strength = 1.2 }
