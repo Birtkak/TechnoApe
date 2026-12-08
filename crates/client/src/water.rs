@@ -1,6 +1,7 @@
-//! The water mesh (ADR 0020): every tile that holds stored water, rebuilt when the server sends it. Each wet
-//! column gets a top whose corners are shared with its wet neighbours (a smooth surface, so waves read as
-//! waves), and a side where it stands over lower water or a dry floor (a front, a waterfall). Heights move
+//! The water mesh (ADR 0020): every tile that holds stored water, rebuilt when the server sends it. The
+//! water is one surface: it passes through every wet column's level at its middle and meets its neighbours' on the edges
+//! and corners they share (`Near::point`), bends down where it ends on dry ground to a low front (a side), and over a lip
+//! into a sheet (a side) where it falls to lower water or a lower floor. Heights move
 //! from the last state to the new one over a tick on the GPU, so 20 updates a second look continuous.
 use engine::liquid::{Col, OPEN, TILE, U};
 use engine::world::{FxMap, World};
@@ -9,7 +10,10 @@ use engine::world::{FxMap, World};
 /// info = face | body's low 4 bits << 3 | kind << 7 (`info`)
 /// | a glowing fluid's light << 10 (`glow`)
 /// (0 the top, 1..=4 a side toward -i, +i, -j, +j), the time its move starts, and its heights in layers
-/// before and after: a top's corners (0,0) (1,0) (1,1) (0,1); a side's top and bottom at its two ends.
+/// before and after: a top's corners (0,0) (1,0) (1,1) (0,1); a side's top and bottom at its two ends. i's top byte is
+/// the part of the column it covers: 0 all of it, a top's quarter 1..=4 (+i first), a side's half 1..=2. `slope` is the
+/// surface's slope at a top's corners, layers a column along i and j, and `flow` the water's speed there along them, m/s
+/// (both `pack`ed), smooth from column to column.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct WQuad {
@@ -19,6 +23,14 @@ pub struct WQuad {
     pub t0: f32,
     pub prev: [f32; 4],
     pub cur: [f32; 4],
+    pub slope: [u32; 4],
+    pub flow: [u32; 4],
+}
+
+/// Two numbers of -4..4 in 16 bits each, as WGSL's `unpack2x16snorm` reads them (over 4).
+fn pack(v: [f32; 2]) -> u32 {
+    let q = |v: f32| ((v / 4.0).clamp(-1.0, 1.0) * 32767.0).round() as i16 as u16 as u32;
+    q(v[0]) | q(v[1]) << 16
 }
 
 /// A water quad's `info` (shader_water.wgsl): its face, its body's low 4 bits and its kind.
@@ -35,13 +47,17 @@ pub(crate) const fn col_j(j: i32, body: u16) -> i32 {
 const FAR: u32 = 5;
 /// Seconds a move takes: one server tick.
 pub const MOVE_S: f32 = 1.0 / engine::net::TICK_HZ as f32;
-/// Neighbours this close (layers) are one surface, and share their corners.
-const JOIN: f32 = 0.5;
-/// A side is drawn where the water stands this much (layers) over what is next to it.
-const SIDE: f32 = 1.0 / 16.0;
+/// Water in a column dry before rises from this far (layers) under its floor, never in the ground's plane.
+const SINK: f32 = 0.02;
+/// The water's edge on dry ground stands this share of its depth over it, its edge over a fall `LIP`: a body with a
+/// rounded rim. Run out to nothing it looked like a stain (the developer, 2026-12-07: "super thin").
+const EDGE: f32 = 0.6;
+const LIP: f32 = 0.75;
+/// A column's top is one quad where its middle and its edges lie this close (layers) to the quad's, else four.
+const FLAT: f32 = 0.005;
 /// Water is drawn at least this deep (layers): its top this far over its floor, so a film reads as water and not as a
-/// texture on the block under it (the developer, 2026-11-28), with its sides that high.
-const THICK: f32 = 0.1;
+/// texture on the block under it (the developer, 2026-11-28).
+const THICK: f32 = 0.2;
 
 #[derive(Default)]
 pub struct WaterMesh {
@@ -86,6 +102,8 @@ impl WaterMesh {
         let mut again: Vec<Col> = Vec::new();
         for &t in ts {
             let wet = self.shown(world, t);
+            // in a tile drawn already, water in a dry column rises from its floor
+            let held = self.tiles.contains_key(&t);
             let stored = world.water.wet(t);
             again.push(t);
             for c in tile_cols(t) {
@@ -105,7 +123,7 @@ impl WaterMesh {
                 match (wet, surface_in(&memo, world, &g, c)) {
                     (true, Some((h, f, top))) => {
                         let shown = self.surf.get(&c).map(|&(p, q, t0, _, _)| shown(p, q, t0, now));
-                        self.surf.insert(c, (shown.unwrap_or(h), h, now, f, top));
+                        self.surf.insert(c, (shown.unwrap_or(if held { f } else { h }), h, now, f, top));
                     }
                     _ => {
                         self.surf.remove(&c);
@@ -121,7 +139,7 @@ impl WaterMesh {
         for t in again {
             let q = if self.shown(world, t) {
                 self.meshed += 1;
-                Some(self.mesh(world, t, &memo))
+                Some(self.mesh(world, t, &memo, now))
             } else {
                 self.far.get(&t).cloned()
             };
@@ -186,7 +204,7 @@ impl WaterMesh {
             .iter()
             .map(|&(c, h, kind)| {
                 let (i, j) = (t.i() * TILE + (c as i32 % (TILE / k)) * k, t.j() * TILE + (c as i32 / (TILE / k)) * k);
-                WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info: info(t.face(), crate::gpu::gpu_body(t.body()), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
+                WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info: info(t.face(), crate::gpu::gpu_body(t.body()), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4], slope: [0; 4], flow: [0; 4] }
             })
             .collect();
         if q.is_empty() {
@@ -218,70 +236,82 @@ impl WaterMesh {
         world.water.wet(t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
-    fn mesh(&self, world: &World, t: Col, memo: &Memo) -> Vec<WQuad> {
-        let n = world.bodies[t.body() as usize].n;
-        let info = info(t.face(), crate::gpu::gpu_body(t.body()), 0);
+    fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {
+        let slot = crate::gpu::gpu_body(t.body());
+        let info = info(t.face(), slot, 0);
         let g = world.ground();
-        // shortcut: columns past the face's edge count as dry, so a cube edge has a seam
-        // a neighbour's water, if its gap meets the gap (lo, hi) this column's water is in: a cave's water under a
-        // shore is not the lake's neighbour
-        let at = |i: i32, j: i32, lo: f32, hi: f32| -> Option<(f32, f32)> {
-            if !(0..n).contains(&i) || !(0..n).contains(&j) {
-                return None;
+        let near = Near::of(self, world, t, &g, memo, now);
+        // every wet column's slope and flow, a ring past the tile's too: a point's are the mean of its columns'
+        // (a neighbour's ring may be a tick old, `edges`: only the light on it)
+        let mut lean = vec![([0.0; 2], [0.0; 2]); Near::N * Near::N];
+        for (x, y) in (-1..=TILE).flat_map(|y| (-1..=TILE).map(move |x| (x, y))) {
+            if near.wet(x, y, 1).is_some() && !near.level(x, y) {
+                lean[Near::at(x, y)] = near.lean(x, y);
             }
-            let c = Col::new(t.body(), t.face(), i, j);
-            match self.surf.get(&c) {
-                // (drawn at least `THICK` deep, as its own top is)
-                Some(&(p, q, _, f, top)) if f < hi && top > lo => Some((p.max(f + THICK), q.max(f + THICK))),
-                Some(_) => None,
-                // past the wet tiles: the generated sea, still
-                None if !world.water.wet(c.tile()) => surface_in(memo, world, &g, c).filter(|&(_, f, top)| f < hi && top > lo).map(|(h, _, _)| (h, h)),
-                None => None,
-            }
-        };
+        }
         let mut out = Vec::new();
         for c in tile_cols(t) {
             let (i, j) = (c.i(), c.j());
-            let Some(&(p, q, t0, fl, ceil)) = self.surf.get(&c) else {
-                // a dry stored column still bounds its neighbours' sides through its floor, below
+            let (x, y) = (i - t.i() * TILE, j - t.j() * TILE);
+            if !self.surf.contains_key(&c) {
                 continue;
-            };
-            // a corner is the mean of the columns around it that are one surface with this one
-            let corner = |di: i32, dj: i32, now: bool| -> f32 {
-                let own = if now { q } else { p };
-                let (mut sum, mut k) = (0.0, 0.0);
-                for (a, b) in [(di - 1, dj - 1), (di, dj - 1), (di - 1, dj), (di, dj)] {
-                    if let Some((pp, qq)) = at(i + a, j + b, fl, ceil) {
-                        let h = if now { qq } else { pp };
-                        if (h - own).abs() < JOIN {
-                            sum += h;
-                            k += 1.0;
-                        }
-                    }
-                }
-                // never under its own floor: thin water by a step would dip under the step's top
-                if k > 0.0 { (sum / k).max(fl) } else { own }
-            };
-            let cs = |now| [corner(0, 0, now), corner(1, 0, now), corner(1, 1, now), corner(0, 1, now)];
-            // drawn at least `THICK` deep, so a film reads as water
-            let deep = |h: [f32; 4]| h.map(|h| h.max(fl + THICK));
-            let (cp, cq) = (deep(cs(false)), deep(cs(true)));
-            let film = q - fl < engine::liquid::MIN as f32 / U as f32;
-            let (p, q) = (p.max(fl + THICK), q.max(fl + THICK));
+            }
+            let Some(w) = near.wet(x, y, 1) else { continue };
             let info = info | glow(world, &g, c);
-            out.push(WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info, t0, prev: cp, cur: cq });
-            // a film (thinner than what the sim spreads, `liquid::MIN`; the sim leaves one on a ledge) stands over
-            // nothing: its sides go down its own depth, never a fall to the floor beside, drawn and sprayed for good
-            let low = if film { fl } else { f32::NEG_INFINITY };
-            // sides: toward -i, +i, -j, +j, over the two corners of that edge
-            for (kind, (di, dj), (a, b)) in [(1u32, (-1, 0), (0, 3)), (2, (1, 0), (1, 2)), (3, (0, -1), (0, 1)), (4, (0, 1), (3, 2))] {
-                let below = match at(i + di, j + dj, fl, ceil) {
-                    Some(h) => Some(h),
-                    None => floor(world, Col::new(t.body(), t.face(), i + di, j + dj), q).map(|f| (f, f)),
+            let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | part << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
+            if near.level(x, y) {
+                out.push(quad(0, 0, [w.0; 4], [w.0; 4], [0; 4], [0; 4]));
+                continue;
+            }
+            // the surface at the column's nine points, half a column apart, before and now
+            let mut p = [[(0.0, 0.0, 0, 0); 3]; 3];
+            for (a, b) in (0..3).flat_map(|a| (0..3).map(move |b| (a, b))) {
+                let ((was, _), (is, of)) = (near.point(x, y, (a, b), (x, y), 0), near.point(x, y, (a, b), (x, y), 1));
+                let (mut s, mut f, mut n) = ([0.0; 2], [0.0; 2], 0.0);
+                for (x, y) in of.into_iter().flatten() {
+                    let l = lean[Near::at(x, y)];
+                    (s, f, n) = ([s[0] + l.0[0], s[1] + l.0[1]], [f[0] + l.1[0], f[1] + l.1[1]], n + 1.0);
+                }
+                p[a as usize][b as usize] = (was, is, pack(s.map(|v| v / n)), pack(f.map(|v| v / n)));
+            }
+            let top = |part: i32, a: usize, b: usize, k: usize| {
+                let q = [p[a][b], p[a + k][b], p[a + k][b + k], p[a][b + k]];
+                quad(part, 0, q.map(|v| v.0), q.map(|v| v.1), q.map(|v| v.2), q.map(|v| v.3))
+            };
+            let bent = |h: &dyn Fn(usize, usize) -> f32| {
+                let off = |a: f32, b: f32, m: f32| ((a + b) * 0.5 - m).abs() > FLAT;
+                let (c0, c1, c2, c3) = (h(0, 0), h(2, 0), h(2, 2), h(0, 2));
+                off(c0, c1, h(1, 0)) || off(c1, c2, h(2, 1)) || off(c2, c3, h(1, 2)) || off(c3, c0, h(0, 1)) || off(c0, c2, h(1, 1)) || off(c1, c3, h(1, 1))
+            };
+            if bent(&|a, b| p[a][b].0) || bent(&|a, b| p[a][b].1) {
+                out.extend([(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().zip(1..).map(|((a, b), part)| top(part, a, b, 1)));
+            } else {
+                out.push(top(0, 0, 0, 2));
+            }
+            // the sheets and fronts: toward -i, +i, -j, +j, over the two halves of that edge
+            for (kind, (dx, dy), ends) in [(1u32, (-1, 0), [(0, 0), (0, 1), (0, 2)]), (2, (1, 0), [(2, 0), (2, 1), (2, 2)]), (3, (0, -1), [(0, 0), (1, 0), (2, 0)]), (4, (0, 1), [(0, 2), (1, 2), (2, 2)])] {
+                // (a fall's `flow` is not 0: the shader's streaks run down it, a front on the ground has none)
+                let runs = match near.beside((x, y), (x + dx, y + dy), 1) {
+                    Beside::Fall(_) => 1,
+                    Beside::Shore(_) => 0,
+                    _ => continue,
                 };
-                let Some((bp, bq)) = below.map(|(bp, bq)| (bp.max(low), bq.max(low))) else { continue };
-                if q - bq > SIDE || p - bp > SIDE {
-                    out.push(WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
+                // what it falls to at a point of the edge: the lower water's surface there, or the floor
+                let foot = |(a, b): (i32, i32), s: usize| {
+                    let top = if s == 0 { p[a as usize][b as usize].0 } else { p[a as usize][b as usize].1 };
+                    match near.beside((x, y), (x + dx, y + dy), s) {
+                        Beside::Fall(f) => near.wet(x + dx, y + dy, s).filter(|w| w.0 == f).map_or(f, |_| near.point(x, y, (a, b), (x + dx, y + dy), s).0).min(top),
+                        Beside::Shore(f) => f.min(top),
+                        // (it did not fall yet: it comes down from the lip)
+                        _ => top,
+                    }
+                };
+                for (half, e) in (1..).zip(ends.windows(2)) {
+                    let at = |s: usize| {
+                        let top = e.iter().map(|&(a, b)| if s == 0 { p[a as usize][b as usize].0 } else { p[a as usize][b as usize].1 }).collect::<Vec<_>>();
+                        [top[0], top[1], foot(e[0], s), foot(e[1], s)]
+                    };
+                    out.push(quad(half, kind, at(0), at(1), [0; 4], [runs; 4]));
                 }
             }
         }
@@ -294,6 +324,161 @@ impl WaterMesh {
             }
         }
         out
+    }
+}
+
+/// A film's depth, layers: less than the sim spreads (`liquid::MIN`). What is left on a ledge, until it evaporates, is
+/// not drawn: a puddle cut off on every step.
+const FILM: f32 = engine::liquid::MIN as f32 / U as f32;
+
+/// What lies beside a wet column (`Near::beside`).
+enum Beside {
+    /// Water that meets its own: one surface.
+    Same,
+    /// A dry floor no lower than its own: it ends on it.
+    Shore(f32),
+    /// Water or a dry floor (at this height) under its own floor: it falls there.
+    Fall(f32),
+    /// Ground, a wall, water over it, or nothing known.
+    Shut,
+}
+
+/// The columns of a tile and two round it, as `mesh` reads them: each one's surface before and now, its gap's floor and
+/// its ceiling, layers; by their place (x, y) in the tile.
+struct Near<'a> {
+    world: &'a World,
+    t: Col,
+    cols: Vec<Option<([f32; 2], f32, f32)>>,
+}
+
+impl<'a> Near<'a> {
+    const N: usize = TILE as usize + 4;
+    fn at(x: i32, y: i32) -> usize {
+        (x + 2) as usize + (y + 2) as usize * Self::N
+    }
+    fn col(&self, x: i32, y: i32) -> Option<Col> {
+        let (n, i, j) = (self.world.bodies[self.t.body() as usize].n, self.t.i() * TILE + x, self.t.j() * TILE + y);
+        // shortcut: columns past the face's edge count as dry, so a cube edge has a seam
+        ((0..n).contains(&i) && (0..n).contains(&j)).then(|| Col::new(self.t.body(), self.t.face(), i, j))
+    }
+    fn of(m: &WaterMesh, world: &'a World, t: Col, g: &impl engine::liquid::Ground, memo: &Memo, now: f32) -> Near<'a> {
+        let mut near = Near { world, t, cols: vec![None; Self::N * Self::N] };
+        for (x, y) in (-2..TILE + 2).flat_map(|y| (-2..TILE + 2).map(move |x| (x, y))) {
+            let Some(c) = near.col(x, y) else { continue };
+            near.cols[Self::at(x, y)] = match m.surf.get(&c) {
+                Some(&(p, q, t0, f, top)) => Some(([shown(p, q, t0, now), q], f, top)),
+                // past the wet tiles: the generated sea, still
+                None if !world.water.wet(c.tile()) => surface_in(memo, world, g, c).map(|(h, f, top)| ([h, h], f, top)),
+                None => None,
+            };
+        }
+        near
+    }
+    /// Column (x, y)'s water before (s 0) or now (1): its surface as drawn (`THICK` deep at least), its floor, and its
+    /// surface.
+    fn wet(&self, x: i32, y: i32, s: usize) -> Option<(f32, f32, f32)> {
+        self.cols[Self::at(x, y)].filter(|c| c.0[s] - c.1 >= FILM).map(|(h, f, _)| (h[s].max(f + THICK), f, h[s]))
+    }
+    /// Whether (x, y)'s water lies level and still with all eight round it (most of a lake: one flat quad).
+    fn level(&self, x: i32, y: i32) -> bool {
+        let Some(([p, q], ..)) = self.cols[Self::at(x, y)] else { return false };
+        p == q && (-1..=1).flat_map(|b| (-1..=1).map(move |a| (a, b))).all(|(a, b)| self.cols[Self::at(x + a, y + b)].is_some_and(|(h, f, _)| h == [q, q] && q > f + THICK))
+    }
+    /// What lies beside wet column a, in column b.
+    fn beside(&self, a: (i32, i32), b: (i32, i32), s: usize) -> Beside {
+        let Some((_, fl, h)) = self.wet(a.0, a.1, s) else { return Beside::Shut };
+        let top = self.cols[Self::at(a.0, a.1)].map_or(f32::MAX, |c| c.2);
+        // b's water or dry floor, if its gap meets a's: a cave's water under a shore is not the lake's neighbour
+        let floor = match self.cols[Self::at(b.0, b.1)] {
+            Some((_, f, t)) if f < top && t > fl => match self.wet(b.0, b.1, s) {
+                Some((_, f, o)) if h.min(o) > fl.max(f) => return Beside::Same,
+                Some((drawn, _, o)) if o <= fl => return Beside::Fall(drawn),
+                Some(_) => return Beside::Shut,
+                None => Some(f),
+            },
+            _ => self.col(b.0, b.1).and_then(|c| floor(self.world, c, h)),
+        };
+        match floor {
+            Some(f) if f < fl => Beside::Fall(f),
+            Some(f) if f < h => Beside::Shore(f),
+            _ => Beside::Shut,
+        }
+    }
+    /// The surface at point (a, b) of column (x, y), in half columns from its low corner, as the water of column `of`
+    /// there has it, and the columns it is the surface of: all the water round the point that meets (`Beside::Same`),
+    /// so each of them draws the same point and no seam opens. Their mean; lower where it ends on the ground (`EDGE`) or
+    /// goes over a fall (`LIP`).
+    fn point(&self, x: i32, y: i32, (a, b): (i32, i32), of: (i32, i32), s: usize) -> (f32, [Option<(i32, i32)>; 4]) {
+        let mut on = [None; 4];
+        let Some((h, fl, _)) = self.wet(of.0, of.1, s) else {
+            on[0] = Some(of);
+            return (self.cols[Self::at(of.0, of.1)].map_or(0.0, |c| c.1) - SINK, on);
+        };
+        if (a, b) == (1, 1) {
+            on[0] = Some(of);
+            return (h, on);
+        }
+        // the columns round the point, in a ring (two on an edge)
+        let (x0, x1, y0, y1) = (x - (a == 0) as i32, x + (a == 2) as i32, y - (b == 0) as i32, y + (b == 2) as i32);
+        let ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let k0 = ring.iter().position(|&c| c == of).unwrap_or(0);
+        on[k0] = Some(of);
+        for turn in [1, 3] {
+            let mut k = k0;
+            for _ in 0..3 {
+                let next = (k + turn) % 4;
+                if ring[next] != ring[k] && !matches!(self.beside(ring[k], ring[next], s), Beside::Same) {
+                    break;
+                }
+                on[next] = Some(ring[next]);
+                k = next;
+            }
+        }
+        // then what lies beside them all, so each of them finds the same (two may meet only round the point, past a third)
+        let (mut shore, mut falls) = (f32::MIN, false);
+        for (k, next) in (0..4).flat_map(|k| [(k, (k + 1) % 4), (k, (k + 3) % 4)]) {
+            if on[k].is_some() && !on.contains(&Some(ring[next])) {
+                match self.beside(ring[k], ring[next], s) {
+                    Beside::Shore(f) => shore = shore.max(f),
+                    Beside::Fall(_) => falls = true,
+                    _ => {}
+                }
+            }
+        }
+        // (an edge's two columns stand twice in its ring: the mean is the same)
+        let (mut sum, mut n, mut floor) = (0.0, 0.0, fl);
+        for (x, y) in on.into_iter().flatten() {
+            if let Some((h, f, _)) = self.wet(x, y, s) {
+                (sum, n, floor) = (sum + h, n + 1.0, floor.max(f));
+            }
+        }
+        let mean = sum / n;
+        let h = if shore > f32::MIN {
+            shore + (mean - shore) * EDGE
+        } else if falls {
+            floor + (mean - floor) * LIP
+        } else {
+            mean
+        };
+        (h.min(mean), on)
+    }
+    /// Wet column (x, y)'s slope as drawn (layers a column along i and j) and its flow (m/s): downhill by its own level
+    /// and its neighbours', as fast as a river of that fall is drawn (`vs_sea`); a shore's edge makes none, so a still
+    /// puddle is still.
+    fn lean(&self, x: i32, y: i32) -> ([f32; 2], [f32; 2]) {
+        let e = |p| self.point(x, y, p, (x, y), 1).0;
+        let slope = [e((2, 1)) - e((0, 1)), e((1, 2)) - e((1, 0))];
+        let Some((_, fl, h)) = self.wet(x, y, 1) else { return (slope, [0.0; 2]) };
+        let to = |dx: i32, dy: i32| match self.beside((x, y), (x + dx, y + dy), 1) {
+            Beside::Same => self.wet(x + dx, y + dy, 1).map_or(0.0, |w| w.2 - h),
+            Beside::Fall(_) => -(h - fl).min(0.5),
+            _ => 0.0,
+        };
+        let d = [(to(1, 0) - to(-1, 0)) * 0.5, (to(0, 1) - to(0, -1)) * 0.5];
+        let g = d[0].hypot(d[1]);
+        // (under 2 mm a column it stands)
+        let speed = if g < 0.002 { 0.0 } else { (60.0 * g).min(0.5 + 30.0 * g).min(3.0) };
+        (slope, d.map(|v| -v / g.max(1e-6) * speed))
     }
 }
 
@@ -402,7 +587,7 @@ impl WaterMesh {
             let kind = q.info >> 7 & 7;
             let fall = (q.cur[0] + q.cur[1] - q.cur[2] - q.cur[3]) * 0.5;
             // (a glowing fluid's fall throws no water's spray)
-            if !(1..=4).contains(&kind) || q.info >> 10 != 0 || fall < 1.0 || rnd().0 > dt * 12.0 * fall.min(8.0) {
+            if !(1..=4).contains(&kind) || q.info >> 10 != 0 || fall < 1.0 || rnd().0 > dt * 6.0 * fall.min(8.0) {
                 continue;
             }
             let (face, slot) = ((q.info & 7) as usize, (q.info >> 3 & 15 | (q.j as u32 >> 24) << 4) as usize);
@@ -416,8 +601,9 @@ impl WaterMesh {
                 3 => (0.0, -1.0, 1.0, 0.0),
                 _ => (0.0, 1.0, 1.0, 0.0),
             };
-            let along = rnd().0 as f64;
-            let (u, v) = (q.i as f64 + 0.5 + out_u * 0.5 + edge_u * (along - 0.5), (q.j & 0xff_ffff) as f64 + 0.5 + out_v * 0.5 + edge_v * (along - 0.5));
+            // (a half of the edge, `WQuad`)
+            let along = ((q.i >> 24) as f64 - 1.0 + rnd().0 as f64) * 0.5;
+            let (u, v) = ((q.i & 0xff_ffff) as f64 + 0.5 + out_u * 0.5 + edge_u * (along - 0.5), (q.j & 0xff_ffff) as f64 + 0.5 + out_v * 0.5 + edge_v * (along - 0.5));
             let up = b.dir(face, u, v);
             let out = (b.dir(face, u + out_u * 0.01, v + out_v * 0.01) - up).normalize();
             let p = up * b.layer_r(q.cur[0] as f64 + m - 0.05);
@@ -743,11 +929,10 @@ mod tests {
     }
 
     /// The film the sim leaves on a ledge (`liquid::water_runs_off_a_ledge`; bug 2026-11-28_22-36-24: 2 units on a
-    /// block's top for days) is no waterfall: its sides go down its own thickness, never to the lower floor beside it,
-    /// so no sheet and no spray. And it reads as water, not a texture on the block (the developer, 2026-11-28): its
-    /// top stands `THICK` over its floor, with that side to the dry floor beside it.
+    /// block's top for days) is not drawn, no fall and no spray. A puddle is a body of water, not a stain (the developer,
+    /// 2026-12-07: "super thin"): `THICK` over its floor, its edge `EDGE` of that, with a front down to the ground.
     #[test]
-    fn a_film_is_drawn_thick_and_on_a_ledge_draws_no_fall() {
+    fn a_film_on_a_ledge_is_not_drawn_and_a_puddle_has_a_body() {
         use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
         let n = w.bodies[0].n / TILE;
@@ -765,18 +950,105 @@ mod tests {
         }
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
-        let top: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 == 0).map(|q| q.cur).collect();
-        assert_eq!(top.len(), 1);
-        assert!(top[0].iter().all(|&h| (h + m0 - floor as f32 - THICK).abs() < 1e-3), "a film of 2 units drawn at {:?} over its floor {floor}", top[0].map(|h| h + m0));
-        let sides: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 != 0).map(|q| q.cur.map(|h| h + m0)).collect();
-        assert_eq!(sides.len(), 4, "a side each way: {sides:?}");
-        assert!(sides.iter().all(|s| s[2] >= floor as f32 - 1e-3 && s[3] >= floor as f32 - 1e-3), "a fall from a film: {sides:?}");
-        // a film beside it is one sheet: no wall between them (the review's)
-        w.water.set_column(&(Col::new(0, 2, c.i() - 1, c.j()), vec![(floor, OPEN, 3)]));
+        assert!(m.all.is_empty(), "a film of 2 units is drawn");
+        w.water.set_column(&(c, vec![(floor, OPEN, U / 16)]));
+        w.water.set_column(&(Col::new(0, 2, c.i() + 1, c.j()), vec![(floor, OPEN, 0)]));
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
-        let kinds: Vec<u32> = m.all.iter().filter(|q| (q.i, q.j) == (c.i(), c.j()) && q.info >> 7 & 7 != 0).map(|q| q.info >> 7 & 7).collect();
-        assert!(kinds.len() == 3 && !kinds.contains(&1), "a wall inside a sheet of films: sides {kinds:?}");
+        let over = |q: &WQuad| q.cur.map(|h| h + m0 - floor as f32);
+        let top: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 == 0).collect();
+        assert_eq!(top.len(), 4);
+        for mut h in top.into_iter().map(over) {
+            h.sort_by(f32::total_cmp);
+            assert!((h[3] - THICK).abs() < 1e-3 && h[..3].iter().all(|h| (h - THICK * EDGE).abs() < 1e-3), "a puddle drawn at {h:?} over its floor");
+        }
+        let sides: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 != 0).collect();
+        assert_eq!(sides.len(), 8, "a front of two halves on every side");
+        for q in sides {
+            let h = over(q);
+            assert!(q.flow == [0; 4] && (h[0] - THICK * EDGE).abs() < 1e-3 && h[2].abs() < 1e-3 && h[3].abs() < 1e-3, "its front {h:?}");
+        }
+        // more beside it is one sheet: no wall between them (the review's)
+        w.water.set_column(&(Col::new(0, 2, c.i() - 1, c.j()), vec![(floor, OPEN, U / 16)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        assert!(!m.all.iter().any(|q| q.i & 0xff_ffff == c.i() && q.j == c.j() && q.info >> 7 & 7 == 1), "a wall inside a sheet");
+        let edge = m.all.iter().find(|q| q.i == c.i() | 1 << 24 && q.j == c.j() && q.info >> 7 & 7 == 0).unwrap().cur[3] + m0 - floor as f32;
+        assert!((edge - THICK).abs() < 1e-3, "the two meet on their edge, at {edge}");
+    }
+
+    /// Settling water is one surface (the developer, 2026-12-07: "like its actually connected and flowing not like now
+    /// it looks like its stuck layer to block faces"): over any ground and any water, two columns whose water meets
+    /// draw the same height at every point they share, and where one falls past the other the sheet between them
+    /// starts at the one's edge and ends at the other's, so no slit opens. And a level step of it flows downhill.
+    #[test]
+    fn settling_water_is_one_surface_without_slits() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (t, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            (t, g.gaps(Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8)).last().unwrap().0)
+        };
+        let (mut seed, mut falls, mut meets) = (1u32, 0, 0);
+        let mut rnd = |n: u32| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) % n
+        };
+        for c in tile_cols(t) {
+            let units = [0, 2, U / 8, U / 2, U, 2 * U][rnd(6) as usize] + rnd(400) as i64;
+            w.water.set_column(&(c, vec![(floor + rnd(3) as i32, OPEN, if units < 400 { 0 } else { units })]));
+        }
+        let mut m = WaterMesh::default();
+        m.update(&w, &[t], 1.0);
+        // each column's height at the ends of the halves of its edges: (column, edge, point along it)
+        let mut top: std::collections::HashMap<(i32, i32, i32, i32), f32> = Default::default();
+        for q in m.all.iter().filter(|q| q.info >> 7 & 7 == 0) {
+            let (part, i) = (q.i >> 24, q.i & 0xff_ffff);
+            let (o, k) = if part == 0 { ((0, 0), 2) } else { (((part - 1) & 1, (part - 1) >> 1), 1) };
+            for ((a, b), h) in [(0, 0), (k, 0), (k, k), (0, k)].into_iter().zip(q.cur) {
+                top.insert((i, q.j, o.0 + a, o.1 + b), h);
+            }
+        }
+        // (a whole quad's edge middles lie on its edges)
+        let at = |i: i32, j: i32, a: i32, b: i32| top.get(&(i, j, a, b)).copied().or_else(|| if b == 1 { Some((top.get(&(i, j, a, 0))? + top.get(&(i, j, a, 2))?) * 0.5) } else { None });
+        for c in tile_cols(t).filter(|c| c.i() < t.i() * TILE + TILE - 1) {
+            let of = |c: Col| w.water.column(c).unwrap().last().map(|n| (n.floor as f32, n.surface() as f32 / U as f32)).unwrap();
+            let d = Col::new(0, 2, c.i() + 1, c.j());
+            let ((fa, ha), (fb, hb)) = (of(c), of(d));
+            if ha - fa < FILM || hb - fb < FILM {
+                continue;
+            }
+            for b in 0..3 {
+                let (x, y) = (at(c.i(), c.j(), 2, b).unwrap(), at(d.i(), d.j(), 0, b).unwrap());
+                if ha.min(hb) > fa.max(fb) {
+                    meets += 1;
+                    assert!((x - y).abs() <= 2.0 * FLAT, "a slit between {c:?} and its neighbour at {b}: {x} and {y}");
+                } else {
+                    let (hi, kind, up) = if ha > hb { (c, 2, (x, y)) } else { (d, 1, (y, x)) };
+                    let half = if b == 2 { 2 } else { 1 };
+                    let Some(q) = m.all.iter().find(|q| (q.i, q.j, q.info >> 7 & 7) == (hi.i() | half << 24, hi.j(), kind)) else {
+                        panic!("no sheet from {hi:?}");
+                    };
+                    falls += 1;
+                    let e = (b != 0) as usize;
+                    assert!((q.cur[e] - up.0).abs() <= 2.0 * FLAT && (q.cur[2 + e] - up.1.min(up.0)).abs() <= 2.0 * FLAT, "the sheet {:?} between {up:?}", q.cur);
+                }
+            }
+        }
+        assert!(meets > 50 && falls > 20, "{meets} points met, {falls} fell");
+        // a slope down +i: it runs that way; level, it stands
+        for (drop, runs) in [(U / 16, true), (0, false)] {
+            for c in tile_cols(t) {
+                w.water.set_column(&(c, vec![(floor, OPEN, 2 * U - (c.i() - t.i() * TILE) as i64 * drop)]));
+            }
+            m.update(&w, &[t], 2.0);
+            let q = m.all.iter().find(|q| q.i & 0xff_ffff == t.i() * TILE + 8 && q.j == t.j() * TILE + 8).unwrap();
+            let (fi, fj) = ((q.flow[0] & 0xffff) as u16 as i16, (q.flow[0] >> 16) as u16 as i16);
+            assert!((fi > 1000) == runs && fj == 0, "drop {drop}: flows {fi}, {fj}");
+        }
     }
 
     /// A re-meshed tile with as many quads as before is rewritten in place, its range alone to upload; any
@@ -814,7 +1086,7 @@ mod tests {
             m.dirty.clear();
             m.update(w, &[c.tile()], now);
             assert!(!m.changed && !m.dirty.is_empty(), "tile {k}: rebuilt");
-            let want = f as f32 + water as f32 / U as f32;
+            let want = f as f32 + (water as f32 / U as f32).max(THICK);
             let got: Vec<f32> = m.dirty.iter().flat_map(|r| m.all[r.clone()].iter().map(|q| q.cur[0])).collect();
             // (a wet neighbour of its tile is re-meshed too)
             assert!(got.iter().any(|h| (h - want).abs() < 1e-3), "tile {k}: another range, tops at {got:?}, not {want}");
