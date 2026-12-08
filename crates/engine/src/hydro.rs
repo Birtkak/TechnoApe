@@ -160,6 +160,16 @@ impl Land {
             beds[l as usize].push(map.h[cell as usize] as f64);
             area_sum[l as usize] += cell_area(cell);
         }
+        // a swamp's pool (`bake::swamp`) has no river to leave by: it stands at its level, outside the cycle, and what
+        // runs down to it runs on through, or it would fill for as long as the world runs
+        let pool: Vec<bool> = {
+            let mut p = vec![map.version >= 21; nl];
+            for &(cell, l) in &lake_cells {
+                p[l as usize] &= matches!(map.biome[cell as usize], crate::bake::life::SWAMP | crate::bake::life::WETLAND);
+            }
+            map.rivers.iter().filter_map(|rv| lake_at(rv.cell)).for_each(|l| p[l as usize] = false);
+            p
+        };
         let mut outlet: Vec<Option<(To, f64, f32)>> = vec![None; nl];
         let mut q_out = vec![0f32; nl];
         for (k, rv) in map.rivers.iter().enumerate() {
@@ -217,7 +227,7 @@ impl Land {
         for (k, rv) in map.rivers.iter().enumerate() {
             tgt[rv.cell as usize] = k as u32;
         }
-        for (&cell, &l) in lines.lake_of.iter() {
+        for (&cell, &l) in lines.lake_of.iter().filter(|x| !pool[*x.1 as usize]) {
             tgt[cell as usize] = nr0 + l;
         }
         for c in 0..nc {
@@ -291,7 +301,7 @@ impl Land {
             .collect();
         let pit_share = pit_a / land_a.max(1.0);
         let mut lake_in_col: Vec<FxMap<u32, f64>> = vec![FxMap::default(); n];
-        for &(cell, l) in &lake_cells {
+        for &(cell, l) in lake_cells.iter().filter(|x| !pool[x.1 as usize]) {
             *lake_in_col[col_of(cell)].entry(l).or_default() += cell_area(cell);
         }
         let lake_share = lake_in_col
@@ -686,6 +696,23 @@ mod tests {
         assert!(land.handed().is_empty(), "nothing kept for the stored water");
         assert_eq!(land.s[d as usize] - before, 1000, "into the cell below");
         assert_eq!(land.held() - held, 1000);
+    }
+
+    /// A swamp's pools have no outlet, so the cycle must not fill them (review, 2026-12-07): after a year each stands at
+    /// its level.
+    #[test]
+    fn a_swamps_pools_stand_at_their_level_over_a_year() {
+        let map = crate::bake::shared(5, 1536);
+        let (mut air, mut land) = start(&map);
+        let swamp = |l: usize| map.lines.lake_of.iter().filter(|x| *x.1 as usize == l).all(|x| matches!(map.biome[*x.0 as usize], crate::bake::life::SWAMP | crate::bake::life::WETLAND));
+        let pools: Vec<usize> = (0..land.lakes.len()).filter(|&l| land.lakes[l].outlet.is_none() && swamp(l)).collect();
+        assert!(pools.len() > 3, "{} pools on the test map", pools.len());
+        for _ in 0..(air.year / DT as f64) as usize {
+            step(&mut air, &mut land);
+        }
+        for l in pools.into_iter().map(|l| &land.lakes[l]) {
+            assert_eq!(l.v, l.rest, "a pool of {} cells at {} m stands at {} m", l.cells, l.spill, l.level(l.v));
+        }
     }
 
     /// A lake's volume and level are each other's inverse over its sorted beds.

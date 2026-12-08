@@ -2,7 +2,7 @@
 //! Terra's bake from map version 21. The wet flats (`life::SWAMP`, and `life::WETLAND`, the same in temperate heat) are
 //! cut into pools, each a lake of the map like any other (`Map::lakes`): level, held by its own ground, and parted from
 //! the next by a strip of land, so every later reader (sills, the water cycle, the mesher) knows it already.
-use super::{life, rivers::Reach};
+use super::{life, rivers, rivers::Reach};
 use crate::world::fold;
 
 /// A pool's water over its bed, m: between the two by a hash, met halfway by the cells round it.
@@ -21,12 +21,20 @@ pub fn pools(seed: i32, m: u32, h: &mut [f32], biome: &[u8], rivers: &[Reach], l
             (f as u32 * m + j as u32) * m + i as u32
         })
     };
-    // ground no pool may touch: a river's, a lake's, the sea's, and each with its ring
+    // ground no pool may touch: a lake's and its ring; a river's as far as it cuts its banks (cells of 8 m or more), and
+    // a cell more, for a pool's water reaches into the next cell
     let mut shut = vec![false; h.len()];
-    let taken: Vec<u32> = rivers.iter().map(|r| r.cell).chain(lakes.iter().map(|l| l.0)).collect();
-    for c in taken {
+    let cut = |r: &Reach| ((rivers::half_width_at(r.area, super::VERSION) + rivers::BANK) / 8.0).ceil() as usize + 1;
+    let taken: Vec<(u32, usize)> = rivers.iter().map(|r| (r.cell, cut(r))).chain(lakes.iter().map(|l| (l.0, 1))).collect();
+    for (c, rings) in taken {
+        let mut edge = vec![c];
         shut[c as usize] = true;
-        around(c).into_iter().for_each(|d| shut[d as usize] = true);
+        for _ in 0..rings {
+            edge = edge.into_iter().flat_map(around).collect();
+            edge.sort_unstable();
+            edge.dedup();
+            edge.iter().for_each(|&d| shut[d as usize] = true);
+        }
     }
     let ok = |c: u32, shut: &[bool], h: &[f32]| !shut[c as usize] && matches!(biome[c as usize], life::SWAMP | life::WETLAND) && around(c).into_iter().all(|d| h[d as usize] > 0.5);
     for c0 in 0..h.len() as u32 {
@@ -69,16 +77,16 @@ mod tests {
         let mut h: Vec<f32> = (0..n as u32).map(|c| 10.0 + 0.1 * (c % m) as f32).collect();
         let was = h.clone();
         let biome: Vec<u8> = (0..n as u32).map(|c| if c / (m * m) == 0 && c / m % m < 24 { life::SWAMP } else { life::GRASSLAND }).collect();
-        let rivers: Vec<Reach> = (0..m).rev().map(|i| Reach { cell: 12 * m + i, to: 12 * m + i.saturating_sub(1), area: 1.0, flow: 0.1 }).collect();
+        let rivers: Vec<Reach> = (0..m).rev().map(|i| Reach { cell: 12 * m + i, to: 12 * m + i.saturating_sub(1), area: 1e7, flow: 0.1 }).collect();
         let mut lakes = Vec::new();
         pools(7, m, &mut h, &biome, &rivers, &mut lakes);
-        assert!(lakes.len() as u32 > 24 * m / 4, "{} of {} swamp cells under water", lakes.len(), 24 * m);
+        assert!(lakes.len() as u32 > 24 * m / 8, "{} of {} swamp cells under water", lakes.len(), 24 * m);
         assert!(lakes.windows(2).all(|w| w[0].0 < w[1].0), "sorted, each cell once");
         let level: std::collections::HashMap<u32, f32> = lakes.iter().copied().collect();
         for (&c, &l) in &level {
             let d = l - h[c as usize];
             assert!((1.0..=4.0).contains(&d) && biome[c as usize] == life::SWAMP, "cell {c}: {d} m deep");
-            assert!((c / m % m).abs_diff(12) > 1, "cell {c} at the river");
+            assert!((c / m % m).abs_diff(12) > 4, "cell {c} at the river, 10 m to a side and its bank");
             let (f, i, j) = ((c / (m * m)) as usize, (c % m) as i32, (c / m % m) as i32);
             for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
                 let (f, i, j) = fold(f, i + di, j + dj, m as i32);

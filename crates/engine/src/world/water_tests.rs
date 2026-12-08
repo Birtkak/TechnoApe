@@ -393,3 +393,44 @@ fn a_breaks_hole_draws_no_sea() {
     assert!(drawn > 0, "the sea is drawn elsewhere");
     assert_eq!(in_hole, 0, "{in_hole} of {drawn} sea columns drawn in the hole");
 }
+
+/// Generation draws one water surface a column, over water: in a pool whose bed lies under the sea's level the sea was
+/// drawn too, two surfaces deep, and a bank just at the pool's level had a film of no water on it (2026-12-07).
+#[test]
+fn a_pool_is_drawn_once_and_only_over_its_water() {
+    let w = World::baked(1536, crate::bodies::moon_columns(1536), 5);
+    let (b, g) = (&w.bodies[0], w.ground());
+    let map = &b.baked.as_ref().unwrap().map;
+    let sea = b.sea.unwrap();
+    let mut keys: Vec<Key> = map
+        .lakes
+        .iter()
+        .filter(|l| map.h[l.0 as usize] < 0.0)
+        .map(|l| {
+            let (f, x, y) = (l.0 / (map.m * map.m), l.0 % map.m, l.0 / map.m % map.m);
+            let d = crate::bake::grid::Grid::bare(map.m as usize, 1.0).dir_at(f as usize, x as f64 + 0.5, y as f64 + 0.5);
+            let (f, u, v) = b.locate(d);
+            Key { body: 0, face: f as u8, level: 0, pos: IVec3::new(u as i32 / CS, v as i32 / CS, (sea as i32).div_euclid(CS)) }
+        })
+        .collect();
+    keys.sort_unstable_by_key(|k| (k.face, k.pos.x, k.pos.y));
+    keys.dedup();
+    assert!(!keys.is_empty(), "the test map has a lake with its bed under the sea");
+    let (mut twice, mut dry, mut drawn) = (0, 0, 0);
+    for key in keys {
+        let gen = generate_raw(b, key, &[]);
+        let base = key.base();
+        let cols = |q: Vec<[u32; 2]>| -> Vec<(i32, i32)> {
+            q.iter().flat_map(|q| {
+                let (x, y, w, h) = (q[0] & 63, (q[0] >> 6) & 63, ((q[0] >> 18) & 31) + 1, ((q[0] >> 23) & 31) + 1);
+                (x..x + w).flat_map(move |u| (y..y + h).map(move |v| (base.x + u as i32, base.y + v as i32)))
+            }).collect()
+        };
+        let (s, r) = (cols(sea_quads(b, key, &[], &gen)), cols(river_quads(b, key, &[], &gen)));
+        twice += r.iter().filter(|c| s.contains(c)).count();
+        dry += r.iter().filter(|c| { let (lo, hi) = g.generated(Col::new(0, key.face, c.0, c.1)); lo >= hi }).count();
+        drawn += r.len();
+    }
+    assert!(drawn > 0);
+    assert_eq!((twice, dry), (0, 0), "of {drawn} columns of lakes drawn: with the sea too, and with no water");
+}

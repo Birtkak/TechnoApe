@@ -111,10 +111,19 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
 }
 
 /// Thin water runs downhill but spreads over level ground only while it is deeper than MIN, and onto dry
-/// ground only from SPREAD deep: a puddle's edge stops instead of crawling on.
+/// ground only from SPREAD deep: a puddle's edge stops instead of crawling on. Not where that ground leads to a drop
+/// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
 /// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
-fn spreads(a: &Node, b: &Node) -> bool {
-    b.floor < a.floor || a.water >= if b.water == 0 || b.kind != a.kind { SPREAD } else { MIN }
+fn spreads(nodes: &[Node], a: &Node, b: &Node) -> bool {
+    b.floor < a.floor || a.water >= SPREAD || a.water >= MIN && (b.water != 0 && b.kind == a.kind || b.floor == a.floor && drops(nodes, b, DROP))
+}
+/// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
+const DROP: u32 = 4;
+/// Whether a drop lies within `far` blocks of b over level ground, as far as the gaps are stored (the water that came
+/// by stored them).
+fn drops(nodes: &[Node], b: &Node, far: u32) -> bool {
+    let to = |l: &Link| &nodes[l.to as usize];
+    b.links.iter().any(|l| to(l).floor < b.floor) || far > 1 && b.links.iter().any(|l| to(l).floor == b.floor && drops(nodes, to(l), far - 1))
 }
 /// Layers of fluid a gap may hold (liquids.md "Mixing in the world": the first guess). At the cap a pour of a new
 /// fluid is refused, a flow of one passes nothing, and what an edit joins past it is pushed out and booked.
@@ -807,7 +816,7 @@ struct Push {
 /// while the speed a step gives it outlasts its friction (else it never sleeps).
 fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, x: &Node, y: &Node) -> bool {
     let (lo, hi) = window(x, y);
-    let Some(hy) = (if spreads(x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
+    let Some(hy) = (if spreads(nodes, x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
     let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
     let visc = p.rows[(x.kind as usize).min(p.rows.len() - 1)];
     let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, p.cgs[x.col.body() as usize], visc, area) };
@@ -2612,7 +2621,7 @@ impl Liquids {
                 // (a layer flows through its own depth in the window)
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
-                let hb = if area > 0 && spreads(n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
+                let hb = if area > 0 && spreads(nodes, n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
                 // (an open gap only: a closed one takes what levels the heads, ADR 0071; a link past the 64th is left out)
                 if hb.is_some() && b.ceil == OPEN && b.surface() < n.floor as i64 * U && outs.len() - first < 64 {
                     edges |= 1u64 << (outs.len() - first);
@@ -2675,8 +2684,9 @@ impl Liquids {
             // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
             // (bugs/2026-11-30_18-37-16, 18-32-47): the thin sheet's friction let it out ever slower, so it stood on
             // a block for good, awake, its links drawn as falls
-            // (water alone in its gap: a layer over another fluid is that one's to move)
-            if edges != 0 && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
+            // (water alone in its gap: a layer over another fluid is that one's to move; and none while more comes in:
+            // what runs over a step's edge is as deep as its flow makes it, else the edge of every step stood dry in it)
+            if edges != 0 && came.iter().all(|c| c.0 == 0) && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
                 let k = edges.count_ones() as i64;
                 let mut e = 0;
                 for (j, o) in outs[first..].iter_mut().enumerate() {
@@ -3923,6 +3933,29 @@ mod tests {
         }
     }
 
+    /// Water poured on a stair of wide steps runs all the way down (the developer, 2026-12-07: what stayed on the steps,
+    /// block by block, was "not even connected anymore"): no step keeps more than a film, the pool below has the rest.
+    #[test]
+    fn steps_drain_into_the_pool_below() {
+        for wide in [1, 2, 3, 4] {
+            let mut g = Box3::new(4 * wide + 8, 7, 12);
+            g.fill(0..4 * wide + 8, 0..7, 0..1, true);
+            for k in 0..4 {
+                g.fill(0..(4 - k) * wide, 0..7, 1 + k..2 + k, true);
+            }
+            let mut w = stored(&g);
+            w.pour(&g, col(0, 3), 5, 8 * U);
+            for _ in 0..60 * 60 {
+                w.step(&g);
+            }
+            // (a film of a few units, its column forgotten as dry, is booked to its account)
+            let booked = w.sea_extra + w.reach_extra.values().sum::<i64>();
+            assert_eq!((w.total() + booked, w.awake()), (8 * U, 0), "steps {wide} wide");
+            let most = (0..4 * wide).flat_map(|x| (0..7).map(move |y| (x, y))).map(|(x, y)| (w.column(col(x, y)).unwrap().last().unwrap().water, x, y)).max().unwrap();
+            assert!(most.0 < MIN, "steps {wide} wide keep {most:?}");
+        }
+    }
+
     /// A block placed in water pushes it aside (the developer, 2026-12-07: "displace water to the side when i place a
     /// block inside it not on top"): at once its four neighbours hold it, evenly, and what lay over the block stays; on
     /// its top nothing is added. In a shaft a block wide there is no side: it rises.
@@ -4396,7 +4429,7 @@ mod tests {
     /// run's every column and gap after every step, hashed, against the number the build before layers made: the
     /// same trace run on commit cddfd4f2's engine (the parent of layers) printed this hash and ledger, seen equal.
     /// Re-pinned when films began to drip off edges (bugs/2026-11-30_18-37-16): the ledger the same, the trace not.
-    /// And when a front began to stop at `SPREAD` (2026-12-07), the ledger the same again.
+    /// And when a front began to stop at `SPREAD` and a fed edge no longer dripped dry (2026-12-07), the ledger the same.
     #[test]
     fn water_alone_steps_to_the_bit_as_before_layers() {
         let mut g = Box3::new(30, 30, 6);
@@ -4419,7 +4452,7 @@ mod tests {
                 gaps.iter().for_each(|&(f, t, u)| [f as i64, t as i64, u].into_iter().for_each(&mut eat));
             }
         }
-        assert_eq!((h, w.counted()), (16921189113229793882, 164620), "the trace's hash and the ledger");
+        assert_eq!((h, w.counted()), (4317300626656457657, 164620), "the trace's hash and the ledger");
     }
 
     const LAVA: u8 = 1;
