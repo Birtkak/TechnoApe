@@ -349,7 +349,7 @@ pub enum ToClient {
     /// server's alone), K over the place's rest, once a second while there are any and once empty after: what the
     /// look-at panel reads for those blocks (`World::dev_hot`).
     DevHot(Vec<(Block, f32)>),
-    /// The parts of shaft networks (`engine::shaft`: wheels, shafts, crushers) set turning (true) or standing, to
+    /// The parts of shaft networks (`engine::shaft`: wheels, shafts, crushers) whose pace changed (`shaft::levels`, 0 standing), to
     /// everyone as they change and all turning ones to a joining client: each drawn in its `working` state while it
     /// turns (ADR 0374). Last of the variants.
     Turning(Vec<(Block, u8)>),
