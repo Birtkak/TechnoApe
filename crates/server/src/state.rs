@@ -271,6 +271,12 @@ impl Server {
                 s.world.start_free(i);
             }
         }
+        // the scars on its land (ADR 0351), before its water, which lies in their bowls
+        for &(b, sc) in &save.scars {
+            if (b as usize) < s.world.bodies.len() {
+                s.world.add_scar(b as usize, sc);
+            }
+        }
         let World { bodies, edits, water, sky, time, .. } = &mut s.world;
         water.restore(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
         water.restore_gens(&save.water, &save.gens);
@@ -287,6 +293,12 @@ impl Server {
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
+        if save.version < 27 {
+            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, sky, *time));
+            if took > 0 {
+                eprintln!("[technoape-server] an older save: {} blocks of water taken off the sea ice", took / engine::liquid::U);
+            }
+        }
         s.tick0 = save.tick;
         // a break on its way lands as it would have (ADR 0362)
         s.breaking = save.breaking.clone().map(|p| {
@@ -342,12 +354,6 @@ impl Server {
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
-        // the scars on its land (ADR 0351)
-        for &(b, sc) in &save.scars {
-            if (b as usize) < s.world.bodies.len() {
-                s.world.add_scar(b as usize, sc);
-            }
-        }
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");

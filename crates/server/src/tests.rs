@@ -8025,6 +8025,14 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)), "told");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.world.bodies[0].scars(), s.world.bodies[0].scars(), "kept by a save");
+    // (an empty gap's fluid is no one's: 0 lava loads as 0 water)
+    let lies = |s: &Server| -> Vec<engine::liquid::ColWater> {
+        let held = |v: i64| if engine::liquid::unpack(v).1 == 0 { 0 } else { v };
+        s.snapshot().water.into_iter().map(|(c, gaps)| (c, gaps.into_iter().map(|(f, t, v)| (f, t, held(v))).collect())).collect()
+    };
+    let (was, now) = (lies(&s), lies(&back));
+    assert!(was.iter().any(|c| c.1.iter().any(|g| g.2 != 0)), "its bowl holds its melt");
+    assert!(was == now, "what lies in its bowl loads as it lay: {} of {} columns differ", was.iter().zip(&now).filter(|(a, b)| a != b).count(), was.len());
 }
 
 /// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19:

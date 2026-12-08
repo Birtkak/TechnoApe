@@ -1564,6 +1564,10 @@ impl Liquids {
             self.other |= wet.iter().any(|w| w.3 != 0);
             self.remove(*c, false);
             self.build(g, *c, &wet, false);
+            // ground that changed since (a strike's bowl under water stored before it): it finds its level again
+            if self.cols.get(c).is_some_and(|ids| ids.iter().any(|&a| !gaps.iter().any(|x| x.0 == self.nodes[a as usize].floor))) {
+                self.wake_col(*c);
+            }
         }
         // a river's water was moving when it was saved: it runs on (the sea's and a pond's sleep)
         for (c, _) in cols {
@@ -1573,6 +1577,58 @@ impl Liquids {
                 }
             }
         }
+    }
+
+    /// Takes back what a frozen sea's columns spilt onto their ice before they were stored without it (saves of 26 and
+    /// older, `generated_wet`): the water lying on the generated sheet goes, what lies under it is as generation gives it,
+    /// the difference to each column's account, and a column no edit changed is stored no more. How many units it took
+    /// off the ice. (What a player poured onto the sheet goes with it.)
+    pub fn clear_sheets(&mut self, g: &impl Ground) -> i64 {
+        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        cols.sort_unstable();
+        let (mut took, mut gone) = (0, FxMap::<u32, ()>::default());
+        for c in cols {
+            let (lo, hi) = g.generated(c);
+            if lo >= hi {
+                continue;
+            }
+            let Some(z) = g.grown(c).into_iter().find(|&z| (z as i64) * U < hi && (z as i64 + 1) * U >= hi) else { continue };
+            let ids = self.cols[&c].clone();
+            if ids.iter().any(|&a| self.nodes[a as usize].kind != crate::fluids::WATER || self.nodes[a as usize].stack > 1) {
+                continue;
+            }
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
+            // the gap on the sheet, and the one under it down to the bed: a column of these alone is as generation made it
+            let mut own = 0;
+            for &a in &ids {
+                let n = &mut self.nodes[a as usize];
+                let want = if n.floor == z + 1 {
+                    own += (n.ceil == OPEN) as usize;
+                    took += n.water;
+                    0
+                // (not a room walled off and bailed: the sea's is full but for its pressure)
+                } else if n.ceil == z && n.floor as i64 * U == lo && n.water >= n.cap() - U / 8 {
+                    own += 1;
+                    z as i64 * U - lo + (hi - z as i64 * U) / K
+                } else {
+                    continue;
+                };
+                let d = n.water - want;
+                (n.water, n.sent) = (want, want);
+                self.book(acct, d);
+            }
+            // (a wall built up to the ice has no gap under it: not as generation made it)
+            if own == ids.len() && own == 1 + (lo < z as i64 * U) as usize {
+                let w: i64 = ids.iter().map(|&a| self.nodes[a as usize].water).sum();
+                self.take_out(c, false);
+                let rec = self.gen.remove(&c).unwrap_or(0);
+                self.gen_total -= rec;
+                self.book(acct, w - rec);
+                gone.extend(ids.into_iter().map(|a| (a, ())));
+            }
+        }
+        self.awake.retain(|a| !gone.contains_key(a));
+        took
     }
 
     fn alloc(&mut self, n: Node) -> u32 {
@@ -5201,6 +5257,96 @@ mod tests {
             assert_eq!((w.counted(), w.awake()), (0, 0), "{} holes: the count, the awake", x - 19);
         }
         assert!(w.stored() < 200, "{} columns stored", w.stored());
+    }
+
+    /// A frozen sea as saves of 26 and older hold it, 7/8 of a block on the ice of every column stored and none of the
+    /// sea's pressure under it: cleared, the ice is dry and the water under it at rest, the count as it was, and only
+    /// the columns that edits changed (a hole, a block on the ice) are stored. Water on a block set on the ice stays.
+    #[test]
+    fn a_flooded_sheet_from_an_old_save_is_cleared() {
+        let (n, level) = (40, 4 * U + 7 * U / 8);
+        let mut g = Box3::new(n, n, 8);
+        g.real = true;
+        g.with_sea(level);
+        for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))).filter(|&c| c != (20, 20)) {
+            g.set(x, y, 4, true);
+            g.grown.push((x, y, 4));
+        }
+        g.set(24, 20, 5, true);
+        let cols: Vec<ColWater> = (10..30)
+            .flat_map(|x| (10..30).map(move |y| (x, y)))
+            .map(|(x, y)| {
+                let gaps = match (x, y) {
+                    (20, 20) => vec![(0, OPEN, level)],
+                    (24, 20) => vec![(0, 4, 4 * U), (6, OPEN, U / 64)],
+                    _ => vec![(0, 4, 4 * U), (5, OPEN, 7 * U / 8)],
+                };
+                (col(x, y), gaps)
+            })
+            .collect();
+        let mut w = Liquids::default();
+        w.restore(&g, &cols);
+        w.restore_gens(&cols, &vec![level; cols.len()]);
+        let was = w.counted();
+        assert_eq!(w.clear_sheets(&g), 398 * (7 * U / 8), "taken off the ice");
+        assert_eq!((w.counted(), w.stored(), w.awake()), (was, 2, 0), "the count, the stored, the awake");
+        assert_eq!(w.all().iter().find(|c| c.0 == col(24, 20)).unwrap().1, vec![(0, 4, 4 * U + 7 * U / 8 / K), (6, OPEN, U / 64)], "under and on the block");
+        w.wake_col(col(20, 20));
+        for _ in 0..1200 {
+            w.step(&g);
+        }
+        let on: i64 = w.all().iter().flat_map(|c| &c.1).filter(|x| x.0 == 5).map(|x| x.2).sum();
+        assert_eq!((w.counted(), on, w.awake()), (was, 0, 0), "stirred: the count, the water on the ice, the awake");
+        assert_eq!(w.clear_sheets(&g), 0, "nothing more to take");
+    }
+
+    /// A room walled off from the bed up to a frozen sea's ice and bailed dry stays as it is when an old save's sheet is
+    /// cleared, the water on the ice over it gone: its own column holds no edit, only those round it.
+    #[test]
+    fn a_dry_room_under_a_flooded_sheet_stays_dry() {
+        let (n, level) = (24, 4 * U + 7 * U / 8);
+        let mut g = Box3::new(n, n, 8);
+        g.real = true;
+        g.with_sea(level);
+        for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+            g.set(x, y, 4, true);
+            g.grown.push((x, y, 4));
+        }
+        let walls = [(11, 12), (13, 12), (12, 11), (12, 13)];
+        for (x, y) in walls {
+            g.fill(x..x + 1, y..y + 1, 0..4, true);
+        }
+        let cols: Vec<ColWater> = walls.iter().map(|&(x, y)| (col(x, y), vec![(5, OPEN, U / 2)])).chain([(col(12, 12), vec![(0, 4, 0), (5, OPEN, U / 2)])]).collect();
+        let mut w = Liquids::default();
+        w.restore(&g, &cols);
+        let was = w.counted();
+        assert_eq!(w.clear_sheets(&g), 5 * U / 2, "taken off the ice");
+        w.wake_col(col(12, 12));
+        for _ in 0..600 {
+            w.step(&g);
+        }
+        assert_eq!(w.all().iter().find(|c| c.0 == col(12, 12)).map(|c| c.1.clone()), Some(vec![(0, 4, 0), (5, OPEN, 0)]), "the room, and the ice over it");
+        assert_eq!(w.counted(), was);
+    }
+
+    /// Water saved over a floor that has since gone down (stored before a strike dug its bowl) loads awake, and the sea
+    /// beside it fills it to its level; a column whose ground is as it was loads asleep.
+    #[test]
+    fn water_whose_floor_went_down_loads_awake() {
+        let mut g = Box3::new(16, 16, 8);
+        g.real = true;
+        g.with_sea(6 * U);
+        let mut w = Liquids::default();
+        w.restore(&g, &[(col(8, 8), vec![(0, OPEN, 6 * U)])]);
+        assert_eq!(w.awake(), 0, "as it was");
+        let mut w = Liquids::default();
+        w.restore(&g, &[(col(8, 8), vec![(4, OPEN, 2 * U)])]);
+        for _ in 0..3000 {
+            w.step(&g);
+        }
+        // (level with the sea, it is given back to generation)
+        assert!(w.column(col(8, 8)).is_none_or(|c| (c.last().unwrap().surface() - 6 * U).abs() < U / 25), "{:?}", w.all());
+        assert_eq!(w.awake(), 0);
     }
 
     /// A hole in a lake's sheet, whose underside lies on the lake's level, fills again from the lake after each bucket.
