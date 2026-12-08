@@ -447,7 +447,7 @@ def chute():
         m.box((2, 24, o), (28, 7, 2), boards(("hopper side", k)))
         m.box((o + 0.1 - 0.2 * k, 24.1, 4), (2, 7, 24), boards(("hopper end", k)))
         m.box((1.5, 26, o - 0.5 + 0.2 * k), (29, 2, 3), copper(("rim", k)))
-        m.box((o - 0.5 + 0.2 * k, 26.1, 4), (3, 2, 24), copper(("rim end", k)))
+        m.box((o - 0.6 + 0.4 * k, 26.1, 4.2), (3, 2, 23), copper(("rim end", k)))
     m.part("link+y", [4, 4, 4])
     m.box((9, 18, 9), (14, 14, 14), boards("pipe"))
     m.box((8, 28, 8), (16, 2, 16), copper("upper band"))
