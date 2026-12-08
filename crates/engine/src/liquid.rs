@@ -1602,7 +1602,8 @@ impl Liquids {
                     own += (n.ceil == OPEN) as usize;
                     took += n.water;
                     0
-                } else if n.ceil == z && n.floor as i64 * U == lo {
+                // (not a room walled off and bailed: the sea's is full but for its pressure)
+                } else if n.ceil == z && n.floor as i64 * U == lo && n.water >= n.cap() - U / 8 {
                     own += 1;
                     z as i64 * U - lo + (hi - z as i64 * U) / K
                 } else {
@@ -1612,7 +1613,8 @@ impl Liquids {
                 (n.water, n.sent) = (want, want);
                 self.book(acct, d);
             }
-            if own == ids.len() {
+            // (a wall built up to the ice has no gap under it: not as generation made it)
+            if own == ids.len() && own == 1 + (lo < z as i64 * U) as usize {
                 let w: i64 = ids.iter().map(|&a| self.nodes[a as usize].water).sum();
                 self.take_out(c, false);
                 let rec = self.gen.remove(&c).unwrap_or(0);
@@ -5292,6 +5294,35 @@ mod tests {
         let on: i64 = w.all().iter().flat_map(|c| &c.1).filter(|x| x.0 == 5).map(|x| x.2).sum();
         assert_eq!((w.counted(), on, w.awake()), (was, 0, 0), "stirred: the count, the water on the ice, the awake");
         assert_eq!(w.clear_sheets(&g), 0, "nothing more to take");
+    }
+
+    /// A room walled off from the bed up to a frozen sea's ice and bailed dry stays as it is when an old save's sheet is
+    /// cleared, the water on the ice over it gone: its own column holds no edit, only those round it.
+    #[test]
+    fn a_dry_room_under_a_flooded_sheet_stays_dry() {
+        let (n, level) = (24, 4 * U + 7 * U / 8);
+        let mut g = Box3::new(n, n, 8);
+        g.real = true;
+        g.with_sea(level);
+        for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+            g.set(x, y, 4, true);
+            g.grown.push((x, y, 4));
+        }
+        let walls = [(11, 12), (13, 12), (12, 11), (12, 13)];
+        for (x, y) in walls {
+            g.fill(x..x + 1, y..y + 1, 0..4, true);
+        }
+        let cols: Vec<ColWater> = walls.iter().map(|&(x, y)| (col(x, y), vec![(5, OPEN, U / 2)])).chain([(col(12, 12), vec![(0, 4, 0), (5, OPEN, U / 2)])]).collect();
+        let mut w = Liquids::default();
+        w.restore(&g, &cols);
+        let was = w.counted();
+        assert_eq!(w.clear_sheets(&g), 5 * U / 2, "taken off the ice");
+        w.wake_col(col(12, 12));
+        for _ in 0..600 {
+            w.step(&g);
+        }
+        assert_eq!(w.all().iter().find(|c| c.0 == col(12, 12)).map(|c| c.1.clone()), Some(vec![(0, 4, 0), (5, OPEN, 0)]), "the room, and the ice over it");
+        assert_eq!(w.counted(), was);
     }
 
     /// A hole in a lake's sheet, whose underside lies on the lake's level, fills again from the lake after each bucket.
