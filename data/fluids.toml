@@ -114,3 +114,14 @@ light = [2.9, 1.4, 0.45]
 freeze = { at = 1500.0, into = "iron-nickel" }
 heat = { pour = 1560.0, capacity = 820.0, latent = 255000.0, conduct = 40.0, emissivity = 0.3 }
 reacts = [{ with = "water", gives = ["iron-nickel", "steam"], heat = 0.0 }]
+
+# charcoal's carbon in it, some 0.8 %: its liquidus near 1480 C (the Fe-C phase diagram, ASM)
+[[fluid]]
+name = "molten steel"
+density = 6950.0
+viscosity = 6
+colour = [1.0, 0.77, 0.46]
+light = [2.9, 1.4, 0.45]
+freeze = { at = 1480.0, into = "steel" }
+heat = { pour = 1580.0, capacity = 800.0, latent = 250000.0, conduct = 33.0, emissivity = 0.3 }
+reacts = [{ with = "water", gives = ["steel", "steam"], heat = 0.0 }]
