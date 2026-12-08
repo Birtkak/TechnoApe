@@ -647,7 +647,7 @@ impl App {
             return self.inv_click(back, self.shift);
         }
         if self.menu == Some(Menu::Book) {
-            return self.book_click();
+            return self.book_click(back);
         }
         if self.menu == Some(Menu::Console) {
             return;
@@ -1212,6 +1212,8 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
+            // (a recipe window the journal's book opened: closed any other way, Esc no longer leads back)
+            self.book.lent = false;
             self.recipe_view.close();
             self.search_on = false;
         }

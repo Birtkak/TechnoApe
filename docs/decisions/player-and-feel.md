@@ -628,6 +628,28 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Recordings made since 0150 in which a survival ape held anything hashed its journal at every check, so they no longer
   replay (they part at their first check); recordings are throwaway and none is kept for this.
 
+### The journal's book is a quest book [draft quest-book, 2026-12-08]
+- The developer's call: the journal as a modpack's quest book: clean, colour coded, tied to the recipe window and
+  the guides, the things' own textures and models on its nodes.
+- Data: `data/journal.toml` gains `[[group]]` rows (`name`, `title`, `colour = [r, g, b]`; wood, fire, metal, food,
+  power) and three optional fields a row, checked at load: `group`; `at = [column, row]`, its cell on its age's map
+  (one entry a cell; left out, shelved in rows of `journal::SHELF` = 10 under the placed ones, as the recipes'
+  pages are); `icon`, a block or item (left out, the first thing `known_by` has). No wire or save change.
+- The book (`book.rs`): a tab an age, then RECIPES. The map: 64 px cells, a node a 44 px frame of its group's colour
+  with the entry's item drawn by the inventory's `look_of`; a 2 px line from an entry to each it `points_at` (out of
+  its side, turning in the gap beside the other's column; straight along a column), the chosen entry's lines lit;
+  the groups' legend under it; dragged, or wheeled a cell, only where it runs over its field.
+- The page: icon, title, group; text; `known_by`'s things under "MAKE OR FIND" and `noticed_by`'s under "LOOK FOR"
+  as slots (click: the recipe window on its recipes, right click: its uses; Esc there comes back to the book);
+  "PONDER: <title>" for each guide of one of them (it closes back to the book); "LEADS TO" and "COMES FROM" as
+  nodes that go there. The hint names what a click on the thing under the pointer does.
+- The journal's key over an item in the inventory or the recipe window opens the book on the entry about it
+  (`book::entry_of`: an entry of the file showing it or naming it in `known_by`, else in `noticed_by`, else its
+  recipe's page); the item's tooltip says so.
+- Nothing is locked, hidden or ticked: 0302 holds. The drafts' leads were changed so no line crosses a node.
+- Amends: 0151's list by title and its "LEADS TO" lines; 0150's row (three more fields, the groups).
+- Open: ticks for what an ape has done (a state per ape on the server and in the save again, which 0302 took out).
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]

@@ -841,7 +841,7 @@ pub(crate) fn cat_name(cat: Cat) -> String {
     }
 }
 
-fn cap(s: &str) -> String {
+pub(crate) fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
@@ -2189,7 +2189,11 @@ impl App {
             let name = ITEMS.name(s.item);
             let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
-            let guide = self.guide_tip(s.item);
+            // one line for the guide's key and the journal's (draft ADR quest-book)
+            let guide = match (self.guide_tip(s.item), self.book_tip(s.item)) {
+                (Some(g), Some(j)) => Some(format!("{g}   {j}")),
+                (g, j) => g.or(j),
+            };
             let more = tip(h, s);
             // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
             let hints = if h == Holder::Ground {
@@ -2823,6 +2827,8 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
             Act::Sort => Some("sort".to_string()),
+            // over an item: the journal's entry about it (draft ADR quest-book)
+            Act::Journal => Some("journal".to_string()),
             _ => HOTBAR_KEYS.iter().position(|k| k == a).map(|k| format!("swap:{k}")),
         }).collect(),
     }
@@ -2926,7 +2932,7 @@ fn pages(p: &mut hud::Paint, b: [[f32; 4]; 2], n: &str, pointer: (f32, f32)) {
     p.text_px(mid - n.len() as f32 * hud::ADV * CARD_PX / 2.0, b[0][1] + (b[0][3] - 8.0 * CARD_PX) / 2.0, n, [0.55, 0.62, 0.7, 0.9], CARD_PX);
 }
 
-fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
+pub(crate) fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
     p.rect(b[0], b[1], b[2], 1.0, c, 0);
     p.rect(b[0], b[1] + b[3] - 1.0, b[2], 1.0, c, 0);
     p.rect(b[0], b[1] + 1.0, 1.0, b[3] - 2.0, c, 0);
