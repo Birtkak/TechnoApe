@@ -1425,8 +1425,10 @@ impl Models {
                 }
                 a += 1.5;
             }        }
+        // (round every hour, a whole number of every clip's turns: a clip's time is an f32)
+        // shortcut: a part jumps to the next pace's clock as its speed doubles; a clock a network if that is seen
         let dt = (t - std::mem::replace(&mut self.paced, t)).clamp(0.0, 1.0);
-        self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c += dt * engine::shaft::pace(l));
+        self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c = (*c + dt * engine::shaft::pace(l)) % 3600.0);
         // the models asked into a state: (cell, model, state, clock)
         let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         // (the states borrowed, never a String per cell per frame)

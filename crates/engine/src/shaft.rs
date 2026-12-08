@@ -182,17 +182,16 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
 /// indices into `cells`, each sorted, in the order of their first cell; with each its speed for its network's 1, the first's. A ring
-/// whose step gears do not agree cannot turn: 0 for all of it.
+/// whose step gears do not agree cannot turn: 0 for all of it, as one geared more than `GEARED` to one.
 pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
     let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &(b, _))| (b, k)).collect();
-    // (0: not seen yet)
-    let mut ratio = vec![0.0; cells.len()];
+    let mut ratio: Vec<Option<f64>> = vec![None; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
-        if ratio[k] != 0.0 {
+        if ratio[k].is_some() {
             continue;
         }
-        ratio[k] = 1.0;
+        ratio[k] = Some(1.0);
         let (mut net, mut todo, mut jammed) = (vec![k], vec![k], false);
         while let Some(i) = todo.pop() {
             let (b, m) = cells[i];
@@ -201,18 +200,21 @@ pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
                 if !linked(m, cells[j].1, d) {
                     continue;
                 }
-                let r = ratio[i] * end(m, d) / end(cells[j].1, -d);
-                if ratio[j] == 0.0 {
-                    ratio[j] = r;
-                    net.push(j);
-                    todo.push(j);
-                } else {
-                    jammed |= (ratio[j] / r - 1.0).abs() > 1e-6;
+                let r = ratio[i].unwrap_or(1.0) * end(m, d) / end(cells[j].1, -d);
+                // (gears in a row past `GEARED`, up or down: too stiff to turn)
+                jammed |= !(1.0 / GEARED..=GEARED).contains(&r);
+                match ratio[j] {
+                    None => {
+                        ratio[j] = Some(r.clamp(1.0 / GEARED, GEARED));
+                        net.push(j);
+                        todo.push(j);
+                    }
+                    Some(o) => jammed |= (o / r - 1.0).abs() > 1e-6,
                 }
             }
         }
         net.sort_unstable();
-        out.push(net.into_iter().map(|j| (j, if jammed { 0.0 } else { ratio[j] })).collect());
+        out.push(net.into_iter().map(|j| (j, if jammed { 0.0 } else { ratio[j].unwrap_or(1.0) })).collect());
     }
     out
 }
@@ -291,14 +293,15 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
     (0.0, Ledger { put: drive * mean * t, used: load * mean * t, friction: friction * mean * t, spin: -0.5 * inertia * omega * omega })
 }
 
-/// How fast a turning part is shown and works a belt (ADR 0402), in steps of a doubling: 0 stands, `LEVEL1` is as its model's clip
-/// was made. Kept at `was` until the speed is well past the half way to the next, so a line near it does not waver.
-pub fn level(omega: f64, was: u8) -> u8 {
-    if omega < SHOWN {
-        return 0;
-    }
+/// How fast the parts of a network turning at `omega` are shown (ADR 0402), in steps of a doubling: 0 stands, `LEVEL1` is as a model's
+/// clip was made. `parts`: each one's ratio and its level before. One choice for the whole network, so a part that joins turns with it, kept until
+/// the speed is well past the half way to the next, so a line near it does not waver.
+pub fn levels(omega: f64, parts: &[(f64, u8)]) -> Vec<u8> {
     let x = (omega / CLIP).log2() + LEVEL1 as f64;
-    if was > 0 && (x - was as f64).abs() < 0.7 { was } else { x.round().clamp(1.0, LEVELS as f64) as u8 }
+    // (an end of the scale tells nothing of the line's speed)
+    let was = parts.iter().find(|p| p.0 > 0.0 && (2..LEVELS).contains(&p.1)).map(|p| p.1 as f64 - p.0.log2());
+    let base = was.filter(|k| (x - k).abs() < 0.7).unwrap_or(x.round());
+    parts.iter().map(|&(r, _)| if omega * r < SHOWN { 0 } else { (base + r.log2()).round().clamp(1.0, LEVELS as f64) as u8 }).collect()
 }
 
 /// The share of its clip's speed level `l` plays at.
@@ -309,6 +312,8 @@ pub fn pace(l: u8) -> f64 {
 /// The speed a part is drawn turning at, rad/s, or faster; the one a clip is drawn at its own pace for (most machines' full rate).
 const SHOWN: f64 = 0.05;
 const CLIP: f64 = 0.55;
+/// The most one part of a network is geared to another.
+const GEARED: f64 = 1024.0;
 pub const LEVEL1: u8 = 3;
 pub const LEVELS: u8 = 7;
 
@@ -407,6 +412,11 @@ mod tests {
         let ring = |g: String| [cell(0, 0, "gearbox"), cell(1, 0, &g), cell(2, 0, "gearbox"), cell(0, 1, "gearbox"), cell(1, 1, along), cell(2, 1, "gearbox")];
         assert!(networks(&ring(gear(1, 0)))[0].iter().all(|p| p.1 == 0.0), "jammed");
         assert!(networks(&ring(along.into()))[0].iter().all(|p| p.1 == 1.0));
+        // a row of gears too long for any number, either way along
+        for way in [1, -1] {
+            let row: Vec<_> = (0..1200).map(|x| cell(x, 0, &gear(way, 0))).collect();
+            assert!(networks(&row)[0].iter().all(|p| p.1 == 0.0));
+        }
         let (b, g, c) = (part("portable boiler"), part("step gear"), part("crusher"));
         let run = |r: f64| {
             let mut parts = vec![(b, Now::Engine { steam: true }, 1.0), (g, Now::Shaft, r.min(1.0))];
@@ -427,8 +437,11 @@ mod tests {
     /// The pace a part is shown at doubles with its speed, and holds near the half way.
     #[test]
     fn a_pace_holds_near_its_edge() {
+        let level = |w: f64, was: u8| levels(w, &[(1.0, was)])[0];
         assert_eq!((level(0.0, 3), level(0.55, 0), level(1.1, 0), level(0.27, 0)), (0, LEVEL1, LEVEL1 + 1, LEVEL1 - 1));
         assert_eq!((level(0.8, LEVEL1), level(0.8, LEVEL1 + 1), level(1.0, LEVEL1)), (LEVEL1, LEVEL1 + 1, LEVEL1 + 1));
+        // a part that joins takes its line's pace, geared or not, whichever is first
+        assert_eq!(levels(0.72, &[(1.0, 0), (1.0, LEVEL1 + 1), (2.0, 0)]), [LEVEL1 + 1, LEVEL1 + 1, LEVEL1 + 2]);
         assert_eq!((level(1e9, 0), pace(LEVEL1), pace(LEVEL1 + 1), pace(0)), (LEVELS, 1.0, 2.0, 0.0));
     }
 

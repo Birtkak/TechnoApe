@@ -152,6 +152,7 @@ impl Server {
         let hz = TICK_HZ as u64;
         let mut stale = false;
         self.shafts.drives.clear();
+        let mut changed: Vec<(Block, u8)> = Vec::new();
         let mut n = 0u64;
         for net in &nets {
             let mut parts: Vec<(&shaft::Part, Now, f64)> = Vec::new();
@@ -192,6 +193,8 @@ impl Server {
             let w0 = net.first().and_then(|p| self.shafts.speed.get(&key(p.0))).copied().unwrap_or(0.0);
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
+            let was: Vec<(f64, u8)> = net.iter().map(|(b, r)| (*r, self.world.turning.get(b).copied().unwrap_or(0))).collect();
+            changed.extend(shaft::levels(w, &was).into_iter().zip(net).zip(&was).filter(|((l, _), was)| *l != was.1).map(|((l, p), _)| (p.0, l)));
             for &(b, r) in net {
                 let k = key(b);
                 let w = w * r;
@@ -203,9 +206,7 @@ impl Server {
         }
         self.shafts.nets = if stale { None } else { Some(nets) };
         // the parts whose pace changed, set turning or standing too, to everyone
-        let was = &self.world.turning;
-        let gone = was.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b))).map(|b| (*b, 0));
-        let mut changed: Vec<(Block, u8)> = self.shafts.speed.iter().map(|(k, w)| (unkey(*k), *w)).map(|(b, w)| (b, shaft::level(w, was.get(&b).copied().unwrap_or(0)))).filter(|(b, l)| was.get(b).copied().unwrap_or(0) != *l).chain(gone).collect();
+        changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b))).map(|b| (*b, 0)));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {
