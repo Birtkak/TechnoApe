@@ -109,16 +109,6 @@ at = [13.5, 22.0, -8.75]
 size = [5, 5, 5]
 uv = [36, 103]
 
-[[part.boxes]]
-at = [15.0, 23.5, -20.0]
-size = [2, 2, 12]
-uv = [56, 103]
-
-[[part.boxes]]
-at = [15.5, 24.0, -4.0]
-size = [1, 1, 20]
-uv = [84, 103]
-
 [[part]]
 name = "link+x"
 parent = "body"
@@ -130,7 +120,7 @@ voxels = "."
 [[part.boxes]]
 at = [12.0, 12.0, 0.0]
 size = [8, 8, 3]
-uv = [126, 103]
+uv = [56, 103]
 
 [[part]]
 name = "link-x"
@@ -143,7 +133,33 @@ voxels = "."
 [[part.boxes]]
 at = [12.0, 12.0, 29.0]
 size = [8, 8, 3]
-uv = [148, 103]
+uv = [78, 103]
+
+[[part]]
+name = "rod"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 23.5, -22.0]
+size = [2, 2, 14]
+uv = [100, 103]
+
+[[part]]
+name = "wire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 24.0, -8.0]
+size = [1, 1, 22]
+uv = [132, 103]
 
 [[part]]
 name = "reel"
@@ -156,76 +172,76 @@ voxels = "."
 [[part.boxes]]
 at = [3.0, 17.0, -21.5]
 size = [26, 3, 3]
-uv = [170, 103]
+uv = [178, 103]
 
 [[part.boxes]]
 at = [10.0, 16.0, -26.0]
 size = [12, 5, 12]
-uv = [0, 124]
+uv = [0, 126]
 
 [[part.boxes]]
 at = [10.06, 16.0, -26.0]
 size = [12, 5, 12]
 turn = [45.0, 0.0, 0.0]
-uv = [0, 124]
+uv = [0, 126]
 
 [[part.boxes]]
 at = [10.12, 16.0, -26.0]
 size = [12, 5, 12]
 turn = [90.0, 0.0, 0.0]
-uv = [0, 124]
+uv = [0, 126]
 
 [[part.boxes]]
 at = [10.18, 16.0, -26.0]
 size = [12, 5, 12]
 turn = [135.0, 0.0, 0.0]
-uv = [0, 124]
+uv = [0, 126]
 
 [[part.boxes]]
 at = [8.0, 15.0, -28.5]
 size = [2, 7, 17]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [8.06, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [45.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [8.12, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [90.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [8.18, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [135.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [21.75, 15.0, -28.5]
 size = [2, 7, 17]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [21.81, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [45.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [21.87, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [90.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part.boxes]]
 at = [21.93, 15.0, -28.5]
 size = [2, 7, 17]
 turn = [135.0, 0.0, 0.0]
-uv = [48, 124]
+uv = [48, 126]
 
 [[part]]
 name = "shaft"
@@ -238,138 +254,138 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.0, 13.0]
 size = [32, 6, 6]
-uv = [86, 124]
+uv = [86, 126]
 
 [[part.boxes]]
 at = [0.5, 13.0, 13.0]
 size = [31, 6, 6]
 turn = [45.0, 0.0, 0.0]
-uv = [162, 124]
+uv = [162, 126]
 
 [[part.boxes]]
 at = [1.0, 12.0, 12.0]
 size = [1, 8, 8]
-uv = [236, 124]
+uv = [236, 126]
 
 [[part.boxes]]
 at = [30.0, 12.0, 12.0]
 size = [1, 8, 8]
-uv = [0, 148]
+uv = [0, 150]
 
 [[part.boxes]]
 at = [9.5, 12.5, 7.5]
 size = [13, 7, 17]
-uv = [18, 148]
+uv = [18, 150]
 
 [[part.boxes]]
 at = [9.56, 12.5, 7.5]
 size = [13, 7, 17]
 turn = [45.0, 0.0, 0.0]
-uv = [18, 148]
+uv = [18, 150]
 
 [[part.boxes]]
 at = [9.62, 12.5, 7.5]
 size = [13, 7, 17]
 turn = [90.0, 0.0, 0.0]
-uv = [18, 148]
+uv = [18, 150]
 
 [[part.boxes]]
 at = [9.68, 12.5, 7.5]
 size = [13, 7, 17]
 turn = [135.0, 0.0, 0.0]
-uv = [18, 148]
+uv = [18, 150]
 
 [[part.boxes]]
 at = [7.5, 11.5, 5.0]
 size = [2, 9, 22]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [7.56, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [45.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [7.62, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [90.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [7.68, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [135.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [7.1, 14.0, 11.0]
 size = [3, 4, 10]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [7.16, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [45.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [7.22, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [90.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [7.28, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [135.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [22.25, 11.5, 5.0]
 size = [2, 9, 22]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [22.31, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [45.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [22.37, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [90.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [22.43, 11.5, 5.0]
 size = [2, 9, 22]
 turn = [135.0, 0.0, 0.0]
-uv = [78, 148]
+uv = [78, 150]
 
 [[part.boxes]]
 at = [21.85, 14.0, 11.0]
 size = [3, 4, 10]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [21.91, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [45.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [21.97, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [90.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part.boxes]]
 at = [22.03, 14.0, 11.0]
 size = [3, 4, 10]
 turn = [135.0, 0.0, 0.0]
-uv = [126, 148]
+uv = [126, 150]
 
 [[part]]
 name = "link-z"
@@ -382,7 +398,7 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [152, 148]
+uv = [152, 150]
 
 [[part]]
 name = "link+z"
@@ -395,7 +411,7 @@ voxels = "."
 [[part.boxes]]
 at = [31.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [164, 148]
+uv = [164, 150]
 
 # working: it turns while its shaft does (the server's `ToClient::Turning`)
 [[clip]]
@@ -413,6 +429,50 @@ key = [
   { part = "reel", t = 2.0, turn = [180, 0, 0] },
   { part = "reel", t = 3.0, turn = [270, 0, 0] },
   { part = "reel", t = 4.0, turn = [360, 0, 0] },
+  { part = "rod", t = 0.0000, move = [0, 0, 0] },
+  { part = "rod", t = 0.4424, move = [0, 0, 1] },
+  { part = "rod", t = 0.4444, move = [0, 0, 0] },
+  { part = "rod", t = 0.8869, move = [0, 0, 1] },
+  { part = "rod", t = 0.8889, move = [0, 0, 0] },
+  { part = "rod", t = 1.3313, move = [0, 0, 1] },
+  { part = "rod", t = 1.3333, move = [0, 0, 0] },
+  { part = "rod", t = 1.7758, move = [0, 0, 1] },
+  { part = "rod", t = 1.7778, move = [0, 0, 0] },
+  { part = "rod", t = 2.2202, move = [0, 0, 1] },
+  { part = "rod", t = 2.2222, move = [0, 0, 0] },
+  { part = "rod", t = 2.6647, move = [0, 0, 1] },
+  { part = "rod", t = 2.6667, move = [0, 0, 0] },
+  { part = "rod", t = 3.1091, move = [0, 0, 1] },
+  { part = "rod", t = 3.1111, move = [0, 0, 0] },
+  { part = "rod", t = 3.5536, move = [0, 0, 1] },
+  { part = "rod", t = 3.5556, move = [0, 0, 0] },
+  { part = "rod", t = 3.9980, move = [0, 0, 1] },
+  { part = "wire", t = 0.0000, move = [0, 0, 0] },
+  { part = "wire", t = 0.3057, move = [0, 0, 1] },
+  { part = "wire", t = 0.3077, move = [0, 0, 0] },
+  { part = "wire", t = 0.6134, move = [0, 0, 1] },
+  { part = "wire", t = 0.6154, move = [0, 0, 0] },
+  { part = "wire", t = 0.9211, move = [0, 0, 1] },
+  { part = "wire", t = 0.9231, move = [0, 0, 0] },
+  { part = "wire", t = 1.2288, move = [0, 0, 1] },
+  { part = "wire", t = 1.2308, move = [0, 0, 0] },
+  { part = "wire", t = 1.5365, move = [0, 0, 1] },
+  { part = "wire", t = 1.5385, move = [0, 0, 0] },
+  { part = "wire", t = 1.8442, move = [0, 0, 1] },
+  { part = "wire", t = 1.8462, move = [0, 0, 0] },
+  { part = "wire", t = 2.1518, move = [0, 0, 1] },
+  { part = "wire", t = 2.1538, move = [0, 0, 0] },
+  { part = "wire", t = 2.4595, move = [0, 0, 1] },
+  { part = "wire", t = 2.4615, move = [0, 0, 0] },
+  { part = "wire", t = 2.7672, move = [0, 0, 1] },
+  { part = "wire", t = 2.7692, move = [0, 0, 0] },
+  { part = "wire", t = 3.0749, move = [0, 0, 1] },
+  { part = "wire", t = 3.0769, move = [0, 0, 0] },
+  { part = "wire", t = 3.3826, move = [0, 0, 1] },
+  { part = "wire", t = 3.3846, move = [0, 0, 0] },
+  { part = "wire", t = 3.6903, move = [0, 0, 1] },
+  { part = "wire", t = 3.6923, move = [0, 0, 0] },
+  { part = "wire", t = 3.9980, move = [0, 0, 1] },
 ]
 
 [[state]]
