@@ -55,6 +55,41 @@ pub struct Entry {
     pub known_by: Vec<Trigger>,
     /// The entries its page leads to, by index.
     pub points_at: Vec<usize>,
+    /// The book's map (ADR 0403): its group (the colour of its node, by index in `Journal::groups`),
+    /// the item its node shows (the row's `icon`, else the first thing `known_by` has), and its cell on its
+    /// age's map (column, row): the row's `at`, else a place on the shelf under the placed ones.
+    pub group: Option<usize>,
+    pub icon: Option<u16>,
+    pub at: [i32; 2],
+}
+
+/// A group of entries: its name in the rows, its title in the book's legend and the colour of its nodes.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub name: String,
+    pub title: String,
+    pub colour: [u8; 3],
+}
+
+/// Columns of the shelf the entries without a place of their own stand on.
+pub const SHELF: i32 = 10;
+
+/// The entries not placed yet (`at` below zero) put on the shelf: rows of `SHELF` under their age's placed
+/// entries, in the list's order.
+fn shelve(entries: &mut [Entry]) {
+    let mut ages: Vec<String> = Vec::new();
+    for e in entries.iter().filter(|e| e.at[1] < 0) {
+        if !ages.contains(&e.age) {
+            ages.push(e.age.clone());
+        }
+    }
+    for age in ages {
+        let row0 = entries.iter().filter(|e| e.age == age).map(|e| e.at[1] + 1).max().unwrap_or(0).max(0);
+        for (n, e) in entries.iter_mut().filter(|e| e.age == age && e.at[1] < 0).enumerate() {
+            e.at = [n as i32 % SHELF, row0 + n as i32 / SHELF];
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -71,21 +106,28 @@ struct Row {
     known_by: Vec<String>,
     #[serde(default)]
     points_at: Vec<String>,
+    group: Option<String>,
+    icon: Option<String>,
+    at: Option<[i32; 2]>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
+    #[serde(default)]
+    group: Vec<Group>,
     entry: Vec<Row>,
 }
 
 pub struct Journal {
     pub entries: Vec<Entry>,
+    pub groups: Vec<Group>,
 }
 
 impl Journal {
     /// Reads and checks the entries: names unique, an age of `AGES`, words in every text, every trigger of a
-    /// kind built so far naming a block or item there is, and every `points_at` another entry.
+    /// kind built so far naming a block or item there is, every `points_at` another entry, a `group` one of the
+    /// file's, an `icon` a block or item, and an `at` a cell no other entry of its age stands on.
     pub fn parse(text: &str, items: &Items) -> Result<Journal, String> {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
         let index = |n: &str| f.entry.iter().position(|r| r.name == n);
@@ -117,11 +159,28 @@ impl Journal {
                 return Err(at("a title, a question and a text".into()));
             }
             let noticed_by = r.noticed_by.iter().map(|t| trigger(t)).collect::<Result<_, _>>().map_err(at)?;
-            let known_by = r.known_by.iter().map(|t| trigger(t)).collect::<Result<_, _>>().map_err(at)?;
+            let known_by: Vec<Trigger> = r.known_by.iter().map(|t| trigger(t)).collect::<Result<_, _>>().map_err(at)?;
             let points_at = r.points_at.iter().map(|p| index(p).filter(|&i| i != k).ok_or(at(format!("points_at '{p}' is no other entry")))).collect::<Result<_, _>>()?;
-            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at });
+            let group = r.group.as_ref().map(|g| f.group.iter().position(|x| x.name == *g).ok_or(at(format!("group '{g}' is none of the file's [[group]] rows")))).transpose()?;
+            let icon = match &r.icon {
+                Some(i) => Some(items.named(i).ok_or(at(format!("icon '{i}': data/items.toml has no block or item of that name")))?),
+                None => known_by.iter().find_map(|t: &Trigger| match t {
+                    Trigger::Have(i) => Some(*i),
+                    Trigger::Look(_) => None,
+                }),
+            };
+            if let Some(p) = r.at {
+                if p[0] < 0 || p[1] < 0 {
+                    return Err(at(format!("at {p:?}: a column and a row from 0")));
+                }
+                if let Some(o) = f.entry[..k].iter().find(|o| o.age == r.age && o.at == Some(p)) {
+                    return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
+                }
+            }
+            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]) });
         }
-        Ok(Journal { entries })
+        shelve(&mut entries);
+        Ok(Journal { entries, groups: f.group })
     }
 
     /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
@@ -186,8 +245,12 @@ impl Journal {
                 noticed_by: Vec::new(),
                 known_by: vec![Trigger::Have(out)],
                 points_at: Vec::new(),
+                group: None,
+                icon: Some(out),
+                at: [-1, -1],
             });
         }
+        shelve(&mut self.entries);
         self
     }
 
@@ -270,6 +333,42 @@ mod tests {
         let wordless = ROW.replace("\"q\"", "\" \"");
         assert!(Journal::parse(&format!("{wordless}known_by = [\"have:flint\"]\n"), &ITEMS).err().is_some_and(|e| e.contains("a question")));
         assert!(parse("noticed_by = [\"look:block:clay\", \"have:flint pick\"]").is_ok());
+    }
+
+    /// The book's map (ADR 0403): every entry has an icon and a cell of its own in its age, and every
+    /// entry of the file a group with a colour.
+    #[test]
+    fn every_entry_has_its_icon_its_place_and_its_group() {
+        let j = &*JOURNAL;
+        assert!(!j.groups.is_empty(), "groups");
+        for (k, e) in j.entries.iter().enumerate() {
+            assert!(e.icon.is_some(), "{}: an icon", e.name);
+            assert!(e.at[0] >= 0 && e.at[1] >= 0, "{}: placed, {:?}", e.name, e.at);
+            assert!(!j.entries[..k].iter().any(|o| o.age == e.age && o.at == e.at), "{}: a cell of its own", e.name);
+            assert!(e.group.is_some() || e.age == "recipes", "{}: a group", e.name);
+        }
+    }
+
+    /// An entry with no `at` stands on the shelf under its age's placed ones, in the file's order; a group is
+    /// found by its name; the icon is the first thing `known_by` has unless the row names one.
+    #[test]
+    fn a_row_takes_its_group_and_a_row_without_a_place_is_shelved() {
+        let row = |name: &str, extra: &str| ROW.replace("\"a\"", &format!("\"{name}\"")) + extra;
+        let group = "[[group]]\nname = \"g\"\ntitle = \"G\"\ncolour = [1, 2, 3]\n";
+        let text = group.to_string() + &row("a", "at = [3, 1]\ngroup = \"g\"\nknown_by = [\"have:flint\"]\n") + &row("b", "icon = \"clay\"\nknown_by = [\"have:flint\"]\n") + &row("c", "");
+        let j = Journal::parse(&text, &ITEMS).unwrap();
+        assert_eq!(j.entries.iter().map(|e| e.at).collect::<Vec<_>>(), [[3, 1], [0, 2], [1, 2]]);
+        assert_eq!((j.entries[0].group, j.entries[1].group, j.groups[0].colour), (Some(0), None, [1, 2, 3]));
+        assert_eq!(j.entries.iter().map(|e| e.icon).collect::<Vec<_>>(), [ITEMS.named("flint"), ITEMS.named("clay"), None]);
+        let bad = |extra: &str, says: &str| {
+            let e = parse(extra).err().unwrap_or_else(|| panic!("'{extra}' loaded"));
+            assert!(e.contains(says), "'{extra}': {e}");
+        };
+        bad("group = \"nope\"", "group 'nope'");
+        bad("icon = \"no such item\"", "icon 'no such item'");
+        bad("at = [-1, 0]", "at [-1, 0]");
+        let twice = row("a", "at = [1, 1]\n") + &row("b", "at = [1, 1]\n");
+        assert!(Journal::parse(&twice, &ITEMS).err().is_some_and(|e| e.contains("'a' stands there")));
     }
 
     /// Every entry is readable from the start (the developer, 2026-11-30): a new ape knows them all, and an

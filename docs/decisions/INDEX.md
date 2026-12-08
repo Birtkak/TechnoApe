@@ -158,8 +158,8 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0147 | Plants are cut by hand and give plant fibre | [items-and-crafting.md](items-and-crafting.md) - Plant fibre [0147] | in force |
 | 0148 | What death costs (needs step 3) | [player-and-feel.md](player-and-feel.md) - Death and what it costs | in force |
 | 0149 | The event list | [player-and-feel.md](player-and-feel.md) - The journal | in force |
-| 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry known, no triggers, not saved or hashed) |
-| 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry listed, no questions or marks) |
+| 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry known, no triggers, not saved or hashed), 0403 (groups, a place and an icon a row) |
+| 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry listed, no questions or marks), 0403 (a map of nodes for the list) |
 | 0152 | The deep grid is layered: one grid to the liquid core, plain cubes inside it | [deep-world.md](deep-world.md) - The zones of a planet | in force |
 | 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - Plants and Maps pages | in force |
 | 0154 | The mantle: a new world's grid goes down to R/√2 | [deep-world.md](deep-world.md) - The mantle (step 1) | amended by 0160 |
@@ -410,3 +410,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0400 | A quarter of the clouds' rays a frame, a map of them for the water; gas lit once, drawn behind water and glass, with shadows | [rendering-and-lighting.md](rendering-and-lighting.md) - Clouds and gas drawn for less | in force |
 | 0401 | Gas is see-through blocks on the world's grid, a pane a cube | [rendering-and-lighting.md](rendering-and-lighting.md) - Gas is see-through blocks on the world's grid | in force |
 | 0402 | The Steam Age made longer (armour, steam gear, a factory on shafts: `docs/plans/steam-age.md`); shared parts, plates by hand, steel tools | [items-and-crafting.md](items-and-crafting.md) - The Steam Age made longer | in force |
+| 0403 | The journal's book is a quest book: a tab an age, a map of nodes in their group's colour with the things' own icons and lines to what they lead to; a page's things open the recipe window, its guide plays, J over an item opens its entry | [player-and-feel.md](player-and-feel.md) - The journal's book is a quest book | in force |

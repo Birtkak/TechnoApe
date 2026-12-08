@@ -280,6 +280,7 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
+                self.book_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
@@ -293,6 +294,7 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.guide.open.as_ref().is_some_and(|o| o.drag.is_some()) => {
                 self.guide.open.as_mut().unwrap().drag = None;
             }
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.book.drag.is_some() && self.menu == Some(Menu::Book) => self.book.drag = None,
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.globe.drag.is_some() && self.menu == Some(Menu::Globe) => self.globe_release(),
             WindowEvent::MouseWheel { delta, .. } if self.menu == Some(Menu::Globe) && !self.texting() => {
                 let y = match delta {
@@ -310,6 +312,7 @@ impl ApplicationHandler for App {
                     self.keys.clear();
                     // a press held in the inventory whose release is never seen (the review)
                     self.inv_drag = None;
+                    self.book.drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;

@@ -1,47 +1,64 @@
-//! The journal's book (docs/design/journal.md, "The book"; ADR 0151): every entry, readable from the start (draft ADR
-//! journal-open), by age; the chosen one's page at the right. The server's `ToClient::Journal` changes nothing here; the
-//! layout is in named rects so the visual pass changes the drawing, not the structure.
+//! The journal's book, a quest book (docs/design/journal.md, "The book"; ADR 0151, ADR 0403): a tab an
+//! age, each a map of its entries as nodes (the entry's item drawn as the inventory draws it, in a frame of its
+//! group's colour) joined by the lines of `points_at`; the chosen entry's page at the right, the things it is
+//! about as slots that open the recipe window, a button for each guide. Every entry is readable from the start
+//! (ADR 0302): nothing is locked or ticked. The layout is in named rects; the drawing and the clicks read the
+//! same placed parts (`Book::targets`).
 use crate::app::App;
 use crate::hud;
+use crate::inventory::{cap, edge};
 use crate::menu::Menu;
-use engine::journal::JOURNAL;
+use engine::guides::Guides;
+use engine::items::{Stack, ITEMS};
+use engine::journal::{Entry, Trigger, JOURNAL};
 
 const MARGIN: f32 = 24.0;
 const MAX_W: f32 = 1100.0;
 const MAX_H: f32 = 680.0;
 const PAD: f32 = 22.0;
 const TITLE_H: f32 = 50.0;
+const TABS_H: f32 = 36.0;
 const HINT_H: f32 = 28.0;
 const GAP: f32 = 20.0;
 /// Text at the HUD's own size (a whole number of screen pixels a font pixel: the pixel font stays whole), the
-/// page title a step larger (3 pixels a font pixel, as the windows' titles).
+/// titles a step larger (3 pixels a font pixel, as the windows' titles).
 const TEXT: f32 = hud::PX;
 const BIG: f32 = hud::PX * 1.5;
-/// A row of the list, a line of the page (`hud::LINE`, the menus' line), the page title's room; a list row
-/// leaves room for its changed mark.
-const ROW_H: f32 = 28.0;
 const LINE_H: f32 = hud::LINE;
-const HEAD_H: f32 = 40.0;
-const MARK_W: f32 = 16.0;
-const HINT: &str = "Click: choose   Wheel: scroll   J: close";
+/// A cell of the map and a node's frame in it; a slot of the page; the chosen entry's frame at the page's head.
+/// An icon is as many whole 16 pixels as its frame holds (a cube's texels stay whole pixels).
+const PITCH: f32 = 64.0;
+const NODE: f32 = 44.0;
+const SLOT: f32 = 40.0;
+const BIG_NODE: f32 = 56.0;
+const HEAD_H: f32 = 66.0;
+/// The legend's strip at the map's foot; the page's least width (24 characters a line).
+const LEGEND_H: f32 = 24.0;
+const PAGE_MIN: f32 = 288.0;
+const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
+const HINT_ITEM: &str = "Click: recipes   Right click: uses";
+const HINT_PONDER: &str = "Click: play this guide";
+const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
+/// The frame of a page's slot (a thing, no entry: no group's colour).
+const SLOT_INK: [f32; 4] = [0.52, 0.58, 0.66, 1.0];
 
 /// Where the book's parts lie in UI pixels, and how much text fits in them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Layout {
     pub panel: [f32; 4],
-    /// The title row's text.
+    /// The title row's text; the tabs' row under it (a tab an age).
     pub title: [f32; 4],
-    /// The list of entries (left); the chosen entry's page (right): its title (`head`) over its lines (`body`);
-    /// the hint under both.
-    pub list: [f32; 4],
+    pub tabs: [f32; 4],
+    /// The map (left): the field its nodes lie in over the legend's strip. The chosen entry's page (right): its
+    /// head (icon and title) over its parts (`body`). The hint under both.
+    pub map: [f32; 4],
+    pub field: [f32; 4],
+    pub legend: [f32; 4],
     pub page: [f32; 4],
     pub head: [f32; 4],
     pub body: [f32; 4],
     pub hint: [f32; 4],
-    /// Rows of the list and lines of the body that fit; characters a list row, a body line, the page title.
-    pub rows: usize,
-    pub lines: usize,
-    pub row_cols: usize,
+    /// Characters a line of the page, and of its title.
     pub cols: usize,
     pub head_cols: usize,
 }
@@ -50,34 +67,25 @@ pub(crate) struct Layout {
 pub(crate) fn layout(lw: f32, lh: f32) -> Layout {
     let (w, h) = ((lw - 2.0 * MARGIN).min(MAX_W), (lh - 2.0 * MARGIN).min(MAX_H));
     let (x, y) = (((lw - w) / 2.0).floor(), ((lh - h) / 2.0).floor());
-    let (y0, ih) = (y + TITLE_H, h - TITLE_H - HINT_H - PAD / 2.0);
-    let list_w = ((w - 2.0 * PAD - GAP) * 0.42).floor();
-    let list = [x + PAD, y0, list_w, ih];
-    let page = [list[0] + list_w + GAP, y0, x + w - PAD - (list[0] + list_w + GAP), ih];
+    let (y0, ih) = (y + TITLE_H + TABS_H, h - TITLE_H - TABS_H - HINT_H - PAD / 2.0);
+    let inner = w - 2.0 * PAD - GAP;
+    let page_w = (inner * 0.36).floor().max(PAGE_MIN);
+    let map = [x + PAD, y0, inner - page_w, ih];
+    let page = [map[0] + map[2] + GAP, y0, page_w, ih];
     let adv = |px: f32| hud::ADV * px;
     Layout {
         panel: [x, y, w, h],
         title: [x + PAD, y + 13.0, w - 2.0 * PAD, 24.0],
-        list,
+        tabs: [x + PAD, y + TITLE_H, w - 2.0 * PAD, TABS_H - 8.0],
+        map,
+        field: [map[0], map[1], map[2], ih - LEGEND_H],
+        legend: [map[0], map[1] + ih - LEGEND_H, map[2], LEGEND_H],
         page,
         head: [page[0], page[1], page[2], HEAD_H],
         body: [page[0], page[1] + HEAD_H, page[2], ih - HEAD_H],
         hint: [x + PAD, y + h - HINT_H - PAD / 2.0, w - 2.0 * PAD, HINT_H],
-        rows: (ih / ROW_H).floor() as usize,
-        lines: ((ih - HEAD_H) / LINE_H).floor() as usize,
-        row_cols: ((list_w - MARK_W) / adv(TEXT)).floor() as usize,
-        cols: (page[2] / adv(TEXT)).floor() as usize,
-        head_cols: (page[2] / adv(BIG)).floor() as usize,
-    }
-}
-
-impl Layout {
-    /// The list's i-th row in view, the body's i-th line in view.
-    pub fn row(&self, i: usize) -> [f32; 4] {
-        [self.list[0], self.list[1] + i as f32 * ROW_H, self.list[2], ROW_H]
-    }
-    pub fn line(&self, i: usize) -> [f32; 4] {
-        [self.body[0], self.body[1] + i as f32 * LINE_H, self.body[2], LINE_H]
+        cols: (page_w / adv(TEXT)).floor() as usize,
+        head_cols: ((page_w - BIG_NODE - 12.0) / adv(BIG)).floor() as usize,
     }
 }
 
@@ -85,28 +93,16 @@ fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]
 }
 
-/// A row of the list: a group's heading or an entry (its index in `JOURNAL`).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Row {
-    Head(String),
-    Entry(usize),
+/// `a` lies wholly in `b`.
+fn within(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3]
 }
 
-/// A line of the page: its text, and the entry it leads to when clicked.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Line {
-    pub text: String,
-    pub lead: Option<usize>,
-}
-
-/// The journal as this client knows it, and the book's own state (not saved).
-#[derive(Default)]
-pub(crate) struct Book {
-    pub sel: Option<usize>,
-    /// How far the list and the page were scrolled; read through `Book::scrolls`, which holds them to what
-    /// there is to scroll now.
-    pub list_scroll: usize,
-    pub page_scroll: usize,
+/// The part of `a` in `b`.
+fn clip(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
+    let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
+    let (x1, y1) = ((a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3]));
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
 /// `s` cut to `cols` characters, ".." at its end when it was longer.
@@ -160,93 +156,334 @@ fn age_head(age: &str) -> String {
     }
 }
 
+/// The ages that have entries, in the journal's order: the book's tabs.
+pub(crate) fn ages() -> Vec<&'static str> {
+    let mut ages: Vec<&str> = Vec::new();
+    for e in &JOURNAL.entries {
+        if !ages.contains(&e.age.as_str()) {
+            ages.push(&e.age);
+        }
+    }
+    ages
+}
+
+/// The colour of an entry's node and of the lines it sends out: its group's, the HUD's accent without one.
+fn colour(e: &Entry) -> [f32; 4] {
+    e.group.map_or(hud::CYAN, |g| {
+        let c = JOURNAL.groups[g].colour;
+        [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0]
+    })
+}
+
+/// What an entry is about: the things `known_by` names (to make or find: the page's slots) and the things
+/// `noticed_by` names beside them (to look for), none twice.
+fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
+    let id = |t: &Trigger| match *t {
+        Trigger::Look(i) | Trigger::Have(i) => i,
+    };
+    let (mut made, mut found): (Vec<u16>, Vec<u16>) = (Vec::new(), Vec::new());
+    for i in e.known_by.iter().map(id) {
+        if !made.contains(&i) {
+            made.push(i);
+        }
+    }
+    for i in e.noticed_by.iter().map(id) {
+        if !made.contains(&i) && !found.contains(&i) {
+            found.push(i);
+        }
+    }
+    (made, found)
+}
+
+/// The entry about `item` (the journal's key over it in the inventory): an entry of the file that shows it or
+/// has it made or found, else one that has it looked for, else its recipe's page.
+pub(crate) fn entry_of(item: u16) -> Option<usize> {
+    let es = &JOURNAL.entries;
+    es.iter()
+        .position(|e| e.age != "recipes" && (e.icon == Some(item) || things(e).0.contains(&item)))
+        .or_else(|| es.iter().position(|e| things(e).1.contains(&item)))
+        .or_else(|| es.iter().position(|e| e.icon == Some(item)))
+}
+
+/// A part of the page, one under the other.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Part {
+    /// A line of the entry's text.
+    Text(String),
+    /// A section's heading.
+    Label(&'static str),
+    /// A row of things, each a slot: a click its recipes, a right click its uses.
+    Items(Vec<u16>),
+    /// A row of entries as nodes: a click goes there.
+    Leads(Vec<usize>),
+    /// A guide (ADR 0239) of a thing of the page: a click plays it.
+    Ponder { guide: String, title: String },
+    Gap,
+}
+
+impl Part {
+    fn h(&self) -> f32 {
+        match self {
+            Part::Text(_) | Part::Label(_) => LINE_H,
+            Part::Items(_) => SLOT + 6.0,
+            Part::Leads(_) => NODE + 6.0,
+            Part::Ponder { .. } => 34.0,
+            Part::Gap => 8.0,
+        }
+    }
+}
+
+/// The i-th frame of `size` in a row of the page.
+fn cell(row: [f32; 4], i: usize, size: f32) -> [f32; 4] {
+    [row[0] + i as f32 * (size + 6.0), row[1] + 3.0, size, size]
+}
+
+/// How many frames of `size` a row `w` wide holds.
+fn per_row(w: f32, size: f32) -> usize {
+    (((w + 6.0) / (size + 6.0)).floor() as usize).max(1)
+}
+
+fn ponder_box(row: [f32; 4]) -> [f32; 4] {
+    [row[0], row[1] + 3.0, row[2], 28.0]
+}
+
+/// What a click in the book lands on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Target {
+    Tab(usize),
+    Entry(usize),
+    Item(u16),
+    /// A guide, by its name.
+    Ponder(String),
+}
+
+/// The line from node `a` to node `b` as 2 pixel rects: straight along a column; else out of a's side, along its
+/// row to the gap beside b's column, along the gap to b's row and into b's side.
+pub(crate) fn wire(a: [f32; 4], b: [f32; 4]) -> Vec<[f32; 4]> {
+    let h = |x0: f32, x1: f32, y: f32| [x0.min(x1), y, (x1 - x0).abs(), 2.0];
+    let v = |x: f32, y0: f32, y1: f32| [x, y0.min(y1), 2.0, (y1 - y0).abs() + 2.0];
+    if a[0] == b[0] {
+        let (up, low) = if a[1] < b[1] { (a, b) } else { (b, a) };
+        return vec![[a[0] + NODE / 2.0 - 1.0, up[1] + NODE, 2.0, low[1] - up[1] - NODE]];
+    }
+    let (ay, by) = (a[1] + NODE / 2.0 - 1.0, b[1] + NODE / 2.0 - 1.0);
+    let gap = (PITCH - NODE) / 2.0;
+    if b[0] > a[0] {
+        let ex = b[0] - gap - 1.0;
+        vec![h(a[0] + NODE, ex + 2.0, ay), v(ex, ay, by), h(ex, b[0], by)]
+    } else {
+        let ex = b[0] + NODE + gap - 1.0;
+        vec![h(ex, a[0], ay), v(ex, ay, by), h(b[0] + NODE, ex + 2.0, by)]
+    }
+}
+
+/// The book's own state (not saved).
+#[derive(Default)]
+pub(crate) struct Book {
+    pub sel: Option<usize>,
+    /// The tab shown, by its index in `ages`.
+    pub tab: usize,
+    /// How far the map is moved and the page scrolled, in pixels; read through `Book::pans` and `Book::placed`,
+    /// which hold them to what runs over its room now.
+    pub pan: (f32, f32),
+    pub page_scroll: f32,
+    /// Where the pointer was while the map is dragged.
+    pub drag: Option<(f32, f32)>,
+}
+
 impl Book {
-    /// The list: every entry under its age's heading, each group in the file's order.
-    pub fn rows(&self) -> Vec<Row> {
-        let mut rows = Vec::new();
-        let mut ages: Vec<&str> = Vec::new();
-        for e in &JOURNAL.entries {
-            if !ages.contains(&e.age.as_str()) {
-                ages.push(&e.age);
-            }
-        }
-        for a in ages {
-            rows.push(Row::Head(age_head(a)));
-            rows.extend((0..JOURNAL.entries.len()).filter(|&k| JOURNAL.entries[k].age == a).map(Row::Entry));
-        }
-        rows
+    /// The entries of the tab shown, in the journal's order.
+    pub fn shown(&self) -> impl Iterator<Item = usize> {
+        let age = ages().get(self.tab).copied().unwrap_or("");
+        (0..JOURNAL.entries.len()).filter(move |&k| JOURNAL.entries[k].age == age)
     }
 
-    /// A list row's text: an entry's title, cut to `cols`.
-    pub fn row_text(&self, r: &Row, cols: usize) -> String {
-        match r {
-            Row::Head(h) => fit(h, cols),
-            Row::Entry(k) => fit(&JOURNAL.entries[*k].title, cols),
-        }
+    /// The tabs: an age each, its heading's width.
+    pub fn tabs(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
+        let mut x = l.tabs[0];
+        ages()
+            .iter()
+            .enumerate()
+            .map(|(k, a)| {
+                let w = age_head(a).chars().count() as f32 * hud::ADV * TEXT + 24.0;
+                x += w + 6.0;
+                ([x - w - 6.0, l.tabs[1], w, l.tabs[3]], k)
+            })
+            .collect()
     }
 
-    /// The chosen entry's page, fitted to the layout: its title (cut to the head's room) and its lines, its text
-    /// and leads (the entries it points at); with none chosen, a line that says what to do.
-    pub fn page(&self, l: &Layout) -> (Option<String>, Vec<Line>) {
-        let body = |s: &str| wrap(s, l.cols).into_iter().map(|t| Line { text: t, lead: None }).collect::<Vec<_>>();
-        let Some(e) = self.sel.and_then(|k| JOURNAL.entries.get(k)) else {
-            return (None, body("Choose an entry on the left."));
+    /// The shown map's size: its columns and rows of `PITCH`.
+    fn extent(&self) -> (f32, f32) {
+        let most = |axis: usize| self.shown().map(|k| JOURNAL.entries[k].at[axis] + 1).max().unwrap_or(0) as f32 * PITCH;
+        (most(0), most(1))
+    }
+
+    /// The map's move as shown: held to what runs over the field (none where the map fits).
+    pub fn pans(&self, l: &Layout) -> (f32, f32) {
+        let (w, h) = self.extent();
+        (self.pan.0.clamp(0.0, (w - l.field[2]).max(0.0)), self.pan.1.clamp(0.0, (h - l.field[3]).max(0.0)))
+    }
+
+    /// Where the map's cell (0, 0) begins: the map in the middle of the field along an axis it fits, moved by
+    /// its pan along one it runs over.
+    fn origin(&self, l: &Layout) -> (f32, f32) {
+        let (size, pan) = (self.extent(), self.pans(l));
+        let o = |from: f32, room: f32, size: f32, pan: f32| (from + if size <= room { (room - size) / 2.0 } else { -pan }).floor();
+        (o(l.field[0], l.field[2], size.0, pan.0), o(l.field[1], l.field[3], size.1, pan.1))
+    }
+
+    /// Every node of the tab shown: its frame (in the field or not) and its entry.
+    pub fn nodes(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
+        let (ox, oy) = self.origin(l);
+        let inset = (PITCH - NODE) / 2.0;
+        self.shown()
+            .map(|k| {
+                let at = JOURNAL.entries[k].at;
+                ([ox + at[0] as f32 * PITCH + inset, oy + at[1] as f32 * PITCH + inset, NODE, NODE], k)
+            })
+            .collect()
+    }
+
+    /// The chosen entry's page, one part under the other: its text; the things to make or find and to look for;
+    /// a guide of any of them; the entries it leads to and comes from. With none chosen, a line that says what
+    /// to do.
+    pub fn parts(&self, l: &Layout, guides: &Guides) -> Vec<Part> {
+        let text = |s: &str| wrap(s, l.cols).into_iter().map(Part::Text);
+        let Some((k, e)) = self.sel.and_then(|k| Some((k, JOURNAL.entries.get(k)?))) else {
+            return text("Choose an entry on the map.").collect();
         };
-        let mut v = body(&e.text);
-        if !e.points_at.is_empty() {
-            v.push(Line { text: String::new(), lead: None });
-            v.push(Line { text: "LEADS TO".into(), lead: None });
-            for &p in &e.points_at {
-                v.push(Line { text: fit(&format!("> {}", JOURNAL.entries[p].title), l.cols), lead: Some(p) });
+        let mut v: Vec<Part> = text(&e.text).collect();
+        let (made, found) = things(e);
+        for (label, items) in [(if e.age == "recipes" { "THE ITEM" } else { "MAKE OR FIND" }, &made), ("LOOK FOR", &found)] {
+            if !items.is_empty() {
+                v.extend([Part::Gap, Part::Label(label)]);
+                v.extend(items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Items(c.to_vec())));
             }
         }
-        (Some(fit(&e.title, l.head_cols)), v)
-    }
-
-    /// The list's and the page's scroll as shown: each held to what runs over its room now, so a journal that
-    /// shrank under an open book never leaves it scrolled past its end.
-    pub fn scrolls(&self, l: &Layout) -> (usize, usize) {
-        (self.list_scroll.min(self.rows().len().saturating_sub(l.rows)), self.page_scroll.min(self.page(l).1.len().saturating_sub(l.lines)))
-    }
-
-    /// Chooses entry k: its page from the top.
-    pub fn select(&mut self, k: usize) {
-        self.sel = Some(k);
-        self.page_scroll = 0;
-    }
-
-    /// The entry a click at `at` chooses: a row of the list in view, or a lead on the page in view.
-    pub fn hit(&self, l: &Layout, at: (f32, f32)) -> Option<usize> {
-        let (ls, ps) = self.scrolls(l);
-        for (i, r) in self.rows().iter().skip(ls).take(l.rows).enumerate() {
-            if let Row::Entry(k) = r {
-                if inside(l.row(i), at) {
-                    return Some(*k);
+        let mut seen: Vec<&str> = Vec::new();
+        for g in e.icon.iter().chain(&made).chain(&found).filter_map(|i| guides.of(ITEMS.name(*i))) {
+            if !seen.contains(&g.name.as_str()) {
+                if seen.is_empty() {
+                    v.push(Part::Gap);
                 }
+                seen.push(&g.name);
+                v.push(Part::Ponder { guide: g.name.clone(), title: g.title.clone() });
             }
         }
-        self.page(l).1.iter().skip(ps).take(l.lines).enumerate().find(|(i, line)| line.lead.is_some() && inside(l.line(*i), at)).and_then(|(_, line)| line.lead)
+        let from: Vec<usize> = (0..JOURNAL.entries.len()).filter(|&o| JOURNAL.entries[o].points_at.contains(&k)).collect();
+        for (label, list) in [("LEADS TO", &e.points_at), ("COMES FROM", &from)] {
+            if !list.is_empty() {
+                v.extend([Part::Gap, Part::Label(label)]);
+                v.extend(list.chunks(per_row(l.body[2], NODE)).map(|c| Part::Leads(c.to_vec())));
+            }
+        }
+        v
     }
 
-    /// The wheel by `d` rows: the list's when `at` is over it, else the page's, each only as far as it runs over.
-    pub fn scroll(&mut self, l: &Layout, at: (f32, f32), d: i32) {
-        let (ls, ps) = self.scrolls(l);
-        let step = |pos: usize, most: usize| (pos as i32 + d).clamp(0, most as i32) as usize;
-        (self.list_scroll, self.page_scroll) = (ls, ps);
-        if inside(l.list, at) {
-            self.list_scroll = step(ls, self.rows().len().saturating_sub(l.rows));
+    /// The page's parts that lie whole in its room, each with its rect; the height of all of them and how far
+    /// they are scrolled (held to what runs over the room).
+    pub fn placed(&self, l: &Layout, guides: &Guides) -> (Vec<([f32; 4], Part)>, f32, f32) {
+        let parts = self.parts(l, guides);
+        let total: f32 = parts.iter().map(Part::h).sum();
+        let scroll = self.page_scroll.clamp(0.0, (total - l.body[3]).max(0.0));
+        let mut y = l.body[1] - scroll;
+        let mut out = Vec::new();
+        for part in parts {
+            let h = part.h();
+            if y >= l.body[1] && y + h <= l.body[1] + l.body[3] {
+                out.push(([l.body[0], y, l.body[2], h], part));
+            }
+            y += h;
+        }
+        (out, total, scroll)
+    }
+
+    /// All a click can land on, each with its rect: the tabs, the nodes in the field, the page's slots, leads
+    /// and guides in view.
+    pub fn targets(&self, l: &Layout, guides: &Guides) -> Vec<([f32; 4], Target)> {
+        let mut v: Vec<_> = self.tabs(l).into_iter().map(|(r, k)| (r, Target::Tab(k))).collect();
+        v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
+        for (r, part) in self.placed(l, guides).0 {
+            match part {
+                Part::Items(items) => v.extend(items.iter().enumerate().map(|(i, &it)| (cell(r, i, SLOT), Target::Item(it)))),
+                Part::Leads(ks) => v.extend(ks.iter().enumerate().map(|(i, &k)| (cell(r, i, NODE), Target::Entry(k)))),
+                Part::Ponder { guide, .. } => v.push((ponder_box(r), Target::Ponder(guide))),
+                _ => {}
+            }
+        }
+        v
+    }
+
+    pub fn hit(&self, l: &Layout, guides: &Guides, at: (f32, f32)) -> Option<Target> {
+        self.targets(l, guides).into_iter().find(|t| inside(t.0, at)).map(|t| t.1)
+    }
+
+    /// Tab `t` shown, its map from its start.
+    pub fn turn(&mut self, t: usize) {
+        if t != self.tab {
+            (self.tab, self.pan) = (t, (0.0, 0.0));
+        }
+    }
+
+    /// Chooses entry k: its page from the top, on its age's tab.
+    pub fn select(&mut self, k: usize) {
+        self.turn(ages().iter().position(|a| *a == JOURNAL.entries[k].age).unwrap_or(0));
+        self.sel = Some(k);
+        self.page_scroll = 0.0;
+    }
+
+    /// Chooses entry k, the map moved to put its node in the middle when it was out of the field (a lead
+    /// followed, the inventory's key, a script).
+    pub fn go(&mut self, l: &Layout, k: usize) {
+        self.select(k);
+        if !self.nodes(l).iter().any(|n| n.1 == k && within(n.0, l.field)) {
+            let at = JOURNAL.entries[k].at;
+            self.pan = ((at[0] as f32 + 0.5) * PITCH - l.field[2] / 2.0, (at[1] as f32 + 0.5) * PITCH - l.field[3] / 2.0);
+            self.pan = self.pans(l);
+        }
+    }
+
+    /// The wheel by `d` rows: the map's when `at` is over it (a cell a row), else the page's (a line a row),
+    /// each only as far as it runs over.
+    pub fn scroll(&mut self, l: &Layout, guides: &Guides, at: (f32, f32), d: i32) {
+        if inside(l.map, at) {
+            self.pan = self.pans(l);
+            self.pan.1 += d as f32 * PITCH;
+            self.pan = self.pans(l);
         } else {
-            self.page_scroll = step(ps, self.page(l).1.len().saturating_sub(l.lines));
+            let (_, total, scroll) = self.placed(l, guides);
+            self.page_scroll = (scroll + d as f32 * LINE_H).clamp(0.0, (total - l.body[3]).max(0.0));
+        }
+    }
+
+    /// The pointer moved to `p` with the map held: the map follows it, as far as it runs over.
+    pub fn drag_to(&mut self, l: &Layout, p: (f32, f32)) {
+        if let Some(from) = self.drag {
+            let pan = self.pans(l);
+            self.pan = (pan.0 - (p.0 - from.0), pan.1 - (p.1 - from.1));
+            self.pan = self.pans(l);
+            self.drag = Some(p);
         }
     }
 }
 
 impl App {
-    /// The book's key: opens it, or closes it (as the inventory's).
+    /// The book's key: opens it, or closes it (as the inventory's); over an item in the inventory or the recipe
+    /// window it opens the book on the entry about that item.
     pub(crate) fn toggle_book(&mut self) {
         match self.menu {
             Some(Menu::Book) => self.set_menu(None),
-            None if self.home() != Menu::Title && self.dead.is_none() => self.set_menu(Some(Menu::Book)),
+            Some(Menu::Inventory) if self.lifted.is_none() && !self.search_on => {
+                if let Some(k) = self.hovered_item().and_then(entry_of) {
+                    self.set_menu(Some(Menu::Book));
+                    self.book.drag = None;
+                    self.book_go(k);
+                }
+            }
+            None if self.home() != Menu::Title && self.dead.is_none() => {
+                self.book.drag = None;
+                self.set_menu(Some(Menu::Book));
+            }
             _ => {}
         }
     }
@@ -256,79 +493,218 @@ impl App {
         layout(lw, lh)
     }
 
-    pub(crate) fn book_click(&mut self) {
+    /// Entry k chosen and in view (`entry:<name>` of a script, the inventory's key).
+    pub(crate) fn book_go(&mut self, k: usize) {
         let l = self.book_layout();
-        if let Some(k) = self.book.hit(&l, self.pointer) {
-            self.book.select(k);
+        self.book.go(&l, k);
+    }
+
+    /// A click (`right`: the right button): a tab shown, an entry chosen, a thing's recipes (right: its uses)
+    /// in the recipe window, a guide played; on the bare map it takes hold of the map.
+    pub(crate) fn book_click(&mut self, right: bool) {
+        let l = self.book_layout();
+        match self.book.hit(&l, &self.guide.guides, self.pointer) {
+            Some(Target::Tab(t)) => self.book.turn(t),
+            Some(Target::Entry(k)) => self.book.go(&l, k),
+            Some(Target::Item(i)) => {
+                self.lifted = None;
+                self.set_menu(Some(Menu::Inventory));
+                self.recipe_view.show(i, right);
+                self.recipe_view.lent = true;
+            }
+            Some(Target::Ponder(g)) => self.guide_open(&g),
+            None if !right && inside(l.map, self.pointer) => self.book.drag = Some(self.pointer),
+            None => {}
+        }
+    }
+
+    pub(crate) fn book_move(&mut self, p: (f32, f32)) {
+        if self.book.drag.is_some() {
+            let l = self.book_layout();
+            self.book.drag_to(&l, p);
         }
     }
 
     pub(crate) fn book_scroll(&mut self, d: i32) {
         let l = self.book_layout();
-        self.book.scroll(&l, self.pointer, d);
+        self.book.scroll(&l, &self.guide.guides, self.pointer, d);
     }
 
-    pub(crate) fn book_draw(&self, p: &mut hud::Paint) {
-        draw(&self.book, &self.book_layout(), p);
+    pub(crate) fn book_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
+        draw(&self.book, &self.book_layout(), p, &self.guide.guides, self.pointer, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+    }
+
+    /// The inventory's tooltip line for an item the journal has an entry about.
+    pub(crate) fn book_tip(&self, item: u16) -> Option<String> {
+        if self.search_on {
+            return None;
+        }
+        entry_of(item)?;
+        let key = crate::settings::ACTS.iter().position(|d| d.key == "journal").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))?;
+        Some(format!("{key}: journal"))
     }
 }
 
-/// Drawing over the named rects. What the ape knows is white under cyan age headings; what it only asks is amber,
-/// the colour of the dot on a changed entry, so the open questions read apart from the knowledge at a glance.
-pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint) {
+/// A node: an item drawn as the inventory draws it (`look`), in a frame of colour `c` with cut corners; lit under
+/// the pointer, bracketed when chosen.
+fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
+    let [x, y, s, _] = r;
+    hud::cut(p, x + 2.0, y + 3.0, s, s, [0.0, 0.0, 0.0, 0.3]);
+    hud::cut(p, x, y, s, s, [c[0], c[1], c[2], if on || lit { 1.0 } else { 0.78 }]);
+    hud::cut(p, x + 2.0, y + 2.0, s - 4.0, s - 4.0, [0.04, 0.06, 0.09, 1.0]);
+    hud::cut(p, x + 2.0, y + 2.0, s - 4.0, s - 4.0, [c[0], c[1], c[2], if on { 0.3 } else if lit { 0.2 } else { 0.09 }]);
+    let i = ((s - 4.0) / 16.0).floor() * 16.0;
+    match icon {
+        Some(item) => look(p, item, x + (s - i) / 2.0, y + (s - i) / 2.0, i),
+        None => p.text_px(x + (s - hud::ADV * BIG) / 2.0, y + (s - 8.0 * BIG) / 2.0, "?", c, BIG),
+    }
+    if on {
+        hud::brackets(p, [x - 4.0, y - 4.0, s + 8.0, s + 8.0], 10.0, true, [1.0; 4]);
+    }
+}
+
+/// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
+/// the legend of the groups on it, the page, the hint for what is under the pointer and that thing's name.
+pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
     let dim = [0.55, 0.61, 0.70, 0.9];
     let faint = |c: [f32; 4], a: f32| [c[0], c[1], c[2], a];
+    // text in the middle of its row, at the size it is drawn
+    let ty = |r: [f32; 4], px: f32| r[1] + ((r[3] - 8.0 * px) / 2.0).floor();
+    let es = &JOURNAL.entries;
+    let ages = ages();
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
     hud::cut(p, x, y, w, h, [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0]);
     hud::glass(p, x, y, w, h);
     hud::brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 14.0, false, cyan);
     p.rect(l.title[0], l.title[1], 3.0, 24.0, cyan, 0);
     p.text_px(l.title[0] + 14.0, l.title[1], "JOURNAL", [1.0; 4], BIG);
-    p.rect(l.list[0] + l.list[2] + GAP / 2.0, l.list[1], 1.0, l.list[3], [cyan[0], cyan[1], cyan[2], 0.25], 0);
-    // text in the middle of its row, at the size it is drawn
-    let ty = |r: [f32; 4], px: f32| r[1] + ((r[3] - 8.0 * px) / 2.0).floor();
-    let (ls, ps) = b.scrolls(l);
-    let rows = b.rows();
-    for (i, r) in rows.iter().skip(ls).take(l.rows).enumerate() {
-        let at = l.row(i);
-        let text = b.row_text(r, l.row_cols);
-        match r {
-            Row::Head(_) => {
-                // every heading sits on a hairline
-                p.rect(at[0], at[1] + at[3] - 3.0, at[2], 1.0, faint(cyan, 0.28), 0);
-                p.text_px(at[0], ty(at, TEXT) - 1.0, &text, faint(cyan, 0.85), TEXT);
-            }
-            Row::Entry(k) => {
-                if b.sel == Some(*k) {
-                    p.rect(at[0], at[1], at[2], at[3], faint(cyan, 0.16), 0);
-                    p.rect(at[0], at[1], 3.0, at[3], cyan, 0);
+    let targets = b.targets(l, guides);
+    let over = targets.iter().find(|t| inside(t.0, pointer));
+    let over_is = |t: Target| over.is_some_and(|o| o.1 == t);
+
+    for (r, k) in b.tabs(l) {
+        let (on, lit) = (k == b.tab, over_is(Target::Tab(k)));
+        p.rect(r[0], r[1], r[2], r[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
+        if on {
+            p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
+        }
+        p.text_px(r[0] + 12.0, ty(r, TEXT), &age_head(ages[k]), if on || lit { [1.0; 4] } else { dim }, TEXT);
+    }
+    p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
+
+    // the map: a sunk field with a dot at every cell's corner, so a drag is seen to move it
+    p.rect(l.map[0], l.map[1], l.map[2], l.map[3], [0.0, 0.0, 0.0, 0.3], 0);
+    edge(p, l.map, faint(cyan, 0.16));
+    let (ox, oy) = b.origin(l);
+    let first = |o: f32, from: f32| o + ((from - o) / PITCH).ceil() * PITCH;
+    let (mut dx, f) = (first(ox, l.field[0] + 2.0), l.field);
+    while dx < f[0] + f[2] - 2.0 {
+        let mut dy = first(oy, f[1] + 2.0);
+        while dy < f[1] + f[3] - 2.0 {
+            p.rect(dx - 1.0, dy - 1.0, 2.0, 2.0, [1.0, 1.0, 1.0, 0.09], 0);
+            dy += PITCH;
+        }
+        dx += PITCH;
+    }
+    let nodes = b.nodes(l);
+    let frame = |k: usize| nodes.iter().find(|n| n.1 == k).map(|n| n.0);
+    // the chosen entry's lines over the others'
+    for lit in [false, true] {
+        for &(r, k) in &nodes {
+            for &t in &es[k].points_at {
+                let Some(to) = frame(t).filter(|_| (b.sel == Some(k) || b.sel == Some(t)) == lit) else { continue };
+                for s in wire(r, to).into_iter().filter_map(|s| clip(s, l.field)) {
+                    p.rect(s[0], s[1], s[2], s[3], faint(colour(&es[k]), if lit { 1.0 } else { 0.38 }), 0);
                 }
-                p.text_px(at[0] + MARK_W, ty(at, TEXT), &text, [1.0; 4], TEXT);
             }
         }
     }
-    // a thin bar where the list or the page runs over its room
-    let bar = |p: &mut hud::Paint, r: [f32; 4], pos: usize, fit: usize, n: usize| {
-        if n > fit {
-            let (bh, by) = (r[3] * fit as f32 / n as f32, r[3] * pos as f32 / n as f32);
-            p.rect(r[0] + r[2] - 3.0, r[1] + by, 3.0, bh, [cyan[0], cyan[1], cyan[2], 0.5], 0);
+    for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
+        node(p, r, colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
+    }
+    // a thin bar along an edge the map runs over
+    let (ex, pan) = (b.extent(), b.pans(l));
+    if ex.1 > f[3] {
+        p.rect(f[0] + f[2] - 3.0, f[1] + f[3] * pan.1 / ex.1, 3.0, f[3] * f[3] / ex.1, faint(cyan, 0.5), 0);
+    }
+    if ex.0 > f[2] {
+        p.rect(f[0] + f[2] * pan.0 / ex.0, f[1] + f[3] - 3.0, f[2] * f[2] / ex.0, 3.0, faint(cyan, 0.5), 0);
+    }
+    // the legend: the groups on this map, each its colour and its title, as many as fit
+    let mut lx = l.legend[0] + 8.0;
+    for (_, group) in JOURNAL.groups.iter().enumerate().filter(|(g, _)| b.shown().any(|k| es[k].group == Some(*g))) {
+        let gw = 16.0 + group.title.chars().count() as f32 * hud::ADV * TEXT + 18.0;
+        if lx + gw > l.legend[0] + l.legend[2] {
+            break;
         }
+        let c = group.colour.map(|v| v as f32 / 255.0);
+        p.rect(lx, l.legend[1] + (LEGEND_H - 10.0) / 2.0, 10.0, 10.0, [c[0], c[1], c[2], 1.0], 0);
+        p.text_px(lx + 16.0, ty(l.legend, TEXT), &group.title, dim, TEXT);
+        lx += gw;
+    }
+
+    // the page: the chosen entry large in its frame, its title and its group's name in its colour
+    if let Some(e) = b.sel.and_then(|k| es.get(k)) {
+        let c = colour(e);
+        node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], c, e.icon, false, false, look);
+        let tx = l.head[0] + BIG_NODE + 12.0;
+        p.text_px(tx, l.head[1] + 3.0, &fit(&e.title, l.head_cols), [1.0; 4], BIG);
+        let tag = e.group.map_or(age_head(&e.age), |g| JOURNAL.groups[g].title.to_uppercase());
+        p.rect(tx, l.head[1] + 35.0, 10.0, 10.0, c, 0);
+        p.text_px(tx + 16.0, l.head[1] + 32.0, &tag, faint(c, 0.95), TEXT);
+        p.rect(l.head[0], l.head[1] + l.head[3] - 3.0, l.head[2], 1.0, faint(cyan, 0.28), 0);
+    }
+    let (placed, total, scroll) = b.placed(l, guides);
+    for (r, part) in &placed {
+        match part {
+            Part::Text(t) => p.text_px(r[0], ty(*r, TEXT), t, [0.9, 0.92, 0.95, 1.0], TEXT),
+            Part::Label(t) => {
+                let tw = t.len() as f32 * hud::ADV * TEXT + 8.0;
+                p.text_px(r[0], ty(*r, TEXT), t, faint(cyan, 0.7), TEXT);
+                p.rect(r[0] + tw, r[1] + (r[3] / 2.0).floor(), (r[2] - tw - 6.0).max(0.0), 1.0, faint(cyan, 0.2), 0);
+            }
+            Part::Items(items) => {
+                for (i, &it) in items.iter().enumerate() {
+                    node(p, cell(*r, i, SLOT), SLOT_INK, Some(it), over_is(Target::Item(it)), false, look);
+                }
+            }
+            Part::Leads(ks) => {
+                for (i, &k) in ks.iter().enumerate() {
+                    node(p, cell(*r, i, NODE), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
+                }
+            }
+            Part::Ponder { guide, title } => {
+                let bx = ponder_box(*r);
+                let lit = over_is(Target::Ponder(guide.clone()));
+                p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [0.22, 0.17, 0.06, 1.0] } else { [0.10, 0.08, 0.04, 1.0] }, 0);
+                edge(p, bx, faint(GOLD, if lit { 1.0 } else { 0.55 }));
+                p.text_px(bx[0] + 10.0, ty(bx, TEXT), &fit(&format!("PONDER: {title}"), l.cols.saturating_sub(2)), GOLD, TEXT);
+            }
+            Part::Gap => {}
+        }
+    }
+    if total > l.body[3] {
+        p.rect(l.body[0] + l.body[2] - 3.0, l.body[1] + l.body[3] * scroll / total, 3.0, l.body[3] * l.body[3] / total, faint(cyan, 0.5), 0);
+    }
+    p.rect(l.page[0] - GAP / 2.0, l.page[1], 1.0, l.page[3], faint(cyan, 0.25), 0);
+
+    // the hint says what a click on the thing under the pointer does; its name stands beside the pointer
+    let (hint, name) = match over.map(|o| &o.1) {
+        Some(Target::Item(i)) => (HINT_ITEM, cap(ITEMS.name(*i))),
+        Some(Target::Ponder(_)) => (HINT_PONDER, String::new()),
+        Some(Target::Entry(k)) => (HINT, es[*k].title.clone()),
+        _ => (HINT, String::new()),
     };
-    bar(p, l.list, ls, l.rows, rows.len());
-    let (title, lines) = b.page(l);
-    if let Some(t) = &title {
-        p.text_px(l.head[0], ty(l.head, BIG), &t, [1.0; 4], BIG);
-        p.rect(l.head[0], l.head[1] + l.head[3] - 2.0, l.head[2], 1.0, faint(cyan, 0.28), 0);
+    p.text_px(l.hint[0], ty(l.hint, TEXT), hint, dim, TEXT);
+    if !name.is_empty() {
+        let tw = name.chars().count() as f32 * hud::ADV * TEXT + 20.0;
+        let (tx, ty) = ((pointer.0 + 14.0).min(p.w - tw - 4.0), if pointer.1 + 46.0 > p.h { pointer.1 - 30.0 } else { pointer.1 + 20.0 });
+        hud::glass(p, tx, ty, tw, 26.0);
+        p.rect(tx, ty, 2.0, 26.0, cyan, 0);
+        p.text_px(tx + 10.0, ty + 5.0, &name, [0.97, 0.97, 0.97, 1.0], TEXT);
     }
-    for (i, line) in lines.iter().skip(ps).take(l.lines).enumerate() {
-        let at = l.line(i);
-        let c = if line.lead.is_some() { cyan } else if line.text == "LEADS TO" { faint(cyan, 0.6) } else { [0.9, 0.92, 0.95, 1.0] };
-        p.text_px(at[0], ty(at, TEXT), &line.text, c, TEXT);
-    }
-    bar(p, l.body, ps, l.lines, lines.len());
-    p.text_px(l.hint[0], ty(l.hint, TEXT), HINT, dim, TEXT);
 }
 
 #[cfg(test)]
@@ -339,65 +715,99 @@ mod tests {
         JOURNAL.index(name).unwrap()
     }
 
-    fn texts(v: &[Line]) -> String {
-        v.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join(" ")
+    fn guides() -> Guides {
+        let (gs, errs) = Guides::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides"), &engine::blocks::BLOCKS);
+        assert!(errs.is_empty(), "{errs:?}");
+        gs
+    }
+
+    fn mid(r: [f32; 4]) -> (f32, f32) {
+        (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0)
+    }
+
+    fn item(name: &str) -> u16 {
+        ITEMS.named(name).unwrap()
     }
 
     /// The book's parts at 1280 x 720 and 1920 x 1080 (and the smallest UI a scale of 2 leaves at 1280 x 720):
-    /// inside the panel and the screen, the list and the page side by side with no overlap, the page's title over
-    /// its lines, the hint under both, room for rows and lines, the text at the HUD's whole size.
+    /// inside the panel and the screen, the tabs over the map and the page side by side with no overlap, the
+    /// page's head over its parts, the hint under both, room for nodes and lines, the text at the HUD's whole size.
     #[test]
     fn the_books_parts_lie_apart_inside_the_panel_at_both_sizes() {
-        let within = |a: [f32; 4], b: [f32; 4]| a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3];
         assert!(TEXT.fract() == 0.0 && BIG.fract() == 0.0, "whole screen pixels a font pixel");
-        assert!(ROW_H >= 8.0 * TEXT + 8.0 && LINE_H >= 8.0 * TEXT + 4.0 && HEAD_H >= 8.0 * BIG + 8.0, "rooms as tall as their text");
+        assert!(LINE_H >= 8.0 * TEXT + 4.0 && HEAD_H >= BIG_NODE + 6.0 && TABS_H - 8.0 >= 8.0 * TEXT + 8.0, "rooms as tall as what they hold");
         for (lw, lh) in [(1280.0, 720.0), (1920.0, 1080.0), (640.0, 360.0)] {
             let l = layout(lw, lh);
             assert!(within(l.panel, [0.0, 0.0, lw, lh]), "{lw}: the panel on screen");
-            for (name, r) in [("title", l.title), ("list", l.list), ("page", l.page), ("hint", l.hint)] {
+            for (name, r) in [("title", l.title), ("tabs", l.tabs), ("map", l.map), ("page", l.page), ("hint", l.hint)] {
                 assert!(within(r, l.panel), "{lw}: {name} {r:?} in {:?}", l.panel);
             }
-            assert!(within(l.head, l.page) && within(l.body, l.page) && l.head[1] + l.head[3] <= l.body[1], "{lw}: the page's title over its lines");
-            assert!(l.list[0] + l.list[2] < l.page[0], "{lw}: the list left of the page");
-            assert!(l.title[1] + l.title[3] <= l.list[1] && l.list[1] + l.list[3] <= l.hint[1], "{lw}: title, then list and page, then the hint");
-            assert!(within(l.row(l.rows - 1), l.list) && within(l.line(l.lines - 1), l.body), "{lw}: the last row and line in their rooms");
-            assert!(l.rows >= 6 && l.lines >= 6 && l.cols >= 24 && l.row_cols >= 15, "{lw}: room: {} rows, {} lines, {} columns", l.rows, l.lines, l.cols);
-            assert!(HINT.len() as f32 * hud::ADV * TEXT <= l.hint[2], "{lw}: the hint fits");
+            assert!(within(l.head, l.page) && within(l.body, l.page) && l.head[1] + l.head[3] <= l.body[1], "{lw}: the page's head over its parts");
+            assert!(within(l.field, l.map) && within(l.legend, l.map) && l.field[1] + l.field[3] <= l.legend[1], "{lw}: the field over the legend");
+            assert!(l.map[0] + l.map[2] < l.page[0], "{lw}: the map left of the page");
+            assert!(l.title[1] + l.title[3] <= l.tabs[1] && l.tabs[1] + l.tabs[3] <= l.map[1] && l.map[1] + l.map[3] <= l.hint[1], "{lw}: title, tabs, map and page, hint");
+            assert!(l.field[2] >= 2.0 * PITCH && l.field[3] >= 2.0 * PITCH && l.body[3] >= 5.0 * LINE_H && l.cols >= 24, "{lw}: room: field {:?}, body {:?}, {} columns", l.field, l.body, l.cols);
+            for h in [HINT, HINT_ITEM, HINT_PONDER] {
+                assert!(h.len() as f32 * hud::ADV * TEXT <= l.hint[2], "{lw}: the hint fits: {h}");
+            }
+            let b = Book::default();
+            assert!(b.tabs(&l).iter().all(|t| within(t.0, l.tabs)), "{lw}: the tabs in their row");
         }
-        let big = layout(1920.0, 1080.0);
-        assert_eq!(big.panel[2], MAX_W, "a large screen: the book at its width");
+        assert_eq!(layout(1920.0, 1080.0).panel[2], MAX_W, "a large screen: the book at its width");
         assert_eq!(layout(1280.0, 720.0).panel[2], MAX_W, "at 1280 x 720 too");
     }
 
-    /// Every entry is listed from the start (draft ADR journal-open), by title under its age; nothing is a question.
+    /// Every entry is a node from the start (ADR 0302) on the tab of its age, the ages in the journal's order;
+    /// at 1280 x 720 the whole Steam Age lies in the field, no two nodes on each other.
     #[test]
-    fn every_entry_is_listed_from_the_start() {
-        let b = Book::default();
-        let rows = b.rows();
-        assert_eq!(rows[0], Row::Head("THE STEAM AGE".into()));
-        assert_eq!(rows.iter().filter(|r| matches!(r, Row::Entry(_))).count(), JOURNAL.entries.len());
-        assert_eq!(b.row_text(&Row::Entry(k("flint")), 40), "Flint");
-        assert!(!rows.contains(&Row::Head("OPEN QUESTIONS".into())));
-    }
-
-    /// A page: the entry's title, text and a lead to every entry it points at; none chosen, a line that says
-    /// what to do.
-    #[test]
-    fn a_page_shows_its_text_and_every_lead() {
+    fn every_entry_is_a_node_on_its_ages_tab() {
         let l = layout(1280.0, 720.0);
         let mut b = Book::default();
-        assert!(texts(&b.page(&l).1).starts_with("Choose an entry"));
-        b.select(k("clay"));
-        let (title, page) = b.page(&l);
-        assert_eq!(title.as_deref(), Some("Clay"));
-        assert!(texts(&page).contains("Clay is soft when wet"), "{page:?}");
-        b.select(k("flint"));
-        let (_, page) = b.page(&l);
-        let leads: Vec<usize> = page.iter().filter_map(|x| x.lead).collect();
-        assert_eq!(leads, JOURNAL.entries[k("flint")].points_at, "every lead, known or not before");
-        for line in page {
-            assert!(line.text.chars().count() <= l.cols, "wrapped to the page: {line:?}");
+        assert_eq!(ages()[..2], ["steam", "recipes"]);
+        assert_eq!(age_head(ages()[0]), "THE STEAM AGE");
+        let mut n = 0;
+        for t in 0..ages().len() {
+            b.turn(t);
+            let nodes = b.nodes(&l);
+            assert!(nodes.iter().all(|x| JOURNAL.entries[x.1].age == ages()[t]));
+            n += nodes.len();
         }
+        assert_eq!(n, JOURNAL.entries.len());
+        b.turn(0);
+        let nodes = b.nodes(&l);
+        assert!(nodes.iter().all(|x| within(x.0, l.field)), "the Steam Age fits its field");
+        for (i, a) in nodes.iter().enumerate() {
+            assert!(nodes[..i].iter().all(|o| clip(a.0, o.0).is_none()), "{} lies on another node", JOURNAL.entries[a.1].name);
+        }
+    }
+
+    /// A page: the entry's text; the things to make or find and to look for as slots; a guide of one of them; a
+    /// lead to every entry it points at and from every entry that points at it. None chosen, a line that says
+    /// what to do. Every line wrapped to the page.
+    #[test]
+    fn a_page_shows_its_text_its_things_its_guide_and_every_lead() {
+        let (l, gs) = (layout(1280.0, 720.0), guides());
+        let mut b = Book::default();
+        assert!(matches!(&b.parts(&l, &gs)[0], Part::Text(t) if t.starts_with("Choose an entry")));
+        b.select(k("copper"));
+        let parts = b.parts(&l, &gs);
+        let text: Vec<&str> = parts.iter().filter_map(|x| if let Part::Text(t) = x { Some(t.as_str()) } else { None }).collect();
+        assert!(text.join(" ").contains("The green stone holds copper"), "{text:?}");
+        assert!(text.iter().all(|t| t.chars().count() <= l.cols), "wrapped to the page");
+        let items: Vec<u16> = parts.iter().filter_map(|x| if let Part::Items(v) = x { Some(v.clone()) } else { None }).flatten().collect();
+        assert_eq!(items[0], item("copper ingot"), "what it makes first");
+        assert!(items.contains(&item("malachite")) && items.contains(&item("copper nugget")), "what to look for: {items:?}");
+        assert_eq!(items.len(), 4, "no thing twice (malachite is looked at and had)");
+        let leads: Vec<&Vec<usize>> = parts.iter().filter_map(|x| if let Part::Leads(v) = x { Some(v) } else { None }).collect();
+        assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at], "every lead, and nothing leads to copper");
+        b.select(k("crucible"));
+        let parts = b.parts(&l, &gs);
+        assert!(parts.contains(&Part::Ponder { guide: "crucible".into(), title: gs.named("crucible").unwrap().title.clone() }), "{parts:?}");
+        assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay"), k("copper")])), "{parts:?}");
+        // a recipe's page: the item it makes, as a slot
+        b.select(k("recipe:workbench"));
+        assert_eq!(b.tab, ages().iter().position(|a| *a == "recipes").unwrap(), "on the recipes' tab");
+        assert!(b.parts(&l, &gs).contains(&Part::Items(vec![item("workbench")])));
     }
 
     /// The book's wrap: between words, a blank line between paragraphs, a word longer than a line broken across
@@ -410,51 +820,103 @@ mod tests {
         assert_eq!(wrap("  \n\n ", 10), Vec::<String>::new());
     }
 
-    /// Choosing: a click on a row chooses its entry, a click on a heading nothing; a click on a lead chooses
-    /// the entry it leads to.
+    /// A click lands on a tab, a node, a slot of the page (the item whose recipes open), a lead (the entry it
+    /// goes to) or a guide's button; on the bare map on nothing.
     #[test]
-    fn a_click_chooses() {
-        let l = layout(1280.0, 720.0);
+    fn a_click_lands_on_what_is_under_it() {
+        let (l, gs) = (layout(1280.0, 720.0), guides());
         let mut b = Book::default();
-        let mid = |r: [f32; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
-        assert_eq!(b.hit(&l, mid(l.row(0))), None, "a heading");
-        let first = match b.rows()[1] {
-            Row::Entry(k) => k,
-            _ => unreachable!(),
+        assert_eq!(b.hit(&l, &gs, mid(b.tabs(&l)[1].0)), Some(Target::Tab(1)));
+        let flint = b.nodes(&l).into_iter().find(|n| n.1 == k("flint")).unwrap().0;
+        assert_eq!(b.hit(&l, &gs, mid(flint)), Some(Target::Entry(k("flint"))));
+        assert_eq!(b.hit(&l, &gs, (l.field[0] + 3.0, l.field[1] + 3.0)), None, "the bare map");
+        b.select(k("crucible"));
+        let spot = |b: &Book, want: &dyn Fn(&Part) -> bool, size: f32| {
+            let (r, _) = b.placed(&l, &gs).0.into_iter().find(|x| want(&x.1)).expect("the part in view");
+            mid(if size > 0.0 { cell(r, 0, size) } else { ponder_box(r) })
         };
-        assert_eq!(b.hit(&l, mid(l.row(1))), Some(first));
-        b.select(k("flint"));
-        let lead = b.page(&l).1.iter().position(|x| x.lead.is_some()).unwrap();
-        assert_eq!(b.hit(&l, mid(l.line(lead))), Some(JOURNAL.entries[k("flint")].points_at[0]), "a lead");
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Items(_)), SLOT)), Some(Target::Item(item("crucible"))));
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Ponder { .. }), 0.0)), Some(Target::Ponder("crucible".into())));
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("clay-mould"))));
     }
 
-    /// Scrolling: a list longer than its room scrolls under the pointer to its last row and no further; a page
-    /// that fits does not move; the page scrolls when it runs over (a narrow layout).
+    /// The journal's key over an item in the inventory: the entry of the file about it, by what it makes, shows
+    /// or has looked for; an item with no entry of its own, its recipe's page.
     #[test]
-    fn the_list_and_the_page_scroll_as_far_as_they_run_over() {
-        let mut l = layout(1280.0, 720.0);
-        let mut b = Book::default();
-        let n = b.rows().len();
-        l.rows = 3;
-        let over_list = (l.list[0] + 5.0, l.list[1] + 5.0);
-        b.scroll(&l, over_list, 10_000);
-        assert_eq!(b.scrolls(&l).0, n - 3, "to the last row");
-        b.scroll(&l, over_list, -10_000);
-        assert_eq!(b.scrolls(&l).0, 0);
-        b.select(k("copper"));
-        let over_page = (l.body[0] + 5.0, l.body[1] + 5.0);
-        b.scroll(&l, over_page, 5);
-        assert_eq!(b.scrolls(&l).1, 0, "a page that fits stays");
-        l.lines = 2;
-        b.scroll(&l, over_page, 100);
-        assert_eq!(b.scrolls(&l).1, b.page(&l).1.len() - 2);
-        assert_eq!(b.scrolls(&l).0, 0, "the list did not move");
+    fn an_item_finds_its_entry() {
+        assert_eq!(entry_of(item("copper ingot")), Some(k("copper")));
+        assert_eq!(entry_of(item("malachite")), Some(k("copper")), "what copper has looked for");
+        assert_eq!(entry_of(item("flint knife")), Some(k("flint-tools")));
+        let made = JOURNAL.entries.iter().position(|e| e.age == "recipes" && entry_of(e.icon.unwrap()).is_some_and(|x| JOURNAL.entries[x].age == "recipes")).expect("an item only its recipe's page is about");
+        assert_eq!(entry_of(JOURNAL.entries[made].icon.unwrap()), Some(made));
+        assert_eq!(entry_of(item("granite")), None, "nothing about granite");
     }
 
-    /// The open book's cost on the frame thread: every entry known, copper's page chosen, drawn at 1920 x 1080
-    /// (the rects it makes and the time); `--profile play` for the number.
+    /// A line: straight between two nodes of a column; else three pieces that touch, out of the one's side and
+    /// into the other's, turning in the gap beside the node it goes to, leading right or left.
+    #[test]
+    fn a_line_joins_two_nodes_by_their_sides() {
+        let at = |c: f32, r: f32| [c * PITCH + 10.0, r * PITCH + 10.0, NODE, NODE];
+        assert_eq!(wire(at(1.0, 0.0), at(1.0, 2.0)), [[10.0 + PITCH + NODE / 2.0 - 1.0, 10.0 + NODE, 2.0, 2.0 * PITCH - NODE]]);
+        assert_eq!(wire(at(1.0, 2.0), at(1.0, 0.0)), wire(at(1.0, 0.0), at(1.0, 2.0)), "up as down");
+        for (a, b) in [(at(0.0, 0.0), at(2.0, 1.0)), (at(2.0, 1.0), at(0.0, 0.0)), (at(0.0, 3.0), at(1.0, 0.0)), (at(0.0, 0.0), at(1.0, 0.0))] {
+            let w = wire(a, b);
+            assert_eq!(w.len(), 3);
+            let grown = |r: [f32; 4]| [r[0] - 0.5, r[1] - 0.5, r[2] + 1.0, r[3] + 1.0];
+            assert!(clip(grown(w[0]), a).is_some() && clip(grown(w[2]), b).is_some(), "ends on the nodes: {w:?}");
+            assert!(clip(grown(w[0]), w[1]).is_some() && clip(grown(w[1]), w[2]).is_some(), "the pieces touch: {w:?}");
+            assert!(clip(w[1], a).is_none() && clip(w[1], b).is_none(), "the turn in the gap: {w:?}");
+            assert!(w.iter().all(|s| s[2] >= 0.0 && s[3] >= 0.0), "{w:?}");
+        }
+    }
+
+    /// Moving: a map that fits its field stays; one that runs over (the recipes, a small screen) follows the
+    /// wheel and a drag to its end and no further; going to an entry out of the field brings its node in; the
+    /// page scrolls only when it runs over.
+    #[test]
+    fn the_map_and_the_page_move_as_far_as_they_run_over() {
+        let (l, gs) = (layout(1280.0, 720.0), guides());
+        let mut b = Book::default();
+        let on_map = (l.field[0] + 5.0, l.field[1] + 5.0);
+        b.scroll(&l, &gs, on_map, 10);
+        assert_eq!(b.pans(&l), (0.0, 0.0), "the Steam Age fits: it stays");
+        b.turn(1);
+        let most = b.extent().1 - l.field[3];
+        assert!(most > 0.0, "the recipes run over");
+        b.scroll(&l, &gs, on_map, 1);
+        assert_eq!(b.pans(&l), (0.0, PITCH));
+        b.scroll(&l, &gs, on_map, 10_000);
+        assert_eq!(b.pans(&l), (0.0, most), "to its end");
+        b.drag = Some((300.0, 300.0));
+        b.drag_to(&l, (300.0, 300.0 + PITCH));
+        assert_eq!((b.pans(&l), b.drag), ((0.0, most - PITCH), Some((300.0, 300.0 + PITCH))), "a drag down shows what is above");
+        b.drag_to(&l, (300.0, 100_000.0));
+        assert_eq!(b.pans(&l), (0.0, 0.0));
+        let last = b.shown().last().unwrap();
+        assert!(!b.nodes(&l).iter().any(|n| n.1 == last && within(n.0, l.field)), "the last recipe is out of the field");
+        b.go(&l, last);
+        assert!(b.nodes(&l).iter().any(|n| n.1 == last && within(n.0, l.field)), "gone to: in the field");
+        // a small screen: the Steam Age runs over both ways, and an entry gone to comes into the field
+        let s = layout(640.0, 360.0);
+        b.go(&s, k("chest"));
+        assert!(b.pans(&s).0 > 0.0 && b.nodes(&s).iter().any(|n| n.1 == k("chest") && within(n.0, s.field)));
+        // the page: copper's fits at 1280 x 720 and stays; on the small screen it scrolls to its end
+        b.select(k("copper"));
+        let on_page = (l.body[0] + 5.0, l.body[1] + 5.0);
+        b.scroll(&l, &gs, on_page, 5);
+        assert_eq!(b.placed(&l, &gs).2, 0.0, "a page that fits stays");
+        let on_page = (s.body[0] + 5.0, s.body[1] + 5.0);
+        b.scroll(&s, &gs, on_page, 10_000);
+        let (placed, total, scroll) = b.placed(&s, &gs);
+        assert!(scroll > 0.0 && scroll == total - s.body[3] && placed.iter().all(|x| within(x.0, s.body)), "to its end, whole parts only");
+    }
+
+    /// The open book's cost on the frame thread: copper's page chosen, drawn at 1920 x 1080 (the rects it
+    /// makes and the time; an icon here one rect, in the game the inventory's kept look); `--profile play` for
+    /// the number.
     #[test]
     fn the_open_book_costs_little_a_frame() {
+        let gs = guides();
         let mut b = Book::default();
         b.select(k("copper"));
         let l = layout(1920.0, 1080.0);
@@ -463,7 +925,7 @@ mod tests {
         let mut rects = 0;
         for _ in 0..n {
             let mut p = hud::Paint::new(1920.0, 1080.0);
-            draw(&b, &l, &mut p);
+            draw(&b, &l, &mut p, &gs, mid(b.nodes(&l)[0].0), &mut |p, _, x, y, s| p.rect(x, y, s, s, [1.0; 4], 0));
             rects = p.out.len();
         }
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;

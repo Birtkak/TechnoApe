@@ -647,7 +647,7 @@ impl App {
             return self.inv_click(back, self.shift);
         }
         if self.menu == Some(Menu::Book) {
-            return self.book_click();
+            return self.book_click(back);
         }
         if self.menu == Some(Menu::Console) {
             return;
@@ -1190,8 +1190,9 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
-            // a press held in the inventory ends with it
+            // a press held in the inventory ends with it, as the journal's map held
             self.inv_drag = None;
+            self.book.drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
