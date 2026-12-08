@@ -191,12 +191,11 @@ pub fn worn_at(item: u16) -> Option<usize> {
     d.wear.map(|p| WEAR_AT + p as usize).or((d.pack > 0 || d.steam.is_some()).then_some(WORN))
 }
 
-/// The server's `told` slots taken over the client's own `mine`: the steam used in the steps the server has not answered yet stays used,
-/// so both run dry in the same step.
-pub fn keep_used(mine: &[Slot], told: &mut [Slot]) {
-    let (Some(a), Some(b)) = (mine.get(WORN).copied().flatten(), told.get_mut(WORN).and_then(Option::as_mut)) else { return };
-    if a.item == b.item && steam_worn(mine).is_some() {
-        b.payload = b.payload.max(a.payload);
+/// The slots the server told, on to the client's own time: less the steam of the `n` steps its jetpack pushed in that the server has not
+/// answered yet, so both run dry in the same step.
+pub fn jetted_since(told: &mut [Slot], n: usize) {
+    if let Some((s, _)) = steam_worn(told) {
+        use_steam(told, n as f64 * crate::phys::DT / s.seconds);
     }
 }
 
@@ -372,8 +371,11 @@ impl Tool {
         self.kind.as_deref() == Some(HOE)
     }
 
-    /// It is the kind of tool block `d` names.
+    /// It is the kind of tool block `d` names; a steam drill fits rubble too, so it goes on through the rock it broke.
     pub fn fits(&self, d: &crate::blocks::Def) -> bool {
+        if self.draws > 0.0 && d.rubble_of.is_some() {
+            return true;
+        }
         d.tool.is_some() && self.kind.as_ref().is_none_or(|k| d.tool.as_ref() == Some(k))
     }
 
@@ -1194,14 +1196,11 @@ mod tests {
         use_steam(&mut s, -5.0);
         assert_eq!(s[WORN].unwrap().payload, 0, "never over full");
         // the client's own steps ahead of what it is told
-        let mut told = s.clone();
-        use_steam(&mut s, 0.1);
-        let ahead = s[WORN];
-        keep_used(&s, &mut told);
-        assert_eq!(told[WORN], ahead);
-        told[WORN] = None;
-        keep_used(&s, &mut told);
-        assert_eq!(told[WORN], None, "taken off");
+        jetted_since(&mut s, 7);
+        assert_eq!(s[WORN].unwrap().payload, 7);
+        s[WORN] = None;
+        jetted_since(&mut s, 7);
+        assert_eq!(s[WORN], None, "taken off");
     }
 
     /// ADR 0402: a steam drill digs faster than a steel pick while steam is worn, and is no tool without.
@@ -1213,6 +1212,8 @@ mod tests {
         assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
         s[WORN] = it("steam tank");
         let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
+        let rubble = BLOCKS.get(BLOCKS.id("granite rubble")).unwrap();
+        assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));
         assert!(drill.speed > 1.5 * pick.speed && drill.grade == pick.grade && drill.kind == pick.kind);
         assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 0);
         drew(&mut s, pick, 50);

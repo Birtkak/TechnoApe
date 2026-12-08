@@ -2388,11 +2388,17 @@ impl App {
         self.swung(now, engine::hand::Swing::Strike);
     }
 
+    /// A steam drill in hand with steam worn, on a block it digs (ADR 0402).
+    fn drills(&self, m: u16) -> bool {
+        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.draws > 0.0 && t.fits(d))
+    }
+
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
     /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
-        let drills = kind == engine::hand::Swing::Dig && self.hand_tool().is_some_and(|t| t.draws > 0.0);
+        // (a drill pushes at whatever it is held to, and never chops)
+        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.draws > 0.0);
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
@@ -2566,7 +2572,7 @@ impl App {
         if let Some(d) = BLOCKS.get(m) {
             self.audio.play(&format!("dig.{}", d.sound), Some(self.world.block_centre(c)), HIT_GAIN, HIT_PITCH, false);
         }
-        if self.hand_tool().is_some_and(|t| t.draws > 0.0) {
+        if self.drills(m) {
             self.audio.play("drill", None, 1.0, 1.0, false);
             self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
         }

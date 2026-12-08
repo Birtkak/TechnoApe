@@ -1186,6 +1186,8 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   counts the steam and sets `Input::jet` itself; it is not on the wire. Worn within 2.5 m of a boiler with steam up it fills in 8 s
   for a tenth of a bucket. Others see it on the back (`net::Player::wear` has a fifth place, a new `PROTOCOL`) and its steam
   (`Event::Jet`). All numbers are taste defaults.
+- **Steam drill, built**: a pick of iron's grade at twice steel's speed, 4000 uses, that also goes through the rubble its rock leaves. Each
+  block takes 0.1 s of the steam worn (a steam tank digs 200, a jetpack 120); with none it is a bare hand (taste defaults).
 
 ## No longer holds
 

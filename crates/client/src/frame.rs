@@ -251,11 +251,9 @@ impl App {
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
-                if jets {
-                    self.jetted = Some(Instant::now());
-                    if let Some((s, _)) = engine::items::steam_worn(&self.inv).filter(|_| !self.creative) {
-                        engine::items::use_steam(&mut self.inv, phys::DT / s.seconds);
-                    }
+                let burns = jets && !self.creative;
+                if burns {
+                    engine::items::jetted_since(&mut self.inv, 1);
                 }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
@@ -326,6 +324,9 @@ impl App {
                     self.path.clear();
                 }
                 self.steps.push_back((self.next_step, inp));
+                if burns {
+                    self.jetted.push(self.next_step);
+                }
                 self.next_step += 1;
                 if self.loaded_at.is_some() && keep {
                     // the third difference of the fixed-step path: jerk in m/s^3
@@ -558,9 +559,9 @@ impl App {
                     (self.creative, self.bucket_water) = (creative, water);
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
-                        if self.jetted.is_some_and(|t| t.elapsed().as_secs_f64() < 0.5) {
-                            engine::items::keep_used(&self.inv, &mut slots);
-                        }
+                        let first = self.steps.front().map_or(u32::MAX, |s| s.0);
+                        self.jetted.retain(|s| *s >= first);
+                        engine::items::jetted_since(&mut slots, self.jetted.len());
                         self.inv = slots;
                     }
                 }

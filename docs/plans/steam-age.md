@@ -19,7 +19,7 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] A worn steam tank, filled at a boiler with steam up, its gauge on the screen
 - [x] The steam jetpack: in the pack's slot (fly or carry more); about 12 s of thrust; the thrust fades out 20 blocks over the ground
       or water straight below
-- [ ] The steam drill, digging faster than an iron pick, off the same tank
+- [x] The steam drill, digging faster than an iron pick, off the same tank
 - [ ] The grapple gun, off the same tank
 
 ## 4. The big boiler
