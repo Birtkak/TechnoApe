@@ -310,6 +310,7 @@ impl Server {
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
+        water.level_reshaped(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
         if save.version < 27 {
             let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, sky, *time));
             if took > 0 {
