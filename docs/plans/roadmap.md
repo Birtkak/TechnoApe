@@ -136,7 +136,7 @@ The order of 2026-11-30 (the developer; ADR 0301):
 1. The bug lanes above, merged and gated.
 2. **The first machines and the shaft** (`crafting.md`, `networks.md`): one line that turns ore into ingots
    with no ape touching it.
-3. **The Steam Age from bare hands to its end**, played start to end by a bot script (times per step against
+3. **The Steam Age from bare hands to its end** (the list being built: `steam-age.md`), played start to end by a bot script (times per step against
    `progression.md`'s hours) and by the developer in an evening.
 4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
    `core-drill.md`).

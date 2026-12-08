@@ -657,6 +657,14 @@ out = ["glass", 3]
 heat = 1400
 seconds = 12
 
+# Glass blown into bulbs (ADR 0402; shortcut: a block of glass is 2.5 t, what the bulbs do not weigh is lost).
+[[melt]]
+name = "blow glass"
+in = ["glass", 1]
+out = ["blown glass", 8]
+heat = 1100
+seconds = 8
+
 # Steel (ADR 0399): past iron's melting point (1538 C), so only in a blown blast furnace. One input, so a chute can feed it
 # (shortcut: no pig iron and no limestone; the charcoal it burns on gives the carbon).
 [[melt]]
@@ -1026,7 +1034,7 @@ out = ["chute", 2]
 [[recipe]]
 name = "gearbox"
 grid = ["CSC", "SPS", "CSC"]
-key = { C = "copper ingot", S = "wooden shaft", P = "planks" }
+key = { C = "copper ingot", S = "wooden shaft", P = "bronze cog" }
 out = ["gearbox", 1]
 
 [[recipe]]
@@ -1045,16 +1053,16 @@ out = ["trip hammer", 1]
 # The wire drawer (ADR 0399): two iron plates for its die, a drum on the shaft, an oak frame. At a workbench.
 [[recipe]]
 name = "wire drawer"
-grid = ["PIP", "PSP", "PIP"]
-key = { I = "iron plate", S = "wooden shaft", P = "planks" }
+grid = ["PIP", "CSC", "PIP"]
+key = { I = "iron plate", S = "wooden shaft", P = "planks", C = "bronze cog" }
 out = ["wire drawer", 1]
 
 # The bellows and the blast furnace (ADR 0399): leather between planks, worked by the shaft; a bloomery walled in stone and
 # bound with iron plates. At a workbench.
 [[recipe]]
 name = "bellows"
-grid = ["PPP", "LLL", "ISI"]
-key = { P = "planks", L = "leather", I = "iron plate", S = "wooden shaft" }
+grid = ["PPP", "LLL", "ISC"]
+key = { P = "planks", L = "leather", I = "iron plate", S = "wooden shaft", C = "copper pipe" }
 out = ["bellows", 1]
 
 [[recipe]]
@@ -1062,6 +1070,108 @@ name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
 key = { I = "iron plate", S = ["stone rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
+
+# Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
+
+[[recipe]]
+name = "basket"
+grid = ["F F", "F F", "FFF"]
+key = { F = "plant fibre" }
+out = ["basket", 1]
+
+[[recipe]]
+name = "hide pack"
+grid = ["L L", "LBL", "LLL"]
+key = { L = "leather", B = "basket" }
+out = ["hide pack", 1]
+
+[[recipe]]
+name = "frame pack"
+grid = ["SLS", "SPS", "SLS"]
+key = { S = "stick", L = "leather", P = "hide pack" }
+out = ["frame pack", 1]
+
+[[recipe]]
+name = "iron hoe"
+grid = ["II", " S", " S"]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron hoe", 1]
+
+[[recipe]]
+name = "steel pick"
+grid = ["III", " S ", " S "]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel pick", 1]
+
+[[recipe]]
+name = "steel axe"
+grid = ["II", "IS", " S"]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel axe", 1]
+
+[[recipe]]
+name = "steel shovel"
+grid = ["I", "S", "S"]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel shovel", 1]
+
+[[recipe]]
+name = "steel knife"
+grid = ["  I", " I ", "S  "]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel knife", 1]
+
+[[recipe]]
+name = "steel hammer"
+grid = ["III", "ISI", " S "]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel hammer", 1]
+
+[[recipe]]
+name = "steel hoe"
+grid = ["II", " S", " S"]
+key = { I = "steel ingot", S = "stick" }
+out = ["steel hoe", 1]
+
+# Plates by hand: a hammer over the ingot, worn a use a plate, as the saw over a log. Iron and steel are the trip hammer's.
+[[recipe]]
+name = "copper plate"
+grid = ["H", "I"]
+key = { H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"], I = "copper ingot" }
+keep = "H"
+out = ["copper plate", 1]
+
+[[recipe]]
+name = "bronze plate"
+grid = ["H", "I"]
+key = { H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"], I = "bronze ingot" }
+keep = "H"
+out = ["bronze plate", 1]
+
+# The parts: pipe rolled of plate, cogs cut from it, a dial behind blown glass, a tank of steel with a pipe out.
+[[recipe]]
+name = "copper pipe"
+grid = ["PPP"]
+key = { P = "copper plate" }
+out = ["copper pipe", 3]
+
+[[recipe]]
+name = "bronze cog"
+grid = [" P ", "P P", " P "]
+key = { P = "bronze plate" }
+out = ["bronze cog", 4]
+
+[[recipe]]
+name = "pressure gauge"
+grid = ["G", "P", "C"]
+key = { G = "blown glass", P = "copper plate", C = "copper pipe" }
+out = ["pressure gauge", 1]
+
+[[recipe]]
+name = "pressure tank"
+grid = ["SCS", "S S", "SSS"]
+key = { S = "steel plate", C = "copper pipe" }
+out = ["pressure tank", 1]
 
 # The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
 # bronze drum and cylinder beaten round a pail, on a stone firebox. At a workbench.

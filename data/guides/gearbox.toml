@@ -12,7 +12,7 @@ place = [
     { at = [1, 0, 1], block = "wooden shaft" },
     { at = [1, 0, 2], block = "gearbox" },
 ]
-callout = [{ at = [1, 0, 2], text = "gearbox: copper, shafts, a plank" }]
+callout = [{ at = [1, 0, 2], text = "gearbox: copper, shafts, a cog" }]
 
 [[step]]
 text = "Run shafts on from any side. Everything joined turns together at one speed."

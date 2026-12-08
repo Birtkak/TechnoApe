@@ -18,21 +18,18 @@ made = ["copper", "glass", "green glass", "amber glass"]
 
 [[item]]
 name = "basket"
-mass = 0.5
 stack = 1
 pack = 9
 look = "savanna grass"
 
 [[item]]
 name = "hide pack"
-mass = 1.5
 stack = 1
 pack = 18
 look = "mud"
 
 [[item]]
 name = "frame pack"
-mass = 3.0
 stack = 1
 pack = 27
 look = "log"
@@ -632,6 +629,14 @@ grade = 3
 uses = 800
 prospect = 40
 
+# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts twice as long.
+[[material]]
+name = "steel"
+speed = 8.0
+grade = 3
+uses = 1600
+prospect = 48
+
 [[item]]
 name = "iron ingot"
 density = 7874
@@ -884,14 +889,14 @@ name = "copper plate"
 density = 8960
 mass = 1.0
 look = "copper"
-tip = ["An ingot beaten flat by a trip hammer"]
+tip = ["An ingot beaten flat, by hand or by a trip hammer"]
 
 [[item]]
 name = "bronze plate"
 density = 8800
 mass = 1.0
 look = "copper"
-tip = ["An ingot beaten flat by a trip hammer"]
+tip = ["An ingot beaten flat, by hand or by a trip hammer"]
 
 [[item]]
 name = "iron plate"
@@ -922,3 +927,96 @@ density = 7850
 mass = 1.0
 look = "iron"
 tip = ["An ingot beaten flat by a trip hammer"]
+
+# Iron's hoe and the steel tools (ADR 0402), at the end: an item's id is its place in this file.
+
+[[item]]
+name = "iron hoe"
+stack = 1
+look = "hematite"
+tool = "hoe"
+head = "iron"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+[[item]]
+name = "steel pick"
+stack = 1
+look = "iron"
+tool = "pick"
+head = "steel"
+leaves = "stick"
+
+[[item]]
+name = "steel axe"
+stack = 1
+look = "iron"
+tool = "axe"
+head = "steel"
+leaves = "stick"
+
+[[item]]
+name = "steel shovel"
+stack = 1
+look = "iron"
+tool = "shovel"
+head = "steel"
+leaves = "stick"
+
+[[item]]
+name = "steel knife"
+stack = 1
+look = "iron"
+tool = "knife"
+head = "steel"
+leaves = "stick"
+
+[[item]]
+name = "steel hammer"
+stack = 1
+look = "iron"
+tool = "hammer"
+head = "steel"
+leaves = "stick"
+
+[[item]]
+name = "steel hoe"
+stack = 1
+look = "iron"
+tool = "hoe"
+head = "steel"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+# The parts machines and steam gear share (ADR 0402). They weigh what they are made of.
+[[item]]
+name = "copper pipe"
+density = 8960
+look = "copper"
+tip = ["Carries steam, water or air"]
+
+[[item]]
+name = "bronze cog"
+density = 8800
+look = "copper"
+tip = ["A toothed wheel for a machine's works"]
+
+[[item]]
+name = "blown glass"
+density = 2500
+mass = 0.5
+look = "glass"
+tip = ["A glass bulb blown in a bloomery"]
+
+[[item]]
+name = "pressure gauge"
+density = 5000
+look = "copper"
+tip = ["Shows how much steam there is"]
+
+[[item]]
+name = "pressure tank"
+density = 2000
+stack = 4
+look = "iron"
+tip = ["Steel plates that hold steam in"]
