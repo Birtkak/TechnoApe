@@ -248,6 +248,13 @@ impl App {
                     // the server steps a dead player so (ADR 0040): the prediction keeps with it
                     inp = engine::vitals::still(inp);
                 }
+                // the jetpack's steam counted as the server counts it (`tick::jet`)
+                inp.jet = engine::items::jets(&self.inv);
+                let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
+                let burns = jets && !self.creative;
+                if burns {
+                    engine::items::jetted_since(&mut self.inv, 1);
+                }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
@@ -259,7 +266,7 @@ impl App {
                 // (a step of more than 3 m is a teleport; the water is asked only in the air)
                 self.fell = if self.me.on_ground {
                     self.fell
-                } else if self.flying || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
+                } else if self.flying || jets || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
                     0.0
                 } else {
                     self.fell + sunk.max(0.0)
@@ -317,6 +324,9 @@ impl App {
                     self.path.clear();
                 }
                 self.steps.push_back((self.next_step, inp));
+                if burns {
+                    self.jetted.push(self.next_step);
+                }
                 self.next_step += 1;
                 if self.loaded_at.is_some() && keep {
                     // the third difference of the fixed-step path: jerk in m/s^3
@@ -545,10 +555,13 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
-                Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
+                Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
+                        let first = self.steps.front().map_or(u32::MAX, |s| s.0);
+                        self.jetted.retain(|s| *s >= first);
+                        engine::items::jetted_since(&mut slots, self.jetted.len());
                         self.inv = slots;
                     }
                 }
@@ -566,6 +579,9 @@ impl App {
                     // the second until the next boil there
                     for e in &v {
                         self.died(e);
+                        if let engine::events::Event::Jet { by } = e {
+                            self.jet_steam(*by);
+                        }
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
                         }
@@ -1583,7 +1599,7 @@ impl App {
                 let a = k as f64 * 2.399963;
                 let r = 3.0 + (k % 8) as f64;
                 let d = (side * a.cos() + up.cross(side) * a.sin()) * r;
-                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4], off: 0 }
+                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 5], off: 0 }
             });
             // (the others where their figures are drawn, eased between the rosters, ADR 0209)
             let at = Instant::now();
@@ -1674,7 +1690,7 @@ impl App {
         };
         let me = self.globe.id;
         let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
-        let mine = std::array::from_fn(|k| self.inv.get(engine::items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item));
+        let mine = engine::items::seen_worn(&self.inv);
         self.models.look = look(me, &my_name);
         let clock = self.start.elapsed().as_secs_f64();
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
@@ -2483,6 +2499,23 @@ impl App {
 }
 
 impl crate::app::App {
+    /// Player `by`'s jetpack pushes (ADR 0402): a puff down out of its nozzles and its hiss.
+    fn jet_steam(&mut self, by: u32) {
+        let mine = by == self.globe.id;
+        let (feet, fwd) = if mine { (self.me.pos, self.me.fwd) } else {
+            let Some(s) = self.seen.get(&by) else { return };
+            let (feet, fwd, _) = s.at(Instant::now());
+            (feet, fwd)
+        };
+        let body = self.world.frame_at(feet);
+        let Some(c) = self.world.bodies.get(body).map(|b| b.centre) else { return };
+        let up = (feet - c).normalize_or(DVec3::Z);
+        let back = feet + up * 0.62 - fwd.reject_from(up).normalize_or_zero() * 0.42;
+        let vel = if mine { self.me.vel } else { DVec3::ZERO };
+        self.fx.play_named("jet", &fx::At::point(body as u16, back - c, vel - up * 5.0, 0.0));
+        self.audio.play("jet", (!mine).then_some(feet), 1.0, 1.0, false);
+    }
+
     /// A death among the events (ADR 0231): an animal killed or a player died leaves its body where it fell, an
     /// animal with its cry (a player's cry is its hurt's).
     fn died(&mut self, e: &engine::events::Event) {

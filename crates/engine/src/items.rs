@@ -131,6 +131,8 @@ struct Row {
     armour: f32,
     /// A pressure suit (worn on the chest): its tank and battery (`Suit`).
     suit: Option<Suit>,
+    /// Steam worn on the back, in the pack's slot (`Steam`).
+    steam: Option<Steam>,
     /// A tank of oxygen a suit is filled from (`refill`): the empty one it leaves and the kg it holds.
     breathes: Option<(String, f64)>,
 }
@@ -149,6 +151,67 @@ pub struct Suit {
     /// charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+}
+
+/// Steam carried on the back (ADR 0402), in the pack's slot: fly or carry more. The stack's payload counts the physics steps of
+/// steam used, so one made is full.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Steam {
+    /// Seconds a full tank pushes a jetpack (or runs a steam tool).
+    pub seconds: f64,
+    /// It has nozzles: a jetpack.
+    #[serde(default)]
+    pub jet: bool,
+}
+
+impl Steam {
+    /// The share left, 0 to 1, in a stack of payload `used`.
+    pub fn left(&self, used: u64) -> f64 {
+        (1.0 - used as f64 * crate::phys::DT / self.seconds).clamp(0.0, 1.0)
+    }
+}
+
+/// The steam worn, if any: its row and the share of it left, 0 to 1.
+pub fn steam_worn(slots: &[Slot]) -> Option<(Steam, f64)> {
+    let st = slots.get(WORN).copied().flatten()?;
+    let s = ITEMS.get(st.item)?.steam?;
+    Some((s, s.left(st.payload)))
+}
+
+/// What a player is seen wearing (`net::Player::wear`): the item in each of `WEAR`'s slots, then steam gear on its back; 0 none.
+pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
+    let at = |k: usize| slots.get(k).copied().flatten().map_or(0, |s| s.item);
+    std::array::from_fn(|k| if k < 4 { at(WEAR_AT + k) } else if steam_worn(slots).is_some() { at(WORN) } else { 0 })
+}
+
+/// The slot `item` is worn in: a piece of clothing's, or the back's for a pack and steam gear.
+pub fn worn_at(item: u16) -> Option<usize> {
+    let d = ITEMS.get(item)?;
+    d.wear.map(|p| WEAR_AT + p as usize).or((d.pack > 0 || d.steam.is_some()).then_some(WORN))
+}
+
+/// The slots the server told, on to the client's own time: less the steam of the `n` steps its jetpack pushed in that the server has not
+/// answered yet, so both run dry in the same step.
+pub fn jetted_since(told: &mut [Slot], n: usize) {
+    if let Some((s, _)) = steam_worn(told) {
+        use_steam(told, n as f64 * crate::phys::DT / s.seconds);
+    }
+}
+
+/// A jetpack worn with steam in it (`phys::Input::jet`).
+pub fn jets(slots: &[Slot]) -> bool {
+    steam_worn(slots).is_some_and(|(s, left)| s.jet && left > 0.0)
+}
+
+/// `share` of a full tank out of the steam worn (under 0: into it). True when the percent shown changed.
+pub fn use_steam(slots: &mut [Slot], share: f64) -> bool {
+    let Some((s, was)) = steam_worn(slots) else { return false };
+    let full = s.seconds / crate::phys::DT;
+    let st = slots[WORN].as_mut().unwrap();
+    st.payload = (st.payload as f64 + share * full).round().clamp(0.0, full.ceil()) as u64;
+    let pct = |x: f64| (x * 100.0).ceil() as u32;
+    steam_worn(slots).is_some_and(|(_, now)| pct(now) != pct(was))
 }
 
 /// A worn suit's air left, s, and charge left, J, from its stack's payload: the low 32 bits the share of the air
@@ -236,6 +299,9 @@ struct Material {
     uses: u16,
     #[serde(default)]
     prospect: f32,
+    /// Seconds of the steam worn a block dug takes (a steam drill's); 0: it needs none.
+    #[serde(default)]
+    draws: f64,
 }
 
 #[derive(Deserialize)]
@@ -265,6 +331,8 @@ pub struct Tool {
     pub prospect: f32,
     /// What its last use leaves in its slot (a metal tool's stick); None: nothing.
     pub leaves: Option<u16>,
+    /// Seconds of the steam worn a block dug takes (ADR 0402); out of steam it is no tool (`tool_at`).
+    pub draws: f64,
 }
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
@@ -303,8 +371,11 @@ impl Tool {
         self.kind.as_deref() == Some(HOE)
     }
 
-    /// It is the kind of tool block `d` names.
+    /// It is the kind of tool block `d` names; a steam drill fits rubble too, so it goes on through the rock it broke.
     pub fn fits(&self, d: &crate::blocks::Def) -> bool {
+        if self.draws > 0.0 && d.rubble_of.is_some() {
+            return true;
+        }
         d.tool.is_some() && self.kind.as_ref().is_none_or(|k| d.tool.as_ref() == Some(k))
     }
 
@@ -345,6 +416,8 @@ pub struct Def {
     pub armour: f32,
     /// A pressure suit's tank and battery.
     pub suit: Option<Suit>,
+    /// Steam worn on the back: how much, and whether it flies.
+    pub steam: Option<Steam>,
     /// A tank of oxygen: the empty one it leaves and the kg it holds (`refill`).
     pub breathes: Option<(u16, f64)>,
 }
@@ -368,6 +441,18 @@ pub fn hard_rock(d: &crate::blocks::Def) -> bool {
 /// The tool a stack is, if it is one.
 pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
     ITEMS.get(s?.item)?.tool.as_ref()
+}
+
+/// The tool in slot `k` as it digs now: a steam tool only with steam worn (ADR 0402), else it is as good as a bare hand.
+pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
+    tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0))
+}
+
+/// The steam `n` blocks dug with `t` take.
+pub fn drew(slots: &mut [Slot], t: &Tool, n: usize) {
+    if let Some((s, _)) = steam_worn(slots).filter(|_| t.draws > 0.0) {
+        use_steam(slots, n as f64 * t.draws / s.seconds);
+    }
 }
 
 /// The digs a tool's stack has left: its uses less the payload (the digs it has had); None for any other stack.
@@ -436,7 +521,7 @@ impl Items {
                     if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == HOE) || r.stack != 1 {
                         return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
+                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -470,6 +555,9 @@ impl Items {
             if !(0.0..=0.25).contains(&r.armour) || (r.armour > 0.0 && wear.is_none()) {
                 return Err(format!("item '{}': armour is worn and keeps off 0 to 0.25 of a blow", r.name));
             }
+            if r.steam.is_some_and(|s| !(s.seconds > 0.0 && s.seconds <= 600.0) || r.stack != 1 || r.pack > 0 || wear.is_some() || tool.is_some()) {
+                return Err(format!("item '{}': steam is worn in the pack's slot: no pack, clothes or tool, one a slot, 0 to 600 seconds", r.name));
+            }
             // a suit is worn on the chest, its numbers over 0
             if let Some(s) = &r.suit {
                 let ok = [s.air_s, s.air_kg, s.battery_j, s.heater].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm);
@@ -477,7 +565,7 @@ impl Items {
                     return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
                 }
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, breathes: None });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, breathes: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -616,7 +704,7 @@ pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
 /// open (the grid's cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
-    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
+    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0 || d.steam.is_some())) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
         && slots[WEAR_AT..OFFHAND].iter().enumerate().all(|(k, s)| s.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
 }
 
@@ -864,7 +952,7 @@ pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
 /// fastest by `time` (a dig's seconds with that tool in hand, `None` the bare hand's or a thing that is no tool);
 /// `cur` kept unless another is strictly faster. Never a slot past the hotbar.
 pub fn best_tool(slots: &[Slot], cur: usize, time: impl Fn(Option<&Tool>) -> f32) -> usize {
-    let t = |k: usize| time(tool(slots.get(k).copied().flatten()));
+    let t = |k: usize| time(tool_at(slots, k));
     let (mut best, mut fastest) = (cur, t(cur));
     for k in 0..HOTBAR.min(slots.len()) {
         if t(k) < fastest {
@@ -1050,7 +1138,7 @@ mod tests {
         let reach = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap().prospects();
         assert_eq!(["flint pick", "copper pick", "bronze pick"].map(reach), [Some(16.0), Some(24.0), Some(32.0)]);
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
-        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None };
+        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0 };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
     }
 
@@ -1085,6 +1173,58 @@ mod tests {
         let feeds = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().feeds;
         assert!(feeds("berries") > 0 && feeds("mushroom") > 0);
         assert_eq!((feeds("flint"), feeds("flint pick")), (0, 0));
+    }
+
+    /// ADR 0402: steam is worn in the pack's slot, a jetpack flies only while it has some, a tank alone never; it fills again.
+    #[test]
+    fn a_jetpack_flies_while_its_steam_lasts() {
+        let mut s = vec![None; SLOTS];
+        assert!(!jets(&s) && !use_steam(&mut s, 0.5));
+        s[WORN] = Some(Stack::new(ITEMS.named("steam tank").unwrap(), 1));
+        assert_eq!((worn_at(s[WORN].unwrap().item), worn_at(ITEMS.named("fibre cap").unwrap()), worn_at(ITEMS.named("stick").unwrap())), (Some(WORN), Some(WEAR_AT), None));
+        assert!(ape_fits(&s) && !jets(&s) && steam_worn(&s).unwrap().1 == 1.0);
+        s[WORN] = Some(Stack::new(ITEMS.named("steam jetpack").unwrap(), 1));
+        let secs = steam_worn(&s).unwrap().0.seconds;
+        let one = crate::phys::DT / secs;
+        let mut n = 0;
+        while jets(&s) {
+            use_steam(&mut s, one);
+            n += 1;
+        }
+        assert!((n as f64 * crate::phys::DT - secs).abs() < 0.1, "{n} steps");
+        assert!(use_steam(&mut s, -0.25) && jets(&s) && (steam_worn(&s).unwrap().1 - 0.25).abs() < 0.01);
+        use_steam(&mut s, -5.0);
+        assert_eq!(s[WORN].unwrap().payload, 0, "never over full");
+        // the client's own steps ahead of what it is told
+        jetted_since(&mut s, 7);
+        assert_eq!(s[WORN].unwrap().payload, 7);
+        s[WORN] = None;
+        jetted_since(&mut s, 7);
+        assert_eq!(s[WORN], None, "taken off");
+    }
+
+    /// ADR 0402: a steam drill digs faster than a steel pick while steam is worn, and is no tool without.
+    #[test]
+    fn a_steam_drill_digs_on_steam() {
+        let it = |n: &str| Some(Stack::new(ITEMS.named(n).unwrap(), 1));
+        let mut s = vec![None; SLOTS];
+        (s[0], s[1]) = (it("steam drill"), it("steel pick"));
+        assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
+        s[WORN] = it("steam tank");
+        let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
+        let rubble = BLOCKS.get(BLOCKS.id("granite rubble")).unwrap();
+        assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));
+        assert!(drill.speed > 1.5 * pick.speed && drill.grade == pick.grade && drill.kind == pick.kind);
+        assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 0);
+        drew(&mut s, pick, 50);
+        assert_eq!(steam_worn(&s).unwrap().1, 1.0, "a pick takes none");
+        let mut n = 0;
+        while tool_at(&s, 0).is_some() {
+            drew(&mut s, drill, 1);
+            n += 1;
+        }
+        assert!((150..=250).contains(&n), "{n} blocks a tank");
+        assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 1);
     }
 
     /// ADR 0402: a whole copper set keeps a third off a blow, worn and not carried; never all of one.

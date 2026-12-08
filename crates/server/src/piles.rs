@@ -144,6 +144,9 @@ impl Server {
                 // 0110), the ledger's "worn away"
                 let fit = tool.map_or(0, |t| cells.iter().filter(|(_, old)| BLOCKS.get(*old).is_some_and(|d| t.fits(d))).count());
                 let worn = c.slots[c.hand as usize].map_or(AIR, |s| s.item);
+                if let Some(t) = tool {
+                    items::drew(&mut slots, t, fit);
+                }
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
                     *self.matter_out.entry("worn").or_default() += mass(worn) - slots[c.hand as usize].map_or(0.0, |l| mass(l.item));
@@ -823,6 +826,9 @@ impl Server {
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
                 let k = c.hand as usize;
                 let worn = c.slots[k].map_or(AIR, |s| s.item);
+                if let Some(t) = tool.filter(|t| t.fits(d)) {
+                    items::drew(&mut c.slots, t, 1);
+                }
                 if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;
                     *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));

@@ -645,3 +645,9 @@ data/models/copper boots.toml
 data/models/copper boots.png
 data/models/wolf.toml
 data/models/wolf.png
+data/models/steam tank.toml
+data/models/steam tank.png
+data/models/steam jetpack.toml
+data/models/steam jetpack.png
+data/models/steam drill.toml
+data/models/steam drill.png

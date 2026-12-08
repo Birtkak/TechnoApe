@@ -1121,6 +1121,14 @@ impl App {
                 Some(Menu::Playtest) => None,
                 m => m,
             }),
+            // off-screen films: what the hotbar holds of clothes and gear, put on
+            "wear" => {
+                for k in 0..engine::items::HOTBAR {
+                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                        self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
+                    }
+                }
+            }
             // space twice within FLY_TAP seconds takes off or lands (creative, ADR 0023)
             "space" => {
                 let now = Instant::now();
@@ -2272,7 +2280,7 @@ impl App {
 
     /// The tool in hand, in survival (ADR 0110): what a dig's time comes from, as the server's does.
     pub(crate) fn hand_tool(&self) -> Option<&'static engine::items::Tool> {
-        engine::items::tool(self.inv.get(self.slot).copied().flatten()).filter(|_| !self.creative)
+        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.creative)
     }
 
     /// The nearest animal the look from `eye` along `fwd` meets within `herds::HIT_REACH`, before the aimed
@@ -2380,10 +2388,18 @@ impl App {
         self.swung(now, engine::hand::Swing::Strike);
     }
 
+    /// A steam drill in hand with steam worn, on a block it digs (ADR 0402).
+    fn drills(&self, m: u16) -> bool {
+        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.draws > 0.0 && t.fits(d))
+    }
+
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
     /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
+        // (a drill pushes at whatever it is held to, and never chops)
+        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.draws > 0.0);
+        let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
@@ -2555,6 +2571,10 @@ impl App {
         self.fx.play(fx::id("chip"), &fx::At::cell(&self.world, c, m));
         if let Some(d) = BLOCKS.get(m) {
             self.audio.play(&format!("dig.{}", d.sound), Some(self.world.block_centre(c)), HIT_GAIN, HIT_PITCH, false);
+        }
+        if self.drills(m) {
+            self.audio.play("drill", None, 1.0, 1.0, false);
+            self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
         }
     }
 
@@ -2840,6 +2860,9 @@ impl App {
             if let Some((k, s)) = engine::items::suit_worn(&self.inv) {
                 let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
                 hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
+            }
+            if let Some((_, left)) = engine::items::steam_worn(&self.inv) {
+                hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
             }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
             hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());

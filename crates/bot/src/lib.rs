@@ -599,7 +599,7 @@ impl Bot {
                 // held for its time, a little over, then dug (the server checks the hold, ADR 0034)
                 let shape = Shape::one(w.block_at(self.feet() + *d));
                 self.link.send(ToServer::Dig(Some(shape)));
-                let tool = engine::items::tool(self.slots.get(self.hand as usize).copied().flatten());
+                let tool = engine::items::tool_at(&self.slots, self.hand as usize);
                 let need = engine::edit::dig_time_with(w, &shape, tool) as f64;
                 self.digging = Some((self.after(need * 1.1 + 0.1), shape));
             }

@@ -1891,8 +1891,8 @@ impl App {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
             return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
-        // clothes go onto their part when it is bare (ADR 0298), on the inventory's screen, the one that shows it
-        if let Some(k) = ITEMS.get(st.item).and_then(|d| d.wear).map(|p| items::WEAR_AT + p as usize).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the inventory's screen, the one that shows it
+        if let Some(k) = items::worn_at(st.item).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
@@ -2052,14 +2052,14 @@ impl App {
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 head(p, wb[0], wb[1], "Pack");
                 if let Some(d) = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)) {
-                    rule(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &format!("{} - {} slots", d.name, d.pack), l.hot[0] + l.hot[2]);
+                    rule(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &back_label(d), l.hot[0] + l.hot[2]);
                 }
             }
             self.viewer_draw(p, l, season, pointer);
         } else {
             let worn = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item));
             match worn {
-                Some(d) => rule(p, l.rows[0], l.rows[1], &format!("{} - {} slots", d.name, d.pack), l.rows[0] + l.rows[2]),
+                Some(d) => rule(p, l.rows[0], l.rows[1], &back_label(d), l.rows[0] + l.rows[2]),
                 // a block's window has no room for a pack not worn
                 None if self.screen() != Screen::Inventory => {}
                 None => {
@@ -2652,7 +2652,7 @@ impl App {
         let (x, y) = (cx - size / 2.0, floor - size + 4.0);
         // shortcut: the pack is a block of its look's colour behind the shoulders, placed by the ape's proportions;
         // a model of each pack, worn, when packs get their own
-        let pack = self.inv.get(items::WORN).copied().flatten().and_then(|s| Some((BLOCKS.get(ITEMS.look(s.item))?, ITEMS.get(s.item)?.pack)));
+        let pack = self.inv.get(items::WORN).copied().flatten().and_then(|s| Some((BLOCKS.get(ITEMS.look(s.item))?, ITEMS.get(s.item)?.pack))).filter(|p| p.1 > 0);
         let pack = pack.map(|(d, n)| (crate::gpu::shown(d, season).0, n as f32 / COLS as f32));
         if let Some((c, rows)) = pack {
             // the pack behind it, larger the more rows it opens, standing out over and beside the shoulders
@@ -2917,6 +2917,11 @@ fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
     p.rect(b[0] + b[2] - 1.0, b[1] + 1.0, 1.0, b[3] - 2.0, c, 0);
 }
 
+/// The heading over the worn pack's rows: its slots, or steam gear's name alone.
+fn back_label(d: &items::Def) -> String {
+    if d.pack > 0 { format!("{} - {} slots", d.name, d.pack) } else { d.name.clone() }
+}
+
 /// The tooltip's second line for stack `s` in a slot of `h`, when there is something to say: a tool's uses left,
 /// what a pack opens worn, a stack's count against its size (creative's grid: the size).
 fn tip(h: Holder, s: Stack) -> Option<String> {
@@ -2929,6 +2934,9 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
         return Some(format!("Worn: +{} slots", d.pack));
+    }
+    if let Some(g) = ITEMS.get(s.item).and_then(|d| d.steam) {
+        return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));
     }
     // a full bucket's fluid in millibuckets, a block 1000 (bugs/2026-11-30_18-39-32)
     if ITEMS.get(s.item).is_some_and(|d| d.full.is_some()) {

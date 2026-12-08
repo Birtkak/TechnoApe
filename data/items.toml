@@ -637,6 +637,15 @@ grade = 3
 uses = 1600
 prospect = 48
 
+# The steam drill's bit (ADR 0402): twice steel's speed, `draws` the seconds of the steam worn a block takes (a steam tank's 20 s: 200
+# blocks); out of steam it is a bare hand.
+[[material]]
+name = "steam"
+speed = 16.0
+grade = 3
+uses = 4000
+draws = 0.1
+
 [[item]]
 name = "iron ingot"
 density = 7874
@@ -1059,3 +1068,28 @@ wear = "feet"
 warmth = 2.0
 armour = 0.05
 tip = ["blue: Worn: 2 C warmer against the cold", "yellow: Takes 5 % off bites and falling rock"]
+
+# Steam on your back (ADR 0402), in the pack's slot: fly or carry more. `steam`: the seconds a full one lasts and whether it flies.
+# One made is full; it fills again in 8 s beside a boiler with steam up.
+
+[[item]]
+name = "steam tank"
+stack = 1
+look = "iron"
+steam = { seconds = 20.0 }
+tip = ["Worn on the back: steam for tools", "Fills beside a boiler with steam up"]
+
+[[item]]
+name = "steam jetpack"
+stack = 1
+look = "iron"
+steam = { seconds = 12.0, jet = true }
+tip = ["Worn on the back: hold jump to fly", "Lifts 20 blocks over the ground below", "Fills beside a boiler with steam up"]
+
+[[item]]
+name = "steam drill"
+stack = 1
+look = "iron"
+tool = "pick"
+head = "steam"
+tip = ["Digs rock twice as fast as a steel pick", "Runs on the steam you wear on your back"]
