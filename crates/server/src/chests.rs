@@ -2,16 +2,16 @@
 use super::*;
 
 impl Server {
-    /// Whether feet at `at`'s reach the chest there: a block that exists, a chest's window, within `BENCH_REACH`.
+    /// Whether feet at `at`'s reach the chest there: a block that exists, a chest's window (or an ore cart on its rail), within `BENCH_REACH`.
     pub(super) fn reaches_chest(&self, at: Block, feet: DVec3) -> bool {
-        self.exists(at) && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.window.as_deref() == Some("chest")) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
+        self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
     /// Every tick: a chest whose block is no chest any more (dug, replaced) lays what it held there, nothing lost;
     /// an open window is told its slots each tick they changed; one walked away from (or gone) closes.
     pub(super) fn chests(&mut self) {
         // (a body not loaded yet reads as air: its chests wait for it, not spilled at the spawn)
-        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| BLOCKS.get(self.world.block(unkey(*k))).is_none_or(|d| d.window.as_deref() != Some("chest"))).collect();
+        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| !self.chest_at(unkey(*k))).collect();
         for k in gone {
             let slots = self.chests.remove(&k).unwrap();
             self.lay(unkey(k), slots.into_iter().flatten().collect(), (0, 0));

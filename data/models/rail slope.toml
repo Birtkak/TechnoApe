@@ -1,0 +1,75 @@
+# A draft rail slope (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (two iron rails up a wooden trestle); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 2.979, 0.565]
+size = [26, 2, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 9.343, 6.929]
+size = [26, 2, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [3.0, 15.707, 13.293]
+size = [26, 2, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [3.0, 22.071, 19.657]
+size = [26, 2, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [3.0, 28.435, 26.021]
+size = [26, 2, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [0, 6]
+
+[[part.boxes]]
+at = [6.0, 16.975, -9.475]
+size = [2, 3, 46]
+turn = [-45.0, 0.0, 0.0]
+uv = [60, 6]
+
+[[part.boxes]]
+at = [24.0, 16.975, -9.475]
+size = [2, 3, 46]
+turn = [-45.0, 0.0, 0.0]
+uv = [60, 6]
+
+[[part.boxes]]
+at = [5.0, 0.0, 27.0]
+size = [4, 26, 4]
+uv = [156, 6]
+
+[[part.boxes]]
+at = [5.2, 0.0, 14.0]
+size = [4, 13, 4]
+uv = [172, 6]
+
+[[part.boxes]]
+at = [23.0, 0.0, 27.0]
+size = [4, 26, 4]
+uv = [188, 6]
+
+[[part.boxes]]
+at = [23.2, 0.0, 14.0]
+size = [4, 13, 4]
+uv = [204, 6]
+
+[[part.boxes]]
+at = [4.0, 10.0, 27.5]
+size = [24, 3, 3]
+uv = [0, 55]

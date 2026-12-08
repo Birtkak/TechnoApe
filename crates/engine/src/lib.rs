@@ -40,6 +40,7 @@ pub mod power;
 pub mod links;
 pub mod shaft;
 pub mod radiation;
+pub mod rail;
 pub mod recipes;
 pub mod regolith;
 pub mod rigid;

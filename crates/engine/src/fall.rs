@@ -42,6 +42,10 @@ pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
     if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {
         return (world.block(near(world, b, 0, 0, -1)) == BLOCKS.id(crate::farm::FARMLAND)).then_some((0, 0, -1));
     }
+    // a rail lies on the ground
+    if crate::rail::ends(m).is_some() {
+        return BLOCKS.solid(world.block(near(world, b, 0, 0, -1))).then_some((0, 0, -1));
+    }
     // a seat (a bed, a chair) is lower than its cell: a torch stood on one floated over it, or leant from its side in
     // the air (bugs/2026-11-30_20-15-34)
     let holds = |(di, dj, dl): (i32, i32, i32)| BLOCKS.get(world.block(near(world, b, di, dj, dl))).is_some_and(|d| d.solid && !d.seat);

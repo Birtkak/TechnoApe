@@ -12,6 +12,7 @@
 # upright (joined up and down): a shaft that stands.
 # gearbox (joined on its six sides): turns a line round a corner, up or down, and branches it, all at one speed.
 # belt (joined on its four sides): a conveyor, at its line's speed (`shaft::pace`: 1 m/s about 0.55 rad/s, doubling with it, 2 at most).
+# rail (joined on its four sides): a driven rail, which pulls carts (`rail`).
 # step (an axle along its turn): the end its turn points to turns `ratio` times as fast as the other, with so much less torque.
 # engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
 #   falling evenly to nothing at `speed` (rad/s), so it never runs away; without steam, nothing.
@@ -175,3 +176,10 @@ inertia = 60.0
 friction = 5.0
 torque = 400.0
 speed = 0.75
+
+# The driven rail (ADR 0402): pulls the carts on it.
+[[part]]
+block = "driven rail"
+kind = "rail"
+inertia = 1.0
+friction = 5.0

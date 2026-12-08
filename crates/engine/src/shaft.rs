@@ -36,6 +36,8 @@ pub enum Kind {
     Step { ratio: f64 },
     /// A conveyor (`belt`): joins on its four sides, all at one speed, and carries what is on it.
     Belt,
+    /// A driven rail (`rail`): joins on its four sides, and pulls the carts on it.
+    Rail,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
     /// Takes `torque` N m while it works; full rate at `speed` rad/s.
@@ -53,7 +55,7 @@ pub struct Part {
 impl Part {
     /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
-        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox | Kind::Upright | Kind::Belt)
+        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox | Kind::Upright | Kind::Belt | Kind::Rail)
     }
 
     /// A machine the shaft drives: its model lies along the way it is joined (`links::turn`).
@@ -123,11 +125,12 @@ impl Parts {
                 "upright" if !load && !wheel => Kind::Upright,
                 "gearbox" if !load && !wheel => Kind::Gearbox,
                 "belt" if !load && !wheel => Kind::Belt,
+                "rail" if !load && !wheel => Kind::Rail,
                 "step" if !load && !wheel => Kind::Step { ratio: pos(r.ratio, "ratio")? },
                 "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
                 "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "wheel" | "shaft" | "upright" | "gearbox" | "belt" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
-                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, belt, step, engine, load)")),
+                "wheel" | "shaft" | "upright" | "gearbox" | "belt" | "rail" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
+                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, belt, rail, step, engine, load)")),
             };
             if !(r.friction.is_finite() && r.friction >= 0.0) {
                 return Err(format!("{who}: friction is a number, 0 or more"));

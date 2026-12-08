@@ -1100,3 +1100,17 @@ stack = 1
 look = "iron"
 grapple = true
 tip = ["Hold the place button: pulls you to a block", "Reaches 24 blocks, let go to drop", "Runs on the steam you wear on your back"]
+
+# The carts (ADR 0402; crates/engine/src/rail.rs): put on a rail with the place button, taken up with the dig button.
+
+[[item]]
+name = "minecart"
+stack = 1
+look = "iron"
+tip = ["Goes on a rail: ride it", "Forward pushes off, jump gets out"]
+
+[[item]]
+name = "ore cart"
+stack = 1
+look = "iron"
+tip = ["Goes on a rail: carries 27 stacks", "Chutes and conveyors fill and empty it", "Walk against it to push it"]

@@ -64,6 +64,10 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: flywheel", "/give flywheel 1"),
     ("Give: conveyors", "/give conveyor 16"),
     ("Give: steam digger", "/give steam digger 1"),
+    ("Give: rails", "/give rail 64"),
+    ("Give: driven rails", "/give driven rail 16"),
+    ("Give: minecart", "/give minecart 1"),
+    ("Give: ore cart", "/give ore cart 1"),
     ("Give: boiler casings", "/give boiler casing 26"),
     ("Give: safety valve", "/give safety valve 1"),
     ("Give: pump", "/give pump 1"),
@@ -921,7 +925,7 @@ impl App {
             // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
             "R" if self.telescope_in_hand() => self.looking = true,
             // (a door, a chest or a seat looked at is used, whatever is in hand)
-            "R" if !self.spectator && !self.hammer && !self.flying && self.use_target().is_none() && engine::items::grapple_at(&self.inv, self.slot) => self.fire_hook(),
+            "R" if !self.spectator && !self.hammer && !self.flying && self.use_target().is_none() && self.aim_cart.is_none() && engine::items::grapple_at(&self.inv, self.slot) => self.fire_hook(),
             "up" | "down" if self.looking => self.glass = glass_step(self.glass, a == "up"),
             a if a.starts_with("glass:") => {
                 if let Ok(z) = a[6..].parse::<f64>() {
@@ -942,6 +946,9 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
                 }
             }
+            // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
+            "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
+            "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
             // hand, before a pick-up, a pour, a strike or a place against it
             // a fire tool on a furnace lights it (ADR 0283), before its window opens
@@ -1423,6 +1430,8 @@ impl App {
                     self.resize(nw, nh);
                 }
             }
+            // the forward or the jump key held, and let go
+            "walk" | "jump" | "halt" => (self.act_walk, self.act_jump) = (a == "walk", a == "jump"),
             // fly:<m/s> as the playtest menu's step: flying at that speed, for scripted flights (ADR 0073)
             a if a.starts_with("fly:") => (self.flying, self.fly_speed) = (true, a[4..].parse::<f64>().unwrap_or(250.0).clamp(1.0, phys::FLY_MAX)),
             _ => {
@@ -2754,6 +2763,7 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.aim_cart = self.cart_aimed(p.pos, p.fwd);
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
         let thing = self.thing_aimed(p.pos, p.fwd);
@@ -3035,6 +3045,8 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+        } else if let (Some(name), None, false) = (self.cart_name(), self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, name, 0, 0, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             // a plant or pick-up with a model of its own (the reeds): its picture, not the block its item's look is
             let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0));
@@ -3235,6 +3247,7 @@ impl App {
     /// jump of metres (a teleport, a respawn). The first answer places the player.
     pub(crate) fn reconcile(&mut self, step: u32, server: phys::Player, hunger: f64, t: f64) {
         self.server_hunger = hunger;
+        self.got_out = self.got_out.filter(|s| *s > step);
         if !self.spawned {
             (self.me, self.prev, self.spawned, self.hunger) = (server, server.pos, true, hunger);
             self.steps.retain(|s| s.0 > step);
@@ -3252,7 +3265,8 @@ impl App {
         }
         self.skipped = 0;
         // (the faster the player, the more a few lost steps move it: no jump yet)
-        let jump = is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        // (in a cart it is drawn where the cart is: `ride`)
+        let jump = self.rides().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
         if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)

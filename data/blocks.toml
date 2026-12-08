@@ -3207,3 +3207,238 @@ sound = "metal"
 colour = [0.40, 0.43, 0.47]
 colour2 = [0.30, 0.33, 0.36]
 pattern = "plain"
+
+# Rails (ADR 0402; crates/engine/src/rail.rs): a rail's block is its shape, which the server turns to meet the rails beside it. The driven rail is on a
+# shaft line: it pulls the carts on it while the line turns and stops them when it stands.
+
+[[block]]
+id = 400
+name = "rail"
+model = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 401
+name = "rail 1"
+model = "rail"
+turn = 1
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 402
+name = "rail curve"
+model = "rail curve"
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 403
+name = "rail curve 1"
+model = "rail curve"
+turn = 1
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 404
+name = "rail curve 2"
+model = "rail curve"
+turn = 2
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 405
+name = "rail curve 3"
+model = "rail curve"
+turn = 3
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 406
+name = "rail slope"
+model = "rail slope"
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 407
+name = "rail slope 1"
+model = "rail slope"
+turn = 1
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 408
+name = "rail slope 2"
+model = "rail slope"
+turn = 2
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 409
+name = "rail slope 3"
+model = "rail slope"
+turn = 3
+drops = "rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 410
+name = "driven rail"
+model = "driven rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 411
+name = "driven rail 1"
+model = "driven rail"
+turn = 1
+drops = "driven rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 412
+name = "driven rail 2"
+model = "driven rail"
+turn = 2
+drops = "driven rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"
+
+[[block]]
+id = 413
+name = "driven rail 3"
+model = "driven rail"
+turn = 3
+drops = "driven rail"
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.45, 0.31, 0.18]
+pattern = "planks"

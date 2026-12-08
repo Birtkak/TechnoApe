@@ -1326,7 +1326,7 @@ impl App {
 
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
-        self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
+        self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
     /// Sort (button or key, the developer 2026-11-30): the pack's rows merged and laid in the item list's order

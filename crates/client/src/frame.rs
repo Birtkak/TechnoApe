@@ -242,9 +242,9 @@ impl App {
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
             let mut inp = Input {
-                mv: [if auto { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
+                mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
                 // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
-                jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
+                jump: auto || self.act_jump || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
@@ -282,7 +282,11 @@ impl App {
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
+                let rode = self.rides().is_some();
                 self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
+                if rode && self.seat.is_none() {
+                    self.got_out = Some(self.next_step);
+                }
                 // the metres fallen since the ground was left (a flight or a swim is no fall)
                 // (nothing is added in the step that changes the frame the place is told in: `prev` is still
                 // in the old one)
@@ -368,6 +372,7 @@ impl App {
             // the look turns every frame; the position is drawn between the last two physics steps, plus what
             // is left of the last correction
             self.smooth *= (-dt / CORRECT_S).exp();
+            self.ride();
             let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
             // the body as last stepped, with the turn, tilt and roll the next step takes shown now; the head's
             // pitch over its horizon
@@ -562,7 +567,7 @@ impl App {
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     let was = self.seat.is_some();
-                    (self.seat, self.seat_told) = (s, s);
+                    (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
                     // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
                     // panel open (only once the server has laid the ape down; it closes when the ape gets up)
                     if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
@@ -734,6 +739,7 @@ impl App {
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
+                Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {
@@ -1832,6 +1838,7 @@ impl App {
         }
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
+        self.models.carts = self.carts_shown();
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)

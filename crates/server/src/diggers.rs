@@ -54,7 +54,7 @@ impl Server {
     /// The chest beside the digger at `b` with room for all of `gives`.
     fn digs_into(&self, b: Block, gives: &[u16]) -> Option<(Block, Vec<Slot>)> {
         [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| Block { pos: b.pos + d, ..b }).into_iter().find_map(|c| {
-            BLOCKS.get(self.world.block(c)).filter(|d| d.window.as_deref() == Some("chest"))?;
+            self.chest_at(c).then_some(())?;
             let mut slots = self.chests.get(&key(c)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]);
             gives.iter().all(|g| items::add(&mut slots, 0..items::CHEST_SLOTS, Stack::new(*g, 1)) == 0).then_some((c, slots))
         })

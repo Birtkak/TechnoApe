@@ -990,6 +990,8 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
+    /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
+    pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -1093,6 +1095,7 @@ impl Models {
             slosh: Slosh::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
+            carts: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -1709,6 +1712,17 @@ impl Models {
             }
             put(hook, to - z * 0.3, 1.0);
         }
+        // the carts, standing on their track, along z
+        for &(body, ore, at, z, turns) in &self.carts {
+            let (Some(m), Some(&(cam, turn))) = (by_name(if ore { engine::rail::ORE } else { engine::rail::RIDE }), cams.get(body)) else { continue };
+            if (at - cam).length() > NEAR_M {
+                continue;
+            }
+            let x = (at - world.bodies[body].centre).cross(z).normalize_or(z.any_orthonormal_vector());
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
+            let roll = self.list[m].0.model.clips.iter().position(|c| c.name == "roll");
+            inst[m].push((roll, turns.rem_euclid(1.0), f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
+        }
         // the steam diggers' rods, down the middle of the hole each bored under itself and through the caves it met, the bit at its foot; turning as the rig
         let digger = BLOCKS.id("steam digger");
         for (b, _) in world.models.iter().filter(|m| *m.1 == digger) {
@@ -2097,7 +2111,7 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
 /// outline of it in the look-at is drawn in too (bugs/2026-12-06_15-05-21).
 pub(crate) fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
-        Some(d) if d.hangs => hang(engine::fall::held_from(world, b)),
+        Some(d) if d.hangs && engine::rail::ends(d.id).is_none() => hang(engine::fall::held_from(world, b)),
         Some(d) => turned(engine::links::turn(d.id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))),
         None => Mat4::IDENTITY,
     }

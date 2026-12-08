@@ -8,7 +8,7 @@ use glam::{DVec3, IVec3};
 
 /// m/s at most, however fast its line turns: what a stack still stops from before a chest, and rounds a corner at.
 const MOST: f64 = 2.0;
-/// How far along the belt a stack stops, 0..1, when a chest or a machine stands at its end: there the server puts it in.
+/// How far along the belt a stack stops, 0..1, when a chest, a machine or a rail is at its end: there the server puts it in, or it waits for a cart.
 pub const STOP: f64 = 0.7;
 
 /// The grid step belt `m` runs; None for any other block.
@@ -65,7 +65,7 @@ pub fn touched(world: &World, p: DVec3, n: DVec3) -> DVec3 {
     }
     let (s, off) = along(world, b, d, p);
     let ahead = world.block(Block { pos: b.pos + d, ..b });
-    let v = if s > STOP && (holder(ahead) || BLOCKS.get(ahead).is_some_and(|d| d.name == "chute")) { 0.0 } else { v };
+    let v = if s > STOP && (holder(ahead) || crate::rail::ends(ahead).is_some() || BLOCKS.get(ahead).is_some_and(|d| d.name == "chute")) { 0.0 } else { v };
     top * v + way(world, b, IVec3::new(-d.y, d.x, 0)) * (0.5 - off) * v
 }
 

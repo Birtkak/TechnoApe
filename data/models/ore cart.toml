@@ -1,0 +1,186 @@
+# A draft ore cart (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a deep box of oak boards strapped with iron on four wheels); made by tools/paint_machines.py.
+colours = ["log"]
+item = 0.8
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.9, 13.2, 3.0]
+size = [18, 2, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 13.0, 2.0]
+size = [2, 19, 28]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [4.5, 12.5, 5.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [4.5, 12.5, 15.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [4.5, 12.5, 25.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [25.0, 13.0, 2.0]
+size = [2, 19, 28]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [24.5, 12.5, 5.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [24.5, 12.5, 15.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [24.5, 12.5, 25.0]
+size = [3, 20, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 2.0]
+size = [18, 19, 2]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 28.0]
+size = [18, 19, 2]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [4.6, 31.0, 1.6]
+size = [3, 2, 29]
+uv = [0, 47]
+
+[[part.boxes]]
+at = [24.6, 31.0, 1.6]
+size = [3, 2, 29]
+uv = [0, 47]
+
+[[part.boxes]]
+at = [7.1, 31.1, 1.7]
+size = [18, 2, 3]
+uv = [64, 47]
+
+[[part.boxes]]
+at = [7.1, 31.1, 27.7]
+size = [18, 2, 3]
+uv = [64, 47]
+
+[[part.boxes]]
+at = [9.0, 10.0, 2.0]
+size = [3, 3, 28]
+uv = [106, 47]
+
+[[part.boxes]]
+at = [20.0, 10.0, 2.0]
+size = [3, 3, 28]
+uv = [106, 47]
+
+[[part.boxes]]
+at = [7.0, 9.5, 0.0]
+size = [18, 4, 2]
+uv = [168, 47]
+
+[[part.boxes]]
+at = [7.0, 9.5, 30.0]
+size = [18, 4, 2]
+uv = [168, 47]
+
+[[part]]
+name = "axle 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 2.25, 2.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 8.0, 7.0]
+size = [20, 2, 2]
+uv = [208, 47]
+
+[[part.boxes]]
+at = [5.5, 5.0, 4.0]
+size = [2, 8, 8]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [5.5, 5.0, 4.0]
+size = [2, 8, 8]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [24.5, 5.0, 4.0]
+size = [2, 8, 8]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [24.5, 5.0, 4.0]
+size = [2, 8, 8]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 78]
+
+[[part]]
+name = "axle 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 2.25, 6.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 8.0, 23.0]
+size = [20, 2, 2]
+uv = [208, 47]
+
+[[part.boxes]]
+at = [5.5, 5.0, 20.0]
+size = [2, 8, 8]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [5.5, 5.0, 20.0]
+size = [2, 8, 8]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [24.5, 5.0, 20.0]
+size = [2, 8, 8]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [24.5, 5.0, 20.0]
+size = [2, 8, 8]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 78]
+
+# roll: its wheels once round; the client plays it by the way the cart went
+[[clip]]
+name = "roll"
+length = 1.0
+loop = true
+key = [
+  { part = "axle 0", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle 0", t = 1.0, turn = [360, 0, 0] },
+  { part = "axle 1", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle 1", t = 1.0, turn = [360, 0, 0] },
+]

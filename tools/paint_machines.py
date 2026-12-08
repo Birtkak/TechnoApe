@@ -1395,6 +1395,162 @@ def digger_bit():
     return m.write("copper", "two crossed iron beams set with steel picks round a point")
 
 
+def sleeper(key):
+    return pc.wood(("sleeper", key))
+
+
+def railhead(face, x, y, w, h):
+    """Iron rail: worn bright on top, rusty brown at its foot."""
+    if face == "top":
+        return pc.R("steel", 5.0 + pc.rnd("railhead", x, y))
+    return pc.R("wrought iron", 4.0 - 1.4 * y / max(1, h - 1) + 0.8 * pc.rnd("rail side", face, x, y))
+
+
+def straight(m):
+    """Four sleepers and two rails along z, 18 px apart."""
+    for k in range(4):
+        m.box((3, 0, 2 + 8 * k), (26, 2, 4), sleeper(k))
+    for x in (6, 24):
+        m.box((x, 2, 0), (2, 3, 32), railhead, share="rail")
+
+
+def rail():
+    m = Parts("rail", w=256)
+    straight(m)
+    return m.write("hematite", "two iron rails on four sleepers")
+
+
+def rail_curve():
+    """A quarter turn from its +z side to its +x side, about the corner between them."""
+    m = Parts("rail curve", w=256)
+    for k in range(4):
+        a = 11.25 + 22.5 * k
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        m.box((32 - 16 * c - 13, 0.01 * k, 32 - 16 * s - 2), (26 if k in (0, 3) else 24, 2, 4), sleeper(("curve", k)), (0, -a, 0))
+    for r, n in ((7, 4), (25, 8)):
+        long = round(2 * (r + 1) * math.tan(math.radians(45 / n)) + 0.5)
+        for k in range(n):
+            a = 90 / n * (k + 0.5)
+            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+            m.box((32 - r * c - 1, 2 + 0.02 * (k % 2), 32 - r * s - long / 2), (2, 3, long), railhead, (0, -a, 0), f"curve rail {r}")
+    return m.write("hematite", "two iron rails bent round a corner on four sleepers")
+
+
+def rail_slope():
+    """Up from its -z side at the floor to its +z side a block higher, on a trestle."""
+    m = Parts("rail slope", w=256)
+    r = math.sqrt(0.5)
+
+    def lean(x, along, up, size, paint, share=None):
+        # `along` px from the slope's middle, its foot `up` px off it
+        d = up + size[1] / 2
+        m.box((x, 16 + along * r + d * r - size[1] / 2, 16 + along * r - d * r - size[2] / 2), size, paint, (-45, 0, 0), share)
+
+    for k in range(5):
+        lean(3, -18 + 9 * k, 0, (26, 2, 4), sleeper(("slope", k)))
+    for x in (6, 24):
+        lean(x, 0, 2, (2, 3, 46), railhead, "slope rail")
+    for x in (5, 23):
+        m.box((x, 0, 27), (4, 26, 4), pc.wood(("trestle", x)))
+        m.box((x + 0.2, 0, 14), (4, 13, 4), pc.wood(("trestle short", x)))
+    m.box((4, 10, 27.5), (24, 3, 3), pc.wood("trestle beam"))
+    return m.write("hematite", "two iron rails up a wooden trestle")
+
+
+def driven_rail():
+    """A rail with a bronze chain wheel at each end and a toothed belt between them, its dogs pointing to +z; on a side where a shaft joins, an iron
+    standard with the shaft's bearing."""
+    m = Parts("driven rail", w=256, turn=None)
+    straight(m)
+    m.box((10, 1.5, 1), (12, 2, 30), pc.metal("driven bed", ramp="wrought iron"))
+    for k, z in enumerate((5, 27)):
+        m.part(f"roller {k}", [4, 1, z / 4])
+        m.box((8, 2.5, z - 2), (16, 3, 3), pc.metal("drive roller", ramp="bronze"), share="drive roller")
+    m.part("dogs", [4, 4, 4])
+    for k in range(4):
+        for side, x in ((1, 11.4), (-1, 15.6)):
+            m.box((x, 3.6, 8 * k + 2.5), (5, 2, 2), pc.metal("dog", ramp="copper nugget"), (0, -35 * side, 0), "dog")
+    for side, x in (("-x", 0), ("+x", 28)):
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((x, 0, 12), (4, 20, 8), pc.metal("drive standard", ramp="wrought iron"), share="drive standard")
+        m.box((x - 1 if x else x + 3.2, 13, 13), (2, 6, 6), pc.metal("drive bearing", ramp="bronze"), share="drive bearing")
+    keys = ['  { part = "dogs", t = 0.0, move = [0, 0, 0] },', '  { part = "dogs", t = 0.25, move = [0, 0, 2] },']
+    return m.write("copper", "iron rails with bronze rollers and a belt of copper dogs between them", more=working(keys + about("x", "roller 0", 0.25, 90) + about("x", "roller 1", 0.25, 90), 0.25))
+
+
+def tub(ramp, tone):
+    """A wall of riveted plate: a bright rim, rivets under it and along the foot, rust in the corners."""
+    def p(face, x, y, w, h):
+        n = 0.8 * pc.rnd("tub", ramp, face, x, y)
+        if face == "top":
+            return pc.R(ramp, 6 + n)
+        if y in (2, h - 3) and x % 4 == 2:
+            return pc.R(ramp, tone + 2.4)
+        if pc.rnd("rust", face, x // 2, y // 2) > 0.9 - 0.15 * y / h:
+            return pc.R("copper nugget", 1.4 + n)
+        return pc.R(ramp, tone + n - 1.2 * y / h)
+    return p
+
+
+def undercarriage(m):
+    """The cart's frame with a buffer at each end, and two axles of flanged wheels, 8 px across, that stand on the rails (5 px up)."""
+    for x in (9, 20):
+        m.box((x, 10, 2), (3, 3, 28), pc.wood(("cart sill", x)), share="cart sill")
+    for z in (0, 30):
+        m.box((7, 9.5, z), (18, 4, 2), pc.metal("buffer", ramp="wrought iron"), share="buffer")
+    for k, z in enumerate((8, 24)):
+        m.part(f"axle {k}", [4, 9 / 4, z / 4])
+        m.box((6, 8, z - 1), (20, 2, 2), pc.metal("cart axle", ramp="steel"), share="cart axle")
+        for x in (5.5, 24.5):
+            for t in (0, 45):
+                m.box((x, 5, z - 4), (2, 8, 8), rim(8, "wrought iron", True), (t, 0, 0), "cart wheel")
+
+
+ROLL = """
+# roll: its wheels once round; the client plays it by the way the cart went
+[[clip]]
+name = "roll"
+length = 1.0
+loop = true
+key = [
+"""
+
+
+def rolls():
+    return ROLL + "\n".join(about("x", "axle 0", 1.0) + about("x", "axle 1", 1.0)) + "\n]\n"
+
+
+def minecart():
+    """An open iron tub to sit in, wider at the rim, on four flanged wheels; along z."""
+    m = Parts("minecart", w=256)
+    m.box((7, 13, 3), (18, 2, 26), pc.wood("cart floor", 6))
+    for x, a in ((5, 8), (25, -8)):
+        m.box((x, 13.5, 2), (2, 14, 28), tub("wrought iron", 4), (0, 0, a), "cart side")
+    for z, a in ((1.5, -6), (28.5, 6)):
+        m.box((6, 13.5, z), (20, 14, 2), tub("wrought iron", 4), (a, 0, 0), "cart end")
+    m.box((7, 17, 19), (18, 2, 8), pc.wood("cart seat"))
+    undercarriage(m)
+    return m.write("hematite", "an open iron tub with a plank seat on four wheels", item=0.8, more=rolls())
+
+
+def ore_cart():
+    """A deep box of oak boards strapped with iron, on the same wheels; along z."""
+    m = Parts("ore cart", w=256)
+    m.box((6.9, 13.2, 3), (18, 2, 26), pc.wood("ore floor", 6))
+    for x in (5, 25):
+        m.box((x, 13, 2), (2, 19, 28), boards(("ore side", x), 4), share="ore side")
+        for z in (5, 15, 25):
+            m.box((x - 0.5, 12.5, z), (3, 20, 2), pc.metal("ore strap", ramp="wrought iron"), share="ore strap")
+    for z in (2, 28):
+        m.box((7, 13, z), (18, 19, 2), boards(("ore end", z), 4), share="ore end")
+    for x in (4.6, 24.6):
+        m.box((x, 31, 1.6), (3, 2, 29), pc.metal("ore rim", ramp="wrought iron"), share="ore rim")
+    for z in (1.6, 27.6):
+        m.box((7.1, 31.1, z + 0.1), (18, 2, 3), pc.metal("ore rim end", ramp="wrought iron"), share="ore rim end")
+    undercarriage(m)
+    return m.write("log", "a deep box of oak boards strapped with iron on four wheels", item=0.8, more=rolls())
+
+
 def dial(face, x, y, w, h):
     """A gauge's face: cream, ticks round it, a red needle."""
     dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
@@ -1407,7 +1563,7 @@ def dial(face, x, y, w, h):
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

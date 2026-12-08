@@ -1511,6 +1511,31 @@ grid = ["LIL", "GSG", "LPL"]
 key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"], I = "steel ingot", G = "bronze cog", S = "wooden shaft", P = "steel plate" }
 out = ["steam digger", 1]
 
+# Rails and carts (ADR 0402): iron on sticks; the driven rail, a belt of cogs on a shaft; a tub of iron plates, and a chest on one.
+[[recipe]]
+name = "rail"
+grid = ["I I", "ISI", "I I"]
+key = { I = "iron ingot", S = "stick" }
+out = ["rail", 16]
+
+[[recipe]]
+name = "driven rail"
+grid = ["IGI", "ISI", "IGI"]
+key = { I = "iron ingot", G = "bronze cog", S = "wooden shaft" }
+out = ["driven rail", 4]
+
+[[recipe]]
+name = "minecart"
+grid = ["P P", "PPP"]
+key = { P = "iron plate" }
+out = ["minecart", 1]
+
+[[recipe]]
+name = "ore cart"
+grid = ["C", "M"]
+key = { C = "chest", M = "minecart" }
+out = ["ore cart", 1]
+
 # Its fire, the portable boiler's grate four times over. Over 180 C (10 bar) its heat is its pressure, which the server raises while
 # its steam is not used (crates/engine/src/boiler.rs).
 [[furnace]]

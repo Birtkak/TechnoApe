@@ -49,7 +49,7 @@ impl Server {
         let m = self.world.block(b);
         if RECIPES.furnace(m).is_some() {
             Some(Holds::Furnace)
-        } else if BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+        } else if self.chest_at(b) {
             Some(Holds::Chest)
         } else {
             None
