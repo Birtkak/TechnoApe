@@ -688,6 +688,7 @@ life = [0.2, 0.6]
 size = [2.0, 5.0]
 size_curve = [[0.0, 1.0], [1.0, 0.2]]
 look = "square"
+face = "puff"
 gradient = [[0.0, "lamp light"], [0.3, "lamp"], [1.0, "copper dark"]]
 glow = 8.0
 
