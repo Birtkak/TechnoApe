@@ -11,6 +11,7 @@
 //! water costs nothing, and untouched sea is not stored at all: it is generated from the seed like terrain.
 use crate::interior::{HEAT_PACE, LIGHT};
 use crate::world::FxMap;
+use std::cell::Cell as Kept;
 
 pub mod phases;
 
@@ -109,21 +110,34 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
 /// ground only from SPREAD deep: a puddle's edge stops instead of crawling on. Not where that ground leads to a drop
 /// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
 /// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
-fn spreads(nodes: &[Node], a: &Node, b: &Node) -> bool {
-    b.floor < a.floor || a.water >= SPREAD || a.water >= MIN && (b.water != 0 && b.kind == a.kind || b.floor == a.floor && nearer(nodes, a, b))
+fn spreads(nodes: &[Node], near: &[Kept<u8>], a: u32, b: u32) -> bool {
+    let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
+    y.floor < x.floor || x.water >= SPREAD || x.water >= MIN && (y.water != 0 && y.kind == x.kind || y.floor == x.floor && nearer(nodes, near, a, b))
 }
 /// Whether a drop lies within DROP blocks of b, and nearer to it than to a: water runs to the edge, not along it or back.
-fn nearer(nodes: &[Node], a: &Node, b: &Node) -> bool {
-    (1..=DROP).find(|&k| drops(nodes, b, k)).is_some_and(|k| !drops(nodes, a, k))
+fn nearer(nodes: &[Node], near: &[Kept<u8>], a: u32, b: u32) -> bool {
+    (1..=DROP).find(|&k| drops(nodes, near, b, k)).is_some_and(|k| !drops(nodes, near, a, k))
 }
 /// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
 const DROP: u32 = 4;
 /// Whether a drop lies within `far` blocks of b over level ground, as far as the gaps are stored (the water that came
-/// by stored them).
-fn drops(nodes: &[Node], b: &Node, far: u32) -> bool {
-    let to = |l: &Link| &nodes[l.to as usize];
-    b.links.iter().any(|l| to(l).floor < b.floor) || far > 1 && b.links.iter().any(|l| to(l).floor == b.floor && drops(nodes, to(l), far - 1))
+/// by stored them). `near` keeps the answers while no link changes, a byte a node: bit k - 1 set once `far` = k was
+/// asked, bit k + 3 its answer; empty, nothing is kept. (A film over a wide floor asked the same ground a million times
+/// a step.)
+fn drops(nodes: &[Node], near: &[Kept<u8>], b: u32, far: u32) -> bool {
+    let kept = near.get(b as usize);
+    if let Some(m) = kept.map(Kept::get).filter(|m| m >> (far - 1) & 1 != 0) {
+        return m >> (far + 3) & 1 != 0;
+    }
+    let n = &nodes[b as usize];
+    let floor = |l: &Link| nodes[l.to as usize].floor;
+    let yes = n.links.iter().any(|l| floor(l) < n.floor) || far > 1 && n.links.iter().any(|l| floor(l) == n.floor && drops(nodes, near, l.to, far - 1));
+    if let Some(c) = kept {
+        c.set(c.get() | 1 << (far - 1) | (yes as u8) << (far + 3));
+    }
+    yes
 }
+const _: () = assert!(DROP <= 4);
 /// Layers of fluid a gap may hold (liquids.md "Mixing in the world": the first guess). At the cap a pour of a new
 /// fluid is refused, a flow of one passes nothing, and what an edit joins past it is pushed out and booked.
 pub const LAYERS: usize = 4;
@@ -534,8 +548,6 @@ pub struct Node {
     quiet: u16,
     /// Its neighbour columns are stored (once stored, a column stays stored).
     rim: bool,
-    /// The step that last listed it (`step`'s set without a sort).
-    seen: u32,
     /// The water the clients were last told about (the wire's dead band).
     sent: i64,
     /// A river column's friction (`drag_for`; 0: still water's) and its surface's fall a column, units.
@@ -770,7 +782,8 @@ pub struct Liquids {
     pub stepped: u64,
     /// Steps taken: `settle` and `run_reaches` run on its multiples, so a save keeps it (W5).
     pub steps: u64,
-    epoch: u32,
+    /// Each node's place among those the step works on, from 1 (`Moved`; 0: not among them), all 0 between steps.
+    at: Vec<u32>,
     /// A fluid other than water was ever stored: only then does a step sort out two kinds flowing into one gap.
     other: bool,
     /// Viscosities set by a test (`set_viscosity`), by kind; empty: the rows'.
@@ -845,6 +858,31 @@ pub struct Liquids {
     films: FxMap<u32, f64>,
 }
 
+/// What one link lets out this step (`Link::v`, `out`, `frac`), and whether it falls into the gap it leads to (its
+/// surface under the opening).
+#[derive(Clone, Copy)]
+struct Out {
+    v: i32,
+    out: i32,
+    frac: i32,
+    falls: bool,
+}
+/// A link with flow or speed this step: its ends, its `Out`, the index of the link back and the fluid it carries.
+struct Run {
+    from: u32,
+    to: u32,
+    at: u32,
+    back: u16,
+    kind: u8,
+}
+/// What `carry_out` did: the awake nodes and then those they reached, which of them move, and the fluid that came into a
+/// layer of another (receiver, kind, units, sender).
+struct Moved {
+    touched: Vec<u32>,
+    moving: Vec<bool>,
+    foreign: Vec<(u32, u8, i64, u32)>,
+}
+
 /// What a level difference needs to move fluid (`pushes`): each body's speed-up a step, each fluid's friction, the
 /// densities of layers (empty while only water was stored).
 struct Push {
@@ -852,13 +890,16 @@ struct Push {
     rows: Vec<i64>,
     dens: Vec<i64>,
     most: usize,
+    /// `drops`' answers, kept for a step (empty elsewhere: the links may change between two looks).
+    near: Vec<Kept<u8>>,
 }
 
-/// Whether `x`'s fluid would move into `y` across their link (step 3's test, and `lay`'s shore): a thick fluid only
+/// Whether node a's fluid would move into b across their link (step 3's test, and `lay`'s shore): a thick fluid only
 /// while the speed a step gives it outlasts its friction (else it never sleeps).
-fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, x: &Node, y: &Node) -> bool {
+fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, a: u32, b: u32) -> bool {
+    let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
     let (lo, hi) = window(x, y);
-    let Some(hy) = (if spreads(nodes, x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
+    let Some(hy) = (if spreads(nodes, &p.near, a, b) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
     let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
     let visc = p.rows[(x.kind as usize).min(p.rows.len() - 1)];
     let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, p.cgs[x.col.body() as usize], visc, area) };
@@ -876,7 +917,7 @@ impl Liquids {
     fn push(&self, g: &impl Ground) -> Push {
         let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
         let rows = if self.viscosity.is_empty() { crate::fluids::FLUIDS.rows.iter().map(|r| r.viscosity as i64).collect() } else { self.viscosity.clone() };
-        Push { cgs: pulls.map(cg), rows, dens: if self.other { densities() } else { Vec::new() }, most: self.most() }
+        Push { cgs: pulls.map(cg), rows, dens: if self.other { densities() } else { Vec::new() }, most: self.most(), near: Vec::new() }
     }
     pub fn awake(&self) -> usize {
         self.awake.len()
@@ -1298,7 +1339,7 @@ impl Liquids {
             return;
         }
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
-        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, seen: 0, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
+        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
         self.cols.insert(*c, ids);
         self.tiles.entry(c.tile()).or_default().push(*c);
         if self.other {
@@ -1340,7 +1381,7 @@ impl Liquids {
         let ids = self.cols[&c].clone();
         let first = ids.iter().position(|&i| self.nodes[i as usize].floor == floor).expect("the gap is stored");
         let s = &self.nodes[ids[first] as usize];
-        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, seen: 0, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
+        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
         let a = self.alloc(n);
         let width = ids[first..].iter().take_while(|&&i| self.nodes[i as usize].floor == floor).count();
         self.cols.get_mut(&c).unwrap().insert(first + at.min(width), a);
@@ -1793,7 +1834,7 @@ impl Liquids {
             };
             let layers = if stack.is_empty() { vec![(0, 0)] } else { stack };
             for (kind, water) in layers {
-                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, seen: 0, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
+                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
             }
         }
         let layered = ids.len() > gaps.len();
@@ -2241,13 +2282,13 @@ impl Liquids {
         let pu = self.push(g);
         let out = |a: u32| {
             let n = &self.nodes[a as usize];
-            n.quiet == u16::MAX && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
+            n.quiet == u16::MAX && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, a, l.to))
         };
         let mut shore: Vec<u32> = body.iter().copied().filter(|&a| out(a)).collect();
         // and what lies beside it and would run into it
         for &a in body {
             let n = &self.nodes[a as usize];
-            let runs = |b: u32| self.nodes[b as usize].water > 0 && body.binary_search(&b).is_err() && pushes(&self.nodes, &self.cols, &pu, &self.nodes[b as usize], n);
+            let runs = |b: u32| self.nodes[b as usize].water > 0 && body.binary_search(&b).is_err() && pushes(&self.nodes, &self.cols, &pu, b, a);
             shore.extend(n.links.iter().map(|l| l.to).filter(|&b| runs(b)));
         }
         shore.into_iter().for_each(|a| self.wake(a));
@@ -2585,7 +2626,7 @@ impl Liquids {
                 // (asleep, it wakes once it or a neighbour has cause to flow, not at every unit: a still pool that cooled was
                 // awake whole until it was rock, 2026-12-07)
                 let n = &self.nodes[a as usize];
-                if n.quiet == u16::MAX && n.links.iter().map(|l| &self.nodes[l.to as usize]).any(|m| pushes(&self.nodes, &self.cols, &pu, n, m) || pushes(&self.nodes, &self.cols, &pu, m, n)) {
+                if n.quiet == u16::MAX && n.links.iter().any(|l| pushes(&self.nodes, &self.cols, &pu, a, l.to) || pushes(&self.nodes, &self.cols, &pu, l.to, a)) {
                     self.wake(a);
                 }
                 self.dirty.insert(col, ());
@@ -2964,17 +3005,22 @@ impl Liquids {
         }
         let awake = std::mem::take(&mut self.awake);
         self.stepped += awake.len() as u64;
-        self.epoch = self.epoch.wrapping_add(1);
         // 1: speeds and outflows from the old state: each node reads only its own links and its neighbours'
         // water, so the nodes are worked out in parallel and written back in order
+        self.at.resize(self.nodes.len(), 0);
         let nodes = &self.nodes;
         // each body's pull (`fall_cap`), and what a level difference needs to move fluid
         let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
-        let pu = self.push(g);
+        let mut pu = self.push(g);
+        pu.near = vec![Kept::new(0); nodes.len()];
+        #[cfg(test)]
+        if self.slow_walks {
+            pu.near.clear();
+        }
         let (cgs, rows, dens) = (pu.cgs, &pu.rows, &pu.dens);
         let (cols, most) = (&self.cols, self.most());
         // (into one list: a list a node was 54,000 allocations a step in a big flow)
-        let flows = |a: u32, outs: &mut Vec<(i32, i32, i32)>| {
+        let flows = |a: u32, outs: &mut Vec<Out>, runs: &mut Vec<Run>| {
             let n = &nodes[a as usize];
             let cg = cgs[n.col.body() as usize];
             let visc = rows[(n.kind as usize).min(rows.len() - 1)]; // an unknown kind (a newer save): the last row, as `Fluids::get`
@@ -2995,7 +3041,7 @@ impl Liquids {
                 // (a layer flows through its own depth in the window)
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
-                let hb = if area > 0 && spreads(nodes, n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
+                let hb = if area > 0 && spreads(nodes, &pu.near, a, l.to) { carry(nodes, cols, &dens, most, n, b) } else { None };
                 // (an open gap only: a closed one takes what levels the heads, ADR 0071; a link past the 64th is left out)
                 if hb.is_some() && b.ceil == OPEN && b.surface() < n.floor as i64 * U && outs.len() - first < 64 {
                     edges |= 1u64 << (outs.len() - first);
@@ -3013,7 +3059,12 @@ impl Liquids {
                     // it makes up moves on at the speed it came (a front runs, a jet keeps going)
                     let (fin, vin) = came[(l.dir ^ 1) as usize & 3];
                     if fin > 0 && n.drag == 0 {
-                        v += ((vin - v) as i128 * fin.min(wa) as i128 / wa.max(1) as i128) as i64;
+                        // (in 64 bits where it fits, as it all but always does: a 128-bit division is many times as slow)
+                        let (dv, part) = (vin - v, fin.min(wa));
+                        v += match dv.checked_mul(part) {
+                            Some(x) => x / wa.max(1),
+                            None => (dv as i128 * part as i128 / wa.max(1) as i128) as i64,
+                        };
                     }
                     // friction, stronger in a thin sheet
                     if n.drag > 0 {
@@ -3056,7 +3107,7 @@ impl Liquids {
                         v = 0;
                     }
                 }
-                outs.push((v as i32, (flow >> VF) as i32, (flow & ((1 << VF) - 1)) as i32));
+                outs.push(Out { v: v as i32, out: (flow >> VF) as i32, frac: (flow & ((1 << VF) - 1)) as i32, falls: b.surface() < lo });
                 total += flow >> VF;
             }
             // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
@@ -3069,32 +3120,240 @@ impl Liquids {
                 let mut e = 0;
                 for (j, o) in outs[first..].iter_mut().enumerate() {
                     let share = if j < 64 && edges & (1u64 << j) != 0 { e += 1; wa / k + (e <= wa % k) as i64 } else { 0 };
-                    *o = (if share > 0 { o.0.max(VSTOP as i32 + 1) } else { 0 }, share as i32, 0);
+                    (o.v, o.out, o.frac) = (if share > 0 { o.v.max(VSTOP as i32 + 1) } else { 0 }, share as i32, 0);
                 }
                 total = wa;
             }
             // never more out than there is
             if total > wa {
                 for o in &mut outs[first..] {
-                    o.1 = (o.1 as i64 * wa.max(0) / total) as i32;
+                    o.out = (o.out as i64 * wa.max(0) / total) as i32;
+                }
+            }
+            for (k, (o, l)) in outs[first..].iter_mut().zip(&n.links).enumerate() {
+                if o.v == 0 {
+                    o.frac = 0;
+                }
+                if o.v > 0 || o.out > 0 {
+                    runs.push(Run { from: a, to: l.to, at: (first + k) as u32, back: l.back, kind: n.kind });
                 }
             }
         };
         // on the caller's thread: side by side on rayon's global pool, a server tick waited behind the client's chunk
         // jobs and cave walks there; alone a step of 54,000 awake nodes took 12 ms so, 8 ms side by side
-        let mut outs: Vec<(i32, i32, i32)> = Vec::with_capacity(awake.len() * 4);
-        awake.iter().for_each(|&a| flows(a, &mut outs));
+        let (mut outs, mut runs) = (Vec::with_capacity(awake.len() * 4), Vec::with_capacity(awake.len() * 3));
+        awake.iter().for_each(|&a| flows(a, &mut outs, &mut runs));
+        let Moved { touched, moving, foreign } = self.carry_out(g, &awake, outs, &runs, &pulls);
+        // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
+        // difference would move
+        let mut next = Vec::with_capacity(touched.len());
+        for (&a, mv) in touched.iter().zip(moving) {
+            let n = &self.nodes[a as usize];
+            let mut pull = false;
+            for l in &n.links {
+                // (by its place: the awake come first in `touched`, and one that fell asleep or woke below is put right)
+                let up = (1..=awake.len() as u32).contains(&self.at[l.to as usize]);
+                debug_assert_eq!(up, self.nodes[l.to as usize].quiet != u16::MAX);
+                // an awake neighbour sees to itself; a moving node stays awake anyway
+                if mv && up {
+                    continue;
+                }
+                let push = |x: u32, y: u32| pushes(&self.nodes, &self.cols, &pu, x, y);
+                if push(a, l.to) || push(l.to, a) {
+                    pull = true;
+                    if !up {
+                        next.push(l.to);
+                    }
+                }
+            }
+            let n = &mut self.nodes[a as usize];
+            n.quiet = if mv || pull { 0 } else { n.quiet.saturating_add(1) };
+            if n.quiet < QUIET {
+                self.at[a as usize] = 1;
+                next.push(a);
+            } else {
+                self.at[a as usize] = 0;
+                (n.quiet, n.laid) = (u16::MAX, n.eta);
+                self.slept.push(a);
+                for l in &mut n.links {
+                    (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
+                }
+                // asleep away from what the clients last heard: they get it exactly now
+                if n.water != n.sent {
+                    let c = n.col;
+                    self.dirty.insert(c, ());
+                }
+            }
+        }
+        touched.iter().for_each(|&a| self.at[a as usize] = 0);
+        for &a in &next {
+            if self.nodes[a as usize].quiet == u16::MAX {
+                self.nodes[a as usize].quiet = 0;
+            }
+        }
+        next.sort_unstable();
+        next.dedup();
+        self.awake = next;
+        if self.other {
+            self.layers_after(g, foreign, &touched);
+        }
+        self.open_ends(g, false);
+        self.steps += 1;
+        if self.steps % SETTLE_EVERY == 0 {
+            self.settle(g);
+            self.forget_matching(g);
+        }
+        if self.steps % 60 == 0 && !g.cycle() {
+            self.run_reaches(g);
+        }
+    }
+
+    /// Step 1b and 2: what each link lets out (`outs`, the awake nodes' links in order; `runs`, those with any flow or
+    /// speed) is held to what can fall, written to the links and moved. Only a link that carries anything is followed to
+    /// the node it leads to: every link followed in each of six passes was half of a big flood's step. `at` is left as
+    /// the nodes' places in `touched`.
+    fn carry_out(&mut self, g: &impl Ground, awake: &[u32], mut outs: Vec<Out>, runs: &[Run], pulls: &[f64; crate::bodies::MAX]) -> Moved {
+        #[cfg(test)]
+        if self.slow_walks {
+            return self.carry_out_ref(g, awake, outs, pulls);
+        }
+        // 1b: water falling into a gap (its surface under the opening) goes down that column one block wide,
+        // at most as fast as Torricelli's sqrt(2 g h) for the head h over the opening; a hole in a lake's floor
+        // drains it through one block, not through every side of the column over the hole
+        let mut fall: FxMap<u32, (i64, i64)> = FxMap::default();
+        let falls = |r: &&Run, outs: &[Out]| outs[r.at as usize].falls && outs[r.at as usize].out > 0;
+        for r in runs.iter().filter(|r| falls(r, &outs)) {
+            let n = &self.nodes[r.from as usize];
+            let lo = n.floor.max(self.nodes[r.to as usize].floor) as i64 * U;
+            let e = fall.entry(r.to).or_insert((0, 0));
+            (e.0, e.1) = (e.0 + outs[r.at as usize].out as i64, e.1.max(n.head() - lo));
+        }
+        let nodes = &self.nodes;
+        fall.retain(|&to, (sum, h)| {
+            let cap = fall_cap(*h, pulls[nodes[to as usize].col.body() as usize]);
+            *h = cap;
+            *sum > cap
+        });
+        if !fall.is_empty() {
+            for r in runs {
+                if !falls(&r, &outs) {
+                    continue;
+                }
+                if let Some(&(sum, cap)) = fall.get(&r.to) {
+                    let o = &mut outs[r.at as usize];
+                    (o.out, o.v) = ((o.out as i64 * cap / sum) as i32, (o.v as i64 * cap / sum) as i32);
+                }
+            }
+        }
+        // 2: every awake node and every node it sends to gathers what flows in and out, and notes what came
+        // in through each link for the next step's carried speed
+        let mut touched: Vec<u32> = Vec::with_capacity(awake.len() * 2);
+        touched.extend(awake);
+        for (k, &a) in awake.iter().enumerate() {
+            self.at[a as usize] = k as u32 + 1;
+        }
+        for r in runs.iter().filter(|r| outs[r.at as usize].out > 0) {
+            if self.at[r.to as usize] == 0 {
+                touched.push(r.to);
+                self.at[r.to as usize] = touched.len() as u32;
+            }
+        }
+        // what each gains, and whether it moves: first what it lets out (a node asleep lets out nothing)
+        let mut gain: Vec<(i64, bool)> = Vec::with_capacity(touched.len());
+        let mut left = outs.iter();
+        for (k, &a) in touched.iter().enumerate() {
+            let (mut d, mut mv) = (0, false);
+            for l in &mut self.nodes[a as usize].links {
+                if k < awake.len() {
+                    let o = left.next().expect("an out for every link of an awake node");
+                    (l.v, l.out, l.frac) = (o.v, o.out, o.frac);
+                }
+                d -= l.out as i64;
+                mv |= l.v > 0 || l.out > 0;
+                (l.fin, l.vin) = (0, 0);
+            }
+            gain.push((d, mv));
+        }
+        // then what comes in; `mixed`: the nodes that take in another fluid than they hold, `hot`: one other than water
+        let (mut mixed, mut hot) = (Vec::new(), Vec::new());
+        for r in runs {
+            let (o, k) = (&outs[r.at as usize], self.at[r.to as usize]);
+            if k == 0 {
+                continue;
+            }
+            let n = &mut self.nodes[r.to as usize];
+            let l = &mut n.links[r.back as usize];
+            (l.fin, l.vin) = (o.out, o.v);
+            if o.out > 0 {
+                let e = &mut gain[k as usize - 1];
+                (e.0, e.1) = (e.0 + o.out as i64, true);
+                if self.other && (n.water == 0 || n.kind != r.kind) {
+                    mixed.push(k - 1);
+                }
+                if r.kind != crate::fluids::WATER {
+                    hot.push(k - 1);
+                }
+            }
+        }
+        // a dry layer takes the kind of its first link that brings any; what another fluid brings a layer goes on to
+        // its own layer in that gap, or a new one, after the step (`foreign`: receiver, kind, units, sender)
+        let mut foreign: Vec<(u32, u8, i64, u32)> = Vec::new();
+        if self.other {
+            for list in [&mut mixed, &mut hot] {
+                list.sort_unstable();
+                list.dedup();
+            }
+            for k in mixed {
+                let a = touched[k as usize];
+                let wet = self.nodes[a as usize].water != 0;
+                let mut kind = wet.then_some(self.nodes[a as usize].kind);
+                for l in &self.nodes[a as usize].links {
+                    if l.fin <= 0 {
+                        continue;
+                    }
+                    // (a sender holds fluid, so its kind is not set here)
+                    let from = self.nodes[l.to as usize].kind;
+                    match kind {
+                        None => kind = Some(from),
+                        Some(have) if have != from => {
+                            foreign.push((a, from, l.fin as i64, l.to));
+                            gain[k as usize].0 -= l.fin as i64;
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(k) = kind.filter(|_| !wet) {
+                    self.nodes[a as usize].kind = k;
+                }
+            }
+            // heat rides with what flows (water carries none)
+            let hot: Vec<u32> = hot.into_iter().map(|k| touched[k as usize]).collect();
+            self.mix_heat(g, &hot);
+        }
+        for (&a, &(d, _)) in touched.iter().zip(&gain) {
+            let n = &mut self.nodes[a as usize];
+            n.water += d;
+            // (an emptied layer of a stack keeps its fluid until `layers_after` drops it)
+            if n.water == 0 && n.stack == 1 {
+                n.kind = 0;
+            }
+        }
+        Moved { touched, moving: gain.into_iter().map(|e| e.1).collect(), foreign }
+    }
+    /// `carry_out` as first written, every link followed in each pass (tests: its reference).
+    #[cfg(test)]
+    fn carry_out_ref(&mut self, g: &impl Ground, awake: &[u32], outs: Vec<Out>, pulls: &[f64; crate::bodies::MAX]) -> Moved {
         let mut outs = outs.into_iter();
-        for &a in &awake {
-            for (l, (v, out, frac)) in self.nodes[a as usize].links.iter_mut().zip(&mut outs) {
-                (l.v, l.frac, l.out) = (v, if v == 0 { 0 } else { frac }, out);
+        for &a in awake {
+            for (l, Out { v, out, frac, .. }) in self.nodes[a as usize].links.iter_mut().zip(&mut outs) {
+                (l.v, l.frac, l.out) = (v, frac, out);
             }
         }
         // 1b: water falling into a gap (its surface under the opening) goes down that column one block wide,
         // at most as fast as Torricelli's sqrt(2 g h) for the head h over the opening; a hole in a lake's floor
         // drains it through one block, not through every side of the column over the hole
         let mut fall: FxMap<u32, (i64, i64)> = FxMap::default();
-        for &a in &awake {
+        for &a in awake {
             let n = &self.nodes[a as usize];
             for l in n.links.iter().filter(|l| l.out > 0) {
                 let b = &self.nodes[l.to as usize];
@@ -3108,7 +3367,7 @@ impl Liquids {
         let nodes = &self.nodes;
         fall.retain(|&to, (sum, h)| *sum > fall_cap(*h, pulls[nodes[to as usize].col.body() as usize]));
         if !fall.is_empty() {
-            for &a in &awake {
+            for &a in awake {
                 let fa = self.nodes[a as usize].floor;
                 for k in 0..self.nodes[a as usize].links.len() {
                     let l = self.nodes[a as usize].links[k];
@@ -3128,16 +3387,16 @@ impl Liquids {
         // 2: every awake node and every node it sends to gathers what flows in and out, and notes what came
         // in through each link for the next step's carried speed
         let mut touched: Vec<u32> = Vec::with_capacity(awake.len() * 2);
-        for &a in &awake {
-            self.nodes[a as usize].seen = self.epoch;
+        for &a in awake {
             touched.push(a);
+            self.at[a as usize] = touched.len() as u32;
         }
-        for &a in &awake {
+        for &a in awake {
             for k in 0..self.nodes[a as usize].links.len() {
                 let l = self.nodes[a as usize].links[k];
-                if l.out > 0 && self.nodes[l.to as usize].seen != self.epoch {
-                    self.nodes[l.to as usize].seen = self.epoch;
+                if l.out > 0 && self.at[l.to as usize] == 0 {
                     touched.push(l.to);
+                    self.at[l.to as usize] = touched.len() as u32;
                 }
             }
         }
@@ -3194,63 +3453,7 @@ impl Liquids {
             }
             moving.push(mv);
         }
-        // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
-        // difference would move
-        let mut next = Vec::with_capacity(touched.len());
-        for (&a, mv) in touched.iter().zip(moving) {
-            let n = &self.nodes[a as usize];
-            let mut pull = false;
-            for l in &n.links {
-                let b = &self.nodes[l.to as usize];
-                // an awake neighbour sees to itself; a moving node stays awake anyway
-                if mv && b.quiet != u16::MAX {
-                    continue;
-                }
-                let push = |x: &Node, y: &Node| pushes(&self.nodes, &self.cols, &pu, x, y);
-                if push(n, b) || push(b, n) {
-                    pull = true;
-                    if b.quiet == u16::MAX {
-                        next.push(l.to);
-                    }
-                }
-            }
-            let n = &mut self.nodes[a as usize];
-            n.quiet = if mv || pull { 0 } else { n.quiet.saturating_add(1) };
-            if n.quiet < QUIET {
-                next.push(a);
-            } else {
-                (n.quiet, n.laid) = (u16::MAX, n.eta);
-                self.slept.push(a);
-                for l in &mut n.links {
-                    (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
-                }
-                // asleep away from what the clients last heard: they get it exactly now
-                if n.water != n.sent {
-                    let c = n.col;
-                    self.dirty.insert(c, ());
-                }
-            }
-        }
-        for &a in &next {
-            if self.nodes[a as usize].quiet == u16::MAX {
-                self.nodes[a as usize].quiet = 0;
-            }
-        }
-        next.sort_unstable();
-        next.dedup();
-        self.awake = next;
-        if self.other {
-            self.layers_after(g, foreign, &touched);
-        }
-        self.open_ends(g, false);
-        self.steps += 1;
-        if self.steps % SETTLE_EVERY == 0 {
-            self.settle(g);
-            self.forget_matching(g);
-        }
-        if self.steps % 60 == 0 && !g.cycle() {
-            self.run_reaches(g);
-        }
+        Moved { touched, moving, foreign }
     }
 
     /// A new second (`Ground::moment`): generation's water is asked again, every stored node takes the tide's
@@ -3460,7 +3663,7 @@ impl Liquids {
                 // (2 MIN deep at least: thinner water laid asleep on a ledge stays, as it always did)
                 n.water >= 2 * MIN
                     && pu.rows[(n.kind as usize).min(pu.rows.len() - 1)] == 1
-                    && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
+                    && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, a, l.to))
             })
             .collect();
         shore.into_iter().for_each(|a| self.wake(a));
@@ -5679,6 +5882,63 @@ mod tests {
         for (s, (x, y)) in a.iter().zip(&b).enumerate() {
             assert!(x == y, "step {s}: the heats or the nodes differ");
         }
+    }
+
+    /// A step that follows only the links with flow in them and keeps `drops`' answers (`carry_out`) is the one that
+    /// follows every link in each pass and asks each time (`carry_out_ref`), to the bit: water and lava poured off a
+    /// plateau onto a wide floor with pillars, a pit and a tunnel, its films run to the edges, a block set and dug in the
+    /// flow, and a heat step each second, on several grounds.
+    #[test]
+    fn a_step_by_its_flowing_links_is_the_one_by_every_link() {
+        let (mut layers, mut films, mut closed, mut slept) = (0, 0, 0, 0);
+        for seed in 1..=4u32 {
+            let run = |slow: bool| {
+                let mut g = Box3::new(20, 20, 16);
+                g.fill(0..20, 0..20, 0..4, true);
+                g.fill(0..5, 0..20, 4..9, true); // the plateau
+                g.fill(17..20, 0..20, 1..4, false); // a drop at the floor's far side
+                g.fill(9..10, 9..10, 1..4, false); // a pit a block wide
+                g.fill(9..18, 9..10, 1..2, false); // and the tunnel from it
+                let mut x = seed;
+                for _ in 0..25 {
+                    x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                    g.set(5 + (x >> 8) as i32 % 12, (x >> 20) as i32 % 20, 4, true);
+                }
+                let mut w = stored(&g);
+                w.slow_walks = slow;
+                let mut seen = Vec::new();
+                for s in 0..900 {
+                    if s < 200 && s % 20 == 0 {
+                        assert!(w.pour_kind(&g, col(1, 4 + seed as i32), 9, 4 * U, WATER));
+                        assert!(w.pour_kind(&g, col(2, 14), 9, 2 * U, if s % 40 == 0 { LAVA } else { WATER }));
+                    }
+                    if s == 150 || s == 400 {
+                        g.set(7, 6, 4, s == 150);
+                        w.regap(&g, col(7, 6));
+                    }
+                    w.step(&g);
+                    if s % 60 == 59 {
+                        w.cool(&g, 1.0);
+                    }
+                    let mut heat: Vec<(u32, u64)> = w.heat.iter().map(|(&a, t)| (a, t.t.to_bits())).collect();
+                    heat.sort_unstable();
+                    let nodes: Vec<_> = w.nodes.iter().map(|n| (n.water, n.kind, n.quiet, n.stack, n.ceil, n.links.iter().map(|l| [l.v, l.out, l.frac, l.fin, l.vin]).collect::<Vec<_>>())).collect();
+                    seen.push((nodes, w.awake.clone(), heat));
+                }
+                seen
+            };
+            let (a, b) = (run(true), run(false));
+            for (s, (x, y)) in a.iter().zip(&b).enumerate() {
+                assert!(x == y, "ground {seed}, step {s}: the nodes, the awake or the heats differ");
+            }
+            for n in a.iter().flat_map(|s| &s.0) {
+                layers += (n.3 > 1) as u32;
+                films += (n.0 >= MIN && n.0 < SPREAD && n.2 != u16::MAX) as u32;
+                closed += (n.4 != OPEN && n.0 > 0 && n.2 != u16::MAX) as u32;
+                slept += (n.0 > 0 && n.2 == u16::MAX) as u32;
+            }
+        }
+        assert!(layers > 100 && films > 10_000 && closed > 100 && slept > 100, "layers {layers}, films {films}, closed {closed}, slept {slept}: the run shows none of some");
     }
 
     /// One flow at a face of lava on ice (the review): what lava gives an ice block through their face is what the block
