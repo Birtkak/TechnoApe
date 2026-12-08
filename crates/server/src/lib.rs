@@ -349,6 +349,8 @@ struct Client {
     /// what the client was last told of them.
     vitals: Vitals,
     was: DVec3,
+    /// The part of a point its armour kept off the last blows (`items::armoured`).
+    kept: f64,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
     /// The air's harms' clocks (ADR 0334; not saved).

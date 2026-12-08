@@ -11,7 +11,7 @@ place = [{ at = [2, 0, 2], block = "blast furnace" }]
 callout = [{ at = [2, 0, 2], text = "blast furnace, to 1600 C" }]
 
 [[step]]
-text = "Bellows beside it blow its fire hotter. They are made of planks, leather, two iron plates and a wooden shaft."
+text = "Bellows beside it blow its fire hotter. They are made of planks, leather, an iron plate, a wooden shaft and a copper pipe."
 place = [{ at = [1, 0, 2], block = "bellows" }]
 callout = [{ at = [1, 0, 2], text = "bellows" }]
 

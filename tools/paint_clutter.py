@@ -412,19 +412,18 @@ def cast(metal_name="copper", ramp="copper nugget", look="copper"):
     return written + ingot(metal_name, ramp, look)
 
 
-def forged_iron():
-    """Iron's five tools and its ingot (ADR 0284): copper's shapes in wrought grey. Forged at the workbench, not
-    cast, so no heads alone and no hoe; the items' `look` stays hematite (2026-11-28: drawn as a hematite cube till now)."""
+def forged(name, ramp):
+    """Iron's and steel's six tools and their ingot (ADR 0284, 0402): copper's shapes in grey. Forged at the workbench, not
+    cast, so no heads alone; the items' `look` stays hematite (2026-11-28: drawn as a hematite cube till now)."""
     written = []
-    for kind in ("pick", "axe", "shovel", "knife", "hammer"):
-        boxes, shaft, cell = COPPER[kind]
+    for kind, (boxes, shaft, cell) in COPPER.items():
         low, top = min(b[1] for b in boxes), max(b[1] + b[4] for b in boxes)
-        m = Model(f"iron {kind}")
+        m = Model(f"{name} {kind}")
         m.box((15, 0, 15), (2, shaft, 2), haft((f"iron {kind}", "shaft")))
         for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
-            m.box((x, y, z), (sx, sy, sz), metal((kind, k), edge, "wrought iron", (top - y - sy, top - low)))
-        written += m.write("hematite", "forged iron, on a stick", item=cell)
-    return written + ingot("iron", "wrought iron", "hematite")
+            m.box((x, y, z), (sx, sy, sz), metal((kind, k), edge, ramp, (top - y - sy, top - low)))
+        written += m.write("hematite", f"forged {name}, on a stick", item=cell)
+    return written + ingot(name, ramp, "hematite")
 
 
 def fire_kit():
@@ -971,6 +970,62 @@ FLINT = {
 }
 
 
+def round_(m, y, wide, high, key, paint):
+    """An eight-sided drum standing on `y`, `wide` across: four boxes crossing."""
+    deep = round(wide * 0.414)
+    for k in range(4):
+        m.box((16 - wide / 2, y + 0.03 * k, 16 - deep / 2), (wide, high, deep), paint((key, k)), (0, 45 * k, 0))
+
+
+def parts():
+    """The parts machines and steam gear share (ADR 0402): a pipe, a cog, a blown bulb, a gauge and a steel tank."""
+    copper, bronze, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "bronze", "steel"))
+    m = Model("copper pipe")
+    m.box((4, 1, 13.5), (24, 5, 5), copper("pipe"))
+    for k, x in enumerate([3, 14.5, 26]):
+        m.box((x, 0.25, 12.75), (3, 6, 6), copper(("flange", k)))
+    written = m.write("copper", "a length of pipe, a flange at each end", item=0.5)
+    m = Model("bronze cog")
+    for k in range(4):
+        m.box((5, 0.5 + 0.05 * k, 14), (22, 3, 4), bronze(("teeth", k)), (0, 45 * k, 0))
+    round_(m, 0.25, 16, 4, "wheel", bronze)
+    m.box((13, 0, 13), (6, 6, 6), metal("hub", None, "wrought iron"))
+    written += m.write("copper", "a toothed wheel lying flat, an iron hub in it", item=0.4)
+
+    def glass(face, x, y, w, h):
+        t = 6.2 if face == "top" or (x in (1, 2) and y < h - 2) else 4.0 + 1.4 * rnd("bulb", face, x, y)
+        return R("glint" if t > 6 else "tin", t)
+    m = Model("blown glass")
+    m.box((12, 6, 12), (8, 10, 8), glass)
+    m.box((11, 8, 13), (10, 6, 6), glass)
+    m.box((13, 8.1, 11), (6, 6, 10), glass)
+    m.box((14, 0, 14), (4, 6, 4), glass)
+    written += m.write("snow", "a bulb on its neck", item=0.35)
+
+    def dial(face, x, y, w, h):
+        dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
+        if abs(dx - dy) < 0.8 and -1 <= dx <= 4:  # the needle
+            return R("ember", 4)
+        r = math.hypot(dx, dy)
+        return R("wrought iron", 1) if r > 4.4 and (x + y) % 2 and dy > -3 else R("fat", 6.5)
+    m = Model("pressure gauge")
+    m.box((14, 0, 13.75), (4, 8, 4), copper("stem"))
+    m.box((12, 2, 13), (8, 2, 6), bronze("nut"))
+    m.box((9, 7, 13), (14, 14, 5), bronze("case"))
+    m.box((8, 9, 13.25), (16, 10, 4), bronze("case wide"))
+    m.box((11, 5.75, 13.4), (10, 16, 4), bronze("case tall"))
+    m.box((10, 8, 17.5), (12, 12, 1), bronze("rim"), sides={"+z": dial})
+    written += m.write("copper", "a round dial, its needle up, on a threaded stem", item=0.4)
+    m = Model("pressure tank", 128)
+    round_(m, 2, 17, 22, "drum", steel)
+    round_(m, 0.5, 12, 25, "ends", steel)
+    for n, y in enumerate([5, 19]):
+        round_(m, y, 19, 2, ("band", n), bronze)
+    m.box((14.5, 25, 14.5), (3, 4, 3), copper("outlet"))
+    m.box((12.5, 27.5, 15), (7, 2, 2), metal("tap", None, "wrought iron"))
+    return written + m.write("hematite", "a steel drum, two bronze bands, a tap on top", item=0.6)
+
+
 def flint_tools():
     written = []
     for kind, (boxes, handle) in FLINT.items():
@@ -1144,7 +1199,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + ingot("steel", "steel", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

@@ -1,0 +1,29 @@
+# A draft copper pipe (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a length of pipe, a flange at each end); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 1.0, 13.5]
+size = [24, 5, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.25, 12.75]
+size = [3, 6, 6]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [14.5, 0.25, 12.75]
+size = [3, 6, 6]
+uv = [18, 10]
+
+[[part.boxes]]
+at = [26.0, 0.25, 12.75]
+size = [3, 6, 6]
+uv = [36, 10]

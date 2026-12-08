@@ -5,7 +5,7 @@ size = [3, 2, 4]
 floor = "grass"
 
 [[step]]
-text = "A wire drawer pulls copper plate into wire. It is made at a workbench: 2 iron plates from a trip hammer, 6 planks and a wooden shaft."
+text = "A wire drawer pulls copper plate into wire. It is made at a workbench: 2 iron plates from a trip hammer, 2 bronze cogs, 4 planks and a wooden shaft."
 place = [{ at = [1, 0, 2], block = "wire drawer" }]
 callout = [{ at = [1, 0, 2], text = "wire drawer" }]
 

@@ -1,0 +1,34 @@
+# A draft copper helmet (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (copper helmet: riveted plates on leather); made by tools/paint_clothes.py.
+colours = ["copper"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 10.0]
+size = [14, 3, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.5, 2.0, 9.5]
+size = [15, 6, 13]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [10.5, 8.0, 11.5]
+size = [11, 2, 9]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [14.5, 2.5, 8.75]
+size = [3, 9, 15]
+uv = [40, 19]
+
+[[part.boxes]]
+at = [15.0, -2.0, 22.0]
+size = [2, 5, 1]
+uv = [76, 19]

@@ -1,0 +1,54 @@
+# A draft copper leggings (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (copper leggings: riveted plates on leather); made by tools/paint_clothes.py.
+colours = ["copper"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 15.0, 14.0]
+size = [12, 3, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.0, 14.0]
+size = [5, 15, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [9.5, 8.5, 13.5]
+size = [6, 6, 5]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [9.75, 1.0, 13.75]
+size = [5, 5, 5]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [11.0, 6.0, 17.0]
+size = [3, 3, 2]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [17.0, 0.0, 14.0]
+size = [5, 15, 4]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [16.5, 8.5, 13.5]
+size = [6, 6, 5]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [16.75, 1.0, 13.75]
+size = [5, 5, 5]
+uv = [22, 19]
+
+[[part.boxes]]
+at = [18.0, 6.0, 17.0]
+size = [3, 3, 2]
+uv = [42, 19]

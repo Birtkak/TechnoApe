@@ -1163,6 +1163,23 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
   while that side is not joined, the other way round from `link+y`.
 
+### The Steam Age made longer: armour, steam gear and a factory on shafts [0402, 2026-12-08]
+The developer asked what the age misses, named copper armour, intermediate steps and a steam jetpack with little steam that flies only
+20 blocks over the ground, wanted more, and agreed the list in `docs/plans/steam-age.md`, to be built in its order. It takes more
+than the 4 hours `progression.md` gave the age; the steam gear and the minecarts stay off the road to electricity.
+- **Parts, built**: copper pipe, bronze cog, blown glass, pressure gauge and pressure tank, each for more than one thing. The gearbox and
+  the wire drawer take cogs, the bellows a pipe.
+- **Plates by hand, built**: a hammer over a copper or bronze ingot, worn a use a plate (a grid keeps weight, so none is lost). The trip
+  hammer needs iron: without this copper armour would come after it.
+- **Packs, built**: basket, hide pack and frame pack had no recipe; each is made round the one before.
+- **Steel tools, built**: iron's grade, 8.0 fast and 1600 uses (taste default). Grade 4 stays for core mining (0284).
+- **Copper armour, built**: a leather piece and copper plates (14 a set), worn in the clothes' slots and as warm as the leather. Each piece's
+  `armour` is a share off a bite or a falling rock, the set a third; nothing off a fall, fire, cold or bad air. It does not wear
+  out (taste default).
+- **Wolves, built**: packs of 2 or 3 in the colder lands. By day they leave a player alone; at night one they see within 18 m is charged unless a
+  fire burns within 8 m of them (a campfire or a furnace; not a torch). Struck, the whole pack charges. They run a little slower than a sprint, so one can get away while
+  not hungry (taste defaults).
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

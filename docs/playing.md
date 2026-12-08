@@ -199,8 +199,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   lasts 10 minutes, then the empty one lies in Out; dry, it burns no more fuel and stops. A chest of water buckets and wood
   over it with a chute, and a chute under it to a chest for the empty ones, keeps it going. Dug up, it gives itself and
   what was in it. `/give portable_boiler`. Check: `cargo test -p server boiler`, `cargo test -p engine boiler`.
-- The gearbox and the sawmill (ADR 0398), both at a workbench. The `gearbox` (`["CSC", "SPS", "CSC"]`: 4 copper
-  ingots, 4 wooden shafts, planks) takes a shaft's end on each of its four sides: a line goes round a corner or splits, all at one
+- The gearbox and the sawmill (ADR 0398), both at a workbench. The `gearbox` (`["CSC", "SGS", "CSC"]`: 4 copper
+  ingots, 4 wooden shafts, a bronze cog) takes a shaft's end on each of its four sides: a line goes round a corner or splits, all at one
   speed. The `sawmill` (`["PBP", "PSP", "P P"]`: 5 planks, a copper saw blade, a wooden shaft) lines up with the shaft or
   gearbox beside it as the crusher does; right click: any log in In gives 4 planks (3 s at full rate), as the hand saw does,
   with no saw worn; chutes feed and empty it. A portable boiler runs a crusher and a sawmill together. `/give gearbox`,
@@ -209,13 +209,20 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The trip hammer (ADR 0399), at a workbench (`["III", "PSP", "PIP"]`: 4 iron ingots, 4 planks, a wooden shaft): lines up with a shaft
   or gearbox as the crusher does; right click: a copper, bronze or iron ingot in In gives a plate of it (4 s at full rate).
   Iron plates make the empty tank, the electric flywheel and the electrolyser. `/give trip_hammer`. Check: `cargo test -p server trip_hammer`.
+- Parts and packs (ADR 0402): a hammer over a copper or bronze ingot beats a plate by hand (a use of the hammer each). 3 copper plates make 3
+  `copper pipe`, 4 bronze plates round a hole 4 `bronze cog`, a block of glass in a bloomery 8 `blown glass`; glass, a plate and a pipe in a
+  column a `pressure gauge`; 7 steel plates and a pipe a `pressure tank`. `basket` (7 plant fibre), `hide pack` (a basket in 7 leather), `frame pack`
+  (a hide pack, 6 sticks, 2 leather). Steel tools as iron's.
+- Copper armour (ADR 0402): `copper helmet`, `copper chestplate`, `copper leggings`, `copper boots`, each the leather piece and copper plates at a
+  workbench, worn in the clothes' slots. The set takes a third off bites and falling rock. Wolves hunt at night in the colder lands:
+  stay within 8 m of a burning campfire or furnace (a torch is too small), or behind a wall, or sprint.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
-  "ISI"]`: 3 planks, 3 leather, 2 iron plates, a wooden shaft) beside it, turned by a shaft: an iron ingot on charcoal gives a
+  "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
   hammer makes steel plates. Check: `cargo test -p server bellows`.
 - Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (12 s). A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
-- The wire drawer (ADR 0399), at a workbench (`["PIP", "PSP", "PIP"]`: 2 iron plates, 6 planks, a wooden shaft): on a shaft as the
+- The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils make 3 copper cable, one and
   a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.

@@ -213,6 +213,7 @@ impl Server {
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
                 was: DVec3::ZERO,
+                kept: 0.0,
                 sent: None,
                 laid: Vec::new(),
                 body_dig: None,
@@ -748,7 +749,7 @@ impl Server {
                 continue;
             }
             let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
-            if c.vitals.hurt(n, || format!("{name} was killed by a {what}")) {
+            if c.vitals.hurt(items::armoured(&c.slots, n, &mut c.kept), || format!("{name} was killed by a {what}")) {
                 let line = c.vitals.dead.clone().unwrap_or_default();
                 self.died(&line);
                 self.say(line);

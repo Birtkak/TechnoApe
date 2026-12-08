@@ -1,0 +1,111 @@
+# A draft pressure tank (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a steel drum, two bronze bands, a tap on top); made by tools/paint_clutter.py.
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.5, 2.0, 12.5]
+size = [17, 22, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.5, 2.03, 12.5]
+size = [17, 22, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [7.5, 2.06, 12.5]
+size = [17, 22, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [7.5, 2.09, 12.5]
+size = [17, 22, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [48, 29]
+
+[[part.boxes]]
+at = [10.0, 0.5, 13.5]
+size = [12, 25, 5]
+uv = [0, 58]
+
+[[part.boxes]]
+at = [10.0, 0.53, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [34, 58]
+
+[[part.boxes]]
+at = [10.0, 0.56, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 58]
+
+[[part.boxes]]
+at = [10.0, 0.59, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 88]
+
+[[part.boxes]]
+at = [6.5, 5.0, 12.0]
+size = [19, 2, 8]
+uv = [34, 88]
+
+[[part.boxes]]
+at = [6.5, 5.03, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 118]
+
+[[part.boxes]]
+at = [6.5, 5.06, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [54, 118]
+
+[[part.boxes]]
+at = [6.5, 5.09, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 128]
+
+[[part.boxes]]
+at = [6.5, 19.0, 12.0]
+size = [19, 2, 8]
+uv = [54, 128]
+
+[[part.boxes]]
+at = [6.5, 19.03, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 138]
+
+[[part.boxes]]
+at = [6.5, 19.06, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [54, 138]
+
+[[part.boxes]]
+at = [6.5, 19.09, 12.0]
+size = [19, 2, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [14.5, 25.0, 14.5]
+size = [3, 4, 3]
+uv = [54, 148]
+
+[[part.boxes]]
+at = [12.5, 27.5, 15.0]
+size = [7, 2, 2]
+uv = [66, 148]

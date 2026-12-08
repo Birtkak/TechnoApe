@@ -611,3 +611,37 @@ data/models/bellows.toml
 data/models/bellows.png
 data/models/blast furnace.toml
 data/models/blast furnace.png
+data/models/iron hoe.toml
+data/models/iron hoe.png
+data/models/steel pick.toml
+data/models/steel pick.png
+data/models/steel axe.toml
+data/models/steel axe.png
+data/models/steel shovel.toml
+data/models/steel shovel.png
+data/models/steel knife.toml
+data/models/steel knife.png
+data/models/steel hammer.toml
+data/models/steel hammer.png
+data/models/steel hoe.toml
+data/models/steel hoe.png
+data/models/copper pipe.toml
+data/models/copper pipe.png
+data/models/bronze cog.toml
+data/models/bronze cog.png
+data/models/blown glass.toml
+data/models/blown glass.png
+data/models/pressure gauge.toml
+data/models/pressure gauge.png
+data/models/pressure tank.toml
+data/models/pressure tank.png
+data/models/copper helmet.toml
+data/models/copper helmet.png
+data/models/copper chestplate.toml
+data/models/copper chestplate.png
+data/models/copper leggings.toml
+data/models/copper leggings.png
+data/models/copper boots.toml
+data/models/copper boots.png
+data/models/wolf.toml
+data/models/wolf.png

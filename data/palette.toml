@@ -7182,3 +7182,123 @@ ramp = "hide leather rich"
 name = "hide leather r8"
 rgb = "#a9834c"
 ramp = "hide leather rich"
+
+[[colour]]
+name = "wolf coat r1"
+rgb = "#131210"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r2"
+rgb = "#23201e"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r3"
+rgb = "#36312d"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r4"
+rgb = "#49443d"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r5"
+rgb = "#5d574e"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r6"
+rgb = "#716a5f"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r7"
+rgb = "#857e71"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf coat r8"
+rgb = "#979286"
+ramp = "wolf coat rich"
+
+[[colour]]
+name = "wolf pale r1"
+rgb = "#5d554b"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r2"
+rgb = "#6f6557"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r3"
+rgb = "#827765"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r4"
+rgb = "#958a75"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r5"
+rgb = "#a59c8b"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r6"
+rgb = "#b5aea0"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r7"
+rgb = "#c5c1b6"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf pale r8"
+rgb = "#d6d3cc"
+ramp = "wolf pale rich"
+
+[[colour]]
+name = "wolf eye r1"
+rgb = "#826112"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r2"
+rgb = "#a07812"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r3"
+rgb = "#c39410"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r4"
+rgb = "#e9b30d"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r5"
+rgb = "#efc22c"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r6"
+rgb = "#edcc53"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r7"
+rgb = "#edd679"
+ramp = "wolf eye rich"
+
+[[colour]]
+name = "wolf eye r8"
+rgb = "#efe09f"
+ramp = "wolf eye rich"

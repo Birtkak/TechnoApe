@@ -1,0 +1,60 @@
+# A draft bronze cog (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a toothed wheel lying flat, an iron hub in it); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.5, 14.0]
+size = [22, 3, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 0.55, 14.0]
+size = [22, 3, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 7]
+
+[[part.boxes]]
+at = [5.0, 0.6, 14.0]
+size = [22, 3, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [5.0, 0.65, 14.0]
+size = [22, 3, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [8.0, 0.25, 12.5]
+size = [16, 4, 7]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [8.0, 0.28, 12.5]
+size = [16, 4, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [8.0, 0.31, 12.5]
+size = [16, 4, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [8.0, 0.33999999999999997, 12.5]
+size = [16, 4, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 61]
+
+[[part.boxes]]
+at = [13.0, 0.0, 13.0]
+size = [6, 6, 6]
+uv = [0, 72]

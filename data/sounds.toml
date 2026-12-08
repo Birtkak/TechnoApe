@@ -840,6 +840,22 @@ chain = [
 ]
 
 [[sound]]
+name = "wolf.howl"
+bus = "world"
+reach = 90
+gain = 0.5
+variants = 3
+layer = [
+  { wave = "sine", freq = [330, 520], attack = 0.25, decay = 0.6, gain = 0.6 },
+  { wave = "sine", freq = [520, 430], attack = 0.3, decay = 1.6, delay = 0.5, gain = 0.8 },
+  { wave = "sine", freq = [1040, 860], attack = 0.3, decay = 1.2, delay = 0.5, gain = 0.15 },
+]
+chain = [
+  { lowpass = 1800, q = 0.7 },
+  { reverb = 0.7, damping = 0.4, mix = 0.35 },
+]
+
+[[sound]]
 name = "hare.squeak"
 bus = "world"
 reach = 16
