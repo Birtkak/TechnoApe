@@ -30,8 +30,8 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 ## 5. A factory on shafts
 - [ ] The steam digger: bores down and fills a chest
 - [ ] The conveyor: items sideways
-- [ ] The flywheel and the clutch lever
-- [ ] Upright shafts, and gear ratios
+- [x] The flywheel and the clutch lever
+- [x] Upright shafts, and gear ratios
 
 ## 6. Minecarts and rails
 

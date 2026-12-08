@@ -1201,6 +1201,11 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   boiler bursts; the portable one stays the safe first one (taste defaults).
 - **Pump, built**: a load of 75 W beside either boiler; it tops up the bucket from water up to 8 blocks under it or beside it. No pipes: the
   boiler stands by its water.
+- **Upright shafts, step gear, clutch, flywheel, built**: an upright shaft is no item of its own, the wooden one stands on a gearbox or another upright one
+  (so a gearbox on a gearbox is joined now). Each part of a network has a ratio to its speed, and gives its torque, friction and inertia
+  through it; a ring that does not agree stands. One gear, two to one, put in a row for more. The clutch is a door's pair: open, it is
+  no part. The flywheel weighs far more than its size (taste default). `ToClient::Turning` tells a pace in doublings, not on or off,
+  and each pace has one clock, so a line turns in step.
 
 ## No longer holds
 

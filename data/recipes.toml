@@ -1479,6 +1479,25 @@ grid = ["BGB", "PKP", " P "]
 key = { B = "bronze plate", G = "bronze cog", P = "copper pipe", K = "bucket" }
 out = ["pump", 1]
 
+# More of the shafts' line (ADR 0402): an iron rim on a shaft; two leather faced plates with a lever; two pairs of toothed wheels.
+[[recipe]]
+name = "flywheel"
+grid = ["III", "ISI", "III"]
+key = { I = "iron ingot", S = "wooden shaft" }
+out = ["flywheel", 1]
+
+[[recipe]]
+name = "clutch"
+grid = [" T ", "SLS", "IPI"]
+key = { T = "stick", S = "wooden shaft", L = "leather", I = "iron plate", P = "planks" }
+out = ["clutch", 1]
+
+[[recipe]]
+name = "step gear"
+grid = ["GIG", "SIS", "GIG"]
+key = { G = "bronze cog", I = "iron plate", S = "wooden shaft" }
+out = ["step gear", 1]
+
 # Its fire, the portable boiler's grate four times over. Over 180 C (10 bar) its heat is its pressure, which the server raises while
 # its steam is not used (crates/engine/src/boiler.rs).
 [[furnace]]

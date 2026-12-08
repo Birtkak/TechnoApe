@@ -1,0 +1,179 @@
+# A draft clutch (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a jaw clutch on the shaft and its lever, joined); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 5.0]
+size = [28, 3, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 3.0, 11.5]
+size = [3, 8, 9]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [2.7, 10.5, 11.0]
+size = [4, 10, 10]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [26.0, 3.0, 11.5]
+size = [3, 8, 9]
+uv = [28, 25]
+
+[[part.boxes]]
+at = [25.7, 10.5, 11.0]
+size = [4, 10, 10]
+uv = [52, 25]
+
+[[part.boxes]]
+at = [15.0, 3.0, 3.0]
+size = [4, 5, 3]
+uv = [80, 25]
+
+[[part.boxes]]
+at = [16.0, 5.0, 4.0]
+size = [2, 27, 2]
+turn = [0.0, 0.0, -14.0]
+uv = [94, 25]
+
+[[part.boxes]]
+at = [21.266, 30.0, 3.0]
+size = [4, 4, 4]
+uv = [102, 25]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [32, 6, 6]
+uv = [0, 54]
+
+[[part.boxes]]
+at = [0.5, 13.0, 13.0]
+size = [31, 6, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 66]
+
+[[part.boxes]]
+at = [9.5, 8.0, 8.0]
+size = [5, 16, 16]
+uv = [74, 66]
+
+[[part.boxes]]
+at = [9.8, 8.0, 8.0]
+size = [4, 16, 16]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 98]
+
+[[part.boxes]]
+at = [17.0, 8.5, 8.5]
+size = [5, 15, 15]
+uv = [40, 98]
+
+[[part.boxes]]
+at = [17.3, 8.5, 8.5]
+size = [4, 15, 15]
+turn = [45.0, 0.0, 0.0]
+uv = [80, 98]
+
+[[part.boxes]]
+at = [14.0, 18.243, 18.243]
+size = [3, 4, 4]
+turn = [-45.0, 0.0, 0.0]
+uv = [0, 130]
+
+[[part.boxes]]
+at = [14.3, 14.0, 19.8]
+size = [3, 4, 4]
+uv = [14, 130]
+
+[[part.boxes]]
+at = [14.0, 18.243, 9.757]
+size = [3, 4, 4]
+turn = [-135.0, 0.0, 0.0]
+uv = [0, 130]
+
+[[part.boxes]]
+at = [14.3, 19.8, 14.0]
+size = [3, 4, 4]
+turn = [-90.0, 0.0, 0.0]
+uv = [14, 130]
+
+[[part.boxes]]
+at = [14.0, 9.757, 9.757]
+size = [3, 4, 4]
+turn = [-225.0, 0.0, 0.0]
+uv = [0, 130]
+
+[[part.boxes]]
+at = [14.3, 14.0, 8.2]
+size = [3, 4, 4]
+turn = [-180.0, 0.0, 0.0]
+uv = [14, 130]
+
+[[part.boxes]]
+at = [14.0, 9.757, 18.243]
+size = [3, 4, 4]
+turn = [-315.0, 0.0, 0.0]
+uv = [0, 130]
+
+[[part.boxes]]
+at = [14.3, 8.2, 14.0]
+size = [3, 4, 4]
+turn = [-270.0, 0.0, 0.0]
+uv = [14, 130]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [28, 130]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [40, 130]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

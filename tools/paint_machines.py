@@ -714,6 +714,12 @@ def gearbox():
                 turns(f"pinion{side}{axis} {n}", axis, (across, y, 16) if axis == "z" else (16, y, across), -720)
                 wheel(axis, (across, y), u, out, 8, 6, ramp)
     # on top: a large wheel drives two beside it, and the small one on its axle, a tier up, a fifth
+    # an upright shaft's end, over and under, on an axle of its own
+    turns("axle y", "y", (16, 16, 16), 360)
+    for side, u, c in [("-", 0.1, 0), ("+", 28.9, 31)]:
+        m.part(f"link{side}y", [4, 4, 4], parent="axle y")
+        slab("y", (16, 16), u, 3, 6, 6, pc.wood("gearbox end"), share="gearbox end")
+        slab("y", (16, 16), c, 1, 9, 9, iron("gearbox collar"), share="gearbox collar")
     for name, c, u, length, teeth, ramp, thick, turn in [
         ("top 1", (12.5, 12.5), 25.8, 14, 12, "bronze", 3, 360),
         ("top 2", (20.5, 19.8), 25.9, 9, 8, "copper nugget", 3, -540),
@@ -1137,6 +1143,236 @@ clip = "turn"
     return m.write("copper", "a bronze pump two blocks tall, its plunger lifted by the shaft through it", more=more)
 
 
+def about(axis, part, secs=4.0, turn=360):
+    """The keys of `part` turning evenly `turn` degrees about `axis` in a clip `secs` long."""
+    end = ", ".join(str(turn if a == axis else 0) for a in "xyz")
+    return [f'  {{ part = "{part}", t = 0.0, turn = [0, 0, 0] }},', f'  {{ part = "{part}", t = {secs}, turn = [{end}] }},']
+
+
+def working(keys, secs=4.0, more=""):
+    """A clip of `keys` and the state that plays it while the shaft turns."""
+    return f"""
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = {secs}
+loop = true
+key = [
+""" + "\n".join(keys) + f"""
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+{more}"""
+
+
+def axle(m, key, x=0, long=32):
+    """A length of the wooden shaft along x, as `wooden_shaft` draws it."""
+    m.box((x, 13, 13), (long, 6, 6), pc.wood(key))
+    m.box((x + 0.5, 13, 13), (long - 1, 6, 6), pc.wood((key, "corners")), (45, 0, 0))
+
+
+def ends(m, key, parent="shaft"):
+    """The couplings at both ends of an axle."""
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent=parent)
+        coupling(m, x, (key, side))
+
+
+def flywheel():
+    """A cast iron wheel 1.7 m across on the shaft, its foot in a slot in the ground, between two bearings on pedestals."""
+    m = Parts("flywheel", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("flywheel", key), ramp="wrought iron")
+    for k, x in enumerate([2, 26]):
+        m.box((x, 0, 10), (4, 11, 12), pc.stones(("flywheel pedestal", k)))
+        m.box((x - 0.3, 10.5, 11.5), (5, 9, 9), pc.metal(("flywheel bearing", k), ramp="bronze"))
+    m.part("shaft", [4, 4, 4])
+    axle(m, "flywheel axle")
+    m.box((11, 11, 11), (10, 10, 10), iron("hub"))
+    m.box((11.3, 11, 11), (9, 10, 10), iron("hub corners"), (45, 0, 0))
+    for k in range(6):
+        about_x(m, (4, 3, 18), 13, 60 * k, iron("spoke"), 14, share="flywheel spoke")
+    for k in range(12):
+        about_x(m, (8, 5, 14), 24.2, 30 * k, iron("rim"), 12, radial=False, share="flywheel rim")
+    for k in range(6):
+        about_x(m, (9, 2, 3), 27.4, 60 * k + 30, pc.metal("flywheel bolt", ramp="bronze"), 11.5, radial=False, share="flywheel bolt")
+    ends(m, "flywheel coupling")
+    return m.write("hematite", "a cast iron flywheel on the shaft between two bearings", more=working(about("x", "shaft")))
+
+
+def clutch(shut):
+    """Two toothed iron jaws on the shaft and the lever that slides one into the other: in, or (`shut` False) apart."""
+    m = Parts("clutch" if shut else "open clutch", turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("clutch", key), ramp="wrought iron")
+    bronze = lambda key: pc.metal(("clutch", key), ramp="bronze")
+    m.box((2, 0, 5), (28, 3, 22), pc.wood("clutch bed"))
+    for k, x in enumerate([3, 26]):
+        m.box((x, 3, 11.5), (3, 8, 9), pc.wood(("clutch post", k)))
+        m.box((x - 0.3, 10.5, 11), (4, 10, 10), iron(("bearing", k)))
+    # the lever on the bed's front, a fork at its foot round the sliding jaw, a red knob on top
+    tilt = -14 if shut else 18
+    m.box((15, 3, 3), (4, 5, 3), iron("lever foot"))
+    m.box((16, 5, 4), (2, 27, 2), iron("lever"), (0, 0, tilt))
+    knob = 16 + (-1 if tilt > 0 else 1) * 27 * math.sin(math.radians(abs(tilt))) * 0.5
+    m.box((knob - 1 + (-3.5 if tilt > 0 else 3), 30, 3), (4, 4, 4), lambda face, x, y, w, h: pc.R("ember", 2.2 + 0.8 * pc.rnd("knob", face, x, y)))
+    m.part("shaft", [4, 4, 4])
+    if shut:
+        axle(m, "clutch axle")
+    else:
+        axle(m, "clutch axle", 0, 13)
+        axle(m, "clutch axle b", 19, 13)
+    apart = 0 if shut else 2.5
+    m.box((9.5 - apart * 0.4, 8, 8), (5, 16, 16), iron("fixed jaw"))
+    m.box((9.8 - apart * 0.4, 8, 8), (4, 16, 16), iron("fixed jaw corners"), (45, 0, 0))
+    m.box((17 + apart, 8.5, 8.5), (5, 15, 15), bronze("sliding jaw"))
+    m.box((17.3 + apart, 8.5, 8.5), (4, 15, 15), bronze("sliding jaw corners"), (45, 0, 0))
+    for k in range(4):
+        about_x(m, (3, 4, 4), 6, 90 * k + 45, iron("tooth"), 14 - apart * 0.4, share="clutch tooth")
+        about_x(m, (3, 4, 4), 5.8, 90 * k, bronze("tooth b"), 14.3 + apart, share="clutch tooth b")
+    if shut:
+        ends(m, "clutch coupling")
+    return m.write("log", "a jaw clutch on the shaft and its lever, " + ("joined" if shut else "apart"), more=working(about("x", "shaft")) if shut else "")
+
+
+def upright_shaft():
+    """The wooden shaft standing up, in an iron bracket."""
+    m = Parts("upright shaft")
+    m.part("shaft", [4, 4, 4])
+    m.box((13, 0, 13), (6, 32, 6), pc.wood("upright axle"))
+    m.box((13, 0.5, 13), (6, 31, 6), pc.wood("upright axle corners"), (0, 45, 0))
+    for k, y in enumerate([1, 28]):
+        m.box((12, y, 12), (8, 3, 8), pc.metal(("upright collar", k), ramp="wrought iron"))
+    for side, y in [("-y", 0), ("+y", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        m.box((11.5, y, 11.5), (9, 1, 9), pc.metal(("upright coupling", side), ramp="wrought iron"))
+    return m.write("log", "an octagonal oak axle standing up, iron collars and couplings", more=working(about("y", "shaft")))
+
+
+def toothed(m, key, ramp, x, y, length, teeth, thick=4):
+    """A toothed wheel about the line along x at height `y` (z 16): a bar a pair of teeth and two discs over them."""
+    for k in range(teeth // 2):
+        m.box((x + 0.05 * k, y - length / 2, 14.5), (thick, length, 3), flat(ramp, 3.4), (180 * k / (teeth // 2), 0, 0), f"{key} tooth")
+    size = round(length * 0.66)
+    for k in range(3):
+        m.box((x - 0.5 - 0.07 * k, y - size / 2, 16 - size / 2), (thick + 1, size, size), rim(size, ramp, length > 14), (30 * k, 0, 0), f"{key} disc")
+
+
+def step_gear():
+    """Two to one: a large wheel on the slow end's axle drives a small one on a lay shaft over it, whose other wheel drives its like on the
+    fast end's axle; in an open iron frame, an arrow of bronze on top toward the fast end."""
+    m = Parts("step gear", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("step gear", key), ramp="wrought iron")
+    m.box((1, 0, 4), (30, 2, 24), iron("bed"))
+    for k, x in enumerate([1, 14.5, 28]):
+        for n, z in enumerate([4, 25]):
+            m.box((x, 2, z), (3, 32, 3), aged, share="step gear post")
+        m.box((x + 0.2, 12.5, 7), (2, 7, 18), aged, share="step gear beam")
+        m.box((x + 0.1, 27.5, 7), (2, 5, 18), aged, share="step gear top beam")
+    for n, z in enumerate([4.2, 25.2]):
+        m.box((4, 31, z), (25, 2, 2), aged, share="step gear rail")
+    m.box((9, 33, 15), (12, 1, 2), pc.metal("arrow", ramp="bronze"))
+    m.box((19.1, 33.1, 13), (2, 1, 6), pc.metal("arrow head", ramp="bronze"))
+    m.box((21, 33.2, 14.5), (2, 1, 3), pc.metal("arrow tip", ramp="bronze"))
+    m.part("slow", [4, 4, 4])
+    axle(m, "slow axle", 0, 15)
+    toothed(m, "slow wheel", "bronze", 7, 16, 21, 16)
+    m.part("lay", [4, 30 / 4, 4])
+    m.box((3, 28, 14), (26, 4, 4), iron("lay shaft"))
+    toothed(m, "lay pinion", "copper nugget", 7.1, 30, 10, 8)
+    toothed(m, "lay wheel", "wrought iron", 21, 30, 15, 12)
+    m.part("fast", [4, 4, 4])
+    axle(m, "fast axle", 17, 15)
+    toothed(m, "fast wheel", "bronze", 21.1, 16, 15, 12)
+    for side, x, parent in [("-z", 0, "slow"), ("+z", 31, "fast")]:
+        m.part(f"link{side}", [4, 4, 4], parent=parent)
+        coupling(m, x, ("step coupling", side))
+    return m.write("copper", "toothed wheels on two axles and a lay shaft over them, in an iron frame", more=working(about("x", "slow") + about("x", "lay", turn=-720) + about("x", "fast", turn=720)))
+
+
+def conveyor():
+    """A belt a block high and a block long, running to +x: a leather belt with oak slats between two copper rails, a roller at each end, on iron legs."""
+    m = Parts("conveyor", w=256, turn=[0, -90, 0])
+    belt = lambda face, x, y, w, h: pc.R("hide leather", 2.6 + 0.8 * pc.rnd("belt", face, x // 2, y // 2) - (0.8 if min(y, h - 1 - y) == 0 else 0))
+    m.box((0, 28, 4), (32, 3, 24), belt)
+    m.box((0, 21, 4.2), (32, 2, 23), belt)
+    for k, z in enumerate([1, 28]):
+        m.box((0, 22, z), (32, 10, 3), aged, share="conveyor rail")
+        for n, x in enumerate([3, 25]):
+            m.box((x, 0, z + 0.3), (4, 22, 2), pc.metal("conveyor leg", ramp="wrought iron"), share="conveyor leg")
+            m.box((x - 0.5, -0.1, z - 0.2), (5, 2, 3), pc.metal("conveyor foot", ramp="wrought iron"), share="conveyor foot")
+    m.box((13, 8, 4), (6, 3, 24), pc.wood("conveyor stretcher"))
+    for k, x in enumerate([4, 28]):
+        m.part(f"roller {k}", [x / 4, 26 / 4, 4])
+        m.box((x - 2.5, 23.5, 4.3), (5, 5, 23), pc.wood(("roller", k)), share="conveyor roller")
+        m.box((x - 2, 24, 0.4), (4, 4, 1), pc.metal("roller end", ramp="bronze"), share="conveyor roller end")
+        m.box((x - 2, 24, 30.6), (4, 4, 1), pc.metal("roller end", ramp="bronze"), share="conveyor roller end")
+    m.part("slats", [4, 4, 4])
+    for k in range(4):
+        m.box((8 * k, 30.6, 4.5), (2, 1, 23), pc.wood(("slat", k)), share="conveyor slat")
+    keys = [f'  {{ part = "slats", t = 0.0, move = [0, 0, 0] }},', f'  {{ part = "slats", t = 0.25, move = [2, 0, 0] }},']
+    # (a square roller a quarter turn looks as it did; its belt goes 8 px meanwhile)
+    return m.write("log", "a leather belt with oak slats over two rollers between copper rails", more=working(keys + about("z", "roller 0", 0.25, -90) + about("z", "roller 1", 0.25, -90), 0.25))
+
+
+def steam_digger():
+    """A drilling rig 5 blocks wide and 5 tall over its own cell: four oak legs leaning together, braced, a crown wheel on top; in the middle an iron
+    table of bevel wheels that turns the square drill rod, driven by the shaft through it. (The rod below and its bit: client `models.rs`.)"""
+    m = Parts("steam digger", w=512, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("digger", key), ramp="wrought iron")
+    bronze = lambda key: pc.metal(("digger", key), ramp="bronze")
+    top, foot = 138, 70
+    long = round(math.hypot(top, math.hypot(foot - 7, foot - 7)))
+    lean = math.degrees(math.atan2(math.hypot(foot - 7, foot - 7), top))
+    # a leg: a box along y about its middle, leaned along the diagonal (turned about y, then leaned about its own z)
+    for k, (sx, sz) in enumerate([(-1, -1), (1, -1), (1, 1), (-1, 1)]):
+        for part in range(3):
+            a, b = part / 3, (part + 1) / 3
+            mid = (a + b) / 2
+            r = foot + (7 - foot) * mid
+            t = math.degrees(math.atan2((foot - 7) / 1.0, top))
+            m.box((16 + sx * r - 3, top * mid - long / 6, 16 + sz * r - 3), (6, long // 3 + 1, 6), pc.wood(("leg", k, part)), (-sz * t, 0, sx * t), share=f"digger leg {part}")
+        m.box((16 + sx * foot - 5, 0, 16 + sz * foot - 5), (10, 3, 10), iron("shoe"), share="digger shoe")
+    # two rings of braces
+    for n, y in enumerate([44, 92]):
+        r = foot + (7 - foot) * y / top
+        for k, s in enumerate([-1, 1]):
+            for q in range(2):
+                half = round(r)
+                m.box((16 - r + q * r, y - 2 + 0.1 * q, 16 + s * r - 1.5 + 0.1 * q), (half, 4, 3), pc.wood(("brace x", n)), share=f"digger brace x {n}")
+                m.box((16 + s * r - 1.5 + 0.1 * q, y - 2.2 - 0.1 * q, 16 - r + q * r), (3, 4, half), pc.wood(("brace z", n)), share=f"digger brace z {n}")
+    m.box((6, top - 4, 6), (20, 5, 20), iron("crown"))
+    for k, x in enumerate([11, 18.5]):
+        m.box((x, top + 1, 13), (3, 12, 6), aged, share="digger crown post")
+    # the table in its own cell: a frame, the shaft through it, bevel wheels, and beams out to the legs' foot
+    m.box((2, 0, 2), (28, 4, 28), iron("table"))
+    for k, s in enumerate([-1, 1]):
+        for q in range(2):
+            m.box((16 + (2 + 28 * q) * s - (28 if s < 0 else 0), 0.3, 13), (28, 4, 6), pc.wood("sill x"), share="digger sill x")
+            m.box((13, 0.5, 16 + (2 + 28 * q) * s - (28 if s < 0 else 0)), (6, 4, 28), pc.wood("sill z"), share="digger sill z")
+    for k, x in enumerate([2.2, 26.8]):
+        m.box((x, 4, 11.5), (3, 8, 9), iron(("bearing", k)))
+        m.box((x - 0.3, 10.5, 11), (4, 10, 10), bronze(("bearing block", k)))
+    m.part("shaft", [4, 4, 4])
+    axle(m, "digger axle", 0, 10)
+    axle(m, "digger axle b", 22, 10)
+    for k in range(5):
+        m.box((6.5 + 0.05 * k, 7, 14.5), (3, 18, 3), flat("bronze", 3.4), (36 * k, 0, 0), "digger bevel")
+    ends(m, "digger coupling")
+    m.part("rod", [4, 4, 4])
+    for k in range(6):
+        m.box((7, 25 + 0.05 * k, 14.5), (18, 3, 3), flat("bronze", 3.8), (0, 30 * k, 0), "digger crown wheel")
+    for k in range(2):
+        m.box((10, 24.4 + 0.1 * k, 10), (12, 5, 12), iron("rod clamp"), (0, 45 * k, 0), "digger clamp")
+    for k in range(4):
+        m.box((14, 28 * k - 2 + 0.02 * k, 14), (4, 28, 4), pc.metal("digger rod", ramp="steel"), share="digger rod")
+    m.part("crown wheel", [4, (top + 9) / 4, 4])
+    for k in range(4):
+        m.box((14.6 + 0.05 * k, top, 14.5), (3, 18, 3), flat("wrought iron", 3.6), (45 * k, 0, 0), "digger pulley")
+    more = working(about("x", "shaft") + about("y", "rod") + about("x", "crown wheel"), more='sound = "digger"\n')
+    return m.write("log", "a drilling rig of four leaning oak legs, an iron table of toothed wheels turning a steel rod in its middle", more=more)
+
+
 def dial(face, x, y, w, h):
     """A gauge's face: cream, ticks round it, a red needle."""
     dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
@@ -1149,7 +1385,7 @@ def dial(face, x, y, w, h):
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

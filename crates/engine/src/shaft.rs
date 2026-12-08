@@ -4,9 +4,10 @@
 //! working loads' and every part's
 //! friction, over its inertia, is the change in speed. An overloaded line slows everything on it; a flywheel is
 //! inertia. Work is conserved: in = used + friction + the change in spin energy.
+//! A step gear (ADR 0402) turns one end of its line faster than the other, so each part has a `ratio` to the network's speed
+//! and gives its torque and inertia through it; a ring of gears that cannot agree is jammed.
 //! shortcut: networks are found again by a flood after an edit (as `power`'s are), not the shared graph of
-//! networks.md; a gearbox turns a corner but has no ratio (one speed), no vertical shafts, no network across a face seam; it never turns
-//! backwards.
+//! networks.md; no network across a face seam; it never turns backwards.
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::Block;
 use glam::IVec3;
@@ -27,8 +28,12 @@ pub enum Kind {
     /// Paddles of `width` m, reaching at most `dip` m into the stream, at `radius` m from the axle.
     Wheel { radius: f64, width: f64, dip: f64 },
     Shaft,
-    /// Toothed wheels in a frame (ADR 0398): joins shafts on its four sides, all at one speed.
+    /// A shaft that stands: joins up and down.
+    Upright,
+    /// Toothed wheels in a frame (ADR 0398): joins shafts on its six sides, all at one speed.
     Gearbox,
+    /// A step gear: the end its turn points to turns `ratio` times as fast as the other, with so much less torque.
+    Step { ratio: f64 },
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
     /// Takes `torque` N m while it works; full rate at `speed` rad/s.
@@ -46,7 +51,7 @@ pub struct Part {
 impl Part {
     /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
-        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox)
+        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox | Kind::Upright)
     }
 
     /// A machine the shaft drives: its model lies along the way it is joined (`links::turn`).
@@ -84,6 +89,7 @@ struct Row {
     dip: Option<f64>,
     torque: Option<f64>,
     speed: Option<f64>,
+    ratio: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -106,14 +112,19 @@ impl Parts {
                 _ => Err(format!("{who}: {what} is a number over 0")),
             };
             let (wheel, load) = (r.radius.is_some() || r.width.is_some() || r.dip.is_some(), r.torque.is_some() || r.speed.is_some());
+            if r.ratio.is_some() != (r.kind == "step") {
+                return Err(format!("{who}: a step gear has a ratio, and no other part"));
+            }
             let kind = match r.kind.as_str() {
                 "wheel" if !load => Kind::Wheel { radius: pos(r.radius, "radius")?, width: pos(r.width, "width")?, dip: pos(r.dip, "dip")? },
                 "shaft" if !load && !wheel => Kind::Shaft,
+                "upright" if !load && !wheel => Kind::Upright,
                 "gearbox" if !load && !wheel => Kind::Gearbox,
+                "step" if !load && !wheel => Kind::Step { ratio: pos(r.ratio, "ratio")? },
                 "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
                 "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "wheel" | "shaft" | "gearbox" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
-                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, gearbox, engine, load)")),
+                "wheel" | "shaft" | "upright" | "gearbox" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
+                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, step, engine, load)")),
             };
             if !(r.friction.is_finite() && r.friction >= 0.0) {
                 return Err(format!("{who}: friction is a number, 0 or more"));
@@ -135,49 +146,75 @@ impl Parts {
 
 pub static SHAFTS: LazyLock<Parts> = LazyLock::new(|| Parts::parse(include_str!("../../../data/shafts.toml"), &BLOCKS).unwrap_or_else(|e| panic!("data/shafts.toml: {e}")));
 
-/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`), for an axle; None for a load or a gearbox.
+/// The grid step along block `id`'s axle (its turn's, `edit::TURNS`; a step gear's towards its fast end), for an axle or an
+/// upright shaft; None for a load or a gearbox.
 pub fn axis(id: u16) -> Option<IVec3> {
     let p = SHAFTS.of(id)?;
-    let t = crate::edit::TURNS[BLOCKS.get(id).map_or(0, |d| d.turn as usize) % 2];
-    p.axle().then_some(IVec3::new(t[0], t[1], 0))
+    let turn = BLOCKS.get(id).map_or(0, |d| d.turn as usize);
+    let t = crate::edit::TURNS[if matches!(p.kind, Kind::Step { .. }) { turn } else { turn % 2 }];
+    match p.kind {
+        Kind::Upright => Some(IVec3::Z),
+        _ => p.axle().then_some(IVec3::new(t[0], t[1], 0)),
+    }
 }
 
-/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load or a gearbox on its four sides.
-fn joins(id: u16, d: IVec3) -> bool {
-    d.z == 0 && axis(id).is_none_or(|a| a == d || a == -d)
+/// How fast the end of part `id` towards `d` turns, for the part's own speed: 1, but at a step gear's fast end.
+fn end(id: u16, d: IVec3) -> f64 {
+    match SHAFTS.of(id).map(|p| p.kind) {
+        Some(Kind::Step { ratio }) if axis(id) == Some(d) => ratio,
+        _ => 1.0,
+    }
+}
+
+/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load on its four sides, a gearbox on all six.
+pub fn joins(id: u16, d: IVec3) -> bool {
+    match axis(id) {
+        Some(a) => a == d || a == -d,
+        None => SHAFTS.of(id).is_some_and(|p| d.z == 0 || p.kind == Kind::Gearbox),
+    }
 }
 
 /// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
 /// nothing). The networks' rule, and `links::linked`'s for shafts.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    SHAFTS.of(a).is_some() && SHAFTS.of(b).is_some() && joins(a, d) && joins(b, -d)
+    joins(a, d) && joins(b, -d)
 }
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
-/// indices into `cells`, each sorted, in the order of their first cell.
-pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<usize>> {
+/// indices into `cells`, each sorted, in the order of their first cell; with each its speed for its network's 1, the first's. A ring
+/// whose step gears do not agree cannot turn: 0 for all of it, as one geared more than `GEARED` to one.
+pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
     let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &(b, _))| (b, k)).collect();
-    let mut seen = vec![false; cells.len()];
+    let mut ratio: Vec<Option<f64>> = vec![None; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
-        if seen[k] {
+        if ratio[k].is_some() {
             continue;
         }
-        seen[k] = true;
-        let (mut net, mut todo) = (vec![k], vec![k]);
+        ratio[k] = Some(1.0);
+        let (mut net, mut todo, mut jammed) = (vec![k], vec![k], false);
         while let Some(i) = todo.pop() {
             let (b, m) = cells[i];
-            for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y] {
+            for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z] {
                 let Some(&j) = at.get(&Block { pos: b.pos + d, ..b }) else { continue };
-                if !seen[j] && linked(m, cells[j].1, d) {
-                    seen[j] = true;
-                    net.push(j);
-                    todo.push(j);
+                if !linked(m, cells[j].1, d) {
+                    continue;
+                }
+                let r = ratio[i].unwrap_or(1.0) * end(m, d) / end(cells[j].1, -d);
+                // (gears in a row past `GEARED`, up or down: too stiff to turn)
+                jammed |= !(1.0 / GEARED..=GEARED).contains(&r);
+                match ratio[j] {
+                    None => {
+                        ratio[j] = Some(r.clamp(1.0 / GEARED, GEARED));
+                        net.push(j);
+                        todo.push(j);
+                    }
+                    Some(o) => jammed |= (o / r - 1.0).abs() > 1e-6,
                 }
             }
         }
         net.sort_unstable();
-        out.push(net);
+        out.push(net.into_iter().map(|j| (j, if jammed { 0.0 } else { ratio[j].unwrap_or(1.0) })).collect());
     }
     out
 }
@@ -219,25 +256,26 @@ impl Ledger {
     }
 }
 
-/// One network's step of `dt` s from `omega` rad/s: its parts and what each is now (`parts`). The wheels' torque at
+/// One network's step of `dt` s from `omega` rad/s: its parts, what each is now and its ratio to the network's speed (`parts`; all 0,
+/// jammed, it stands). The wheels' torque at
 /// this speed, less the working loads' and the friction (which hold it still while the wheels give less), over the
 /// summed inertia. Returns the new speed and the step's work. The powers are taken at the step's mean speed, so the
 /// ledger is exact: (drive - resist) dt times that mean is the change in 1/2 I w^2.
-pub fn step(omega: f64, parts: &[(&Part, Now)], dt: f64) -> (f64, Ledger) {
-    let inertia: f64 = parts.iter().map(|p| p.0.inertia).sum();
+pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
+    let inertia: f64 = parts.iter().map(|p| p.0.inertia * p.2 * p.2).sum();
     if parts.is_empty() || !(inertia > 0.0) {
         return (0.0, Ledger::default());
     }
-    let drive: f64 = parts.iter().map(|(p, n)| match (p.kind, n) {
-        (_, Now::Wheel { v, depth }) => p.torque(omega, *v, *depth),
-        (Kind::Engine { torque, speed }, Now::Engine { steam: true }) => torque * (1.0 - omega / speed).max(0.0),
+    let drive: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
+        (_, Now::Wheel { v, depth }) => p.torque(omega * r, *v, *depth),
+        (Kind::Engine { torque, speed }, Now::Engine { steam: true }) => torque * (1.0 - omega * r / speed).max(0.0),
         _ => 0.0,
     }).sum();
-    let load: f64 = parts.iter().map(|(p, n)| match (p.kind, n) {
+    let load: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
         (Kind::Load { torque, .. }, Now::Load { working: true }) => torque,
         _ => 0.0,
     }).sum();
-    let friction: f64 = parts.iter().map(|p| p.0.friction).sum();
+    let friction: f64 = parts.iter().map(|p| p.0.friction * p.2).sum();
     let resist = load + friction;
     // standing, it starts only once the drive passes what holds it
     if omega <= 0.0 && drive <= resist {
@@ -254,6 +292,30 @@ pub fn step(omega: f64, parts: &[(&Part, Now)], dt: f64) -> (f64, Ledger) {
     let mean = 0.5 * omega;
     (0.0, Ledger { put: drive * mean * t, used: load * mean * t, friction: friction * mean * t, spin: -0.5 * inertia * omega * omega })
 }
+
+/// How fast the parts of a network turning at `omega` are shown (ADR 0402), in steps of a doubling: 0 stands, `LEVEL1` is as a model's
+/// clip was made. `parts`: each one's ratio and its level before. One choice for the whole network, so a part that joins turns with it, kept until
+/// the speed is well past the half way to the next, so a line near it does not waver.
+pub fn levels(omega: f64, parts: &[(f64, u8)]) -> Vec<u8> {
+    let x = (omega / CLIP).log2() + LEVEL1 as f64;
+    // (an end of the scale tells nothing of the line's speed)
+    let was = parts.iter().find(|p| p.0 > 0.0 && (2..LEVELS).contains(&p.1)).map(|p| p.1 as f64 - p.0.log2());
+    let base = was.filter(|k| (x - k).abs() < 0.7).unwrap_or(x.round());
+    parts.iter().map(|&(r, _)| if omega * r < SHOWN { 0 } else { (base + r.log2()).round().clamp(1.0, LEVELS as f64) as u8 }).collect()
+}
+
+/// The share of its clip's speed level `l` plays at.
+pub fn pace(l: u8) -> f64 {
+    if l == 0 { 0.0 } else { 2f64.powi(l as i32 - LEVEL1 as i32) }
+}
+
+/// The speed a part is drawn turning at, rad/s, or faster; the one a clip is drawn at its own pace for (most machines' full rate).
+const SHOWN: f64 = 0.05;
+const CLIP: f64 = 0.55;
+/// The most one part of a network is geared to another.
+const GEARED: f64 = 1024.0;
+pub const LEVEL1: u8 = 3;
+pub const LEVELS: u8 = 7;
 
 /// The share of its full rate a working load runs at, at `omega`: its speed's share of its own, at most 1.
 pub fn rate(p: &Part, omega: f64) -> f64 {
@@ -332,12 +394,63 @@ mod tests {
         assert_eq!(w.torque(0.0, v, 5.0), w.torque(0.0, v, 1.0));
     }
 
+    fn up(x: i32, y: i32, z: i32, n: &str) -> (Block, u16) {
+        (Block { body: 0, face: 0, pos: IVec3::new(x, y, 10 + z) }, BLOCKS.id(n))
+    }
+
+    /// A step gear's far end turns twice as fast, two of them four times, one set the other way back again; with all the work balanced a
+    /// boiler too weak to start a load straight starts it geared down. A ring that asks two speeds of one shaft is jammed.
+    #[test]
+    fn a_step_gear_trades_speed_for_torque() {
+        let t = |x: i32, y: i32| crate::edit::TURNS.iter().position(|t| *t == [x, y]).unwrap();
+        let gear = |x: i32, y: i32| match t(x, y) { 0 => "step gear".to_string(), k => format!("step gear {k}") };
+        let along = if t(1, 0) % 2 == 0 { "wooden shaft" } else { "wooden shaft 1" };
+        let line = [cell(0, 0, along), cell(1, 0, &gear(1, 0)), cell(2, 0, along), cell(3, 0, &gear(1, 0)), cell(4, 0, along), cell(5, 0, &gear(-1, 0)), cell(6, 0, along)];
+        // (a step gear's own speed is its slow end's)
+        assert_eq!(networks(&line)[0].iter().map(|p| p.1).collect::<Vec<_>>(), [1.0, 1.0, 2.0, 2.0, 4.0, 2.0, 2.0]);
+        // two gearboxes at each end, a gear on one side and a shaft on the other
+        let ring = |g: String| [cell(0, 0, "gearbox"), cell(1, 0, &g), cell(2, 0, "gearbox"), cell(0, 1, "gearbox"), cell(1, 1, along), cell(2, 1, "gearbox")];
+        assert!(networks(&ring(gear(1, 0)))[0].iter().all(|p| p.1 == 0.0), "jammed");
+        assert!(networks(&ring(along.into()))[0].iter().all(|p| p.1 == 1.0));
+        // a row of gears too long for any number, either way along
+        for way in [1, -1] {
+            let row: Vec<_> = (0..1200).map(|x| cell(x, 0, &gear(way, 0))).collect();
+            assert!(networks(&row)[0].iter().all(|p| p.1 == 0.0));
+        }
+        let (b, g, c) = (part("portable boiler"), part("step gear"), part("crusher"));
+        let run = |r: f64| {
+            let mut parts = vec![(b, Now::Engine { steam: true }, 1.0), (g, Now::Shaft, r.min(1.0))];
+            parts.extend([(c, Now::Load { working: true }, r); 4]);
+            let mut sum = Ledger::default();
+            let w = (0..20 * 200).fold(0.0, |w, _| {
+                let (o, l) = step(w, &parts, 1.0 / 20.0);
+                sum.add(l);
+                o
+            });
+            assert!((sum.put - sum.used - sum.friction - sum.spin).abs() < 1e-6 * sum.put.max(1.0), "{sum:?}");
+            w * r
+        };
+        assert!(run(1.0) == 0.0 && run(0.5) > 0.2, "four crushers: straight {}, geared down {}", run(1.0), run(0.5));
+        assert_eq!(step(1.0, &[(b, Now::Engine { steam: true }, 0.0)], 0.05), (0.0, Ledger::default()));
+    }
+
+    /// The pace a part is shown at doubles with its speed, and holds near the half way.
+    #[test]
+    fn a_pace_holds_near_its_edge() {
+        let level = |w: f64, was: u8| levels(w, &[(1.0, was)])[0];
+        assert_eq!((level(0.0, 3), level(0.55, 0), level(1.1, 0), level(0.27, 0)), (0, LEVEL1, LEVEL1 + 1, LEVEL1 - 1));
+        assert_eq!((level(0.8, LEVEL1), level(0.8, LEVEL1 + 1), level(1.0, LEVEL1)), (LEVEL1, LEVEL1 + 1, LEVEL1 + 1));
+        // a part that joins takes its line's pace, geared or not, whichever is first
+        assert_eq!(levels(0.72, &[(1.0, 0), (1.0, LEVEL1 + 1), (2.0, 0)]), [LEVEL1 + 1, LEVEL1 + 1, LEVEL1 + 2]);
+        assert_eq!((level(1e9, 0), pace(LEVEL1), pace(LEVEL1 + 1), pace(0)), (LEVELS, 1.0, 2.0, 0.0));
+    }
+
     fn cell(x: i32, y: i32, n: &str) -> (Block, u16) {
         (Block { body: 0, face: 0, pos: IVec3::new(x, y, 10) }, BLOCKS.id(n))
     }
 
     /// Axles join along their axle only: a shaft along x joins the wheel and the crusher in line, not a shaft lying
-    /// beside it, nor one across it; a crusher takes a shaft on any of its four sides; nothing joins up or down.
+    /// beside it, nor one across it; a crusher takes a shaft on any of its four sides, nothing over it.
     #[test]
     fn parts_join_along_their_axles() {
         let (sx, sy) = ("wooden shaft", "wooden shaft 1");
@@ -356,12 +469,12 @@ mod tests {
             (Block { body: 0, face: 0, pos: IVec3::new(3, 0, 11) }, BLOCKS.id("crusher")), // on top: not joined
         ];
         let nets = networks(&cells);
-        assert_eq!(nets[0], vec![0, 1, 2, 3, 5], "{nets:?}");
+        assert_eq!(nets[0], [0, 1, 2, 3, 5].map(|k| (k, 1.0)), "{nets:?}");
         assert_eq!(nets.len(), 4, "{nets:?}");
     }
 
     /// A gearbox joins a shaft's end on each of its four sides, so a line goes round a corner and branches: what is
-    /// joined to it on either way turns as one network. A shaft lying past its side is not joined, nor anything over it.
+    /// joined to it on either way turns as one network. A shaft lying past its side is not joined. An upright shaft on it goes up to another.
     #[test]
     fn a_gearbox_turns_a_corner_and_branches() {
         let id = |n: &str| BLOCKS.id(n);
@@ -375,15 +488,20 @@ mod tests {
             cell(1, -1, across), // the other way
             cell(2, 0, "gearbox"), // straight on, into a second one
             cell(2, 1, along),   // past the second one's side: not joined
-            (Block { body: 0, face: 0, pos: IVec3::new(1, 0, 11) }, id("gearbox")),
+            up(1, 0, 1, "upright shaft"),
+            up(1, 0, 2, "upright shaft"),
+            up(1, 0, 3, "gearbox"),
+            up(0, 0, 3, along),
+            up(0, 0, 2, "upright shaft"), // under a shaft that lies: not joined
         ];
-        assert_eq!(networks(&cells), [vec![0, 1, 2, 3, 4, 5], vec![6], vec![7]]);
+        let nets: Vec<Vec<usize>> = networks(&cells).into_iter().map(|n| n.into_iter().map(|p| p.0).collect()).collect();
+        assert_eq!(nets, [vec![0, 1, 2, 3, 4, 5, 7, 8, 9, 10], vec![6], vec![11]]);
     }
 
     /// The portable boiler runs a crusher and a sawmill on one line at about full rate, two machines as it should.
     #[test]
     fn a_boiler_runs_a_crusher_and_a_sawmill() {
-        let parts = [(part("portable boiler"), Now::Engine { steam: true }), (part("gearbox"), Now::Shaft), (part("crusher"), Now::Load { working: true }), (part("sawmill"), Now::Load { working: true })];
+        let parts = [(part("portable boiler"), Now::Engine { steam: true }, 1.0), (part("gearbox"), Now::Shaft, 1.0), (part("crusher"), Now::Load { working: true }, 1.0), (part("sawmill"), Now::Load { working: true }, 1.0)];
         let w = (0..20 * 120).fold(0.0, |w, _| step(w, &parts, 1.0 / 20.0).0);
         assert!(rate(part("crusher"), w) == 1.0 && rate(part("sawmill"), w) > 0.9, "{w}");
     }
@@ -396,8 +514,8 @@ mod tests {
         let (w, s, c) = (part("water wheel"), part("wooden shaft"), part("crusher"));
         let (v, depth) = stream(2.0, 0.002);
         let run = |crushers: usize, v: f64| {
-            let mut parts = vec![(w, Now::Wheel { v, depth }), (s, Now::Shaft), (s, Now::Shaft)];
-            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }), crushers));
+            let mut parts = vec![(w, Now::Wheel { v, depth }, 1.0), (s, Now::Shaft, 1.0), (s, Now::Shaft, 1.0)];
+            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }, 1.0), crushers));
             let (mut omega, mut sum) = (0.0, Ledger::default());
             for _ in 0..60 * 60 {
                 let (o, l) = step(omega, &parts, 1.0 / 60.0);
@@ -429,8 +547,8 @@ mod tests {
         assert!(b.axle() && SHAFTS.of(BLOCKS.id("portable boiler 1")) == Some(b), "its shaft runs through it, either way");
         let Kind::Engine { speed, .. } = b.kind else { panic!("{b:?}") };
         let run = |crushers: usize, steam: bool, from: f64| {
-            let mut parts = vec![(b, Now::Engine { steam }), (s, Now::Shaft)];
-            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }), crushers));
+            let mut parts = vec![(b, Now::Engine { steam }, 1.0), (s, Now::Shaft, 1.0)];
+            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }, 1.0), crushers));
             (0..20 * 120).fold(from, |w, _| {
                 let (o, l) = step(w, &parts, 1.0 / 20.0);
                 assert!((l.put - l.used - l.friction - l.spin).abs() < 1e-9 * l.put.abs().max(1.0), "{l:?}");
@@ -449,7 +567,7 @@ mod tests {
     #[test]
     fn a_line_with_no_stream_runs_down_and_stops() {
         let (w, c) = (part("water wheel"), part("crusher"));
-        let parts = [(w, Now::Wheel { v: 0.0, depth: 0.0 }), (c, Now::Load { working: true })];
+        let parts = [(w, Now::Wheel { v: 0.0, depth: 0.0 }, 1.0), (c, Now::Load { working: true }, 1.0)];
         let mut omega = 1.0;
         let mut steps = 0;
         while omega > 0.0 {

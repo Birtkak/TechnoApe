@@ -59,6 +59,9 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
     ("Give: steel firebox", "/give steel firebox 1"),
+    ("Give: step gear", "/give step gear 4"),
+    ("Give: clutch", "/give clutch 2"),
+    ("Give: flywheel", "/give flywheel 1"),
     ("Give: boiler casings", "/give boiler casing 26"),
     ("Give: safety valve", "/give safety valve 1"),
     ("Give: pump", "/give pump 1"),
@@ -112,6 +115,11 @@ pub(crate) struct Sensed {
 const RESTART_M: f64 = 8.0;
 const FORGET_M: f64 = 32.0;
 
+/// The name of the item block `m` was placed from, or of the one a turned twin is like.
+fn placed_as(m: u16) -> String {
+    BLOCKS.get(edit::turned_of(m)).and_then(|d| BLOCKS.get(d.alike.unwrap_or(d.id))).map_or("?".to_string(), |d| d.name.clone())
+}
+
 /// The look-at panel's lines for target `look`, `live` the weather's air at the eye: a block's name and its
 /// temperature, hardness, the tool it wants and what else it is; a fluid's name (sea water by the sea's salt), its
 /// temperature and depth.
@@ -119,7 +127,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     // snow, ice or rock in eighths lying on the block aimed at, or on the fluid's cell (ADR 0189): named first,
     // with its depth in eighths and what it lies on
     let (b, on, under) = match look {
-        edit::Look::Block(b) => (b, 1, BLOCKS.get(edit::turned_of(w.block(b))).map_or("?".to_string(), |d| d.name.clone())),
+        edit::Look::Block(b) => (b, 1, placed_as(w.block(b))),
         edit::Look::Fluid(b, k) => (b, 0, engine::fluids::FLUIDS.now().get(k).name.clone()),
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
@@ -160,7 +168,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
             // (a turned twin, a laid log, by the name of the item it was placed from)
-            let name = BLOCKS.get(edit::turned_of(m)).map_or("?".to_string(), |d| d.name.clone());
+            let name = placed_as(m);
             Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {

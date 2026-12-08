@@ -55,7 +55,7 @@ fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     let (top, crusher, wheel, fire, bottom) = line(&mut s, 3, engine::shaft::stream(2.0, 0.002));
     wait(&mut s, 2.0);
     assert!(s.shaft_speed(wheel) > 0.1 && s.shaft_speed(crusher) == s.shaft_speed(wheel), "turning {}", s.shaft_speed(wheel));
-    let told = drain(&links[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if v.contains(&(wheel, true)) && v.contains(&(crusher, true))));
+    let told = drain(&links[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if [wheel, crusher].iter().all(|b| v.iter().any(|t| t.0 == *b && t.1 > 0))));
     assert!(told, "the turning parts told");
     wait(&mut s, 120.0);
     let got = s.chests.get(&key(bottom)).cloned().unwrap_or_default();
@@ -506,4 +506,48 @@ fn a_pump_keeps_a_boiler_full() {
             assert_eq!(left(&s), u - boiled, "nothing to lift");
         }
     }
+}
+
+/// ADR 0402: a clutch opened by hand parts the line: the crusher past it stands while the boiler turns on; shut again it turns, the spin
+/// shared out and the work balanced. Past a step gear the crusher turns twice as fast as the boiler, and everyone is told its pace.
+#[test]
+fn a_clutch_parts_a_line_and_a_step_gear_doubles_its_speed() {
+    let (mut s, l) = server_with(1);
+    let (feet, air) = on_land(&s);
+    let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 2, 0), ..air };
+    let edits = [(at(0), "portable boiler"), (at(1), "clutch"), (at(2), "step gear"), (at(3), "crusher"), (at(-1), "flywheel")].map(|(b, n)| (b, BLOCKS.id(n)));
+    for (b, m) in edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut f = Furnace { heat: 100.0, ..Default::default() };
+    f.slots[IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(id("water bucket"), 1) });
+    f.slots[FUEL] = Some(Stack::new(id("log"), 64));
+    s.furnaces.insert(key(at(0)), f);
+    s.clients[0].phys.pos = feet;
+    wait(&mut s, 2.0);
+    let early = s.shaft_speed(at(0));
+    wait(&mut s, 38.0);
+    let w = s.shaft_speed(at(0));
+    assert!(w > 1.0 && early < 0.6, "the flywheel takes its time: {early}, then {w}");
+    assert_eq!(s.shaft_speed(at(3)), 2.0 * w);
+    assert!(s.world.turning[&at(3)] == s.world.turning[&at(0)] + 1, "{:?}", s.world.turning);
+    let use_it = |s: &mut Server| {
+        let mut changed = Vec::new();
+        s.use_block(0, at(1), &mut changed);
+        assert_eq!(changed.len(), 1);
+        s.note_shafts(&changed);
+    };
+    use_it(&mut s);
+    assert_eq!(s.world.block(at(1)), BLOCKS.id("open clutch"));
+    drain(&l[0]);
+    wait(&mut s, 60.0);
+    assert!(s.shaft_speed(at(0)) > 1.0 && s.shaft_speed(at(3)) == 0.0, "{} {}", s.shaft_speed(at(0)), s.shaft_speed(at(3)));
+    assert!(drain(&l[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if v.contains(&(at(3), 0)))));
+    use_it(&mut s);
+    wait(&mut s, 0.1);
+    assert!(s.shaft_speed(at(3)) > 1.5);
+    let e = s.shaft_ledger();
+    assert!((e.put - e.used - e.friction - e.spin).abs() < 1e-6 * e.put, "{e:?}");
 }

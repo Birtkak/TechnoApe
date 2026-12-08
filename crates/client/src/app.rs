@@ -295,9 +295,6 @@ pub(crate) struct App {
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
-    /// The shaft networks' parts the server says turn (`ToClient::Turning`, the first machines): drawn working, and a
-    /// crusher's window says whether its shaft turns.
-    pub(crate) turning: std::collections::HashSet<Block>,
     /// The steel boilers whose valve blows off, or that whistle without one (ADR 0402).
     pub(crate) blowing: std::collections::HashSet<Block>,
     pub(crate) recipe_view: crate::inventory::Shown,

@@ -15,7 +15,7 @@ use std::sync::mpsc::Receiver;
 
 /// The quads of every model at once, 16 bytes each (16 MB: 2 MB until the players' looks, ADR 0209, twenty painted
 /// figures; 8 MB until the machines' painted models, 2026-12-06, filled it past its 30 % to spare).
-pub const MAX_MQUADS: usize = 1 << 20;
+pub const MAX_MQUADS: usize = 1 << 21;
 /// One transform per part of every model drawn in a frame, 64 bytes each (4 MB). (shortcut: every instance is
 /// posed on the frame thread, about 0.3 us each; pose on rayon or the GPU when thousands run at once, ADR 0047)
 pub const MAX_PIECES: usize = 1 << 16;
@@ -951,6 +951,10 @@ struct Run {
 }
 
 pub struct Models {
+    /// How far the clips of the shafts' parts have played at each pace (`shaft::level`), s: one clock a pace, so a line turns in step;
+    /// and the time of the last frame.
+    paces: [f64; engine::shaft::LEVELS as usize + 1],
+    paced: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
     /// in use, where the next dressed one goes.
@@ -1093,6 +1097,8 @@ impl Models {
             looks: Vec::new(),
             states: Default::default(),
             runs: Default::default(),
+            paces: Default::default(),
+            paced: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
             reach,
@@ -1419,6 +1425,10 @@ impl Models {
                 }
                 a += 1.5;
             }        }
+        // (round every hour, a whole number of every clip's turns: a clip's time is an f32)
+        // shortcut: a part jumps to the next pace's clock as its speed doubles; a clock a network if that is seen
+        let dt = (t - std::mem::replace(&mut self.paced, t)).clamp(0.0, 1.0);
+        self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c = (*c + dt * engine::shaft::pace(l)) % 3600.0);
         // the models asked into a state: (cell, model, state, clock)
         let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         // (the states borrowed, never a String per cell per frame)
@@ -1438,7 +1448,9 @@ impl Models {
         for (b, st) in &self.states {
             if let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref()).and_then(by_name) {
                 let has = self.list[m].0.life.states.iter().any(|s| &s.name == st);
-                asked.push((*b, m, if has { st.as_str() } else { "working" }, t));
+                // (a part that stands, lit, and one a film sets turning, by the plain clock)
+                let clock = world.turning.get(b).map_or(t, |l| self.paces[*l as usize]);
+                asked.push((*b, m, if has { st.as_str() } else { "working" }, clock));
             }
         }
         // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR
@@ -1472,6 +1484,10 @@ impl Models {
                 (run.model, run.state, run.start, run.prev) = (l.name.clone(), st.to_string(), start, prev);
             }
             let ct = clock - run.start;
+            // (another pace's clock: nothing happened between the two)
+            if line && (ct < run.prev || ct > run.prev + 4.0) {
+                run.prev = ct;
+            }
             let ci = s.clip.as_deref().and_then(|c| l.model.clips.iter().position(|k| k.name == c)).or_else(|| l.model.clips.iter().position(|c| c.name == "idle"));
             let poses = l.model.pose(ci.map(|c| l.model.clips[c].name.as_str()), ct as f32);
             // (the shown model's cells in the view's square frame, as it is drawn)
@@ -3236,13 +3252,14 @@ want {want:?}");
     }
 
     /// The shaft's and the wheel's couplings lie on the sides that face along the axle they join on, at both turns,
-    /// and the crusher has one on each of its four sides; nothing else of them waits for a side.
+    /// the crusher has one on each of its four sides and the gearbox on all six; nothing else of them waits for a side.
     #[test]
     fn the_connected_parts_face_the_way_they_join() {
-        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1), ("sawmill", 1), ("trip hammer", 1), ("wire drawer", 1), ("bellows", 1), ("gearbox", 1)] {
+        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1), ("sawmill", 1), ("trip hammer", 1), ("wire drawer", 1), ("bellows", 1), ("gearbox", 1), ("flywheel", 2), ("clutch", 2), ("step gear", 4), ("upright shaft", 1)] {
             let l = shipped(name);
             let sides = l.links.iter().fold(0, |a, b| a | b);
-            assert_eq!(sides.count_ones(), if rows == 2 { 2 } else { 4 }, "{name}: {sides:b}");
+            let axle = engine::shaft::axis(BLOCKS.id(name)).is_some();
+            assert_eq!(sides.count_ones(), if axle { 2 } else if name == "gearbox" { 6 } else { 4 }, "{name}: {sides:b}");
             assert!(l.links.iter().filter(|&&b| b == 0).count() > 0, "{name}: its frame drawn always");
             for row in (0..rows).map(|r| if r == 0 { name.to_string() } else { format!("{name} {r}") }) {
                 let id = BLOCKS.id(&row);
@@ -3251,7 +3268,10 @@ want {want:?}");
                     let d = side_step(turn, k);
                     match engine::shaft::axis(id) {
                         Some(a) => assert!(d == a || d == -a, "{row}: {} steps {d}, its axle runs {a}", LINKS[k].0),
-                        None => assert_eq!(d.abs().x + d.abs().y, 1, "{row}"),
+                        None => assert_eq!(d.abs().element_sum(), 1, "{row}"),
+                    }
+                    if name == "step gear" && LINKS[k].0 == "link+z" {
+                        assert_eq!(Some(d), engine::shaft::axis(id), "{row}: its arrow points to its fast end");
                     }
                 }
             }

@@ -1,15 +1,17 @@
 # Shafts (docs/design/networks.md "Shafts and cogs"; schema and checks in crates/engine/src/shaft.rs). The parts of
-# a shaft network are joined rigidly, so they turn together at one speed: each tick the wheels' torque at that
+# a shaft network are joined rigidly, so they turn together, at one speed but past a step gear: each tick the wheels' torque at that
 # speed, less the loads' and the friction's, over the network's inertia, is the change in speed.
-# shortcut: no gear ratios yet (one speed; a gearbox only turns a corner), no vertical shafts, no network across a face seam of the grid.
+# shortcut: no network across a face seam of the grid.
 # `block`: the block it is (data/blocks.toml); a block's turned twins (`turn` 1, `drops` this one) are the same part.
-# `kind`: wheel, shaft, gearbox, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
+# `kind`: wheel, shaft, upright, gearbox, step, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
 # wheel (an axle along its turn): `radius` (m) to its paddles' middle, `width` (m) of its paddles, and `dip` (m), how
 #   deep they reach into the stream at most. The stream pushes the paddles in it: force = rho A (v - u)^2 for paddles
 #   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
 #   Cd about 2); its torque that force times the radius.
 # shaft (an axle along its turn): joins parts along its axle.
-# gearbox (joined on its four sides): turns a line round a corner and branches it, all at one speed.
+# upright (joined up and down): a shaft that stands.
+# gearbox (joined on its six sides): turns a line round a corner, up or down, and branches it, all at one speed.
+# step (an axle along its turn): the end its turn points to turns `ratio` times as fast as the other, with so much less torque.
 # engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
 #   falling evenly to nothing at `speed` (rad/s), so it never runs away; without steam, nothing.
 # load (joined on its four sides): while it works it takes `torque` (N m) from the shaft and works at full rate at
@@ -129,3 +131,31 @@ inertia = 10.0
 friction = 5.0
 torque = 150.0
 speed = 0.5
+
+# More of the line (ADR 0402). The upright shaft is the wooden one stood up. The flywheel: far heavier than its size (taste default), so a
+# boiler takes some seconds to spin it up and it carries a machine on for a quarter of a minute. The clutch; open, it is no part.
+[[part]]
+block = "upright shaft"
+kind = "upright"
+inertia = 0.5
+friction = 1.0
+
+[[part]]
+block = "flywheel"
+kind = "shaft"
+inertia = 5000.0
+friction = 5.0
+
+[[part]]
+block = "clutch"
+kind = "shaft"
+inertia = 2.0
+friction = 2.0
+
+# The step gear: two to one by a lay shaft over it.
+[[part]]
+block = "step gear"
+kind = "step"
+inertia = 2.0
+friction = 5.0
+ratio = 2.0
