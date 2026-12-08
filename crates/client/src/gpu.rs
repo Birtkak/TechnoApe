@@ -1309,6 +1309,7 @@ pub(crate) struct Gpu {
     pub(crate) opaque_pipeline: wgpu::RenderPipeline,
     /// Glass (ADR 0081): the terrain's quads through `fs_glass`, blended over the lit frame as the water.
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
+    pub(crate) veil_pipelines: [wgpu::RenderPipeline; 3],
     pub(crate) wquads: wgpu::Buffer,
     /// The effects (ADR 0031): the particles, drawn into the G-buffer lit per pixel.
     pub(crate) fx_buf: wgpu::Buffer,
@@ -1454,6 +1455,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 25, resource: wgpu::BindingResource::TextureView(&air.light) },
             wgpu::BindGroupEntry { binding: 26, resource: wgpu::BindingResource::TextureView(&air.depth) },
             wgpu::BindGroupEntry { binding: 27, resource: wgpu::BindingResource::TextureView(sky.2) },
+            wgpu::BindGroupEntry { binding: 28, resource: wgpu::BindingResource::TextureView(&air.mirror) },
         ],
     })
 }
@@ -1468,7 +1470,12 @@ pub(crate) struct AirTable {
     pub(crate) light: wgpu::TextureView,
     pub(crate) depth: wgpu::TextureView,
     pub(crate) samp: wgpu::Sampler,
+    /// The clouds as the water mirrors them (gi.rs `clouds_mirror` draws it), CL_MIRROR texels a side.
+    pub(crate) mirror: wgpu::TextureView,
 }
+
+/// clouds.wgsl's CL_MIRROR.
+pub(crate) const CL_MIRROR: u32 = 1024;
 
 /// atmo.wgsl's ATMO_TW, ATMO_TH and ATMO_STEPS + 1
 const AIR_TABLE: (u32, u32, u32) = (128, 97, 13);
@@ -1516,7 +1523,19 @@ impl AirTable {
         // (clamped at the edges: the first and last columns are towards and away from the sun, the rows the zenith
         // and the nadir)
         let samp = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("air table"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        AirTable { pipe, bind, ubuf, light, depth, samp }
+        let mirror = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("clouds mirror"),
+                size: wgpu::Extent3d { width: CL_MIRROR, height: CL_MIRROR, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba16Float,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        AirTable { pipe, bind, ubuf, light, depth, samp, mirror }
     }
 
     /// Marches the table for an eye at `o` from the planet's centre, the sun towards `s` (both in the camera's
@@ -2057,8 +2076,7 @@ impl Gpu {
                 storage(10),
                 wgpu::BindGroupLayoutEntry {
                     binding: 5,
-                    // (the vertex stage too: a billow of gas is lit at its corners, `vs_puff`)
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                    visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::AccelerationStructure { vertex_return: false },
                     count: None,
                 },
@@ -2114,6 +2132,12 @@ impl Gpu {
                     binding: 27,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 28,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
                     count: None,
                 },
             ],
@@ -2317,6 +2341,26 @@ impl Gpu {
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         // a glass wall shows its near face only: one pane's tint, not two
         let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
+        // the depth alone of the sea, the water and the glass, for the gas behind them (gi.rs `veil`)
+        let veil_pipelines = [("vs_sea", None), ("vs_water", None), ("vs", Some(wgpu::Face::Back))].map(|(vs, cull_mode)| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("veil"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState { module: &shader, entry_point: Some(vs), buffers: &[], compilation_options: Default::default() },
+                fragment: None,
+                primitive: wgpu::PrimitiveState { cull_mode, ..Default::default() },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(Greater),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: pc,
+            })
+        });
         let overlay = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("overlay"),
             source: wgpu::ShaderSource::Wgsl((include_str!("overlay.wgsl").to_string() + &hud::font_wgsl()).into()),
@@ -2449,6 +2493,7 @@ impl Gpu {
             water_pipeline,
             opaque_pipeline,
             glass_pipeline,
+            veil_pipelines,
             wquads,
             fx_buf,
             far_buf,

@@ -1146,6 +1146,7 @@ impl App {
         let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
         let mut args: Vec<(f32, DrawIndexed)> = Vec::with_capacity(draws.len());
         let mut sea_args: Vec<DrawArgs> = Vec::new();
+        let mut sea_dist: Vec<f32> = Vec::new();
         let mut cut_args: Vec<(f32, DrawIndexed)> = Vec::new();
         let mut fluff_args: Vec<(f32, DrawIndexed)> = Vec::new();
         let mut glass_args: Vec<(f32, DrawIndexed)> = Vec::new();
@@ -1203,6 +1204,7 @@ impl App {
                 // the grid as fine as the chunk's distance needs (`sea_grid`)
                 let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
                 let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
+                sea_dist.push(d.dist);
                 sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: n * n, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * crate::gpu::SEA_STRIDE + start });
             }
             nquads += d.len as u64;
@@ -2134,6 +2136,11 @@ impl App {
                     rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
                 }
             }
+            // the gas's light, once a billow, and its shadows (ADR 0399)
+            let gas = self.fx_n..self.fx_n + if in_lava { 0 } else { self.gas_fx_n };
+            if !gas.is_empty() {
+                gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
+            }
             stamp(&mut enc, 3);
             gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, holes, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
@@ -2141,12 +2148,61 @@ impl App {
             }
             stamp(&mut enc, 6);
             // the clouds' march at half resolution (ADR 0206), counted in the screen's stage as the full march is;
-            // `clouds_res=full` keeps the march per pixel to compare
+            // `clouds_res=full` keeps the march per pixel to compare,
+            // `clouds_res=half` that of every half-resolution pixel each frame
             let clouds_half = self.args.0.get("clouds_res").is_none_or(|v| v != "full");
             if clouds_seen && clouds_half {
-                gi.clouds_half(&mut enc);
+                gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
+            }
+            if clouds_seen && (!sea_args.is_empty() || self.wquad_n > 0) {
+                gi.clouds_mirror(&mut enc);
             }
             gi.composite_pass(&mut enc);
+            // the sea, the water and the glass, each by its pipeline (with no background the sea goes with the land); of the
+            // sea, finely cut far out, only the chunks nearer than `till` when given
+            let bare = in_lava || self.view.as_ref().is_some_and(|v| v.bare);
+            let mdi = self.args.get("mdi", 1) == 1;
+            let clear = |rp: &mut wgpu::RenderPass, [sea, water, glass]: [&wgpu::RenderPipeline; 3], till: Option<f32>| {
+                if !sea_args.is_empty() && !bare {
+                    rp.set_pipeline(sea);
+                    if mdi && till.is_none() {
+                        rp.multi_draw_indirect(&gpu.indirect, IND_SEA, sea_args.len() as u32);
+                    } else {
+                        for (d, _) in sea_args.iter().zip(&sea_dist).filter(|(_, &at)| till.is_none_or(|t| at <= t)) {
+                            rp.draw(d.first_vertex..d.first_vertex + d.vertex_count, d.first_instance..d.first_instance + d.instance_count);
+                        }
+                    }
+                }
+                if self.wquad_n > 0 && !bare {
+                    rp.set_pipeline(water);
+                    rp.draw(0..self.wquad_n * 6, 0..1);
+                }
+                if !glass_args.is_empty() && !bare {
+                    rp.set_pipeline(glass);
+                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+                    if mdi {
+                        rp.multi_draw_indexed_indirect(&gpu.indirect, IND_GLASS, glass_args.len() as u32);
+                    } else {
+                        for d in &glass_args {
+                            rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + 1);
+                        }
+                    }
+                }
+            };
+            // with gas in the world, how near the first of those is (cleared when there is none)
+            let veiled = !gas.is_empty() && !bare && (!sea_args.is_empty() || self.wquad_n > 0 || !glass_args.is_empty());
+            if !gas.is_empty() {
+                let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("veil"),
+                    color_attachments: &[],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: gi.veil(), depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                rp.set_bind_group(0, &gpu.bind, &[]);
+                clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
+            }
             // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
             // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2173,34 +2229,12 @@ impl App {
                 rp.set_pipeline(&gpu.opaque_pipeline);
                 rp.draw(0..self.wquad_n * 6, 0..1);
             }
-            // (with no background the sea goes with the land)
-            if !sea_args.is_empty() && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
-                rp.set_pipeline(&gpu.sea_pipeline);
-                if self.args.get("mdi", 1) == 1 {
-                    rp.multi_draw_indirect(&gpu.indirect, IND_SEA, sea_args.len() as u32);
-                } else {
-                    for d in &sea_args {
-                        rp.draw(d.first_vertex..d.first_vertex + d.vertex_count, d.first_instance..d.first_instance + d.instance_count);
-                    }
-                }
-            }
-            if self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
-                rp.set_pipeline(&gpu.water_pipeline);
-                rp.draw(0..self.wquad_n * 6, 0..1);
+            if veiled {
+                gi.gas(&mut rp, true, gas.clone());
             }
             // glass over the water (ADR 0081; shortcut: glass under the water's surface draws over it; when
             // anyone builds under water, sort the two by chunk)
-            if !glass_args.is_empty() && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
-                rp.set_pipeline(&gpu.glass_pipeline);
-                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                if self.args.get("mdi", 1) == 1 {
-                    rp.multi_draw_indexed_indirect(&gpu.indirect, IND_GLASS, glass_args.len() as u32);
-                } else {
-                    for d in &glass_args {
-                        rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + 1);
-                    }
-                }
-            }
+            clear(&mut rp, [&gpu.sea_pipeline, &gpu.water_pipeline, &gpu.glass_pipeline], None);
             if vfog.is_some() {
                 gi.fog_up(&mut rp);
                 rp.set_bind_group(0, &gpu.bind, &[]);
@@ -2210,10 +2244,10 @@ impl App {
                 // the ghost and the hud after it draw with the globals at group 0 again
                 rp.set_bind_group(0, &gpu.bind, &[]);
             }
-            // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them
-            // shortcut: over the water, glass and clouds in front of them too; sort them in when that shows
-            if self.gas_fx_n > 0 && !in_lava {
-                gi.gas(&gpu.queue, &mut rp, vfog.is_some(), tune.2, flash, self.fx_n..self.fx_n + self.gas_fx_n);
+            // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them (those before
+            // them are in their own light, `cs_puff`)
+            if !gas.is_empty() {
+                gi.gas(&mut rp, false, gas);
             }
             if let Some(up) = &gpu.up {
                 drop(rp);

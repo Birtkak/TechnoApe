@@ -423,29 +423,17 @@ fn rippled(i: WOut, n0: vec3f, v: vec3f, p: vec2f, run: vec2f, t: f32, k: f32) -
     return n;
 }
 
-// the sky's light `sky` along a reflected ray from p with the planet's clouds before it (clouds.wgsl), in cubes twice
-// as wide and few of them: a wave breaks the picture up anyway
-fn clouds_in(p: vec3f, d: vec3f, sky: vec3f) -> vec3f {
-    let b = g.bodies[0];
+// the sky's light `sky` along a reflected ray d with the planet's clouds before it: the map of them round the eye
+// (post.wgsl `fs_clouds_mirror`), which is near enough to the water for clouds hundreds of metres up
+@group(0) @binding(28) var cl_mirror: texture_2d<f32>;
+fn clouds_in(d: vec3f, sky: vec3f) -> vec3f {
     if (g.cloud.y <= 0.0 || g.cloud.w <= 0.0) { return sky; }
-    let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
-    let o = (p - b.ctr.xyz) * m;
-    let sd = normalize(g.sun_pos.xyz) * m;
-    let sun = g.sun_col.rgb / max(sun_tint(), vec3f(1e-3));
-    // (the share of the sun an eclipse leaves)
-    let lit = select(-g.gas2.z, g.gas2.z - 1.0, g.gas2.z > 0.5);
-    let eye = -b.ctr.xyz * m;
-    var e = ClEnv(sd, sun * lit * mix(vec3f(1.0), cl_sun(g.stars[1].w), g.stars[0].w), vec3f(0.25, 0.33, 0.45), vec3f(0.25, 0.33, 0.45), 0.0, g.cloud, 1.0);
-    if (g.gas2.z > 0.5) {
-        let s = cl_sky(air_l, air_o, cl_samp, eye, sd, sun * lit, g.cloud.z);
-        e.up = mix(s[0], e.up, s[2].x);
-        e.side = mix(s[1], e.side, s[2].x);
-    }
-    let c = cl_march(o, d * m, 1e9, 0.0, 0.5, 24, e);
-    if (c.first < 0.0) { return sky; }
-    // sunk into the air as far as they are (as the sky that way, a share that grows over the air's height)
-    let far = 1.0 - exp(-c.first / 2500.0);
-    return mix(c.col, sky * (1.0 - c.tr), far) + sky * c.tr;
+    let b = g.bodies[0];
+    let q = d * mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
+    var e = q.xy / (abs(q.x) + abs(q.y) + abs(q.z));
+    if (q.z < 0.0) { e = (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)); }
+    let c = textureSampleLevel(cl_mirror, cl_samp, e * 0.5 + 0.5, 0.0);
+    return c.rgb + sky * c.a;
 }
 
 // what a reflected ray from p sees, lit without rays of its own (the water's pass is the dearest near water,
@@ -557,7 +545,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     if (rn < 0.01) { r = normalize(r + n0 * (0.01 - rn)); }
     var refl = sky_colour(r);
     // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
-    if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(i.rel, r, refl); }
+    if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(r, refl); }
     if (mode == 0u && (g.opt.x & 2u) == 0u && dist < WATER_MIRROR && fres > 0.08) {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth

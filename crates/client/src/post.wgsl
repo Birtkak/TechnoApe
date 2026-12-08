@@ -38,6 +38,9 @@ struct Post {
     // the holes broken into the planet (ADR 0340 4b, gi.rs `holes`): a cone from its centre each, xyz its middle in
     // its frame, w the cosine of its half angle (2: none); the clouds keep out of them
     holes: array<vec4f, 8>,
+    // the clouds' last half-resolution picture: the view it was drawn by, the camera's move since (w 1: there is none to use)
+    cl_vp: mat4x4f,
+    cl_move: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -189,11 +192,27 @@ fn cl_open(e: vec3f) -> f32 {
     return k;
 }
 
+// what lights the planet's clouds for an eye at o, the sun towards sd (its frame)
+fn cl_env(o: vec3f, sd: vec3f, level: f32) -> ClEnv {
+    let sea = u.ctr.w;
+    var e = ClEnv(sd, u.sun_col.rgb * u.sun.w * mix(vec3f(1.0), cl_sun(dot(normalize(o), sd)), atmo_k(o, sea)), u.sky_amb.rgb, u.sky_amb.rgb, u.sky_amb.w, vec4f(u.cloud.xy, sea, u.cloud.w), level);
+    if (u.atmo.x > 0.0) {
+        let s = cl_sky(air_l, air_o, air_s, o, sd, u.atmo_sun.rgb, u.atmo.x);
+        e.up = mix(s[0], u.sky_amb.rgb, s[2].x);
+        e.side = mix(s[1], u.sky_amb.rgb, s[2].x);
+    }
+    return e;
+}
+
+// how far the first cloud of the last `clouds` was (under 0: none)
+var<private> cl_first: f32;
+
 // the clouds between the camera and what a pixel shows `dist` metres away along view ray `dir` (0: the sky),
 // premultiplied (rgb) with the share of what is behind them they hide (a): clouds.wgsl `cl_march`, sunk into the
 // air. `a_near` gets the share hidden by the clouds nearer than `near` metres alone: the half-resolution pass keeps
 // it for the pixels of its 2x2 that are nearer than the farthest (draft "Clouds at half resolution")
 fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32>) -> vec4f {
+    cl_first = -1.0;
     *a_near = 0.0;
     let sea = u.ctr.w;
     if (sea <= 0.0 || u.sun_col.w <= 0.0 || u.cloud.w <= 0.0) { return vec4f(0.0); }
@@ -204,15 +223,11 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
     if (dot(o, o) < sea * sea) { return vec4f(0.0); }
     let d = dir * m;
     let sd = normalize(u.sun.xyz * m);
-    var e = ClEnv(sd, u.sun_col.rgb * u.sun.w * mix(vec3f(1.0), cl_sun(dot(normalize(o), sd)), atmo_k(o, sea)), u.sky_amb.rgb, u.sky_amb.rgb, u.sky_amb.w, vec4f(u.cloud.xy, sea, u.cloud.w), u.sun_col.w);
-    if (u.atmo.x > 0.0) {
-        let s = cl_sky(air_l, air_o, air_s, o, sd, u.atmo_sun.rgb, u.atmo.x);
-        e.up = mix(s[0], u.sky_amb.rgb, s[2].x);
-        e.side = mix(s[1], u.sky_amb.rgb, s[2].x);
-    }
+    let e = cl_env(o, sd, u.sun_col.w);
     // by the pixel alone: nothing accumulates the clouds over frames, so a jitter by the frame would only shimmer
     let jit = fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715))));
     let c = cl_march(o, d, select(1e9, dist, dist > 0.0), near, jit, 200, e);
+    cl_first = c.first;
     var col = c.col;
     if (c.first > 0.0 && (u.air.w > 0.0 || u.atmo.x > 0.0)) {
         // far clouds fade into the air as far ground does (from orbit too, scattered)
@@ -422,7 +437,7 @@ fn clouds_over(cl: vec4f, au: vec3f) -> vec4f {
 }
 
 // ---- the clouds at half resolution (ADR 0206) ----
-// A quarter of the rays: `fs_clouds_half` marches one for each 2x2 pixels, to the farthest of the four (so no cloud
+// A quarter of the rays: `cl_half` marches one for each 2x2 pixels, to the farthest of the four (so no cloud
 // is cut short behind a silhouette), and keeps on the way what the clouds hide up to the nearest of the four;
 // `fs_clouds_up` blends the four nearest rays for each pixel, each at whichever of its two distances is the
 // pixel's own. The aurora stays at full resolution in `fs_clouds_up`.
@@ -433,6 +448,7 @@ struct CloudsHalf {
     // x the nearest and y the farthest of the 2x2's distances (CL_SKY: the sky), z the share hidden up to the
     // nearest, w up to the farthest (col's a again: the upsample reads it here before it reads any colour)
     @location(1) span: vec4f,
+    @location(2) first: f32,  // how far the first cloud is (under 0: none)
 };
 // which of a ray's two results a pixel `d` metres away takes: (it counts at all, the far one, the share hidden)
 struct ClTap { ok: bool, far: bool, a: f32 };
@@ -445,25 +461,127 @@ fn cl_tap(s: vec4f, d: f32) -> ClTap {
 @group(1) @binding(0) var clh_col: texture_2d<f32>;
 @group(1) @binding(1) var clh_span: texture_2d<f32>;
 
-@fragment
-fn fs_clouds_half(@builtin(position) pos: vec4f) -> CloudsHalf {
-    let hp = vec2i(pos.xy);
+// the nearest and the farthest of a half-resolution pixel's 2x2 distances
+fn cl_span(hp: vec2i) -> vec2f {
     let size = vec2i(textureDimensions(gbuf));
-    var far = 0.0;
-    var near = CL_SKY;
+    var s = vec2f(CL_SKY, 0.0);
     for (var k = 0; k < 4; k++) {
         let g = bitcast<f32>(textureLoad(gbuf, min(hp * 2 + vec2i(k & 1, k >> 1u), size - 1), 0).y);
         let d = select(CL_SKY, g, g > 0.0);
-        far = max(far, d);
-        near = min(near, d);
+        s = vec2f(min(s.x, d), max(s.y, d));
     }
-    // the ray through the middle of the four
-    let uv = (vec2f(hp) * 2.0 + 1.0) / vec2f(size);
-    let dir = normalize(u.rays[0].xyz + uv.x * u.rays[1].xyz + uv.y * u.rays[2].xyz);
+    return s;
+}
+// the ray through the middle of the four
+fn cl_dir(hp: vec2i) -> vec3f {
+    let uv = (vec2f(hp) * 2.0 + 1.0) / vec2f(textureDimensions(gbuf));
+    return normalize(u.rays[0].xyz + uv.x * u.rays[1].xyz + uv.y * u.rays[2].xyz);
+}
+fn cl_half(hp: vec2i, s: vec2f) -> CloudsHalf {
     var an: f32;
     // jittered by the half-resolution pixel: the upsample blends four of them, which smooths the grain
-    let cl = clouds(hp, dir, select(far, 0.0, far >= CL_SKY), near, &an);
-    return CloudsHalf(cl, vec4f(near, far, an, cl.a));
+    let cl = clouds(hp, cl_dir(hp), select(s.y, 0.0, s.y >= CL_SKY), s.x, &an);
+    return CloudsHalf(cl, vec4f(s, an, cl.a), cl_first);
+}
+
+// every half-resolution pixel marched (`clouds_res=half`, the reference of the two passes below)
+@fragment
+fn fs_clouds_half(@builtin(position) pos: vec4f) -> CloudsHalf {
+    let hp = vec2i(pos.xy);
+    return cl_half(hp, cl_span(hp));
+}
+
+// One in four of them a frame, in turn, packed in a target a quarter of the size (a march beside pixels with none would
+// wait for it all the same); `fs_clouds_join` puts them in their places and takes the others from the last picture,
+// where the clouds they saw are now. The clouds' cubes stand still, so a camera that stands still sees what the march
+// of every pixel gives, at most three frames old.
+fn cl_turn() -> vec2i {
+    var at = array<vec2i, 4>(vec2i(0, 0), vec2i(1, 1), vec2i(1, 0), vec2i(0, 1));
+    return at[u.cfg.z % 4u];
+}
+@fragment
+fn fs_clouds_part(@builtin(position) pos: vec4f) -> CloudsHalf {
+    let hp = min(vec2i(pos.xy) * 2 + cl_turn(), (vec2i(textureDimensions(gbuf)) + 1) / 2 - 1);
+    return cl_half(hp, cl_span(hp));
+}
+
+@group(1) @binding(2) var clp_col: texture_2d<f32>;
+@group(1) @binding(3) var clp_span: texture_2d<f32>;
+@group(1) @binding(4) var clp_first: texture_2d<f32>;
+// the last picture
+@group(1) @binding(5) var clo_col: texture_2d<f32>;
+@group(1) @binding(6) var clo_span: texture_2d<f32>;
+@group(1) @binding(7) var clo_first: texture_2d<f32>;
+
+// where in the last picture (its half-resolution pixels) what is `d` metres away along `dir` was; under 0 outside it
+fn cl_was(dir: vec3f, d: f32, hs: vec2f) -> vec2f {
+    let c = u.cl_vp * vec4f(dir + u.cl_move.xyz / d, 0.0);
+    if (c.w <= 0.0) { return vec2f(-1.0); }
+    let q = (vec2f(c.x, -c.y) / c.w * 0.5 + 0.5) * vec2f(textureDimensions(gbuf)) * 0.5;
+    if (any(q < vec2f(0.5)) || any(q > hs - 0.5)) { return vec2f(-1.0); }
+    return q;
+}
+
+@fragment
+fn fs_clouds_join(@builtin(position) pos: vec4f) -> CloudsHalf {
+    let hp = vec2i(pos.xy);
+    if (all((hp & vec2i(1)) == cl_turn())) {
+        let q = hp / 2;
+        return CloudsHalf(textureLoad(clp_col, q, 0), textureLoad(clp_span, q, 0), textureLoad(clp_first, q, 0).x);
+    }
+    let s = cl_span(hp);
+    if (u.cl_move.w == 0.0) {
+        let hs = vec2f(textureDimensions(clo_col));
+        let dir = cl_dir(hp);
+        // the last picture that way, then where the cloud it shows was (clear sky: what is far off)
+        var q = cl_was(dir, 1e6, hs);
+        if (q.x >= 0.0) {
+            var f = textureLoad(clo_first, vec2i(q), 0).x;
+            let away = select(min(s.y, 1e6), f, f > 0.0);
+            q = cl_was(dir, away, hs);
+            // (too near for how far the camera moved: its sides turn)
+            if (q.x >= 0.0 && length(u.cl_move.xyz) < 0.004 * away) {
+                let o = textureLoad(clo_span, vec2i(q), 0);
+                f = textureLoad(clo_first, vec2i(q), 0).x;
+                // the same ground behind, or the sky
+                let same = abs(o.xy - s) <= 0.03 * s;
+                if (all(same)) {
+                    // (between its pixels where all four round it are whole sky or ground far behind)
+                    let h0 = vec2i(floor(q - 0.5));
+                    var even = true;
+                    for (var k = 0; k < 4; k++) {
+                        let n = textureLoad(clo_span, h0 + vec2i(k & 1, k >> 1u), 0);
+                        even = even && all(abs(n.xy - s) <= 0.03 * s);
+                    }
+                    if (even) {
+                        let c = textureSampleLevel(clo_col, cl_samp, q / hs, 0.0);
+                        return CloudsHalf(c, vec4f(s, select(o.z, c.a, o.z == o.w), c.a), f);
+                    }
+                    return CloudsHalf(textureLoad(clo_col, vec2i(q), 0), vec4f(s, o.zw), f);
+                }
+            }
+        }
+    }
+    return cl_half(hp, s);
+}
+
+// The clouds as the water mirrors them (shader_water.wgsl `clouds_in`): every direction from the eye, in the planet's frame
+// folded onto an octahedron, in cubes twice as wide. Drawn a strip a frame (gi.rs `clouds_mirror`): a march a pixel of
+// water cost as much as the sky's own. rgb the light to add, a the share of the sky's own light that is left.
+@fragment
+fn fs_clouds_mirror(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let q = pos.xy / CL_MIRROR * 2.0 - 1.0;
+    var d = vec3f(q, 1.0 - abs(q.x) - abs(q.y));
+    let t = max(-d.z, 0.0);
+    d = normalize(d + vec3f(select(vec2f(t), vec2f(-t), d.xy >= vec2f(0.0)), 0.0));
+    let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
+    let o = (-u.ctr.xyz) * m;
+    let sd = normalize(u.sun.xyz * m);
+    let c = cl_march(o, d, 1e9, 0.0, 0.5, 64, cl_env(o, sd, 1.0));
+    if (c.first < 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+    // sunk into the air as far as they are (as the sky that way, a share that grows over the air's height)
+    let far = 1.0 - exp(-c.first / 2500.0);
+    return vec4f(c.col * (1.0 - far), (1.0 - c.tr) * far + c.tr);
 }
 
 @fragment

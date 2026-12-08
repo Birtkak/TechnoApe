@@ -891,6 +891,7 @@ pub struct Fx {
     out: Vec<FxGpu>,
     /// `gas_last`'s billows by the square of their distance; kept to reuse its room.
     gas: Vec<(f32, FxGpu)>,
+    gas_far: f32,
     /// How many of `out`'s last are contact shadows (`piles::shade`, drawn by `vs_shade`).
     pub shades: usize,
     /// Plays `then` rows ask for, where a particle died; kept to reuse its room.
@@ -1001,6 +1002,7 @@ impl Fx {
             pool: Vec::with_capacity(cap),
             out: Vec::with_capacity(cap + CRACKS),
             gas: Vec::with_capacity(cap),
+            gas_far: 0.0,
             shades: 0,
             later: Vec::with_capacity(256),
             cap,
@@ -1703,8 +1705,16 @@ impl Fx {
         });
         gas.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
         let n = gas.len().min(cap.saturating_sub(self.out.len()));
-        self.out.extend(gas[gas.len() - n..].iter().map(|g| g.1));
+        let laid = &gas[gas.len() - n..];
+        // (by its size, over its radius: `puff_place`)
+        self.gas_far = laid.iter().map(|(d, q)| d.sqrt() + q.size).fold(0.0, f32::max);
+        self.out.extend(laid.iter().map(|g| g.1));
         n
+    }
+
+    /// How far the farthest billow `gas_last` laid reaches from the eye (0: none was).
+    pub fn gas_far(&self) -> f32 {
+        self.gas_far
     }
 
     /// The particles for the GPU as the last step left them, in a buffer kept from frame to frame.
@@ -2122,11 +2132,13 @@ mod tests {
         let eye = |b: u32| if b == 1 { Vec3::new(7.0, 0.0, 0.0) } else { Vec3::ZERO };
         let xs = |fx: &Fx| fx.drawn().iter().map(|q| (q.p[0], q.body)).collect::<Vec<_>>();
         assert_eq!(fx.gas_last(eye, 16), 3);
+        assert_eq!(fx.gas_far(), 10.0, "the farthest, 9 m away and 1 m large");
         assert_eq!(xs(&fx), [(1.0, 0), (5.0, 0), (3.0, 0), (9.0, 0), (1.0, 1), (2.0, 0)]);
         assert_eq!(fx.gas_last(eye, 5), 2);
         assert_eq!(xs(&fx), [(1.0, 0), (5.0, 0), (3.0, 0), (1.0, 1), (2.0, 0)]);
         // no room for any: the rest is the caller's to cut
         assert_eq!(fx.gas_last(eye, 2), 0);
+        assert_eq!(fx.gas_far(), 0.0);
         assert_eq!(fx.drawn().len(), 3);
     }
 

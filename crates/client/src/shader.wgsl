@@ -76,7 +76,8 @@ struct FogU {
     a: vec4f, // x the mist's density at sea level per m, y its scale height m; z the haze's, w its scale height
     b: vec4f, // x the steps, y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
     c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it; y a shadow ray every y steps; w a lightning's flash, for the gas
-    d: vec4f, // the flat air's colour and density per m (post.wgsl `u.air`), for the gas alone (`vs_puff`)
+    d: vec4f, // the flat air's colour and density per m (post.wgsl `u.air`), for the gas alone (`cs_puff`)
+    e: vec4u, // the gas's first billow in the effects' buffer and how many there are
 };
 @group(1) @binding(3) var fog_out: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(4) var<uniform> fog_u: FogU;
