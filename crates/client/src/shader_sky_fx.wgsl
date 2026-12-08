@@ -632,7 +632,7 @@ struct PuffL { sun: array<vec4f, 4>, around: array<vec4f, 4>, air: vec3f, shade:
 // where a billow is: its middle from the camera, its radius (0: not drawn), and its cubes' axes, which stand level on the
 // ground under it whichever way the camera looks
 const PUFF_R: f32 = 0.625; // a billow's radius by its size
-const PUFF_HULL: f32 = 1.65; // how far out its cubes reach, in radii
+const PUFF_HULL: f32 = 1.65; // the farthest its cubes reach out, in radii
 struct PuffAt { c: vec3f, r: f32, up: vec3f, side: vec3f };
 fn puff_place(q: FxP) -> PuffAt {
     var o: PuffAt;
@@ -655,8 +655,11 @@ fn puff_place(q: FxP) -> PuffAt {
 // The gas's cubes are the world's: a share of a block, the same for every billow there, so those that overlap fill the
 // same cubes and a plume is blocks, not a blur. They stand still and the gas drifts through them, as the clouds' do.
 // `w` a cube's sides by the radius, `at` the billow's middle in cubes (mod 64, for the numbers' sake), both along side, up
-// and their cross: two to four cubes across a billow (smaller ones as it draws in before the eye)
+// and their cross: two to four cubes across a small billow, up to about ten across a large one (smaller ones as it draws in
+// before the eye)
 struct PuffGrid { w: vec3f, at: vec3f };
+// how far out cubes of sides w reach, in radii (`puff_at`'s 0.84 and half a cube's diagonal)
+fn puff_hull(w: vec3f) -> f32 { return min(0.84 + 0.5 * length(w), PUFF_HULL); }
 fn puff_grid(q: FxP, r: f32) -> PuffGrid {
     let b = g.bodies[min(q.body, MAX_BODIES - 1u)];
     let qp = fx_p(q);
@@ -668,7 +671,9 @@ fn puff_grid(q: FxP, r: f32) -> PuffGrid {
     let l = length(qp) * (exp(gr.lnq) - 1.0);
     // (by each side: near the planet's corners the columns are narrow)
     let m = vec3f(length(i), l, length(j));
-    let c = exp2(ceil(log2(max(r / m, vec3f(1e-3)) * 0.45)));
+    let k = max(r / m, vec3f(1e-3));
+    // (a small billow's are a share of a block, a large one's whole blocks, and more only where it is ten of them across)
+    let c = max(min(exp2(ceil(log2(k * 0.45))), vec3f(1.0)), exp2(ceil(log2(k * 0.15))));
     // (the columns j run along the cross or against it, by the face)
     let way = sign(dot(j, cross(i, qp)));
     let n = vec3f(at.g.x, at.g.z, at.g.y * way) / c;
@@ -927,7 +932,8 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     let b = dot(o, d);
     // (by the ray's nearest point: a far small one's squares would lose the 1)
     let q = o - b * d;
-    let disc = PUFF_HULL * PUFF_HULL - dot(q, q);
+    let hull = puff_hull(i.w);
+    let disc = hull * hull - dot(q, q);
     if (disc <= 0.0) { discard; }
     var end = -b + sqrt(disc);
     var t = max(-b - sqrt(disc), 0.0);
@@ -949,7 +955,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     var mid = vec3f(0.0);
     var first = -1.0;
     // (a line crosses at most three walls a cube's width)
-    for (var k = 0; k < 32; k++) {
+    for (var k = 0; k < 64; k++) {
         let on = min(min(next.x, min(next.y, next.z)), end);
         if (on - t > 0.01 * w.x && puff_cube(cell, i.at, w, seed, gone) > 0.0) { first = t; mid = (cell + 0.5 - i.at) * w; break; }
         t = on;
@@ -983,7 +989,9 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     // (one pane a cube, more of it the deeper in the gas: by the way through all of them the far cubes' edges drew lines
     // over the near ones)
     let thick = 0.5 + puff_cube(cell, i.at, w, seed, gone);
-    let a = (1.0 - exp(-puff_stops(i.r, i.glow, thick))) * puff_left(i.age);
+    // (thinner within a few cubes of the eye, else one pane fills the view; by the most a cube of this radius can be, as
+    // `w` itself doubles at a step and the gas would jump)
+    let a = (1.0 - exp(-puff_stops(i.r, i.glow, thick))) * puff_left(i.age) * smoothstep(0.5, 5.0, first / clamp(1.0 / i.r, 0.3, 0.9));
     var out: PuffG;
     out.depth = clip.z / clip.w;
     out.col = water_out(col * i.thru + i.air, a);
@@ -1050,7 +1058,8 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) f32 {
     let d = sd * m;
     let b = dot(o, d);
     let q = o - b * d;
-    let disc = PUFF_HULL * PUFF_HULL - dot(q, q);
+    let hull = puff_hull(i.w);
+    let disc = hull * hull - dot(q, q);
     if (disc <= 0.0) { discard; }
     let t0 = max(-b - sqrt(disc), 0.0);
     let t1 = -b + sqrt(disc);
