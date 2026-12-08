@@ -210,8 +210,9 @@ tried. Newest first; strike a line out when it is done.
 - **Not started from the 2026-11-25 list:** the tide's re-mesh on a worker, the snow step's cost in cold places,
   small trees near the cube's corners (a look, not speed), the orbit run.
 - **Found by reading on 2026-11-25, not done** (each bigger than a small fix, or it changes behaviour):
-  - `Herds::tick` (`herds.rs`, about line 230) walks every site ever met, every tick; sites are kept for good (up
-    to some 55,000), so it grows with play time. Wants a list of the awake sites.
+  - ~~`Herds::tick` walks every site ever met, every tick.~~ Done 2026-12-08: a list of the awake sites. One player,
+    31 animals, 55,000 sleeping sites (`herds::tests::old_sites_cost`, play profile, PC shared): 0.56 ms a tick
+    before (one run), 0.20 and 0.24 after (two runs), against 0.20 to 0.21 with no old sites.
   - Every fluid helper builds a `Solid` (`World::ground`, `world/solid.rs::Solid::at`), which works the tide out
     (the moon's and the sun's poses) each time: three or four times a player's step. A tide kept a second in
     `World` needs interior mutability or a changed API.

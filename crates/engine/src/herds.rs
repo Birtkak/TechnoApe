@@ -5,7 +5,7 @@ use crate::phys::{self, Input, Player};
 use crate::world::{fnv, World, FNV0};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Columns a site is wide, on its face.
 pub const SITE: i32 = 64;
@@ -101,6 +101,12 @@ pub struct Herd {
     pub near: u64,
 }
 
+impl Herd {
+    fn awake(&self, tick: u64) -> bool {
+        tick.saturating_sub(self.near) <= SLEEP_TICKS
+    }
+}
+
 /// A creature kind the server needs: its speeds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kind {
@@ -150,6 +156,9 @@ pub struct Herds {
     seed: i32,
     /// The kept delta: every met site's herd (an empty one too, so it is not made again), and the next id.
     pub sites: BTreeMap<Site, Herd>,
+    /// Every awake site, and those fallen asleep since the last tick: what a tick walks, as `sites` only grows.
+    /// Not kept: `load` lists every site and the next tick drops the sleeping ones.
+    live: BTreeSet<Site>,
     pub next: u32,
     /// Animals stepped in the last tick, for the stats.
     pub awake: usize,
@@ -206,7 +215,7 @@ impl Herds {
                 by_biome[i].push((k as u16, r.share, r.size));
             }
         }
-        Ok(Herds { kinds, by_biome, in_water, seed, sites: BTreeMap::new(), next: 1, awake: 0, clock: 0, wounds: BTreeMap::new() })
+        Ok(Herds { kinds, by_biome, in_water, seed, sites: BTreeMap::new(), live: BTreeSet::new(), next: 1, awake: 0, clock: 0, wounds: BTreeMap::new() })
     }
 
     /// The files changed under a running server (ADR 0134): the kinds' speeds and the herds' shares are the new
@@ -291,7 +300,7 @@ impl Herds {
                 let s = Herds::site_of(world, p - b.centre);
                 if let Some(h) = self.sites.get_mut(&s) {
                     // asleep: it is found where the time gone took it
-                    if tick.saturating_sub(h.near) > SLEEP_TICKS {
+                    if !h.awake(tick) {
                         drift(world, h, &self.kinds, self.seed as u64, tick);
                     }
                     h.near = tick;
@@ -301,6 +310,7 @@ impl Herds {
                     self.next = next;
                     self.sites.insert(s, h);
                 }
+                self.live.insert(s);
             }
         }
     }
@@ -327,7 +337,8 @@ impl Herds {
         let mut dead: Vec<u32> = Vec::new();
         let seed = self.seed as u64;
         // over the cap, each tick starts at another awake site, so none is left out for good
-        let awake: Vec<Site> = self.sites.iter().filter(|(_, h)| tick.saturating_sub(h.near) <= SLEEP_TICKS && !h.animals.is_empty()).map(|(s, _)| *s).collect();
+        self.live.retain(|s| self.sites[s].awake(tick));
+        let awake: Vec<Site> = self.live.iter().filter(|s| !self.sites[s].animals.is_empty()).copied().collect();
         let first = if awake.is_empty() { 0 } else { tick as usize % awake.len() };
         // those that took fright this tick: where, and which way they run (ADR 0269)
         let mut fright: Vec<(DVec3, DVec3, u16)> = Vec::new();
@@ -389,7 +400,8 @@ impl Herds {
     /// from it, the nearest of each herd crying out.
     pub fn startle(&mut self, world: &World, at: DVec3, tick: u64) {
         // (a sleeping site is not stepped: it is left as it is, the review of 0269)
-        for herd in self.sites.values_mut().filter(|h| tick.saturating_sub(h.near) <= SLEEP_TICKS) {
+        for s in &self.live {
+            let Some(herd) = self.sites.get_mut(s).filter(|h| h.awake(tick)) else { continue };
             let mut first: Option<(usize, f64)> = None;
             for (k, a) in herd.animals.iter_mut().enumerate() {
                 let d = (a.p.pos - at).length();
@@ -473,7 +485,7 @@ impl Herds {
 
     /// Every animal of an awake site.
     pub fn awake_animals(&self, tick: u64) -> impl Iterator<Item = &Animal> {
-        self.sites.values().filter(move |h| tick.saturating_sub(h.near) <= SLEEP_TICKS).flat_map(|h| h.animals.iter())
+        self.live.iter().map(|s| &self.sites[s]).filter(move |h| h.awake(tick)).flat_map(|h| h.animals.iter())
     }
     pub fn all(&self) -> impl Iterator<Item = &Animal> {
         self.sites.values().flat_map(|h| h.animals.iter())
@@ -520,6 +532,7 @@ impl Herds {
                 None => return Err(format!("herds: an animal of kind '{}', which data/creatures.toml no longer has", names.get(a.kind as usize).map_or("?", |n| n.as_str()))),
             }
         }
+        self.live = sites.keys().copied().collect();
         (self.next, self.clock, self.sites, self.wounds) = (next, clock, sites, wounds);
         Ok(())
     }
@@ -1365,6 +1378,68 @@ mod tests {
         assert!(h.awake >= 200, "a few hundred awake: {}", h.awake);
     }
 
+    /// The awake list against the slow walk over every site, through leaving, sleeping, coming back and a load.
+    #[test]
+    fn the_awake_list_is_what_a_walk_over_every_site_finds() {
+        let mut w = world();
+        noon(&mut w);
+        let p = spawn(&w);
+        let b = &w.bodies[0];
+        let up = (p - b.centre).normalize();
+        // (the planet's other side: it is small)
+        let far = b.centre - up * b.height(-up);
+        let (mut h, mut slept, mut back) = (herds(), false, false);
+        for t in 0..4 * SLEEP_TICKS {
+            // near the spawn, then far off until the spawn's herds sleep, then back
+            let at = if t < 50 || t >= 2 * SLEEP_TICKS { p } else { far };
+            // into new herds, as a restart does: with the spawn's awake and nobody there, and with them asleep
+            if t == 100 || t == 300 {
+                let kept = h.to_bytes();
+                h = herds();
+                h.load(&kept).unwrap();
+            }
+            h.tick(&w, &[(at, DVec3::ZERO)], t, 0.05);
+            let slow: Vec<Site> = h.sites.iter().filter(|(_, s)| t.saturating_sub(s.near) <= SLEEP_TICKS).map(|(s, _)| *s).collect();
+            assert_eq!(h.live.iter().copied().collect::<Vec<_>>(), slow, "tick {t}");
+            let ids: Vec<u32> = slow.iter().flat_map(|s| &h.sites[s].animals).map(|a| a.id).collect();
+            assert_eq!(h.awake_animals(t).map(|a| a.id).collect::<Vec<_>>(), ids, "tick {t}");
+            let home = h.live.contains(&Herds::site_of(&w, up));
+            slept |= !home;
+            back |= slept && home;
+        }
+        assert!(slept && back, "the spawn's herds slept ({slept}) and woke again ({back})");
+    }
+
+    /// What the sites met long ago cost a tick and a send: one player, 55,000 sleeping sites (a whole 4 km planet).
+    /// `cargo test --profile play -p engine old_sites_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn old_sites_cost() {
+        let mut w = world();
+        noon(&mut w);
+        let p = [(spawn(&w), DVec3::ZERO)];
+        for old in [0, 55_000] {
+            let mut h = herds();
+            h.tick(&w, &p, 0, 0.05);
+            let herd = h.sites.values().find(|s| !s.animals.is_empty()).unwrap().clone();
+            // (faces no planet has: never woken)
+            h.sites.extend((0..old).map(|k| ((9, k, 0), herd.clone())));
+            let kept = h.to_bytes();
+            h.load(&kept).unwrap();
+            let t0 = SLEEP_TICKS + 10;
+            for t in 1..t0 {
+                h.tick(&w, &p, t, 0.05);
+            }
+            let s = std::time::Instant::now();
+            for t in t0..t0 + 400 {
+                h.tick(&w, &p, t, 0.05);
+                h.startle(&w, -p[0].0, t);
+                std::hint::black_box(h.awake_animals(t).count());
+            }
+            println!("{{\"old_sites\":{old},\"awake\":{},\"ms_a_tick\":{:.4}}}", h.awake, s.elapsed().as_secs_f64() * 1000.0 / 400.0);
+        }
+    }
+
     /// Where the seed's herds stand near the baked 4 km planet's spawn: a place to film one (ADR 0083).
     /// `cargo test --release -p engine herds_near_the_spawn -- --ignored --nocapture`.
     #[test]
@@ -1439,6 +1514,7 @@ mod tests {
         let mut put = |h: &mut Herds, d: DVec3, r: f64, id: u32| {
             let feet = b.centre + d * r;
             let s = Herds::site_of(&w, d);
+            h.live.insert(s);
             h.sites.entry(s).or_insert(Herd { home: feet, animals: Vec::new(), near: 0 }).animals.push(Animal { id, kind: hare, p: Player::at(feet, DVec3::X), mind: Mind::Stand, until: 10_000, go: DVec3::X, call: 0 });
         };
         // eight hares round the cone, 4 columns inside the hot ground's edge (ids 10 to 17), and one in the lake (2)
@@ -1501,6 +1577,7 @@ mod tests {
             }
             assert!(b.hot_ground(d).is_some());
             let s = Herds::site_of(&w, d);
+            h.live.insert(s);
             h.sites.entry(s).or_insert(Herd { home: feet, animals: Vec::new(), near: 0 }).animals.push(Animal { id: 10 + k, kind: hare, p: Player::at(feet, DVec3::X), mind: Mind::Stand, until: 10_000, go: DVec3::X, call: 0 });
             n += 1;
         }
