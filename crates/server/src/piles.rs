@@ -391,6 +391,7 @@ impl Server {
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
                 // (sat again while seated: it still stands up where it stood before the first)
                 c.seat = Some((seat, c.seat.map_or(c.phys.pos, |s| s.1)));
+                c.rides = false;
                 (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
                 c.player.pos = seat.to_array();
                 // a bed (the developer, 2026-11-28): lain on, it is Home, and the hours to sleep are asked

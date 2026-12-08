@@ -43,15 +43,16 @@ impl App {
         let now = Instant::now();
         for id in gone {
             self.carts.remove(&id);
+            self.carts_late.retain(|c| c.id != id);
         }
         for cart in seen {
             let Some(to) = rail::place(&self.world, cart.at, cart.s) else {
-                // (its rail is not in here yet: where it was)
-                if let Some(s) = self.carts.get_mut(&cart.id) {
-                    s.cart = cart;
-                }
+                // (its rail is not in here yet: where it was, until it is)
+                self.carts_late.retain(|c| c.id != cart.id);
+                self.carts_late.push(cart);
                 continue;
             };
+            self.carts_late.retain(|c| c.id != cart.id);
             let was = self.carts.get(&cart.id).map(|s| (s.shown(now), s.cart.at));
             let Some(((p, way, turns), b)) = was.filter(|w| w.0 .0.distance(to.0) < LEAP) else {
                 self.carts.insert(cart.id, Seen { cart, from: to, to, at: now, went: 0.0 });
@@ -75,6 +76,10 @@ impl App {
 
     /// Each frame: this player where its cart is drawn, its look turned as far as the cart turned.
     pub(crate) fn ride(&mut self) {
+        if !self.carts_late.is_empty() {
+            let late = std::mem::take(&mut self.carts_late);
+            self.told_carts(late, Vec::new());
+        }
         let Some((p, way, _)) = self.rides().map(|s| s.shown(Instant::now())) else {
             self.ride_way = None;
             return;
@@ -88,17 +93,18 @@ impl App {
         (self.me.pos, self.prev, self.smooth, self.seat) = (p, p, DVec3::ZERO, Some((p, p)));
     }
 
-    /// The cart looked at within reach, nothing but its own rail before it, not the one ridden.
+    /// The cart looked at within reach, nothing but its own rail and no animal before it, not the one ridden.
     pub(crate) fn cart_aimed(&self, eye: DVec3, fwd: DVec3) -> Option<u32> {
         if self.dead.is_some() || self.spectator || self.hammer && self.creative {
             return None;
         }
         let now = Instant::now();
+        let beast = self.aim_animal.and_then(|id| self.animal_at(id, now)).map_or(f64::MAX, |p| p.distance(eye));
         self.carts.values().filter(|s| s.cart.rider != Some(self.globe.id)).filter_map(|s| {
             let p = s.shown(now).0;
             let d = engine::herds::ray_hit(eye, fwd, p + engine::phys::up(&self.world, p) * 0.5, 0.5)?;
             let before = self.aim.filter(|(b, _)| rail::ends(self.world.block(*b)).is_none()).map_or(f64::MAX, |(b, _)| self.world.block_centre(b).distance(eye) - 0.5);
-            (d < before && p.distance(self.me.pos) <= engine::items::BENCH_REACH).then_some((d, s.cart.id))
+            (d < before.min(beast) && p.distance(self.me.pos) <= engine::items::BENCH_REACH).then_some((d, s.cart.id))
         }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
     }
 

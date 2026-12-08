@@ -94,6 +94,9 @@ pub fn shape(world: &World, b: Block) -> u16 {
         return m;
     }
     let mut to = met(world, b);
+    if to.len() == 2 {
+        return m;
+    }
     for t in 0..4 {
         let d = flat(t);
         if to.iter().any(|e| (e.x, e.y) == (d.x, d.y)) {
@@ -179,6 +182,31 @@ pub fn towards(v: f64, to: f64, by: f64) -> f64 {
     v + (to - v).clamp(-by, by)
 }
 
+/// The first other cart along the track from cart i's place, towards its rail's last end (`k` 1) or its first, within `APART`: which it is, how far
+/// along, m, and the sign its speed has when it goes that way.
+fn ahead(world: &World, carts: &[Cart], i: usize, mut k: usize) -> Option<(usize, f64, f64)> {
+    let mut b = carts[i].at;
+    let mut e = ends(world.block(b))?;
+    let mut far = length(e) * if k == 1 { 1.0 - carts[i].s } else { carts[i].s };
+    while far < APART {
+        let (c, met) = next(world, b, e[k])?;
+        (b, e, k) = (c, ends(world.block(c))?, 1 - met);
+        if let Some(j) = carts.iter().enumerate().position(|(j, o)| j != i && o.at == b) {
+            far += length(e) * (carts[j].s - met as f64).abs();
+            return (far < APART).then_some((j, far, if met == 0 { 1.0 } else { -1.0 }));
+        }
+        far += length(e);
+    }
+    None
+}
+
+/// Whether a cart put on the middle of the rail at `b` has room: none on it nor within `APART` along the track.
+pub fn room(world: &World, carts: &[Cart], b: Block) -> bool {
+    let mut all = carts.to_vec();
+    all.push(Cart { id: 0, ore: false, at: b, s: 0.5, v: 0.0, rider: None });
+    carts.iter().all(|c| c.at != b) && (0..2).all(|k| ahead(world, &all, carts.len(), k).is_none())
+}
+
 /// Every cart `dt` seconds on: slopes, friction, driven rails, what stands in its way. One whose rail is gone stays where it was (the server takes
 /// it off).
 pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
@@ -196,16 +224,12 @@ pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
         }
         c.v = c.v.clamp(-FASTEST, FASTEST);
         // a cart ahead and slower takes its speed, and gives its own
-        if let (true, Some((p, way))) = (c.v != 0.0, place(world, c.at, c.s)) {
-            for j in (0..carts.len()).filter(|j| *j != i) {
-                let o = carts[j];
-                let near = o.at.body == c.at.body && o.at.face == c.at.face && (o.at.pos - c.at.pos).abs().max_element() <= 2;
-                let Some((q, theirs)) = near.then(|| place(world, o.at, o.s)).flatten() else { continue };
-                let n = (q - p).normalize_or_zero();
-                let (mine, its) = (c.v * way.dot(n), o.v * theirs.dot(n));
-                if q.distance(p) < APART && mine > 0.0 && mine > its {
-                    carts[j].v = mine * if theirs.dot(n) < 0.0 { -0.9 } else { 0.9 };
-                    c.v = its * way.dot(n).signum();
+        if c.v != 0.0 {
+            if let Some((j, _, way)) = ahead(world, carts, i, (c.v > 0.0) as usize) {
+                let (mine, its) = (c.v.abs(), carts[j].v * way);
+                if mine > its {
+                    carts[j].v = 0.9 * mine * way;
+                    c.v = its * c.v.signum();
                 }
             }
         }
@@ -213,11 +237,16 @@ pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
         while go != 0.0 {
             let (long, k) = (length(e), (go > 0.0) as usize);
             let s = c.s + go / long;
-            let on = next(world, c.at, e[k]).filter(|(b, _)| carts.iter().enumerate().all(|(j, o)| j == i || o.at != *b));
+            let rail = next(world, c.at, e[k]);
+            let held = rail.and_then(|(b, met)| carts.iter().enumerate().find(|(j, o)| *j != i && o.at == b).map(|(_, o)| if met == 0 { o.v } else { -o.v }));
+            let on = rail.filter(|_| held.is_none());
             if on.is_none() && (s - 0.5) * go > 0.0 {
-                // the last rail: it stops in its middle; before a cart in the next cell, where it is
-                let end = next(world, c.at, e[k]).is_none();
-                (c.s, c.v) = (if end { 0.5 } else { s.clamp(0.0, 1.0) }, if end || !(0.0..=1.0).contains(&s) { 0.0 } else { c.v });
+                // the last rail: it stops in its middle; before a cart in the next cell, at that cell's edge and no faster than it
+                (c.s, c.v) = match held {
+                    None => (0.5, 0.0),
+                    Some(_) if (0.0..=1.0).contains(&s) => (s, c.v),
+                    Some(its) => (s.clamp(0.0, 1.0), its.clamp(0.0, c.v.abs()) * go.signum()),
+                };
                 break;
             }
             if (0.0..=1.0).contains(&s) {
@@ -279,6 +308,11 @@ mod tests {
                 let was: Vec<u16> = cells.iter().map(|c| w.block(*c)).collect();
                 lay(&mut w, &[at(1, -1, 0)]);
                 assert_eq!(cells.iter().map(|c| w.block(*c)).collect::<Vec<_>>(), was);
+                // outside each corner, both ways
+                for (i, j) in [(-1, 0), (0, -1), (3, 0), (2, -1), (3, 2), (2, 3), (-1, 2), (0, 3)] {
+                    lay(&mut w, &[at(i, j, 0)]);
+                    assert_eq!(cells.iter().map(|c| w.block(*c)).collect::<Vec<_>>(), was, "{i} {j}");
+                }
             }
         }
         for t in 0..4 {
@@ -347,6 +381,28 @@ mod tests {
             let mut c = [cart(1, line[4], -3.0 * (ends(w.block(line[4])).unwrap()[1] - IVec3::ZERO).dot(d) as f64)];
             (0..100).for_each(|_| step(&w, &mut c, 0.05));
             assert!(c[0].v == 0.0 && driven(w.block(c[0].at)), "{t}: braked: {c:?}");
+        }
+    }
+
+    /// A cart passes one that stands on the track beside its own, neither the slower for it; a train of two at one speed rolls on together,
+    /// whichever of them is stepped first.
+    #[test]
+    fn carts_meet_only_on_their_own_track() {
+        let (mut w, at) = world();
+        let tracks = [0, 1].map(|j| (0..30).map(|i| at(i, j, 0)).collect::<Vec<_>>());
+        tracks.iter().for_each(|t| lay(&mut w, t));
+        let way = |w: &World, b: Block| ends(w.block(b)).unwrap()[1].x as f64;
+        let mut c = [cart(1, tracks[0][2], 5.0 * way(&w, tracks[0][2])), cart(2, tracks[1][8], 0.0)];
+        let mut alone = [c[0]];
+        for _ in 0..60 {
+            step(&w, &mut c, 0.05);
+            step(&w, &mut alone, 0.05);
+        }
+        assert_eq!((c[0], c[1].v), (alone[0], 0.0));
+        for (first, second) in [(2, 3), (3, 2)] {
+            let mut c = [first, second].map(|k| Cart { s: if k == 2 { 0.45 } else { 0.6 }, ..cart(k as u32, tracks[0][k], 3.0 * way(&w, tracks[0][k])) });
+            (0..60).for_each(|_| step(&w, &mut c, 0.05));
+            assert!(c.iter().all(|c| c.v.abs() > 2.0), "{first}: {c:?}");
         }
     }
 

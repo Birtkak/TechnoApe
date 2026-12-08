@@ -925,7 +925,7 @@ impl App {
             // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
             "R" if self.telescope_in_hand() => self.looking = true,
             // (a door, a chest or a seat looked at is used, whatever is in hand)
-            "R" if !self.spectator && !self.hammer && !self.flying && self.use_target().is_none() && engine::items::grapple_at(&self.inv, self.slot) => self.fire_hook(),
+            "R" if !self.spectator && !self.hammer && !self.flying && self.use_target().is_none() && self.aim_cart.is_none() && engine::items::grapple_at(&self.inv, self.slot) => self.fire_hook(),
             "up" | "down" if self.looking => self.glass = glass_step(self.glass, a == "up"),
             a if a.starts_with("glass:") => {
                 if let Ok(z) = a[6..].parse::<f64>() {
@@ -2762,8 +2762,8 @@ impl App {
         if self.aim_body.is_some() {
             self.aim = None;
         }
-        self.aim_cart = self.cart_aimed(p.pos, p.fwd);
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.aim_cart = self.cart_aimed(p.pos, p.fwd);
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
         let thing = self.thing_aimed(p.pos, p.fwd);
@@ -3247,6 +3247,7 @@ impl App {
     /// jump of metres (a teleport, a respawn). The first answer places the player.
     pub(crate) fn reconcile(&mut self, step: u32, server: phys::Player, hunger: f64, t: f64) {
         self.server_hunger = hunger;
+        self.got_out = self.got_out.filter(|s| *s > step);
         if !self.spawned {
             (self.me, self.prev, self.spawned, self.hunger) = (server, server.pos, true, hunger);
             self.steps.retain(|s| s.0 > step);
