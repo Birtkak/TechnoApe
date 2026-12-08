@@ -20,6 +20,10 @@ const PLANTS_FAR: [f32; 3] = [48.0, 80.0, 112.0];
 // shader.wgsl `trace` skips a near plant's reach hash on the bound a shrub keeps only to 120 m (ADR 0104)
 const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 
+/// Land nearer than this, m, has its depth drawn before its light, so the light runs once a pixel. Past it the quads
+/// are small and come near to far, so little is lit twice, and drawing them twice cost more than it saved.
+const PREPASS_M: f32 = 100.0;
+
 /// Chunk-table entry `ci`'s `n` quads from quad `first`, as indexed draws over `quad_index` (ADR 0103: four corners
 /// a quad, so the vertex shader runs four times a quad, not six), split at `QUAD_INDEX` quads; `key` sorts them.
 fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, ci: u32) {
@@ -27,6 +31,25 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
         let k = (n - at).min(QUAD_INDEX);
         out.push((key, DrawIndexed { index_count: k * 6, instance_count: 1, first_index: 0, base_vertex: ((first + at) * 4) as i32, first_instance: ci }));
     }
+}
+
+/// `quad_draws` for a chunk's opaque quads, grouped by the six ways they face (`counts`), without the groups that
+/// `sees` says look away from the camera: the GPU would drop each of those quads after its vertices. A group of few
+/// quads between two drawn ones is drawn along, cheaper than one more draw.
+fn facing_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, counts: &[u32; 6], sees: impl Fn(usize) -> bool, ci: u32) {
+    const GAP: u32 = 64;
+    let (mut at, mut run) = (first, first..first);
+    for (dir, &n) in counts.iter().enumerate() {
+        if n > 0 && sees(dir) {
+            if run.is_empty() || at - run.end > GAP {
+                quad_draws(out, key, run.start, run.len() as u32, ci);
+                run.start = at;
+            }
+            run.end = at + n;
+        }
+        at += n;
+    }
+    quad_draws(out, key, run.start, run.len() as u32, ci);
 }
 
 impl App {
@@ -1030,6 +1053,7 @@ impl App {
                 !(gone || shown.is_some_and(|t| streamer.shows(world, g.to) || now > t + 1.0))
             });
         }
+        self.streamer.send_touched(&self.world);
         lap!("edits");
         // the bodies this place streams by their size on screen (step 6b): one wanted whose ground is not in loads
         // on a thread of its own, one left far behind goes out (before the apply, so a body let go gives its room back)
@@ -1194,8 +1218,11 @@ impl App {
         let mut nquads = 0u64;
         let mut insts: Vec<rt::Inst> = Vec::with_capacity(draws.len());
         let frame_no = self.streamer.frame;
+        // `facing=0` draws the faces that look away from the camera too, to measure what leaving them out saves
+        let all_ways = self.args.0.get("facing").is_some_and(|v| v == "0");
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
         let px = (self.fov() as f64).to_radians() / h() as f64;
+        let plants_far = PLANTS_FAR[self.vegetation()];
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1207,6 +1234,12 @@ impl App {
             let info = k.face as u32 | (k.level as u32) << 3 | (gs as u32) << 8 | lat.trailing_zeros() << 16 | (shell as u32) << 18;
             let (ci, new) = self.slots.get(d.off, frame_no);
             assert!((ci as usize) < MAX_CHUNKS, "chunk table full");
+            if new {
+                if self.slots.facing.len() <= ci as usize {
+                    self.slots.facing.resize(ci as usize + 1, Default::default());
+                }
+                self.slots.facing[ci as usize] = self.streamer.facing(&k).unwrap_or_else(|| self.world.bodies[k.body as usize].facing(k));
+            }
             // the cutout blocks' quads (ADR 0088): drawn with their holes open on level 0, fast or fancy (a coarse
             // level's are one colour, opaque); to a ray they are the BLAS's second geometry, not opaque: fancy leaves
             // take their texels, fast ones are whole blocks unless bare (above). The mesh says which: a chunk meshed
@@ -1222,10 +1255,12 @@ impl App {
             let land = d.len - d.water - d.still;
             // `plant_shadows=0` leaves them out, to measure what they cost (ADR 0091)
             let cast = if no_cast { 0 } else { d.still };
+            // (a little past their reach: a plant stands in its column but leans out of it)
+            let grass = d.dist < plants_far + 4.0;
             if land + cast > 0 {
                 // the cutout (as `ray_cut` says), glass and still quads are the BLAS's second geometry, not opaque
                 // (ADR 0069, 0081, 0090, 0091): [cut][glass][still] at the land's end, contiguous whether cut is in or not
-                insts.push(rt::Inst { off: d.off, land: land + cast, cut: ray_cut + d.glass + cast, still: cast, dist: d.dist, base, info, body: gs as u16, ci });
+                insts.push(rt::Inst { off: d.off, land: land + cast, cut: ray_cut + d.glass + cast, still: cast, low: cast.min(d.low), near: grass, dist: d.dist, base, info, body: gs as u16, ci });
             }
             // (a piece drawn small: its chunks only traced)
             if d.hidden || self.pieces.small.get(k.body as usize) == Some(&true) {
@@ -1233,12 +1268,14 @@ impl App {
             }
             // the opaque quads, then the cutout blocks' through the pipeline that discards (ADR 0069)
             let opq = land - draw_cut - d.glass;
-            quad_draws(&mut args, d.dist, d.off, opq, ci);
+            debug_assert_eq!(opq, d.counts.iter().sum::<u32>());
+            let (facing, cam) = (&self.slots.facing[ci as usize], view.cam_in(k.body));
+            facing_draws(&mut args, d.dist, d.off, &d.counts, |dir| all_ways || facing.sees(dir, cam), ci);
             quad_draws(&mut cut_args, d.dist, d.off + opq, draw_cut, ci);
             // the fluff grows only on the cutout faces that open on air, which lead the cutout quads (ADR 0103)
             quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
             quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
-            quad_draws(&mut still_args, d.dist, d.off + land, d.still, ci);
+            quad_draws(&mut still_args, d.dist, d.off + land, if grass { d.still } else { d.still - d.low }, ci);
             if d.water > 0 {
                 // vs_sea draws each sea quad in pieces, one instance each: instance = chunk * SEA_STRIDE + grid + piece,
                 // the grid as fine as the chunk's distance needs (`sea_grid`)
@@ -1250,10 +1287,12 @@ impl App {
             nquads += d.len as u64;
         }
         nquads += crate::far_piece::QUADS * self.pieces.draws.len() as u64;
-        // (shortcut: each list holds MAX_CHUNKS draws, its region of `indirect`; past that, which only chunks split at
-        // QUAD_INDEX quads can reach, the farthest are not drawn: when a view holds that many)
+        // (shortcut: each list holds MAX_CHUNKS draws, its region of `indirect`; past that, which chunks split at
+        // QUAD_INDEX quads or by the ways they face can reach, the farthest are not drawn: when a view holds over 20,000)
         // near to far, so the depth test drops what is hidden before its fragments trace their rays (ADR 0025, D)
         args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        // those near enough for a depth prepass of their own (`PREPASS_M`)
+        let pre = args.partition_point(|a| a.0 < self.args.get("prepass_m", PREPASS_M)).min(MAX_CHUNKS);
         let args: Vec<DrawIndexed> = args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
         cut_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let cut_args: Vec<DrawIndexed> = cut_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
@@ -1504,6 +1543,10 @@ impl App {
         let pull = |d: DVec3, a: f64| [d.x as f32, d.y as f32, d.z as f32, (1.5 * a * per_m) as f32];
         // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
         self.sea.place(&body_dist, gpu.sea_blocks as usize);
+        if self.gpu.as_mut().unwrap().waves_room(self.sea.blocks()) {
+            self.sea.redo();
+        }
+        let gpu = self.gpu.as_ref().unwrap();
         let mut g = Globals {
             tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
             // a shot's ripples stand still: it is taken after as many frames as the PC draws, the clock in wall time
@@ -2042,9 +2085,10 @@ impl App {
         let rt = self.rt.as_mut().unwrap();
         rt.record(&gpu.device, &gpu.queue, &mut enc, &insts, &proxy_tris, &proxies);
         let rt_pending = rt.pending;
-        // a larger TLAS, or a new wind map for the plants: bound before this frame's passes (ADR 0111)
+        // a larger TLAS, a new wind map for the plants, or a map's or wind seas' buffer that grew: bound before this frame's passes (ADR 0111)
         let swayed = self.gpu.as_mut().unwrap().take_sway();
-        if rt.grew || swayed {
+        let grown = std::mem::take(&mut self.gpu.as_mut().unwrap().grown);
+        if rt.grew || swayed || grown {
             let (g, rt) = (self.gpu.as_mut().unwrap(), self.rt.as_ref().unwrap());
             g.rebind(&rt.tlas);
             if rt.grew {
@@ -2132,12 +2176,14 @@ impl App {
                 let no: &[DrawIndexed] = &[];
                 // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
                 if prepass {
-                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args);
+                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args[..pre]);
                 }
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
-                each(&mut rp, if prepass { &gpu.land_lit_pipeline } else { &gpu.pipeline }, IND_LAND, &args);
+                let lit = if prepass { pre } else { 0 };
+                each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
+                each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
@@ -2314,7 +2360,7 @@ impl App {
             }
             if self.gas_n > 0 {
                 rp.set_pipeline(&gpu.gas_pipeline);
-                rp.set_vertex_buffer(0, gpu.gas_buf.slice(..));
+                rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
                 rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
             }
             if self.ghost_n > 0 {
@@ -2324,7 +2370,7 @@ impl App {
             }
             if self.ui_n > 0 {
                 rp.set_pipeline(&gpu.ui_pipeline);
-                rp.set_vertex_buffer(0, gpu.ui_buf.slice(..));
+                rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
                 rp.draw(0..6, 0..self.ui_n);
             }
         }
@@ -2868,6 +2914,23 @@ pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> boo
 
 #[cfg(test)]
 mod tests {
+    /// A chunk's draws hold every group that may be seen, once, and leave out those that look away, but for a small one
+    /// between two drawn.
+    #[test]
+    fn a_chunks_draws_leave_out_the_groups_that_look_away() {
+        let runs = |counts: [u32; 6], sees: [bool; 6]| {
+            let mut out = Vec::new();
+            super::facing_draws(&mut out, 0.0, 1000, &counts, |d| sees[d], 7);
+            out.iter().map(|(_, d)| (d.base_vertex as u32 / 4 - 1000, d.index_count / 6)).collect::<Vec<_>>()
+        };
+        let (y, n) = (true, false);
+        assert_eq!(runs([100; 6], [y; 6]), [(0, 600)]);
+        assert_eq!(runs([100; 6], [y, n, n, y, y, n]), [(0, 100), (300, 200)]);
+        assert_eq!(runs([100, 64, 100, 65, 100, 9], [y, n, y, n, y, n]), [(0, 264), (329, 100)], "64 quads are drawn along, 65 not");
+        assert_eq!(runs([0, 0, 50, 0, 0, 80], [n, y, n, y, y, y]), [(50, 80)], "nothing before the first seen");
+        assert_eq!(runs([100; 6], [n; 6]), []);
+    }
+
     #[test]
     fn an_off_screen_run_gives_up_on_a_lost_surface_and_an_on_screen_one_does_not() {
         assert!(!super::surface_gives_up(true, false, 1), "one miss: the surface may be back next frame");

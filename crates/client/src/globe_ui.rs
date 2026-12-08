@@ -80,9 +80,15 @@ impl App {
         self.globe.refresh(&self.world, TOPS_A_FRAME);
         let (lw, lh) = self.ui_size();
         let w = &self.world;
-        let Some(gpu) = self.gpu.as_ref() else { return };
+        let Some(gpu) = self.gpu.as_mut() else { return };
+        // (the body looked at has room before its picture is in: it reads as empty till then)
+        if let (Some(s), true) = (self.globe.slots.get(b).copied().flatten(), self.menu == Some(Menu::Globe)) {
+            gpu.globe_room(s.end());
+        }
         while let Some((b, p)) = self.globe.take() {
-            let at = self.globe.slots[b].expect("a picture is asked only of a body with a slot").pic;
+            let slot = self.globe.slots[b].expect("a picture is asked only of a body with a slot");
+            let at = slot.pic;
+            gpu.globe_room(slot.end());
             gpu.queue.write_buffer(&gpu.globe_buf, (at * 4) as u64, bytemuck::cast_slice(&p));
         }
         if self.menu != Some(Menu::Globe) {

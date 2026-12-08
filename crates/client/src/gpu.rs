@@ -191,6 +191,23 @@ pub(crate) const MAX_BODIES: usize = 256;
 /// layers allow at least 42 (wgpu's 256), and this many when they allow more. A block goes to the nearest bodies
 /// with a sea (water.rs `Sea::place`); a sea past them is calm, too far for its waves to show.
 pub(crate) const SEA_BLOCKS_MAX: u32 = 64;
+/// The blocks `waves_tex` begins with; it doubles when the seas near hold more (`Gpu::waves_room`).
+const SEA_BLOCKS_FIRST: u32 = 4;
+/// The wind seas' texture with `blocks` blocks: six layers a sea, 1.2 MB each, 75 MB for SEA_BLOCKS_MAX.
+fn waves_texture(device: &wgpu::Device, blocks: u32) -> (wgpu::Texture, wgpu::TextureView) {
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("waves"),
+        size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * blocks },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+    (tex, view)
+}
 
 /// A body without a GPU slot (`slots_for`): past the 256 nearest, not drawn.
 pub(crate) const NO_SLOT: u16 = u16::MAX;
@@ -1172,6 +1189,8 @@ pub(crate) struct ChunkSlots {
     pub(crate) at: std::collections::HashMap<u32, (u32, u64)>,
     pub(crate) free: Vec<u32>,
     pub(crate) next: u32,
+    /// By entry: which ways the chunk's faces look, made when its entry is.
+    pub(crate) facing: Vec<engine::world::Facing>,
 }
 
 impl ChunkSlots {
@@ -1297,9 +1316,9 @@ pub(crate) struct Gpu {
     pub(crate) ghost_buf: wgpu::Buffer,
     /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
     pub(crate) gas_pipeline: wgpu::RenderPipeline,
-    pub(crate) gas_buf: wgpu::Buffer,
+    pub(crate) gas_buf: std::cell::RefCell<wgpu::Buffer>,
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
-    pub(crate) ui_buf: wgpu::Buffer,
+    pub(crate) ui_buf: std::cell::RefCell<wgpu::Buffer>,
     /// The globe map's view, pictures and seen-masks (ADR 0077, `globe::off`).
     pub(crate) globe_buf: wgpu::Buffer,
     /// The water (ADR 0020): the sea's quads in the chunks, the water mesh from its own buffer.
@@ -1321,6 +1340,8 @@ pub(crate) struct Gpu {
     pub(crate) ecl_buf: wgpu::Buffer,
     /// The wind seas' layer blocks `waves_tex` holds (`SEA_BLOCKS_MAX` at most; ADR 0359).
     pub(crate) sea_blocks: u32,
+    /// `globe_buf` or `waves_tex` was made again, larger: the terrain's bind group must take it (`rebind`).
+    pub(crate) grown: bool,
     pub(crate) fx_pipeline: wgpu::RenderPipeline,
     pub(crate) shade_pipeline: wgpu::RenderPipeline,
     pub mquads: wgpu::Buffer,
@@ -1571,6 +1592,43 @@ impl Gpu {
             wgpu::BindingResource::TextureView(&self.air.depth),
             wgpu::BindingResource::TextureView(&self.cloud_noise),
         ]
+    }
+
+    /// Writes a vertex buffer made again each frame it is drawn (`ui_buf`, `gas_buf`), first made larger when `data`
+    /// outgrew it.
+    pub(crate) fn write_verts(&self, buf: &std::cell::RefCell<wgpu::Buffer>, data: &[u8]) {
+        let mut b = buf.borrow_mut();
+        if data.len() as u64 > b.size() {
+            let label = Some("ui or gas, grown");
+            *b = self.device.create_buffer(&wgpu::BufferDescriptor { label, size: (data.len() as u64).next_power_of_two(), usage: b.usage(), mapped_at_creation: false });
+        }
+        self.queue.write_buffer(&b, 0, data);
+    }
+
+    /// Room for `blocks` wind seas in `waves_tex`; true when it was made again, empty (`Sea::redo`).
+    pub(crate) fn waves_room(&mut self, blocks: u32) -> bool {
+        let have = self.waves_tex.depth_or_array_layers() / 6;
+        if blocks <= have {
+            return false;
+        }
+        (self.waves_tex, self.waves_view) = waves_texture(&self.device, blocks.next_power_of_two().min(self.sea_blocks));
+        self.grown = true;
+        true
+    }
+
+    /// Room for `len` u32s in `globe_buf`, what it holds kept (`globe::layout`).
+    pub(crate) fn globe_room(&mut self, len: usize) {
+        let (size, old) = (len as u64 * 4, &self.globe_buf);
+        if size <= old.size() {
+            return;
+        }
+        let new = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("globe"), size, usage: old.usage(), mapped_at_creation: false });
+        // (what was written to the old one goes to the GPU before the copy, what is written to the new one after it)
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        enc.copy_buffer_to_buffer(old, 0, &new, 0, old.size());
+        self.queue.submit([enc.finish()]);
+        self.globe_buf = new;
+        self.grown = true;
     }
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
@@ -1967,7 +2025,7 @@ impl Gpu {
         // the models (ADR 0047): their quads, and one transform per part drawn
         let mquads = buf("model quads", (crate::models::MAX_MQUADS * 16) as u64, U::STORAGE | U::COPY_DST);
         // the globe map (ADR 0077): filled by `App::globe_frame` once the worker's pictures are made
-        let globe_buf = buf("globe", (crate::globe::layout(&engine::bodies::BODIES).1 * 4) as u64, U::STORAGE | U::COPY_DST);
+        let globe_buf = buf("globe", (crate::globe::layout(&engine::bodies::BODIES).1 * 4) as u64, U::STORAGE | U::COPY_DST | U::COPY_SRC);
         let mpieces = buf("model pieces", (crate::models::MAX_PIECES * std::mem::size_of::<crate::models::Piece>()) as u64, U::STORAGE | U::COPY_DST);
         // the clutter's models, read once at the start (shortcut: not live as the models' are; a restart reads them)
         let palette = std::fs::read_to_string("data/palette.toml").ok().and_then(|t| engine::palette::Palette::parse(&t).ok()).unwrap_or_else(|| crate::fx::PALETTE.clone());
@@ -2010,18 +2068,7 @@ impl Gpu {
         let warp_view = warp_view(&device, &queue);
         let sea_blocks = (device.limits().max_texture_array_layers / 6).min(SEA_BLOCKS_MAX);
         eprintln!("[technoape] wind seas: {sea_blocks} drawn at once");
-        let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("waves"),
-            // six layers a sea: 0.9 MB each, 57 MB for SEA_BLOCKS_MAX
-            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * sea_blocks },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let waves_view = waves_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+        let (waves_tex, waves_view) = waves_texture(&device, SEA_BLOCKS_FIRST.min(sea_blocks));
         // the plants' wind map (ADR 0157): the watcher's first look waited for here, at loading, so
         // the first frame already sways by it and pictures repeat (ADR 0031); it always sends one
         let sway_rx = watch_sway(std::path::PathBuf::from(a.get("effects", String::from("data/effects.toml"))));
@@ -2414,8 +2461,8 @@ impl Gpu {
             wgpu::PrimitiveTopology::TriangleList,
         );
         let ghost_buf = buf("ghost", (hud::GHOST_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
-        let gas_buf = buf("gas", (hud::GAS_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
-        let ui_buf = buf("ui", (hud::RECTS_MAX * 36) as u64, U::VERTEX | U::COPY_DST);
+        let gas_buf = std::cell::RefCell::new(buf("gas", 1 << 16, U::VERTEX | U::COPY_DST));
+        let ui_buf = std::cell::RefCell::new(buf("ui", 1 << 20, U::VERTEX | U::COPY_DST));
         let depth = depth_view(&device);
         // a timestamp between passes needs both features; without them no GPU times
         let ts = feats.contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS).then(|| {
@@ -2468,6 +2515,7 @@ impl Gpu {
             pipes: pipes.map(|p| p.cache),
             waves_tex,
             sea_blocks,
+            grown: false,
             waves_view,
             warp_view,
             sky_tex,

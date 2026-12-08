@@ -2696,7 +2696,7 @@ impl App {
         paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
         let n = paint.out.len().min(hud::RECTS_MAX);
         let gpu = self.gpu.as_ref().unwrap();
-        gpu.queue.write_buffer(&gpu.ui_buf, 0, bytemuck::cast_slice(&paint.out[..n]));
+        gpu.write_verts(&gpu.ui_buf, bytemuck::cast_slice(&paint.out[..n]));
         self.ui_n = n as u32;
     }
 
@@ -2835,7 +2835,7 @@ impl App {
         }
         if self.gas_dirty {
             let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA)) } else { Vec::new() };
-            gpu.queue.write_buffer(&gpu.gas_buf, 0, bytemuck::cast_slice(&verts));
+            gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
@@ -3203,7 +3203,7 @@ impl App {
         }
         rects.extend(paint.out);
         let n = rects.len().min(hud::RECTS_MAX);
-        gpu.queue.write_buffer(&gpu.ui_buf, 0, bytemuck::cast_slice(&rects[..n]));
+        gpu.write_verts(&gpu.ui_buf, bytemuck::cast_slice(&rects[..n]));
         self.ui_n = n as u32;
         // shortcut: the tool and mode as words in the window title, until the HUD has text
         let block = self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)).map_or("-".to_string(), |d| d.name.clone());

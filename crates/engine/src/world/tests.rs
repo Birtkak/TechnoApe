@@ -512,6 +512,63 @@ fn bounds_hold_the_chunk() {
     }
 }
 
+/// The client leaves out a chunk's faces that look away from the camera by direction (`Facing::sees`): no triangle the
+/// camera could see the front of is ever among them, on the old grid and the warped one, its bent corners too; and
+/// seen from some way off over a quarter of the directions go (a small planet, its chunks much bent).
+#[test]
+fn facing_leaves_out_only_faces_that_look_away() {
+    let (mut out, mut all) = (0, 0);
+    for warp in [0.0, 1.0] {
+        let mut b = Body::new(DVec3::new(10.0, 0.0, 0.0), 768, 1);
+        b.warp = warp;
+        for level in 0..4u8 {
+            let last = b.n / (CS << level) - 1;
+            for (x, y) in [(0, 0), (last, 0), (last, last), (0, last / 2), (last / 2, last / 2), (1.min(last), last / 3)] {
+                let k = Key { body: 0, face: (x + y + level as i32) as u8 % 6, level, pos: IVec3::new(x, y, (b.layers - 1) / (CS << level)) };
+                let (fc, bd, base) = (b.facing(k), b.bounds(k), k.base().as_dvec3());
+                // the faces 4 cells wide: the mesher's merged ones are flat between such corners
+                let st = k.span() as f64 / 8.0;
+                let at = |c: [usize; 3]| {
+                    let g = base + DVec3::new(c[0] as f64, c[1] as f64, c[2] as f64) * st;
+                    b.centre + b.dir(k.face as usize, g.x, g.y) * b.layer_r(g.z)
+                };
+                let mid = (bd.c - b.centre).normalize();
+                for n in 0..60 {
+                    let h = |m: i32| ((n * 7 + m * 13 + level as i32) as f64 * 0.618034 * m as f64).fract() * 2.0 - 1.0;
+                    let way = (DVec3::new(h(1), h(2), h(3)) + mid * 0.5).normalize();
+                    let cam = bd.c + way * bd.rad * [0.2, 0.7, 1.5, 4.0, 20.0][n as usize % 5];
+                    for dir in 0..6 {
+                        let sees = fc.sees(dir, cam);
+                        all += (n % 5 >= 3) as u32;
+                        out += (n % 5 >= 3 && !sees) as u32;
+                        if sees {
+                            continue;
+                        }
+                        let (a, u, v) = (dir / 2, (dir / 2 + 1) % 3, (dir / 2 + 2) % 3);
+                        for q in 0..9 * 64 {
+                            let mut c = [0; 3];
+                            (c[a], c[u], c[v]) = (q / 64, q % 8, q / 8 % 8);
+                            let (mut cu, mut cv, mut cw) = (c, c, c);
+                            (cu[u], cv[v]) = (c[u] + 1, c[v] + 1);
+                            (cw[u], cw[v]) = (c[u] + 1, c[v] + 1);
+                            let (p, pu, pv, pw) = (at(c), at(cu), at(cv), at(cw));
+                            // the way along the axis, whichever hand the face's grid has
+                            let mut o = c;
+                            o[a] += 1;
+                            let along = (at(o) - p) * if dir % 2 == 0 { 1.0 } else { -1.0 };
+                            for t in [(pu - p).cross(pw - p), (pw - p).cross(pv - p)] {
+                                let t = t * t.dot(along).signum();
+                                assert!(t.dot(cam - p) <= 1e-9, "warp {warp} {k:?} dir {dir} cam {cam} is seen");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(out * 4 > all, "{out} of {all} left out");
+}
+
 /// needs.md's salt bit: the generated sea is salt, water poured into a pit on land is fresh (and so are the
 /// bake's rivers and lakes: their columns book against a reach, not the sea).
 #[test]

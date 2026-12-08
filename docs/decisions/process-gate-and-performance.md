@@ -159,6 +159,17 @@ parallel LZW); quantising each frame as it comes (the ring would hold less, but 
   children, so the walk follows links not hashed keys. `dispatch` returns at once when no worker is free and sorts only
   the nearest 256 requests (the rest only if those did not fill the workers); a pending chunk is not handed over while
   the quad buffer is full [0120].
+- **One worker a footprint:** of the waiting mesh jobs a worker takes the first whose column of chunks no other worker is
+  on (`Jobs::take`), since the chunks over one another share a height tile and two started at once each built it
+  [2026-12-08]. An edit's chunks go to the workers before the frame's uploads and walk (`send_touched`), up to 32 of them.
+- **A tree is laid into a height tile once** (`Body::lay`), not looked for by every cell; the cells near a face's seam keep
+  the old way, which is the tests' reference [2026-12-08].
+- **What cannot be seen is not sent to the GPU** [2026-12-08]: a chunk's quads are grouped by the six ways they face and
+  the groups that look away from the camera are left out (`Facing`, worked out by the mesh job; `facing=0` draws them);
+  only land within 100 m has a depth prepass (`PREPASS_M`); the low plants, last in a chunk's still quads, are drawn and
+  put in its BLAS only within their reach.
+- **A buffer for what most worlds use little of starts small and grows** [2026-12-08]: the map's pictures, the wind seas, the
+  2D layer, the gas overlay. `gpu_list=1` on a run lists what holds the graphics memory, by name.
 - **BLAS** is dropped the frame its mesh's range is released [0025 G1]. BLAS compaction is not used (slower to trace)
   [0025 G2].
 - **TLAS:** instances are identity transforms, rays are turned into the body's frame in `ray()`/`seen()`, a persistent

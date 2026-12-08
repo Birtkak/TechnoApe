@@ -151,6 +151,6 @@ mod tests {
             assert!(!tillable(BLOCKS.id(n)), "{n}");
         }
         let hoes: Vec<&str> = ITEMS.defs.iter().filter(|d| d.tool.as_ref().is_some_and(|t| t.tills())).map(|d| d.name.as_str()).collect();
-        assert_eq!(hoes, ["flint hoe", "copper hoe", "bronze hoe"]);
+        assert_eq!(hoes, ["flint hoe", "copper hoe", "bronze hoe", "iron hoe", "steel hoe"]);
     }
 }

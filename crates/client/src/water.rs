@@ -545,6 +545,16 @@ impl Sea {
         self.block = now;
     }
 
+    /// How many blocks `waves_tex` must have for those held now.
+    pub fn blocks(&self) -> u32 {
+        self.block.iter().filter(|&&k| k != crate::gpu::NO_SLOT).max().map_or(0, |&k| k as u32 + 1)
+    }
+
+    /// Every sea is to be written again: its texture is new.
+    pub fn redo(&mut self) {
+        self.bodies.iter_mut().for_each(|s| s.dirty = true);
+    }
+
     /// Body `body`'s first layer in `waves_tex`, None without a block.
     pub fn layer(&self, body: usize) -> Option<u32> {
         self.block.get(body).filter(|&&k| k != crate::gpu::NO_SLOT).map(|&k| 6 * k as u32)
@@ -801,10 +811,13 @@ mod tests {
         held.sort();
         held.dedup();
         assert_eq!(held.len(), 42, "each block once");
+        assert_eq!(sea.blocks(), 42);
         let mut due = sea.due();
         due.sort();
         assert_eq!(due, (8..50).map(|b| (b, first[b].unwrap())).collect::<Vec<_>>(), "each uploads into its own block");
         assert!(sea.due().is_empty(), "once");
+        sea.redo();
+        assert_eq!(sea.due().len(), 42, "a new texture takes every sea that holds a block");
         // body 8 goes far, body 0 comes near: 0 takes 8's block, the rest keep theirs, and only 0 uploads
         (dist[8], dist[0]) = (1e9, 0.5);
         sea.place(&dist, 42);

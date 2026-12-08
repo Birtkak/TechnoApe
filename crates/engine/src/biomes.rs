@@ -462,11 +462,12 @@ impl Plant {
                 clumps[1 + k as usize].0
             };
         }
-        Clumps { cr, rim, large, top: [lx, lz, ztop as f32], fork, base, two, n: n as usize, clumps, nc, elbows }
+        let bare = clumps[..nc].iter().map(|c| (c.0[2] - 0.85 * c.1).floor() as i32).min().unwrap_or(0).min(fork);
+        Clumps { cr, rim, large, top: [lx, lz, ztop as f32], fork, bare, base, two, n: n as usize, clumps, nc, elbows }
     }
     fn clumped(&self, g: &Clumps, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
         let Clumps { cr, rim, large, top, fork, base, two, .. } = *g;
-        if (dx * dx + dz * dz) as f32 > rim * rim {
+        if (dx * dx + dz * dz) as f32 > rim * rim || quick() && z < g.bare && dx.abs().max(dz.abs()) > 1 {
             return None;
         }
         let clumps = &g.clumps[..g.nc];
@@ -561,6 +562,18 @@ impl Plant {
     }
 }
 
+/// Whether a tree's cells take their early ways out: always, but for the test that holds them to the whole sum.
+#[cfg(not(test))]
+fn quick() -> bool {
+    true
+}
+#[cfg(test)]
+thread_local! { static WHOLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+#[cfg(test)]
+fn quick() -> bool {
+    !WHOLE.get()
+}
+
 /// A tree's limbs and clumps, built once for all its blocks (`Plant::shape_of`, ADR 0102).
 pub(crate) enum Crown {
     None,
@@ -574,6 +587,8 @@ pub(crate) struct Clumps {
     large: bool,
     top: [f32; 3],
     fork: i32,
+    /// under this layer there is only the trunk, within a block of the foot
+    bare: i32,
     base: [f32; 3],
     two: bool,
     n: usize,
@@ -603,6 +618,10 @@ const COS16: [f32; 16] = [1.0, 0.9239, 0.7071, 0.3827, 0.0, -0.3827, -0.7071, -0
 /// Whether the segment from `a` to `b` passes through cell `c` (its middle). Plain arithmetic only, the same on
 /// every platform.
 fn on(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> bool {
+    // (most cells of a crown are far from any one limb: turned down before the divisions)
+    if quick() && (0..3).any(|i| a[i].max(b[i]) < c[i] - 0.501 || a[i].min(b[i]) > c[i] + 0.501) {
+        return false;
+    }
     // the segment's span inside the cell's cube, a hair larger so a segment through an edge or a corner takes
     // every cell there: the cells it passes are joined face to face (a limb steps out, then up)
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
@@ -732,6 +751,26 @@ pub static ROWS: LazyLock<Rows> = LazyLock::new(|| parse(include_str!("../../../
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The early ways out of a tree's cells leave every block of it as it was, for every plant at every height.
+    #[test]
+    fn a_trees_early_ways_out_change_no_block() {
+        let mut blocks = 0;
+        for p in &ROWS.plants {
+            for (h, v) in (p.height[0]..=p.height[1]).flat_map(|h| (0..40u32).map(move |v| (h, v.wrapping_mul(0x9e3779b9)))) {
+                for (dx, dz) in (-p.radius..=p.radius).flat_map(|x| (-p.radius..=p.radius).map(move |z| (x, z))) {
+                    for z in 0..=h {
+                        WHOLE.set(true);
+                        let whole = p.block(h, v, dx, dz, z);
+                        WHOLE.set(false);
+                        assert_eq!(p.block(h, v, dx, dz, z), whole, "{} {h} tall, hash {v}, at {dx} {dz} {z}", p.name);
+                        blocks += whole.is_some() as u32;
+                    }
+                }
+            }
+        }
+        assert!(blocks > 10_000, "{blocks}");
+    }
 
     #[test]
     fn the_data_file_has_every_biome_of_the_bake() {

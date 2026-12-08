@@ -78,6 +78,7 @@ struct Build {
     _p: u32,
 }
 
+#[derive(Clone, Copy)]
 /// One chunk to trace this frame: its mesh's offset and land quads (the last `cut` of them cutout, the last
 /// `still` of those the still models' and plants'), its chunk-table entry, its body's transform.
 pub struct Inst {
@@ -85,6 +86,10 @@ pub struct Inst {
     pub land: u32,
     pub cut: u32,
     pub still: u32,
+    /// The last of those that are low plants', and whether any of them is near enough to the eye to cast: until then
+    /// its BLAS is built without them (`Inst::cast`).
+    pub low: u32,
+    pub near: bool,
     /// Its nearest point's distance from the camera, m.
     pub dist: f32,
     pub base: [i32; 3],
@@ -92,6 +97,19 @@ pub struct Inst {
     pub body: u16,
     /// Its index in the chunk table: a reflection ray finds the quad it hit from there.
     pub ci: u32,
+}
+
+impl Inst {
+    /// What its BLAS is to hold when it has one of `built` land quads now: all of them once near, and from then on, else
+    /// all but the low plants'.
+    fn cast(mut self, built: Option<u32>) -> Inst {
+        if !self.near && built != Some(self.land) {
+            self.land -= self.low;
+            self.cut -= self.low;
+            self.still -= self.low;
+        }
+        self
+    }
 }
 
 pub struct Rt {
@@ -246,10 +264,11 @@ impl Rt {
         self.grew = false;
         let split = |b: Option<&(u32, Option<wgpu::Blas>, Option<wgpu::Blas>)>, c: &Inst, split_n: usize| {
             let was = b.is_some_and(|b| b.2.is_some());
-            c.still > 0 && (was || b.is_none() && c.dist < SPLIT_M && split_n < most)
+            c.still > 0 && (was || b.is_none_or(|b| b.0 != c.land) && c.dist < SPLIT_M && split_n < most)
         };
         for c in insts {
             let b = self.blas.get(&c.off);
+            let c = &c.cast(b.map(|b| b.0));
             let want = split(b, c, self.split_n);
             if b.is_some_and(|x| x.0 == c.land && x.2.is_some() == want) {
                 continue;
@@ -305,9 +324,9 @@ impl Rt {
         const IDENTITY: [f32; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         let mut now = Vec::with_capacity(insts.len());
         for c in insts {
-            // (a chunk whose split changed waits on its old BLAS until the new one is built)
+            // (a chunk come near waits on its old BLAS, without its low plants, until the new one is built)
             // (a body without a lane is left out: its rays meet nothing)
-            if !self.blas.get(&c.off).is_some_and(|b| b.0 == c.land) || self.lanes[c.body as usize] == NO_LANE {
+            if !self.blas.get(&c.off).is_some_and(|b| b.0 == c.land || b.0 == c.land - c.low) || self.lanes[c.body as usize] == NO_LANE {
                 continue;
             }
             now.push((c.off, c.ci, self.lanes[c.body as usize]));
@@ -459,6 +478,17 @@ mod tests {
             if r < 500 || r > 600 { assert!(d.q.len() <= s * (DEAD_FRAMES + 1), "bounded: {} at {r}", d.q.len()); }
         }
         assert!(d.peak <= 18_000 + s * (DEAD_FRAMES + 2), "peak {}", d.peak);
+    }
+
+    /// A chunk's low plants are left out of its BLAS until it is near, then in it for good.
+    #[test]
+    fn low_plants_are_built_in_once_near() {
+        let c = |near| super::Inst { off: 0, land: 100, cut: 40, still: 30, low: 20, near, dist: 0.0, base: [0; 3], info: 0, body: 0, ci: 0 };
+        let of = |i: super::Inst| (i.land, i.cut, i.still);
+        assert_eq!(of(c(false).cast(None)), (80, 20, 10));
+        assert_eq!(of(c(false).cast(Some(80))), (80, 20, 10), "as built: no new one");
+        assert_eq!(of(c(true).cast(Some(80))), (100, 40, 30), "come near: built again, whole");
+        assert_eq!(of(c(false).cast(Some(100))), (100, 40, 30), "gone far again: kept");
     }
 
     /// The TLAS keeps its size while the instances fit, and outgrown takes twice their need, never past the most
