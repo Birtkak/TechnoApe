@@ -39,6 +39,7 @@ mod furnaces;
 mod power;
 mod shafts;
 mod boilers;
+mod diggers;
 mod chutes;
 mod gas;
 mod atmos;
@@ -622,6 +623,8 @@ pub struct Server {
     chutes: BTreeSet<PileKey>,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
+    /// What each steam digger is at (`diggers`, ADR 0402).
+    diggers: BTreeMap<PileKey, diggers::Bore>,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

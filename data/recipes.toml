@@ -1498,6 +1498,19 @@ grid = ["GIG", "SIS", "GIG"]
 key = { G = "bronze cog", I = "iron plate", S = "wooden shaft" }
 out = ["step gear", 1]
 
+# The conveyor, a leather belt on two rollers; the steam digger, a rig of logs over a steel drill (ADR 0402).
+[[recipe]]
+name = "conveyor"
+grid = ["PLP", "CSC"]
+key = { P = "planks", L = "leather", C = "copper ingot", S = "wooden shaft" }
+out = ["conveyor", 4]
+
+[[recipe]]
+name = "steam digger"
+grid = ["LIL", "GSG", "LPL"]
+key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"], I = "steel ingot", G = "bronze cog", S = "wooden shaft", P = "steel plate" }
+out = ["steam digger", 1]
+
 # Its fire, the portable boiler's grate four times over. Over 180 C (10 bar) its heat is its pressure, which the server raises while
 # its steam is not used (crates/engine/src/boiler.rs).
 [[furnace]]

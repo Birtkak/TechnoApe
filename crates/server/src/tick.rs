@@ -606,6 +606,7 @@ impl Server {
         lap.mark("deaths");
         self.burn(&mut changed);
         self.bursts(&mut changed);
+        self.diggers(&mut changed);
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();
@@ -994,6 +995,7 @@ impl Server {
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
+        self.conveyors();
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick % TICK_HZ as u64 == 0 {
             let mut rigid = std::mem::take(&mut self.world.rigid);

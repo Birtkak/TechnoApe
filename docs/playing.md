@@ -241,6 +241,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   shaft jam the line. The `clutch` (a stick, 2 wooden shafts, leather, 2 iron plates, planks): the place button throws its lever and parts the line,
   or joins it; with a block in hand it places. The `flywheel` (8 iron ingots, a wooden shaft) stores spin: slow to start, and it carries the machines on for a
   while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
+- The `conveyor` (2 planks, leather, 2 copper ingots and a wooden shaft make 4; ADR 0402): it runs the way you look when you place it, while a shaft turns it or any
+  belt joined to it: about a metre a second, twice that on a line twice as fast, 2 at most. It carries what lies on it and who stands on it. The chest or machine
+  behind its start (at its level or one up) gives it up to 8 of an item every 2 seconds; the chest, machine or chute at its end takes what comes.
+- The `steam digger` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0402): put it on a shaft (300 W: one portable boiler) with a chest beside
+  it, between its legs. It bores 3 x 3 straight down, 64 blocks deep, a block of stone in 1.5 s, and the chest fills with rubble and ore. It stands when the chest is
+  full or it meets a machine or a chest. Check: `cargo test -p engine belt`, `cargo test -p server conveyors`, `cargo test -p server digger`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

@@ -362,7 +362,7 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
 /// wall ahead (ADR 0307); a log along the side clicked, upright on a top or an underside (Minecraft's, its `lays`
 /// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look, or upright on a gearbox or an upright
-/// shaft there; a step gear its fast end away from what it is put on; anything else itself.
+/// shaft there; a step gear its fast end away from what it is put on; a conveyor running along the look; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
@@ -379,6 +379,9 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
     let base = turned_of(m);
     if BLOCKS.placeable().any(|d| d.lays && d.drops == Some(base)) {
         return axis.and_then(|t| BLOCKS.placeable().find(|d| d.lays && d.drops == Some(base) && d.turn as usize == t)).map_or(base, |d| d.id);
+    }
+    if crate::belt::runs(m).is_some() {
+        return BLOCKS.placeable().find(|d| turned_of(d.id) == base && d.turn as usize == k).map_or(m, |d| d.id);
     }
     // a shaft on a gearbox's top or underside, or on an upright shaft's end, stands
     let stands = side.filter(|s| s.z != 0 && crate::shaft::joins(world.block(Block { pos: b.pos - *s, ..b }), *s));
@@ -402,7 +405,7 @@ pub fn turned_of(m: u16) -> u16 {
     match BLOCKS.get(m) {
         Some(d) if twin(d) => d.drops.unwrap_or(m),
         Some(d) if upright_shaft(m) => d.drops.unwrap_or(m),
-        Some(d) if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) => d.upright(),
+        Some(d) if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle() || p.kind == crate::shaft::Kind::Belt) => d.upright(),
         _ => m,
     }
 }

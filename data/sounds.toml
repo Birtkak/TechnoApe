@@ -1058,3 +1058,13 @@ variants = 2
 pitch = 0.05
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { lowpass = 3000 }]
+
+# The steam digger at work (ADR 0402): stone ground far down under a turning table.
+[[sound]]
+name = "digger"
+bus = "world"
+reach = 40
+loop = 2.0
+gain = 0.3
+from = [{ base = "base.rumble" }, { base = "base.hum", gain = 0.35 }]
+chain = [{ lowpass = 900 }]

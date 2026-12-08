@@ -34,6 +34,8 @@ pub enum Kind {
     Gearbox,
     /// A step gear: the end its turn points to turns `ratio` times as fast as the other, with so much less torque.
     Step { ratio: f64 },
+    /// A conveyor (`belt`): joins on its four sides, all at one speed, and carries what is on it.
+    Belt,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
     /// Takes `torque` N m while it works; full rate at `speed` rad/s.
@@ -51,7 +53,7 @@ pub struct Part {
 impl Part {
     /// An axle (a wheel, a shaft, a boiler with its shaft through it): it joins only along its turn's grid axis.
     pub fn axle(&self) -> bool {
-        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox | Kind::Upright)
+        !matches!(self.kind, Kind::Load { .. } | Kind::Gearbox | Kind::Upright | Kind::Belt)
     }
 
     /// A machine the shaft drives: its model lies along the way it is joined (`links::turn`).
@@ -120,11 +122,12 @@ impl Parts {
                 "shaft" if !load && !wheel => Kind::Shaft,
                 "upright" if !load && !wheel => Kind::Upright,
                 "gearbox" if !load && !wheel => Kind::Gearbox,
+                "belt" if !load && !wheel => Kind::Belt,
                 "step" if !load && !wheel => Kind::Step { ratio: pos(r.ratio, "ratio")? },
                 "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
                 "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "wheel" | "shaft" | "upright" | "gearbox" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
-                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, step, engine, load)")),
+                "wheel" | "shaft" | "upright" | "gearbox" | "belt" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
+                k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, belt, step, engine, load)")),
             };
             if !(r.friction.is_finite() && r.friction >= 0.0) {
                 return Err(format!("{who}: friction is a number, 0 or more"));
@@ -147,7 +150,7 @@ impl Parts {
 pub static SHAFTS: LazyLock<Parts> = LazyLock::new(|| Parts::parse(include_str!("../../../data/shafts.toml"), &BLOCKS).unwrap_or_else(|e| panic!("data/shafts.toml: {e}")));
 
 /// The grid step along block `id`'s axle (its turn's, `edit::TURNS`; a step gear's towards its fast end), for an axle or an
-/// upright shaft; None for a load or a gearbox.
+/// upright shaft; None for a load, a belt or a gearbox.
 pub fn axis(id: u16) -> Option<IVec3> {
     let p = SHAFTS.of(id)?;
     let turn = BLOCKS.get(id).map_or(0, |d| d.turn as usize);
@@ -166,7 +169,7 @@ fn end(id: u16, d: IVec3) -> f64 {
     }
 }
 
-/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load on its four sides, a gearbox on all six.
+/// Whether part `id` joins a neighbour one grid step `d` away: an axle along its axle, a load or a belt on its four sides, a gearbox on all six.
 pub fn joins(id: u16, d: IVec3) -> bool {
     match axis(id) {
         Some(a) => a == d || a == -d,

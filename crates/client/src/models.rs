@@ -117,6 +117,9 @@ pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
     on
 }
 
+/// How deep a steam digger's rod is looked for: as deep as one bores (server `diggers::DEEP`).
+const DIGGER_DEEP: i32 = 64;
+
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
 /// A block in hand is drawn as a cube of its own painting, `held:<block>` (2026-12-06): generated only for the
@@ -1705,6 +1708,26 @@ impl Models {
                 put(rope, from + (to - from) * (k as f64 / n), (to - from).length() / n);
             }
             put(hook, to - z * 0.3, 1.0);
+        }
+        // the steam diggers' rods, down the middle of the hole each bored under itself and through the caves it met, the bit at its foot; turning as the rig
+        let digger = BLOCKS.id("steam digger");
+        for (b, _) in world.models.iter().filter(|m| *m.1 == digger) {
+            let (Some(rod), Some(bit), Some(&(cam, turn))) = (by_name("digger rod"), by_name("digger bit"), cams.get(b.body as usize)) else { continue };
+            if (world.block_centre(*b) - cam).length() > NEAR_M {
+                continue;
+            }
+            let under = |k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..*b };
+            let deep = (1..=DIGGER_DEEP).take_while(|k| !BLOCKS.solid(world.block(under(*k)))).count() as i32;
+            let spin = world.turning.get(b).map_or(0.0, |l| self.paces[*l as usize] * std::f64::consts::FRAC_PI_2);
+            for k in 1..=deep {
+                let [o, x, y, z] = cell_axes(world, under(k));
+                let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (o - cam).extend(1.0));
+                let (mid, about) = (DVec3::new(0.5, 0.0, 0.5), DMat4::from_rotation_y(spin));
+                let f = (f * DMat4::from_translation(mid) * about * DMat4::from_translation(-mid)).as_mat4();
+                for m in std::iter::once(rod).chain((k == deep).then_some(bit)) {
+                    inst[m].push((None, 0.0, f, b.body as u32, 1.0));
+                }
+            }
         }
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
         // falling onto the ground as it is

@@ -28,8 +28,8 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] Bursting when dry or over pressure, and the safety valve against it
 
 ## 5. A factory on shafts
-- [ ] The steam digger: bores down and fills a chest
-- [ ] The conveyor: items sideways
+- [x] The steam digger: bores down and fills a chest
+- [x] The conveyor: items sideways
 - [x] The flywheel and the clutch lever
 - [x] Upright shafts, and gear ratios
 

@@ -3138,3 +3138,72 @@ sound = "metal"
 colour = [0.40, 0.43, 0.47]
 colour2 = [0.30, 0.33, 0.36]
 pattern = "plain"
+
+# The conveyor (ADR 0402; crates/engine/src/belt.rs): placed along the look, it runs the way its turn points while its line turns. The steam digger
+# (crates/server/src/diggers.rs): on a shaft, it bores under itself into a chest beside it.
+
+[[block]]
+id = 395
+name = "conveyor"
+model = "conveyor"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 396
+name = "conveyor 1"
+model = "conveyor"
+turn = 1
+drops = "conveyor"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 397
+name = "conveyor 2"
+model = "conveyor"
+turn = 2
+drops = "conveyor"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 398
+name = "conveyor 3"
+model = "conveyor"
+turn = 3
+drops = "conveyor"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 399
+name = "steam digger"
+model = "steam digger"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
