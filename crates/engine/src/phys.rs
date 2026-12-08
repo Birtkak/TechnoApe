@@ -478,9 +478,11 @@ pub const JET_RISE: f64 = 6.0;
 const JET_PUSH: f64 = 12.0;
 
 /// How far the feet are over the solid block or the fluid straight below, if that is under `most` metres.
+/// shortcut: the grid's blocks only; a loose body (a fallen tree, a meteorite's rock) is no ground to it, until one is flown from
 pub fn over_ground(world: &World, feet: DVec3, up: DVec3, most: f64) -> Option<f64> {
-    (0..=most.ceil() as u32).find_map(|k| {
-        let q = feet - up * (k as f64 * BLOCK + 0.05);
+    // (half a block at a time: deep down layers are thinner than one)
+    (0..=2 * most.ceil() as u32).find_map(|k| {
+        let q = feet - up * (k as f64 * 0.5 * BLOCK + 0.05);
         let top = if solid_at(world, q) {
             (feet - world.block_centre(world.block_at(q))).dot(up) - 0.5 * BLOCK
         } else {

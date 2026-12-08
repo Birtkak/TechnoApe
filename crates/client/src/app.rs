@@ -226,6 +226,8 @@ pub(crate) struct App {
     /// and as the server last said (`ToClient::Seat`), which a correction's replay starts from.
     pub(crate) seat: Option<(DVec3, DVec3)>,
     pub(crate) seat_told: Option<(DVec3, DVec3)>,
+    /// When this player's jetpack last pushed (ADR 0402), as predicted.
+    pub(crate) jetted: Option<Instant>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
     /// The other players as the rosters tell them, by id, for their figures (ADR 0209); and the metres this

@@ -248,7 +248,15 @@ impl App {
                     // the server steps a dead player so (ADR 0040): the prediction keeps with it
                     inp = engine::vitals::still(inp);
                 }
+                // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
+                let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
+                if jets {
+                    self.jetted = Some(Instant::now());
+                    if let Some((s, _)) = engine::items::steam_worn(&self.inv).filter(|_| !self.creative) {
+                        engine::items::use_steam(&mut self.inv, phys::DT / s.seconds);
+                    }
+                }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
@@ -260,7 +268,7 @@ impl App {
                 // (a step of more than 3 m is a teleport; the water is asked only in the air)
                 self.fell = if self.me.on_ground {
                     self.fell
-                } else if self.flying || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
+                } else if self.flying || jets || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
                     0.0
                 } else {
                     self.fell + sunk.max(0.0)
@@ -546,10 +554,13 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
-                Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
+                Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
+                        if self.jetted.is_some_and(|t| t.elapsed().as_secs_f64() < 0.5) {
+                            engine::items::keep_used(&self.inv, &mut slots);
+                        }
                         self.inv = slots;
                     }
                 }

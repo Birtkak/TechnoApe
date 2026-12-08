@@ -326,7 +326,12 @@ fn a_jetpack_burns_its_steam_and_fills_at_a_boiler() {
     let def = engine::recipes::RECIPES.furnace(BLOCKS.id("portable boiler")).unwrap();
     assert!(s.furnaces.get_mut(&key(boiler)).unwrap().kindle(def, &engine::recipes::RECIPES, &mut Vec::new()));
     let gone = s.removed;
-    wait(&mut s, 40.0);
+    s.clients[0].spectator = true;
+    wait(&mut s, 30.0);
+    assert!(!items::jets(&s.clients[0].slots), "a spectator takes nothing (ADR 0202)");
+    s.clients[0].spectator = false;
+    s.clients[0].phys.pos = feet;
+    wait(&mut s, 12.0);
     assert_eq!(items::steam_worn(&s.clients[0].slots).unwrap().1, 1.0, "full");
     let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
     assert!(s.removed - gone == full - left && full - left > full / 10 && full - left < full / 5, "{left} of {full} left");

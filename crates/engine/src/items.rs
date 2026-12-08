@@ -191,6 +191,15 @@ pub fn worn_at(item: u16) -> Option<usize> {
     d.wear.map(|p| WEAR_AT + p as usize).or((d.pack > 0 || d.steam.is_some()).then_some(WORN))
 }
 
+/// The server's `told` slots taken over the client's own `mine`: the steam used in the steps the server has not answered yet stays used,
+/// so both run dry in the same step.
+pub fn keep_used(mine: &[Slot], told: &mut [Slot]) {
+    let (Some(a), Some(b)) = (mine.get(WORN).copied().flatten(), told.get_mut(WORN).and_then(Option::as_mut)) else { return };
+    if a.item == b.item && steam_worn(mine).is_some() {
+        b.payload = b.payload.max(a.payload);
+    }
+}
+
 /// A jetpack worn with steam in it (`phys::Input::jet`).
 pub fn jets(slots: &[Slot]) -> bool {
     steam_worn(slots).is_some_and(|(s, left)| s.jet && left > 0.0)
@@ -291,6 +300,9 @@ struct Material {
     uses: u16,
     #[serde(default)]
     prospect: f32,
+    /// Seconds of the steam worn a block dug takes (a steam drill's); 0: it needs none.
+    #[serde(default)]
+    draws: f64,
 }
 
 #[derive(Deserialize)]
@@ -320,6 +332,8 @@ pub struct Tool {
     pub prospect: f32,
     /// What its last use leaves in its slot (a metal tool's stick); None: nothing.
     pub leaves: Option<u16>,
+    /// Seconds of the steam worn a block dug takes (ADR 0402); out of steam it is no tool (`tool_at`).
+    pub draws: f64,
 }
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
@@ -427,6 +441,18 @@ pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
     ITEMS.get(s?.item)?.tool.as_ref()
 }
 
+/// The tool in slot `k` as it digs now: a steam tool only with steam worn (ADR 0402), else it is as good as a bare hand.
+pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
+    tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0))
+}
+
+/// The steam `n` blocks dug with `t` take.
+pub fn drew(slots: &mut [Slot], t: &Tool, n: usize) {
+    if let Some((s, _)) = steam_worn(slots).filter(|_| t.draws > 0.0) {
+        use_steam(slots, n as f64 * t.draws / s.seconds);
+    }
+}
+
 /// The digs a tool's stack has left: its uses less the payload (the digs it has had); None for any other stack.
 pub fn left(s: Option<Stack>) -> Option<u16> {
     Some(tool(s)?.uses.saturating_sub(s?.payload.min(u16::MAX as u64) as u16))
@@ -493,7 +519,7 @@ impl Items {
                     if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == HOE) || r.stack != 1 {
                         return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
+                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -924,7 +950,7 @@ pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
 /// fastest by `time` (a dig's seconds with that tool in hand, `None` the bare hand's or a thing that is no tool);
 /// `cur` kept unless another is strictly faster. Never a slot past the hotbar.
 pub fn best_tool(slots: &[Slot], cur: usize, time: impl Fn(Option<&Tool>) -> f32) -> usize {
-    let t = |k: usize| time(tool(slots.get(k).copied().flatten()));
+    let t = |k: usize| time(tool_at(slots, k));
     let (mut best, mut fastest) = (cur, t(cur));
     for k in 0..HOTBAR.min(slots.len()) {
         if t(k) < fastest {
@@ -1110,7 +1136,7 @@ mod tests {
         let reach = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap().prospects();
         assert_eq!(["flint pick", "copper pick", "bronze pick"].map(reach), [Some(16.0), Some(24.0), Some(32.0)]);
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
-        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None };
+        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0 };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
     }
 
@@ -1167,6 +1193,37 @@ mod tests {
         assert!(use_steam(&mut s, -0.25) && jets(&s) && (steam_worn(&s).unwrap().1 - 0.25).abs() < 0.01);
         use_steam(&mut s, -5.0);
         assert_eq!(s[WORN].unwrap().payload, 0, "never over full");
+        // the client's own steps ahead of what it is told
+        let mut told = s.clone();
+        use_steam(&mut s, 0.1);
+        let ahead = s[WORN];
+        keep_used(&s, &mut told);
+        assert_eq!(told[WORN], ahead);
+        told[WORN] = None;
+        keep_used(&s, &mut told);
+        assert_eq!(told[WORN], None, "taken off");
+    }
+
+    /// ADR 0402: a steam drill digs faster than a steel pick while steam is worn, and is no tool without.
+    #[test]
+    fn a_steam_drill_digs_on_steam() {
+        let it = |n: &str| Some(Stack::new(ITEMS.named(n).unwrap(), 1));
+        let mut s = vec![None; SLOTS];
+        (s[0], s[1]) = (it("steam drill"), it("steel pick"));
+        assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
+        s[WORN] = it("steam tank");
+        let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
+        assert!(drill.speed > 1.5 * pick.speed && drill.grade == pick.grade && drill.kind == pick.kind);
+        assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 0);
+        drew(&mut s, pick, 50);
+        assert_eq!(steam_worn(&s).unwrap().1, 1.0, "a pick takes none");
+        let mut n = 0;
+        while tool_at(&s, 0).is_some() {
+            drew(&mut s, drill, 1);
+            n += 1;
+        }
+        assert!((150..=250).contains(&n), "{n} blocks a tank");
+        assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 1);
     }
 
     /// ADR 0402: a whole copper set keeps a third off a blow, worn and not carried; never all of one.

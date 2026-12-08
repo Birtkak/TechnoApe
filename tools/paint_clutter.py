@@ -1053,7 +1053,23 @@ def parts():
     m.box((13, 15.5, 18), (6, 7, 4), bronze("gauge"), sides={"+z": dial})
     for k, x in enumerate([10.75, 19.25]):
         m.box((x, 9, 9.5), (2, 16, 4), strap)
-    return written + m.write("hematite", "two steel drums side by side over bronze nozzles, a gauge between them", item=0.8)
+    written += m.write("hematite", "two steel drums side by side over bronze nozzles, a gauge between them", item=0.8)
+
+    # the steam drill: its bit to +x, as a pick's head (a tool in hand is turned so that it points ahead)
+    iron = lambda seed: metal(seed, None, "wrought iron")
+    m = Model("steam drill", 128)
+    m.box((10, 0, 14.5), (3, 10, 3), haft("drill grip"))
+    m.box((4, 9, 12), (14, 8, 8), bronze("cylinder"))
+    m.box((5, 8, 13), (12, 10, 6), bronze("cylinder tall"))
+    m.box((3, 10, 13), (1, 6, 6), iron("cap"))
+    for k, x in enumerate([6, 14]):
+        m.box((x, 7.5, 11.5), (2, 11, 9), steel(("band", k)))
+    m.box((18, 10, 13), (3, 6, 6), iron("chuck"))
+    for k, (x, n) in enumerate([(21, 5), (24, 4), (27, 3), (30, 2)]):
+        m.box((x, 13 - n / 2, 16 - n / 2), (3, n, n), steel(("bit", k)), (45 * (k % 2), 0, 0))
+    m.box((6.5, 18, 15.25), (2, 3, 2), copper("inlet"))
+    m.box((1, 20.25, 14.75), (8, 2, 3), copper("hose"))
+    return written + m.write("hematite", "a bronze cylinder on a grip, a stepped steel bit, its steam pipe over it", item=0.75)
 
 
 def flint_tools():

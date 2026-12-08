@@ -16,6 +16,8 @@ pub enum Swing {
     Strike,
     Take,
     Drop,
+    /// A dig with a steam drill: it shakes against the rock.
+    Drill,
 }
 
 /// One swing's numbers, the dig's with the action's own laid over (what the client turns the hand by).
@@ -89,6 +91,8 @@ pub struct Hand {
     pub take: Option<Tweak>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drop: Option<Tweak>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drill: Option<Tweak>,
 }
 
 /// Every scalar's range, for the checks and the Studio's sliders: (name, min, max, unit).
@@ -171,7 +175,7 @@ impl Hand {
             }
         }
         // an action's own numbers are held to the same ranges
-        for (kind, t) in [("place", &h.place), ("strike", &h.strike), ("take", &h.take), ("drop", &h.drop)] {
+        for (kind, t) in [("place", &h.place), ("strike", &h.strike), ("take", &h.take), ("drop", &h.drop), ("drill", &h.drill)] {
             let Some(t) = t else { continue };
             for (n, v) in [("seconds", t.seconds), ("snap", t.snap), ("reach", t.reach), ("chop", t.chop), ("lift", t.lift), ("roll", t.roll)] {
                 let Some(v) = v else { continue };
@@ -214,6 +218,7 @@ impl Hand {
             Swing::Strike => self.strike,
             Swing::Take => self.take,
             Swing::Drop => self.drop,
+            Swing::Drill => self.drill,
         };
         t.map_or(base, |t| t.over(base))
     }

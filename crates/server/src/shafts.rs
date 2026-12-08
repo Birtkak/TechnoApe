@@ -236,24 +236,26 @@ impl Server {
             return;
         }
         let share = EVERY as f64 / TICK_HZ / FILL_S;
-        for c in self.clients.iter_mut().filter(|c| c.vitals.dead.is_none() && items::steam_worn(&c.slots).is_some_and(|s| s.1 < 1.0)) {
-            for (k, f) in self.furnaces.iter_mut() {
-                let b = unkey(*k);
-                if b.body as usize != self.world.frame_at(c.phys.pos) || self.world.block_centre(b).distance(c.phys.pos) > FILL_REACH {
-                    continue;
-                }
-                let m = self.world.block(b);
-                let steams = SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) && RECIPES.furnace(m).is_some_and(|d| f.working(d, &RECIPES));
-                // (a bucket `/give` made holds no counted units and gives them free, as it boils free)
-                if let Some(w) = f.slots.iter_mut().flatten().find(|s| steams && ITEMS.get(s.item).is_some_and(|d| d.full.is_some())) {
-                    // (its last unit is the boiler's own: at none it would count as one `/give` made)
-                    let take = ((engine::liquid::U as f64 * 0.1 * share) as u64).min(w.payload.saturating_sub(1));
-                    w.payload -= take;
-                    self.removed += take as i64;
-                    c.inv_dirty |= items::use_steam(&mut c.slots, -share);
-                    break;
-                }
-            }
+        let wants = |c: &Client| !c.spectator && c.vitals.dead.is_none() && items::steam_worn(&c.slots).is_some_and(|s| s.1 < 1.0);
+        if !self.clients.iter().any(wants) {
+            return;
+        }
+        // the boilers with steam up, once: few, among all the fires
+        let steams = |k: &PileKey, f: &engine::furnace::Furnace| {
+            let m = self.world.block(unkey(*k));
+            f.burning() && SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) && RECIPES.furnace(m).is_some_and(|d| f.working(d, &RECIPES))
+        };
+        let boilers: Vec<(PileKey, usize, DVec3)> = self.furnaces.iter().filter(|(k, f)| steams(k, f)).map(|(k, _)| (*k, unkey(*k).body as usize, self.world.block_centre(unkey(*k)))).collect();
+        for c in self.clients.iter_mut().filter(|c| wants(c)) {
+            let body = self.world.frame_at(c.phys.pos);
+            let Some((k, ..)) = boilers.iter().find(|(_, b, p)| *b == body && p.distance(c.phys.pos) <= FILL_REACH) else { continue };
+            // (a bucket `/give` made holds no counted units and gives them free, as it boils free)
+            let Some(w) = self.furnaces.get_mut(k).and_then(|f| f.slots.iter_mut().flatten().find(|s| ITEMS.get(s.item).is_some_and(|d| d.full.is_some()))) else { continue };
+            // (its last unit is the boiler's own: at none it would count as one `/give` made)
+            let take = ((engine::liquid::U as f64 * 0.1 * share) as u64).min(w.payload.saturating_sub(1));
+            w.payload -= take;
+            self.removed += take as i64;
+            c.inv_dirty |= items::use_steam(&mut c.slots, -share);
         }
     }
 }

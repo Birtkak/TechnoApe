@@ -649,3 +649,5 @@ data/models/steam tank.toml
 data/models/steam tank.png
 data/models/steam jetpack.toml
 data/models/steam jetpack.png
+data/models/steam drill.toml
+data/models/steam drill.png

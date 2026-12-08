@@ -997,3 +997,14 @@ variants = 6
 pitch = 0.04
 from = [{ base = "base.whoosh" }]
 chain = [{ pitch = 3 }, { lowpass = 2600 }]
+
+# the steam drill against the rock, a hit: its piston's chatter
+[[sound]]
+name = "drill"
+bus = "world"
+reach = 24
+gain = 0.3
+variants = 4
+pitch = 0.05
+from = [{ base = "base.whoosh" }, { base = "base.scrape", gain = 0.7 }]
+chain = [{ pitch = -2 }, { lowpass = 2400 }, { tremolo = 28.0, depth = 0.8 }]

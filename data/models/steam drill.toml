@@ -1,0 +1,76 @@
+# A draft steam drill (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a bronze cylinder on a grip, a stepped steel bit, its steam pipe over it); made by tools/paint_clutter.py.
+colours = ["hematite"]
+item = 0.75
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 0.0, 14.5]
+size = [3, 10, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 9.0, 12.0]
+size = [14, 8, 8]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [5.0, 8.0, 13.0]
+size = [12, 10, 6]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [3.0, 10.0, 13.0]
+size = [1, 6, 6]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [6.0, 7.5, 11.5]
+size = [2, 11, 9]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [14.0, 7.5, 11.5]
+size = [2, 11, 9]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [18.0, 10.0, 13.0]
+size = [3, 6, 6]
+uv = [22, 20]
+
+[[part.boxes]]
+at = [21.0, 10.5, 13.5]
+size = [3, 5, 5]
+uv = [40, 20]
+
+[[part.boxes]]
+at = [24.0, 11.0, 14.0]
+size = [3, 4, 4]
+turn = [45.0, 0.0, 0.0]
+uv = [56, 20]
+
+[[part.boxes]]
+at = [27.0, 11.5, 14.5]
+size = [3, 3, 3]
+uv = [70, 20]
+
+[[part.boxes]]
+at = [30.0, 12.0, 15.0]
+size = [3, 2, 2]
+turn = [45.0, 0.0, 0.0]
+uv = [82, 20]
+
+[[part.boxes]]
+at = [6.5, 18.0, 15.25]
+size = [2, 3, 2]
+uv = [92, 20]
+
+[[part.boxes]]
+at = [1.0, 20.25, 14.75]
+size = [8, 2, 3]
+uv = [100, 20]

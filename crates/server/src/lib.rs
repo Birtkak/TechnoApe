@@ -422,7 +422,7 @@ impl Client {
 
     /// The tool in hand, in survival (ADR 0110).
     fn tool(&self) -> Option<&'static items::Tool> {
-        items::tool(self.slots.get(self.hand as usize).copied().flatten()).filter(|_| !self.creative)
+        items::tool_at(&self.slots, self.hand as usize).filter(|_| !self.creative)
     }
 }
 

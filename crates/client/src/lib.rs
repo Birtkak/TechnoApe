@@ -990,6 +990,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         spectator: false,
         seat: None,
         seat_told: None,
+        jetted: None,
         person: 0,
         seen: Default::default(),
         strode: 0.0,

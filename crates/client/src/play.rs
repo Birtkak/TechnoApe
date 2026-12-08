@@ -2280,7 +2280,7 @@ impl App {
 
     /// The tool in hand, in survival (ADR 0110): what a dig's time comes from, as the server's does.
     pub(crate) fn hand_tool(&self) -> Option<&'static engine::items::Tool> {
-        engine::items::tool(self.inv.get(self.slot).copied().flatten()).filter(|_| !self.creative)
+        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.creative)
     }
 
     /// The nearest animal the look from `eye` along `fwd` meets within `herds::HIT_REACH`, before the aimed
@@ -2392,6 +2392,8 @@ impl App {
     /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
+        let drills = kind == engine::hand::Swing::Dig && self.hand_tool().is_some_and(|t| t.draws > 0.0);
+        let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
@@ -2563,6 +2565,10 @@ impl App {
         self.fx.play(fx::id("chip"), &fx::At::cell(&self.world, c, m));
         if let Some(d) = BLOCKS.get(m) {
             self.audio.play(&format!("dig.{}", d.sound), Some(self.world.block_centre(c)), HIT_GAIN, HIT_PITCH, false);
+        }
+        if self.hand_tool().is_some_and(|t| t.draws > 0.0) {
+            self.audio.play("drill", None, 1.0, 1.0, false);
+            self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
         }
     }
 
