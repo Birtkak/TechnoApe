@@ -3006,13 +3006,15 @@ impl Liquids {
         let awake = std::mem::take(&mut self.awake);
         self.stepped += awake.len() as u64;
         // 1: speeds and outflows from the old state: each node reads only its own links and its neighbours'
-        // water, so the nodes are worked out in parallel and written back in order
+        // water, so all are worked out before any is written back
         self.at.resize(self.nodes.len(), 0);
         let nodes = &self.nodes;
         // each body's pull (`fall_cap`), and what a level difference needs to move fluid
         let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
         let mut pu = self.push(g);
-        pu.near = vec![Kept::new(0); nodes.len()];
+        if !awake.is_empty() {
+            pu.near = vec![Kept::new(0); nodes.len()];
+        }
         #[cfg(test)]
         if self.slow_walks {
             pu.near.clear();
@@ -3274,6 +3276,8 @@ impl Liquids {
             }
             gain.push((d, mv));
         }
+        // (a river column built asleep has links with a speed and no flow: not among `runs`, so its neighbour's `vin` is 0
+        // where the old pass noted that speed; a river's node, `drag` over 0, never reads its `vin`)
         // then what comes in; `mixed`: the nodes that take in another fluid than they hold, `hot`: one other than water
         let (mut mixed, mut hot) = (Vec::new(), Vec::new());
         for r in runs {
