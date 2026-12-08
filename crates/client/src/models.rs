@@ -243,26 +243,36 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         let stuff = ["leather", "copper"].iter().position(|s| d.name.starts_with(s)).map_or(0, |k| k + 1);
         let cloth = [[196, 172, 112], [122, 80, 46], [206, 116, 66]][stuff];
-        // steam gear on the back (ADR 0402): a drum and its pipe, a jetpack's two drums over bronze nozzles
+        // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
             let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
             let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
             let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
-                let cloth = [[124, 130, 138], [186, 124, 62]][stuff - 3];
+                // steel, brass, dark iron
+                let cloth = [[138, 146, 156], [222, 178, 88], [62, 60, 64]][stuff - 3];
                 add.push((pi, engine::models::Bx { at: [x, b.at[1] + y, z], size, turn: [0.0; 3], uv: [0, 0] }, cloth, stuff));
             };
-            put(mid - 4.0, 4.0, z - 0.5, [8, 7, 2], 4);
-            if d.steam.is_some_and(|s| s.jet) {
-                for x in [mid - 6.5, mid + 1.5] {
-                    put(x, 2.0, z - 5.0, [5, 12, 5], 3);
-                    put(x + 1.0, 1.0, z - 4.0, [3, 14, 3], 4);
-                    put(x + 0.5, -2.0, z - 4.5, [4, 3, 4], 4);
+            let jet = d.steam.is_some_and(|s| s.jet);
+            // a drum `w` wide, its middle at x: rounded by a narrower deep box and ends, two brass bands round it
+            for (x, w) in if jet { vec![(mid - 4.6, 7u32), (mid + 4.6, 7)] } else { vec![(mid, 8)] } {
+                let h = w as f32 / 2.0;
+                put(x - h, 2.0, z - 1.0 - w as f32 + 1.0, [w, 13, w - 1], 3);
+                put(x - h + 1.0, 1.0, z - 1.5 - w as f32 + 1.0, [w - 2, 15, w], 3);
+                for y in [4.2, 10.8] {
+                    put(x - h - 0.4, y, z - 1.9 - w as f32 + 1.0, [w + 1, 2, w + 1], 4);
                 }
-            } else {
-                put(mid - 3.5, 1.0, z - 6.0, [7, 12, 6], 3);
-                put(mid - 2.5, 0.0, z - 5.0, [5, 15, 4], 4);
+                put(x - 1.0, 15.8, z - 1.0 - h, [2, 3, 2], 4);
+                if jet {
+                    put(x - 1.5, -1.2, z - 5.6, [3, 3, 3], 4);
+                    put(x - 2.5, -3.4, z - 6.6, [5, 3, 5], 5);
+                }
             }
+            if jet {
+                put(mid - 5.6, 17.6, z - 4.2, [11, 1, 1], 4);
+                put(mid - 1.5, 6.0, z - 5.0, [3, 5, 5], 5);
+            }
+            put(mid - 5.0, 3.3, z - 0.3, [10, 10, 1], 5);
             continue;
         }
         for &(name, lo, hi) in COVER[k] {

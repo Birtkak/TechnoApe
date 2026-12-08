@@ -2498,7 +2498,7 @@ impl crate::app::App {
         let body = self.world.frame_at(feet);
         let Some(c) = self.world.bodies.get(body).map(|b| b.centre) else { return };
         let up = (feet - c).normalize_or(DVec3::Z);
-        let back = feet + up * 0.6 - fwd.reject_from(up).normalize_or_zero() * 0.35;
+        let back = feet + up * 0.62 - fwd.reject_from(up).normalize_or_zero() * 0.42;
         let vel = if mine { self.me.vel } else { DVec3::ZERO };
         self.fx.play_named("jet", &fx::At::point(body as u16, back - c, vel - up * 5.0, 0.0));
         self.audio.play("jet", (!mine).then_some(feet), 1.0, 1.0, false);

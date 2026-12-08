@@ -1121,6 +1121,14 @@ impl App {
                 Some(Menu::Playtest) => None,
                 m => m,
             }),
+            // off-screen films: what the hotbar holds of clothes and gear, put on
+            "wear" => {
+                for k in 0..engine::items::HOTBAR {
+                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                        self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
+                    }
+                }
+            }
             // space twice within FLY_TAP seconds takes off or lands (creative, ADR 0023)
             "space" => {
                 let now = Instant::now();

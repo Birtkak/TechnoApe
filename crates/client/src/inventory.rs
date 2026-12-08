@@ -1891,8 +1891,8 @@ impl App {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
             return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
-        // clothes go onto their part when it is bare (ADR 0298), on the inventory's screen, the one that shows it
-        if let Some(k) = ITEMS.get(st.item).and_then(|d| d.wear).map(|p| items::WEAR_AT + p as usize).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the inventory's screen, the one that shows it
+        if let Some(k) = items::worn_at(st.item).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);

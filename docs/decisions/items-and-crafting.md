@@ -1179,6 +1179,12 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
 - **Wolves, built**: packs of 2 or 3 in the colder lands. By day they leave a player alone; at night one they see within 18 m is charged unless a
   fire burns within 8 m of them (a campfire or a furnace; not a torch). Struck, the whole pack charges. They run a little slower than a sprint, so one can get away while
   not hungry (taste defaults).
+- **Steam tank and jetpack, built**: worn in the pack's slot, so one flies or carries more. The stack's payload counts the physics steps of
+  steam used (0 full). The jetpack pushes 12 s while jump is held in the air, at most 6 m/s up, and fades out over the last 3 of 20
+  blocks above the solid ground or fluid straight below. Out of steam one falls, and the fall hurts as any: its price. The server
+  counts the steam and sets `Input::jet` itself; it is not on the wire. Worn within 2.5 m of a boiler with steam up it fills in 8 s
+  for a tenth of a bucket. Others see it on the back (`net::Player::wear` has a fifth place, a new `PROTOCOL`) and its steam
+  (`Event::Jet`). All numbers are taste defaults.
 
 ## No longer holds
 

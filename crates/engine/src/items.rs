@@ -185,6 +185,12 @@ pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
     std::array::from_fn(|k| if k < 4 { at(WEAR_AT + k) } else if steam_worn(slots).is_some() { at(WORN) } else { 0 })
 }
 
+/// The slot `item` is worn in: a piece of clothing's, or the back's for a pack and steam gear.
+pub fn worn_at(item: u16) -> Option<usize> {
+    let d = ITEMS.get(item)?;
+    d.wear.map(|p| WEAR_AT + p as usize).or((d.pack > 0 || d.steam.is_some()).then_some(WORN))
+}
+
 /// A jetpack worn with steam in it (`phys::Input::jet`).
 pub fn jets(slots: &[Slot]) -> bool {
     steam_worn(slots).is_some_and(|(s, left)| s.jet && left > 0.0)
@@ -1147,6 +1153,7 @@ mod tests {
         let mut s = vec![None; SLOTS];
         assert!(!jets(&s) && !use_steam(&mut s, 0.5));
         s[WORN] = Some(Stack::new(ITEMS.named("steam tank").unwrap(), 1));
+        assert_eq!((worn_at(s[WORN].unwrap().item), worn_at(ITEMS.named("fibre cap").unwrap()), worn_at(ITEMS.named("stick").unwrap())), (Some(WORN), Some(WEAR_AT), None));
         assert!(ape_fits(&s) && !jets(&s) && steam_worn(&s).unwrap().1 == 1.0);
         s[WORN] = Some(Stack::new(ITEMS.named("steam jetpack").unwrap(), 1));
         let secs = steam_worn(&s).unwrap().0.seconds;
