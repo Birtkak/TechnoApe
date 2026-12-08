@@ -239,6 +239,7 @@ pub(crate) struct App {
     pub(crate) ride_way: Option<DVec3>,
     /// `acts=`'s `walk` holds the forward key until `halt`.
     pub(crate) act_walk: bool,
+    pub(crate) act_jump: bool,
     /// The grapple guns' hooks out (ADR 0402), by player: the block held, when it was fired and when last told (`App::start`'s
     /// seconds; this player's own is held till let go).
     pub(crate) hooks: std::collections::BTreeMap<u32, (Block, f64, f64)>,

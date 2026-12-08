@@ -244,7 +244,7 @@ impl App {
             let mut inp = Input {
                 mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
                 // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
-                jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
+                jump: auto || self.act_jump || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)

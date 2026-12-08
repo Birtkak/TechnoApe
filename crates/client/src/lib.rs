@@ -1000,6 +1000,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         got_out: None,
         ride_way: None,
         act_walk: false,
+        act_jump: false,
         hooks: Default::default(),
         hook: None,
         person: 0,

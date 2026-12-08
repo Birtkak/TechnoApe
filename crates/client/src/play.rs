@@ -1430,8 +1430,8 @@ impl App {
                     self.resize(nw, nh);
                 }
             }
-            // the forward key held, and let go
-            "walk" | "halt" => self.act_walk = a == "walk",
+            // the forward or the jump key held, and let go
+            "walk" | "jump" | "halt" => (self.act_walk, self.act_jump) = (a == "walk", a == "jump"),
             // fly:<m/s> as the playtest menu's step: flying at that speed, for scripted flights (ADR 0073)
             a if a.starts_with("fly:") => (self.flying, self.fly_speed) = (true, a[4..].parse::<f64>().unwrap_or(250.0).clamp(1.0, phys::FLY_MAX)),
             _ => {
