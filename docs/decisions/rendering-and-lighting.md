@@ -508,11 +508,25 @@ thick and wide".
   sky, the haze, the clouds and the water. The palette is taste, not physics.
 - **The water mirrors the clouds** (`clouds_in`, shader_water.wgsl): coarse cubes, 24 steps, on the planet only, and only
   with the eye in the air.
-- **Gas** (`face = "puff"` in `data/effects.toml`): smoke, steam, breath, poof, ash and a lava bomb's smoke are billows
-  eight level cubes across, each cube its own tone, lit through as a cloud is. Smoke, steam and ash are larger than before,
-  smoke and steam also denser.
+- **Gas** is the next entry's.
 Cost: over the frame budget at 2560 x 1440, accepted for now (`docs/perf-debt.md`).
 Replaces: 0389, and 0076's and 0105's slab of 64 m.
+
+## Billows of gas are balls of lit cubes [0395, 2026-12-08]
+The developer, of the clouds: "Can we make our particles for soot and steam etc... get the same treatment?" 0392 had
+painted cubes on a flat card turned to the camera; a column of them read as cards.
+- **A billow** (`face = "puff"` in `data/effects.toml`: smoke, steam, breath, poof, ash, dust, an impact's cloud and
+  fireball, a meteor's and a lava bomb's smoke) is a ball in a grid of 10 x 10 x 10 cubes (5 where those are under a pixel or so). The ray
+  through a pixel walks them (`fs_puff`, shader_sky_fx.wgsl); the clouds' noise says which are filled.
+- **Its cubes stand level** on the ground under it and do not turn with the camera or spin.
+- **It writes its own depth**, so billows that overlap are one body of gas and things stand in it.
+- **Light** as the clouds': through the gas toward the sun, three scattering terms. A fire under it lights its underside.
+- **It crumbles** cube by cube over the last of its life (`FxGpu::angle` is a billow's age).
+- It draws in as the eye comes into it: the eye is never inside one.
+- Soot is near black over the flame and greys as it rises.
+Gas is still opaque cubes, not see-through: it lies in the G-buffer as the ground does. It casts no shadow.
+Cost: `docs/perf-debt.md`.
+Replaces: 0392's flat billows.
 
 ## Open
 
