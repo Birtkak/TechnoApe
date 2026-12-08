@@ -29,16 +29,16 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 };
 
 /// The playtest menu's row after the sky's sights (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the
-/// moon"; the small one 60 m ahead gone, ADR 0338): the largest `/meteor` makes, slower, watched from the side of its
+/// moon"; the small one 60 m ahead gone, ADR 0338): 6 m of iron, slow, watched from the side of its
 /// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
-/// The row after it (ADR 0338): the planet destroyer, the dinosaurs' impactor at this body's size (`/meteor ahead
+/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (ADR 0362; `/meteor ahead
 /// destroyer`), watched from five times as far (`run=impact destroyer=1`).
-pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: the dinosaurs' impactor";
+pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: breaks the body you stand on";
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
 /// path, 600 m over its strike, out of its blast and its crater's blanket (some 550 m on the 4 km planet).
 const DESTROYER_FAR: f64 = 5.0;
-/// The big one: size m, speed m/s, degrees over the ground (the server's `/meteor` ranges: 0.3-6, 100-20000, 10-90).
+/// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
 /// The playtest menu's rows after the meteorite: a name and the chat command it runs (the server's own replies say
@@ -46,10 +46,21 @@ pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Volcano: the nearest live one erupts now", "/erupt"),
     ("Weather: clear", "/weather clear"),
+    ("Weather: cloudy", "/weather cloudy"),
     ("Weather: rain", "/weather rain"),
     ("Weather: storm", "/weather storm"),
     ("Weather: snow", "/weather snow"),
     ("Weather: the air's own again", "/weather auto"),
+    ("Dust: the sky over you goes dark", "/dust 1e7"),
+    ("Fire: what burns within 8 m is set alight", "/ignite 8"),
+    ("Give: dev laser", "/give dev laser 1"),
+    ("Give: dev heat gun", "/give dev heat gun 1"),
+    ("Give: space suit", "/give space suit 1"),
+    ("Give: oxygen tank", "/give oxygen tank 1"),
+    ("Give: portable boiler", "/give portable boiler 1"),
+    ("Go to Luna (survival: space suit on first)", "/goto luna"),
+    ("Go to Mars (survival: space suit on first)", "/goto mars"),
+    ("Go home to the spawn", "/goto home"),
 ];
 
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
@@ -545,6 +556,20 @@ fn the_playtest_rows_are_the_sky_s_eclipses_and_every_phase() {
         assert!(PLAYTEST.iter().any(|r| r.1 == sights::Event::Phase(k)), "phase {k}");
     }
     assert!(PLAYTEST.iter().all(|r| !matches!(r.1, sights::Event::Solar { body: 0, kind: sights::Cover::Annular })), "no annular row");
+}
+
+/// Every command row runs a command /help has, with a word it completes to or an item there is.
+#[test]
+fn the_playtest_command_rows_name_what_the_game_has() {
+    for (row, cmd) in COMMAND_ROWS {
+        let (verb, rest) = cmd[1..].split_once(' ').unwrap_or((&cmd[1..], ""));
+        assert!(engine::net::complete("/").1.iter().any(|c| c == verb), "{row}: {cmd}");
+        match verb {
+            "give" => assert!(engine::items::ITEMS.named(rest.trim_end_matches(" 1")).is_some(), "{row}: {cmd}"),
+            "weather" | "goto" => assert!(engine::net::complete(&format!("/{verb} ")).1.iter().any(|o| o == rest), "{row}: {cmd}"),
+            _ => {}
+        }
+    }
 }
 
 /// Whether press `a` acts on the aimed thing (ADR 0144, ADR 0147): the dig button whatever is in hand
