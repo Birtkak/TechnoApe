@@ -569,7 +569,9 @@ The developer: "Make the steam and soot still as see trough and clean but more v
 own, ten across, and twenty billows over one another were a blur.
 - **One grid for all gas** (`puff_grid`, shader_sky_fx.wgsl): the cubes are a power-of-two share of a block, along the blocks'
   own columns and layers, so billows that overlap fill the same cubes. The cubes stand still and the gas drifts through them,
-  as the clouds' do. Two to four across a billow.
+  as the clouds' do. Two to four across a small billow; a large one's (ash, an impact's dust) are whole blocks, and more
+  only where it is about ten of them across: at two to four they were slabs of 10 m.
+- **Thin before the eye:** a cube within five of its own widths fades, so no pane fills the view.
 - **A pane a cube:** a billow shows its front cubes only, each one even see-through tone, its faces lit apart as a block's.
 - The shadows fall by the same cubes.
 Replaces: 0395's grid of 10 x 10 x 10 a billow, and 0397's way through every cube of it.
