@@ -9,9 +9,6 @@ use engine::recipes::RECIPES;
 use engine::shaft::{self, Kind, Now, SHAFTS};
 use std::collections::HashMap;
 
-/// The speed a part is drawn turning at, rad/s, or faster.
-const SHOWN: f64 = 0.05;
-
 #[derive(Default)]
 pub(super) struct Shafts {
     /// Every part, by its cell, and its inertia (kg m2); each part's speed after the last step, rad/s.
@@ -19,14 +16,13 @@ pub(super) struct Shafts {
     speed: HashMap<PileKey, f64>,
     /// The networks of the parts on loaded bodies; None after an edit that adds or takes one, a load, or a body
     /// coming in (`loaded`, how many were in at the last build).
-    nets: Option<Vec<Vec<Block>>>,
+    /// Each part with its ratio to its network's speed (`shaft::networks`).
+    nets: Option<Vec<Vec<(Block, f64)>>>,
     loaded: usize,
     /// Each wheel's stream at its last look, speed and depth (m/s, m).
     streams: HashMap<PileKey, (f64, f64)>,
     /// Each load's share of its full rate after the last step.
     drives: HashMap<PileKey, f32>,
-    /// The parts everyone was last told turn.
-    turning: BTreeSet<PileKey>,
     /// Every step's work summed (and what joining or losing spinning parts took): put = used + friction + spin.
     pub ledger: shaft::Ledger,
     /// A test's stream for every wheel in place of the map's (no river to stand one in).
@@ -64,11 +60,6 @@ impl Shafts {
         }
         self.streams.remove(&k);
         self.drives.remove(&k);
-    }
-
-    /// The parts that turn now.
-    fn turning_now(&self) -> BTreeSet<PileKey> {
-        self.speed.iter().filter(|(_, w)| **w >= SHOWN).map(|(k, _)| *k).collect()
     }
 }
 
@@ -113,7 +104,7 @@ impl Server {
 
     /// The networks, built again when an edit, a load or a body coming in made them stale: a cell that is no part
     /// now (built over by no edit this server saw) leaves. A network made of others turns at their angular
-    /// momentum over its inertia (a clutch: the spin energy that loses goes to friction).
+    /// momentum over its inertia, each through its ratio (a clutch: the spin energy that loses goes to friction).
     fn shaft_nets(&mut self) {
         let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
         if self.shafts.nets.is_some() && loaded == self.shafts.loaded {
@@ -132,17 +123,17 @@ impl Server {
             }
             cells.push((b, m));
         }
-        let nets: Vec<Vec<Block>> = shaft::networks(&cells).into_iter().map(|n| n.into_iter().map(|i| cells[i].0).collect()).collect();
+        let nets: Vec<Vec<(Block, f64)>> = shaft::networks(&cells).into_iter().map(|n| n.into_iter().map(|(i, r)| (cells[i].0, r)).collect()).collect();
         let s = &mut self.shafts;
         for net in &nets {
-            let parts: Vec<(f64, f64)> = net.iter().map(|&b| (SHAFTS.of(self.world.block(b)).map_or(0.0, |p| p.inertia), s.speed.get(&key(b)).copied().unwrap_or(0.0))).collect();
-            let inertia: f64 = parts.iter().map(|p| p.0).sum();
-            let w = if inertia > 0.0 { parts.iter().map(|p| p.0 * p.1).sum::<f64>() / inertia } else { 0.0 };
+            let parts: Vec<(f64, f64, f64)> = net.iter().map(|&(b, r)| (SHAFTS.of(self.world.block(b)).map_or(0.0, |p| p.inertia), s.speed.get(&key(b)).copied().unwrap_or(0.0), r)).collect();
+            let inertia: f64 = parts.iter().map(|p| p.0 * p.2 * p.2).sum();
+            let w = if inertia > 0.0 { parts.iter().map(|p| p.0 * p.1 * p.2).sum::<f64>() / inertia } else { 0.0 };
             let before: f64 = parts.iter().map(|p| 0.5 * p.0 * p.1 * p.1).sum();
             let lost = before - 0.5 * inertia * w * w;
             (s.ledger.friction, s.ledger.spin) = (s.ledger.friction + lost, s.ledger.spin - lost);
-            for &b in net {
-                s.speed.insert(key(b), w);
+            for &(b, r) in net {
+                s.speed.insert(key(b), w * r);
             }
         }
         s.nets = Some(nets);
@@ -153,7 +144,7 @@ impl Server {
     /// working while their furnace has work, its speed and its loads' drives kept; the parts that started or stopped
     /// turning told to everyone.
     pub(super) fn shafts(&mut self) {
-        if self.shafts.parts.is_empty() && self.shafts.turning.is_empty() {
+        if self.shafts.parts.is_empty() && self.world.turning.is_empty() {
             return;
         }
         self.shaft_nets();
@@ -163,8 +154,8 @@ impl Server {
         self.shafts.drives.clear();
         let mut n = 0u64;
         for net in &nets {
-            let mut parts: Vec<(&shaft::Part, Now)> = Vec::new();
-            for &b in net {
+            let mut parts: Vec<(&shaft::Part, Now, f64)> = Vec::new();
+            for &(b, r) in net {
                 let m = self.world.block(b);
                 let Some(p) = SHAFTS.of(m) else {
                     stale = true;
@@ -184,7 +175,7 @@ impl Server {
                         let (v, depth) = self.shafts.streams[&k];
                         Now::Wheel { v, depth }
                     }
-                    Kind::Shaft | Kind::Gearbox => Now::Shaft,
+                    Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Step { .. } => Now::Shaft,
                     // (a portable boiler has steam up while its water boils)
                     Kind::Engine { .. } => Now::Engine { steam: RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) },
                     Kind::Load { .. } => {
@@ -195,13 +186,15 @@ impl Server {
                         Now::Load { working }
                     }
                 };
-                parts.push((p, now));
+                parts.push((p, now, r));
             }
-            let w0 = net.first().and_then(|b| self.shafts.speed.get(&key(*b))).copied().unwrap_or(0.0);
+            // (the first part's ratio is 1)
+            let w0 = net.first().and_then(|p| self.shafts.speed.get(&key(p.0))).copied().unwrap_or(0.0);
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
-            for &b in net {
+            for &(b, r) in net {
                 let k = key(b);
+                let w = w * r;
                 self.shafts.speed.insert(k, w);
                 if let Some(p) = SHAFTS.of(self.world.block(b)).filter(|p| matches!(p.kind, Kind::Load { .. })) {
                     self.shafts.drives.insert(k, shaft::rate(p, w) as f32);
@@ -209,20 +202,28 @@ impl Server {
             }
         }
         self.shafts.nets = if stale { None } else { Some(nets) };
-        // the parts set turning or standing, to everyone
-        let now = self.shafts.turning_now();
-        if now != self.shafts.turning {
-            let changed: Vec<(Block, bool)> = now.symmetric_difference(&self.shafts.turning).map(|k| (unkey(*k), now.contains(k))).collect();
+        // the parts whose pace changed, set turning or standing too, to everyone
+        let was = &self.world.turning;
+        let gone = was.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b))).map(|b| (*b, 0));
+        let mut changed: Vec<(Block, u8)> = self.shafts.speed.iter().map(|(k, w)| (unkey(*k), *w)).map(|(b, w)| (b, shaft::level(w, was.get(&b).copied().unwrap_or(0)))).filter(|(b, l)| was.get(b).copied().unwrap_or(0) != *l).chain(gone).collect();
+        if !changed.is_empty() {
+            changed.sort_unstable_by_key(|c| key(c.0));
+            for &(b, l) in &changed {
+                if l > 0 {
+                    self.world.turning.insert(b, l);
+                } else {
+                    self.world.turning.remove(&b);
+                }
+            }
             for c in &self.clients {
                 c.link.send(ToClient::Turning(changed.clone()));
             }
-            self.shafts.turning = now;
         }
     }
 
     /// The parts turning now: what a joining client is told.
-    pub(super) fn turning(&self) -> Vec<(Block, bool)> {
-        self.shafts.turning.iter().map(|k| (unkey(*k), true)).collect()
+    pub(super) fn turning(&self) -> Vec<(Block, u8)> {
+        self.world.turning.iter().map(|(b, l)| (*b, *l)).collect()
     }
 
     /// The speed the part at `at` turns at, rad/s (0 where none does).

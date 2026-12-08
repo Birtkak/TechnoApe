@@ -235,6 +235,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a boiler, on a shaft (the end of the boiler's own will do), with water beside it
   or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
   `/give boiler casing 26`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
+- More on a shaft's line (ADR 0402). A wooden shaft placed on the top or the underside of a gearbox, or on the end of an upright shaft, stands: a line goes up and
+  down. The `step gear` (4 bronze cogs, 3 iron plates, 2 wooden shafts) turns the end its arrow points to, away from what you put it on, twice as fast with half the
+  torque; turned round it gives twice the torque at half the speed, so a boiler too weak for a load starts it. Gears that ask two speeds of one
+  shaft jam the line. The `clutch` (a stick, 2 wooden shafts, leather, 2 iron plates, planks): the place button throws its lever and parts the line,
+  or joins it; with a block in hand it places. The `flywheel` (8 iron ingots, a wooden shaft) stores spin: slow to start, and it carries the machines on for a
+  while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

@@ -6,7 +6,7 @@ size = [5, 2, 5]
 floor = "grass"
 
 [[step]]
-text = "Shafts only join end to end. A gearbox takes a shaft on each of its four sides, so a line can turn a corner or split. It is made at a workbench."
+text = "Shafts only join end to end. A gearbox takes a shaft on every side, its top and underside too, so a line can turn a corner, climb or split. It is made at a workbench."
 place = [
     { at = [1, 0, 0], block = "portable boiler" },
     { at = [1, 0, 1], block = "wooden shaft" },

@@ -1290,7 +1290,9 @@ impl App {
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
         let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
-        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(on_top && block_in_hand);
+        // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
+        let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
+        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
         (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }
 
@@ -2550,7 +2552,7 @@ impl App {
         let want = f.wants(def, &RECIPES);
         // a shaft's machine (the crusher, the sawmill): no fuel or heat, its shaft turning or not
         if def.driven {
-            let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.turning.contains(b));
+            let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b));
             let (ax, ay, aw) = (i[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (i[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
@@ -2583,7 +2585,7 @@ impl App {
         }
         let blown = def.blast.is_none_or(|(by, _)| {
             let at = self.furnace.as_ref().unwrap().0;
-            [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].into_iter().map(|d| Block { pos: at.pos + d, ..at }).any(|n| self.world.block(n) == by && self.turning.contains(&n))
+            [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].into_iter().map(|d| Block { pos: at.pos + d, ..at }).any(|n| self.world.block(n) == by && self.world.turning.contains_key(&n))
         });
         // what its fire burns at by itself, the next fuel's when it is out
         let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };

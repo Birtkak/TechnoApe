@@ -59,6 +59,9 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
     ("Give: steel firebox", "/give steel firebox 1"),
+    ("Give: step gear", "/give step gear 4"),
+    ("Give: clutch", "/give clutch 2"),
+    ("Give: flywheel", "/give flywheel 1"),
     ("Give: boiler casings", "/give boiler casing 26"),
     ("Give: safety valve", "/give safety valve 1"),
     ("Give: pump", "/give pump 1"),
@@ -160,7 +163,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
             // (a turned twin, a laid log, by the name of the item it was placed from)
-            let name = BLOCKS.get(edit::turned_of(m)).map_or("?".to_string(), |d| d.name.clone());
+            let name = BLOCKS.get(edit::turned_of(m)).and_then(|d| BLOCKS.get(d.alike.unwrap_or(d.id))).map_or("?".to_string(), |d| d.name.clone());
             Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {

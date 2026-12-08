@@ -361,7 +361,8 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
 /// next to it (a grid step out of that block, None for a place on no block): the bed item a bed's foot turned the
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
 /// wall ahead (ADR 0307); a log along the side clicked, upright on a top or an underside (Minecraft's, its `lays`
-/// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look; anything else itself.
+/// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look, or upright on a gearbox or an upright
+/// shaft there; a step gear its fast end away from what it is put on; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
@@ -379,9 +380,17 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
     if BLOCKS.placeable().any(|d| d.lays && d.drops == Some(base)) {
         return axis.and_then(|t| BLOCKS.placeable().find(|d| d.lays && d.drops == Some(base) && d.turn as usize == t)).map_or(base, |d| d.id);
     }
-    // (two twins: a turn and its opposite are one axle)
-    if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) {
-        let t = axis.unwrap_or(k % 2);
+    // a shaft on a gearbox's top or underside, or on an upright shaft's end, stands
+    let stands = side.filter(|s| s.z != 0 && crate::shaft::joins(world.block(Block { pos: b.pos - *s, ..b }), *s));
+    if let Some(up) = stands.and_then(|_| BLOCKS.placeable().find(|d| turned_of(d.id) == base && upright_shaft(d.id))) {
+        return up.id;
+    }
+    // (two twins: a turn and its opposite are one axle, but a step gear's)
+    if let Some(p) = crate::shaft::SHAFTS.of(m).filter(|p| p.axle()) {
+        let t = match p.kind {
+            crate::shaft::Kind::Step { .. } => side.and_then(|s| TURNS.iter().position(|t| s == IVec3::new(t[0], t[1], 0))).unwrap_or(k),
+            _ => axis.unwrap_or(k % 2),
+        };
         return BLOCKS.placeable().find(|d| turned_of(d.id) == base && d.turn as usize == t).map_or(m, |d| d.id);
     }
     BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
@@ -392,9 +401,14 @@ pub fn turned_of(m: u16) -> u16 {
     let twin = |d: &crate::blocks::Def| d.lays || d.climb || (d.lie && d.above.is_some());
     match BLOCKS.get(m) {
         Some(d) if twin(d) => d.drops.unwrap_or(m),
+        Some(d) if upright_shaft(m) => d.drops.unwrap_or(m),
         Some(d) if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) => d.upright(),
         _ => m,
     }
+}
+
+fn upright_shaft(m: u16) -> bool {
+    crate::shaft::SHAFTS.of(m).is_some_and(|p| p.kind == crate::shaft::Kind::Upright)
 }
 
 /// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a
@@ -532,6 +546,18 @@ mod tests {
                 assert_eq!(turn(Some(IVec3::new(i, j, 0))), a % 2, "a shaft out of the side");
             }
         }
+        // a step gear's fast end goes away from what it is put on, on the ground ahead; a shaft stands on a gearbox, a flywheel lies
+        let (mut w2, gear) = (World::new(256, 32, 1337), BLOCKS.id("step gear"));
+        for (t, [i, j]) in TURNS.into_iter().enumerate() {
+            let (on, ahead) = (facing(&w, cell, gear, look(0), Some(IVec3::new(i, j, 0))), facing(&w, cell, gear, look(t), Some(IVec3::Z)));
+            assert_eq!((crate::shaft::axis(on), on), (Some(IVec3::new(i, j, 0)), ahead));
+            assert!(turns_into(gear, on) && turned_of(on) == gear);
+        }
+        w2.set_block(Block { pos: cell.pos - IVec3::Z, ..cell }, BLOCKS.id("gearbox"));
+        let up = facing(&w2, cell, shaft, look(0), Some(IVec3::Z));
+        assert_eq!((BLOCKS.get(up).unwrap().name.as_str(), turned_of(up)), ("upright shaft", shaft));
+        assert!(turns_into(shaft, up) && !turns_into(gear, up));
+        assert_eq!(turned_of(facing(&w2, cell, BLOCKS.id("flywheel"), look(0), Some(IVec3::Z))), BLOCKS.id("flywheel"));
         let bed = BLOCKS.id("bed");
         assert!(turns_into(bed, facing(&w, cell, bed, look(0), None)) && !turns_into(bed, bed), "a bed goes down as its foot");
         let stone = BLOCKS.id("stone");

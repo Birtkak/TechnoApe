@@ -2724,8 +2724,8 @@ colour = [0.66, 0.47, 0.26]
 colour2 = [0.45, 0.44, 0.42]
 pattern = "bricks"
 
-# The gearbox (ADR 0398): toothed wheels round two crossed axles in a copper frame; joins a shaft's end on any of its four sides, so
-# a line goes round a corner and branches.
+# The gearbox (ADR 0398): toothed wheels round two crossed axles in a copper frame; joins a shaft's end on any of its six sides, so
+# a line goes round a corner, up or down, and branches.
 
 [[block]]
 id = 366
@@ -2979,4 +2979,162 @@ loose = true
 sound = "metal"
 colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+# More of the shafts' line (ADR 0402; data/shafts.toml). The upright shaft is the wooden shaft placed on a gearbox's top or underside, or on
+# another's end. The clutch's lever parts the line (`opens`, as a door): open, it is no part. The step gear's far end turns twice as fast; its
+# four turns are its own (a shaft's turn and its opposite are one).
+
+[[block]]
+id = 384
+name = "flywheel"
+model = "flywheel"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 385
+name = "flywheel 1"
+model = "flywheel"
+turn = 1
+drops = "flywheel"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 386
+name = "clutch"
+model = "clutch"
+opens = "open clutch"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 387
+name = "clutch 1"
+model = "clutch"
+turn = 1
+drops = "clutch"
+opens = "open clutch 1"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 388
+name = "open clutch"
+model = "open clutch"
+drops = "clutch"
+opens = "clutch"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 389
+name = "open clutch 1"
+model = "open clutch"
+turn = 1
+drops = "clutch"
+alike = "open clutch"
+opens = "clutch 1"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 390
+name = "upright shaft"
+model = "upright shaft"
+solid = false
+drops = "wooden shaft"
+hardness = 1.0
+tool = "axe"
+loose = true
+burns = 30.0
+catches = 0.05
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 391
+name = "step gear"
+model = "step gear"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 392
+name = "step gear 1"
+model = "step gear"
+turn = 1
+drops = "step gear"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 393
+name = "step gear 2"
+model = "step gear"
+turn = 2
+drops = "step gear"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 394
+name = "step gear 3"
+model = "step gear"
+turn = 3
+drops = "step gear"
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.43, 0.47]
+colour2 = [0.30, 0.33, 0.36]
 pattern = "plain"

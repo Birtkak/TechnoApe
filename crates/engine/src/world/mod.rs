@@ -822,6 +822,8 @@ pub struct World {
     pub dev_hot: FxMap<Block, f32>,
     /// On the client, each warm furnace's heat as the server told it, C (`net::ToClient::Heats`): a boiler's is its pressure.
     pub told_heat: FxMap<Block, u16>,
+    /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
+    pub turning: FxMap<Block, u8>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.
     pub water: Liquids,
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189): the server's live columns; what every

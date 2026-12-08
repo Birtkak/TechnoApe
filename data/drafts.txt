@@ -674,3 +674,17 @@ data/models/boiler axle.png
 data/models/pump.toml
 data/models/pump.png
 data/textures/boiler casing.png
+data/models/flywheel.toml
+data/models/flywheel.png
+data/models/clutch.toml
+data/models/clutch.png
+data/models/open clutch.toml
+data/models/open clutch.png
+data/models/upright shaft.toml
+data/models/upright shaft.png
+data/models/step gear.toml
+data/models/step gear.png
+data/models/conveyor.toml
+data/models/conveyor.png
+data/models/steam digger.toml
+data/models/steam digger.png

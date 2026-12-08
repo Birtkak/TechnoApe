@@ -717,6 +717,50 @@ turn = [45.0, 0.0, 0.0]
 uv = [124, 67]
 
 [[part]]
+name = "axle y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part]]
+name = "link-y"
+parent = "axle y"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 0.1, 13.0]
+size = [6, 3, 6]
+uv = [140, 67]
+
+[[part.boxes]]
+at = [11.5, 0.0, 11.5]
+size = [9, 1, 9]
+uv = [164, 67]
+
+[[part]]
+name = "link+y"
+parent = "axle y"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 28.9, 13.0]
+size = [6, 3, 6]
+uv = [140, 67]
+
+[[part.boxes]]
+at = [11.5, 31.0, 11.5]
+size = [9, 1, 9]
+uv = [164, 67]
+
+[[part]]
 name = "top 1"
 parent = "body"
 at = [0, 0, 0]
@@ -727,48 +771,48 @@ voxels = "."
 [[part.boxes]]
 at = [5.5, 25.8, 11.5]
 size = [14, 3, 2]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [5.5, 25.85, 11.5]
 size = [14, 3, 2]
 turn = [0.0, 30.0, 0.0]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [5.5, 25.9, 11.5]
 size = [14, 3, 2]
 turn = [0.0, 60.0, 0.0]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [5.5, 25.95, 11.5]
 size = [14, 3, 2]
 turn = [0.0, 90.0, 0.0]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [5.5, 26.0, 11.5]
 size = [14, 3, 2]
 turn = [0.0, 120.0, 0.0]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [5.5, 26.05, 11.5]
 size = [14, 3, 2]
 turn = [0.0, 150.0, 0.0]
-uv = [140, 67]
+uv = [200, 67]
 
 [[part.boxes]]
 at = [8.5, 26.4, 8.5]
 size = [8, 3, 8]
-uv = [172, 67]
+uv = [0, 87]
 
 [[part.boxes]]
 at = [8.5, 26.32, 8.5]
 size = [8, 3, 8]
 turn = [0.0, 45.0, 0.0]
-uv = [172, 67]
+uv = [0, 87]
 
 [[part]]
 name = "top 2"
@@ -781,36 +825,36 @@ voxels = "."
 [[part.boxes]]
 at = [16.0, 25.9, 18.8]
 size = [9, 3, 2]
-uv = [204, 67]
+uv = [32, 87]
 
 [[part.boxes]]
 at = [16.0, 25.95, 18.8]
 size = [9, 3, 2]
 turn = [0.0, 45.0, 0.0]
-uv = [204, 67]
+uv = [32, 87]
 
 [[part.boxes]]
 at = [16.0, 26.0, 18.8]
 size = [9, 3, 2]
 turn = [0.0, 90.0, 0.0]
-uv = [204, 67]
+uv = [32, 87]
 
 [[part.boxes]]
 at = [16.0, 26.05, 18.8]
 size = [9, 3, 2]
 turn = [0.0, 135.0, 0.0]
-uv = [204, 67]
+uv = [32, 87]
 
 [[part.boxes]]
 at = [18.0, 26.5, 17.3]
 size = [5, 3, 5]
-uv = [226, 67]
+uv = [54, 87]
 
 [[part.boxes]]
 at = [18.0, 26.42, 17.3]
 size = [5, 3, 5]
 turn = [0.0, 45.0, 0.0]
-uv = [226, 67]
+uv = [54, 87]
 
 [[part]]
 name = "top 3"
@@ -823,30 +867,30 @@ voxels = "."
 [[part.boxes]]
 at = [18.5, 26.0, 9.0]
 size = [7, 3, 2]
-uv = [0, 87]
+uv = [74, 87]
 
 [[part.boxes]]
 at = [18.5, 26.05, 9.0]
 size = [7, 3, 2]
 turn = [0.0, 60.0, 0.0]
-uv = [0, 87]
+uv = [74, 87]
 
 [[part.boxes]]
 at = [18.5, 26.1, 9.0]
 size = [7, 3, 2]
 turn = [0.0, 120.0, 0.0]
-uv = [0, 87]
+uv = [74, 87]
 
 [[part.boxes]]
 at = [20.0, 26.6, 8.0]
 size = [4, 3, 4]
-uv = [18, 87]
+uv = [92, 87]
 
 [[part.boxes]]
 at = [20.0, 26.52, 8.0]
 size = [4, 3, 4]
 turn = [0.0, 45.0, 0.0]
-uv = [18, 87]
+uv = [92, 87]
 
 [[part]]
 name = "top 4"
@@ -859,30 +903,30 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 29.2, 11.5]
 size = [7, 2, 2]
-uv = [34, 87]
+uv = [108, 87]
 
 [[part.boxes]]
 at = [9.0, 29.25, 11.5]
 size = [7, 2, 2]
 turn = [0.0, 60.0, 0.0]
-uv = [34, 87]
+uv = [108, 87]
 
 [[part.boxes]]
 at = [9.0, 29.3, 11.5]
 size = [7, 2, 2]
 turn = [0.0, 120.0, 0.0]
-uv = [34, 87]
+uv = [108, 87]
 
 [[part.boxes]]
 at = [10.5, 29.8, 10.5]
 size = [4, 2, 4]
-uv = [52, 87]
+uv = [126, 87]
 
 [[part.boxes]]
 at = [10.5, 29.72, 10.5]
 size = [4, 2, 4]
 turn = [0.0, 45.0, 0.0]
-uv = [52, 87]
+uv = [126, 87]
 
 [[part]]
 name = "top 5"
@@ -895,30 +939,30 @@ voxels = "."
 [[part.boxes]]
 at = [5.5, 29.1, 17.8]
 size = [8, 2, 2]
-uv = [68, 87]
+uv = [142, 87]
 
 [[part.boxes]]
 at = [5.5, 29.15, 17.8]
 size = [8, 2, 2]
 turn = [0.0, 60.0, 0.0]
-uv = [68, 87]
+uv = [142, 87]
 
 [[part.boxes]]
 at = [5.5, 29.2, 17.8]
 size = [8, 2, 2]
 turn = [0.0, 120.0, 0.0]
-uv = [68, 87]
+uv = [142, 87]
 
 [[part.boxes]]
 at = [7.0, 29.7, 16.3]
 size = [5, 2, 5]
-uv = [88, 87]
+uv = [162, 87]
 
 [[part.boxes]]
 at = [7.0, 29.62, 16.3]
 size = [5, 2, 5]
 turn = [0.0, 45.0, 0.0]
-uv = [88, 87]
+uv = [162, 87]
 
 # working: the axles turn as the shafts joined to them do, every other wheel as its teeth are driven
 [[clip]]
@@ -946,6 +990,8 @@ key = [
   { part = "pinion+x 0", t = 4.0, turn = [-720, 0, 0] },
   { part = "pinion+x 1", t = 0.0, turn = [0, 0, 0] },
   { part = "pinion+x 1", t = 4.0, turn = [-720, 0, 0] },
+  { part = "axle y", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle y", t = 4.0, turn = [0, 360, 0] },
   { part = "top 1", t = 0.0, turn = [0, 0, 0] },
   { part = "top 1", t = 4.0, turn = [0, 360, 0] },
   { part = "top 2", t = 0.0, turn = [0, 0, 0] },

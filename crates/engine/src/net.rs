@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0006;
+pub const PROTOCOL: u32 = 0x7A_0007;
 
 impl ToServer {
     /// This build's first message.
@@ -352,7 +352,7 @@ pub enum ToClient {
     /// The parts of shaft networks (`engine::shaft`: wheels, shafts, crushers) set turning (true) or standing, to
     /// everyone as they change and all turning ones to a joining client: each drawn in its `working` state while it
     /// turns (ADR 0374). Last of the variants.
-    Turning(Vec<(Block, bool)>),
+    Turning(Vec<(Block, u8)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -562,7 +562,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Fires(v) | ToClient::Pots(v) | ToClient::Turning(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Turning(v) => v.iter().all(|(b, l)| ok(b) && *l <= crate::shaft::LEVELS),
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)
