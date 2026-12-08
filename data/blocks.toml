@@ -2327,6 +2327,7 @@ metal = 0.6
 [[block]]
 id = 343
 name = "electric lamp"
+model = "electric lamp"
 hardness = 0.45
 tool = "pick"
 loose = true
@@ -2338,6 +2339,7 @@ colour = [0.78, 0.78, 0.74]
 id = 344
 name = "electric lamp lit"
 drops = "electric lamp"
+model = "electric lamp lit"
 hardness = 0.45
 tool = "pick"
 loose = true
@@ -3472,3 +3474,15 @@ sound = "metal"
 colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
+
+# Cast lead: what molten lead (data/fluids.toml) freezes into, as tin's (id 252).
+
+[[block]]
+id = 416
+name = "lead"
+hardness = 5.0
+tool = "pick"
+grade = 1
+sound = "metal"
+colour = [0.42, 0.45, 0.52]
+metal = 0.4

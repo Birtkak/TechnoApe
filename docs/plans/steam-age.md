@@ -38,9 +38,9 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] The minecart to ride, the ore cart that chutes, conveyors and the digger fill
 
 ## 7. To the first circuit
-- [ ] Lead, and solder
-- [ ] The dynamo
-- [ ] The vacuum tube and the first circuit: the Steam Age is over
+- [x] Lead, and solder
+- [x] The dynamo
+- [x] The vacuum tube and the first circuit: the Steam Age is over
 
 ## Later, not in this list
 Steam saw, goggles, diving helmet, spring boots, belt lantern; millstone and oven, ore washer, steam press, windmill, hand crank, fan;

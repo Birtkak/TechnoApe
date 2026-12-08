@@ -52,8 +52,9 @@ block = "dynamo"
 kind = "dynamo"
 watts = 200.0
 
-# The vacuum pump (ADR 0402): draws only while it has a tube to empty, and works at the share of this it gets.
+# The vacuum pump (ADR 0402): draws only while it has a tube to empty, and works at the share of this it gets. A dynamo behind one step gear
+# (about 165 W) runs it and a lamp (taste default).
 [[machine]]
 block = "vacuum pump"
 kind = "use"
-watts = 150.0
+watts = 100.0

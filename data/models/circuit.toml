@@ -1,0 +1,129 @@
+# A draft circuit (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (two tubes on a plank, copper wires soldered between them); made by tools/paint_clutter.py.
+colours = ["log"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 6.0]
+size = [26, 2, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.8, 8.0]
+size = [22, 1, 1]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [5.0, 1.83, 23.0]
+size = [22, 1, 1]
+uv = [46, 22]
+
+[[part.boxes]]
+at = [5.0, 1.86, 9.0]
+size = [1, 1, 14]
+uv = [92, 22]
+
+[[part.boxes]]
+at = [26.0, 1.8900000000000001, 9.0]
+size = [1, 1, 14]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [15.5, 1.92, 9.0]
+size = [1, 1, 14]
+uv = [30, 37]
+
+[[part.boxes]]
+at = [9.0, 1.95, 19.0]
+size = [14, 1, 1]
+uv = [60, 37]
+
+[[part.boxes]]
+at = [4.5, 1.9, 7.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [25.5, 1.9, 7.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [4.5, 1.9, 22.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [25.5, 1.9, 22.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [15.0, 1.9, 18.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [15.0, 1.9, 7.5]
+size = [2, 2, 2]
+uv = [90, 37]
+
+[[part.boxes]]
+at = [7.5, 1.9, 11.0]
+size = [5, 2, 5]
+uv = [98, 37]
+
+[[part.boxes]]
+at = [7.0, 3.8, 10.5]
+size = [6, 10, 6]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [8.625, 4.8, 12.5]
+size = [2, 7, 2]
+uv = [24, 52]
+
+[[part.boxes]]
+at = [8.2, 5.8, 12.375]
+size = [1, 5, 2]
+uv = [32, 52]
+
+[[part.boxes]]
+at = [8.5, 13.600000000000001, 12.0]
+size = [3, 2, 3]
+uv = [38, 52]
+
+[[part.boxes]]
+at = [19.0, 1.9, 11.0]
+size = [5, 2, 5]
+uv = [98, 37]
+
+[[part.boxes]]
+at = [18.5, 3.8, 10.5]
+size = [6, 10, 6]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [20.125, 4.8, 12.5]
+size = [2, 7, 2]
+uv = [24, 52]
+
+[[part.boxes]]
+at = [19.7, 5.8, 12.375]
+size = [1, 5, 2]
+uv = [32, 52]
+
+[[part.boxes]]
+at = [20.0, 13.600000000000001, 12.0]
+size = [3, 2, 3]
+uv = [38, 52]
+
+[[part.boxes]]
+at = [10.0, 2.2, 20.2]
+size = [12, 2, 2]
+uv = [50, 52]

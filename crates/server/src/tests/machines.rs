@@ -874,17 +874,43 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     wait(&mut s, 2.0);
     assert!(!s.world.turning.contains_key(&at(4)), "no work, no draw");
     let e = s.power_ledger();
-    assert!(e.used > 2000.0 && (e.made + e.drawn - e.used - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
+    assert!(e.used > 1500.0 && (e.made + e.drawn - e.used - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
     assert!(e.made < s.shaft_ledger().used, "no more by wire than by shaft");
-    // a lamp in the pump's place
+    // a lamp in the pump's place, and one machine at work beside it: both run off one dynamo
+    let pump = [(at(3), BLOCKS.id("vacuum pump"))];
+    s.world.set_block(at(3), pump[0].1);
+    s.note_power(&pump);
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(id("open tube"), 8));
+    s.furnaces.insert(key(at(3)), f);
     let lamp = [(at(4), BLOCKS.id("electric lamp"))];
     s.world.set_block(at(4), lamp[0].1);
     s.note_power(&lamp);
     wait(&mut s, 4.0);
     assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp lit"));
+    assert_eq!(s.elec.share(key(at(3))), 1.0);
     let cut = [(at(1), AIR)];
     s.world.set_block(at(1), AIR);
     s.note_shafts(&cut);
     wait(&mut s, 60.0);
     assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp"), "its dynamo stands");
+}
+
+/// The world's first circuit is told to everyone (docs/design/progression.md), the second is not.
+#[test]
+fn the_first_circuit_ends_the_steam_age() {
+    let (mut s, l) = server_with(2);
+    let bench = s.world.block_at(s.clients[0].phys.pos);
+    let bench = Block { pos: bench.pos + glam::IVec3::X, ..bench };
+    s.world.set_block(bench, BLOCKS.id("workbench"));
+    s.clients[0].bench = Some(bench);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    for (k, n) in ["vacuum tube", "copper wire", "vacuum tube", "copper wire", "solder", "copper wire", "planks", "planks", "planks"].into_iter().enumerate() {
+        s.clients[0].slots[items::CRAFT_AT + k] = Some(Stack::new(id(n), 2));
+    }
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter(|m| matches!(m, ToClient::Chat(t) if t.ends_with("The Steam Age is over."))).count();
+    s.craft(0, "circuit", 1);
+    assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (1, 1, 1));
+    s.craft(0, "circuit", 1);
+    assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (2, 0, 0));
 }

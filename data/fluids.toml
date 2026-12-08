@@ -125,3 +125,13 @@ light = [2.9, 1.4, 0.45]
 freeze = { at = 1480.0, into = "steel" }
 heat = { pour = 1580.0, capacity = 800.0, latent = 250000.0, conduct = 33.0, emissivity = 0.3 }
 reacts = [{ with = "water", gives = ["steel", "steam"], heat = 0.0 }]
+
+# lead: the handbooks' numbers, as tin's
+[[fluid]]
+name = "molten lead"
+density = 10660.0
+viscosity = 3
+colour = [0.62, 0.65, 0.72]
+freeze = { at = 327.0, into = "lead" }
+heat = { pour = 420.0, capacity = 131.0, latent = 23000.0, conduct = 16.0, emissivity = 0.1 }
+reacts = [{ with = "water", gives = ["lead", "steam"], heat = 0.0 }]

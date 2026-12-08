@@ -1218,6 +1218,11 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   A slope takes 3 m/s2, far less than gravity, so a run off driven rails climbs about 7 blocks (taste default). One cart a cell, and an
   ore cart's slots are a chest's under the cell it is in, so every machine that knows a chest knows it, and a save already did. The carts are in the
   save after the scars (a bit of the bodies' `next`). Protocol 0x7A_0008.
+- **Electricity and the first circuit, built**: the dynamo is a load of the shaft line and a source of the electric network of ADR 0365 at once. It loads its
+  shaft only while its network wants power (a lamp, a machine with work, a store not full), and then whole: what is not used is lost. A machine with works that is a `use` of
+  `data/power.toml` runs at the share of its power it gets; a lamp still needs all of it. The vacuum pump is the first. Its 100 W lets one dynamo behind one
+  step gear run it and a lamp (taste default). Lead is got as tin is, and has its molten form and its block. The first circuit in a world ends the Steam Age, told in the
+  chat; nothing is locked behind it yet. The copper cable and the electric lamp have models now, a cable's arms to what it joins.
 
 ## No longer holds
 

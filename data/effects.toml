@@ -290,6 +290,20 @@ glow = 1.5
 noise = { strength = 0.6, scale = 0.1, speed = 2.0 }
 spin = 2.0
 
+# an electric lamp's bulb alight (ADR 0402): a steady white glow in its glass
+[[effect]]
+name = "lamp glow"
+rate = 8
+start = "box"
+box = [0.02, 0.02, 0.02]
+speed = [0.0, 0.0]
+gravity = 0.0
+life = [0.8, 1.0]
+size = [0.3, 0.36]
+look = "square"
+gradient = [[0.0, "lamp"], [1.0, "lamp"]]
+glow = 2.0
+
 # a hot strike: a cone of streaks that die where they land
 [[effect]]
 name = "sparks"

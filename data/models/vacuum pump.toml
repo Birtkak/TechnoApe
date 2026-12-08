@@ -1,0 +1,332 @@
+# A draft vacuum pump (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (two bronze barrels behind a motor, a tube under a glass bell on top); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 8.0, 3.0]
+size = [13, 5, 13]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [7.06, 8.0, 3.0]
+size = [13, 5, 13]
+turn = [45.0, 0.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [7.12, 8.0, 3.0]
+size = [13, 5, 13]
+turn = [90.0, 0.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [7.18, 8.0, 3.0]
+size = [13, 5, 13]
+turn = [135.0, 0.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [4.5, 8.0, 4.0]
+size = [2, 5, 11]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [4.56, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [45.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [4.62, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [90.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [4.68, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [135.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [20.2, 8.0, 4.0]
+size = [2, 5, 11]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [20.26, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [45.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [20.32, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [90.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [20.38, 8.0, 4.0]
+size = [2, 5, 11]
+turn = [135.0, 0.0, 0.0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [8.0, 2.8, 4.0]
+size = [11, 3, 11]
+uv = [198, 0]
+
+[[part.boxes]]
+at = [2.0, 2.9, 1.6]
+size = [3, 16, 3]
+uv = [242, 0]
+
+[[part.boxes]]
+at = [27.0, 2.9, 1.6]
+size = [3, 16, 3]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [2.0, 2.9, 16.0]
+size = [3, 16, 3]
+uv = [12, 33]
+
+[[part.boxes]]
+at = [27.0, 2.9, 16.0]
+size = [3, 16, 3]
+uv = [24, 33]
+
+[[part.boxes]]
+at = [1.5, 18.6, 1.2]
+size = [29, 2, 18]
+uv = [36, 33]
+
+[[part.boxes]]
+at = [6.0, 20.5, 4.0]
+size = [12, 17, 12]
+uv = [130, 33]
+
+[[part.boxes]]
+at = [8.0, 37.4, 6.0]
+size = [8, 3, 8]
+uv = [178, 33]
+
+[[part.boxes]]
+at = [10.5, 40.2, 8.5]
+size = [3, 3, 3]
+uv = [210, 33]
+
+[[part.boxes]]
+at = [5.0, 20.4, 3.0]
+size = [14, 1, 14]
+uv = [0, 62]
+
+[[part.boxes]]
+at = [10.0, 21.3, 8.0]
+size = [4, 3, 4]
+uv = [56, 62]
+
+[[part.boxes]]
+at = [10.5, 24.2, 8.5]
+size = [3, 8, 3]
+uv = [72, 62]
+
+[[part.boxes]]
+at = [22.0, 20.5, 8.0]
+size = [3, 9, 3]
+uv = [84, 62]
+
+[[part.boxes]]
+at = [19.8, 29.2, 7.3]
+size = [7, 7, 4]
+uv = [96, 62]
+
+[[part.boxes]]
+at = [22.2, 21.0, 10.8]
+size = [3, 3, 12]
+uv = [118, 62]
+
+[[part.boxes]]
+at = [4.0, 2.8, 21.5]
+size = [9, 23, 7]
+uv = [148, 62]
+
+[[part.boxes]]
+at = [5.0, 2.7, 20.5]
+size = [7, 23, 9]
+uv = [180, 62]
+
+[[part.boxes]]
+at = [3.5, 25.4, 20.2]
+size = [10, 2, 10]
+uv = [212, 62]
+
+[[part.boxes]]
+at = [19.0, 2.8, 21.5]
+size = [9, 23, 7]
+uv = [0, 94]
+
+[[part.boxes]]
+at = [20.0, 2.7, 20.5]
+size = [7, 23, 9]
+uv = [32, 94]
+
+[[part.boxes]]
+at = [18.5, 25.4, 20.2]
+size = [10, 2, 10]
+uv = [64, 94]
+
+[[part.boxes]]
+at = [12.8, 22.0, 23.5]
+size = [7, 3, 3]
+uv = [104, 94]
+
+[[part]]
+name = "piston 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.5, 23.0, 24.0]
+size = [2, 14, 2]
+uv = [124, 94]
+
+[[part.boxes]]
+at = [5.5, 36.6, 23.0]
+size = [6, 3, 4]
+uv = [132, 94]
+
+[[part]]
+name = "piston 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [22.5, 23.0, 24.0]
+size = [2, 14, 2]
+uv = [152, 94]
+
+[[part.boxes]]
+at = [20.5, 36.6, 23.0]
+size = [6, 3, 4]
+uv = [160, 94]
+
+[[part]]
+name = "wheel"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 2.625, 2.375]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 9.6, 8.6]
+size = [27, 2, 2]
+uv = [180, 94]
+
+[[part.boxes]]
+at = [23.4, 7.5, 2.5]
+size = [3, 6, 14]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [23.46, 7.5, 2.5]
+size = [3, 6, 14]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [23.52, 7.5, 2.5]
+size = [3, 6, 14]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [23.58, 7.5, 2.5]
+size = [3, 6, 14]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [23.0, 9.5, 7.0]
+size = [4, 2, 5]
+uv = [34, 126]
+
+[[part.boxes]]
+at = [23.06, 9.5, 7.0]
+size = [4, 2, 5]
+turn = [45.0, 0.0, 0.0]
+uv = [34, 126]
+
+[[part.boxes]]
+at = [23.12, 9.5, 7.0]
+size = [4, 2, 5]
+turn = [90.0, 0.0, 0.0]
+uv = [34, 126]
+
+[[part.boxes]]
+at = [23.18, 9.5, 7.0]
+size = [4, 2, 5]
+turn = [135.0, 0.0, 0.0]
+uv = [34, 126]
+
+[[part.boxes]]
+at = [26.2, 13.0, 8.5]
+size = [2, 2, 2]
+uv = [52, 126]
+
+# working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 1.0
+loop = true
+key = [
+  { part = "wheel", t = 0.0, turn = [0, 0, 0] },
+  { part = "wheel", t = 1.0, turn = [360, 0, 0] },
+  { part = "piston 0", t = 0.0000, move = [0, 0.9000, 0] },
+  { part = "piston 0", t = 0.0833, move = [0, 0.7794, 0] },
+  { part = "piston 0", t = 0.1667, move = [0, 0.4500, 0] },
+  { part = "piston 0", t = 0.2500, move = [0, 0.0000, 0] },
+  { part = "piston 0", t = 0.3333, move = [0, -0.4500, 0] },
+  { part = "piston 0", t = 0.4167, move = [0, -0.7794, 0] },
+  { part = "piston 0", t = 0.5000, move = [0, -0.9000, 0] },
+  { part = "piston 0", t = 0.5833, move = [0, -0.7794, 0] },
+  { part = "piston 0", t = 0.6667, move = [0, -0.4500, 0] },
+  { part = "piston 0", t = 0.7500, move = [0, -0.0000, 0] },
+  { part = "piston 0", t = 0.8333, move = [0, 0.4500, 0] },
+  { part = "piston 0", t = 0.9167, move = [0, 0.7794, 0] },
+  { part = "piston 0", t = 1.0000, move = [0, 0.9000, 0] },
+  { part = "piston 1", t = 0.0000, move = [0, -0.9000, 0] },
+  { part = "piston 1", t = 0.0833, move = [0, -0.7794, 0] },
+  { part = "piston 1", t = 0.1667, move = [0, -0.4500, 0] },
+  { part = "piston 1", t = 0.2500, move = [0, -0.0000, 0] },
+  { part = "piston 1", t = 0.3333, move = [0, 0.4500, 0] },
+  { part = "piston 1", t = 0.4167, move = [0, 0.7794, 0] },
+  { part = "piston 1", t = 0.5000, move = [0, 0.9000, 0] },
+  { part = "piston 1", t = 0.5833, move = [0, 0.7794, 0] },
+  { part = "piston 1", t = 0.6667, move = [0, 0.4500, 0] },
+  { part = "piston 1", t = 0.7500, move = [0, 0.0000, 0] },
+  { part = "piston 1", t = 0.8333, move = [0, -0.4500, 0] },
+  { part = "piston 1", t = 0.9167, move = [0, -0.7794, 0] },
+  { part = "piston 1", t = 1.0000, move = [0, -0.9000, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

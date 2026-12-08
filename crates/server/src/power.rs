@@ -7,6 +7,7 @@
 //! in) waits, left out of every network.
 use super::*;
 use engine::power::{self, Kind, Store, MACHINES};
+use engine::recipes::RECIPES;
 use std::collections::HashMap;
 
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
@@ -22,6 +23,9 @@ pub(super) struct Power {
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
     clear: HashMap<PileKey, bool>,
+    /// The dynamos whose network wants power (a load on their shafts until the next step), and the share of its power each machine at work got.
+    wanted: BTreeSet<PileKey>,
+    shares: BTreeMap<PileKey, f32>,
     /// The networks of the machines on loaded bodies; None after an edit that adds or takes one, a load, or a body
     /// coming in (`loaded`, how many were in at the last build).
     nets: Option<Vec<Vec<Block>>>,
@@ -34,7 +38,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
+        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), wanted: BTreeSet::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
     }
 }
 
@@ -49,6 +53,23 @@ impl Power {
         }
         self.sun.remove(&k);
         self.clear.remove(&k);
+        self.wanted.remove(&k);
+        self.shares.remove(&k);
+    }
+
+    /// Whether the dynamo at cell k is asked for power.
+    pub fn wanted(&self, k: PileKey) -> bool {
+        self.wanted.contains(&k)
+    }
+
+    /// The share of its power the machine at cell k works at (0 with no work or no power): its furnace step's drive.
+    pub fn share(&self, k: PileKey) -> f32 {
+        self.shares.get(&k).copied().unwrap_or(0.0)
+    }
+
+    /// The cells of the machines at work.
+    pub fn working(&self) -> impl Iterator<Item = PileKey> + '_ {
+        self.shares.iter().filter(|s| *s.1 > 0.0).map(|s| *s.0)
     }
 }
 
@@ -65,6 +86,9 @@ impl Server {
                     if e.machines.insert(k) {
                         e.nets = None;
                     }
+                    // (another machine in its cell has neither the old one's work nor its want)
+                    e.wanted.remove(&k);
+                    e.shares.remove(&k);
                     if !matches!(row.kind, Kind::Store { .. }) {
                         if let Some(j) = e.stored.remove(&k) {
                             e.ledger.spilled += j;
@@ -141,6 +165,7 @@ impl Server {
         let mut stale = false;
         for net in &nets {
             let (mut made, mut want, mut stores, mut lamps, mut panels) = (0.0, 0.0, Vec::new(), Vec::new(), Vec::new());
+            let (mut dynamos, mut works, mut turned) = (Vec::new(), Vec::new(), 0.0);
             for &b in net {
                 let m = self.world.block(b);
                 let Some(row) = MACHINES.of(m) else {
@@ -156,11 +181,26 @@ impl Server {
                         }
                     }
                     Kind::Store { capacity, rate } => stores.push((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
+                    // (what its shaft gives it while it is asked: at full rate with nothing asked, it turns free)
+                    Kind::Dynamo { watts } => {
+                        dynamos.push(key(b));
+                        if self.elec.wanted(key(b)) {
+                            turned += watts * self.shafts.drive(key(b)) as f64;
+                        }
+                    }
+                    // a machine with works draws only while it has one to do
+                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() => {
+                        self.elec.shares.remove(&key(b));
+                        if RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) {
+                            want += watts;
+                            works.push(key(b));
+                        }
+                    }
                     Kind::Use { watts, lit } => {
                         want += watts;
                         lamps.push((b, m, row.block, lit));
                     }
-                    Kind::Dynamo { .. } | Kind::Wire => {}
+                    Kind::Wire => {}
                 }
             }
             let mut made_k = vec![made; n];
@@ -181,6 +221,7 @@ impl Server {
                     }
                 }
             }
+            made_k.iter_mut().for_each(|m| *m += turned);
             let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
             let mut share = 1.0;
             for &made in &made_k {
@@ -193,6 +234,16 @@ impl Server {
             }
             for ((k, _), st) in stores.iter().zip(&s) {
                 self.elec.stored.insert(*k, st.energy);
+            }
+            self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            // shortcut: a dynamo is asked for all it can give or nothing, and what no store takes is spilled
+            let asked = want > made || s.iter().any(|s| s.energy < s.capacity);
+            for k in dynamos {
+                if asked {
+                    self.elec.wanted.insert(k);
+                } else {
+                    self.elec.wanted.remove(&k);
+                }
             }
             // a lamp is lit only with its full power (shortcut: no dimming)
             for (b, m, dark, lit) in lamps {

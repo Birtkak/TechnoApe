@@ -1,0 +1,54 @@
+# A draft vacuum tube (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a glass bulb closed in silver, its filament alight); made by tools/paint_clutter.py.
+colours = ["snow"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 2.0, 12.5]
+size = [7, 3, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 4.9, 12.0]
+size = [8, 13, 8]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [14.5, 5.9, 15.0]
+size = [2, 10, 2]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [13.6, 6.9, 14.5]
+size = [1, 8, 3]
+uv = [8, 21]
+
+[[part.boxes]]
+at = [14.0, 17.7, 14.0]
+size = [4, 2, 4]
+uv = [16, 21]
+
+[[part.boxes]]
+at = [13.5, 0.0, 13.5]
+size = [1, 2, 1]
+uv = [32, 21]
+
+[[part.boxes]]
+at = [17.5, 0.0, 13.5]
+size = [1, 2, 1]
+uv = [36, 21]
+
+[[part.boxes]]
+at = [13.5, 0.0, 17.5]
+size = [1, 2, 1]
+uv = [40, 21]
+
+[[part.boxes]]
+at = [17.5, 0.0, 17.5]
+size = [1, 2, 1]
+uv = [44, 21]
