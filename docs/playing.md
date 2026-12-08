@@ -222,6 +222,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   within 2.5 m of a boiler with steam up to fill it. Off-screen: `acts="1:say:/give steam jetpack,2:wear,3:key+:Space,9:key-:Space"`
   (`wear` puts on what the hotbar holds).
   The `steam drill` (2 steel plates, a steel ingot, 2 bronze cogs, a pipe, a stick) digs rock and its rubble twice as fast as a steel pick while you wear steam.
+  The `grapple gun` (a steel ingot, a pipe, a steel plate, 2 copper wire, a bronze cog, a stick): hold the place button on a block within 24 m and it
+  pulls you onto it, or hangs you from it; let go to drop. A second of pull takes a second of steam, hanging none.
+  Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

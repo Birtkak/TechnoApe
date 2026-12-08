@@ -133,6 +133,8 @@ struct Row {
     suit: Option<Suit>,
     /// Steam worn on the back, in the pack's slot (`Steam`).
     steam: Option<Steam>,
+    #[serde(default)]
+    grapple: bool,
     /// A tank of oxygen a suit is filled from (`refill`): the empty one it leaves and the kg it holds.
     breathes: Option<(String, f64)>,
 }
@@ -202,6 +204,11 @@ pub fn jetted_since(told: &mut [Slot], n: usize) {
 /// A jetpack worn with steam in it (`phys::Input::jet`).
 pub fn jets(slots: &[Slot]) -> bool {
     steam_worn(slots).is_some_and(|(s, left)| s.jet && left > 0.0)
+}
+
+/// A grapple gun in slot `k`.
+pub fn grapple_at(slots: &[Slot], k: usize) -> bool {
+    slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)).is_some_and(|d| d.grapple)
 }
 
 /// `share` of a full tank out of the steam worn (under 0: into it). True when the percent shown changed.
@@ -418,6 +425,8 @@ pub struct Def {
     pub suit: Option<Suit>,
     /// Steam worn on the back: how much, and whether it flies.
     pub steam: Option<Steam>,
+    /// A grapple gun: the place button fires its hook (`phys::hooked`), on the steam worn.
+    pub grapple: bool,
     /// A tank of oxygen: the empty one it leaves and the kg it holds (`refill`).
     pub breathes: Option<(u16, f64)>,
 }
@@ -565,7 +574,7 @@ impl Items {
                     return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
                 }
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, breathes: None });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {

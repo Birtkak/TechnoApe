@@ -1,0 +1,13 @@
+# A draft grapple rope (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a metre of wire); made by tools/paint_clutter.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 15.5, 0.0]
+size = [1, 1, 32]
+uv = [0, 0]

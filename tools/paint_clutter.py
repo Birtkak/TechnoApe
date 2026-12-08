@@ -1069,7 +1069,40 @@ def parts():
         m.box((x, 13 - n / 2, 16 - n / 2), (3, n, n), steel(("bit", k)), (45 * (k % 2), 0, 0))
     m.box((6.5, 18, 15.25), (2, 3, 2), copper("inlet"))
     m.box((1, 20.25, 14.75), (8, 2, 3), copper("hose"))
-    return written + m.write("hematite", "a bronze cylinder on a grip, a stepped steel bit, its steam pipe over it", item=0.75)
+    written += m.write("hematite", "a bronze cylinder on a grip, a stepped steel bit, its steam pipe over it", item=0.75)
+
+    # the grapple gun, its muzzle to +x as the drill's bit: with its hook in, and out; the hook and a metre of rope along +z
+    wire = lambda face, x, y, w, h: R("copper nugget", 4.4 + 1.2 * ((x + y) % 3 == 0) - 2 * ((x + y) % 3 == 1))
+    for name in ["grapple gun", "grapple gun fired"]:
+        m = Model(name, 128)
+        m.box((8, 0, 14.5), (3, 10, 3), haft("gun grip"), (0, 0, -12))
+        m.box((4, 9, 13), (12, 6, 6), bronze("breech"))
+        m.box((16, 10, 14), (10, 4, 4), steel("barrel"))
+        m.box((24.3, 9.5, 13.5), (2, 5, 5), bronze("muzzle"))
+        m.box((15, 9.5, 13.5), (2, 5, 5), bronze("collar"))
+        # the reel under the barrel, wire wound between two cheeks
+        m.box((15, 3.5, 13.5), (5, 5, 5), wire)
+        m.box((14.5, 3, 12.5), (6, 6, 1), steel("cheek"))
+        m.box((14.5, 3, 18.5), (6, 6, 1), steel("cheek 2"))
+        m.box((5, 15, 14.75), (2, 3, 2), copper("inlet"))
+        m.box((1.2, 17, 14.5), (6, 2, 3), copper("hose"))
+        if name == "grapple gun":
+            m.box((26, 11, 15), (5, 2, 2), iron("shank"))
+            for k, (dy, dz) in enumerate([(3, 0), (-3, 0), (0, 3), (0, -3)]):
+                m.box((27, 11 + dy, 15 + dz), (3, 2, 2), steel(("claw", k)))
+            m.box((28.8, 8.5, 15.5), (1, 7, 1), steel("claws"))
+            m.box((29.1, 11.5, 12.5), (1, 1, 7), steel("claws 2"))
+        written += m.write("hematite", "a steam gun with a reel of wire under its barrel", item=0.7)
+    m = Model("grapple hook")
+    m.box((15, 15, 0), (2, 2, 10), iron("shank"))
+    m.box((10, 15.5, 7), (12, 1, 2), steel("claws"))
+    m.box((15.5, 10, 7.1), (1, 12, 2), steel("claws 2"))
+    for k, (dx, dy) in enumerate([(5.7, 0.2), (-5.7, 0.2), (0.2, 5.7), (0.2, -5.7)]):
+        m.box((15.5 + dx, 15.5 + dy, 3.5), (1, 1, 4), steel(("claw", k)))
+    written += m.write("hematite", "four claws round a shank")
+    m = Model("grapple rope", 128)
+    m.box((15.5, 15.5, 0), (1, 1, 32), wire)
+    return written + m.write("copper", "a metre of wire")
 
 
 def flint_tools():

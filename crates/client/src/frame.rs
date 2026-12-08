@@ -250,8 +250,9 @@ impl App {
                 }
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
+                inp.hook = self.hook_held(&inp);
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
-                let burns = jets && !self.creative;
+                let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
                 if burns {
                     engine::items::jetted_since(&mut self.inv, 1);
                 }
@@ -266,7 +267,7 @@ impl App {
                 // (a step of more than 3 m is a teleport; the water is asked only in the air)
                 self.fell = if self.me.on_ground {
                     self.fell
-                } else if self.flying || jets || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
+                } else if self.flying || jets || inp.hook.is_some() || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
                     0.0
                 } else {
                     self.fell + sunk.max(0.0)
@@ -581,6 +582,9 @@ impl App {
                         self.died(e);
                         if let engine::events::Event::Jet { by } = e {
                             self.jet_steam(*by);
+                        }
+                        if let engine::events::Event::Hook { at, by } = e {
+                            self.hook_seen(*by, *at);
                         }
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
@@ -1619,7 +1623,9 @@ impl App {
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(crate::models::stack_name));
+        // (a grapple gun whose hook is out is drawn without it)
+        let out = self.hook.is_some();
+        let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(|s| if out { crate::models::FIRED.into() } else { crate::models::stack_name(s) }));
         let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(crate::models::stack_name);
         // the held cubes (2026-12-06): a block with no model of its own in the hand or the offhand is drawn as its
         // painting's cube, built for this frame's hand alone (models.rs `want_held`)
@@ -1712,10 +1718,11 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
+        let hooks = &self.hooks;
         for o in self.globe.others.iter().filter(|o| play && o.id != me) {
             // (a dead one lies as its body, ADR 0231)
             let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
@@ -1742,7 +1749,7 @@ impl App {
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
                 pitch,
-                swing: s.swing_at(now, clock),
+                swing: if hooks.get(&o.id).is_some_and(|h| clock - h.2 < crate::grapple::TOLD_S) { crate::grapple::ARM_OUT } else { s.swing_at(now, clock) },
                 lean,
                 item: item(o.hand),
                 off: item(o.off),
@@ -1761,6 +1768,7 @@ impl App {
             }
         }
         self.models.figures = figures;
+        self.models.ropes = self.ropes(&eye);
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)

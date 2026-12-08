@@ -1447,3 +1447,9 @@ name = "steam drill"
 grid = ["PPS", "GCG", " K "]
 key = { P = "steel plate", S = "steel ingot", G = "bronze cog", C = "copper pipe", K = "stick" }
 out = ["steam drill", 1]
+
+[[recipe]]
+name = "grapple gun"
+grid = ["SCP", "WGW", " K "]
+key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
+out = ["grapple gun", 1]

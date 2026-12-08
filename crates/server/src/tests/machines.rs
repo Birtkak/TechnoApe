@@ -336,3 +336,47 @@ fn a_jetpack_burns_its_steam_and_fills_at_a_boiler() {
     let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
     assert!(s.removed - gone == full - left && full - left > full / 10 && full - left < full / 5, "{left} of {full} left");
 }
+
+/// ADR 0402: the grapple gun's hook pulls its player from the step it was fired at, on the steam worn, is told to who sees it, and does
+/// nothing with another thing in hand or no steam.
+#[test]
+fn a_grapple_gun_pulls_its_player_on_steam() {
+    let (mut s, l) = server_with(1);
+    let (feet, air) = on_land(&s);
+    let up = phys::up(&s.world, feet);
+    let over = Block { pos: air.pos + glam::IVec3::new(0, 0, 14), ..air };
+    for k in 0..14 {
+        s.world.set_block(Block { pos: air.pos + glam::IVec3::new(0, 0, k), ..air }, AIR);
+    }
+    s.world.set_block(over, BLOCKS.id("granite"));
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    s.clients[0].phys.pos = feet;
+    s.clients[0].slots[0] = Some(Stack::new(id("grapple gun"), 1));
+    let mut next = s.clients[0].acked + 1;
+    let mut fire = |s: &mut Server, from: u32, secs: f64| {
+        l[0].send(ToServer::Hook { from: next + from, at: Some(over) });
+        for _ in 0..(secs * TICK_HZ) as usize {
+            l[0].send(ToServer::steps(next, vec![Input { t: s.world.time, ..Default::default() }; 3]));
+            next += 3;
+            s.tick();
+        }
+        (s.clients[0].phys.pos - feet).dot(up)
+    };
+    assert!(fire(&mut s, 0, 1.0) < 0.5, "no steam worn");
+    s.clients[0].slots[items::WORN] = Some(Stack::new(id("steam tank"), 1));
+    s.clients[0].hand = 1;
+    assert!(fire(&mut s, 0, 1.0) < 0.5, "not in hand");
+    s.clients[0].hand = 0;
+    drain(&l[0]);
+    // told ahead: nothing till its step comes
+    assert!(fire(&mut s, 30, 0.4) < 0.5, "before its step");
+    let high = fire(&mut s, 0, 3.0);
+    let left = items::steam_worn(&s.clients[0].slots).unwrap().1;
+    assert!(high > 10.0 && left < 0.98 && left > 0.85, "{high:.1} m up, {left:.2} of the steam left");
+    let by = s.clients[0].player.id;
+    assert!(events(&drain(&l[0])).contains(&Event::Hook { at: over, by }), "told");
+    fire(&mut s, 0, 2.0);
+    assert!((items::steam_worn(&s.clients[0].slots).unwrap().1 - left).abs() < 0.01, "hanging takes none");
+    s.clients[0].slots[items::WORN] = None;
+    assert!(fire(&mut s, 0, 0.5) < high - 1.0, "no steam: it falls");
+}

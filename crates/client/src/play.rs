@@ -900,6 +900,7 @@ impl App {
             // the telescope in hand (bugs/2026-11-30_19-20-07): the place button held looks through it, a
             // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
             "R" if self.telescope_in_hand() => self.looking = true,
+            "R" if !self.spectator && !self.hammer && engine::items::grapple_at(&self.inv, self.slot) => self.fire_hook(),
             "up" | "down" if self.looking => self.glass = glass_step(self.glass, a == "up"),
             a if a.starts_with("glass:") => {
                 if let Ok(z) = a[6..].parse::<f64>() {
@@ -994,6 +995,7 @@ impl App {
                 if a == "r" {
                     self.picking = None;
                     self.looking = false;
+                    self.let_go();
                 } else {
                     (self.body_held, self.body_dig) = (false, None);
                 }

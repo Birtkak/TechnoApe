@@ -224,12 +224,14 @@ impl Server {
         self.shafts.ledger
     }
 
-    /// The steam carried on players' backs (ADR 0402): a jetpack that pushed since is told ten times a second (`Event::Jet`), and a
+    /// The steam carried on players' backs (ADR 0402): a jetpack that pushed and a grapple gun that held since are told ten times a second (`Event::Jet`, `Event::Hook`), and a
     /// tank worn beside a boiler with steam up fills in `FILL_S`, a whole one for a tenth of a bucket of the boiler's water.
     pub(super) fn steam_gear(&mut self) {
         if self.tick % 2 == 0 {
             let jetted = self.clients.iter_mut().filter_map(|c| std::mem::take(&mut c.jetted).then_some(c.player.id));
             self.events.extend(jetted.map(|by| Event::Jet { by }));
+            let hooked = self.clients.iter_mut().filter_map(|c| c.hooked.take().map(|at| Event::Hook { at, by: c.player.id }));
+            self.events.extend(hooked);
         }
         const EVERY: u64 = 5;
         if self.tick % EVERY != 0 {

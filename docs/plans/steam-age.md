@@ -20,7 +20,7 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] The steam jetpack: in the pack's slot (fly or carry more); about 12 s of thrust; the thrust fades out 20 blocks over the ground
       or water straight below
 - [x] The steam drill, digging faster than an iron pick, off the same tank
-- [ ] The grapple gun, off the same tank
+- [x] The grapple gun, off the same tank
 
 ## 4. The big boiler
 - [ ] The steel multiblock boiler, much stronger than the portable one
