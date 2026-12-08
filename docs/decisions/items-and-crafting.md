@@ -1115,6 +1115,16 @@ frame, a hopper over it and a stone trough under it.
 - **It turns with the line**: everything on a shaft's line is drawn on one clock, so a part joined later is in step.
 Shortcut: the clip turns at one speed whatever the shaft's, as before (0374).
 
+### The gearbox and the sawmill [0397, 2026-12-08]
+The developer: "time to add more rotation machinery", naming none; these two are picked from `progression.md`'s list.
+- **The gearbox first, because shafts only ran straight**: shaft kind `gearbox`, joined on its four sides, at one speed with
+  everything on the line. Its model never turns; an axle runs out to a side only where a shaft is joined there.
+- **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
+  gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
+  (`recipes::masses`). What it saves is the saw's wear and the hands.
+- **Numbers** (taste defaults): the sawmill 200 N m at 0.75 rad/s, 3 s a log; a portable boiler runs it beside a crusher.
+Shortcuts: no gear ratio (speed for force) and no upright shaft yet; a machine's window says "Working", not what it does.
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

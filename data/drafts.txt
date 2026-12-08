@@ -585,3 +585,7 @@ data/models/water bucket 2.toml
 data/models/water bucket 2.png
 data/models/water bucket 3.toml
 data/models/water bucket 3.png
+data/models/gearbox.toml
+data/models/gearbox.png
+data/models/sawmill.toml
+data/models/sawmill.png

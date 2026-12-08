@@ -1,0 +1,39 @@
+# The gearbox's and the sawmill's guide (ADR 0397; their numbers data/shafts.toml and data/recipes.toml). The boiler and its
+# shaft lie at turn 0, their axles along z; past the gearbox the line runs along x (`wooden shaft 1`).
+title = "Gearbox and sawmill"
+of = ["gearbox", "sawmill"]
+size = [5, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "Shafts only join end to end. A gearbox takes a shaft on each of its four sides, so a line can turn a corner or split. It is made at a workbench."
+place = [
+    { at = [1, 0, 0], block = "portable boiler" },
+    { at = [1, 0, 1], block = "wooden shaft" },
+    { at = [1, 0, 2], block = "gearbox" },
+]
+callout = [{ at = [1, 0, 2], text = "gearbox: planks, shafts, copper" }]
+
+[[step]]
+text = "Run shafts on from any side. Everything joined turns together at one speed."
+place = [{ at = [2, 0, 2], block = "wooden shaft 1" }, { at = [1, 0, 3], block = "wooden shaft" }, { at = [1, 0, 4], block = "crusher" }]
+callout = [{ at = [2, 0, 2], text = "round the corner" }, { at = [1, 0, 4], text = "and straight on" }]
+
+[[step]]
+text = "The sawmill has a shaft of its own through it, as the crusher has: set it beside a shaft or a gearbox and it lines up and turns."
+place = [{ at = [3, 0, 2], block = "sawmill" }]
+callout = [{ at = [3, 0, 2], text = "sawmill: planks, a saw blade, a shaft" }]
+
+[[step]]
+text = "Right click the sawmill: any log in, 4 planks out, and no saw wears. A chest and a chute over it, and the same under it, saw on while you are away."
+state = [
+    { at = [1, 0, 0], state = "working" },
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+    { at = [1, 0, 3], state = "working" },
+    { at = [1, 0, 4], state = "working" },
+    { at = [2, 0, 2], state = "working" },
+    { at = [3, 0, 2], state = "working" },
+]
+highlight = [[3, 0, 2]]
+callout = [{ at = [3, 0, 2], text = "1 log: 4 planks" }]

@@ -888,9 +888,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser, the crusher and the portable boiler, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher, the sawmill and the portable boiler, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
-    assert!(machines == 3 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 4 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -2513,7 +2513,7 @@ impl App {
         }
         head(p, l.out[0], l.out[1], "Out");
         let want = f.wants(def, &RECIPES);
-        // a shaft's machine (the crusher): no fuel or heat, its shaft turning or not
+        // a shaft's machine (the crusher, the sawmill): no fuel or heat, its shaft turning or not
         if def.driven {
             let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.turning.contains(b));
             let (ax, ay, aw) = (i[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (i[0] + SIZE + 12.0));
@@ -2521,9 +2521,9 @@ impl App {
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
-                (Some(_), true) => (format!("Crushing {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => ("Needs a turning shaft".to_string(), [1.0, 0.55, 0.45, 1.0]),
-                (None, _) => ("Nothing to crush".to_string(), dim),
+                (None, _) => ("Nothing to work".to_string(), dim),
             };
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             let shaft = if turns { "The shaft turns" } else { "The shaft stands" };

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher and the
-portable boiler (ADR 0384),
+"""The first machines' models (ADR 0374): the water wheel, the wooden shaft, the crusher, the
+portable boiler (ADR 0384), the gearbox and the sawmill (ADR 0397),
 painted boxes at 32 px a metre in tools/paint_clutter.py's style, each with a part that moves in its `working` state
 (the server tells clients which shafts turn). Every file goes on data/drafts.txt.
 
@@ -196,6 +196,115 @@ def crusher():
     return m.write("log", "the oak shaft through it, an iron roller with copper teeth, an open frame, a hopper and a stone trough", more=TURNING % (("shaft",) * 5))
 
 
+def sawmill():
+    """A sawmill inside its one cell (a chute stands on it), the wooden shaft running right through it along x: on the
+    shaft a round toothed blade that comes up through a slit in a plank table, on an oak frame with sawdust under it."""
+    m = Parts("sawmill", w=256, turn=[0, -90, 0])
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    # the frame: four legs on two sills, and at either end the shaft's bearing between two rails
+    for k, x in enumerate([2, 27]):
+        m.box((x - 0.5, 0, 1), (4, 3, 30), pc.wood(("sill", k)))
+        for n, z in enumerate([2, 27]):
+            m.box((x, 2.75, z), (3, 20, 3), pc.wood(("leg", k, n)))
+        m.box((x + 0.5, 9, 4.5), (2, 3, 23), pc.wood(("rail", k)))
+        m.box((x, 11.5, 11), (3, 10, 10), iron(("bearing", k)))
+    # sawdust, heaped under the blade
+    m.box((8, 0, 8), (16, 1, 16), pc.wood("sawdust"))
+    m.box((11, 0.75, 11), (10, 1, 11), pc.wood("sawdust heap"), (0, 20, 0))
+    # the table: a wide plank either side of the blade, joined before and behind it, and an iron fence to push along
+    for k, x in enumerate([1.25, 17.75]):
+        m.box((x, 22.5, 1), (13, 2, 30), pc.wood(("table", k)))
+    for k, z in enumerate([0.75, 30.25]):
+        m.box((14, 22.75, z), (4, 2, 1), pc.wood(("table end", k)))
+    m.box((24, 24.25, 2), (2, 3, 28), iron("fence"))
+    # driven from the side: an iron housing where that shaft goes in
+    for side, z in [("+x", 0), ("-x", 29)]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
+    # the shaft, as `wooden_shaft` draws it, and the blade on it: two crossed plates and its teeth
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("sawmill shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("sawmill shaft corners"), (45, 0, 0))
+    for k, x in enumerate([1, 30]):
+        m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
+    m.box((13, 11.5, 11.5), (6, 9, 9), iron("hub"))
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    m.box((15.5, 7, 7), (1, 18, 18), copper("blade"))
+    m.box((15.25, 7, 7), (1, 18, 18), copper("blade corners"), (45, 0, 0))
+    for k in range(16):
+        about_x(m, (1, 2, 3), 12.5, 22.5 * k + 11.25, copper(("saw tooth", k)), 15.4, share="saw tooth")
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("sawmill coupling", side))
+    return m.write("log", "the oak shaft through it, a toothed copper blade on it up through a plank table, an oak frame", more=TURNING % (("shaft",) * 5))
+
+
+def gearbox():
+    """A gearbox inside its one cell: an open oak frame with iron corners round two short oak axles crossed in an iron
+    hub, along the model's z and x, with a pegged cog on each that meet at a corner. An axle runs out to the cell's side
+    only where a shaft is joined there."""
+    m = Parts("gearbox", w=256)
+    iron = lambda key: pc.metal(key, ramp="wrought iron")
+    copper = lambda key: pc.metal(key, ramp="copper nugget")
+    # the frame: four posts, rails round its foot and its head, and on each side the axle's bearing between two uprights
+    for k, (x, z) in enumerate([(3, 3), (25, 3), (3, 25), (25, 25)]):
+        m.box((x, 0, z), (4, 28, 4), pc.wood(("post", k)))
+        m.box((x - 0.5, 23.5, z - 0.5), (5, 3, 5), iron(("strap", k)))
+    for k, y in enumerate([2, 23.75]):
+        for n, o in enumerate([3.5, 25.5]):
+            m.box((6.5, y, o), (19, 3, 3), pc.wood(("rail x", k, n)))
+            m.box((o, y, 6.5), (3, 3, 19), pc.wood(("rail z", k, n)))
+    for n, o in enumerate([4, 26]):
+        m.box((14, 4.5, o), (4, 7, 2), pc.wood(("stand x", n)))
+        m.box((o, 4.5, 14), (2, 7, 4), pc.wood(("stand z", n)))
+        m.box((12, 11.25, o - 0.5), (8, 9, 3), iron(("bearing x", n)))
+        m.box((o - 0.5, 11.25, 12), (3, 9, 8), iron(("bearing z", n)))
+    # (the hub both axles run in stands still)
+    m.box((11.5, 11.5, 11.5), (9, 9, 9), iron("hub"))
+    for axis in "zx":
+        # a box at `u` along the axle and (across, y) about it
+        def put(u, size, across, y, paint, a=0, share=None, axis=axis):
+            long, wide, tall = size
+            if axis == "z":
+                m.box((across, y, u), (wide, tall, long), paint, (0, 0, a), share)
+            else:
+                m.box((u, y, across), (long, tall, wide), paint, (a, 0, 0), share)
+
+        m.part(f"axle {axis}", [4, 4, 4])
+        put(5, (22, 6, 6), 13, 13, pc.wood(("gearbox axle", axis)))
+        put(5.5, (21, 6, 6), 13, 13, pc.wood(("gearbox axle corners", axis)), 45)
+        # the cog, near the axle's + end: two crossed plates and eight pegs on its rim
+        put(22, (2, 12, 12), 10, 10, copper(("cog", axis)))
+        put(22.25, (1, 12, 12), 10, 10, copper(("cog corners", axis)), 45)
+        for k in range(8):
+            a = math.radians(45 * k + (22.5 if axis == "x" else 0))
+            put(20, (3, 2, 2), 15 + 6.5 * math.cos(a), 15 + 6.5 * math.sin(a), pc.wood(("peg", axis, k)), share=f"gearbox peg {axis}")
+        # joined: the axle goes on to the cell's side, with its collar and coupling
+        for side, u, c, f in [("-", 0, 1, 0), ("+", 26, 28, 31)]:
+            m.part(f"link{side}{axis}", [4, 4, 4], parent=f"axle {axis}")
+            put(u, (6, 6, 6), 13, 13, pc.wood(("gearbox end", side, axis)))
+            put(c, (3, 8, 8), 12, 12, iron(("gearbox collar", side, axis)))
+            put(f, (1, 5, 5), 13.5, 13.5, iron(("gearbox coupling", side, axis)))
+    more = """
+# working: both axles turn as the shafts joined to them do
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "axle z", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle z", t = 4.0, turn = [0, 0, 360] },
+  { part = "axle x", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle x", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+"""
+    return m.write("log", "two oak axles crossed in an iron hub, a pegged cog on each, in an open oak frame", more=more)
+
+
 def portable_boiler():
     """A portable boiler a block and a half tall (ADR 0384), the wooden shaft running right through it along x: a stone
     firebox under it, behind the shaft an upright eight-sided bronze boiler with its chimney, and in front a cylinder
@@ -308,7 +417,7 @@ light = { point = "door", colour = "lamp", strength = 0.8 }
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
