@@ -144,3 +144,10 @@ name = "iron-nickel"
 conduct = 30.0
 capacity = 3.56e6
 blocks = ["iron-nickel"]
+
+# Steel of 0.8 % carbon: some 48 W/(m K), 7850 kg/m3 x 490 J/(kg K).
+[[class]]
+name = "steel"
+conduct = 48.0
+capacity = 3.85e6
+blocks = ["steel"]
