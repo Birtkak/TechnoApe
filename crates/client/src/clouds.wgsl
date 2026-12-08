@@ -22,6 +22,8 @@ const CL_BASE: f32 = 250.0;
 const CL_THICK: f32 = 390.0;
 const CL_SUB: f32 = 16.0;
 const CL_PI: f32 = 3.14159265;
+// the mirror map's texels a side (gpu.rs `CL_MIRROR`; post.wgsl `fs_clouds_mirror`)
+const CL_MIRROR: f32 = 1024.0;
 // the light a full cube stops on its way to the eye, per metre, and on its way from the sun (less: what one drop
 // scatters out of the sun's beam mostly goes on forward)
 const CL_K: f32 = 0.13;
@@ -134,6 +136,12 @@ fn cl_blown(p: vec3f, w: vec3f, rise: vec3f, k: f32, c: ClCol) -> vec2f {
 // how far inside a cloud p is (over 0: inside), z metres over the sea in the air of `c`: x at most what the billows
 // could make it (under 0: nothing near), y with them, z how thick the cloud is (1: the low deck's)
 fn cl_field(p: vec3f, z: f32, c: ClCol, fine: bool) -> vec3f {
+    var heap = CL_UNREAD;
+    return cl_field_in(p, z, c, fine, &heap);
+}
+// the same, the low deck's heap number kept in `heap` for the column's next cube (CL_UNREAD: not read yet)
+const CL_UNREAD: f32 = -1e9;
+fn cl_field_in(p: vec3f, z: f32, c: ClCol, fine: bool, heap: ptr<function, f32>) -> vec3f {
     let up = normalize(p);
     if (z >= CL_DECK0.y) {
         // the higher the stronger the wind, and turned to the right of the low one (as friction lets go of it)
@@ -165,7 +173,8 @@ fn cl_field(p: vec3f, z: f32, c: ClCol, fine: bool) -> vec3f {
     let sheet = 1.0 - smoothstep(0.2, 0.5, c.tower);
     // a heap stands straight up: its number is read under the point, at the base; a sheet spreads wider, and a tower's
     // top spreads out under the still air over it, an anvil
-    let m = c.cover - CL_OPEN + 0.05 * sheet * smoothstep(0.0, 0.2, c.cover) - cl_blown(up * c.r, c.wind, vec3f(0.0), 1350.0, c).x;
+    if (*heap == CL_UNREAD) { *heap = cl_blown(up * c.r, c.wind, vec3f(0.0), 1350.0, c).x; }
+    let m = c.cover - CL_OPEN + 0.05 * sheet * smoothstep(0.0, 0.2, c.cover) - *heap;
     let v = m - 0.42 * pow(h, 1.4) + 0.3 * smoothstep(0.7, 0.85, h) * smoothstep(0.8, 0.95, c.tower) - 2.0 * max(h - 0.9, 0.0);
     // the base is flat, the billows swell over it and rise
     let k = mix(0.25, 1.0, smoothstep(0.0, 0.2, h)) * mix(1.0, 0.55, sheet);
@@ -258,6 +267,10 @@ fn cl_march(o: vec3f, d: vec3f, far_: f32, near: f32, jit: f32, most: i32, e: Cl
     if (t >= t1) { return out; }
     let cg = dot(d, e.sd);
     var an = -1.0;
+    // the last column's air and heap: the cubes over one another in it share them
+    var col: ClCol;
+    var heap = CL_UNREAD;
+    var was = vec4f(-1.0);
     for (var i = 0; i < most; i++) {
         if (t >= t1) { break; }
         if (an < 0.0 && t >= near) { an = 1.0 - out.tr; }
@@ -315,8 +328,13 @@ fn cl_march(o: vec3f, d: vec3f, far_: f32, near: f32, jit: f32, most: i32, e: Cl
         }
         let z = clamp(length(q) - sea, deck.x, deck.y - 0.01);
         let e0 = normalize(q);
-        let col = cl_col(e0, e.cfg);
-        let v = cl_field(q, z, col, e.level > 1.5);
+        let key = vec4f(c, n, f32(at.f));
+        if (any(key != was) || e.level > 2.5) {
+            was = key;
+            col = cl_col(e0, e.cfg);
+            heap = CL_UNREAD;
+        }
+        let v = cl_field_in(q, z, col, e.level > 1.5, &heap);
         if (v.x <= 0.0) {
             // nothing near: on by as far as the heaps' noise needs to make a cloud, less up or down (a sheet is thin)
             t = max(tn, t - v.x * 160.0 / (1.0 + 3.0 * abs(b + t) / r));

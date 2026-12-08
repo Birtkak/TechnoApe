@@ -506,8 +506,8 @@ thick and wide".
 - **Light.** A march toward the sun with three scattering terms, the sky's colours from the air table, and glowing rims
   against the sun. A low sun is rose: the air has an ozone term (`ATMO_BO`), and `atmo_tone` is one dusk palette for the
   sky, the haze, the clouds and the water. The palette is taste, not physics.
-- **The water mirrors the clouds** (`clouds_in`, shader_water.wgsl): coarse cubes, 24 steps, on the planet only, and only
-  with the eye in the air.
+- **The water mirrors the clouds** (`clouds_in`, shader_water.wgsl): coarse cubes, from a map since 0400, on the planet only,
+  and only with the eye in the air.
 - **Gas** is the next entry's.
 Cost: over the frame budget at 2560 x 1440, accepted for now (`docs/perf-debt.md`).
 Replaces: 0389, and 0076's and 0105's slab of 64 m.
@@ -523,7 +523,7 @@ painted cubes on a flat card turned to the camera; a column of them read as card
 - **It crumbles** cube by cube over the last of its life (`FxGpu::angle` is a billow's age).
 - It draws in as the eye comes into it: the eye is never inside one.
 - Soot is near black over the flame and greys as it rises.
-It casts no shadow.
+It cast no shadow until 0400.
 Cost: `docs/perf-debt.md`.
 Replaces: 0392's flat billows.
 
@@ -536,13 +536,33 @@ speckle of light and dark cubes.
 - **Drawn over the finished frame** (`Gi::gas`), after the clouds, far to near (`Fx::gas_last`), no longer into the
   G-buffer. The G-buffer's distance ends it at the ground and at things that stand in it.
 - **Lit at the four corners of its square**, the mean of four places each, blended between: the sun's and the lamps'
-  shadows and the sky overhead are traced in the vertex stage. Traced at each cube, the light through leaves was the
+  shadows and the sky overhead are traced there, once a billow since 0400. Traced at each cube, the light through leaves was the
   speckle.
 - **The air, the fog and the water before the eye** are worked out once a billow.
-Limits: gas behind water, glass or a cloud is drawn over it; two billows that cross are blended in the order of their
-middles.
+Limit: two billows that cross are blended in the order of their middles. (Gas behind water, glass or a cloud was drawn
+over it until 0400.)
 Cost: a little under 0395's at the median (`docs/perf-debt.md`).
 Replaces: 0395's opaque billows with a depth of their own.
+
+## Clouds and gas drawn for less, and gas behind water and glass, with shadows [0400, 2026-12-08]
+The developer: "optimize our new gasses and clouds [performance]", then "Fix known limits" (0397's, and no shadow).
+- **A quarter of the clouds' rays a frame.** One in four half-resolution pixels is marched, in turn; the others are taken
+  from the last picture, moved to where those clouds are now (`fs_clouds_join`, post.wgsl), or marched where that does not
+  hold: a near cloud in fast flight, an edge of the land, a jump. `clouds_res=half` marches all of them, the reference. A
+  still camera sees the same picture; a moving one a slightly softer one.
+- **The water reads a map of the clouds** round the eye (`fs_clouds_mirror`, an octahedron of 1024 x 1024), a sixteenth of it
+  redrawn a frame. It marched them for each pixel of water before. The map's rays go further (64 steps, not 24), so the far
+  clouds low over the horizon are in the water too.
+- **A billow is lit once** (`cs_puff`, a compute pass), not in the vertex stage of each draw.
+- **Gas behind water or glass** is drawn before them, and the gas in front after, each pixel cut at the nearest of those
+  surfaces (`Gi::veil`, a depth drawn only in frames with gas). The clouds before a billow are part of the air before it.
+- **The clouds come before the water and the glass** when the eye is under them: they were painted over window frames.
+- **Gas shades the ground** (`fs_puff_shade`): each billow leaves the share of sun it lets through in a target, and that is
+  taken off the direct light once a pixel, as far as one ray says the sun reaches it. A lamp's light in a cave or a house
+  stays. A fireball casts none.
+Limits: the water's own surface takes no shadow of gas; from up among the clouds they are still drawn over a pane.
+Cost: `docs/perf-debt.md`.
+Replaces: 0392's march in the water, and 0397's limits and its light in the vertex stage.
 
 ## Open
 
