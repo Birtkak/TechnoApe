@@ -506,7 +506,7 @@ impl Server {
             for (eye, c) in heads.iter_mut() {
                 let eye = *eye;
                 let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
-                if eye == b && c.vitals.hurt(ROCK_HIT, || format!("{name} was hit by falling {}", BLOCKS.get(m).map_or("rock", |d| d.name.as_str()))) {
+                if eye == b && c.vitals.hurt(items::armoured(&c.slots, ROCK_HIT), || format!("{name} was hit by falling {}", BLOCKS.get(m).map_or("rock", |d| d.name.as_str()))) {
                     deaths.extend(c.vitals.dead.clone());
                 }
             }

@@ -2107,7 +2107,9 @@ impl App {
                 let (tx, w) = (cb[0] + 2.0 * (SIZE + GAP) + 8.0, items::warmth(&self.inv));
                 p.text_px(tx, cb[1] + 8.0, "Warmth", [0.62, 0.72, 0.82, 0.8], small);
                 p.text_px(tx, cb[1] + 30.0, &format!("+{w:.1} °C"), if w > 0.0 { [0.55, 0.8, 1.0, 1.0] } else { [0.55, 0.62, 0.7, 0.6] }, small);
-                p.text_px(tx, cb[1] + 52.0, "vs cold", [0.55, 0.62, 0.7, 0.6], small);
+                let a = items::armour(&self.inv);
+                let (armour, c) = if a > 0.0 { (format!("Armour {:.0} %", a * 100.0), [0.95, 0.68, 0.42, 1.0]) } else { ("vs cold".into(), [0.55, 0.62, 0.7, 0.6]) };
+                p.text_px(tx, cb[1] + 52.0, &armour, c, small);
             }
         }
         let mut hover = None;

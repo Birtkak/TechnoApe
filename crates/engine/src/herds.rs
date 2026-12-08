@@ -67,6 +67,8 @@ const HOLD: f64 = 1.2;
 pub const HEAL_TICKS: u64 = 6000;
 /// How far a charging animal sees a player to run at (m).
 pub const CHASE: f64 = 20.0;
+/// A fire burning this near a player keeps the hunters off them (m).
+pub const FIRE_KEEPS: f64 = 8.0;
 /// A player hits an animal whose body's sphere is this near the eye (m), at most one hit every `HIT_WAIT_S`.
 pub const HIT_REACH: f64 = 4.0;
 pub const HIT_WAIT_S: f64 = 0.5;
@@ -118,6 +120,8 @@ pub struct Kind {
     pub health: u8,
     pub meat: u8,
     pub bite: u8,
+    /// How near a player is hunted at night, metres (ADR 0402); 0: never.
+    pub hunts: f64,
     /// The item `meat` is ("raw meat" unless the row names another) and whether it swims (`swim_spot`).
     pub meat_item: String,
     pub swims: bool,
@@ -191,7 +195,7 @@ impl Herds {
     /// creature or biome, a share outside 0..1, a size out of order or over 12.
     pub fn parse(creatures: &str, herds: &str, seed: i32) -> Result<Herds, String> {
         let rows = crate::creatures::rows(creatures)?;
-        let kinds: Vec<Kind> = rows.iter().map(|c| Kind { name: c.name.clone(), walk: c.walk_speed as f64, run: c.run_speed as f64, scale: c.scale as f64, health: c.health, meat: c.meat, bite: c.bite, meat_item: if c.meat_item.is_empty() { "raw meat".into() } else { c.meat_item.clone() }, swims: c.swims }).collect();
+        let kinds: Vec<Kind> = rows.iter().map(|c| Kind { name: c.name.clone(), walk: c.walk_speed as f64, run: c.run_speed as f64, scale: c.scale as f64, health: c.health, meat: c.meat, bite: c.bite, hunts: c.hunts as f64, meat_item: if c.meat_item.is_empty() { "raw meat".into() } else { c.meat_item.clone() }, swims: c.swims }).collect();
         let f: File = toml::from_str(herds).map_err(|e| format!("data/herds.toml: {e}"))?;
         let names = &crate::biomes::ROWS.biomes;
         let mut by_biome = vec![Vec::new(); names.len()];
@@ -449,10 +453,10 @@ impl Herds {
             let a = herd.animals.remove(k);
             return Struck::Killed { kind: a.kind, at: a.p.pos, fwd: a.p.fwd };
         }
-        let bites = kind.bite > 0;
+        let (bites, pack) = (kind.bite > 0, kind.hunts > 0.0);
         let at = herd.animals[k].p.pos;
         for a in herd.animals.iter_mut().filter(|a| a.id == id || (a.mind != Mind::Charge && (a.p.pos - at).length() < CHASE)) {
-            if a.id == id && bites {
+            if bites && (pack || a.id == id) {
                 (a.mind, a.until) = (Mind::Charge, tick + CHARGE_TICKS);
             } else {
                 let up = phys::up(world, a.p.pos);
@@ -694,6 +698,17 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     if rule(world) && a.mind == Mind::Flee && a.until > tick + SCARE_TICKS {
         a.until = tick + 40;
     }
+    // a hunter at night (ADR 0402): at a player near with no fire by them, its growl first. Looked at twice a second
+    let night = sun.dot(up) < -0.05;
+    if kind.hunts > 0.0 && night && (tick + a.id as u64) % 10 == 0 && a.mind != Mind::Flee {
+        let fire = |feet: DVec3| world.fires.iter().any(|b| (world.block_centre(*b) - feet).length() < FIRE_KEEPS);
+        let sees = |(k, (feet, _)): (usize, &(DVec3, DVec3))| prey.get(k).copied().unwrap_or(true) && (*feet - a.p.pos).length() < kind.hunts && !fire(*feet);
+        if players.iter().enumerate().any(sees) {
+            (a.mind, a.until, a.go) = (Mind::Charge, tick + CHARGE_TICKS, DVec3::ZERO);
+            a.call = a.call.wrapping_add(1);
+            return false;
+        }
+    }
     // a player coming at it: flee, away from them
     for (feet, vel) in players {
         let rel = a.p.pos - *feet;
@@ -712,8 +727,7 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     if a.mind == Mind::Flee && tick < a.until {
         return false;
     }
-    let night = sun.dot(up) < -0.05;
-    if night {
+    if night && kind.hunts == 0.0 {
         a.mind = Mind::Sleep;
         return false;
     }
@@ -1173,6 +1187,39 @@ mod tests {
         assert_eq!(t, (deer.health as u64).div_ceil(4), "health {} in hits of 4 (the first at tick 1)", deer.health);
         assert!(h.find(id).is_none() && h.wounds.is_empty(), "gone, and its wound with it");
         assert_eq!(h.strike(&w, id, 4, at, t), Struck::Missed, "no such animal");
+    }
+
+    /// ADR 0402: a wolf leaves a player alone by day and hunts one near at night, not one by a fire nor one it may not bite;
+    /// struck by day, the whole pack charges.
+    #[test]
+    fn wolves_hunt_at_night_and_keep_off_a_fire() {
+        let mut w = world();
+        noon(&mut w);
+        let day = w.time;
+        let p = spawn(&w);
+        let c = w.bodies[0].centre;
+        let run = |w: &World, prey: bool| {
+            let mut h = herds();
+            h.tick(w, &[(p, DVec3::ZERO)], 0, 0.05);
+            let id = h.add(w, "wolf", (p - c).normalize(), DVec3::X, 0).unwrap();
+            let up = phys::up(w, p);
+            let me = h.find(id).unwrap().p.pos + phys::tangent(DVec3::X, up, DVec3::Y) * 6.0;
+            let bites = (1..200).map(|t| h.tick_with(w, &[(me, DVec3::ZERO)], &[prey], t, 0.05).len()).sum::<usize>();
+            (bites, h, id, me)
+        };
+        assert_eq!(run(&w, true).0, 0, "by day it lets a player be");
+        w.time = (0..48).map(|k| day + k as f64 * 1800.0 / 48.0).find(|t| w.sky.sun_dir(*t).dot((p - c).normalize()) < -0.5).expect("a night");
+        let (bites, _, _, me) = run(&w, true);
+        assert!(bites > 1, "at night it hunts: {bites}");
+        assert_eq!(run(&w, false).0, 0, "not one in creative");
+        w.fires.insert(w.block_at(me));
+        assert_eq!(run(&w, true).0, 0, "not one by a fire");
+        w.fires.clear();
+        w.time = day;
+        let (_, mut h, id, me) = run(&w, true);
+        let mate = h.add(&w, "wolf", (h.find(id).unwrap().p.pos - c).normalize(), DVec3::X, 200).unwrap();
+        assert_eq!(h.strike(&w, id, 1, me, 201), Struck::Hurt);
+        assert!([id, mate].iter().all(|i| h.find(*i).unwrap().mind == Mind::Charge), "struck, the pack charges");
     }
 
     /// ADR 0211: a hurt boar charges the nearest player and bites at most every `BITE_EVERY` while near, then

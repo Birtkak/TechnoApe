@@ -133,3 +133,29 @@ health = 2
 meat = 1
 meat_item = "raw fish"
 swims = true
+
+# The wolf (ADR 0402): a night hunter (`hunts`: metres), a little slower than a sprint. A lit fire keeps it off.
+[[creature]]
+name = "wolf"
+model = "wolf"
+plan = "quadruped"
+scale = 1.0
+walk_speed = 1.4
+run_speed = 6.2
+step = 0.55
+legs = ["leg_fl", "leg_fr", "leg_bl", "leg_br"]
+arms = []
+knees = ["shin_fl", "shin_fr", "shin_bl", "shin_br"]
+head = "head"
+tail = "tail"
+wings = []
+step_sound = "step.dirt"
+voice = "wolf.howl"
+swing = 26.0
+bob = 0.4
+sway = 6.0
+wag = 10.0
+health = 10
+meat = 2
+bite = 2
+hunts = 18

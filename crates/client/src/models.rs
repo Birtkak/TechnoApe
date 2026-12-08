@@ -238,11 +238,11 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
         &[("leg_l", 0.0, 1.0), ("leg_r", 0.0, 1.0), ("shin_l", 0.45, 1.0), ("shin_r", 0.45, 1.0)],
         &[("shin_l", 0.0, 0.45), ("shin_r", 0.0, 0.45)],
     ];
-    let mut add: Vec<(usize, engine::models::Bx, [u8; 3], bool)> = Vec::new();
+    let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
-        let leather = d.name.starts_with("leather");
-        let cloth = if leather { [122, 80, 46] } else { [196, 172, 112] };
+        let stuff = ["leather", "copper"].iter().position(|s| d.name.starts_with(s)).map_or(0, |k| k + 1);
+        let cloth = [[196, 172, 112], [122, 80, 46], [206, 116, 66]][stuff];
         for &(name, lo, hi) in COVER[k] {
             let Some(pi) = model.parts.iter().position(|p| p.name == name) else { continue };
             // a cap only over the boxes that reach the head's top: not the muzzle, not the ears
@@ -257,7 +257,7 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
                 }
                 let at = [b.at[0] - 1.0, b.at[1] + y0 - if lo <= 0.0 { 1.0 } else { 0.0 }, b.at[2] - 1.0];
                 let size = [b.size[0] + 2, (y1 - y0) as u32 + (lo <= 0.0) as u32, b.size[2] + 2];
-                add.push((pi, engine::models::Bx { at, size, turn: b.turn, uv: [0, 0] }, cloth, leather));
+                add.push((pi, engine::models::Bx { at, size, turn: b.turn, uv: [0, 0] }, cloth, stuff));
             }
         }
     }
@@ -274,14 +274,18 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
         }
     }
     let mut v = paint.h;
-    for (pi, mut b, cloth, leather) in add {
+    for (pi, mut b, cloth, stuff) in add {
         b.uv = [0, v];
         let (nw, nh) = (2 * (b.size[0] + b.size[2]), b.size[2] + b.size[1]);
         for y in 0..nh {
             for x in 0..nw {
-                // fibre woven, every third row darker and a checker of light; leather mottled, its edges stitched
+                // fibre woven, every third row darker and a checker of light; leather mottled, its edges stitched; copper in
+                // plates four rows high, the light on each one's upper edge, a rivet at every fourth pixel under it
                 let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
-                let k = if leather {
+                let row = y.saturating_sub(b.size[2]) % 4;
+                let k = if stuff == 2 {
+                    0.9 + n as f32 * 0.02 + [0.22, if x % 4 == 1 { 0.3 } else { 0.0 }, -0.04, -0.3][row as usize]
+                } else if stuff == 1 {
                     0.86 + n as f32 * 0.04 - if y == b.size[2] || y + 1 == nh { 0.25 } else { 0.0 }
                 } else {
                     1.0 - if y % 3 == 2 { 0.18 } else { 0.0 } + if (x + y) % 2 == 0 { 0.05 } else { -0.05 }

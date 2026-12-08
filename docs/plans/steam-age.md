@@ -11,8 +11,8 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] Parts several things share: copper pipe, bronze cog, blown glass, pressure gauge, pressure tank (steel)
 
 ## 2. Armour and what it is for
-- [ ] Copper armour: a leather piece and copper plates; a whole set takes a third off bites and falling rock, nothing off falls and fire
-- [ ] Wolves (more animals that bite)
+- [x] Copper armour: a leather piece and copper plates; a whole set takes a third off bites and falling rock, nothing off falls and fire
+- [x] Wolves: night hunters a lit fire keeps off
 - [ ] Bronze, iron and steel sets, if copper's is fun
 
 ## 3. Steam on your back

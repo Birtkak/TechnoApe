@@ -635,3 +635,13 @@ data/models/pressure gauge.toml
 data/models/pressure gauge.png
 data/models/pressure tank.toml
 data/models/pressure tank.png
+data/models/copper helmet.toml
+data/models/copper helmet.png
+data/models/copper chestplate.toml
+data/models/copper chestplate.png
+data/models/copper leggings.toml
+data/models/copper leggings.png
+data/models/copper boots.toml
+data/models/copper boots.png
+data/models/wolf.toml
+data/models/wolf.png

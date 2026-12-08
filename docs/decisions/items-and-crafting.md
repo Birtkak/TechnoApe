@@ -1173,6 +1173,12 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   hammer needs iron: without this copper armour would come after it.
 - **Packs, built**: basket, hide pack and frame pack had no recipe; each is made round the one before.
 - **Steel tools, built**: iron's grade, 8.0 fast and 1600 uses (taste default). Grade 4 stays for core mining (0284).
+- **Copper armour, built**: a leather piece and copper plates (14 a set), worn in the clothes' slots and as warm as the leather. Each piece's
+  `armour` is a share off a bite or a falling rock, the set a third; nothing off a fall, fire, cold or bad air. It does not wear
+  out (taste default).
+- **Wolves, built**: packs of 2 or 3 in the colder lands. By day they leave a player alone; at night one within 18 m is charged unless a
+  fire burns within 8 m of them. Struck, the whole pack charges. They run a little slower than a sprint, so one can get away while
+  not hungry (taste defaults).
 
 ## No longer holds
 

@@ -1020,3 +1020,42 @@ density = 2000
 stack = 4
 look = "iron"
 tip = ["Steel plates that hold steam in"]
+
+# Copper armour (ADR 0402): copper plates on the leather piece, as warm as it. `armour`: the share of a bite or a falling rock it
+# keeps off; the set a third.
+
+[[item]]
+name = "copper helmet"
+stack = 1
+look = "copper"
+wear = "head"
+warmth = 2.0
+armour = 0.07
+tip = ["blue: Worn: 2 C warmer against the cold", "yellow: Takes 7 % off bites and falling rock"]
+
+[[item]]
+name = "copper chestplate"
+stack = 1
+look = "copper"
+wear = "chest"
+warmth = 5.0
+armour = 0.13
+tip = ["blue: Worn: 5 C warmer against the cold", "yellow: Takes 13 % off bites and falling rock"]
+
+[[item]]
+name = "copper leggings"
+stack = 1
+look = "copper"
+wear = "legs"
+warmth = 3.0
+armour = 0.08
+tip = ["blue: Worn: 3 C warmer against the cold", "yellow: Takes 8 % off bites and falling rock"]
+
+[[item]]
+name = "copper boots"
+stack = 1
+look = "copper"
+wear = "feet"
+warmth = 2.0
+armour = 0.05
+tip = ["blue: Worn: 2 C warmer against the cold", "yellow: Takes 5 % off bites and falling rock"]

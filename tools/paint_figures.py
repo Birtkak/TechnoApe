@@ -29,6 +29,7 @@ RAMPS = {
     "ape fur": rich_rgb(20, 0.62, 0.0), "ape skin": rich_rgb(26, 0.6, 0.12),
     "boar bristle": rich_rgb(24, 0.32, -0.05), "boar snout": rich_rgb(8, 0.38, 0.12), "tusk": rich_rgb(45, 0.28, 0.30),
     "deer coat": rich_rgb(30, 0.62, 0.05), "deer pale": rich_rgb(38, 0.28, 0.26),
+    "wolf coat": rich_rgb(30, 0.10, -0.02), "wolf pale": rich_rgb(36, 0.14, 0.24), "wolf eye": rich_rgb(44, 0.95, 0.2),
     "hare fur": rich_rgb(32, 0.26, 0.05), "hare pale": rich_rgb(40, 0.12, 0.32), "hare pink": rich_rgb(355, 0.45, 0.22),
     "snake scale": rich_rgb(95, 0.55, 0.02), "snake belly": rich_rgb(60, 0.38, 0.22),
     "fish scale": rich_rgb(150, 0.30, 0.04), "fish belly": rich_rgb(55, 0.10, 0.34), "fish fin": rich_rgb(18, 0.55, 0.06),
@@ -464,6 +465,32 @@ def deer(m):
     m.add("tail", (2, -1, 1), (4, 5, 2), over(coat("deer pale", "tail", base=5.0, streak=0.2), lambda s: R("deer coat", 3.6) if s.f in ("top", "-z") and s.p[1] > 2 else None))
 
 
+def wolf(m):
+    """On the deer's rig (ADR 0402): a deep chest and a narrow waist, a ruff round a low neck, a long muzzle, a hanging brush."""
+    grey = coat("wolf coat", "wolf", base=2.6, top=1.0, streak=1.0)
+    back = lambda s: R("wolf coat", 0.9 + rnd("back", int(s.p[0]), int(s.p[2])) * 1.2) if s.f == "top" else None
+    pale = lambda s: R("wolf pale", 4.2 + rnd("pale", int(s.p[2])) * 0.8) if s.f == "bottom" or (s.f in ("+x", "-x", "+z") and s.q[1] < 2.5) else None
+    m.add("body", (1, -2, 17), (14, 14, 14), over(grey, back, pale))
+    m.add("body", (2.5, 0.5, 1), (11, 11, 17), over(grey, back, pale))
+    m.add("neck", (-1.5, -1, -2), (11, 13, 9), over(coat("wolf coat", "ruff", base=3.4, top=0.6, streak=1.8), back, lambda s: R("wolf pale", 4.4) if s.f in ("+z", "bottom") else None))
+    amber = lambda s: R("wolf eye", 5) if s.f == "+z" and 5 < s.p[1] < 7 and (1 < s.p[0] < 3 or 5 < s.p[0] < 7) else None
+    cheek = lambda s: R("wolf pale", 4.4) if s.f in ("+x", "-x", "+z") and s.p[1] < 4 else None
+    m.add("head", (-1, 1, 2), (10, 9, 8), over(grey, amber, cheek, back))
+    nose = lambda s: R("eye", 0.6) if s.p[2] > 15 and s.p[1] > 4 else None
+    mouth = lambda s: R("eye", 1.0) if s.f in ("+x", "-x") and 2.5 < s.p[1] < 3.5 else None
+    m.add("head", (2, 1.5, 10), (4, 4, 7), over(coat("wolf pale", "muzzle", base=3.2, streak=0.3), nose, mouth))
+    for x in (-0.5, 5.5):
+        m.add("head", (x, 10, 3), (3, 4, 2), over(coat("wolf coat", ("ear", x), base=1.4, streak=0.3), lambda s: R("wolf pale", 3.0) if s.f == "+z" and s.q[1] < 3 else None))
+    for leg in ("leg_fl", "leg_fr", "leg_bl", "leg_br"):
+        fur = coat("wolf coat", leg, base=2.8, streak=0.6, h=20)
+        m.add(leg, (-0.5, 9, -1), (5, 12, 6), fur)
+        m.add("shin" + leg[3:], (0.5, 0, 0.5), (3, 10, 3), over(fur, lambda s: R("wolf pale", 3.6) if s.p[1] < 4 else None))
+        m.add("shin" + leg[3:], (0.25, -0.25, 0.25), (4, 2, 5), coat("wolf pale", ("paw", leg), base=3.0, streak=0.2))
+    brush = coat("wolf coat", "brush", base=2.2, streak=1.4)
+    m.add("tail", (2, -3, 0), (4, 6, 4), brush)
+    m.add("tail", (1.5, -11, -1), (5, 9, 4), over(brush, lambda s: R("wolf coat", 0.6) if s.p[1] < -8 else None))
+
+
 def hare(m):
     fur = coat("hare fur", "hare", base=3.0, streak=0.8)
     belly = lambda s: R("hare pale", 4.6) if s.f == "bottom" or (s.f in ("+x", "-x", "+z") and s.p[1] < 2.5) else None
@@ -698,7 +725,7 @@ def make():
     ramps()
     written, total = [], 0
     looks = [(f"ape {s} {c}", lambda m, s=s, c=c: look(m, s, f"ape fur {c}")) for s in SPECIES for c in COATS]
-    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch), ("coal torch", coal_torch)] + looks:
+    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("wolf", wolf), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch), ("coal torch", coal_torch)] + looks:
         m = Figure(name)
         recipe(m)
         written += m.write()

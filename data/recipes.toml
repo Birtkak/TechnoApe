@@ -1173,6 +1173,31 @@ grid = ["SCS", "S S", "SSS"]
 key = { S = "steel plate", C = "copper pipe" }
 out = ["pressure tank", 1]
 
+# Copper armour (ADR 0402): plates riveted on the leather piece, 14 a set. At a workbench.
+[[recipe]]
+name = "copper helmet"
+grid = ["PPP", " L "]
+key = { P = "copper plate", L = "leather cap" }
+out = ["copper helmet", 1]
+
+[[recipe]]
+name = "copper chestplate"
+grid = ["PLP", "PPP"]
+key = { P = "copper plate", L = "leather chestpiece" }
+out = ["copper chestplate", 1]
+
+[[recipe]]
+name = "copper leggings"
+grid = ["PLP", "P P"]
+key = { P = "copper plate", L = "leather pants" }
+out = ["copper leggings", 1]
+
+[[recipe]]
+name = "copper boots"
+grid = ["PLP"]
+key = { P = "copper plate", L = "leather boots" }
+out = ["copper boots", 1]
+
 # The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
 # bronze drum and cylinder beaten round a pail, on a stone firebox. At a workbench.
 [[recipe]]
