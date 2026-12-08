@@ -7062,3 +7062,123 @@ ramp = "raw clay rich"
 name = "raw clay r8"
 rgb = "#aaa292"
 ramp = "raw clay rich"
+
+[[colour]]
+name = "steel r1"
+rgb = "#32313a"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r2"
+rgb = "#3e414a"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r3"
+rgb = "#4d545d"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r4"
+rgb = "#5d6b70"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r5"
+rgb = "#6e8384"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r6"
+rgb = "#829692"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r7"
+rgb = "#97a7a0"
+ramp = "steel rich"
+
+[[colour]]
+name = "steel r8"
+rgb = "#adb8b0"
+ramp = "steel rich"
+
+[[colour]]
+name = "brick r1"
+rgb = "#0e0707"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r2"
+rgb = "#1e110e"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r3"
+rgb = "#361f18"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r4"
+rgb = "#4f2f22"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r5"
+rgb = "#68422f"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r6"
+rgb = "#80573c"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r7"
+rgb = "#976e4b"
+ramp = "brick rich"
+
+[[colour]]
+name = "brick r8"
+rgb = "#ac865e"
+ramp = "brick rich"
+
+[[colour]]
+name = "hide leather r1"
+rgb = "#0e0807"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r2"
+rgb = "#110a07"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r3"
+rgb = "#2a1910"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r4"
+rgb = "#452a19"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r5"
+rgb = "#5e3e23"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r6"
+rgb = "#785330"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r7"
+rgb = "#906b3d"
+ramp = "hide leather rich"
+
+[[colour]]
+name = "hide leather r8"
+rgb = "#a9834c"
+ramp = "hide leather rich"

@@ -87,6 +87,24 @@ pub(crate) enum Pot {
     Empty,
     Full,
     Driven,
+    /// No crucible, but works that mix two inputs (the bloomery's glass): the second input shows.
+    Two,
+}
+
+/// The slots the window of the furnace `f` (its row `d`) shows.
+fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
+    use engine::furnace::{IN2, MOULD};
+    // a slot that holds something always shows, so nothing is ever out of reach (the review: the crucible
+    // taken out, or a save from before ADR 0324 with things there)
+    let held = f.slots[IN2].is_some() || f.slots[MOULD].is_some();
+    match (d.crucible.is_some(), f.crucible(d)) {
+        _ if d.driven => Pot::Driven,
+        (true, true) => Pot::Full,
+        (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
+        _ if held => Pot::Full,
+        (true, false) => Pot::Empty,
+        _ => Pot::None,
+    }
 }
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
@@ -198,7 +216,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
             // and the mould under it (the second input and the mould only with a crucible in: ADR 0324)
             let full = pot == Pot::Full;
-            for (k, at, shown) in [(IN, [x, y0], true), (IN2, [x + step, y0], full), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], true)] {
+            for (k, at, shown) in [(IN, [x, y0], true), (IN2, [x + step, y0], full || pot == Pot::Two), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::Two)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], true)] {
                 if shown {
                     l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
                 }
@@ -952,17 +970,32 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
     }
 }
 
+/// Glass takes sand and limestone: a fire with a work of two inputs shows both its slots, empty too.
+#[test]
+fn a_fire_that_mixes_two_shows_both_inputs() {
+    use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, IN2};
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    for (name, two) in [("bloomery", true), ("blast furnace", true), ("portable boiler", false), ("campfire", false), ("crusher", false)] {
+        let d = RECIPES.furnace(ITEMS.named(name).unwrap()).unwrap();
+        let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &Furnace::default())), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+        let has = |k: usize| l.spots.iter().any(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k);
+        assert!(has(IN) && has(IN2) == two && has(FUEL) != d.driven && has(CRUCIBLE) == d.crucible.is_some(), "{name}");
+    }
+}
+
 #[test]
 fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
-    let (bench, campfire, crucible, bloomery) = (id("workbench"), id("campfire"), id("crucible"), id("bloomery"));
+    let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
+    let (bloomery, blast) = (id("bloomery"), id("blast furnace"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, blast]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
-    assert_eq!(catalysts(fire("bloomery")), [bloomery]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery, blast]);
+    assert_eq!(catalysts(fire("blast furnace")), [blast]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
     for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![Cat::Crucible]), (campfire, vec![fire("campfire"), Cat::Crucible])] {
@@ -1581,18 +1614,7 @@ impl App {
         }
         match (&self.furnace, self.bench) {
             (Some(f), _) => {
-                use engine::furnace::{IN2, MOULD};
-                // a slot that holds something always shows, so nothing is ever out of reach (the review: the crucible
-                // taken out, or a save from before ADR 0324 with things there)
-                let held = f.1.slots[IN2].is_some() || f.1.slots[MOULD].is_some();
-                let pot = match self.furnace_def().map(|d| (d.crucible.is_some(), f.1.crucible(d))) {
-                    _ if self.furnace_def().is_some_and(|d| d.driven) => Pot::Driven,
-                    Some((true, true)) => Pot::Full,
-                    _ if held => Pot::Full,
-                    Some((true, false)) => Pot::Empty,
-                    _ => Pot::None,
-                };
-                Screen::Furnace(f.0, pot)
+                Screen::Furnace(f.0, self.furnace_def().map_or(Pot::None, |d| pot(d, &f.1)))
             }
             (None, Some(_)) => Screen::Bench,
             _ if self.creative => Screen::Creative,
@@ -1842,6 +1864,8 @@ impl App {
             let fits = |k: usize| f.slots[k].is_none_or(|t| t.item == st.item);
             // (only the slots the window shows: ADR 0324)
             let full = matches!(self.screen(), Screen::Furnace(_, Pot::Full));
+            // (with no crucible the second input takes only what mixes with the first: another ore there would stop both)
+            let mixes = matches!(self.screen(), Screen::Furnace(_, Pot::Two)) && self.furnace_def().zip(f.slots[IN]).is_some_and(|(d, a)| f.mixes(d, &RECIPES, Some((a.item, st.item))));
             // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
             let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven)) {
                 FUEL
@@ -1849,7 +1873,7 @@ impl App {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
             } else if RECIPES.mould(st.item) && full {
                 MOULD
-            } else if full && (!fits(IN) || f.slots[IN2].is_some_and(|t| t.item == st.item)) {
+            } else if (full || mixes) && (!fits(IN) || f.slots[IN2].is_some_and(|t| t.item == st.item)) {
                 IN2
             } else {
                 IN
@@ -2504,7 +2528,11 @@ impl App {
         let (i, u) = (spot(IN).unwrap_or_default(), spot(FUEL).unwrap_or_default());
         // the slots a crucible opens (ADR 0324): the arrow starts after the second input when it shows
         let j = spot(IN2).unwrap_or(i);
-        head(p, i[0], i[1], if spot(IN2).is_some() { "In (two to alloy)" } else { "In" });
+        head(p, i[0], i[1], match (spot(IN2), spot(MOULD)) {
+            (Some(_), Some(_)) => "In (two to alloy)",
+            (Some(_), None) => "In (two to mix)",
+            _ => "In",
+        });
         if let Some(m) = spot(MOULD) {
             head(p, m[0], m[1], "Mould");
         }
@@ -2546,11 +2574,20 @@ impl App {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
+        let blown = def.blast.is_none_or(|(by, _)| {
+            let at = self.furnace.as_ref().unwrap().0;
+            [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].into_iter().map(|d| Block { pos: at.pos + d, ..at }).any(|n| self.world.block(n) == by && self.turning.contains(&n))
+        });
+        // what its fire burns at by itself, the next fuel's when it is out
+        let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };
         let doing = match want {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => "Needs hotter fuel".into(),
+            // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
+            Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
             Some(w) => format!("Needs {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),

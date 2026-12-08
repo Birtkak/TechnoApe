@@ -1,0 +1,424 @@
+# A draft bellows (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the oak shaft through them, an eccentric wheel, a leather bag between two boards on four posts); made by tools/paint_machines.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [0.5, 0.0, 0.5]
+size = [4, 3, 31]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 2.75, 1.0]
+size = [3, 31, 3]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [1.0, 33.75, 1.0]
+size = [3, 31, 3]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [1.0, 2.75, 28.0]
+size = [3, 31, 3]
+uv = [94, 0]
+
+[[part.boxes]]
+at = [1.0, 33.75, 28.0]
+size = [3, 31, 3]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [1.25, 8.0, 3.5]
+size = [2, 3, 25]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [0.75, 11.0, 11.5]
+size = [3, 9, 9]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [27.5, 0.0, 0.5]
+size = [4, 3, 31]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [28.0, 2.75, 1.0]
+size = [3, 31, 3]
+uv = [70, 34]
+
+[[part.boxes]]
+at = [28.0, 33.75, 1.0]
+size = [3, 31, 3]
+uv = [82, 34]
+
+[[part.boxes]]
+at = [28.0, 2.75, 28.0]
+size = [3, 31, 3]
+uv = [94, 34]
+
+[[part.boxes]]
+at = [28.0, 33.75, 28.0]
+size = [3, 31, 3]
+uv = [106, 34]
+
+[[part.boxes]]
+at = [28.25, 8.0, 3.5]
+size = [2, 3, 25]
+uv = [118, 34]
+
+[[part.boxes]]
+at = [27.75, 11.0, 11.5]
+size = [3, 9, 9]
+uv = [172, 34]
+
+[[part.boxes]]
+at = [0.25, 64.0, 0.25]
+size = [31, 3, 31]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [11.0, 66.75, 11.0]
+size = [10, 3, 10]
+uv = [124, 68]
+
+[[part.boxes]]
+at = [-0.25, 64.5, 4.0]
+size = [32, 2, 3]
+uv = [164, 68]
+
+[[part.boxes]]
+at = [-0.25, 64.5, 25.0]
+size = [32, 2, 3]
+uv = [0, 102]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 9.0, 0.0]
+size = [5, 55, 4]
+uv = [70, 102]
+
+[[part.boxes]]
+at = [12.5, 7.0, -2.75]
+size = [7, 7, 7]
+uv = [88, 102]
+
+[[part.boxes]]
+at = [13.0, 24.0, -0.25]
+size = [6, 2, 4]
+uv = [116, 102]
+
+[[part.boxes]]
+at = [13.0, 46.0, -0.25]
+size = [6, 2, 4]
+uv = [136, 102]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 9.0, 28.0]
+size = [5, 55, 4]
+uv = [156, 102]
+
+[[part.boxes]]
+at = [12.5, 7.0, 27.75]
+size = [7, 7, 7]
+uv = [174, 102]
+
+[[part.boxes]]
+at = [13.0, 24.0, 27.75]
+size = [6, 2, 4]
+uv = [202, 102]
+
+[[part.boxes]]
+at = [13.0, 46.0, 27.75]
+size = [6, 2, 4]
+uv = [222, 102]
+
+[[part]]
+name = "fold 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 40.5, 5.0]
+size = [22, 3, 22]
+uv = [0, 161]
+
+[[part.boxes]]
+at = [7.5, 39.5, 7.5]
+size = [17, 7, 17]
+uv = [88, 161]
+
+[[part]]
+name = "fold 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.15, 45.3, 5.15]
+size = [22, 3, 22]
+uv = [156, 161]
+
+[[part.boxes]]
+at = [7.65, 44.3, 7.65]
+size = [17, 7, 17]
+uv = [0, 186]
+
+[[part]]
+name = "fold 2"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.3, 50.1, 5.3]
+size = [22, 3, 22]
+uv = [68, 186]
+
+[[part.boxes]]
+at = [7.8, 49.1, 7.8]
+size = [17, 7, 17]
+uv = [156, 186]
+
+[[part]]
+name = "fold 3"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.45, 54.9, 5.45]
+size = [22, 3, 22]
+uv = [0, 211]
+
+[[part.boxes]]
+at = [7.95, 53.9, 7.95]
+size = [17, 7, 17]
+uv = [88, 211]
+
+[[part]]
+name = "fold 4"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.6, 59.7, 5.6]
+size = [22, 3, 22]
+uv = [156, 211]
+
+[[part.boxes]]
+at = [8.1, 58.7, 8.1]
+size = [17, 7, 17]
+uv = [0, 236]
+
+[[part]]
+name = "board"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.25, 38.0, 4.25]
+size = [23, 2, 23]
+uv = [68, 236]
+
+[[part.boxes]]
+at = [14.0, 26.0, 14.0]
+size = [4, 12, 4]
+uv = [160, 236]
+
+[[part.boxes]]
+at = [12.0, 25.0, 10.0]
+size = [8, 2, 12]
+uv = [176, 236]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [32, 6, 6]
+uv = [0, 261]
+
+[[part.boxes]]
+at = [0.5, 13.0, 13.0]
+size = [31, 6, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [76, 261]
+
+[[part.boxes]]
+at = [0.75, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [150, 261]
+
+[[part.boxes]]
+at = [30.25, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [168, 261]
+
+[[part.boxes]]
+at = [13.5, 12.5, 2.0]
+size = [5, 7, 18]
+uv = [186, 261]
+
+[[part.boxes]]
+at = [13.56, 12.5, 2.0]
+size = [5, 7, 18]
+turn = [45.0, 0.0, 0.0]
+uv = [186, 261]
+
+[[part.boxes]]
+at = [13.62, 12.5, 2.0]
+size = [5, 7, 18]
+turn = [90.0, 0.0, 0.0]
+uv = [186, 261]
+
+[[part.boxes]]
+at = [13.68, 12.5, 2.0]
+size = [5, 7, 18]
+turn = [135.0, 0.0, 0.0]
+uv = [186, 261]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [232, 261]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [244, 261]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 1.0, turn = [90, 0, 0] },
+  { part = "shaft", t = 2.0, turn = [180, 0, 0] },
+  { part = "shaft", t = 3.0, turn = [270, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+  { part = "fold 0", t = 0.0, move = [0, 0.0, 0] },
+  { part = "fold 0", t = 0.5, move = [0, 0.884, 0] },
+  { part = "fold 0", t = 1.0, move = [0, 1.25, 0] },
+  { part = "fold 0", t = 1.5, move = [0, 0.884, 0] },
+  { part = "fold 0", t = 2.0, move = [0, 0.0, 0] },
+  { part = "fold 0", t = 2.5, move = [0, -0.884, 0] },
+  { part = "fold 0", t = 3.0, move = [0, -1.25, 0] },
+  { part = "fold 0", t = 3.5, move = [0, -0.884, 0] },
+  { part = "fold 0", t = 4.0, move = [0, -0.0, 0] },
+  { part = "fold 1", t = 0.0, move = [0, 0.0, 0] },
+  { part = "fold 1", t = 0.5, move = [0, 0.707, 0] },
+  { part = "fold 1", t = 1.0, move = [0, 1.0, 0] },
+  { part = "fold 1", t = 1.5, move = [0, 0.707, 0] },
+  { part = "fold 1", t = 2.0, move = [0, 0.0, 0] },
+  { part = "fold 1", t = 2.5, move = [0, -0.707, 0] },
+  { part = "fold 1", t = 3.0, move = [0, -1.0, 0] },
+  { part = "fold 1", t = 3.5, move = [0, -0.707, 0] },
+  { part = "fold 1", t = 4.0, move = [0, -0.0, 0] },
+  { part = "fold 2", t = 0.0, move = [0, 0.0, 0] },
+  { part = "fold 2", t = 0.5, move = [0, 0.53, 0] },
+  { part = "fold 2", t = 1.0, move = [0, 0.75, 0] },
+  { part = "fold 2", t = 1.5, move = [0, 0.53, 0] },
+  { part = "fold 2", t = 2.0, move = [0, 0.0, 0] },
+  { part = "fold 2", t = 2.5, move = [0, -0.53, 0] },
+  { part = "fold 2", t = 3.0, move = [0, -0.75, 0] },
+  { part = "fold 2", t = 3.5, move = [0, -0.53, 0] },
+  { part = "fold 2", t = 4.0, move = [0, -0.0, 0] },
+  { part = "fold 3", t = 0.0, move = [0, 0.0, 0] },
+  { part = "fold 3", t = 0.5, move = [0, 0.354, 0] },
+  { part = "fold 3", t = 1.0, move = [0, 0.5, 0] },
+  { part = "fold 3", t = 1.5, move = [0, 0.354, 0] },
+  { part = "fold 3", t = 2.0, move = [0, 0.0, 0] },
+  { part = "fold 3", t = 2.5, move = [0, -0.354, 0] },
+  { part = "fold 3", t = 3.0, move = [0, -0.5, 0] },
+  { part = "fold 3", t = 3.5, move = [0, -0.354, 0] },
+  { part = "fold 3", t = 4.0, move = [0, -0.0, 0] },
+  { part = "fold 4", t = 0.0, move = [0, 0.0, 0] },
+  { part = "fold 4", t = 0.5, move = [0, 0.177, 0] },
+  { part = "fold 4", t = 1.0, move = [0, 0.25, 0] },
+  { part = "fold 4", t = 1.5, move = [0, 0.177, 0] },
+  { part = "fold 4", t = 2.0, move = [0, 0.0, 0] },
+  { part = "fold 4", t = 2.5, move = [0, -0.177, 0] },
+  { part = "fold 4", t = 3.0, move = [0, -0.25, 0] },
+  { part = "fold 4", t = 3.5, move = [0, -0.177, 0] },
+  { part = "fold 4", t = 4.0, move = [0, -0.0, 0] },
+  { part = "board", t = 0.0, move = [0, 0.0, 0] },
+  { part = "board", t = 0.5, move = [0, 0.884, 0] },
+  { part = "board", t = 1.0, move = [0, 1.25, 0] },
+  { part = "board", t = 1.5, move = [0, 0.884, 0] },
+  { part = "board", t = 2.0, move = [0, 0.0, 0] },
+  { part = "board", t = 2.5, move = [0, -0.884, 0] },
+  { part = "board", t = 3.0, move = [0, -1.25, 0] },
+  { part = "board", t = 3.5, move = [0, -0.884, 0] },
+  { part = "board", t = 4.0, move = [0, -0.0, 0] },
+]
+event = [{ t = 3.2, sound = "bellows.puff", point = "bag" }]
+
+[[state]]
+name = "working"
+clip = "turn"
+
+[[point]]
+name = "bag"
+part = "body"
+at = [4, 12, 4]

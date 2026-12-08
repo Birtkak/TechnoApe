@@ -603,3 +603,11 @@ data/models/copper wire.toml
 data/models/copper wire.png
 data/models/chute.toml
 data/models/chute.png
+data/models/steel ingot.toml
+data/models/steel ingot.png
+data/models/steel plate.toml
+data/models/steel plate.png
+data/models/bellows.toml
+data/models/bellows.png
+data/models/blast furnace.toml
+data/models/blast furnace.png
