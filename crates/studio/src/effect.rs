@@ -75,7 +75,7 @@ pub const CHOICES: &[(&str, &str, &[&str], &str)] = &[
     ("Start", "start", &["point", "block", "faces", "ring", "cone", "box"], "where the particles start"),
     ("Life", "ground", &["none", "stop", "bounce", "die", "pile"], "what a particle does on the ground"),
     ("Look", "look", &["square", "debris", "block", "texture", "model"], "what a particle is"),
-    ("Look", "face", &["camera", "flight", "tumble", "puff"], "how it lies: facing you, along its flight, tumbling, or a round billow facing you"),
+    ("Look", "face", &["camera", "flight", "tumble", "puff"], "how it lies: facing you, along its flight, tumbling, or a billow of gas in small cubes (squares only)"),
 ];
 
 /// A ready shape of a curve over a particle's life: (name, help, points).

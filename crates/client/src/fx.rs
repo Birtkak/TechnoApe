@@ -40,8 +40,8 @@ pub enum Face {
     Flight,
     /// Turning about an axis of its own (a leaf, a chip).
     Tumble,
-    /// Facing the camera as a ragged round billow lit as a ball (a fireball's, a cloud's: a square a
-    /// hundred metres across reads as a flat panel; ADR 0340).
+    /// A billow of gas: a ball of small level cubes, shaped and lit as the clouds are, that crumbles as it ages
+    /// (smoke, steam, ash, dust, a fireball; ADR 0340, 0395). Its spin is not drawn.
     Puff,
 }
 
@@ -456,6 +456,9 @@ fn check(r: &mut Row, names: &[String], palette: &Palette, maps: &Path) -> Resul
     if r.face != Face::Camera && matches!(r.look, Look::Debris | Look::Block) {
         return no("debris always tumbles and a block lies in its cell: no face");
     }
+    if r.face == Face::Puff && r.look != Look::Square {
+        return no("a puff is a square's face");
+    }
     // each start's own numbers, and only with it
     let fits = |s: Start, given: bool| given == (r.start == s);
     if !fits(Start::Ring, r.radius != 0.0) || !(r.radius >= 0.0) {
@@ -863,7 +866,7 @@ pub(crate) const fn look_bits(look: u32) -> u32 {
 
 /// A particle as the shader reads it (`FxP` in shader_sky_fx.wgsl), 36 bytes: where, its edge now, the block
 /// (`block_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
-/// its turn, `a`, `b` as `P` has them, and its body's slot (`slot_word`; ADR 0359: was a lane of 4 bits in info).
+/// its turn (a billow's share of life gone), `a`, `b` as `P` has them, and its body's slot (`slot_word`; ADR 0359: was a lane of 4 bits in info).
 /// (Nine words, no vec3 among them: the shader's array stride is 36, not 48.)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable, Debug, PartialEq)]
@@ -1594,6 +1597,10 @@ impl Fx {
                     a = pack_dir(q.v);
                     angle = q.v.length() / 30.0;
                 }
+                // (a billow crumbles as it ages, ADR 0395)
+                if r.face == Face::Puff {
+                    angle = x;
+                }
             }
             self.out.push(FxGpu { p: q.p.to_array(), size, info, angle, a, b, body: slot_word(q.body) });
             i += 1;
@@ -2056,8 +2063,28 @@ mod tests {
         assert!(bad("[[effect]]\nname='a'\ncount=1\nlife=[0,1]\nsize=[0.1,0.1]\nlook='debris'"));
         assert!(bad("[[effect]]\nname='a'\ncount=1000\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'"));
         assert!(bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='square'"));
+        // (a billow has a colour, not a texture or a model: ADR 0395)
+        let puff = |look: &str| format!("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nface='puff'\n{look}");
+        assert!(bad(&puff("look='texture'\ntexture='stone'")));
+        assert!(!bad(&puff("look='square'\ncolour=[1,1,1]")));
         assert!(bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'\nwind=2"));
         assert!(!bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'"));
+    }
+
+    /// ADR 0395: a billow's share of life gone goes to its shader, which crumbles it by that.
+    #[test]
+    fn a_billow_is_drawn_by_its_age() {
+        let w = world();
+        let at = At::point(0, w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0, glam::DVec3::ZERO, 0.0);
+        let mut fx = Fx::new(true, 4096, 1.0, 7);
+        fx.play(id("dust"), &at);
+        fx.step(&w, 0.1);
+        let young = fx.drawn()[0].angle;
+        for _ in 0..4 {
+            fx.step(&w, 0.1);
+        }
+        let old = fx.drawn()[0].angle;
+        assert!(young > 0.0 && (old / young - 5.0).abs() < 1e-3 && old < 1.0, "{young} {old}");
     }
 
     /// ADR 0340: a row played k times as large: its particles k times the size, as the same seed's at 1.
