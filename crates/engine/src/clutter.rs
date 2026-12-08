@@ -1133,7 +1133,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let mut w = World::new(256, 32, 1);
         let key = Key { body: 0, face: 2, level: 0, pos: IVec3::new(1, 2, 1) };
         let at = key.pos * CS;
-        // columns (k, 0) to (k, 31) by layer, -2 to CS + 1, and the neighbours' columns beside the chunk
+        // a column a layer, -2 to CS + 1 (rows 5 and 6), and the next chunk's columns beside this one
         for (n, dz) in (-2..CS + 2).enumerate() {
             let n = n as i32;
             w.set_block(Block { body: 0, face: 2, pos: at + IVec3::new(n % CS, 5 + n / CS, dz) }, 1);
