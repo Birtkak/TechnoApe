@@ -454,6 +454,14 @@ def ingot(metal_name, ramp, look):
     return m.write(look, "a cast bar, narrower on top", item=0.4)
 
 
+def plate(metal_name, ramp, look):
+    """A trip hammer's plate (ADR 0399): an ingot beaten wide and thin, its corners knocked off."""
+    m = Model(f"{metal_name} plate")
+    m.box((7, 0, 10), (18, 1, 12), metal("plate", None, ramp))
+    m.box((8, 0.1, 9), (16, 1, 14), metal("plate long", None, ramp))
+    return m.write(look, "a beaten plate, its corners off", item=0.4)
+
+
 def clay(seed, inside=None):
     """Hand-built fired clay (the crucible, ADR 0141): coils laid round and smoothed, so a darker line every few
     rows, wavering; paler and drier toward the top, soot under the rim, a crack or two; the top face the rim's
@@ -1122,7 +1130,7 @@ def dev_tools():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

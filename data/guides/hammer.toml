@@ -1,0 +1,25 @@
+# The trip hammer's guide (ADR 0399; its numbers data/shafts.toml and data/recipes.toml). The line lies at turn 0, along z.
+title = "Trip hammer"
+of = ["trip hammer", "copper plate", "bronze plate", "iron plate"]
+size = [3, 2, 4]
+floor = "grass"
+
+[[step]]
+text = "A trip hammer beats ingots into plates. It is made at a workbench: 4 iron ingots, 4 planks and a wooden shaft."
+place = [{ at = [1, 0, 2], block = "trip hammer" }]
+callout = [{ at = [1, 0, 2], text = "trip hammer" }]
+
+[[step]]
+text = "Set a turning shaft or a gearbox beside it: it lines up, and cams on its shaft lift the head and let it drop."
+place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block = "wooden shaft" }]
+callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
+
+[[step]]
+text = "Right click it: a copper, bronze or iron ingot in, a plate out. Chests and chutes over and under it keep it going."
+state = [
+    { at = [1, 0, 0], state = "working" },
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+]
+highlight = [[1, 0, 2]]
+callout = [{ at = [1, 0, 2], text = "1 ingot: 1 plate" }]

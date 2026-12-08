@@ -80,7 +80,7 @@ what comes out, and the condition it holds now (ADR 0137).
 | 20-30 min | pans copper nuggets, melts them in the crucible, casts a pick and an axe | the stream's gravel | wash, melt, cast |
 | to hour 2 | walks to tin, burns charcoal, makes bronze; a hand crank lifts water and turns a millstone | the tin vein a walk away, wood | melt (two metals), mill |
 | hours 2-6 | boiler, steam engine, wooden then bronze cogs; crusher, saw, bellows on one shaft; farm and oven | wood, water, bronze | the shaft machines |
-| hours 6-10 | the bloomery, iron and lodestone; the steam generator | bog iron | the age ends at the first electricity |
+| hours 6-10 | the bloomery and iron; plates, wire, glass, lead, steel; the steam generator | bog iron, sand, limestone, galena | the age ends at the first circuit (ADR 0399) |
 
 **Plant fibre** (the developer, 2026-11-14; ADR 0147): cut by hand from the small plants (grass, ferns,
 reeds; how many from which is `gives` in `data/clutter.toml`). It is for **cord** and for **hafting tools**: a

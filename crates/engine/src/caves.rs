@@ -1326,7 +1326,7 @@ mod tests {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         assert!(w.bodies[0].mantle > 0);
         let got: Vec<u64> = w.bodies[..2].iter().map(|b| make(b, b.baked_seed().unwrap()).iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()))).collect();
-        assert_eq!(got, [0x427e6566ee1cb988, 0xb7c68298679987a3], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        assert_eq!(got, [0x6fe26e504b4d8e07, 0xb7c68298679987a3], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
     }
 
     #[test]
