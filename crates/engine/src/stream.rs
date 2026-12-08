@@ -1485,6 +1485,10 @@ impl Streamer {
             }
             s.state = new;
             s.shown_v = r.version;
+            // changed again while this one was out: no list holds that ask (`cull` drops what has a job out)
+            if s.shown_v < s.want_v {
+                self.touched.push(r.key);
+            }
             st.applied += 1;
         }
     }
@@ -2515,6 +2519,42 @@ mod tests {
         }
         s.evict(f.max(1));
         assert!(!s.dirty && s.dirty_on[piece], "an eviction of one piece's slots dirtied {} (all: {})", if s.dirty_on[piece] { "it" } else { "not it" }, s.dirty);
+    }
+
+    /// A chunk changed again while the job of its last change is out is asked for once that older mesh lands, though
+    /// nothing makes the camera's body walk again: the second of two quick clicks was drawn only after a walk of 4 m.
+    #[test]
+    fn a_change_during_a_chunks_job_is_asked_when_it_lands() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].centre + DVec3::Y * (w.bodies[0].height(DVec3::Y) + 2.0);
+        settle(&mut s, &w, cam);
+        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let k = s.walk.as_ref().unwrap().draws.iter().map(|d| d.0.key).find(|k| k.level == 0).unwrap();
+        let click = |s: &mut Streamer| {
+            let sl = s.slots.get_mut(&k).unwrap();
+            sl.want_v += 1;
+            sl.urgent = sl.want_v;
+            s.touched.push(k); // as `touch_block` does
+            s.send_touched(&w);
+        };
+        let asked = |s: &mut Streamer| {
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            reqs.iter().any(|r| r.1 == k)
+        };
+        click(&mut s);
+        assert!(s.slots.get(&k).unwrap().inflight && !asked(&mut s));
+        click(&mut s);
+        assert!(!asked(&mut s), "its job is out");
+        let walks = s.walks;
+        while s.slots.get(&k).unwrap().inflight {
+            s.apply(usize::MAX, &mut FrameStats::default(), |_, _| ());
+            std::thread::yield_now();
+        }
+        assert!(asked(&mut s), "the second change");
+        assert_eq!(s.walks, walks, "without a walk");
     }
 
     /// Riding a piece after a break (bugs/2026-12-03_17-28-50, 5 fps): its own meshes land every frame, the look turns
