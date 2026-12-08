@@ -1,0 +1,25 @@
+# The wire drawer's guide (ADR 0399; its numbers data/shafts.toml and data/recipes.toml). The line lies at turn 0, along z.
+title = "Wire drawer"
+of = ["wire drawer", "copper wire"]
+size = [3, 2, 4]
+floor = "grass"
+
+[[step]]
+text = "A wire drawer pulls copper plate into wire. It is made at a workbench: 2 iron plates from a trip hammer, 6 planks and a wooden shaft."
+place = [{ at = [1, 0, 2], block = "wire drawer" }]
+callout = [{ at = [1, 0, 2], text = "wire drawer" }]
+
+[[step]]
+text = "Set a turning shaft or a gearbox beside it: it lines up, and its drum pulls the copper through the die."
+place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block = "wooden shaft" }]
+callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
+
+[[step]]
+text = "Right click it: a copper plate in, 2 coils of wire out. Wire makes copper cable and the electric lamp."
+state = [
+    { at = [1, 0, 0], state = "working" },
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+]
+highlight = [[1, 0, 2]]
+callout = [{ at = [1, 0, 2], text = "1 plate: 2 coils" }]

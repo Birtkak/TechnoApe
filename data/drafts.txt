@@ -597,3 +597,7 @@ data/models/bronze plate.toml
 data/models/bronze plate.png
 data/models/iron plate.toml
 data/models/iron plate.png
+data/models/wire drawer.toml
+data/models/wire drawer.png
+data/models/copper wire.toml
+data/models/copper wire.png

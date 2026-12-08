@@ -208,3 +208,6 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The trip hammer (ADR 0399), at a workbench (`["III", "PSP", "PIP"]`: 4 iron ingots, 4 planks, a wooden shaft): lines up with a shaft
   or gearbox as the crusher does; right click: a copper, bronze or iron ingot in In gives a plate of it (4 s at full rate).
   Iron plates make the empty tank, the electric flywheel and the electrolyser. `/give trip_hammer`. Check: `cargo test -p server trip_hammer`.
+- The wire drawer (ADR 0399), at a workbench (`["PIP", "PSP", "PIP"]`: 2 iron plates, 6 planks, a wooden shaft): on a shaft as the
+  trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils make 3 copper cable, one and
+  a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.

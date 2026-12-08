@@ -3035,7 +3035,7 @@ want {want:?}");
     fn a_machines_shaft_turns_true_and_with_the_line() {
         use engine::models::{Bx, PIXEL};
         let line = shipped("wooden shaft");
-        for name in ["crusher", "sawmill", "trip hammer", "portable boiler"] {
+        for name in ["crusher", "sawmill", "trip hammer", "wire drawer", "portable boiler"] {
             let l = shipped(name);
             let m = &l.model;
             let p = m.parts.iter().position(|p| p.name == "shaft").unwrap();
@@ -3130,7 +3130,7 @@ want {want:?}");
     /// and the crusher has one on each of its four sides; nothing else of them waits for a side.
     #[test]
     fn the_connected_parts_face_the_way_they_join() {
-        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1), ("sawmill", 1), ("trip hammer", 1), ("gearbox", 1)] {
+        for (name, rows) in [("wooden shaft", 2), ("water wheel", 2), ("crusher", 1), ("sawmill", 1), ("trip hammer", 1), ("wire drawer", 1), ("gearbox", 1)] {
             let l = shipped(name);
             let sides = l.links.iter().fold(0, |a, b| a | b);
             assert_eq!(sides.count_ones(), if rows == 2 { 2 } else { 4 }, "{name}: {sides:b}");
