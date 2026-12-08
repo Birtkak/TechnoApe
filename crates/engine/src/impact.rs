@@ -949,7 +949,8 @@ impl Meteoroid {
             return None;
         }
         let hit = crate::edit::aim(world, from, d / len, len);
-        self.drag(world, hit.map_or(self.p, |h| world.block_centre(h.1)), d / len, len);
+        let at = hit.map_or(self.p, |h| world.block_centre(h.1));
+        self.drag(world, at, d / len, at.distance(from).min(len));
         hit
     }
 
@@ -1002,12 +1003,17 @@ impl Meteoroid {
     }
 }
 
-/// Its path for `ticks` ticks of `dt` from `p` at `v`, by gravity alone (`Meteoroid::fly`), one point a tick from
-/// the start: what a client draws it along.
-pub fn flight(world: &World, p: DVec3, v: DVec3, dt: f64, ticks: usize) -> Vec<DVec3> {
-    let mut m = Meteoroid { p, v, size: 0.0 };
+/// Its path for `ticks` ticks of `dt` from `p` at `v`, `size` m, by gravity and a liquid's drag (as `Meteoroid::step`,
+/// unswept), one point a tick from the start: what a client draws it along.
+pub fn flight(world: &World, p: DVec3, v: DVec3, size: f64, dt: f64, ticks: usize) -> Vec<DVec3> {
+    let mut m = Meteoroid { p, v, size };
     std::iter::once(p).chain((0..ticks).map(|_| {
+        let from = m.p;
         m.fly(world, dt);
+        let (d, len) = ((m.p - from).normalize_or_zero(), m.p.distance(from));
+        if world.altitude(m.p) < CLEAR_M {
+            m.drag(world, m.p, d, len);
+        }
         m.p
     })).collect()
 }
@@ -1067,6 +1073,11 @@ mod flight_tests {
         assert!((20.0..60.0).contains(&v), "a block straight down at {v:.0} m/s");
         let (v, c) = met(block_size(), (d.any_orthonormal_vector() - d * 0.25).normalize() * 120.0);
         assert!(v < 20.0 && !matches!(c, Contact::Crater(_)), "a block on a slant at {v:.0} m/s: {c:?}");
+        // and the path a client draws is slowed as the rock is, not flown on into the floor
+        let m = Meteoroid { p: b.centre + d * (sea + 5.0), v: -d * 120.0, size: block_size() };
+        let (ticks, _, _) = m.predict(&w, DT, 2000).expect("it meets the floor");
+        let end = *flight(&w, m.p, m.v, m.size, DT, ticks).last().unwrap();
+        assert!((end - b.centre).length() > b.height(d) - 4.0, "drawn {:.0} m under the floor", b.height(d) - (end - b.centre).length());
         let (v, c) = met(60.0, -d * 300.0);
         assert!(v > 290.0 && matches!(c, Contact::Crater(_)), "a 60 m rock at {v:.0} m/s: {c:?}");
     }
@@ -1109,7 +1120,7 @@ mod flight_tests {
         let (hit, down) = ground(&w);
         let m = Meteoroid { p: w.block_centre(hit) - down * 50.0, v: -down * 5000.0, size: 1.0 };
         assert_eq!(m.predict(&w, DT, 200), None);
-        assert_eq!(flight(&w, m.p, m.v, DT, 3).len(), 4);
+        assert_eq!(flight(&w, m.p, m.v, m.size, DT, 3).len(), 4);
     }
 }
 

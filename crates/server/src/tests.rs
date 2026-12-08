@@ -7930,6 +7930,27 @@ fn ejecta_far_off_sink_without_waking_the_water() {
     }
 }
 
+/// ADR 0396: a small meteorite called down on the sea is slowed by it and still arrives (the review: it ran out of the
+/// time it was foreseen in, "it would miss the ground").
+#[test]
+fn a_small_meteorite_is_foreseen_through_the_sea() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(1536, 32, 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let b = &s.world.bodies[0];
+    let sea = b.layer_r(b.sea.unwrap());
+    let d = (0..4000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 2000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).min_by(|a, c| b.height(*a).total_cmp(&b.height(*c))).unwrap();
+    let at = b.centre + d * (sea + 2.0);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: at.to_array(), fwd: d.any_orthonormal_vector().as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Chat("/meteor ahead 0.3 300 10".into()));
+    s.tick();
+    assert_eq!(s.meteors.len(), 1, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
+}
+
 /// ADR 0350: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
 /// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
 /// iron), which throws nothing (the review: craters bred craters).
@@ -7943,7 +7964,7 @@ fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     let id = s.throw_body(&t);
     s.flying.push((id, s.tick));
     // on the path by gravity alone a client draws (`impact::flight`), not the solver's
-    let path = engine::impact::flight(&s.world, t.pos, t.v, 1.0 / TICK_HZ, 20);
+    let path = engine::impact::flight(&s.world, t.pos, t.v, engine::impact::block_size(), 1.0 / TICK_HZ, 20);
     for _ in 0..20 {
         s.tick();
     }

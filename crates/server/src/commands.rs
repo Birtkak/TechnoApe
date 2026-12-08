@@ -1257,7 +1257,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 // forward as each tick will fly it, to foresee where and when it strikes
                 let dt = 1.0 / TICK_HZ as f64;
                 let m = engine::impact::Meteoroid::aimed(world, world.block_centre(hit), dir * s.speed, s.size, secs, dt);
-                let Some((ticks, hit, v)) = m.predict(world, dt, (secs * TICK_HZ as f64) as usize + 2 * TICK_HZ as usize) else {
+                // (a minute over: a small one sinks through a deep sea at some m/s)
+                let Some((ticks, hit, v)) = m.predict(world, dt, ((secs + 60.0) * TICK_HZ) as usize) else {
                     return "it would miss the ground".into();
                 };
                 let (s, dir) = engine::impact::Meteoroid { v, ..m }.strike(world, hit);

@@ -401,3 +401,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0391 | The crusher is a roller on a shaft of its own that lines up, joins and turns with the one beside it (`links::turn`) | [items-and-crafting.md](items-and-crafting.md) - The crusher's own shaft | in force |
 | 0392 | Clouds of lit cubes in three decks, and gas that looks like them | [rendering-and-lighting.md](rendering-and-lighting.md) - Clouds of lit cubes in three decks | in force |
 | 0395 | Billows of gas are balls of lit cubes | [rendering-and-lighting.md](rendering-and-lighting.md) - Billows of gas are balls of lit cubes | in force |
+| 0396 | A liquid slows a meteoroid by its size; a strike's ejecta that come down in one far from every player are gone (`Meteoroid::drag`, `SINK_M`) | [physics-and-destruction.md](physics-and-destruction.md) - Water slows a rock, and ejecta far from everyone sink unseen | in force |
