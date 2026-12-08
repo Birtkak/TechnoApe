@@ -511,14 +511,16 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
 
 /// How far from the eye a grapple gun's hook flies, m, and how fast it pulls its player, m/s.
 pub const HOOK_REACH: f64 = 24.0;
-const HOOK_PULL: f64 = 14.0;
+pub const HOOK_PULL: f64 = 14.0;
 
 /// The velocity a grapple gun's hook gives in the step `inp` takes `p` through (ADR 0402), slowing as it gets there; None: no hook,
 /// or it holds nothing (its block gone, or far off after a teleport). Onto the block where there is room to stand, else up to
 /// it, and there it hangs.
 pub fn hooked(world: &World, p: &Player, inp: &Input) -> Option<DVec3> {
     let b = inp.hook.filter(|b| inp.fly <= 0.0 && b.face < 6 && (b.body as usize) < world.bodies.len() && b.body as usize == world.frame_at(p.pos))?;
-    if !world.in_grid(b) || !BLOCKS.solid(world.block(b)) {
+    // (a block off its face has no column to look up)
+    let side = 0..world.bodies[b.body as usize].n;
+    if !side.contains(&b.pos.x) || !side.contains(&b.pos.y) || !world.in_grid(b) || !BLOCKS.solid(world.block(b)) {
         return None;
     }
     let (up, c) = (up(world, p.pos), world.block_centre(b));
@@ -1000,6 +1002,7 @@ mod tests {
         assert!((p.pos - spot).dot(up) < h - 1.0);
         // nothing to hold
         assert!(hooked(&w, &p, &pull(at(0, 11))).is_none() && hooked(&w, &p, &pull(Block { body: 99, ..feet })).is_none());
+        assert!([-1, 10_000_000, i32::MIN].iter().all(|&x| hooked(&w, &p, &pull(Block { pos: glam::IVec3::new(x, 5, 100), ..feet })).is_none()), "off its face");
         p.pos = spot + up * 60.0;
         assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
     }

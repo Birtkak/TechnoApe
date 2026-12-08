@@ -55,7 +55,8 @@ impl App {
     pub(crate) fn hook_held(&mut self, inp: &Input) -> Option<Block> {
         let hook = self.hook;
         let gun = engine::items::grapple_at(&self.inv, self.slot) && engine::items::steam_worn(&self.inv).is_some_and(|s| s.1 > 0.0);
-        let held = gun && self.dead.is_none() && self.seat.is_none() && !self.spectator && phys::hooked(&self.world, &self.me, &Input { hook, ..*inp }).is_some();
+        // (a menu or the chat open takes the button's release)
+        let held = gun && self.menu.is_none() && !self.texting() && self.dead.is_none() && self.seat.is_none() && !self.spectator && phys::hooked(&self.world, &self.me, &Input { hook, ..*inp }).is_some();
         if !held {
             self.let_go();
         }

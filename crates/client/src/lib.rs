@@ -315,6 +315,7 @@ impl ApplicationHandler for App {
                     self.dig_again = false;
                     self.held = None;
                     self.looking = false;
+                    self.let_go();
                     self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
                     // nor a zoom held, a pick-up, a slider or the dock dragged

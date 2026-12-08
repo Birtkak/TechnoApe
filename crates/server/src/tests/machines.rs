@@ -379,4 +379,19 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
     assert!((items::steam_worn(&s.clients[0].slots).unwrap().1 - left).abs() < 0.01, "hanging takes none");
     s.clients[0].slots[items::WORN] = None;
     assert!(fire(&mut s, 0, 0.5) < high - 1.0, "no steam: it falls");
+    // a block off its face is refused, and a fall is no softer for a hook fired at the ground just over it
+    s.clients[0].slots[items::WORN] = Some(Stack::new(id("steam tank"), 1));
+    l[0].send(ToServer::Hook { from: 0, at: Some(Block { pos: glam::IVec3::new(10_000_000, 5, 100), ..air }) });
+    s.tick();
+    let ground = Block { pos: air.pos + glam::IVec3::new(0, 0, 2), ..air };
+    s.world.set_block(ground, BLOCKS.id("granite"));
+    let low = s.world.block_centre(ground) + up * 1.3;
+    let c = &mut s.clients[0];
+    (c.phys.pos, c.phys.vel, c.was, c.vitals) = (low, up * -40.0, up * -40.0, Default::default());
+    let full = c.vitals.health;
+    l[0].send(ToServer::Hook { from: 0, at: Some(ground) });
+    let next = s.clients[0].acked + 1;
+    l[0].send(ToServer::steps(next, vec![Input { t: s.world.time, ..Default::default() }; 12]));
+    wait(&mut s, 0.5);
+    assert!(s.clients[0].vitals.health < full, "{} of {full}", s.clients[0].vitals.health);
 }

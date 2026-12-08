@@ -499,6 +499,7 @@ impl Server {
                     Recv::Msg(ToServer::Charts(_)) => {}
                     Recv::Msg(ToServer::Beam(b)) => self.aim_beam(i, b),
                     Recv::Msg(ToServer::Hook { from, at }) => {
+                        let at = at.filter(|b| self.exists(*b));
                         let c = &mut self.clients[i];
                         let at = at.filter(|_| items::grapple_at(&c.slots, c.hand as usize));
                         // (no more wait than steps can)
@@ -1467,8 +1468,8 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
 fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     // (held over a body whose ground is not in yet, its speed kept: standing still there is no hit)
     let held = phys::held_by_a_body(world, before.pos, before.vel.length() * phys::DT);
-    // (nor is being drawn against a wall by the grapple gun)
-    let held = held || phys::hooked(world, before, inp).is_some();
+    // (nor is being drawn against a wall by the grapple gun; a fall faster than it pulls still is)
+    let held = held || c.was.length() <= phys::HOOK_PULL + 1.0 && phys::hooked(world, before, inp).is_some();
     let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
     if c.creative {
