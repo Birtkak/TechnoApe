@@ -3337,10 +3337,10 @@ impl Liquids {
             let open = self.cols[&c].iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
             let own = gen_of(&mut self.gen_at, g, c);
             let mut sea = None;
-            // water under a roof set into generation's level (the sea under its ice), from its bed up
+            // water under a roof at or under generation's level (a sea or lake under its ice), from its bed up
             let under = self.cols[&c].iter().copied().find(|&a| {
                 let n = &self.nodes[a as usize];
-                n.ceil != OPEN && n.floor as i64 * U == own.0 && (n.ceil as i64) * U < own.1 && n.kind == crate::fluids::WATER && n.stack == 1
+                n.ceil != OPEN && n.floor as i64 * U == own.0 && own.0 < own.1 && n.ceil as i64 * U <= own.1 && n.kind == crate::fluids::WATER && n.stack == 1
             });
             let mut roofed = None;
             let mut grow: Vec<Col> = Vec::new();
@@ -3348,7 +3348,8 @@ impl Liquids {
             let mut rainfed: Vec<(i64, u32)> = Vec::new();
             for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
                 let (lo, hi) = gen_of(&mut self.gen_at, g, d);
-                if !start && under.is_some() && lo < hi && hi == own.1 {
+                // (that water beside the gap itself, not over a higher bed with rock between)
+                if !start && lo < hi && hi == own.1 && under.is_some_and(|a| lo < self.nodes[a as usize].ceil as i64 * U) {
                     roofed = Some(acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d));
                 }
                 match open.map(|a| &self.nodes[a as usize]) {
@@ -5200,6 +5201,63 @@ mod tests {
             assert_eq!((w.counted(), w.awake()), (0, 0), "{} holes: the count, the awake", x - 19);
         }
         assert!(w.stored() < 200, "{} columns stored", w.stored());
+    }
+
+    /// A hole in a lake's sheet, whose underside lies on the lake's level, fills again from the lake after each bucket.
+    #[test]
+    fn a_hole_in_a_frozen_lake_fills_again() {
+        let n = 32;
+        let mut g = Box3::new(n, n, 8);
+        g.real = true;
+        g.with_sea(4 * U);
+        for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))).filter(|&c| c != (16, 16)) {
+            g.set(x, y, 4, true);
+            g.grown.push((x, y, 4));
+        }
+        let mut w = Liquids::default();
+        w.regap(&g, col(16, 16));
+        let mut took = 0;
+        for k in 1..=6 {
+            took += w.scoop(&g, col(16, 16), 3, U);
+            for _ in 0..3000 {
+                w.step(&g);
+            }
+            let at = super::test_ground::level(&w, 16, 16);
+            assert!((at - 4.0).abs() < 0.04, "{k} buckets: the hole stands at {at}");
+            assert_eq!((w.counted(), w.awake()), (-took, 0), "{k} buckets: the count, the awake");
+        }
+        assert_eq!(took, 6 * U);
+    }
+
+    /// A room on the seabed bailed dry, rock between it and the sea over a higher bed beside it, stays dry when that
+    /// sea is not stored and the water over its roof is stirred.
+    #[test]
+    fn a_dry_room_on_the_seabed_is_not_filled_through_rock() {
+        let mut g = Box3::new(24, 24, 10);
+        g.real = true;
+        g.fill(13..24, 0..24, 0..4, true);
+        g.with_sea(8 * U);
+        let mut w = Liquids::default();
+        for (x, y) in [(11, 12), (12, 11), (12, 13)] {
+            g.fill(x..x + 1, y..y + 1, 0..4, true);
+            w.regap(&g, col(x, y));
+        }
+        g.set(12, 12, 3, true);
+        w.regap(&g, col(12, 12));
+        while w.scoop(&g, col(12, 12), 0, U) > 0 {}
+        for _ in 0..3000 {
+            w.step(&g);
+        }
+        w.forget(&g, vec![col(13, 12)]);
+        assert!(w.column(col(13, 12)).is_none(), "the sea over the higher bed is not stored");
+        // (a wave's way: a pour would store the neighbours again)
+        let over = w.cols[&col(12, 12)][1];
+        w.wake(over);
+        for _ in 0..600 {
+            w.step(&g);
+        }
+        let room = &w.nodes[w.cols[&col(12, 12)][0] as usize];
+        assert_eq!((room.floor, room.ceil, room.water), (0, 3, 0), "the room");
     }
 
     /// Lava under water (liquids.md "Mixing in the world"): one heat step freezes the lava's skin at the contact, a

@@ -602,6 +602,9 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   cheap test first (no ice cell within the jitter's reach) keeps it off other columns. Far tiles (levels 1+): a coarse
   column over frozen water stands at the sheet's top, in ice, reaching at least the middle of the coarse cell. The sheet is
   only laid on maps of version 7 (`ice_sheet`'s gate).
+- **Stored water under the ice** (2026-12-08, `Ground::grown`, `liquid::generated_wet`): a column is stored without the
+  water the sheet's own layer would hold, and pressed as the sea beside it is; where the stored patch ends under the ice it
+  is held at that sea's or lake's level, the difference to its account, as an open end is. A hole dug fills to the level.
 - **Globe map** (`client/src/globe.rs`): ice cells are drawn in the ice colour over land, lake and sea alike.
 - **Version:** `bake::VERSION` 6 to 7; `Map::bake_v6` bakes a 6 again; `for_hash` tries it; `find` and `from_bytes` read 6.
   `bake_v5` and older layouts derive from the capless rules too.
