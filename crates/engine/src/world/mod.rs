@@ -727,6 +727,24 @@ pub struct Bounds {
     pub rad: f64,
 }
 
+/// Which ways a chunk's faces look (`Body::facing`): per axis of the grid, the middle's normal, how far any face's
+/// normal in the chunk lies from it, and how far the chunk reaches along any of them. In the body's frame.
+#[derive(Clone, Copy, Default)]
+pub struct Facing {
+    c: DVec3,
+    n: [(DVec3, f64, f64); 3],
+}
+
+impl Facing {
+    /// Whether any face of direction `dir` (`Mesh::counts`' order) can be seen from `cam`, in the body's frame: false
+    /// only when every one of them looks away from it.
+    pub fn sees(&self, dir: usize, cam: DVec3) -> bool {
+        let (v, (n, spread, reach)) = (cam - self.c, self.n[dir / 2]);
+        let s = if dir % 2 == 0 { 1.0 } else { -1.0 };
+        s * n.dot(v) + spread * v.length() + reach > 0.0
+    }
+}
+
 /// The blocks generation names, looked up once in the registry: grass, dirt, stone.
 /// The beds' blocks (ADR 0086, `Body::bed`), looked up once: sand, clay, mud, gravel, dirt.
 static BED: std::sync::LazyLock<[u16; 5]> =

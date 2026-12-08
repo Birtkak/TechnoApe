@@ -498,7 +498,7 @@ impl Body {
             if self.baked.is_none() || -depth > PLANT_TOP {
                 return AIR;
             }
-            let plants = col.3.get_or_insert_with(|| self.plants_with(f, ci, cj, &mut |g, cx, cy| *spots.entry((g, cx, cy)).or_insert_with(|| self.candidate_of(g, cx, cy, false, true))));
+            let plants = col.3.get_or_insert_with(|| self.plants_with(f, ci, cj, &mut |g, cx, cy| *spots.entry((g, cx, cy)).or_insert_with(|| self.candidate_of(g, cx, cy, false, true, |_| true))));
             return plants.iter().find(|p| p.0 == z).map_or(AIR, |p| p.1);
         }
         if self.col_caves(f as u8, ci, cj).iter().any(|&(lo, hi)| (lo..hi).contains(&z)) {

@@ -1,7 +1,7 @@
 //! LOD octree selection, job scheduling on worker threads, GPU sub-allocation of chunk meshes.
 use crate::mesh::{mesh_cracked, Mesh};
 use crate::liquid::{Col, TILE};
-use crate::world::{cave_quads, fold, generate_raw, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, FxMap, Gen, Key, World, CS, P};
+use crate::world::{cave_quads, fold, generate_raw, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
 use glam::{DQuat, DVec3, IVec3, Vec4};
 use crate::clutter::Still;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -18,11 +18,32 @@ type Job = Box<dyn FnOnce() + Send>;
 struct Jobs {
     urgent: VecDeque<(Key, Job)>,
     rest: VecDeque<(Key, Job)>,
+    /// The footprints of the jobs that run now.
+    busy: Vec<Foot>,
 }
 
+/// A chunk's footprint: the chunks over one another, which share a height tile (`Body::tile`).
+type Foot = (u16, u8, u8, i32, i32);
+
 impl Jobs {
-    fn take(&mut self) -> Option<Job> {
-        self.urgent.pop_front().or_else(|| self.rest.pop_front()).map(|j| j.1)
+    /// The next job, its footprint busy until `done`. Of those nothing hurries, the first whose footprint no other
+    /// worker is on: chunks over one another are sent together, and two started at once each built the tile they
+    /// share (half of the tiles near the camera were built twice or more, most of a job's time).
+    fn take(&mut self) -> Option<(Foot, Job)> {
+        /// How far down the queue to look: past a few columns of chunks, not so far that near ones wait.
+        const LOOK: usize = 128;
+        let foot = |k: &Key| (k.body, k.face, k.level, k.pos.x, k.pos.y);
+        let (k, job) = self.urgent.pop_front().or_else(|| {
+            let i = self.rest.iter().take(LOOK).position(|(k, _)| !self.busy.contains(&foot(k))).unwrap_or(0);
+            self.rest.remove(i)
+        })?;
+        self.busy.push(foot(&k));
+        Some((foot(&k), job))
+    }
+    fn done(&mut self, f: Foot) {
+        if let Some(i) = self.busy.iter().position(|b| *b == f) {
+            self.busy.swap_remove(i);
+        }
     }
     /// An edit in a chunk whose job waits: that job goes first (its slot takes no new job until it is back).
     fn hurry(&mut self, k: Key) {
@@ -93,7 +114,7 @@ impl Alloc {
 enum State {
     Pending,
     Empty,
-    Ready { off: u32, len: u32, water: u32, cut: u32, ray_cut: u32, fluff: u32, glass: u32, still: u32 },
+    Ready { off: u32, len: u32, counts: [u32; 6], water: u32, cut: u32, ray_cut: u32, fluff: u32, glass: u32, still: u32, low: u32 },
 }
 
 /// Every chunk the selection visits has a slot (it caches the bounds); only wanted leaves get a mesh.
@@ -113,6 +134,8 @@ struct Slot {
     drawn_at: (u64, u32),
     /// The climate at its footprint's corners (`clutter::chunk_climate`, ADR 0091), from its last mesh job.
     clim: u32,
+    /// Which ways its faces look, from its first mesh on (`Streamer::facing`).
+    facing: Option<Box<Facing>>,
     key: Key,
     /// Its children's places in the slab by child number: `UNKNOWN` until looked up, `NONE` when it has no slot.
     kids: [u32; 8],
@@ -178,7 +201,7 @@ impl Slots {
             return i;
         }
         self.epoch = self.epoch.wrapping_add(1);
-        let slot = Slot { state: State::Pending, last_seen: frame, want_v: 0, shown_v: 0, epoch: self.epoch, inflight: false, bounds: bounds(), leaf_at: 0, clim: 0, drawn_at: (0, 0), urgent: 0, key: k, kids: [UNKNOWN; 8], live: true, complete: (0, false) };
+        let slot = Slot { state: State::Pending, last_seen: frame, want_v: 0, shown_v: 0, epoch: self.epoch, inflight: false, bounds: bounds(), leaf_at: 0, clim: 0, facing: None, drawn_at: (0, 0), urgent: 0, key: k, kids: [UNKNOWN; 8], live: true, complete: (0, false) };
         let i = match self.free.pop() {
             Some(i) => {
                 self.slab[i as usize] = slot;
@@ -267,6 +290,7 @@ pub struct JobResult {
     /// From the request to a worker taking it up.
     wait_us: f32,
     clim: u32,
+    facing: Option<Box<Facing>>,
 }
 
 /// One drawable range of the quad buffer: `len` quads, the last `water` of them the sea's surface and the `cut`
@@ -277,6 +301,8 @@ pub struct DrawChunk {
     pub key: Key,
     pub off: u32,
     pub len: u32,
+    /// The opaque quads by the way they face (`Mesh::counts`).
+    pub counts: [u32; 6],
     pub water: u32,
     pub cut: u32,
     /// How many of `cut` are not opaque to a ray: the mesh's own (`Mesh::ray_cut`), not the setting's.
@@ -285,6 +311,8 @@ pub struct DrawChunk {
     pub fluff: u32,
     pub glass: u32,
     pub still: u32,
+    /// How many of `still`, last among them, are low plants' (`Mesh::low`).
+    pub low: u32,
     /// Outside the view or behind a horizon: not drawn, only traced.
     pub hidden: bool,
     /// From the camera to its bounding sphere, metres: the draws go near to far (ADR 0025, D).
@@ -1223,15 +1251,15 @@ impl Streamer {
         }
         s.drawn_at = (self.draw_no, out.len() as u32);
         let (bd, clim) = (s.bounds, s.clim);
-        let (off, len, water, cut, ray_cut, fluff, glass, still) = match s.state {
+        let (off, len, counts, water, cut, ray_cut, fluff, glass, still, low) = match s.state {
             State::Pending => return false,
             State::Empty => return true,
-            State::Ready { off, len, water, cut, ray_cut, fluff, glass, still } => (off, len, water, cut, ray_cut, fluff, glass, still),
+            State::Ready { off, len, counts, water, cut, ray_cut, fluff, glass, still, low } => (off, len, counts, water, cut, ray_cut, fluff, glass, still, low),
         };
         // hidden chunks are listed too: they are not drawn, but they cast shadows (ADR 0022)
         let hidden = hidden.unwrap_or_else(|| self.hidden(view, k.body, &bd));
         let centre = (bd.c - view.cam_in(k.body)).length();
-        out.push(DrawChunk { key: k, off, len, water, cut, ray_cut, fluff, glass, still, hidden, dist: (centre - bd.rad).max(0.0) as f32, centre: centre as f32, clim });
+        out.push(DrawChunk { key: k, off, len, counts, water, cut, ray_cut, fluff, glass, still, low, hidden, dist: (centre - bd.rad).max(0.0) as f32, centre: centre as f32, clim });
         self.drawn.push(bd);
         true
     }
@@ -1265,113 +1293,140 @@ impl Streamer {
                 if self.inflight >= self.opts.max_inflight {
                     break;
                 }
-                let k = reqs[i as usize].1;
-                let Some(s) = self.slots.get_mut(&k) else { continue };
-                // a full buffer would refuse a new mesh again: wait until something is released
-                if !s.needs_job() || (self.alloc.full && s.state == State::Pending) {
-                    continue; // requested by both traversals, or a kept look-ahead request that is done
-                }
-                s.inflight = true;
-                let hurry = s.hurry();
-                self.inflight += 1;
-                let (version, epoch) = (s.want_v, s.epoch);
-                // the edits are gathered on the worker from shared maps: the frame thread only looks them up (ADR 0109)
-                let snap = world.far_snap(k);
-                let models = !world.models.is_empty();
-                // a gliding cell is air to the mesher, a loose block to its neighbours' slopes (ADR 0101)
-                let mut held = Vec::new();
-                if k.level == 0 {
-                    let c0 = k.pos * CS - 1; // padded cell (0, 0, 0)
-                    for b in self.gliding.iter().filter(|b| (b.body, b.face) == (k.body, k.face)) {
-                        let q = b.pos - c0;
-                        if q.cmpge(IVec3::ZERO).all() && q.cmplt(IVec3::splat(P as i32)).all() {
-                            held.push(pidx(q.x as usize, q.y as usize, q.z as usize));
-                        }
-                    }
-                }
-                let tx = self.tx.clone();
-                let bodies = world.bodies.clone();
-                // generation makes no glass: a chunk without edits holds none (`mesh_cut`)
-                let may_glass = !snap.is_empty();
-                let greedy = self.opts.greedy;
-                let cutout = match (k.level, self.opts.cutout) {
-                    (0, true) => crate::mesh::Cut::Full,
-                    (0, false) => crate::mesh::Cut::Shell,
-                    _ => crate::mesh::Cut::Solid,
-                };
-                // the sky's time the clutter was set at: both hemispheres change season at once (`sky::season_at`)
-                let (still, sky_t, _, vegetation) = self.clutter.clone();
-                // shortcut: every taken mark is looked through for every level-0 job; a map by chunk once a world
-                // holds thousands
-                let near = |b: &&Block| b.body == k.body && b.face == k.face && b.pos.x.div_euclid(CS) == k.pos.x && b.pos.y.div_euclid(CS) == k.pos.y;
-                let taken: Vec<(IVec3, u32)> = if k.level == 0 { self.taken.iter().filter(|(b, _)| near(b)).map(|(b, y)| (b.pos, *y)).collect() } else { Vec::new() };
-                // tiles of stored water are the water mesh's; a coarse column lies within one tile up to level 4, and past
-                // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0250)
-                let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
-                let queued = Instant::now();
-                let job: Job = Box::new(move || {
-                    let t = Instant::now();
-                    let wait_us = (t - queued).as_secs_f32() * 1e6;
-                    let mut edits = snap.edits();
-                    // a cell whose block is a model is drawn by the client's models, not meshed (ADR 0047)
-                    if models {
-                        hide_models(&mut edits, &crate::blocks::BLOCKS);
-                    }
-                    edits.iter_mut().filter(|e| held.contains(&(e.0 as usize))).for_each(|e| e.1 = crate::blocks::AIR);
-                    let body = &bodies[k.body as usize];
-                    // the slopes read the padding before its skirts (ADR 0101)
-                    let mut gen = generate_raw(body, k, &edits);
-                    let raw = match &mut gen {
-                        Gen::Cells(c) => {
-                            // (78 KB a chunk: only while the slopes are on, they alone read it)
-                            let raw = crate::fall::SLOPES_AND_SLIDES.then(|| c.clone());
-                            skirt(c);
-                            raw
-                        }
-                        _ => None,
-                    };
-                    let mut mesh = match &gen {
-                        Gen::Cells(c) => {
-                            let cracks = if k.level == 0 { cracks(body, k, c) } else { None };
-                            Some(mesh_cracked(c, if greedy { body.lattice(k.level) as usize } else { 1 }, cutout, may_glass, cracks.as_deref(), &held, raw.as_deref())).filter(|m| !m.quads.is_empty())
-                        }
-                        _ => None,
-                    };
-                    // far colour's spike: the quads of the cells under a canopy take its leaves
-                    if let (Some(m), true) = (mesh.as_mut(), k.level >= crate::world::FLAT_CANOPY && crate::world::FAR_COVER.load(std::sync::atomic::Ordering::Relaxed)) {
-                        let t = body.tile(k.face, k.level, k.pos.x, k.pos.y);
-                        crate::mesh::leaves_onto(m, &t.leaf, &t.g);
-                    }
-                    if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
-                        let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
-                        m.still = q.len() as u32;
-                        m.quads.extend(q);
-                    }
-                    let mut sea = sea_quads(body, k, &wet, &gen);
-                    sea.extend(river_quads(body, k, &wet, &gen));
-                    sea.extend(cave_quads(body, k, &wet, &gen));
-                    sea.extend(metal_quads(body, k, &gen));
-                    if !sea.is_empty() {
-                        let m = mesh.get_or_insert_with(|| crate::mesh::Mesh { quads: Vec::new(), counts: [0; 6], cut: 0, ray_cut: 0, fluff: 0, glass: 0, still: 0, water: 0 });
-                        m.water = sea.len() as u32;
-                        m.quads.extend(sea);
-                    }
-                    let clim = if mesh.is_some() { crate::clutter::chunk_climate(body, k) } else { 0 };
-                    let _ = tx.send(JobResult { key: k, version, epoch, mesh, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
-                });
-                let mut q = self.jobs.lock().unwrap();
-                if hurry { q.urgent.push_back((k, job)) } else { q.rest.push_back((k, job)) }
-                drop(q);
-                let jobs = self.jobs.clone();
-                rayon::spawn(move || {
-                    let job = jobs.lock().unwrap().take();
-                    if let Some(job) = job {
-                        job();
-                    }
-                });
+                self.send(world, reqs[i as usize].1);
             }
         }
         reqs.clear();
+    }
+
+    /// The chunks an edit changed since the last frame sent to the workers now, before the frame's uploads and its walk,
+    /// which took up to 12 ms while the land streamed in: the click was then drawn a frame later. They may go past
+    /// `max_inflight`. More than `HURRIED` of them, a flood's or a blast's, all wait for `dispatch`, nearest first.
+    pub fn send_touched(&mut self, world: &World) {
+        const HURRIED: usize = 32;
+        // (a far copy of the place, or a chunk not made yet, waits for a walk to ask for it)
+        let ready = |k: &Key| k.level == 0 && self.slots.get(k).is_some_and(|s| s.hurry() && s.needs_job() && s.state != State::Pending);
+        let mut due: Vec<Key> = Vec::new();
+        for k in &self.touched {
+            if due.len() <= HURRIED && ready(k) && !due.contains(k) {
+                due.push(*k);
+            }
+        }
+        if due.len() <= HURRIED && self.inflight < self.opts.max_inflight + HURRIED {
+            for k in due {
+                self.send(world, k);
+            }
+        }
+    }
+
+    /// Chunk `k`'s job to the workers, if it needs one.
+    fn send(&mut self, world: &World, k: Key) {
+        let Some(s) = self.slots.get_mut(&k) else { return };
+        // a full buffer would refuse a new mesh again: wait until something is released
+        if !s.needs_job() || (self.alloc.full && s.state == State::Pending) {
+            return; // requested by both traversals, or a kept look-ahead request that is done
+        }
+        s.inflight = true;
+        let hurry = s.hurry();
+        self.inflight += 1;
+        let (version, epoch) = (s.want_v, s.epoch);
+        // the edits are gathered on the worker from shared maps: the frame thread only looks them up (ADR 0109)
+        let snap = world.far_snap(k);
+        let models = !world.models.is_empty();
+        // a gliding cell is air to the mesher, a loose block to its neighbours' slopes (ADR 0101)
+        let mut held = Vec::new();
+        if k.level == 0 {
+            let c0 = k.pos * CS - 1; // padded cell (0, 0, 0)
+            for b in self.gliding.iter().filter(|b| (b.body, b.face) == (k.body, k.face)) {
+                let q = b.pos - c0;
+                if q.cmpge(IVec3::ZERO).all() && q.cmplt(IVec3::splat(P as i32)).all() {
+                    held.push(pidx(q.x as usize, q.y as usize, q.z as usize));
+                }
+            }
+        }
+        let tx = self.tx.clone();
+        let bodies = world.bodies.clone();
+        // generation makes no glass: a chunk without edits holds none (`mesh_cut`)
+        let may_glass = !snap.is_empty();
+        let greedy = self.opts.greedy;
+        let cutout = match (k.level, self.opts.cutout) {
+            (0, true) => crate::mesh::Cut::Full,
+            (0, false) => crate::mesh::Cut::Shell,
+            _ => crate::mesh::Cut::Solid,
+        };
+        // the sky's time the clutter was set at: both hemispheres change season at once (`sky::season_at`)
+        let (still, sky_t, _, vegetation) = self.clutter.clone();
+        // shortcut: every taken mark is looked through for every level-0 job; a map by chunk once a world
+        // holds thousands
+        let near = |b: &&Block| b.body == k.body && b.face == k.face && b.pos.x.div_euclid(CS) == k.pos.x && b.pos.y.div_euclid(CS) == k.pos.y;
+        let taken: Vec<(IVec3, u32)> = if k.level == 0 { self.taken.iter().filter(|(b, _)| near(b)).map(|(b, y)| (b.pos, *y)).collect() } else { Vec::new() };
+        // tiles of stored water are the water mesh's; a coarse column lies within one tile up to level 4, and past
+        // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0250)
+        let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
+        let queued = Instant::now();
+        let job: Job = Box::new(move || {
+            let t = Instant::now();
+            let wait_us = (t - queued).as_secs_f32() * 1e6;
+            let mut edits = snap.edits();
+            // a cell whose block is a model is drawn by the client's models, not meshed (ADR 0047)
+            if models {
+                hide_models(&mut edits, &crate::blocks::BLOCKS);
+            }
+            edits.iter_mut().filter(|e| held.contains(&(e.0 as usize))).for_each(|e| e.1 = crate::blocks::AIR);
+            let body = &bodies[k.body as usize];
+            // the slopes read the padding before its skirts (ADR 0101)
+            let mut gen = generate_raw(body, k, &edits);
+            let raw = match &mut gen {
+                Gen::Cells(c) => {
+                    // (78 KB a chunk: only while the slopes are on, they alone read it)
+                    let raw = crate::fall::SLOPES_AND_SLIDES.then(|| c.clone());
+                    skirt(c);
+                    raw
+                }
+                _ => None,
+            };
+            let mut mesh = match &gen {
+                Gen::Cells(c) => {
+                    let cracks = if k.level == 0 { cracks(body, k, c) } else { None };
+                    Some(mesh_cracked(c, if greedy { body.lattice(k.level) as usize } else { 1 }, cutout, may_glass, cracks.as_deref(), &held, raw.as_deref())).filter(|m| !m.quads.is_empty())
+                }
+                _ => None,
+            };
+            // far colour's spike: the quads of the cells under a canopy take its leaves
+            if let (Some(m), true) = (mesh.as_mut(), k.level >= crate::world::FLAT_CANOPY && crate::world::FAR_COVER.load(std::sync::atomic::Ordering::Relaxed)) {
+                let t = body.tile(k.face, k.level, k.pos.x, k.pos.y);
+                crate::mesh::leaves_onto(m, &t.leaf, &t.g);
+            }
+            if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
+                let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
+                m.still = q.len() as u32;
+                m.low = q.iter().rev().take_while(|q| still.low(q)).count() as u32;
+                m.quads.extend(q);
+            }
+            let mut sea = sea_quads(body, k, &wet, &gen);
+            sea.extend(river_quads(body, k, &wet, &gen));
+            sea.extend(cave_quads(body, k, &wet, &gen));
+            sea.extend(metal_quads(body, k, &gen));
+            if !sea.is_empty() {
+                let m = mesh.get_or_insert_with(|| crate::mesh::Mesh { quads: Vec::new(), counts: [0; 6], cut: 0, ray_cut: 0, fluff: 0, glass: 0, still: 0, low: 0, water: 0 });
+                m.water = sea.len() as u32;
+                m.quads.extend(sea);
+            }
+            let clim = if mesh.is_some() { crate::clutter::chunk_climate(body, k) } else { 0 };
+            let facing = mesh.as_ref().map(|_| Box::new(body.facing(k)));
+            let _ = tx.send(JobResult { key: k, version, epoch, mesh, facing, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
+        });
+        let mut q = self.jobs.lock().unwrap();
+        if hurry { q.urgent.push_back((k, job)) } else { q.rest.push_back((k, job)) }
+        drop(q);
+        let jobs = self.jobs.clone();
+        rayon::spawn(move || {
+            let job = jobs.lock().unwrap().take();
+            if let Some((foot, job)) = job {
+                job();
+                jobs.lock().unwrap().done(foot);
+            }
+        });
     }
 
     /// Apply finished jobs within an upload budget; `upload` writes quads at an offset.
@@ -1400,11 +1455,12 @@ impl Streamer {
                     upload(off, &m.quads);
                     bytes += m.quads.len() * 8;
                     st.applied_nonempty += 1;
-                    State::Ready { off, len: n, water: m.water, cut: m.cut, ray_cut: m.ray_cut, fluff: m.fluff, glass: m.glass, still: m.still }
+                    State::Ready { off, len: n, counts: m.counts, water: m.water, cut: m.cut, ray_cut: m.ray_cut, fluff: m.fluff, glass: m.glass, still: m.still, low: m.low }
                 }
             };
             let s = self.slots.get_mut(&r.key).unwrap();
             s.clim = r.clim;
+            s.facing = r.facing.or(s.facing.take());
             if let State::Ready { off, len, .. } = s.state {
                 self.alloc.release(off, len);
                 self.released.push(off);
@@ -1412,15 +1468,15 @@ impl Streamer {
             // a remesh that stays drawn changes only its range: the last walk's list takes it in place; any other
             // change of state can change what the walk picks
             match (s.state, new, &mut self.walk) {
-                (State::Ready { .. }, State::Ready { off, len, water, cut, ray_cut, fluff, glass, still }, Some(w)) if s.drawn_at.0 == w.stamp => {
+                (State::Ready { .. }, State::Ready { off, len, counts, water, cut, ray_cut, fluff, glass, still, low }, Some(w)) if s.drawn_at.0 == w.stamp => {
                     let d = &mut w.draws[(s.drawn_at.1 - w.first) as usize].0;
-                    (d.off, d.len, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still) = (off, len, water, cut, ray_cut, fluff, glass, still);
+                    (d.off, d.len, d.counts, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still, d.low) = (off, len, counts, water, cut, ray_cut, fluff, glass, still, low);
                 }
                 // a drawn mesh gone empty: its range is released above and may be handed on in this pass, and the walk
                 // budget may keep its body's last list some frames (`walk_budget`): it draws nothing until walked
                 (State::Ready { .. }, _, Some(w)) if s.drawn_at.0 == w.stamp => {
                     let d = &mut w.draws[(s.drawn_at.1 - w.first) as usize].0;
-                    (d.len, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still) = (0, 0, 0, 0, 0, 0, 0);
+                    (d.len, d.counts, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still, d.low) = (0, [0; 6], 0, 0, 0, 0, 0, 0, 0);
                     self.dirty_on[r.key.body as usize] = true;
                 }
                 // (its body walked again, alone if nothing else changed: while a break's world streams in, its home's
@@ -1603,6 +1659,10 @@ impl Streamer {
     pub fn idle(&self) -> bool {
         self.inflight == 0
     }
+    /// Which ways drawn chunk `k`'s faces look (`Body::facing`), worked out by the job that made its mesh.
+    pub fn facing(&self, k: &Key) -> Option<Facing> {
+        self.slots.get(k).and_then(|s| s.facing.as_deref().copied())
+    }
     pub fn slot_count(&self) -> usize {
         self.slots.len()
     }
@@ -1633,10 +1693,31 @@ mod tests {
         q.urgent.push_back((key(5), job(5)));
         // an edit in chunk 3, whose job was sent before it and waits
         q.hurry(key(3));
-        while let Some(j) = q.take() {
+        while let Some((f, j)) = q.take() {
             j();
+            q.done(f);
         }
         assert_eq!(*ran.lock().unwrap(), [5, 3, 1, 2, 4]);
+    }
+
+    /// Workers that start together take chunks of different footprints while there are any, so none builds the height
+    /// tile another is on; an edit's job goes first whatever runs, and with one footprint left they share it.
+    #[test]
+    fn workers_keep_off_a_footprint_another_is_on() {
+        let key = |x: i32, z: i32| Key { body: 0, face: 0, level: 2, pos: IVec3::new(x, 0, z) };
+        let mut q = Jobs::default();
+        // two columns of three chunks, sent column by column
+        for (x, z) in [(1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)] {
+            q.rest.push_back((key(x, z), Box::new(|| ())));
+        }
+        let take = |q: &mut Jobs| q.take().map(|(f, _)| f.3);
+        assert_eq!([take(&mut q), take(&mut q)], [Some(1), Some(2)], "two workers, two columns");
+        assert_eq!(take(&mut q), Some(1), "a third has no column of its own: the first in line");
+        q.done((0, 0, 2, 2, 0));
+        assert_eq!(take(&mut q), Some(2), "the column let go");
+        q.urgent.push_back((key(1, 9), Box::new(|| ())));
+        assert_eq!(take(&mut q), Some(1), "an edit's, though others are on its column");
+        assert_eq!([take(&mut q), take(&mut q), take(&mut q)], [Some(1), Some(2), None]);
     }
 
     #[test]
@@ -2422,7 +2503,7 @@ mod tests {
         let v = s.slots.get(&k).unwrap().shown_v;
         s.slots.get_mut(&k).unwrap().inflight = true;
         s.inflight += 1;
-        s.tx.send(JobResult { key: k, version: v, epoch: s.slots.get(&k).unwrap().epoch, mesh: None, us: 0.0, wait_us: 0.0, clim: 0 }).unwrap();
+        s.tx.send(JobResult { key: k, version: v, epoch: s.slots.get(&k).unwrap().epoch, mesh: None, us: 0.0, wait_us: 0.0, clim: 0, facing: None }).unwrap();
         s.apply(usize::MAX, &mut FrameStats::default(), |_, _| {});
         let kept = s.walk.as_ref().unwrap().draws.iter().find(|(d, _)| d.key == k).expect("still in the kept list").0;
         assert_eq!((kept.len, kept.water, kept.still), (0, 0, 0), "an emptied chunk keeps drawing its released range");
@@ -2975,6 +3056,32 @@ mod tests {
         let mut more = sorted.clone();
         s.dispatch(&w, &mut more);
         assert!(more.is_empty() && s.inflight == 8);
+        // but a block changed in a chunk that is drawn goes out at once, once; one in a chunk still to come does not
+        let free: Vec<Key> = s.slots.iter().filter(|(k, sl)| k.level == 0 && !sl.inflight).map(|(k, _)| *k).take(2).collect();
+        let [drawn, to_come] = free[..] else { panic!("{} near chunks are free", free.len()) };
+        s.slots.get_mut(&drawn).unwrap().state = State::Empty;
+        let mid = |k: Key| Block { body: k.body, face: k.face, pos: k.pos * CS + CS / 2 };
+        s.touch_block(&w, mid(drawn));
+        s.touch_block(&w, mid(drawn));
+        s.touch_block(&w, mid(to_come));
+        s.dispatch(&w, &mut vec![(0.0, drawn)]);
+        assert!(!s.slots.get(&drawn).unwrap().inflight, "dispatch keeps to its limit");
+        s.send_touched(&w);
+        assert!(s.slots.get(&drawn).unwrap().inflight && !s.slots.get(&to_come).unwrap().inflight && s.inflight == 9);
+        // a blast's chunks wait for `dispatch`, though the workers are idle: it knows which are near
+        s.inflight = 0;
+        let many: Vec<Key> = (0..33).map(|x| Key { body: 0, face: 1, level: 0, pos: IVec3::new(x % 6, x / 6, 0) }).collect();
+        for &k in &many {
+            let id = s.slots.make(k, 0, || Bounds { c: DVec3::ZERO, rad: 1.0 });
+            let sl = s.slots.at_mut(id);
+            (sl.state, sl.want_v, sl.urgent, sl.shown_v, sl.inflight) = (State::Empty, 1, 1, 0, false);
+        }
+        s.touched = many.clone();
+        s.send_touched(&w);
+        assert_eq!(s.inflight, 0, "33 are a blast");
+        s.touched = [&many[..32], &many[..32]].concat();
+        s.send_touched(&w);
+        assert_eq!(s.inflight, 32, "32 chunks, each touched twice, are not");
     }
 
     /// The slab's links: a slot made after its parent is linked into it, one made before is found by its key;

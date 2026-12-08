@@ -365,16 +365,17 @@ impl Body {
     fn land_water_uncut(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
-        // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
-        if self.scar_offset(self.dir(face as usize, ci, cj)) < -1.0 {
-            return None;
-        }
-        let s = b.map.m as f64 / self.n as f64;
-        let (mx, my) = self.map_xy(s, ci, cj);
+        // (the one bit first: most columns are dry)
+        let (mx, my) = self.map_xy(b.map.m as f64 / self.n as f64, ci, cj);
         if !b.map.maybe_wet(face as usize, mx, my) {
             return None;
         }
-        let w = b.map.water(face as usize, mx, my, self.dir(face as usize, ci, cj))?;
+        // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
+        let d = self.dir(face as usize, ci, cj);
+        if self.scar_offset(d) < -1.0 {
+            return None;
+        }
+        let w = b.map.water(face as usize, mx, my, d)?;
         let top = self.layer_of(self.radius - SEA_DEPTH + w.level as f64);
         // a lake stands at a whole layer from generation 21, the top of the sill that holds it (`sill`)
         let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
@@ -955,15 +956,16 @@ impl Body {
     /// The plant at candidate spot (cx, cy) of a face (one each `SPACING` x `SPACING` columns), if one grows
     /// there: on a baked planet, over the sea, its foot inside the face (its crown may reach over the seam, ADR 0100).
     pub fn candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, false, false)
+        self.candidate_of(face, cx, cy, false, false, |_| true)
     }
     /// `candidate` of the trees alone (`candidate(..).filter(trunk)`, to the bit): a spot that grows no tree is
     /// turned down before its ground is looked at (the far tiles' canopy, ADR 0100, 0102).
     pub fn tree_candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, true, false)
+        self.candidate_of(face, cx, cy, true, false, |_| true)
     }
     /// `candidate`; `uncut`: of the land before its break (the removed cells not counted), what a fragment carries.
-    pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, uncut: bool) -> Option<Foot> {
+    /// `want`: asked with the plant (its layer not known yet) before its ground is looked at, the dear part; false: None.
+    pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, uncut: bool, want: impl FnOnce(&Foot) -> bool) -> Option<Foot> {
         let b = self.baked.as_ref()?;
         let r = mix(b.seed.wrapping_mul(0x2545f4914f6cdd1d) ^ (face as u64) << 58 ^ (cx as u32 as u64) << 29 ^ cy as u32 as u64);
         let (i, j) = (cx * SPACING + (r % SPACING as u64) as i32, cy * SPACING + ((r >> 8) % SPACING as u64) as i32);
@@ -983,6 +985,11 @@ impl Body {
         let plant = row.plant(roll)?;
         let tree = ROWS.plants[plant].trunk != 0;
         if trees && !tree || clearing && tree {
+            return None;
+        }
+        let [lo, hi] = ROWS.plants[plant].height;
+        let foot = Foot { plant, h: lo + ((r >> 16) % (hi - lo + 1) as u64) as i32, v: mix(r ^ 0x7ee5) as u32, i, j, z: 0 };
+        if !want(&foot) {
             return None;
         }
         let h = if uncut { self.height_uncut_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) } else { self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) };
@@ -1042,8 +1049,7 @@ impl Body {
                 }
             }
         }
-        let [lo, hi] = ROWS.plants[plant].height;
-        Some(Foot { plant, h: lo + ((r >> 16) % (hi - lo + 1) as u64) as i32, v: mix(r ^ 0x7ee5) as u32, i, j, z })
+        Some(Foot { z, ..foot })
     }
     /// The layers [lo, hi) of column (face, i, j) a cave hollows, at layer 0 and up: under the ground they are
     /// air (`World::generated_under`, `generate` at level 0, `Solid::gaps`), over it they change nothing.

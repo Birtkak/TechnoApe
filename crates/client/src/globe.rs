@@ -24,6 +24,13 @@ pub struct Slot {
     pub mask: usize,
 }
 
+impl Slot {
+    /// Where its picture ends (u32s).
+    pub fn end(&self) -> usize {
+        self.pic + self.pic_size.0 * self.pic_size.1
+    }
+}
+
 /// The picture is this many times finer each way than the seen mask (bugs/2026-11-30_20-21-00: the map's 48 m
 /// texels on the 8 km Terra read as blocks zoomed in; 12 m now, near the bake's own cells). The mask keeps its grid,
 /// so a `.seen` file or a server's copy from before reads as it did.
@@ -35,8 +42,9 @@ pub fn size_of(row: &engine::bodies::Row) -> Option<(usize, usize)> {
     row.bake.as_ref().map(|_| if row.n >= 3000 { (1024, 512) } else { (512, 256) })
 }
 
-/// Where each row's picture and seen bits lie in the buffer: the head, every picture in row order, then every
-/// mask in row order (one run, written at once; Terra's and Luna's where they were); and the length, u32s.
+/// Where each row's picture and seen bits lie in the buffer: the head, every mask in row order (one run, written at
+/// once), then every picture in row order; and the length of the head and the masks, u32s: the buffer begins so and
+/// grows to each picture as it comes (`Gpu::globe_room`; all of them are 84 MB, Terra's and Luna's 42).
 pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
     let sizes: Vec<Option<(usize, usize)>> = rows.iter().map(size_of).collect();
     let mut at = HEAD;
@@ -44,9 +52,10 @@ pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
         at += n;
         at - n
     };
-    let pics: Vec<usize> = sizes.iter().map(|s| take(s.map_or(0, |(w, h)| w * h * DETAIL * DETAIL))).collect();
-    let slots = sizes.iter().zip(pics).map(|(s, pic)| s.map(|size| Slot { pic, size, pic_size: (size.0 * DETAIL, size.1 * DETAIL), mask: take(size.0 * size.1 / 32) })).collect();
-    (slots, take(0))
+    let masks: Vec<usize> = sizes.iter().map(|s| take(s.map_or(0, |(w, h)| w * h / 32))).collect();
+    let least = take(0);
+    let slots = sizes.iter().zip(masks).map(|(s, mask)| s.map(|size| Slot { pic: take(size.0 * size.1 * DETAIL * DETAIL), size, pic_size: (size.0 * DETAIL, size.1 * DETAIL), mask })).collect();
+    (slots, least)
 }
 
 /// The unit direction of (lat, lon) in degrees on a body whose longitude 0 runs through `zero` (`nav::geo`'s
@@ -1351,7 +1360,7 @@ mod tests {
 
     #[test]
     fn the_buffer_is_laid_out_as_the_shader_reads_it() {
-        // every body with a map has a picture, a gas body none; the pictures in row order, then the masks
+        // every body with a map has a picture, a gas body none; the masks in row order, then the pictures
         let rows = &engine::bodies::BODIES;
         let (slots, len) = layout(rows);
         assert_eq!(slots.len(), rows.len());
@@ -1359,12 +1368,16 @@ mod tests {
             assert_eq!(s.is_some(), r.bake.is_some(), "{}", r.name);
         }
         let (t, l) = (slots[0].unwrap(), slots[1].unwrap());
-        assert_eq!((t.pic, t.size, l.pic, l.size), (32, (1024, 512), 32 + 4096 * 2048, (512, 256)), "Terra's and Luna's masks the size they were");
-        assert_eq!((t.pic_size, l.pic_size), ((4096, 2048), (2048, 1024)), "the pictures DETAIL times finer");
-        let pics: usize = slots.iter().flatten().map(|s| s.pic_size.0 * s.pic_size.1).sum();
         let masks: usize = slots.iter().flatten().map(|s| s.size.0 * s.size.1 / 32).sum();
-        assert_eq!(t.mask, HEAD + pics, "the masks after every picture");
-        assert_eq!(len, HEAD + pics + masks);
+        assert_eq!((t.pic, t.size, l.pic, l.size), (32 + masks, (1024, 512), 32 + masks + 4096 * 2048, (512, 256)), "Terra's and Luna's masks the size they were");
+        assert_eq!((t.pic_size, l.pic_size), ((4096, 2048), (2048, 1024)), "the pictures DETAIL times finer");
+        assert_eq!((t.mask, l.mask), (HEAD, HEAD + 1024 * 512 / 32), "the masks before every picture");
+        assert_eq!(len, HEAD + masks, "the buffer begins without a picture");
+        let mut at = len;
+        for s in slots.iter().flatten() {
+            assert_eq!(s.pic, at, "each picture after the last: the buffer grows to it and keeps those before");
+            at = s.end();
+        }
         // the head carries the slot the shader reads (overlay.wgsl globe_px: words 24, 25, 26 and the mask's width 28)
         let v = View { cx: 1.0, cy: 2.0, r: 3.0, lat: 0.0, lon: 0.0 };
         let h = v.head(DVec3::Y, 3.0, DVec3::X, l, true, 800.0, true, 0.05);
