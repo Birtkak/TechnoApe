@@ -889,6 +889,8 @@ pub struct Fx {
     pub wind: Vec3,
     pool: Vec<P>,
     out: Vec<FxGpu>,
+    /// `gas_last`'s billows by the square of their distance; kept to reuse its room.
+    gas: Vec<(f32, FxGpu)>,
     /// How many of `out`'s last are contact shadows (`piles::shade`, drawn by `vs_shade`).
     pub shades: usize,
     /// Plays `then` rows ask for, where a particle died; kept to reuse its room.
@@ -998,6 +1000,7 @@ impl Fx {
             wind: Vec3::ZERO,
             pool: Vec::with_capacity(cap),
             out: Vec::with_capacity(cap + CRACKS),
+            gas: Vec::with_capacity(cap),
             shades: 0,
             later: Vec::with_capacity(256),
             cap,
@@ -1685,6 +1688,25 @@ impl Fx {
         self.out.splice(0..0, glides);
     }
 
+    /// Puts the billows of gas after everything else, far to near from the eye (`eye_in(body word)`: the eye in that
+    /// body's frame, from its centre), as they are blended over the frame; the farthest go where more than `cap` are
+    /// laid. How many are left.
+    pub fn gas_last(&mut self, mut eye_in: impl FnMut(u32) -> Vec3, cap: usize) -> usize {
+        let is_gas = |q: &FxGpu| q.info >> 12 & 3 == Look::Square as u32 && q.info >> 16 & 3 == Face::Puff as u32;
+        self.gas.clear();
+        let gas = &mut self.gas;
+        self.out.retain(|q| {
+            if is_gas(q) {
+                gas.push(((Vec3::from(q.p) - eye_in(q.body)).length_squared(), *q));
+            }
+            !is_gas(q)
+        });
+        gas.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+        let n = gas.len().min(cap.saturating_sub(self.out.len()));
+        self.out.extend(gas[gas.len() - n..].iter().map(|g| g.1));
+        n
+    }
+
     /// The particles for the GPU as the last step left them, in a buffer kept from frame to frame.
     pub fn drawn(&self) -> &[FxGpu] {
         &self.out
@@ -2085,6 +2107,27 @@ mod tests {
         }
         let old = fx.drawn()[0].angle;
         assert!(young > 0.0 && (old / young - 5.0).abs() < 1e-3 && old < 1.0, "{young} {old}");
+    }
+
+    /// Gas is blended over the frame: it lies last, far to near, and what a full buffer cuts is the farthest of it.
+    #[test]
+    fn gas_lies_last_far_to_near() {
+        let puff = look_bits(Look::Square as u32) | (Face::Puff as u32) << 16;
+        let q = |x: f32, info: u32, body: u16| FxGpu { p: [x, 0.0, 0.0], size: 1.0, info, angle: 0.0, a: 0, b: 0, body: slot_word(body) };
+        // a crack's look has the square's bit too, and a flat square is no gas
+        let (crack, flat) = (look_bits(Look::Crack as u32) | 3 << 16, look_bits(Look::Square as u32));
+        let mut fx = Fx::new(true, 16, 1.0, 7);
+        fx.lay([q(2.0, puff, 0), q(1.0, crack, 0), q(9.0, puff, 0), q(5.0, flat, 0), q(1.0, puff, 1), q(3.0, 0, 0)]);
+        // (body 1's eye is 6 m from its own particle)
+        let eye = |b: u32| if b == 1 { Vec3::new(7.0, 0.0, 0.0) } else { Vec3::ZERO };
+        let xs = |fx: &Fx| fx.drawn().iter().map(|q| (q.p[0], q.body)).collect::<Vec<_>>();
+        assert_eq!(fx.gas_last(eye, 16), 3);
+        assert_eq!(xs(&fx), [(1.0, 0), (5.0, 0), (3.0, 0), (9.0, 0), (1.0, 1), (2.0, 0)]);
+        assert_eq!(fx.gas_last(eye, 5), 2);
+        assert_eq!(xs(&fx), [(1.0, 0), (5.0, 0), (3.0, 0), (1.0, 1), (2.0, 0)]);
+        // no room for any: the rest is the caller's to cut
+        assert_eq!(fx.gas_last(eye, 2), 0);
+        assert_eq!(fx.drawn().len(), 3);
     }
 
     /// ADR 0340: a row played k times as large: its particles k times the size, as the same seed's at 1.

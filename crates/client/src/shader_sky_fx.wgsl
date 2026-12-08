@@ -361,9 +361,9 @@ fn giant(d: vec3f, px: f32) -> vec4f {
 
 // ---- effects (ADR 0031, crates/client/src/fx.rs) ----
 // One instanced draw into the G-buffer: 36 vertices a particle, a cube (debris, or a whole cell) or a square
-// facing the camera (its last 30 vertices folded away); the billows of gas in a second, `vs_puff`. Lit by `light()` as the terrain is, so the sun, its
-// shadows and the lamps fall on them, and the bounce light after the G-buffer; not in the traced scene, so
-// they cast no shadow. p: in its body's frame from the centre; info = block | look << 12 (0
+// facing the camera (its last 30 vertices folded away). Lit by `light()` as the terrain is, so the sun, its
+// shadows and the lamps fall on them, and the bounce light after the G-buffer. The billows of gas are not in that draw:
+// `vs_puff`, over the finished frame. None is in the traced scene, so they cast no shadow. p: in its body's frame from the centre; info = block | look << 12 (0
 // debris, 1 square, 2 block, 3 crack: a dig's cracks over a real cell, angle its share done, ADR 0034); a, b: a
 // debris' texel seed, a square's colour (b, rgba8), a cell's columns (a = i | j << 15) and layer | face << 16 (b).
 // body: its body's GPU slot (fx.rs `slot_word`, ADR 0359), NO_BODY for a body without one, whose particles and
@@ -373,8 +373,6 @@ const NO_BODY: u32 = 0xffffffffu;
 fn fx_p(q: FxP) -> vec3f { return vec3f(q.p[0], q.p[1], q.p[2]); }
 // a particle's look in its info (fx.rs `look_bits`)
 fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
-// whether it is a billow of gas (fx.rs `Face::Puff`)
-fn fx_puff(info: u32) -> bool { return fx_look(info) == 1u && ((info >> 16u) & 3u) == 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
 struct FxOut {
@@ -433,7 +431,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
     let k = vi % 6u;
     var o: FxOut;
     // (a billow is `vs_puff`'s)
-    if (bi == NO_BODY || fx_puff(q.info)) {
+    if (bi == NO_BODY) {
         o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
         return o;
     }
@@ -616,10 +614,12 @@ fn fs_fx(i: FxOut) -> GOut {
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);
 }
 
-// ---- billows of gas: smoke, steam, ash, dust (ADR 0395) ----
+// ---- billows of gas: smoke, steam, ash, dust (ADR 0395, 0397) ----
 // A billow is a ball of small cubes as the clouds are (clouds.wgsl): the ray through a pixel walks the cubes of the ball,
-// the clouds' own noise says which are filled, and the cube it meets is lit once. It writes its own depth, so billows
-// that overlap are one body of gas.
+// the clouds' own noise says which are filled, and the more of them it goes through the less is seen behind. Drawn over
+// the finished frame, far to near (fx.rs `gas_last`).
+// The shadows, the lamps and the sky's light are traced at the corners of its square and blended between: traced at each
+// cube, the light through a tree's leaves made a speckle of it, and every billow behind another would trace its own.
 struct PuffOut {
     @builtin(position) clip: vec4f,
     @location(0) rel: vec3f, // on the square round the ball
@@ -628,10 +628,13 @@ struct PuffOut {
     @location(3) @interpolate(flat) side: vec3f,
     @location(4) @interpolate(flat) r: f32, // its radius
     @location(5) @interpolate(flat) age: f32, // the share of its life gone
-    @location(6) @interpolate(flat) info: u32, // as FxP's
-    @location(7) @interpolate(flat) a: u32,
+    @location(6) @interpolate(flat) glow: f32,
+    @location(7) @interpolate(flat) a: u32, // as FxP's
     @location(8) @interpolate(flat) b: u32,
-    @location(9) @interpolate(flat) body: u32,
+    @location(9) sun: vec3f, // the sun's light that reaches it
+    @location(10) around: vec3f, // the lamps', the moon's and the sky's
+    @location(11) @interpolate(flat) air: vec3f, // the light of the air before it
+    @location(12) @interpolate(flat) thru: vec3f, // what that air lets through
 };
 
 @vertex
@@ -639,7 +642,7 @@ fn vs_puff(@builtin(vertex_index) k: u32, @builtin(instance_index) ii: u32) -> P
     let q = fxp[ii];
     var o: PuffOut;
     o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
-    if (q.body == NO_BODY || !fx_puff(q.info)) { return o; }
+    if (q.body == NO_BODY) { return o; }
     let qp = fx_p(q);
     let b = g.bodies[min(q.body, MAX_BODIES - 1u)];
     o.c = brot(b, (qp - b.cam_hi) - b.cam_lo);
@@ -654,17 +657,77 @@ fn vs_puff(@builtin(vertex_index) k: u32, @builtin(instance_index) ii: u32) -> P
     o.side = brot(b, normalize(cross(up, select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(up.z) > 0.7))));
     let fwd = o.c / d;
     let right = normalize(cross(fwd, select(o.up, o.side, abs(dot(fwd, o.up)) > 0.9)));
-    var cx = array<f32, 6>(-1., 1., 1., -1., 1., -1.);
-    var cy = array<f32, 6>(-1., -1., 1., -1., 1., 1.);
+    // (a strip of two triangles)
+    let out = right * select(-1.0, 1.0, (k & 1u) == 1u) + cross(right, fwd) * select(-1.0, 1.0, k >= 2u);
     // the square through its middle that hides all of it
     let half = o.r * d / sqrt(d * d - o.r * o.r);
-    o.rel = o.c + (right * cx[k] + cross(right, fwd) * cy[k]) * half;
+    // out of the view: no square, and none of the rays below
+    let vp = transpose(g.view_proj);
+    for (var i = 0u; i < 4u; i++) {
+        let pl = vp[3] + vp[i >> 1u] * select(-1.0, 1.0, (i & 1u) == 1u);
+        if (dot(pl, vec4f(o.c, 1.0)) < -1.5 * half * length(pl.xyz)) { return o; }
+    }
+    o.rel = o.c + out * half;
     o.clip = g.view_proj * vec4f(o.rel, 1.0);
     o.age = q.angle;
-    o.info = q.info;
+    o.glow = f32(q.info >> 24u) / 32.0;
     o.a = q.a;
     o.b = q.b;
-    o.body = q.body;
+    // the light round this corner: the mean of four places in the ball, of a far small one its middle's
+    let fore = cross(o.side, o.up);
+    let n = normalize(out - fwd);
+    let places = select(1u, 4u, o.r > 0.006 * d);
+    // (gas on the ground: the places are seen from over its middle, and one the ground hides is taken there)
+    let top = o.c + o.up * (0.3 * o.r);
+    one_ray = true;
+    for (var i = 0u; i < places; i++) {
+        let s = vec3f(select(-1.0, 1.0, (i & 1u) == 1u), select(-1.0, 1.0, (i & 2u) == 2u), select(-1.0, 1.0, i == 1u || i == 2u));
+        var p = top;
+        if (places > 1u) {
+            let to = o.c + (out + o.side * s.x + o.up * s.y + fore * s.z) * (0.25 * o.r) - top;
+            let len = length(to);
+            if (len > 1e-4 && ray(top, to / len, to / len, q.body, len) > 0.0) { p = top + to; }
+        }
+        let sd = normalize(g.sun_pos.xyz - p);
+        let l = light_by(p, n, sd, q.body);
+        let sun = sun_on(q.body) * l.sun;
+        o.sun += sun / f32(places);
+        // the sky's light through what is overhead and the ground's under it; in a cave only the night's faint light
+        let sky = normalize(o.up * 1.2 + o.side * s.x + fore * s.z);
+        let open = ray(p, sky, sky, q.body, 64.0) * dot(ray_tint, vec3f(1.0 / 3.0));
+        let round = mix(NIGHT_AMB, sky_light(p, q.body) + ambient(l.day), open);
+        o.around += (max(l.l - sun, vec3f(0.0)) + round) / f32(places);
+    }
+    o.around += vec3f(0.8, 0.85, 1.0) * fog_u.c.w;
+    one_ray = false;
+    // the air between, once a billow: the composite's (post.wgsl), then the fog's
+    let b0 = g.bodies[0];
+    let sn = normalize(g.sun_pos.xyz);
+    let rs = b0.r0 * exp(b0.sea * b0.lnq);
+    // (the flat air only on the camera's own body, as there)
+    let clear = exp(-d * select(0.0, fog_u.d.w, q.body == u32(g.sun_col.w)));
+    o.air = fog_u.d.rgb * (1.0 - clear);
+    o.thru = vec3f(clear);
+    if (g.gas2.z > 0.5 && b0.sea >= 0.0) {
+        let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, fwd, d, sn, g.sun_col.rgb / max(sun_tint(), vec3f(1e-3)) * (g.gas2.z - 1.0), rs);
+        o.air = mix(a.light, o.air, g.gas2.w);
+        o.thru = mix(a.trans, o.thru, g.gas2.w);
+    }
+    if (fog_u.a.x + fog_u.a.z > 0.0) {
+        // (as far as `fog_march` goes, the sun scattered as there; unshadowed)
+        let fd = min(d, fog_u.b.y);
+        let f = exp(-fog_density(length(fwd * (0.5 * fd) - b0.ctr.xyz) - rs) * fd);
+        let gg = fog_u.b.z;
+        let ph = (1.0 - gg * gg) / pow(1.0 + gg * gg - 2.0 * gg * dot(fwd, sn), 1.5);
+        o.air = o.air * f + (sky_light(o.c, 0u) * fog_u.b.w + g.sun_col.rgb * sunset(-normalize(b0.ctr.xyz), sn, 0u) * ph) * (1.0 - f);
+        o.thru *= f;
+    }
+    if (g.water.y > 0.0) {
+        // the eye under water
+        let f = exp(-d * g.water.y);
+        o.air = o.air * vec3f(0.55, 0.8, 0.9) * f + WATER_FOG * g.water.z * (1.0 - f);
+        o.thru *= vec3f(0.55, 0.8, 0.9) * f;
+    }
     return o;
 }
 
@@ -674,12 +737,11 @@ fn puff_at(p: vec3f, seed: vec3f, gone: f32) -> f32 {
     return 0.72 - 1.25 * length(p) + 0.65 * (cl_puff(p * 0.25 + seed).y - 0.5) - gone;
 }
 
-struct PuffG {
-    @location(0) direct: vec4f,
-    @location(1) albedo: vec4f,
-    @location(2) gbuf: vec2u,
-    @builtin(frag_depth) depth: f32,
-};
+// how much of what is behind it a radius of gas hides, as a rate: a metre of gas and over by its size (an impact's dust
+// hides the land, a fire's smoke does not); a glowing one (a fireball) hides more
+const PUFF_THICK: f32 = 0.9;
+
+struct PuffG { @location(0) col: vec4f, @builtin(frag_depth) depth: f32 };
 
 @fragment
 fn fs_puff(i: PuffOut) -> PuffG {
@@ -693,8 +755,12 @@ fn fs_puff(i: PuffOut) -> PuffG {
     let q = o - b * d;
     let disc = 1.0 - dot(q, q);
     if (disc <= 0.0) { discard; }
-    let end = -b + sqrt(disc);
+    var end = -b + sqrt(disc);
     var t = max(-b - sqrt(disc), 0.0);
+    // only the gas before what the pixel shows
+    let wall = bitcast<f32>(textureLoad(gb_t, vec2i(i.clip.xy), 0).y);
+    if (wall > 0.0) { end = min(end, wall / i.r); }
+    if (t >= end) { discard; }
     // ten cubes across, five where those are under a pixel or so (whose middles lie further out: less eaten away, so
     // both are gone at one age)
     let fine = i.r > 0.006 * length(i.c);
@@ -707,30 +773,35 @@ fn fs_puff(i: PuffOut) -> PuffG {
     var face = normalize(o + d * t);
     var cell = floor((o + d * t) / w);
     var next = ((cell + max(sg, vec3f(0.0))) * w - o) * inv;
+    // the first cube of gas, and the way through all of them
     var mid = vec3f(0.0);
-    var hit = false;
+    var first = -1.0;
+    var f0 = face;
+    var c0 = cell;
+    var thick = 0.0;
     // (a line crosses at most three walls a cube's width)
     for (var k = 0; k < 32; k++) {
-        mid = (cell + 0.5) * w;
-        if (puff_at(mid, seed, gone) > 0.0) { hit = true; break; }
-        t = min(next.x, min(next.y, next.z));
+        let at = (cell + 0.5) * w;
+        let on = min(min(next.x, min(next.y, next.z)), end);
+        if (puff_at(at, seed, gone) > 0.0) {
+            if (first < 0.0) { first = t; mid = at; f0 = face; c0 = cell; }
+            thick += on - t;
+        }
+        t = on;
         if (t >= end) { break; }
         let s = select(vec3f(0.0), vec3f(1.0), next <= vec3f(t));
         face = -sg * s;
         cell += sg * s;
         next += s * w * abs(inv);
     }
-    if (!hit) { discard; }
-    // a cube's one light: round as the ball is, its faces a little apart
-    let nl = normalize(normalize(mid + vec3f(0.0, 1e-4, 0.0)) + 0.5 * face);
-    let nw = m * nl;
-    let p = v * (t * i.r);
+    if (first < 0.0) { discard; }
+    let p = v * (first * i.r);
     let clip = g.view_proj * vec4f(p, 1.0);
     // (nearer than the near plane: cut as everything is)
     if (clip.z >= clip.w) { discard; }
+    // the first cube's light: round as the ball is, its faces a little apart
+    let nl = normalize(normalize(mid + vec3f(0.0, 1e-4, 0.0)) + 0.5 * f0);
     let sd = normalize(g.sun_pos.xyz - p);
-    // (from where it is seen, not the cube's middle, which may lie in the ground)
-    var l = light_by(p, nw, sd, i.body);
     // the gas between it and the sun, then the light scattered once, a few times and many times (clouds.wgsl `cl_light`)
     let sl = sd * m;
     var od = 0.0;
@@ -740,16 +811,13 @@ fn fs_puff(i: PuffOut) -> PuffG {
     let x = od * 2.5;
     let cg = dot(v, sd);
     let k = 0.6 * exp(-x) * (0.7 * cl_hg(cg, 0.6) + 0.3 * cl_hg(cg, -0.2)) + 0.4 * exp(-0.35 * x) * cl_hg(cg, 0.25) + 0.25 * exp(-0.1 * x);
-    l.l = max(l.l + sun_on(i.body) * l.sun * (k - 1.0), vec3f(0.0));
-    let ci = vec3u(cell + 8.0);
-    let tone = 0.92 + 0.16 * f32(fx_hash(h ^ (ci.x + ci.y * 31u + ci.z * 1009u)) & 255u) / 255.0 + 0.1 * mid.y;
-    let col = unpack4x8unorm(i.b).rgb * tone;
+    let ci = vec3u(c0 + 8.0);
+    let tone = 0.96 + 0.08 * f32(fx_hash(h ^ (ci.x + ci.y * 31u + ci.z * 1009u)) & 255u) / 255.0;
+    let l = i.sun * k + i.around * (0.85 + 0.25 * nl.y) + i.glow;
+    let col = unpack4x8unorm(i.b).rgb * tone * l;
+    let a = (1.0 - exp(-PUFF_THICK * max(i.r, 1.0) * (1.0 + 2.0 * i.glow) * thick)) * (1.0 - smoothstep(0.6, 1.0, i.age));
     var out: PuffG;
     out.depth = clip.z / clip.w;
-    out.gbuf = gb_pack(nw, length(p));
-    // (its own glow, as `fx_out`'s)
-    out.direct = vec4f(col * (l.l + f32(i.info >> 24u) / 32.0), 1.0);
-    out.albedo = vec4f(col, gb_alpha(i.body));
+    out.col = water_out(col * i.thru + i.air, a);
     return out;
 }
-

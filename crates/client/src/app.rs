@@ -170,6 +170,8 @@ pub(crate) struct App {
     pub(crate) pieces: crate::far_piece::Pieces,
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
+    /// How many billows of gas lie after those `fx_n`, far to near (`Fx::gas_last`).
+    pub(crate) gas_fx_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,
     /// The last swing: what the hand did (a dig, a place, a strike, a pick-up, a drop) and when it began (the
     /// clock `start`); `engine::hand::HAND` gives the action's own curve (2026-12-06).

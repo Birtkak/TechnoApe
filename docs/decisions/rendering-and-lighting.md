@@ -519,14 +519,30 @@ painted cubes on a flat card turned to the camera; a column of them read as card
   fireball, a meteor's and a lava bomb's smoke) is a ball in a grid of 10 x 10 x 10 cubes (5 where those are under a pixel or so). The ray
   through a pixel walks them (`fs_puff`, shader_sky_fx.wgsl); the clouds' noise says which are filled.
 - **Its cubes stand level** on the ground under it and do not turn with the camera or spin.
-- **It writes its own depth**, so billows that overlap are one body of gas and things stand in it.
 - **Light** as the clouds': through the gas toward the sun, three scattering terms. A fire under it lights its underside.
 - **It crumbles** cube by cube over the last of its life (`FxGpu::angle` is a billow's age).
 - It draws in as the eye comes into it: the eye is never inside one.
 - Soot is near black over the flame and greys as it rises.
-Gas is still opaque cubes, not see-through: it lies in the G-buffer as the ground does. It casts no shadow.
+It casts no shadow.
 Cost: `docs/perf-debt.md`.
 Replaces: 0392's flat billows.
+
+## Gas is seen through, and lit as a whole [0397, 2026-12-08]
+The developer: "Fix the shade for gasses and make it see though". 0395's gas was opaque, and in a tree's shade it was a
+speckle of light and dark cubes.
+- **Seen through:** the longer the way through a billow's cubes, the less shows behind (`PUFF_THICK`). One over a metre
+  in radius hides more by its size: an impact's dust hides the land, a fire's smoke does not. It also fades over the
+  last of its life.
+- **Drawn over the finished frame** (`Gi::gas`), after the clouds, far to near (`Fx::gas_last`), no longer into the
+  G-buffer. The G-buffer's distance ends it at the ground and at things that stand in it.
+- **Lit at the four corners of its square**, the mean of four places each, blended between: the sun's and the lamps'
+  shadows and the sky overhead are traced in the vertex stage. Traced at each cube, the light through leaves was the
+  speckle.
+- **The air, the fog and the water before the eye** are worked out once a billow.
+Limits: gas behind water, glass or a cloud is drawn over it; two billows that cross are blended in the order of their
+middles.
+Cost: a little under 0395's at the median (`docs/perf-debt.md`).
+Replaces: 0395's opaque billows with a depth of their own.
 
 ## Open
 
