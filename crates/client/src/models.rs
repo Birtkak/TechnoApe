@@ -1709,7 +1709,7 @@ impl Models {
             }
             put(hook, to - z * 0.3, 1.0);
         }
-        // the steam diggers' rods, down the middle of the hole each bored under itself (cells dug, so edits), the bit at its foot; turning as the rig
+        // the steam diggers' rods, down the middle of the hole each bored under itself and through the caves it met, the bit at its foot; turning as the rig
         let digger = BLOCKS.id("steam digger");
         for (b, _) in world.models.iter().filter(|m| *m.1 == digger) {
             let (Some(rod), Some(bit), Some(&(cam, turn))) = (by_name("digger rod"), by_name("digger bit"), cams.get(b.body as usize)) else { continue };
@@ -1717,7 +1717,7 @@ impl Models {
                 continue;
             }
             let under = |k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..*b };
-            let deep = (1..=DIGGER_DEEP).take_while(|k| world.edit(under(*k)) == Some(engine::blocks::AIR)).count() as i32;
+            let deep = (1..=DIGGER_DEEP).take_while(|k| !BLOCKS.solid(world.block(under(*k)))).count() as i32;
             let spin = world.turning.get(b).map_or(0.0, |l| self.paces[*l as usize] * std::f64::consts::FRAC_PI_2);
             for k in 1..=deep {
                 let [o, x, y, z] = cell_axes(world, under(k));

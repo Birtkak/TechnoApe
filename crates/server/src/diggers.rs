@@ -34,8 +34,8 @@ impl Server {
         let m = w.block(at);
         let d = BLOCKS.get(m)?;
         let pick: &Tool = ITEMS.named("steel pick").and_then(|i| ITEMS.get(i))?.tool.as_ref()?;
-        // (never what holds things or has another half: a chest, a machine, a bed)
-        if w.closed_floor(at) || d.flame || d.grade > pick.grade || d.window.is_some() || d.above.is_some() || d.below.is_some() || engine::boiler::of(w, at).is_some() {
+        // (never what someone put there: a chest, a machine, a chute, a bed)
+        if w.closed_floor(at) || d.flame || d.grade > pick.grade || d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some() || engine::boiler::of(w, at).is_some() {
             return None;
         }
         // rock and ore come up as their rubble, the rest as a dig by hand gives it

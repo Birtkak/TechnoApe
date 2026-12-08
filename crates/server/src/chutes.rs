@@ -19,6 +19,10 @@ const RUN: usize = 64;
 
 /// The most of an item a conveyor takes at a time: few bodies to carry.
 const LOAD: u16 = 8;
+/// The longest belt followed to its end, and the loose stacks within `HEAP_M` of an open end that stop it taking more.
+const LONG: usize = 256;
+const HEAP: usize = 16;
+const HEAP_M: f64 = 4.0;
 
 /// What a cell holds items as.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,13 +82,22 @@ impl Server {
         0
     }
 
-    /// The first stack the holder at `from` gives, at most `most` of it, out of it.
-    fn draw(&mut self, from: Block, most: u16) -> Option<Stack> {
-        let slots: &mut [Slot] = match self.holds(from)? {
-            Holds::Chest => self.chests.get_mut(&key(from))?,
-            Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[furnace::OUT..=furnace::OUT],
+    /// The first stack the holder at `from` gives that `to` takes (any, with no holder there), at most `most` of it, out of it. (Not an engine's: the
+    /// empty bucket in a boiler is for its pump.)
+    pub(super) fn draw(&mut self, from: Block, most: u16, to: Option<Block>) -> Option<Stack> {
+        if engine::shaft::SHAFTS.of(self.world.block(from)).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) {
+            return None;
+        }
+        let slots: &[Slot] = match self.holds(from)? {
+            Holds::Chest => self.chests.get(&key(from))?,
+            Holds::Furnace => &self.furnaces.get(&key(from))?.slots[furnace::OUT..=furnace::OUT],
         };
-        let slot = slots.iter_mut().find(|s| s.is_some())?;
+        let takes = |s: &Stack| to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
+        let k = slots.iter().position(|s| s.as_ref().is_some_and(takes))?;
+        let slot = match self.holds(from)? {
+            Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
+            Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[furnace::OUT + k],
+        };
         let s = slot.as_mut()?;
         let out = Stack { n: s.n.min(most), ..*s };
         s.n -= out.n;
@@ -92,6 +105,16 @@ impl Server {
             *slot = None;
         }
         Some(out)
+    }
+
+    /// The cell the belt at `b`, running `d`, brings things to, belt after belt; None for a ring.
+    fn belt_end(&self, b: Block, d: glam::IVec3) -> Option<Block> {
+        let mut c = Block { pos: b.pos + d, ..b };
+        for _ in 0..LONG {
+            let Some(d) = self.world.turning.get(&c).and_then(|_| engine::belt::runs(self.world.block(c))) else { return Some(c) };
+            c.pos += d;
+        }
+        None
     }
 
     /// The conveyors' ends (`engine::belt` moves what lies on them), four times a second.
@@ -105,12 +128,13 @@ impl Server {
         }
         // what lies near the end of a belt with a holder there, at its level or the stack's own, goes in
         let w = &self.world;
-        let mut at_end = Vec::new();
+        let (mut at_end, mut on) = (Vec::new(), Vec::new());
         for r in &w.rigid.list {
             let Some(l) = &r.loose else { continue };
             let up = phys::up(w, r.pos);
             let b = w.block_at(r.pos - up * 0.35);
-            let Some(d) = engine::belt::runs(w.block(b)).filter(|_| w.turning.contains_key(&b)) else { continue };
+            let Some(d) = w.turning.get(&b).and_then(|_| engine::belt::runs(w.block(b))) else { continue };
+            on.push(r.id);
             if engine::belt::along(w, b, d, r.pos).0 > 0.5 {
                 at_end.push((r.id, l.stack, b, d));
             }
@@ -137,9 +161,15 @@ impl Server {
         // (in the same order on every run)
         belts.sort_unstable_by_key(|b| key(b.0));
         let mut rigid = std::mem::take(&mut self.world.rigid);
+        // one that waited asleep behind another goes on
+        for r in rigid.list.iter_mut().filter(|r| r.asleep && on.contains(&r.id)) {
+            (r.asleep, r.idle) = (false, 0.0);
+        }
         for (b, d) in belts {
-            // one that waited asleep behind another goes on
-            rigid.wake_near(&self.world, b);
+            let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::boiler::of(&self.world, c).unwrap_or(c));
+            if from.iter().all(|c| self.holds(*c).is_none()) {
+                continue;
+            }
             let mid = self.world.block_centre(b);
             let (up, back) = (phys::up(&self.world, mid), self.world.block_centre(Block { pos: b.pos - d, ..b }) - mid);
             let start = mid + up * 0.65 + back * 0.3;
@@ -147,8 +177,16 @@ impl Server {
             if !open || rigid.list.iter().any(|r| r.loose.is_some() && r.pos.distance(start) < 0.5) {
                 continue;
             }
-            let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::boiler::of(&self.world, c).unwrap_or(c));
-            let Some(s) = from.into_iter().find_map(|c| self.draw(c, LOAD)) else { continue };
+            // only what the holder at its end takes, or while no heap lies there
+            let end = self.belt_end(b, d);
+            let to = end.and_then(|e| [0, 1].map(|z| self.down_chutes(Block { pos: e.pos + glam::IVec3::Z * z, ..e })).into_iter().find(|c| self.holds(*c).is_some()));
+            if let (Some(e), None) = (end, to) {
+                let e = self.world.block_centre(e);
+                if rigid.list.iter().filter(|r| r.loose.is_some() && r.pos.distance(e) < HEAP_M).count() >= HEAP {
+                    continue;
+                }
+            }
+            let Some(s) = from.into_iter().find_map(|c| self.draw(c, LOAD, to)) else { continue };
             let (turn, _) = engine::rigid::cell_turn(&self.world, b);
             rigid.spawn_loose(super::piles::loose_of(s, (0, 0), 0), start, turn, -back, DVec3::ZERO);
         }

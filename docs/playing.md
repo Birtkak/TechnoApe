@@ -242,7 +242,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   or joins it; with a block in hand it places. The `flywheel` (8 iron ingots, a wooden shaft) stores spin: slow to start, and it carries the machines on for a
   while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
 - The `conveyor` (2 planks, leather, 2 copper ingots and a wooden shaft make 4; ADR 0402): it runs the way you look when you place it, while a shaft turns it or any
-  belt joined to it: about a metre a second, twice that on a line twice as fast, 4 at most. It carries what lies on it and who stands on it. The chest or machine
+  belt joined to it: about a metre a second, twice that on a line twice as fast, 2 at most. It carries what lies on it and who stands on it. The chest or machine
   behind its start (at its level or one up) gives it up to 8 of an item every 2 seconds; the chest, machine or chute at its end takes what comes.
 - The `steam digger` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0402): put it on a shaft (300 W: one portable boiler) with a chest beside
   it, between its legs. It bores 3 x 3 straight down, 64 blocks deep, a block of stone in 1.5 s, and the chest fills with rubble and ore. It stands when the chest is
