@@ -2351,6 +2351,8 @@ joins = true
 [[block]]
 id = 345
 name = "copper cable"
+solid = false
+model = "copper cable"
 hardness = 0.6
 tool = "pick"
 loose = true
@@ -3442,3 +3444,31 @@ sound = "metal"
 colour = [0.40, 0.36, 0.33]
 colour2 = [0.45, 0.31, 0.18]
 pattern = "planks"
+
+# Electricity off a shaft (ADR 0402): the dynamo, a load on a shaft line and a source of the electric network it touches; and the vacuum
+# pump, the first machine that runs by wire. Its window is a furnace's (in, out).
+
+[[block]]
+id = 414
+name = "dynamo"
+model = "dynamo"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.36, 0.33]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 415
+name = "vacuum pump"
+window = "crucible"
+model = "vacuum pump"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"

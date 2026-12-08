@@ -160,7 +160,7 @@ impl Server {
                         want += watts;
                         lamps.push((b, m, row.block, lit));
                     }
-                    Kind::Wire => {}
+                    Kind::Dynamo { .. } | Kind::Wire => {}
                 }
             }
             let mut made_k = vec![made; n];

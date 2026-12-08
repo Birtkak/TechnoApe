@@ -1552,3 +1552,86 @@ out = ["bucket", 1]
 heat = 100
 seconds = 300
 machine = "steel boiler"
+
+# Lead (ADR 0402): galena's pebbles, rubble and crushed ore, as tin's; with tin, solder.
+[[melt]]
+name = "lead from pebbles"
+in = ["lead pebble", 4]
+out = ["lead ingot", 1]
+heat = 327
+seconds = 4
+crucible = true
+
+[[melt]]
+name = "lead from galena"
+in = ["galena rubble", 1]
+out = ["lead ingot", 1]
+heat = 327
+seconds = 4
+crucible = true
+
+[[melt]]
+name = "crush galena"
+in = ["galena rubble", 1]
+out = ["crushed galena", 2]
+heat = 1
+seconds = 5
+machine = "crusher"
+
+[[melt]]
+name = "lead from crushed galena"
+in = ["crushed galena", 1]
+out = ["lead ingot", 1]
+heat = 327
+seconds = 4
+crucible = true
+
+[[melt]]
+name = "solder"
+in = ["lead ingot", 1]
+with = ["tin ingot", 1]
+out = ["solder", 2]
+heat = 327
+seconds = 6
+crucible = true
+
+# The dynamo and the vacuum pump (ADR 0402): an iron core wound with copper wire on a shaft; a bronze pump with a gauge, its motor wound the same.
+[[recipe]]
+name = "dynamo"
+grid = ["WIW", "ISI", "WIW"]
+key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
+out = ["dynamo", 1]
+
+[[recipe]]
+name = "vacuum pump"
+grid = [" G ", "BCB", "IWI"]
+key = { G = "pressure gauge", B = "bronze plate", C = "copper pipe", I = "iron plate", W = "copper wire" }
+out = ["vacuum pump", 1]
+
+[[recipe]]
+name = "open tube"
+grid = ["GG", "WI"]
+key = { G = "blown glass", W = "copper wire", I = "iron plate" }
+out = ["open tube", 2]
+
+[[recipe]]
+name = "circuit"
+grid = ["TWT", "WSW", "PPP"]
+key = { T = "vacuum tube", W = "copper wire", S = "solder", P = "planks" }
+out = ["circuit", 1]
+
+# The vacuum pump (ADR 0402): `driven`, but by wire: at the share of its power its network gives (data/power.toml).
+[[furnace]]
+block = "vacuum pump"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "pump a tube empty"
+in = ["open tube", 1]
+out = ["vacuum tube", 1]
+heat = 1
+seconds = 10
+machine = "vacuum pump"

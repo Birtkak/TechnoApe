@@ -776,3 +776,49 @@ fn a_minecart_takes_its_rider_along() {
     s.tick();
     assert!(s.carts.is_empty() && s.clients[0].seat.is_none());
 }
+
+/// ADR 0402: a boiler turns a dynamo, whose cable lights a lamp and, through a step gear, runs a vacuum pump that empties a tube; the dynamo
+/// loads its shaft only while something wants its power, the pump is told working, and with the fire's line cut the lamp goes out.
+#[test]
+fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 0, 3), ..air };
+    let edits = [(at(1), "step gear"), (at(2), "dynamo"), (at(3), "copper cable"), (at(4), "vacuum pump")].map(|(b, n)| (b, BLOCKS.id(n)));
+    for (b, m) in edits {
+        s.world.set_block(b, m);
+    }
+    fired(&mut s, at(0));
+    s.note_shafts(&edits);
+    s.note_power(&edits);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    wait(&mut s, 20.0);
+    let (free, used) = (s.shaft_speed(at(2)), s.shaft_ledger().used);
+    assert_eq!((used, s.power_ledger().made), (0.0, 0.0), "nothing wants it");
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(id("open tube"), 2));
+    s.furnaces.insert(key(at(4)), f);
+    drain(&l[0]);
+    wait(&mut s, 5.0);
+    assert!(s.shaft_speed(at(2)) < free && s.shaft_ledger().used > 0.0, "it loads its shaft");
+    assert!(drain(&l[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if v.iter().any(|t| t.0 == at(4) && t.1 > 0))), "the pump is told working");
+    wait(&mut s, 25.0);
+    let f = s.furnaces.get(&key(at(4))).cloned().unwrap_or_default();
+    assert_eq!((count(&f.slots, "vacuum tube"), count(&f.slots, "open tube")), (2, 0), "{f:?}");
+    wait(&mut s, 2.0);
+    assert!(!s.world.turning.contains_key(&at(4)), "no work, no draw");
+    let e = s.power_ledger();
+    assert!(e.used > 2000.0 && (e.made + e.drawn - e.used - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
+    assert!(e.made < s.shaft_ledger().used, "no more by wire than by shaft");
+    // a lamp in the pump's place
+    let lamp = [(at(4), BLOCKS.id("electric lamp"))];
+    s.world.set_block(at(4), lamp[0].1);
+    s.note_power(&lamp);
+    wait(&mut s, 4.0);
+    assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp lit"));
+    let cut = [(at(1), AIR)];
+    s.world.set_block(at(1), AIR);
+    s.note_shafts(&cut);
+    wait(&mut s, 60.0);
+    assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp"), "its dynamo stands");
+}

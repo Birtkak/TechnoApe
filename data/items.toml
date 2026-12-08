@@ -1114,3 +1114,40 @@ name = "ore cart"
 stack = 1
 look = "iron"
 tip = ["Goes on a rail: carries 27 stacks", "Chutes and conveyors fill and empty it", "Walk against it to push it"]
+
+# To the first circuit (ADR 0402): lead from galena, as tin from cassiterite; solder of the two; a bulb with its filament and plate, pumped
+# empty by the vacuum pump; and what they make on a plank.
+
+[[item]]
+name = "lead ingot"
+density = 11340
+mass = 1.0
+look = "galena"
+
+[[item]]
+name = "crushed galena"
+mass = 20.0
+look = "galena"
+
+[[item]]
+name = "solder"
+density = 8900
+mass = 1.0
+look = "galena"
+tip = ["Lead and tin: melts low, joins wires"]
+
+[[item]]
+name = "open tube"
+look = "glass"
+tip = ["A filament and a plate in a glass bulb", "Its air must come out: a vacuum pump does it"]
+
+[[item]]
+name = "vacuum tube"
+mass = 1.0
+look = "glass"
+tip = ["Lets a current through one way", "The heart of the first circuits"]
+
+[[item]]
+name = "circuit"
+look = "planks"
+tip = ["Tubes and wire soldered on a plank", "The Steam Age is over"]

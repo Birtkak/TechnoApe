@@ -1,5 +1,6 @@
 //! Electricity (research features 7 and 8, the smallest true network): machines of `data/power.toml` that touch
 //! face to face (copper cable between them) are one network. Each second its panels make the sunlight on them, its
+//! dynamos what their shafts turn out of them (ADR 0402), its
 //! lamps take what they need first, what is left charges its stores, and when the panels give too little the stores
 //! give it back; what no store can take is not made (a panel with nowhere to send it idles). Energy is conserved:
 //! made + drawn = used + charged + spilled. No voltage tiers (ADR 0303).
@@ -17,9 +18,11 @@ use std::sync::LazyLock;
 pub enum Kind {
     /// Cells of `area` m2 and `efficiency`; `tracks`: turned to face the sun.
     Panel { area: f64, efficiency: f64, tracks: bool },
+    /// Makes `watts` while its shaft turns it at its full rate, less in proportion below it (ADR 0402).
+    Dynamo { watts: f64 },
     /// Holds up to `capacity` J, taking or giving `rate` W at most.
     Store { capacity: f64, rate: f64 },
-    /// Draws `watts`; `lit`: the block it is while it has its full power.
+    /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the block it is while it has its full power.
     Use { watts: f64, lit: Option<u16> },
     Wire,
 }
@@ -89,11 +92,12 @@ impl Machines {
                     }
                     Kind::Panel { area: pos(r.area, "area")?, efficiency, tracks: r.tracks }
                 }
+                "dynamo" if none(&[area, eff, r.tracks, cap, rate, r.lit.is_some()]) => Kind::Dynamo { watts: pos(r.watts, "watts")? },
                 "store" if none(&[area, eff, r.tracks, watts, r.lit.is_some()]) => Kind::Store { capacity: pos(r.capacity, "capacity")?, rate: pos(r.rate, "rate")? },
                 "use" if none(&[area, eff, r.tracks, cap, rate]) => Kind::Use { watts: pos(r.watts, "watts")?, lit: r.lit.as_ref().map(|n| block(&who, n)).transpose()? },
                 "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire,
-                "panel" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
-                k => return Err(format!("{who}: no kind '{k}' (panel, store, use, wire)")),
+                "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
+                k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
             let m = Machine { block: block(&who, &r.block)?, kind };
             let lit = match kind {

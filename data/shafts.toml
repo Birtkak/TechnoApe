@@ -183,3 +183,13 @@ block = "driven rail"
 kind = "rail"
 inertia = 1.0
 friction = 5.0
+
+# The dynamo (ADR 0402): light but quick, 240 W. A portable boiler's line turns it at under half its speed (about 90 W by wire: one lamp);
+# a step gear between them brings it near its full rate.
+[[part]]
+block = "dynamo"
+kind = "load"
+inertia = 20.0
+friction = 2.0
+torque = 80.0
+speed = 3.0
