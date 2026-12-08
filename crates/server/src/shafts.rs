@@ -46,6 +46,11 @@ impl Shafts {
         beside(b).into_iter().filter(|n| world.block(*n) == by).map(|n| self.drive(key(n))).fold(0.0, f32::max)
     }
 
+    /// The cell of every part.
+    pub fn cells(&self) -> impl Iterator<Item = PileKey> + '_ {
+        self.parts.keys().copied()
+    }
+
     /// Cell k is no part now: the spin it held is lost to friction.
     fn forget(&mut self, k: PileKey) {
         let inertia = self.parts.remove(&k);
@@ -76,6 +81,8 @@ fn beside(b: Block) -> [Block; 4] {
 /// Seconds a boiler fills a worn steam tank in, and how near its middle the feet must be, m (ADR 0402; taste defaults).
 const FILL_S: f64 = 8.0;
 const FILL_REACH: f64 = 2.5;
+/// The steel boiler's, whose walls stand a block further out.
+const FILL_REACH_BIG: f64 = 4.0;
 
 impl Server {
     /// Whether the part `m` at `b` blows a fire now: a furnace beside it that burns and names it (`FurnaceDef::blast`).
@@ -179,7 +186,7 @@ impl Server {
                     Kind::Load { .. } => {
                         let working = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()),
-                            None => self.blows(b, m),
+                            None => self.blows(b, m) || self.pumps_now(b),
                         };
                         Now::Load { working }
                     }
@@ -247,10 +254,11 @@ impl Server {
             let m = self.world.block(unkey(*k));
             f.burning() && SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) && RECIPES.furnace(m).is_some_and(|d| f.working(d, &RECIPES))
         };
-        let boilers: Vec<(PileKey, usize, DVec3)> = self.furnaces.iter().filter(|(k, f)| steams(k, f)).map(|(k, _)| (*k, unkey(*k).body as usize, self.world.block_centre(unkey(*k)))).collect();
+        let reach = |b: Block| if engine::boiler::formed(self.world.block(b)) { FILL_REACH_BIG } else { FILL_REACH };
+        let boilers: Vec<(PileKey, usize, DVec3, f64)> = self.furnaces.iter().filter(|(k, f)| steams(k, f)).map(|(k, _)| (*k, unkey(*k).body as usize, self.world.block_centre(unkey(*k)), reach(unkey(*k)))).collect();
         for c in self.clients.iter_mut().filter(|c| wants(c)) {
             let body = self.world.frame_at(c.phys.pos);
-            let Some((k, ..)) = boilers.iter().find(|(_, b, p)| *b == body && p.distance(c.phys.pos) <= FILL_REACH) else { continue };
+            let Some((k, ..)) = boilers.iter().find(|(_, b, p, reach)| *b == body && p.distance(c.phys.pos) <= *reach) else { continue };
             // (a bucket `/give` made holds no counted units and gives them free, as it boils free)
             let Some(w) = self.furnaces.get_mut(k).and_then(|f| f.slots.iter_mut().flatten().find(|s| ITEMS.get(s.item).is_some_and(|d| d.full.is_some()))) else { continue };
             // (its last unit is the boiler's own: at none it would count as one `/give` made)

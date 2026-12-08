@@ -225,6 +225,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The `grapple gun` (a steel ingot, a pipe, a steel plate, 2 copper wire, a bronze cog, a stick): hold the place button on a block within 24 m and it
   pulls you onto it, or hangs you from it; let go to drop. A second of pull takes a second of steam, hanging none.
   Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
+- The steel boiler (ADR 0402): put a `steel firebox` (5 steel plates, a pipe, 2 bronze cogs and a portable boiler) down with 26 `boiler casing`s
+  (4 steel plates make 4) round and over it, 3 x 3 x 3, the firebox in the middle of the bottom layer; the last block turns them into the boiler.
+  The way the firebox lies is the way its shaft comes out, at both ends. The place button anywhere on it opens its window: a water bucket and
+  fuel, lit as the portable boiler; 3000 W by shaft, a bucket in 5 minutes. Steam it makes and you do not use raises its pressure: under about a fifth
+  used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) in
+  place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
+  A chute onto it feeds its fire.
+- The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a boiler, on a shaft (the end of the boiler's own will do), with water beside it
+  or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
+  `/give boiler casing 26`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no

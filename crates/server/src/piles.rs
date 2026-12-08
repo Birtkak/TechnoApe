@@ -4,7 +4,7 @@ use super::water::water_in;
 use engine::recipes::mass;
 
 /// Whether nothing solid but `except` lies on the straight line from `a` to `b` (looked at every 5 cm).
-fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
+pub(super) fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     let n = ((b - a).length() / 0.05).ceil().max(1.0) as usize;
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
@@ -382,6 +382,8 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // (any cell of a steel boiler opens the boiler's window)
+        let at = engine::boiler::of(&self.world, at).unwrap_or(at);
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);

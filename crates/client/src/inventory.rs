@@ -402,7 +402,9 @@ pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Opt
     l.win_back = [l.win_close[0] - 8.0 - tw("< Back"), y + 14.0, tw("< Back"), 20.0];
     let uses = [l.win_back[0] - 12.0 - tw("Uses"), y + 14.0, tw("Uses"), 20.0];
     l.win_tabs = [[uses[0] - 4.0 - tw("Recipes"), y + 14.0, tw("Recipes"), 20.0], uses];
-    l.cat_tabs = (0..cats).map(|k| [x + 16.0 + k as f32 * 46.0, y + 56.0, 42.0, 38.0]).collect();
+    // (narrower where a category a machine has outgrown the window)
+    let step = ((w - 28.0) / cats.max(1) as f32).min(46.0).floor();
+    l.cat_tabs = (0..cats).map(|k| [x + 16.0 + k as f32 * step, y + 56.0, step - 4.0, 38.0]).collect();
     // the catalysts' column at the left under the tabs, the name line and the rows right of it
     let top = y + 132.0;
     let cx = x + 16.0 + VSIZE + 16.0;
@@ -906,9 +908,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer and the portable boiler, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer and the two boilers, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
-    assert!(machines == 6 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 7 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -937,8 +939,8 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(n, s.cards().len());
     // the copper pick by hand (two tall), the bucket at the bench (three wide)
     assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
-    // (and one boiled empty in the portable boiler)
-    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_)]));
+    // (and one boiled empty in either boiler)
+    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_), Cat::Machine(_)]));
     assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
 }
 
@@ -1279,9 +1281,12 @@ impl App {
     /// The block aimed at whose place button opens a window (ADR 0140): a use, which comes before
     /// a strike or a place against it, alive and within `items::BENCH_REACH` of the feet, as the server's rule.
     pub(crate) fn use_target(&self) -> Option<Block> {
-        let (hit, _) = self.aim.filter(|_| self.dead.is_none())?;
+        let (hit, before) = self.aim.filter(|_| self.dead.is_none())?;
+        // any cell of a steel boiler is the boiler, but a block in hand goes against the end of its shaft (ADR 0402)
+        let part = engine::shaft::SHAFTS.of(self.world.block(hit)).is_some();
+        let held = self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let hit = engine::boiler::of(&self.world, hit).filter(|b| *b == hit || !(part && held)).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
-        let (hit, before) = self.aim?;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
         let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());

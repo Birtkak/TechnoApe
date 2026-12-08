@@ -586,6 +586,13 @@ impl App {
                         if let engine::events::Event::Hook { at, by } = e {
                             self.hook_seen(*by, *at);
                         }
+                        if let engine::events::Event::Burst { at } = e {
+                            let mid = Block { pos: at.pos + glam::IVec3::Z, ..*at };
+                            for z in 0..3 {
+                                self.fx.play(fx::id("boiler burst"), &fx::At::cell(&self.world, Block { pos: at.pos + glam::IVec3::Z * z, ..*at }, 0));
+                            }
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(mid)), 1.0, 1.0, false);
+                        }
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
                         }
@@ -720,6 +727,19 @@ impl App {
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {
                         self.models.set_heat(b, h as f32);
+                        if h > 0 {
+                            self.world.told_heat.insert(b, h);
+                        } else {
+                            self.world.told_heat.remove(&b);
+                        }
+                        // a steel boiler near its valve's pressure blows off, or whistles with no valve (ADR 0402)
+                        let over = Block { pos: b.pos + engine::boiler::TOP, ..b };
+                        if h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed) {
+                            self.blowing.insert(b);
+                            self.models.set_state(over, Some("working"));
+                        } else if self.blowing.remove(&b) {
+                            self.models.set_state(over, None);
+                        }
                     }
                 }
                 // each body's whole air and liquids (ADR 0333): the map's panels

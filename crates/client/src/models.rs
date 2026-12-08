@@ -3407,7 +3407,8 @@ want {want:?}");
         let mut total = 0;
         for f in std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
             let l = shipped(&f.file_stem().unwrap().to_string_lossy());
-            assert!(l.quads.iter().any(|q| !q.is_empty()), "{}: nothing to draw", l.name);
+            // (a boiler's wall is drawn by the boiler, ADR 0402)
+            assert!(l.quads.iter().any(|q| !q.is_empty()) || l.name == "boiler wall", "{}: nothing to draw", l.name);
             total += l.quads.iter().map(Vec::len).sum::<usize>();
         }
         assert!(total * 10 <= MAX_MQUADS * 7, "{total} quads of {MAX_MQUADS}");

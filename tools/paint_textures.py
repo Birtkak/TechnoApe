@@ -520,6 +520,21 @@ def lamp(rng, r):
     return c
 
 
+def riveted(rng, r):
+    """One steel plate a face: a calm grain, a bevel, and a row of rivets round its edge, each a lit head over its shadow."""
+    c = grain(rng, r, "sm", (0.4, 0.6), 8, 0.2)
+    for x in range(N):
+        put(c, x, 0, r["l"])
+        put(c, 0, x, r["l"])
+        put(c, x, N - 1, r["d"])
+        put(c, N - 1, x, r["d"])
+    for a in (2, 5, 9, 12):
+        for x, y in ((a, 2), (a, 12), (2, a), (12, a)):
+            put(c, x, y, r["L"])
+            put(c, x + 1, y + 1, r["d"])
+    return c
+
+
 def plate(rng, r):
     """A metal plate: a grain, two seams where the plates meet, a bevel two texels wide (lit top and left,
     dark foot and right) and a few hammer glints, so the cube reads as metal and not a flat colour."""
@@ -1816,6 +1831,7 @@ def build(pal, blocks):
     tex("lamp", 4, lambda g, v: lamp(g, R("lamp")))
     tex("blue lamp", 4, lambda g, v: lamp(g, R("blue lamp")))
     tex("copper", 3, lambda g, v: plate(g, R("copper")))
+    tex("boiler casing", 3, lambda g, v: riveted(g, R("boiler casing")))
 
     # rocks: told apart by shape, not only by colour
     def rock(name, top, side=None, n=3):

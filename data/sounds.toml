@@ -1029,3 +1029,32 @@ variants = 2
 pitch = 0.04
 from = [{ base = "base.click" }]
 chain = [{ pitch = -4 }]
+
+# the steel boiler (ADR 0402): its safety valve blowing off, the whistle of one with no valve whose pressure is up, and its burst
+[[sound]]
+name = "steam.valve"
+bus = "world"
+reach = 32
+loop = 2.0
+gain = 0.22
+from = [{ base = "base.hiss" }, { base = "base.rumble", gain = 0.3 }]
+chain = [{ lowpass = 3200 }]
+
+[[sound]]
+name = "steam.whistle"
+bus = "world"
+reach = 64
+loop = 2.0
+gain = 0.3
+from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.4 }]
+chain = [{ pitch = 20 }, { pitch = 18 }, { lowpass = 3000 }, { tremolo = 6.0, depth = 0.4 }]
+
+[[sound]]
+name = "boiler.burst"
+bus = "world"
+reach = 160
+gain = 1.0
+variants = 2
+pitch = 0.05
+from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
+chain = [{ pitch = -9 }, { lowpass = 3000 }]

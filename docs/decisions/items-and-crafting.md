@@ -1193,6 +1193,14 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   trusts the block the client names within 32 m (no line of sight asked), as it collides the way there. The hook is told by
   the step it starts at (`ToServer::Hook`), so both sides pull the same steps and nothing is corrected; `Input`'s bytes are as they
   were (reach, speed and steam are taste defaults).
+- **Steel boiler, built**: the first machine of many blocks: 26 casings round a firebox, 3 x 3 x 3, which the server swaps for formed blocks when the last
+  one is placed and back when one goes (`engine::boiler`); a formed block drops what was placed. Another such machine gets its own rule
+  beside it. 3000 W against the portable one's 375, for twice the water. Its pressure is its heat (180 C is 10 bar, 212 C 20), so nothing
+  new is saved: steam not used, and a fire under no water, raise it, and at 20 bar it bursts: half its casings lost, up to the whole
+  of a bare player's health beside it, nothing but itself broken. A safety valve makes it safe for good. Only this
+  boiler bursts; the portable one stays the safe first one (taste defaults).
+- **Pump, built**: a load of 75 W beside either boiler; it tops up the bucket from water up to 8 blocks under it or beside it. No pipes: the
+  boiler stands by its water.
 
 ## No longer holds
 

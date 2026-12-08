@@ -80,6 +80,8 @@ impl Server {
 
     /// One item from the holder at `from` into the holder at `to`, the first that fits; whether one went.
     fn pass(&mut self, from: Block, to: Block) -> bool {
+        // (any cell of a steel boiler is the boiler)
+        let [from, to] = [from, to].map(|b| engine::boiler::of(&self.world, b).unwrap_or(b));
         let (Some(a), Some(z)) = (self.holds(from), self.holds(to)) else { return false };
         let (fk, tk) = (key(from), key(to));
         let src: Vec<Slot> = match a {

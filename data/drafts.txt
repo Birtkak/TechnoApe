@@ -661,3 +661,16 @@ data/models/grapple rope.toml
 data/models/grapple rope.png
 data/models/steel boiler.toml
 data/models/steel boiler.png
+data/models/steel firebox.toml
+data/models/steel firebox.png
+data/models/safety valve.toml
+data/models/safety valve.png
+data/models/boiler valve.toml
+data/models/boiler valve.png
+data/models/boiler wall.toml
+data/models/boiler wall.png
+data/models/boiler axle.toml
+data/models/boiler axle.png
+data/models/pump.toml
+data/models/pump.png
+data/textures/boiler casing.png

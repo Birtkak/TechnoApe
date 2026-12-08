@@ -1,0 +1,43 @@
+# A draft safety valve (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted steel block with a weighted bronze safety valve on it); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 28, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 28.0, 11.0]
+size = [10, 3, 10]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [13.0, 31.0, 13.0]
+size = [6, 6, 6]
+uv = [40, 60]
+
+[[part.boxes]]
+at = [15.0, 37.0, 15.0]
+size = [2, 3, 2]
+uv = [64, 60]
+
+[[part.boxes]]
+at = [10.0, 34.0, 14.8]
+size = [2, 6, 2]
+uv = [72, 60]
+
+[[part.boxes]]
+at = [9.0, 40.0, 15.0]
+size = [20, 1, 2]
+uv = [80, 60]
+
+[[part.boxes]]
+at = [25.0, 35.0, 14.0]
+size = [4, 5, 4]
+uv = [0, 73]

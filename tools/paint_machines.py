@@ -902,12 +902,9 @@ def steel_boiler():
     rim = lambda face, x, y, w, h: pc.R("bronze", 3.0) if min(y, h - 1 - y) == 0 else None
     for k, x in enumerate([-12, 14, 40]):
         ring(x, 4, 29, 25, lambda t: (lambda face, x, y, w, h: pc.R("bronze", t - 0.6 + 0.6 * pc.rnd("band", x, y) + (1.2 if y % 6 == 3 and x == 1 else 0))), {"+x": rim, "-x": rim})
-    # the steam dome, its pipes to the cylinders, the valve's lever; the chimney; the gauge over each door
+    # the steam dome (its valve a block of its own), its pipes to the cylinders; the chimney; the gauge over each door
     m.box((8, 89, 8), (16, 8, 16), bronze("dome"))
     m.box((10, 96.5, 10), (12, 3, 12), bronze("dome top"))
-    m.box((14, 99, 14), (4, 4, 4), iron("valve"))
-    m.box((13, 102.3, 15), (16, 1, 2), iron("lever"))
-    m.box((27, 99.5, 14.5), (3, 4, 3), iron("weight"))
     m.box((-25.5, 92, 14.5), (34, 3, 3), bronze("pipe left"))
     m.box((23.5, 92, 14.5), (34, 3, 3), bronze("pipe right"))
     m.box((34, 88, 10), (12, 44, 12), iron("chimney"), sides={"bottom": none})
@@ -999,6 +996,147 @@ light = { point = "door", colour = "lamp", strength = 1.2 }
     return m.write("hematite", "a riveted steel drum on a brick firebox, a cylinder at each end turning the shaft under it", more=more)
 
 
+def valve(m, y):
+    """A safety valve standing at height `y`: a bronze seat, a spindle and the weighted lever that holds it shut."""
+    bronze, iron = (lambda key: pc.metal(("valve", key), ramp="bronze")), (lambda key: pc.metal(("valve", key), ramp="wrought iron"))
+    m.box((11, y, 11), (10, 3, 10), bronze("flange"))
+    m.box((13, y + 3, 13), (6, 6, 6), bronze("seat"))
+    m.box((15, y + 9, 15), (2, 3, 2), iron("spindle"))
+    m.box((10, y + 6, 14.8), (2, 6, 2), iron("post"))
+    m.box((9, y + 12, 15), (20, 1, 2), iron("lever"))
+    m.box((25, y + 7, 14), (4, 5, 4), iron("weight"))
+
+
+# what blows off when the pressure is up: played from its cell by the boiler's heat (client frame.rs)
+BLOWS = """
+[[point]]
+name = "steam"
+part = "body"
+at = [4, %s, 4]
+
+[[state]]
+name = "working"
+effects = [{ effect = "%s", point = "steam" }]
+sound = "%s"
+"""
+
+
+def safety_valve():
+    """A boiler casing with the valve on top of it."""
+    m = Parts("safety valve")
+    m.box((0, 0, 0), (32, 28, 32), plates(4.2))
+    valve(m, 28)
+    return m.write("hematite", "a riveted steel block with a weighted bronze safety valve on it")
+
+
+def boiler_valve():
+    """The valve alone, on the steel boiler's dome: drawn from the cell two over the boiler's (its dome's top at 99.5 - 64 px)."""
+    m = Parts("boiler valve")
+    valve(m, 35)
+    return m.write("hematite", "a weighted bronze safety valve", more=BLOWS % (12, "steam blast", "steam.valve"))
+
+
+def boiler_wall():
+    """Nothing to see: the steel boiler's own model fills its walls' cells."""
+    m = Parts("boiler wall")
+    m.box((15, 15, 15), (1, 1, 1), lambda face, x, y, w, h: None)
+    return m.write("hematite", "nothing, the steel boiler's model fills this cell", more=BLOWS % (4.5, "steam leak", "steam.whistle"))
+
+
+def boiler_axle():
+    """The couplings of the steel boiler's shaft, whose model draws the rest."""
+    m = Parts("boiler axle", turn=[0, -90, 0])
+    m.part("shaft", [4, 4, 4])
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("boiler axle coupling", side))
+    return m.write("hematite", "a coupling at the end of a boiler's shaft", more=TURNING % (("shaft",) * 5))
+
+
+def steel_firebox():
+    """The steel boiler's heart on its own: a brick firebox in a steel frame, a door in two sides, the shaft through it."""
+    m = Parts("steel firebox", turn=[0, -90, 0])
+    iron = lambda key: pc.metal(("firebox", key), ramp="wrought iron")
+    m.box((1, 1, 1), (30, 30, 30), bricks("small firebox"))
+    for k, (x, z) in enumerate([(0, 0), (28, 0), (0, 28), (28, 28)]):
+        m.box((x, 0, z), (4, 32, 4), pc.metal(("firebox post", k), ramp="steel"))
+    for k, y in enumerate([0.2, 28.8]):
+        for n, o in enumerate([0.2, 28.8]):
+            m.box((4, y, o), (24, 3, 3), pc.metal(("firebox rail", k, n), ramp="steel"))
+            m.box((o, y, 4), (3, 3, 24), pc.metal(("firebox side rail", k, n), ramp="steel"))
+    for n, z in enumerate([0.3, 29.7]):
+        m.box((8, 6, z), (16, 14, 2), iron(("door frame", n)))
+        m.box((10, 8, z + (-0.4 if n == 0 else 0.4)), (12, 10, 2), lambda face, x, y, w, h: pc.R("coal lump", 0.6 + pc.rnd("cold", x, y)) if x % 3 else pc.R("wrought iron", 4))
+    m.part("shaft", [4, 4, 4])
+    m.box((-0.1, 13, 13), (32, 6, 6), pc.wood("firebox axle"))
+    m.box((0.2, 12, 12), (1, 8, 8), iron("collar a"))
+    m.box((30.7, 12, 12), (1, 8, 8), iron("collar b"))
+    return m.write("clay", "a brick firebox in a steel frame with the boiler's shaft through it", more=TURNING % (("shaft",) * 5))
+
+
+def pump():
+    """A steam age lift pump two blocks tall, the shaft through it along x: an iron bed over the suction pipe, behind the shaft a
+    bronze barrel with its plunger, in front a round air vessel, and a crosshead the shaft's eccentric lifts and drops."""
+    m = Parts("pump", w=256, turn=[0, -90, 0])
+    bronze = lambda key: pc.metal(("pump", key), ramp="bronze")
+    iron = lambda key: pc.metal(("pump", key), ramp="wrought iron")
+    m.box((2, 0, 2), (28, 4, 28), iron("bed"))
+    m.box((12, -32, 21), (8, 33, 8), pc.metal("suction pipe", ramp="copper nugget"))
+    # the barrel (middle x 16, z 25), eight sides of two crossed boxes, flanged
+    m.box((10, 4, 22), (12, 26, 6), bronze("barrel"))
+    m.box((13, 3.8, 19), (6, 26, 12), bronze("barrel sides"))
+    for k, y in enumerate([4.2, 27.4]):
+        m.box((9, y, 21), (14, 3, 8), iron(("flange", k)))
+        m.box((12, y + 0.2, 18), (8, 3, 14), iron(("flange sides", k)))
+    # the air vessel in front (middle x 16, z 6), on its pipe from the barrel's foot
+    m.box((14.5, 5, 9), (3, 3, 11), pc.metal("feed pipe", ramp="copper nugget"))
+    m.box((12, 4, 3), (8, 16, 6), bronze("vessel"))
+    m.box((13.2, 3.9, 2.2), (5, 17, 8), bronze("vessel sides"))
+    m.box((14, 20.5, 4), (4, 3, 4), bronze("vessel top"))
+    m.box((14, 10, 1), (4, 4, 2), bronze("gauge"), sides={"-z": lambda face, x, y, w, h: pc.R("fat", 6) if (x, y) != (2, 1) else pc.R("ember", 4)})
+    # two guide posts for the crosshead, and the shaft's bearings
+    for k, x in enumerate([5, 25]):
+        m.box((x, 4, 24), (2, 50, 2), iron(("guide", k)))
+        m.box((x - 1, 3.7, 12.5), (4, 7, 7), iron(("bearing", k)))
+        m.box((x - 0.7, 10.2, 11.5), (3, 9, 9), bronze(("bearing block", k)))
+    m.box((4, 53.5, 23.5), (24, 3, 3), iron("head beam"))
+    # lifted and dropped: the plunger, its crosshead, and the two side rods down to the shaft
+    m.part("rod", [4, 4, 4])
+    m.box((14.5, 24, 23.5), (3, 20, 3), pc.metal("plunger", ramp="steel"))
+    m.box((4, 43, 23), (24, 3, 4), bronze("crosshead"))
+    for k, x in enumerate([9, 21]):
+        m.box((x, 43.3, 14), (2, 2, 9), iron(("arm", k)))
+        m.box((x + 0.1, 21, 15), (2, 23, 2), pc.metal(("side rod", k), ramp="steel"))
+        m.box((x - 0.2, 10, 10), (2, 12, 12), lambda face, x, y, w, h: None if w == h and max(abs(x - 5.5), abs(y - 5.5)) < 4 else pc.R("bronze", 3.5))
+    m.part("shaft", [4, 4, 4])
+    m.box((0, 13, 13), (32, 6, 6), pc.wood("pump shaft"))
+    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("pump shaft corners"), (45, 0, 0))
+    for k, x in enumerate([9, 21]):
+        m.box((x + 0.2, 12.6, 11.8), (2, 8, 8), iron(("eccentric", k)))
+    for side, x in [("-z", 0), ("+z", 31)]:
+        m.part(f"link{side}", [4, 4, 4], parent="shaft")
+        coupling(m, x, ("pump coupling", side))
+    n = 16
+    keys = [f'  {{ part = "rod", t = {4 * k / n:.4f}, move = [0, {4 / 4 * math.cos(2 * math.pi * k / n):.4f}, 0] }},' for k in range(n + 1)]
+    more = """
+# the shaft turns as the ones joined to it, the plunger up and down with it
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+""" + "\n".join(keys) + """
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+"""
+    return m.write("copper", "a bronze pump two blocks tall, its plunger lifted by the shaft through it", more=more)
+
+
 def dial(face, x, y, w, h):
     """A gauge's face: cream, ticks round it, a red needle."""
     dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
@@ -1011,7 +1149,7 @@ def dial(face, x, y, w, h):
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

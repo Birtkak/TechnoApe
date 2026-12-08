@@ -128,7 +128,7 @@ impl Parts {
 
     /// The part block `id` is: its own row, or the row of the block its turned twin drops.
     pub fn of(&self, id: u16) -> Option<&Part> {
-        let base = BLOCKS.get(id).and_then(|d| d.drops.filter(|_| d.turn != 0)).unwrap_or(id);
+        let base = BLOCKS.get(id).map_or(id, |d| d.upright());
         self.rows.iter().find(|p| p.block == base)
     }
 }
