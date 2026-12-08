@@ -628,7 +628,7 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Recordings made since 0150 in which a survival ape held anything hashed its journal at every check, so they no longer
   replay (they part at their first check); recordings are throwaway and none is kept for this.
 
-### The journal's book is a quest book [draft quest-book, 2026-12-08]
+### The journal's book is a quest book [0403, 2026-12-08]
 - The developer's call: the journal as a modpack's quest book: clean, colour coded, tied to the recipe window and
   the guides, the things' own textures and models on its nodes.
 - Data: `data/journal.toml` gains `[[group]]` rows (`name`, `title`, `colour = [r, g, b]`; wood, fire, metal, food,

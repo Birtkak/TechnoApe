@@ -6,7 +6,7 @@
 # checked (`look:block:<block>`, `have:<item>`), but gate nothing and may be left out. `points_at` lists the entries
 # the page leads to. `do:`, `see:` and `need:` stay refused.
 # `age`: the age it belongs to (docs/design/progression.md): steam, lv, mv, hv, ev, iv or exotic.
-# The book's map (draft ADR quest-book): `group` is one of the [[group]] rows (the colour of the entry's node and of the
+# The book's map (ADR 0403): `group` is one of the [[group]] rows (the colour of the entry's node and of the
 # lines it sends out), `at` its cell on its age's map (column, row; left out, it stands on a shelf under the placed
 # ones), `icon` the block or item its node shows (left out, the first thing `known_by` has). A line runs from an
 # entry to each it `points_at`: place them so a line crosses no other node (leading right, or along a column).

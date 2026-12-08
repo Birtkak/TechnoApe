@@ -55,7 +55,7 @@ pub struct Entry {
     pub known_by: Vec<Trigger>,
     /// The entries its page leads to, by index.
     pub points_at: Vec<usize>,
-    /// The book's map (draft ADR quest-book): its group (the colour of its node, by index in `Journal::groups`),
+    /// The book's map (ADR 0403): its group (the colour of its node, by index in `Journal::groups`),
     /// the item its node shows (the row's `icon`, else the first thing `known_by` has), and its cell on its
     /// age's map (column, row): the row's `at`, else a place on the shelf under the placed ones.
     pub group: Option<usize>,
@@ -335,7 +335,7 @@ mod tests {
         assert!(parse("noticed_by = [\"look:block:clay\", \"have:flint pick\"]").is_ok());
     }
 
-    /// The book's map (draft ADR quest-book): every entry has an icon and a cell of its own in its age, and every
+    /// The book's map (ADR 0403): every entry has an icon and a cell of its own in its age, and every
     /// entry of the file a group with a colour.
     #[test]
     fn every_entry_has_its_icon_its_place_and_its_group() {

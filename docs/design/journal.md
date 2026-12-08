@@ -43,7 +43,7 @@ points_at = ["crucible"]
 - A **milestone** (a measured rule, "a room above 0° for a whole night") may still be an entry
   with a `measure` and a gauge of how far the best try got: a page that shows progress, not a lock.
 - Text is data, so another language is another file.
-- The book's map (draft ADR quest-book): `[[group]]` rows (`name`, `title`, `colour = [r, g, b]`) and three optional
+- The book's map (ADR 0403): `[[group]]` rows (`name`, `title`, `colour = [r, g, b]`) and three optional
   fields a row: `group` (the colour of its node and of the lines it sends out), `at = [column, row]` (its cell on
   its age's map, one entry a cell; left out, it stands on a shelf of 10 columns under the placed ones, as the
   recipes' pages do) and `icon` (the block or item its node shows; left out, the first thing `known_by` has).
@@ -58,7 +58,7 @@ points_at = ["crucible"]
   it. `/journal` lists the entries by name.
 
 ## The book
-- J opens it in the HUD's glass (ADR 0151), a quest book since draft ADR quest-book (the developer, 2026-12-08: as a
+- J opens it in the HUD's glass (ADR 0151), a quest book since ADR 0403 (the developer, 2026-12-08: as a
   modpack's quest book, colour coded, tied to the recipe window and the guides, the things' own textures and
   models on the nodes): a tab an age, then the recipes; the tab's map of nodes, each the entry's item as the
   inventory draws it in a frame of its group's colour, a line to each entry it points at, a legend of the groups.

@@ -1,4 +1,4 @@
-//! The journal's book, a quest book (docs/design/journal.md, "The book"; ADR 0151, draft ADR quest-book): a tab an
+//! The journal's book, a quest book (docs/design/journal.md, "The book"; ADR 0151, ADR 0403): a tab an
 //! age, each a map of its entries as nodes (the entry's item drawn as the inventory draws it, in a frame of its
 //! group's colour) joined by the lines of `points_at`; the chosen entry's page at the right, the things it is
 //! about as slots that open the recipe window, a button for each guide. Every entry is readable from the start

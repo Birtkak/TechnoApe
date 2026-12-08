@@ -1107,7 +1107,7 @@ pub(crate) struct Shown {
     pub cat: usize,
     pub row: usize,
     pub open: bool,
-    /// Opened from a page of the journal's book: Esc closes it back to the book (draft ADR quest-book); closed
+    /// Opened from a page of the journal's book: Esc closes it back to the book (ADR 0403); closed
     /// any other way, forgotten.
     pub lent: bool,
     back: Vec<(u16, bool, usize, usize)>,
@@ -2197,7 +2197,7 @@ impl App {
             let name = ITEMS.name(s.item);
             let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
-            // one line for the guide's key and the journal's (draft ADR quest-book)
+            // one line for the guide's key and the journal's (ADR 0403)
             let guide = match (self.guide_tip(s.item), self.book_tip(s.item)) {
                 (Some(g), Some(j)) => Some(format!("{g}   {j}")),
                 (g, j) => g.or(j),
@@ -2835,7 +2835,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
             Act::Sort => Some("sort".to_string()),
-            // over an item: the journal's entry about it (draft ADR quest-book)
+            // over an item: the journal's entry about it (ADR 0403)
             Act::Journal => Some("journal".to_string()),
             _ => HOTBAR_KEYS.iter().position(|k| k == a).map(|k| format!("swap:{k}")),
         }).collect(),
