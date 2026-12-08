@@ -1564,6 +1564,10 @@ impl Liquids {
             self.other |= wet.iter().any(|w| w.3 != 0);
             self.remove(*c, false);
             self.build(g, *c, &wet, false);
+            // ground that changed since (a strike's bowl under water stored before it): it finds its level again
+            if self.cols.get(c).is_some_and(|ids| ids.iter().any(|&a| !gaps.iter().any(|x| x.0 == self.nodes[a as usize].floor))) {
+                self.wake_col(*c);
+            }
         }
         // a river's water was moving when it was saved: it runs on (the sea's and a pond's sleep)
         for (c, _) in cols {
@@ -5323,6 +5327,26 @@ mod tests {
         }
         assert_eq!(w.all().iter().find(|c| c.0 == col(12, 12)).map(|c| c.1.clone()), Some(vec![(0, 4, 0), (5, OPEN, 0)]), "the room, and the ice over it");
         assert_eq!(w.counted(), was);
+    }
+
+    /// Water saved over a floor that has since gone down (stored before a strike dug its bowl) loads awake, and the sea
+    /// beside it fills it to its level; a column whose ground is as it was loads asleep.
+    #[test]
+    fn water_whose_floor_went_down_loads_awake() {
+        let mut g = Box3::new(16, 16, 8);
+        g.real = true;
+        g.with_sea(6 * U);
+        let mut w = Liquids::default();
+        w.restore(&g, &[(col(8, 8), vec![(0, OPEN, 6 * U)])]);
+        assert_eq!(w.awake(), 0, "as it was");
+        let mut w = Liquids::default();
+        w.restore(&g, &[(col(8, 8), vec![(4, OPEN, 2 * U)])]);
+        for _ in 0..3000 {
+            w.step(&g);
+        }
+        // (level with the sea, it is given back to generation)
+        assert!(w.column(col(8, 8)).is_none_or(|c| (c.last().unwrap().surface() - 6 * U).abs() < U / 25), "{:?}", w.all());
+        assert_eq!(w.awake(), 0);
     }
 
     /// A hole in a lake's sheet, whose underside lies on the lake's level, fills again from the lake after each bucket.
