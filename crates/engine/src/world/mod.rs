@@ -487,6 +487,8 @@ pub struct Body {
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
     /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
+    /// The ground impacts melted (`Body::set_melt`).
+    melts: std::sync::RwLock<Vec<Melt>>,
     /// The cells that flew off it when it broke (`Body::remove`): air at every depth inside each.
     removed: std::sync::RwLock<Vec<Cell>>,
     /// How many: the cells' fast path (a body with scars alone asks no cell).
@@ -598,6 +600,58 @@ impl Scar {
         } else {
             0.0
         }
+    }
+}
+
+/// Ground an impact melted (the molten world): everything within `reach` m along the surface of unit direction `dir`,
+/// a crater's floor or a whole planet (`Melt::whole`). The blocks are worked out from it wherever the ground is made
+/// (`Body::melt_ground`), so it is a few bytes to keep and to send whatever its size, and nothing of it is simulated.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Melt {
+    pub dir: DVec3,
+    pub reach: f64,
+    /// How far it will reach: past `reach` while its front still runs round the body (`Melt::at`).
+    pub end: f64,
+    /// The world's time it melted at, s.
+    pub born: f64,
+    /// How far it has cooled: 0 a magma sea, 1 a crust with glowing cracks, 2 cold basalt (`Melt::stage_at`).
+    pub stage: u8,
+}
+
+/// Seconds after the strike a melt's surface is crusted over, and cold: half a day and three days. A taste default.
+pub const CRUSTS_S: f64 = 900.0;
+pub const COLD_S: f64 = 5400.0;
+
+/// Seconds a world-melting strike's front takes to the far side of the body. A taste default: time to run for a cellar.
+pub const FRONT_S: f64 = 40.0;
+
+impl Melt {
+    /// A crater's floor: `reach` m, all of it at once.
+    pub fn sheet(dir: DVec3, reach: f64, born: f64) -> Melt {
+        Melt { dir, reach, end: reach, born, stage: 0 }
+    }
+    /// All of a body `radius` m in radius, from the strike's `reach` m on as its front runs (`FRONT_S`).
+    pub fn whole(dir: DVec3, radius: f64, reach: f64, born: f64) -> Melt {
+        Melt { dir, reach, end: radius * 4.0, born, stage: 0 }
+    }
+    /// How far its front has run by world time `t`, m: `end` once it is round the body.
+    pub fn front(&self, t: f64, radius: f64) -> f64 {
+        let far = radius * std::f64::consts::PI;
+        let run = far * (t - self.born) / FRONT_S;
+        if self.end <= self.reach || run >= far { self.end } else { self.reach.max(run) }
+    }
+    /// It at world time `t`: its front a step a second, its surface cooled to its stage.
+    pub fn at(&self, t: f64, radius: f64) -> Melt {
+        Melt { reach: self.front(self.born + (t - self.born).floor(), radius), stage: self.stage_at(t), ..*self }
+    }
+    /// Whether unit direction `d` of a body `radius` m in radius lies on it.
+    pub fn over(&self, d: DVec3, radius: f64) -> bool {
+        d.dot(self.dir).clamp(-1.0, 1.0).acos() * radius < self.reach
+    }
+    /// The stage it has cooled to at world time `t`; never hotter than it was (`/time` set back).
+    pub fn stage_at(&self, t: f64) -> u8 {
+        let age = t - self.born;
+        self.stage.max((age >= CRUSTS_S) as u8 + (age >= COLD_S) as u8)
     }
 }
 
@@ -749,6 +803,8 @@ impl Facing {
 /// The beds' blocks (ADR 0086, `Body::bed`), looked up once: sand, clay, mud, gravel, dirt.
 static BED: std::sync::LazyLock<[u16; 5]> =
     std::sync::LazyLock::new(|| ["sand", "clay", "mud", "gravel", "dirt"].map(|n| BLOCKS.id(n)));
+/// Melted ground's blocks (`Body::melt_ground`): the magma, the crust with glowing cracks, the cold rock.
+static MOLTEN: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n)));
 static GEN: std::sync::LazyLock<[u16; 3]> =
     std::sync::LazyLock::new(|| [BLOCKS.id("grass"), BLOCKS.id("dirt"), BLOCKS.id("stone")]);
 

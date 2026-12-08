@@ -32,12 +32,12 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 /// moon"; the small one 60 m ahead gone, ADR 0338): 6 m of iron, slow, watched from the side of its
 /// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
-/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (ADR 0362; `/meteor ahead
-/// destroyer`), watched from five times as far (`run=impact destroyer=1`).
-pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: breaks the body you stand on";
-/// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
-/// path, 600 m over its strike, out of its blast and its crater's blanket (some 550 m on the 4 km planet).
-const DESTROYER_FAR: f64 = 5.0;
+/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (`/meteor ahead destroyer`),
+/// its surface melted; watched from ten times as far (`run=impact destroyer=1`).
+pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: melts the world you stand on";
+/// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 3 km off its
+/// path, 1.2 km over its strike, out of its crater (1.2 km from its middle on the 8 km planet), its fire front to come.
+const DESTROYER_FAR: f64 = 10.0;
 /// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
@@ -1669,10 +1669,6 @@ impl App {
     /// is, on its path by gravity (ADR 0343), a point a tick; gone when it has struck.
     pub(crate) fn meteor_trails(&mut self) {
         let now = Instant::now();
-        // a fireball glares far beyond its size: it is drawn no smaller than it would look from this far, on the
-        // same line of sight
-        const GLARE_M: f64 = 300.0;
-        const HEAD: f64 = 8.0;
         // the speed under which a meteor glows not at all, m/s (its air's heating, as the square of its speed, too faint)
         const GLOW_V: f64 = 300.0;
         let fx = &mut self.fx;
@@ -1695,17 +1691,41 @@ impl App {
                 continue;
             }
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
-            let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
-            let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
-            // its glowing head some 8 times the rock across (the air it heats round it; ADR 0340), the row's
-            // squares 4.5 m: as large as that would look from here, never smaller than the glare; its trail as the rock
-            let k = (HEAD * m.5 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
-            self.fx.play_scaled("meteor fireball", &seen, k);
+            // (its head where it is: drawn 300 m before the eye on its line of sight, it went along with whoever moved and
+            // hung before the clouds, bugs/2026-12-08_21-04-14)
+            self.fx.play_scaled("meteor fireball", &here, head_scale(m.5, (c + p).distance(self.cam.0)));
             self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).max(1.0) as f32);
             // its light on what it passes over, where it really is
             match m.4 {
                 Some(h) => self.fx.moved(h, &here),
                 None => m.4 = self.fx.start("meteor glow", &here),
+            }
+        }
+    }
+
+    /// The front of a strike that melts the whole body under the camera (`world::Melt`): a wall of fire along it, where it
+    /// is near enough to be seen.
+    pub(crate) fn fire_front(&mut self) {
+        const SEEN_M: f64 = 4000.0;
+        let i = self.world.frame_at(self.cam.0);
+        let Some(b) = self.world.bodies.get(i) else { return };
+        for m in b.melts().iter().filter(|m| m.end > m.reach) {
+            let eye = (self.cam.0 - b.centre).normalize();
+            let run = m.front(self.world.time, b.radius);
+            let side = m.dir.cross(eye).normalize_or(m.dir.any_orthonormal_vector());
+            if (eye.angle_between(m.dir) * b.radius - run).abs() > SEEN_M {
+                continue;
+            }
+            // the front's nearest point to the eye, and a stretch of it either way
+            let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
+            for _ in 0..3 {
+                self.front_n = self.front_n.wrapping_add(1);
+                // (golden steps fill the stretch evenly)
+                let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;
+                let round = a * SEEN_M / (b.radius * (run / b.radius).sin().abs().max(0.05));
+                let d = glam::DQuat::from_axis_angle(m.dir, round) * mid;
+                let ground = b.height(d);
+                self.fx.play_named("fire front", &fx::At::point(i as u16, d * (ground + 10.0), DVec3::ZERO, ground));
             }
         }
     }
@@ -3432,6 +3452,13 @@ mod complete_tests {
     }
 }
 
+/// How much larger than its row (4.5 m squares) a meteor's glowing head is drawn, the rock `size` m across and `far` m
+/// away: some 8 times the rock across (the air it heats round it; ADR 0340), and since it glares far beyond its size,
+/// never smaller to the eye than the row is at 300 m.
+fn head_scale(size: f64, far: f64) -> f32 {
+    (8.0 * size / 4.5).max(far / 300.0).max(1.0) as f32
+}
+
 /// Where to watch a meteorite from the side (F10's big one): it strikes `t` (the ground's `up` there) coming in
 /// along `flat` at `angle` degrees up, as `/meteor` takes it, from beyond the strike as the server sends it. The
 /// eye is 300 m to the side of its path and 120 m over the strike (looking down on it, well inside Luna's horizon); the point it looks at (returned) lies 200 m back
@@ -3449,6 +3476,13 @@ pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, angle: f64, far: f64) 
 #[cfg(test)]
 mod meteor_tests {
     use super::*;
+
+    /// A meteor's head looks as large from far off as it did drawn 300 m before the eye, and is its own size near.
+    #[test]
+    fn a_meteors_head_glares_from_afar_and_is_its_own_size_near() {
+        assert!((head_scale(1.9, 6000.0) / 6000.0 - 1.0 / 300.0).abs() < 1e-6);
+        assert!((head_scale(9.0, 100.0) - 16.0).abs() < 1e-6);
+    }
 
     /// bugs/2026-11-29_15-27-54: from where the big meteorite is watched, its strike and where it is 2 s before
     /// (at its speed) both lie in the view: within 33 degrees of its middle up and down (it is 70 high) and 48

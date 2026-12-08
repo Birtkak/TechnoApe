@@ -199,6 +199,11 @@ impl World {
         self.bodies[i].add_scar(s);
         self.water.forget_generated(i as u16);
     }
+    /// Ground of body `i` melted, or cooled a stage (`Body::set_melt`), its generated water asked again.
+    pub fn set_melt(&mut self, i: usize, m: Melt) {
+        self.bodies[i].set_melt(m);
+        self.water.forget_generated(i as u16);
+    }
     /// A cell taken out of body `i` when it broke (step 4a of ADR 0340's 4b, `Body::remove`), its generated water
     /// asked again, as `add_scar`'s.
     pub fn remove_cell(&mut self, i: usize, cell: Cell) {
@@ -351,6 +356,9 @@ impl World {
         for s in self.bodies[i].scars() {
             body.add_scar(s);
         }
+        for m in self.bodies[i].melts() {
+            body.set_melt(m);
+        }
         // and the cells it lost (a save's, a late client's `Removed`: the bug hunt's T1, the cap came back)
         for c in self.bodies[i].removed() {
             body.remove(c);
@@ -396,6 +404,9 @@ impl World {
         l.loaded = false;
         // (the scars made while it was loaded go onto its stub, shared with `lazy`: ADR 0351)
         let (scars, stub) = (self.bodies[i].scars(), l.stub.clone());
+        for m in self.bodies[i].melts() {
+            stub.set_melt(m);
+        }
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
         }

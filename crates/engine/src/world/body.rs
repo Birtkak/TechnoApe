@@ -39,7 +39,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), removed: Default::default(), removed_n: Default::default(), piece: None, baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), removed: Default::default(), removed_n: Default::default(), piece: None, baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -57,6 +57,7 @@ impl Body {
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
             scars: Default::default(),
+            melts: Default::default(),
             removed: Default::default(),
             removed_n: Default::default(),
             piece: None,
@@ -321,7 +322,7 @@ impl Body {
     }
     fn sea_tide_with(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>, cut: bool) -> Option<f64> {
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        if self.scar_dry(face, i, j) {
+        if self.scar_dry(face, i, j) || self.melt_stage(d()).is_some() {
             return None;
         }
         // (none where it would stand in a cell that flew off)
@@ -352,7 +353,8 @@ impl Body {
     pub fn river_at(&self, face: u8, i: i32, j: i32) -> Option<crate::bake::rivers::Water> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
-        if self.scar_offset(self.dir(face as usize, ci, cj)) < -1.0 {
+        let d = self.dir(face as usize, ci, cj);
+        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
             return None;
         }
         let s = b.map.m as f64 / self.n as f64;
@@ -372,7 +374,7 @@ impl Body {
         }
         // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
         let d = self.dir(face as usize, ci, cj);
-        if self.scar_offset(d) < -1.0 {
+        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
             return None;
         }
         let w = b.map.water(face as usize, mx, my, d)?;
@@ -513,6 +515,48 @@ impl Body {
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
         self.reshaped();
+    }
+    /// The ground impacts melted.
+    pub fn melts(&self) -> Vec<Melt> {
+        self.melts.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// Ground melted by a strike, or the same melt cooled a stage: whatever is made from now on has it. A whole body's
+    /// melt takes the older ones with it.
+    pub fn set_melt(&self, m: Melt) {
+        let whole = m.reach >= self.radius * std::f64::consts::PI;
+        let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
+        match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
+            Some(o) => *o = m,
+            None => v.push(m),
+        }
+        if whole {
+            v.retain(|o| *o == m);
+        }
+        drop(v);
+        self.reshaped();
+    }
+    /// How far the melted ground at unit direction `d` has cooled (`Melt::stage`), the last strike's there; None where
+    /// none melted it.
+    pub fn melt_stage(&self, d: DVec3) -> Option<u8> {
+        if self.scar_epoch() == 0 {
+            return None;
+        }
+        let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
+        v.iter().rev().find(|m| m.over(d, self.radius)).map(|m| m.stage)
+    }
+    /// The ground (top, band) melted ground of `stage` shows at unit direction `d`: a magma sea with plates of crust
+    /// adrift, a basalt crust with glowing cracks over magma, cold basalt. `far`: a cell of many patches, their commonest.
+    fn melt_ground(&self, stage: u8, d: DVec3, far: bool) -> [u16; 2] {
+        let [magma, crust, basalt] = *MOLTEN;
+        let wave = |w: f64| self.baked.as_ref().filter(|_| !far).map_or(0.5, |b| {
+            let p = d * (self.radius * 24.0 / w);
+            b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32)
+        });
+        match stage {
+            0 => [if !far && wave(40.0) > 0.45 { crust } else { magma }, magma],
+            1 => [if far || wave(30.0).abs() < 0.12 { crust } else { basalt }, magma],
+            _ => [basalt, basalt],
+        }
     }
     /// Drops what was made of its heights before a scar or a removed cell: tiles, plant spots, water levels.
     pub(super) fn reshaped(&self) {
@@ -680,6 +724,9 @@ impl Body {
     /// The biome at face point (i, j) in columns (its direction d), None on a planet with no map.
     pub fn biome_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Option<u8> {
         let b = self.baked.as_ref()?;
+        if self.melt_stage(d).is_some() {
+            return Some(life::MOLTEN);
+        }
         let (x, y) = self.jittered(b, i, j, d);
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, x, y);
@@ -854,7 +901,10 @@ impl Body {
     }
     /// `ground_at` and the biome it is of (0 on a planet with no map).
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
-        let Some(b) = &self.baked else { return (self.ground, 0) };
+        let Some(b) = &self.baked else {
+            let g = self.ground;
+            return (self.melt_stage(d).map_or(g, |s| { let [top, band] = self.melt_ground(s, d, false); [top, band, g[2]] }), 0);
+        };
         self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true, false)
     }
     /// The jittered point of face point (i, j) in columns and in the map's cells: what the ground's and the
@@ -870,6 +920,10 @@ impl Body {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool, area: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
+        if let Some(s) = self.melt_stage(d) {
+            let [top, band] = self.melt_ground(s, d, area);
+            return ([top, band, ROWS.biomes[biome as usize].ground[2]], life::MOLTEN);
+        }
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {
             return ([*super::volcano::BASALT; 3], biome);

@@ -438,6 +438,9 @@ impl World {
         if let Some(t) = self.flame_heat(b, m) {
             return t;
         }
+        if let Some(d) = BLOCKS.get(m).filter(|d| d.radiates > 0.0) {
+            return d.radiates as f64;
+        }
         let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         // what the dev heat gun put in, as the server told it
         let t = t + self.dev_hot.get(&b).copied().unwrap_or(0.0) as f64;

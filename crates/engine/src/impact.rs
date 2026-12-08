@@ -32,12 +32,11 @@ pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while
-/// it comes in (ADR 0338: the planet destroyer's 500 m dig on the 8 km map takes some 15 s on every core), its edits applied a share a tick.
+/// it comes in (ADR 0338), its edits applied a share a tick.
 pub const ONE_TICK: f64 = 40.0;
-/// The largest crater dug (m across): a bound on what a strike can ask of the server's memory (the planet
-/// destroyer's on the 8 km planet would be 610 m: 42 million edits dug in 26 s on its map, longer than it is seen
-/// coming; 500 m is some 23 million, ADR 0338).
-pub const MAX_DIAMETER: f64 = 500.0;
+/// The largest crater dug in blocks, m across: a larger one is a record, the land worked out from it (`scar`, and
+/// `world::Melt` for its glowing floor), at no cost to the tick however large it is.
+pub const MAX_DIAMETER: f64 = 100.0;
 /// The planet destroyer: an iron 0.37 of the body's radius across at 49 times the home's escape speed from that
 /// radius (20 km/s on the 4 km planet), 60 degrees up. It breaks the home by Leinhardt and Stewart's law with a third
 /// to spare on every planet size (the world's G goes as 1 / radius, so the ratio does not change): Q_R some 1.3
@@ -229,8 +228,8 @@ pub fn scar(up: DVec3, diameter: f64) -> crate::world::Scar {
 
 /// Points a scar's bowl is sampled at for its water and rock (`scar_heat`).
 const SCAR_SAMPLES: usize = 2048;
-/// The most iron cells a scar's floor is given (`scar_lens`): 1 million, a lens of some 78 m.
-const LENS_MAX: f64 = 1.0e6;
+/// The most iron cells a scar's floor is given (`scar_lens`): a lens of some 21 m.
+const LENS_MAX: f64 = 20_000.0;
 
 /// What a scar's strike does with its heat and its rock (ADR 0351), as `dig` and `boil` do for a crater of blocks,
 /// reckoned from `SCAR_SAMPLES` points over its bowl before it is reshaped: the water there boiled first by its share of
@@ -322,17 +321,21 @@ pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec
 /// bowl and held the tick at half a second (ADR 0369; bugs/2026-12-03_14-40-19).
 pub const LIVE_MELT: f64 = 180_000.0;
 
+/// How far from its middle `m3` of melt reaches, standing as a pool in the paraboloid bowl of `scar`, m.
+pub fn pool_radius(scar: &crate::world::Scar, m3: f64) -> f64 {
+    let (r, d) = (scar.radius.max(1.0), (scar.depth + scar.rim).max(1.0));
+    let h = (2.0 * d * m3.max(0.0) / (std::f64::consts::PI * r * r)).sqrt().min(d);
+    (r * (h / d).sqrt()).max(1.0)
+}
+
 /// Where a scar's melt of `m3` is poured (ADR 0351): all of it, as a pool stands in its paraboloid bowl `scar`, its
 /// level h over the floor's middle where pi R^2 h^2 / (2 D) holds it (D the bowl's depth to its rim's top), each column
 /// as deep as the level over its floor; as (a cell of the column, its layer not its ground's, m3), the middle first
 /// (`pour_column` finds its ground). Its whole width, so it lies as it ends (ADR 0390): poured deeper over 10,000 columns
 /// in its middle it flowed for minutes.
 pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -> Vec<(Block, i64)> {
-    use std::f64::consts::PI;
     let m3 = m3.min(LIVE_MELT);
-    let (r, d) = (scar.radius.max(1.0), (scar.depth + scar.rim).max(1.0));
-    let h = (2.0 * d * m3.max(0.0) / (PI * r * r)).sqrt().min(d);
-    let wide = (r * (h / d).sqrt()).max(1.0);
+    let wide = pool_radius(scar, m3);
     let mut cols = disc_cols(world, bi, scar.dir, wide);
     cols.sort_by(|a, b| a.1.total_cmp(&b.1).then(key(a.0).cmp(&key(b.0))));
     // each column's share of the lens (as deep as the level over its floor), scaled so all of `m3` is poured
@@ -1219,8 +1222,8 @@ mod tests {
         let dirt = crater_m(&DEFAULT, g, strength(BLOCKS.id("dirt")));
         assert!(dirt > d * 1.4, "dirt {dirt:.1} m, stone {d:.1} m");
         let big = Strike { size: 10.0, speed: 20_000.0, angle: 60.0 };
-        let (hard, soft) = (crater_m(&big, g, ROCK_Y), crater_m(&big, g, ROCK_Y / 10.0));
-        assert!(hard > 300.0 && soft < MAX_DIAMETER && soft / hard < 1.25, "{hard:.0} m, {soft:.0} m");
+        let (hard, soft) = (crater_full(&big, g, ROCK_Y), crater_full(&big, g, ROCK_Y / 10.0));
+        assert!(hard > 300.0 && soft < 500.0 && soft / hard < 1.25, "{hard:.0} m, {soft:.0} m");
         let rock = |v: f64| contact(&Strike { size: 1.0, speed: v, angle: 90.0 }, g, ROCK_Y);
         assert_eq!(rock(5.0), Contact::Rest);
         assert!(matches!(rock(30.0), Contact::Pit(_)), "{:?}", rock(30.0));

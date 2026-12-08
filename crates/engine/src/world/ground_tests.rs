@@ -548,3 +548,55 @@ fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
         assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
     }
 }
+
+/// Ground an impact melted (`Melt`): a whole body's has magma on top, no sea, plants or ice and its own biome, crusts over
+/// and goes cold by the clock; a sheet's leaves the ground beyond it as it was.
+#[test]
+fn melted_ground_glows_and_cools_to_rock() {
+    use crate::world::{Melt, COLD_S, CRUSTS_S, FRONT_S};
+    let mut w = World::baked(256, 64, 3);
+    let up = w.bodies[0].spawn;
+    let tops = |w: &World| -> Vec<u16> {
+        (0..400).map(|k| {
+            let (z, a) = (1.0 - (k as f64 + 0.5) / 200.0, k as f64 * 2.399963);
+            let r = (1.0 - z * z).sqrt();
+            let c = w.air_over_ground(0, DVec3::new(r * a.cos(), r * a.sin(), z));
+            w.block(Block { pos: c.pos - glam::IVec3::Z, ..c })
+        }).collect()
+    };
+    let was = tops(&w);
+    let [magma, glowing, rock] = ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n));
+    let b = w.bodies[0].clone();
+    let sheet = Melt::sheet(up, 20.0, 0.0);
+    w.set_melt(0, sheet);
+    let part = tops(&w);
+    assert!(was.iter().zip(&part).filter(|(a, b)| a != b).count() < 20, "the ground beyond a sheet as it was");
+    let whole = Melt::whole(up, b.radius, 30.0, 0.0);
+    w.set_melt(0, whole);
+    w.set_melt(0, whole.at(FRONT_S / 2.0, b.radius));
+    let half = tops(&w).iter().filter(|m| **m == magma || **m == glowing).count();
+    assert!((120..280).contains(&half), "its front half way round: {half} of 400");
+    w.set_melt(0, whole.at(FRONT_S, b.radius));
+    assert_eq!(w.bodies[0].melts().len(), 1, "a whole melt takes the sheets with it");
+    let hot = tops(&w);
+    // (an ore body's outcrop stands out of it)
+    let odd: std::collections::BTreeSet<&str> = hot.iter().zip(&was).filter(|(m, was)| ![magma, glowing, rock].contains(m) && m != was).map(|(m, _)| m).map(|m| BLOCKS.get(*m).map_or("air", |d| d.name.as_str())).collect();
+    assert!(odd.is_empty(), "only melt and its crust on top: {odd:?}");
+    assert!(hot.contains(&magma));
+    for k in 0..400 {
+        let d = DVec3::new((k as f64).cos(), (k as f64 * 1.7).sin(), (k as f64 * 0.3).cos()).normalize();
+        let c = w.air_over_ground(0, d);
+        assert_eq!(w.bodies[0].biome_at(c.face as usize, c.pos.x as f64 + 0.5, c.pos.y as f64 + 0.5, d), Some(crate::bake::life::MOLTEN));
+        assert_eq!(w.bodies[0].water_at(c.face, c.pos.x, c.pos.y), None, "no sea, river or lake");
+    }
+    let mut left = usize::MAX;
+    for t in [0.0, CRUSTS_S, COLD_S] {
+        let m = w.bodies[0].melts()[0];
+        w.set_melt(0, Melt { stage: m.stage_at(t), ..m });
+        assert_eq!(w.bodies[0].melts().len(), 1, "the same melt, cooler");
+        let n = tops(&w).iter().filter(|m| **m == magma || **m == glowing).count();
+        assert!(n < left, "less of it glows at {t} s: {n} of {left}");
+        left = n;
+    }
+    assert_eq!(left, 0, "cold rock");
+}

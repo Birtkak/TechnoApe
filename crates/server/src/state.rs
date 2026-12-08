@@ -289,6 +289,10 @@ impl Server {
         }
         s.cart_next = s.carts.iter().map(|c| c.id).max().unwrap_or(0);
         // the scars on its land (ADR 0351), before its water, which lies in their bowls
+        let n = s.world.bodies.len();
+        for &(b, m) in save.melts.iter().filter(|m| (m.0 as usize) < n && m.1.dir.is_normalized()) {
+            s.world.set_melt(b as usize, m);
+        }
         for &(b, sc) in &save.scars {
             if (b as usize) < s.world.bodies.len() {
                 s.world.add_scar(b as usize, sc);
@@ -511,6 +515,7 @@ impl Server {
             rigid: self.world.rigid.clone(),
             land: self.weather.as_ref().and_then(|w| w.land_state()),
             carts: self.carts.clone(),
+            melts: self.melts(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

@@ -5,6 +5,7 @@ use std::sync::mpsc::channel;
 mod looks;
 mod spectator;
 mod bodies;
+mod melts;
 mod fire;
 mod farm;
 mod devtools;
@@ -6966,7 +6967,7 @@ fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
     c.send(ToServer::hello("a".into()));
     c.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     c.send(ToServer::Chat("/playmode creative".into()));
-    c.send(ToServer::Chat("/meteor ahead 6 3000 60".into()));
+    c.send(ToServer::Chat("/meteor ahead 6 1400 60".into()));
     s.tick();
     assert_eq!((s.digs.len(), s.meteors.len()), (1, 1), "dug on a worker: {:?}", drain(&c));
     while !s.meteors.is_empty() {
@@ -8010,29 +8011,20 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     let lava0 = s.world.water.erupted;
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
-    // its melt poured a few hundred columns a tick, the middle first
-    assert!(!s.pouring.is_empty(), "its melt pouring");
-    for _ in 0..1000 {
-        s.pour_scars();
-    }
-    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
+    // its melt is its floor, a record too: no live lava (`world::Melt`)
+    let melts = s.world.bodies[0].melts();
+    assert!(melts.len() == 1 && melts[0].reach > 50.0 && melts[0].reach < full / 2.0, "{melts:?}");
+    let floor = s.world.air_over_ground(0, d);
+    assert!(BLOCKS.get(s.world.block(Block { pos: floor.pos - glam::IVec3::Z, ..floor })).unwrap().radiates > 0.0, "its floor glows");
+    assert!(s.pouring.is_empty() && s.world.water.erupted == lava0);
     // (at 20 km/s its iron is vaporised: none laid in the floor)
     assert!(s.forming.is_empty() && changed.is_empty(), "nothing dug in blocks");
-    assert!(s.world.water.erupted > lava0, "its melt poured as lava");
     let h1 = s.world.bodies[0].height(d);
     assert!(h1 < h0 - 50.0, "the middle lowered: {h0:.0} -> {h1:.0}");
     assert!(!s.flying.is_empty(), "its ground thrown, flying");
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)), "told");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.world.bodies[0].scars(), s.world.bodies[0].scars(), "kept by a save");
-    // (an empty gap's fluid is no one's: 0 lava loads as 0 water)
-    let lies = |s: &Server| -> Vec<engine::liquid::ColWater> {
-        let held = |v: i64| if engine::liquid::unpack(v).1 == 0 { 0 } else { v };
-        s.snapshot().water.into_iter().map(|(c, gaps)| (c, gaps.into_iter().map(|(f, t, v)| (f, t, held(v))).collect())).collect()
-    };
-    let (was, now) = (lies(&s), lies(&back));
-    assert!(was.iter().any(|c| c.1.iter().any(|g| g.2 != 0)), "its bowl holds its melt");
-    assert!(was == now, "what lies in its bowl loads as it lay: {} of {} columns differ", was.iter().zip(&now).filter(|(a, b)| a != b).count(), was.len());
 }
 
 /// Sea stored before a strike reshaped its bed loads as the sea there (`Liquids::level_reshaped`), the count held: it
@@ -8146,9 +8138,9 @@ fn scar_iron_cost() {
     assert!(l.1 < 4.0 * 1000.0 / TICK_HZ, "laying its iron, a tick within four of its time: {:.1} ms mean", l.1);
 }
 
-/// ADR 0351: a slower scar's iron is left in its floor, laid over ticks, and its melt lies on it.
+/// ADR 0351: a slower scar's iron is left in its floor, laid over ticks (at most `LENS_MAX` of it).
 #[test]
-fn a_scars_iron_lies_in_its_floor_under_its_melt() {
+fn a_scars_iron_lies_in_its_floor() {
     let (tx, rx) = channel();
     let mut s = Server::new(2048, 32, 1, rx);
     let (c, sv) = local();
@@ -8160,14 +8152,10 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     let up = phys::up(&s.world, pole);
     let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
     let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 2_500.0, size: 60.0 };
-    let lava0 = s.world.water.erupted;
     let mut changed = Vec::new();
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
-    assert!(!s.pouring.is_empty(), "its melt pouring");
     assert!(!s.forming.is_empty(), "its iron forming");
-    s.pour_scars();
-    assert_eq!(s.world.water.erupted, lava0, "its melt waits for its iron to be laid");
     for _ in 0..200 {
         if s.forming.is_empty() {
             break;
@@ -8176,28 +8164,13 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     }
     let iron = BLOCKS.id(engine::impact::IMPACTOR);
     let n = changed.iter().filter(|e| e.1 == iron).count() as f64;
-    let want = std::f64::consts::PI / 6.0 * 60f64.powi(3);
+    let want = 20_000.0;
     assert!((n - want).abs() < want * 0.25, "{n} iron cells for {want:.0} m3");
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     let floor = s.world.air_over_ground(0, d);
     assert_eq!(s.world.block(Block { pos: floor.pos - glam::IVec3::Z, ..floor }), iron, "iron under its middle");
-    // then its melt poured a few hundred columns a tick, the middle first: all of it, not the 20,000 m3 it was held to
-    for _ in 0..1000 {
-        s.pour_scars();
-    }
-    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
-    assert!(s.world.water.erupted - lava0 > 20_000 * engine::liquid::U, "its melt poured as lava: {} m3", (s.world.water.erupted - lava0) / engine::liquid::U);
-    // and laid at rest whole, not only the column poured last (ADR 0390)
-    let (awake, all) = (s.world.water.awake(), s.world.water.stored());
-    assert!(awake * 4 < all, "{awake} awake of {all} columns");
-    // its bowl under the sea's level stays dry: no sea in it, so its lava stays lava (it was quenched to basalt)
+    // its bowl under the sea's level stays dry: no sea in it
     let body = &s.world.bodies[0];
     assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);
     assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
-    for _ in 0..100 {
-        s.tick();
-    }
-    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
-    let g = s.world.ground();
-    assert_eq!(s.world.water.kind_in(&g, engine::world::World::col(floor), floor.pos.z), Some(lava), "its lava still lava 5 s on");
 }

@@ -47,6 +47,7 @@ mod atmos;
 mod fire;
 mod tiles;
 mod water;
+mod melts;
 mod replay;
 mod devtools;
 pub use replay::*;

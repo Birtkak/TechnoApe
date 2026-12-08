@@ -36,6 +36,8 @@ pub const FOREST_TUNDRA: u8 = 43;
 pub const MONTANE: u8 = 44;
 pub const OASIS: u8 = 45;
 pub const SALT_MARSH: u8 = 46;
+/// Ground an impact melted (`world::Melt`), on any body: the last row of `data/biomes.toml`; no bake lays it.
+pub const MOLTEN: u8 = 52;
 /// The later biomes' names (`data/biomes.toml`'s rows from `BOG`) and map colours.
 pub const MORE: [(&str, [u8; 3]); 10] = [
     ("bog", [120, 110, 70]),

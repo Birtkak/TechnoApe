@@ -255,6 +255,8 @@ pub(crate) struct App {
     /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
     /// within `play::SIGHT_S`, else dropped.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
+    pub(crate) front_n: u32,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
     /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
     /// (when told, where it strikes, its way, speed, seconds to go, its glow, its size m)

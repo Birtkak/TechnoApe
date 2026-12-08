@@ -376,6 +376,13 @@ impl Bot {
                         w.set_free(v);
                     }
                 }
+                Recv::Msg(ToClient::Melts(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        for (b, m) in v.into_iter().filter(|v| (v.0 as usize) < w.bodies.len()).collect::<Vec<_>>() {
+                            w.set_melt(b as usize, m);
+                        }
+                    }
+                }
                 // scars on the land (ADR 0351): a bot walks the reshaped ground
                 Recv::Msg(ToClient::Scars(v)) => {
                     if let Some(w) = self.world.as_mut() {

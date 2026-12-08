@@ -136,6 +136,10 @@ impl Server {
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
             }
+            let melts = self.melts();
+            if !melts.is_empty() {
+                link.send(ToClient::Melts(melts));
+            }
             let all: Vec<(Block, u16)> = self
                 .world
                 .edits
@@ -644,6 +648,7 @@ impl Server {
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
         // (a melt pours from the tick after its crater is open: the fluids know this tick's edits at its end)
+        self.run_melts();
         self.pour_scars();
         lap.mark("b_pour");
         let mut forming = Vec::new();
@@ -862,6 +867,10 @@ impl Server {
                 let here = |c: Col, z: i32| {
                     let w = weather.as_ref().filter(|_| c.body() == 0 && !wet.contains(&c))?;
                     let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+                    // none lies on ground that still glows
+                    if b0.melt_stage(d).is_some_and(|s| s < 2) {
+                        return None;
+                    }
                     let cell = w.column(d);
                     // a forced weather (`/weather`, for filming) lays and melts the snow near the players too; the grid
                     // and the water's heat stay the air's own
@@ -1565,10 +1574,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     let alight = [feet, world.block_at(c.phys.pos - up * 0.3)]
         .iter()
         .any(|b| world.block(*b) == engine::fire::id() || (world.fires.contains(b) && engine::recipes::RECIPES.furnace(world.block(*b)).is_none_or(|f| f.open)));
-    let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
+    // (and on ground that still glows from a strike that melted it, `world::Melt`)
+    let glows = BLOCKS.get(world.block(world.block_at(c.phys.pos - up * 0.3))).is_some_and(|d| d.radiates > 0.0);
+    let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else if alight { Some("fire") } else { glows.then_some("molten ground") };
     if let Some(what) = hot {
         c.burn += 1;
-        if c.burn >= if what == "fire" { vitals::FIRE_BURN } else { vitals::BURN } {
+        if c.burn >= if matches!(what, "fire" | "molten ground") { vitals::FIRE_BURN } else { vitals::BURN } {
             c.burn = 0;
             if c.vitals.hurt(1, || format!("{name} burned in {what}")) {
                 deaths.extend(c.vitals.dead.clone());

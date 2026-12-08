@@ -1577,8 +1577,15 @@ impl Streamer {
     /// A scar reshaped body `body`'s land within `reach_m` of unit direction `dir` (ADR 0351): every chunk there, at
     /// every level, gets a new version.
     pub fn touch_region(&mut self, world: &World, body: u16, dir: DVec3, reach_m: f64) {
+        self.touch_ring(world, body, dir, 0.0, reach_m);
+    }
+    /// `touch_region` from `from_m` on only: the ring a front ran over.
+    pub fn touch_ring(&mut self, world: &World, body: u16, dir: DVec3, from_m: f64, reach_m: f64) {
         let b = &world.bodies[body as usize];
-        let near = |bd: &Bounds| (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius < reach_m + bd.rad;
+        let near = |bd: &Bounds| {
+            let far = (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius;
+            far < reach_m + bd.rad && far > from_m - bd.rad
+        };
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();
         for k in keys {
             if let Some(sl) = self.slots.get_mut(&k) {

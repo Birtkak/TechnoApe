@@ -83,6 +83,8 @@ const LOOSE_BIT: u32 = 1 << 31;
 const SCARS_BIT: u32 = 1 << 30;
 /// `next`'s bit that says the carts (ADR 0402) follow the scars.
 const CARTS_BIT: u32 = 1 << 29;
+/// `next`'s bit that says the melted ground follows the carts.
+const MELTS_BIT: u32 = 1 << 28;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the fragments and their free states, the
 /// cells taken out of broken bodies, a break on its way, the dev heat; `Save<Vec<Fragment24>, _, _, (), ()>` is a 25,
@@ -179,6 +181,9 @@ pub struct Save<F = Vec<engine::bodies::Fragment>, R = Vec<(u16, engine::bodies:
     /// The carts on the rails (ADR 0402), after the scars, flagged by `CARTS_BIT`.
     #[serde(skip)]
     pub carts: Vec<engine::rail::Cart>,
+    /// The ground impacts melted, after the carts, flagged by `MELTS_BIT`.
+    #[serde(skip)]
+    pub melts: Vec<(u16, engine::world::Melt)>,
 }
 
 /// `Server::dev_heat`'s cells and `Server::dev_owed`.
@@ -198,7 +203,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], fragments: Vec::new(), free: Vec::new(), cells: Vec::new(), breaking: None, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], fragments: Vec::new(), free: Vec::new(), cells: Vec::new(), breaking: None, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new() }
     }
 }
 
@@ -471,8 +476,8 @@ impl<F, R, H, C, B> Save<F, R, H, C, B> {
     /// This save with `fragments`, `free`, `dev_heat`, `cells` and `breaking` in place of its own (a 22's none, a 23's
     /// no free states, a 24's no dev heat, a 25's no cells).
     fn with<G, S, D, E, K>(self, fragments: G, free: S, dev_heat: D, cells: E, breaking: K) -> Save<G, S, D, E, K> {
-        let Save { version, seed, bodies, fragments: _, free: _, cells: _, breaking: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts } = self;
-        Save { version, seed, bodies, fragments, free, cells, breaking, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts }
+        let Save { version, seed, bodies, fragments: _, free: _, cells: _, breaking: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts } = self;
+        Save { version, seed, bodies, fragments, free, cells, breaking, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts }
     }
 }
 
@@ -480,7 +485,7 @@ impl<F: Serialize, R: Serialize, H: Serialize, C: Serialize, B: Serialize> Save<
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -533,6 +538,9 @@ impl<F: Serialize, R: Serialize, H: Serialize, C: Serialize, B: Serialize> Save<
             if !self.carts.is_empty() {
                 bodies.next |= CARTS_BIT;
             }
+            if !self.melts.is_empty() {
+                bodies.next |= MELTS_BIT;
+            }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -542,6 +550,9 @@ impl<F: Serialize, R: Serialize, H: Serialize, C: Serialize, B: Serialize> Save<
             }
             if !self.carts.is_empty() {
                 b.extend(postcard::to_allocvec(&self.carts).expect("the carts serialise"));
+            }
+            if !self.melts.is_empty() {
+                b.extend(postcard::to_allocvec(&self.melts).expect("the melted ground serialises"));
             }
         }
         if let Some(l) = &self.land {
@@ -662,6 +673,22 @@ impl Save {
                                                                                                                                                 }
                                                                                                                                                 Err(e) => {
                                                                                                                                                     eprintln!("the save's carts unread, the world loaded without them: {e}");
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
+                                                                                                                                        // the ground impacts melted, flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & MELTS_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !MELTS_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(u16, engine::world::Melt)>>(land) {
+                                                                                                                                                Ok((v, land)) => {
+                                                                                                                                                    s.melts = v;
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's melted ground unread, the land loaded unmelted: {e}");
                                                                                                                                                     &[]
                                                                                                                                                 }
                                                                                                                                             }

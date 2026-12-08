@@ -821,6 +821,28 @@ face = "puff"
 gradient = [[0.0, "stone dark"], [0.3, "stone"], [1.0, "stone light"]]
 noise = { strength = 8.0, scale = 120.0, speed = 0.3 }
 
+# the front of a strike that melts a whole world, running round it: a wall of fire and the soot over it, a few billows a
+# frame along it
+[[effect]]
+name = "fire front"
+count = 1
+start = "box"
+box = [60.0, 20.0, 60.0]
+speed = [10.0, 60.0]
+up = 60.0
+gravity = 0.0
+rise = 8.0
+spread = 1.0
+drag = 0.4
+life = [2.0, 4.5]
+size = [60.0, 150.0]
+size_curve = [[0.0, 0.5], [0.2, 1.0], [1.0, 1.7]]
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp light"], [0.15, "lamp"], [0.4, "copper dark"], [0.7, "basalt dark"], [1.0, "stone dark"]]
+glow = 5.0
+noise = { strength = 6.0, scale = 80.0, speed = 0.3 }
+
 [[group]]
 name = "impact fireball"
 rows = ["impact fireball flash", "impact fireball rise", "impact fireball spray"]

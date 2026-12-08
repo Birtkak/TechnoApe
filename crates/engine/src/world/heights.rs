@@ -146,7 +146,7 @@ impl Body {
         let d = self.dir(face, ci, cj);
         let (x, y) = self.jittered(b, ci, cj, d);
         let (mx, my) = self.map_xy(s, x, y);
-        if b.map.biome(face, mx, my) != crate::bake::life::ICE {
+        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt_stage(d).is_some() {
             return None;
         }
         let (top, _, river) = self.water_at(face as u8, i, j)?;
@@ -303,7 +303,7 @@ impl Body {
     /// The ground (`material`) of level-0 column (i, j) of a face: from its cached tile, else computed.
     /// `height`: the column's surface radius when the caller has it (`col_height`'s, to the bit).
     pub fn col_ground(&self, face: u8, i: i32, j: i32, height: Option<f64>) -> [u16; 3] {
-        if self.baked.is_none() && self.piece.is_none() && !self.has_removed() {
+        if self.baked.is_none() && self.piece.is_none() && self.scar_epoch() == 0 {
             return self.ground;
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -721,6 +721,9 @@ impl Body {
                             }
                         }
                     }
+                }
+                if self.baked.is_none() {
+                    t.g[u + v * P] = self.ground_at(f, pi, pj, d, hv);
                 }
                 // a fragment's ground is its parent's, a removed cell's face bare deep rock (step 4a of ADR 0340's 4b)
                 if let Some(pc) = &self.piece {

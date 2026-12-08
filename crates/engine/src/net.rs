@@ -330,6 +330,9 @@ pub enum ToClient {
     /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
     /// made, wherever they are (the land is everyone's).
     Scars(Vec<(u16, crate::world::Scar)>),
+    /// Ground impacts melted, by body (`World::set_melt`): every one on join, each new one and each that cooled a stage
+    /// to everyone.
+    Melts(Vec<(u16, crate::world::Melt)>),
     /// A body added at runtime (ADR 0357), to everyone as the server adds it: the client adds it too
     /// (`World::add_fragment`), so it is the next body.
     Fragment(crate::bodies::Fragment),
@@ -573,6 +576,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)
+        ToClient::Melts(v) => v.iter().all(|(b, m)| (*b as usize) < crate::bodies::MAX && m.dir.is_finite() && m.dir.length() > 0.5 && m.reach.is_finite() && m.end.is_finite() && m.born.is_finite() && m.stage <= 2),
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)

@@ -204,11 +204,14 @@ impl Server {
     /// edits are (`impact::scar_heat`). shortcut: builds and stored water in its bowl stay where they were, over the
     /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
     pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
-        // a strike past the body's binding energy breaks it (ADR 0340 4b)
-        if self.meteor_break(hit, dir, s, diameter, block) {
-            return;
-        }
+        // past the energy that would break the body, all of its surface melts round the crater
+        let whole = block.is_none() && self.melts_world(hit.body as usize, s);
+        let diameter = if whole { diameter.min(0.3 * self.world.bodies[hit.body as usize].radius) } else { diameter };
+        let up = (self.world.block_centre(hit) - self.world.bodies[hit.body as usize].centre).normalize();
         self.meteor_crater(hit, dir, s, diameter, block);
+        if whole {
+            self.melt_world(hit, up, diameter / 2.0);
+        }
     }
 
     /// A scar's `units` of boiled water on body `body`, booked: on Terra taken from the open sea's account into steam.
@@ -219,6 +222,10 @@ impl Server {
             return;
         }
         self.world.water.sea_extra -= units;
+        self.book_steam(units);
+    }
+    /// `units` of stored water gone up as steam.
+    pub(super) fn book_steam(&mut self, units: i64) {
         *self.world.water.vapour.entry(engine::fluids::WATER).or_default() += units;
     }
 
@@ -250,10 +257,15 @@ impl Server {
         let scar = engine::impact::scar(up, diameter);
         let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);
-        // the melt on its floor, the iron under it (over ticks, as a crater's edits)
-        // (poured `POUR_COLS` columns a tick from the middle out: `pour_scars`; at once it held the tick 4 s)
-        let pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
-        let poured = self.pour_later(pool);
+        // what stood in the bowl goes with its ground
+        self.burn_builds(hit, up, 0.0, radius);
+        // the melt on its floor: the ground itself, cooling by the clock (`world::Melt`); none where the sea stands in it
+        let dry = !self.world.bodies[body].gas && self.world.bodies[body].water_at(hit.face, hit.pos.x, hit.pos.y).is_none();
+        let sheet = if dry && heat.melt_m3 >= 1.0 { engine::impact::pool_radius(&scar, heat.melt_m3) } else { 0.0 };
+        if sheet > 0.0 {
+            let m = engine::world::Melt::sheet(up, sheet, self.world.time);
+            self.lay_melt_sheet(body, m);
+        }
         // whoever stands where the rim rose stands on it (the review; shortcut: bodies, stacks and items there stay
         // where they were, in the new ground)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
@@ -296,7 +308,7 @@ impl Server {
         self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
             self.say(format!(
-                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown; {} of {} in its floor; {:.0} m\u{b3} of melt ({} pouring); {:.2e} kg of water boiled, {:.2e} kg of gas, {:.2e} kg of dust into the air ({:.0} ms)",
+                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown; {} of {} in its floor; {:.0} m\u{b3} of melt, glowing {:.0} m across; {:.2e} kg of water boiled, {:.2e} kg of gas, {:.2e} kg of dust into the air ({:.0} ms)",
                 diameter,
                 scar.depth,
                 engine::impact::MAX_DIAMETER,
@@ -304,7 +316,7 @@ impl Server {
                 iron,
                 engine::impact::IMPACTOR,
                 heat.melt_m3,
-                poured,
+                2.0 * sheet,
                 heat.steam_kg,
                 heat.gas.iter().map(|g| g.1).sum::<f64>().abs(),
                 heat.dust,

@@ -148,6 +148,7 @@ impl App {
         if !self.meteors.is_empty() {
             self.meteor_trails();
         }
+        self.fire_front();
         // the Studio's view (ADR 0049): its commands first
         if self.run == "view" {
             self.view_take();
@@ -807,13 +808,28 @@ impl App {
                 // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
                 Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
                 Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),
+                // ground melted by a strike, or cooled a stage: every chunk over it meshed again
+                Recv::Msg(ToClient::Melts(v)) => {
+                    for (b, m) in v {
+                        if (b as usize) < self.world.bodies.len() {
+                            // (only the ring its front ran over since, else all of it)
+                            let was = self.world.bodies[b as usize].melts().into_iter().find(|o| o.dir == m.dir && o.born == m.born);
+                            let from = was.filter(|o| o.stage == m.stage).map_or(0.0, |o| o.reach);
+                            self.world.set_melt(b as usize, m);
+                            self.streamer.touch_ring(&self.world, b, m.dir, from, m.reach + 64.0);
+                            let body = &self.world.bodies[b as usize];
+                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
+                        }
+                    }
+                }
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
                 Recv::Msg(ToClient::Scars(v)) => {
                     for (b, s) in v {
                         if (b as usize) < self.world.bodies.len() {
                             self.world.add_scar(b as usize, s);
                             self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
-                            self.globe.set_scars(b as usize, self.world.bodies[b as usize].scars(), self.world.bodies[b as usize].radius);
+                            let body = &self.world.bodies[b as usize];
+                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
                         }
                     }
                 }
@@ -2982,7 +2998,7 @@ mod tests {
         assert_eq!((b, w.rows.len(), w.lazy.len(), g.slots.len(), g.seen.len(), g.zeros.len(), g.caps.len()), (2, 3, 3, 3, 3, 3, 3));
         assert!(!s.ready(b) && !g.stale(b, 0.0));
         g.ask_with(b, || None);
-        g.set_scars(b, w.bodies[b].scars(), w.bodies[b].radius);
+        g.set_scars(b, w.bodies[b].scars(), w.bodies[b].melts(), w.bodies[b].radius);
         let cam = w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + 10.0);
         let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
         s.seen(&w, &view, 1000.0);

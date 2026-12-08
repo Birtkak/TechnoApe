@@ -1008,6 +1008,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         strode: 0.0,
         worn: Default::default(),
         sight_pitch: None,
+        front_n: 0,
         meteors: Vec::new(),
         looks: Default::default(),
         fx,

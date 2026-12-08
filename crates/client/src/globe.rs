@@ -106,10 +106,11 @@ pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32
     picture(map, zero, size, cap, Mode::Terrain, None, None, &Scars::default())
 }
 
-/// A body's scars (ADR 0351) for its picture: and its radius, m, that their reach is measured on.
+/// A body's scars (ADR 0351) and melted ground for its picture: and its radius, m, that their reach is measured on.
 #[derive(Clone, Debug, Default)]
 pub struct Scars {
     pub list: Vec<engine::world::Scar>,
+    pub melts: Vec<engine::world::Melt>,
     pub radius: f64,
 }
 
@@ -126,6 +127,8 @@ impl Scars {
 /// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
 /// A scar's bare floor where it lies dry under the sea's level (ADR 0351): broken grey-brown rock.
 const CRATER: [f32; 3] = [112.0, 102.0, 94.0];
+/// Melted ground by how far it has cooled (`engine::world::Melt::stage`).
+const MELT: [[f32; 3]; 3] = [[232.0, 96.0, 26.0], [112.0, 52.0, 34.0], [62.0, 58.0, 58.0]];
 
 fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
     const TURF: [f32; 3] = [118.0, 148.0, 88.0];
@@ -164,7 +167,13 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
         (0..w * h).into_par_iter().map(|k| { let (lat, lon) = texel_geo(k % w, k / w, size); scars.offset(dir(lat, lon, zero)) as f32 }).collect()
     };
     let height: Vec<f32> = cells.iter().enumerate().map(|(k, &c)| map.h[c] + off.get(k).copied().unwrap_or(0.0)).collect();
-    let dry: Vec<bool> = cells.iter().enumerate().map(|(k, &c)| off.get(k).is_some_and(|&o| o < -1.0 && map.h[c] >= 0.0)).collect();
+    let melt: Vec<Option<u8>> = if scars.melts.is_empty() {
+        vec![None; w * h]
+    } else {
+        (0..w * h).into_par_iter().map(|k| { let (lat, lon) = texel_geo(k % w, k / w, size); let d = dir(lat, lon, zero); scars.melts.iter().rev().find(|m| m.over(d, scars.radius)).map(|m| m.stage) }).collect()
+    };
+    // (no sea lies on melted ground)
+    let dry: Vec<bool> = cells.iter().enumerate().map(|(k, &c)| melt[k].is_some() || off.get(k).is_some_and(|&o| o < -1.0 && map.h[c] >= 0.0)).collect();
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
     let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), map.version == engine::bake::icy::VERSION);
@@ -186,7 +195,9 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 let (lat, lon) = texel_geo(x, y, size);
                 return pack(field_colour(mode, map, c, z, dir(lat, lon, zero), &air, &heights, dust), 1 + ((ground[k] - lo) / span * 254.0).round() as u32);
             }
-            let mut rgb = if icy {
+            let mut rgb = if let Some(stage) = melt[k] {
+                MELT[(stage as usize).min(2)]
+            } else if icy {
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
@@ -229,6 +240,9 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             let d = grid.dir_at(f, i as f64 + 0.5, j as f64 + 0.5);
             let (lat, lon) = crate::nav::geo(d, zero);
             let k = texel(lat, lon, size);
+            if melt[k].is_some() {
+                continue;
+            }
             out[k] = pack([50.0, 110.0, 200.0], out[k] >> 24);
         }
     }
@@ -697,11 +711,11 @@ impl State {
     pub fn stale(&self, b: usize, stamp: f64) -> bool {
         self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && (self.scars_new[b] || self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 }))
     }
-    /// Body b's scars are now `list` (ADR 0351): its picture is drawn again with them (`stale`).
-    pub fn set_scars(&mut self, b: usize, list: Vec<engine::world::Scar>, radius: f64) {
+    /// Body b's scars are now `list` (ADR 0351), its melted ground `melts`: its picture is drawn again with them (`stale`).
+    pub fn set_scars(&mut self, b: usize, list: Vec<engine::world::Scar>, melts: Vec<engine::world::Melt>, radius: f64) {
         // (marked apart from `drawn`: a picture on a worker, begun without them, sets that when it comes)
         if let (Some(s), Some(new)) = (self.scars.get_mut(b), self.scars_new.get_mut(b)) {
-            *s = Scars { list, radius };
+            *s = Scars { list, melts, radius };
             *new = true;
         }
     }
@@ -1587,7 +1601,7 @@ mod tests {
         let mut g = level(b, 100, 0.1);
         assert!(!g.stale(b, 0.0), "drawn as shown");
         g.busy[b] = true;
-        g.set_scars(b, vec![engine::impact::scar(DVec3::Y, 30.0)], 40.0);
+        g.set_scars(b, vec![engine::impact::scar(DVec3::Y, 30.0)], Vec::new(), 40.0);
         assert!(!g.stale(b, 0.0), "not asked again while one is on a worker");
         // the picture begun before the scar comes in
         let map = std::sync::Arc::new(Map::empty());
@@ -1804,13 +1818,27 @@ mod tests {
         let m = 8;
         let map = Map { version: engine::bake::VERSION, n: 64, m, h: vec![50.0; 6 * 64], biome: vec![4; 6 * 64], ..Map::empty() };
         let size = (64, 32);
-        let scars = Scars { list: vec![engine::impact::scar(DVec3::Y, 30.0)], radius: 40.0 };
+        let scars = Scars { list: vec![engine::impact::scar(DVec3::Y, 30.0)], radius: 40.0, ..Default::default() };
         let scars = Scars { list: vec![engine::world::Scar { depth: 100.0, ..scars.list[0] }], ..scars };
         let (img, _) = picture(&map, DVec3::Y, size, 10.0, Mode::Terrain, None, None, &scars);
         let (mid, far) = (img[texel(0.0, 0.0, size)], img[texel(0.0, 90.0, size)]);
         assert!(mid >> 24 < far >> 24, "the bowl lower: {} against {}", mid >> 24, far >> 24);
         let (r, b) = (mid & 0xff, (mid >> 16) & 0xff);
         assert!(r > b, "bare rock, not sea: {mid:08x}");
+    }
+
+    /// A world an impact melted glows on the globe, its sea gone, and is dark when it has cooled.
+    #[test]
+    fn a_molten_world_glows_on_the_globe() {
+        let map = Map { version: engine::bake::VERSION, n: 64, m: 8, h: vec![-100.0; 6 * 64], biome: vec![13; 6 * 64], ..Map::empty() };
+        let size = (64, 32);
+        let whole = engine::world::Melt::sheet(DVec3::Y, 200.0, 0.0);
+        let rgb = |melts| {
+            let v = picture(&map, DVec3::Y, size, 10.0, Mode::Terrain, None, None, &Scars { melts, radius: 40.0, ..Default::default() }).0[texel(0.0, 180.0, size)];
+            [v & 255, v >> 8 & 255, v >> 16 & 255]
+        };
+        let (sea, hot, cold) = (rgb(vec![]), rgb(vec![whole]), rgb(vec![engine::world::Melt { stage: 2, ..whole }]));
+        assert!(sea[2] > sea[0] && hot[0] > 2 * hot[2] && cold[0] < 80, "{sea:?} {hot:?} {cold:?}");
     }
 
     #[test]
