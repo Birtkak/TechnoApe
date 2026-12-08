@@ -605,6 +605,7 @@ impl Server {
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
         self.burn(&mut changed);
+        self.bursts(&mut changed);
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();

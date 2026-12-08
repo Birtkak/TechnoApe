@@ -85,7 +85,8 @@ pub fn settle(w: &World, b: Block) -> Vec<(Block, u16)> {
         let back = |two: [u16; 2], to: [u16; 2]| two.iter().position(|x| *x == m).map(|t| to[t]);
         back(i.boiler, i.firebox).or(back(i.axle, [i.casing; 2])).or((m == i.wall).then_some(i.casing)).or((m == i.blowing).then_some(i.valve))
     };
-    cells().filter_map(|d| loose(is(d)).map(|to| (at(d), to))).collect()
+    // (a firebox put against a formed boiler, or under it, has that one's pieces in its own 27: they stay)
+    cells().filter(|d| of(w, at(*d)).is_none_or(|h| h == b)).filter_map(|d| loose(is(d)).map(|to| (at(d), to))).collect()
 }
 
 /// The formed boiler the block in `b` is a piece of, itself too: its cell.
@@ -169,6 +170,18 @@ mod tests {
                 assert_eq!(again.len(), 27);
                 set(&mut w, &again);
             }
+        }
+    }
+
+    /// A firebox put against a formed boiler, or under it, takes none of its pieces.
+    #[test]
+    fn a_firebox_beside_a_boiler_leaves_it_whole() {
+        let (mut w, b) = small();
+        let at = |d: IVec3| Block { pos: b.pos + d, ..b };
+        set(&mut w, &cells().map(|d| (at(d), piece(d, 0, false).1)).collect::<Vec<_>>());
+        for d in [IVec3::new(2, 0, 0), IVec3::new(0, 0, -1), IVec3::new(0, 0, -2)] {
+            w.set_block(at(d), IDS.firebox[0]);
+            assert!(settle(&w, at(d)).is_empty() && settle(&w, b).is_empty(), "{d}");
         }
     }
 

@@ -431,6 +431,20 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         let crusher = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(crusher, BLOCKS.id("crusher"));
         s.note_shafts(&[(crusher, BLOCKS.id("crusher"))]);
+        let sand = Block { pos: heart.pos + glam::IVec3::new(1, 1, 3), ..heart };
+        s.world.set_block(sand, BLOCKS.id("sand"));
+        // a full bucket that waits for the empty one to be taken out is not dry
+        let def = engine::recipes::RECIPES.furnace(s.world.block(heart)).unwrap();
+        let climbs = |s: &Server| s.pressed(heart, def).unwrap().rise;
+        let empty = Some(Stack::new(ITEMS.named("bucket").unwrap(), 1));
+        s.furnaces.get_mut(&key(heart)).unwrap().heat = 185.0;
+        let wet = climbs(&s);
+        s.furnaces.get_mut(&key(heart)).unwrap().slots[OUT] = empty;
+        assert_eq!(climbs(&s), wet);
+        let full = s.furnaces.get_mut(&key(heart)).unwrap().slots[IN].take();
+        assert!(climbs(&s) > wet, "dry");
+        let f = s.furnaces.get_mut(&key(heart)).unwrap();
+        (f.slots[IN], f.slots[OUT], f.heat) = (full, None, 170.0);
         s.clients[0].phys.pos = feet;
         s.clients[0].input = Some(Default::default());
         drain(&l[0]);
@@ -448,7 +462,8 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
             assert!(engine::boiler::formed(s.world.block(heart)), "dry, its valve saves it");
             continue;
         }
-        assert!(told && engine::boiler::cells().all(|d| at(d) == AIR), "burst");
+        assert_ne!(s.world.block(sand), BLOCKS.id("sand"), "what lay on it falls");
+        assert!(told && engine::boiler::cells().filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
         assert!(s.clients[0].vitals.health < vitals::MAX || s.clients[0].vitals.dead.is_some(), "hurt");
         assert!(!s.furnaces.contains_key(&key(heart)));
         assert_eq!(s.shaft_speed(crusher), 0.0);

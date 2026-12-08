@@ -4,7 +4,7 @@ use super::*;
 use engine::boiler;
 use engine::furnace::{Furnace, IN, IN2, OUT};
 use engine::liquid::U;
-use engine::recipes::{FurnaceDef, RECIPES};
+use engine::recipes::FurnaceDef;
 use engine::shaft::{Kind, SHAFTS};
 use glam::IVec3;
 
@@ -26,19 +26,26 @@ pub(super) struct Boilers {
 }
 
 impl Server {
-    /// The boilers that burst last tick broken, then every boiler an edit of this tick (`changed`) touched made or parted
-    /// (`boiler::settle`), its blocks edits of this tick too.
-    pub(super) fn boilers(&mut self, changed: &mut Vec<(Block, u16)>) {
+    /// The boilers that burst last tick broken: before the tick's edits wake what lay, hung or stood on them.
+    pub(super) fn bursts(&mut self, changed: &mut Vec<(Block, u16)>) {
         for b in std::mem::take(&mut self.boilers.burst) {
             self.burst(b, changed);
         }
+    }
+
+    /// Every boiler an edit of this tick (`changed`) touched made or parted (`boiler::settle`), its blocks edits of this tick too.
+    pub(super) fn boilers(&mut self, changed: &mut Vec<(Block, u16)>) {
         let hearts = &mut self.boilers.hearts;
         hearts.extend(changed.iter().filter(|c| boiler::heart(c.1)).map(|c| key(c.0)));
         if hearts.is_empty() {
             return;
         }
-        let near = changed.iter().flat_map(|&(b, _)| boiler::cells().map(move |d| key(Block { pos: b.pos - d, ..b })));
-        let touched: BTreeSet<PileKey> = near.filter(|k| hearts.contains(k)).collect();
+        // (a crater's thousands of edits: every boiler looked at is fewer)
+        let touched: BTreeSet<PileKey> = if changed.len() > hearts.len() {
+            hearts.clone()
+        } else {
+            changed.iter().flat_map(|&(b, _)| boiler::cells().map(move |d| key(Block { pos: b.pos - d, ..b }))).filter(|k| hearts.contains(k)).collect()
+        };
         for k in touched {
             let b = unkey(k);
             for (c, to) in boiler::settle(&self.world, b) {
@@ -57,7 +64,7 @@ impl Server {
         if !self.world.edit(b).is_some_and(boiler::formed) {
             return;
         }
-        let gone: Vec<(Block, u16)> = boiler::cells().map(|d| Block { pos: b.pos + d, ..b }).map(|c| (c, self.world.block(c))).collect();
+        let gone: Vec<(Block, u16)> = boiler::cells().map(|d| Block { pos: b.pos + d, ..b }).map(|c| (c, self.world.block(c))).filter(|c| c.1 != AIR).collect();
         for &(c, _) in &gone {
             self.world.set_block(c, AIR);
             changed.push((c, AIR));
@@ -102,7 +109,8 @@ impl Server {
         let Some(Kind::Engine { speed, .. }) = SHAFTS.of(m).map(|p| p.kind) else { return None };
         // (its torque falls evenly with its speed, so of its best power it gives 4 x (1 - x))
         let x = (self.shaft_speed(b) / speed).clamp(0.0, 1.0);
-        let dry = f.wants(def, &RECIPES).is_none();
+        // (a full bucket that waits for the empty one to be taken out is water too)
+        let dry = ITEMS.named("water bucket").is_none_or(|w| water_slot(f, w).is_none());
         let (top, rise) = boiler::climbs(f.heat, (4.0 * x * (1.0 - x)) as f32, dry, boiler::safe(&self.world, b), def.rise);
         Some(FurnaceDef { top, rise, ..def.clone() })
     }
@@ -149,7 +157,7 @@ impl Server {
         }
         let pump = BLOCKS.id("pump");
         let mut pumping = BTreeSet::new();
-        for b in self.shafts.cells().map(unkey).filter(|b| self.world.edit(*b) == Some(pump)).collect::<Vec<_>>() {
+        for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b) == Some(pump)).collect::<Vec<_>>() {
             let Some((at, room)) = self.thirsty(b) else { continue };
             let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
             let n = self.world.bodies[b.body as usize].n;
@@ -159,7 +167,8 @@ impl Server {
             let Some(wet) = wet else { continue };
             pumping.insert(key(b));
             let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64) as i64;
-            let took = water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room));
+            // (a pump that stands leaves the water asleep)
+            let took = if dose > 0 { water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room)) } else { 0 };
             if took > 0 {
                 self.top_up(at, took);
             }

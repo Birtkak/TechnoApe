@@ -98,6 +98,10 @@ impl Server {
             let k = key(b);
             match SHAFTS.of(m) {
                 Some(p) => {
+                    // another part in its cell starts from rest (a firebox made a boiler), its spin booked
+                    if s.parts.get(&k).is_some_and(|i| *i != p.inertia) {
+                        s.forget(k);
+                    }
                     s.parts.insert(k, p.inertia);
                     s.nets = None;
                 }
