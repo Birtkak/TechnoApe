@@ -172,6 +172,14 @@ impl Ground for Solid<'_> {
     fn at_tide(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
         self.water_top(c, s.land).map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
     }
+    fn grown(&self, c: Col) -> Vec<i32> {
+        let b = &self.bodies[c.body() as usize];
+        let (i, j, zs) = (c.i(), c.j(), self.gen_floor(c));
+        let edited = |z: i32| self.edits.get(&Key { body: c.body(), face: c.face(), level: 0, pos: IVec3::new(i, j, z).div_euclid(IVec3::splat(CS)) }).is_some_and(|m| m.contains_key(&IVec3::new(i, j, z)));
+        let mut out: Vec<i32> = b.col_plants(c.face(), i, j).into_iter().filter(|&(z, m)| z >= zs && BLOCKS.solid(m) && !edited(z)).map(|p| p.0).collect();
+        out.sort_unstable();
+        out
+    }
     fn generated_other(&self, c: Col) -> Vec<(i64, i64, i64, u8)> {
         let b = &self.bodies[c.body() as usize];
         let mut out = b.lava_col(c.face(), c.i(), c.j());
