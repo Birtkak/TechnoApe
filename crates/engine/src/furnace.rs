@@ -127,6 +127,11 @@ impl Furnace {
         self.burn > 0.0
     }
 
+    /// A work is under way: what it wants is in it, and it is hot enough for it.
+    pub fn working(&self, f: &FurnaceDef, r: &Recipes) -> bool {
+        self.wants(f, r).is_some_and(|w| self.heat >= w.heat)
+    }
+
     /// Its fire burns, or its embers are still warmer than the air: fuel put in catches without a spark
     /// (ADR 0283). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
     pub fn lit(&self) -> bool {
@@ -188,8 +193,23 @@ impl Furnace {
         }
         if self.heat >= w.heat {
             self.work += if f.driven { dt * drive.clamp(0.0, 1.0) } else { dt };
-            // (a whole number of ticks makes the seconds; the sum of f32 steps lands a hair either side)
-            if self.work >= w.secs - 1e-3 {
+            // a work that only empties a full bucket (a boiler's) takes its fluid as it goes, a block's worth in the
+            // work's seconds, so what is taken out early is as empty as it was boiled
+            // (one `/give` or creative made holds no counted units: it boils for the work's seconds as any work)
+            let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
+            let empties = ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0);
+            let done = if empties && self.slots[k].is_some_and(|s| s.payload > 0) {
+                let unit = w.secs / crate::liquid::U as f32;
+                let due = (self.work / unit).floor();
+                self.work -= due * unit;
+                let s = self.slots[k].as_mut().unwrap();
+                s.payload = s.payload.saturating_sub(due as u64);
+                s.payload == 0
+            } else {
+                // (a whole number of ticks makes the seconds; the sum of f32 steps lands a hair either side)
+                self.work >= w.secs - 1e-3
+            };
+            if done {
                 let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
                 for i in std::iter::once(w.input).chain(w.with) {
                     self.take(i);

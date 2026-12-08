@@ -105,7 +105,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         b.digging = None;
         let (me, survival) = (&s.clients[me].phys, !s.clients[me].creative);
         let (seq, _) = b.pred.edit(&mut b.world, &shape, 0, survival, |w, c| phys::holds(w, me, c));
-        b.link.send(ToServer::Edit { seq, shape, material: 0 });
+        b.link.send(ToServer::Edit { seq, shape, material: 0, put: None });
         return;
     }
     // a dam whose time is up is dug out again: the pond behind it runs off down the river
@@ -114,7 +114,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         b.broken += 1;
         let (me, survival) = (&s.clients[me].phys, !s.clients[me].creative);
         let (seq, _) = b.pred.edit(&mut b.world, &shape, 0, survival, |w, c| phys::holds(w, me, c));
-        b.link.send(ToServer::Edit { seq, shape, material: 0 });
+        b.link.send(ToServer::Edit { seq, shape, material: 0, put: None });
         return;
     }
     let r = b.rng.f();
@@ -160,7 +160,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         // the bot predicts like a client; its own box is the only one it keeps clear
         let (me, survival) = (&s.clients[me].phys, !s.clients[me].creative);
         let (seq, _) = b.pred.edit(&mut b.world, &shape, m, survival, |w, c| phys::holds(w, me, c));
-        b.link.send(ToServer::Edit { seq, shape, material: m });
+        b.link.send(ToServer::Edit { seq, shape, material: m, put: None });
     } else if r < 0.087 {
         b.link.send(ToServer::Creative(b.rng.f() < 0.5));
     } else if r < 0.0875 {
@@ -213,7 +213,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         let shape = Shape { min, max: min + IVec3::new(w - 1, w - 1, 2), ..Shape::one(at) };
         let stone = BLOCKS.placeable().find(|d| d.name == "stone").map_or(1, |d| d.id);
         let (seq, _) = b.pred.edit(&mut b.world, &shape, stone, false, |_, _| true);
-        b.link.send(ToServer::Edit { seq, shape, material: stone });
+        b.link.send(ToServer::Edit { seq, shape, material: stone, put: None });
         b.dam = Some((shape, s.tick + 120 + b.rng.next() % 240));
         b.dams += 1;
     } else if (0.102 + ITEM_SHARE..0.104 + ITEM_SHARE).contains(&r) {
@@ -230,7 +230,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         for (shape, m) in [(heap, m), (hole, 0)] {
             // creative from the message just sent, not the server's mode of last tick
             let (seq, _) = b.pred.edit(&mut b.world, &shape, m, false, |w, c| phys::holds(w, me, c));
-            b.link.send(ToServer::Edit { seq, shape, material: m });
+            b.link.send(ToServer::Edit { seq, shape, material: m, put: None });
         }
         b.heaps += 1;
     }

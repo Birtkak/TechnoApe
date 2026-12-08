@@ -267,7 +267,7 @@ def basket():
     m.box((11, 23, 15), (10, 2, 1), cord("basket grip", horizontal=True))
     for k, x in enumerate([11, 20]):
         m.box((x, 2, 10.5), (1, 13, 1), cord(("basket back cord", k)))
-    m.write("reed", "A gathering basket: woven body, bound rim, coiled lid, a handle with a grip and shoulder cords", item=0.62)
+    m.write("savanna grass", "A gathering basket: woven body, bound rim, coiled lid, a handle with a grip and shoulder cords", item=0.62)
 
 
 def hide_pack():

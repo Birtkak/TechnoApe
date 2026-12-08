@@ -14,10 +14,10 @@
    effect start a sound: a cell changed (so another player's digging is heard), the player's own predicted
    action the frame of the click, a step, a landing, a menu's click.
 3. **A sound is a row of data** (`data/sounds.toml`, schema and test, principle 6). A row is made in code
-   (layers of noise and tones, each with a filter, a pitch sweep and a fade) **or** it is a recording:
-   a file `data/sounds/<row's name>.wav` (or `<name>.1.wav`, `<name>.2.wav`... for variants) replaces the
-   code-made sound of that name. The developer drops a file in where a sound feels cheap; nothing else
-   changes.
+   (layers of noise and tones, each with a filter, a pitch sweep and a fade; or a **texture**: moving air,
+   `air`, and scattered drops, `drops`) **or** it is a recording: a file `data/sounds/<row's name>.wav` (or
+   `<name>.1.wav`, `<name>.2.wav`... for variants) replaces the code-made sound of that name. The developer
+   drops a file in where a sound feels cheap; nothing else changes.
 4. **A block names its material's sound** (`sound = "stone"` in `data/blocks.toml`; stone when it names
    none). Digging stone plays `dig.stone`, walking on it `step.stone`. A new block gets sound for free.
 5. **Never the frame thread, never a stall** (principle 8). Every row is rendered to samples when the game
@@ -39,6 +39,24 @@
 - **Under water** everything is dull.
 - **Caves and rooms** (*second cut*): a few rays from the listener measure how closed in the place is and
   how big; that sets one shared reverb. Behind a wall a sound is duller and quieter (one ray per voice).
+
+## Weather (2026-12-06, ADR 0380)
+- **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so
+  both ears swell together): three `air` layers at
+  different rates and bands. Each is white noise made heavy below, through a low rumble and two band-passes
+  whose centres wander (whole octaves over a gust) plus a thin whistle that opens in the strongest gusts. Its
+  gust envelope is four slow swings at incommensurate whole-cycle rates (so the round has no seam and no gust
+  lines up with another), near alike in strength so it does not heave like surf,
+  shaped so the lulls fall deeper than a sine, with a quick flutter over them. It stays low: no more of it over
+  1 kHz than the old wind had. The
+  loudness already rises with the weather's wind, height and speed (`audio::wind`) and `ambience::gust` swings
+  it slower. What changed: it was three static noise bands with sine tremolo on a 12 s round, which read as a
+  fan.
+- **Rain** (row `rain`, 24 s; under a roof `rain.in`, 20 s): a field of `drops` — thousands of short rings and
+  noise ticks scattered at random times, pitches and strengths, a near patter, a far wash and bright hard
+  ticks over it, steady to within 2 dB. Two uncorrelated sides, so it falls around
+  the head. `rain.in` is a lower, duller field (a tenth of it over 1 kHz), with a few long drips of a gutter.
+  What changed: it was a 4 s band of filtered noise, which read as static.
 
 ## First cut (built, ADR 0032)
 - The system: rows, code-made sounds, recordings, the mixer, places, the cap, the checks of rule 6.
@@ -63,7 +81,7 @@
 
 ## Later, on the same system
 Cave reverb and walls (second cut); water (shore, pouring, swimming); machines' hums as loops that follow
-their state; weather; creatures; music (needs a compressed format: its own choice then); voice chat with
+their state; creatures; music (needs a compressed format: its own choice then); voice chat with
 the dedicated server; subtitles for sounds with their direction.
 
 ## Open

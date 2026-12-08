@@ -549,7 +549,7 @@ impl Bot {
         let Some(w) = self.world.as_ref() else { return true };
         if let Some((_, shape)) = self.digging.filter(|d| self.ticks >= d.0) {
             self.seq += 1;
-            self.link.send(ToServer::Edit { seq: self.seq, shape, material: 0 });
+            self.link.send(ToServer::Edit { seq: self.seq, shape, material: 0, put: None });
             self.link.send(ToServer::Dig(None));
             self.digging = None;
         }
@@ -606,7 +606,7 @@ impl Bot {
             Cmd::Dig(d) | Cmd::Place(d, _) => {
                 let m = if let Cmd::Place(_, m) = c { *m } else { 0 };
                 self.seq += 1;
-                self.link.send(ToServer::Edit { seq: self.seq, shape: Shape::one(w.block_at(self.feet() + *d)), material: m });
+                self.link.send(ToServer::Edit { seq: self.seq, shape: Shape::one(w.block_at(self.feet() + *d)), material: m, put: None });
             }
             Cmd::Hold(k) => {
                 self.hand = *k;

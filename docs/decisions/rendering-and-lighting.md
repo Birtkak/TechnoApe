@@ -281,7 +281,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
 - **Clouds' look:** a filled cell stops light faster, `CL_K` 0.14 [now 0.09 again, 0108]; a cell's edge is half as wide;
   every cell's number is raised by `CL_OPEN` 0.06 in clouds and their shadows alike (`clouds.wgsl`); the march steps are
   4 m near the camera (still capped by the Clouds setting's steps) and the start is interleaved gradient noise;
-  lightning strikes from the cloud base. The slab's height is 250 m base, `CL_THICK` 64 (`weather.rs`, held to
+  lightning strikes from the cloud base. The low deck's base is 250 m, `CL_THICK` 390 (`weather.rs`, held to
   `clouds.wgsl` by a test) [0098, base amended 0105].
 - Cost of these fixes: none measurable (the composite's `screen` stage went 1.03 to 0.82 ms); no speed-debt row [0098].
 
@@ -491,6 +491,29 @@ traced: shadows and eclipses as before). The sky's point hands over to it as to 
   air's top layer (1500 m over the sea) F3 says there is no air; `Weather::here` holds it there too. Left: F3's top uses
   the nominal 1500 m (the grid's is `max(1500, ground + 30)`).
 
+## Clouds of lit cubes in three decks, and gas that looks like them [0392, 2026-12-07]
+The developer, with a picture of voxel heaps over a sea at sunset: "Make our clouds or any gas that is visible this
+breathtaking vibe", then "clouds are at different elevations and relevant movement like real life", "Different shapes
+thick and wide".
+- **Exact cubes.** A ray walks from cube to cube (`cl_march`, clouds.wgsl); a cube is filled, shaded and lit once, at its
+  middle. 8 m cubes, 16 m for Clouds "low" and in the water; they double in width with distance. "volumetric" reads the
+  same field where the ray is, without cubes.
+- **Three decks** over the sea: heaps, flat sheets and towers with anvils from 250 to 640 m, flakes at 770 to 820 m,
+  streaks at 1060 to 1085 m.
+- **Movement.** Each deck rides the air grid's wind, smoothed (weather.rs `smooth_wind`); the upper decks go faster and turned
+  from the low one. Two lives of 300 s overlap, and their noise is blended before the edge is drawn, so a cloud moves,
+  grows and dissolves, with no cube half there.
+- **Light.** A march toward the sun with three scattering terms, the sky's colours from the air table, and glowing rims
+  against the sun. A low sun is rose: the air has an ozone term (`ATMO_BO`), and `atmo_tone` is one dusk palette for the
+  sky, the haze, the clouds and the water. The palette is taste, not physics.
+- **The water mirrors the clouds** (`clouds_in`, shader_water.wgsl): coarse cubes, 24 steps, on the planet only, and only
+  with the eye in the air.
+- **Gas** (`face = "puff"` in `data/effects.toml`): smoke, steam, breath, poof, ash and a lava bomb's smoke are billows
+  eight level cubes across, each cube its own tone, lit through as a cloud is. Smoke, steam and ash are larger than before,
+  smoke and steam also denser.
+Cost: over the frame budget at 2560 x 1440, accepted for now (`docs/perf-debt.md`).
+Replaces: 0389, and 0076's and 0105's slab of 64 m.
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
@@ -502,7 +525,12 @@ traced: shadows and eclipses as before). The sky's point hands over to it as to 
 
 ## No longer holds
 
+- 0389's cloud cells (a column of one 16 m cell with a tone and four light layers, `cl_sample`, `cl_vol`, `cl_wind`):
+  replaced by the decks of cubes above (2026-12-07).
 - The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn [0233, 2026-11-26].
+
+- 0108's 0.15-wide cloud cell edge, its smooth per-pixel cloud light on the cell path and its "more forgiving" soft
+  heaps: the cell path is crisper and per-cell (2026-12-06, above); the volumetric look keeps the smooth edge.
 
 - 0022's "no axial tilt" and its orbit numbers (moon at 2.83 planet radii, 40 degree inclination, 20 minute day):
   replaced by 0041 (30 minute day, 2 degree inclination, Luna moved out), 0055 (tilt) and 0027; see bodies-and-orbits.md.

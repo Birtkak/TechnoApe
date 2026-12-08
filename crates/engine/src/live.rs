@@ -91,6 +91,10 @@ pub fn apply(blocks: &str, items: &str) -> Result<bool, String> {
     crate::blocks::BLOCKS.set(new);
     let undo = |e: String| {
         crate::blocks::BLOCKS.set(crate::blocks::Registry::parse(was_b).expect("the blocks in force parsed before"));
+        // (a worker may have read the refused rows in this gap: derive again from the blocks put back, so no
+        // chunk keeps what the refused file had said)
+        crate::mesh::tables_again();
+        REV.fetch_add(1, Ordering::AcqRel);
         e
     };
     let new_items = crate::items::Items::parse(items).map_err(|e| undo(format!("data/items.toml: {e}")))?;

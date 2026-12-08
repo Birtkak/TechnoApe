@@ -828,7 +828,7 @@ mod tests {
     }
 
     /// ADR 0102: every block of every plant, at every height and 256 hashes, is what the code before the
-    /// crown was built once a column made it (the hash pinned from that code), and `column` is `block` per layer.
+    /// crown was built once a column made it (the hash pinned from that code, and again when the reed clumps went), and `column` is `block` per layer.
     #[test]
     fn plants_are_the_same_block_for_block() {
         let mut acc = 0u64;
@@ -847,7 +847,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(acc, 9995231946741101308, "the plants' blocks changed");
+        assert_eq!(acc, 9631554617770750853, "the plants' blocks changed");
     }
 
     /// ADR 0092: a tree is a pure function of its height and hash, inside its footprint (its radius and its

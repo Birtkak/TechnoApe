@@ -198,7 +198,7 @@ parallel LZW); quantising each frame as it comes (the ring would hold less, but 
   stays unindexed); `quad_draws` splits a run longer than the buffer; a swapped slope's corners are `quad_corner`'s
   3 4 5 0 and the slope's normal goes flat (`VOut.slope`) from each triangle's first corner; traced geometry keeps its six
   corners [0103].
-- **Clouds:** a cell under `CL_OPEN` cover skips its hashes and `cl_soft` returns 0 at once; `cl_shadow` reads the wind
+- **Clouds:** (the old cells; since 2026-12-07 `cl_shadow` ends at once under `CL_OPEN` cover) a cell under `CL_OPEN` cover skips its hashes and `cl_soft` returns 0 at once; `cl_shadow` reads the wind
   from the same locate and texel as the cover [0104].
 - **Looks in slots:** `hud::Looks` keeps the rects of a look drawn in a slot and lays them by moving them [0120].
 - **Bots count the server's ticks, not wall time** (waits, a walk's give-up, a held dig); the tests' servers tick at

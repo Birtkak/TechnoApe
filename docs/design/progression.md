@@ -48,7 +48,7 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 | **Crucible and copper** | a clay crucible furnace (below); nuggets washed out of a stream bed, melted and cast in a clay mould | a pick, an axe, a pot: real mining starts. About half an hour in. |
 | **Tin and bronze** | tin is a walk away, not at your door; charcoal for the heat; melted with copper in the crucible | the first journey; bronze for boilers, pipes and gears |
 | **Hand crank and pump** | your muscle turns a shaft; the shaft lifts water | water uphill into a tank; the same crank turns a millstone (flour, and crushed ore that gives more metal) |
-| **Boiler and steam engine** | pumped water over a firebox; steam pushes a piston; a dry boiler bursts | a shaft that turns without you: the first thing that works while you are away |
+| **Boiler and steam engine** | first the portable boiler (ADR 0384, built): bronze, one block, a bucket of water and a fire, enough for one or two small machines; then the steel multiblock boiler, much stronger: pumped water over a firebox, steam pushes a piston, dry it bursts | a shaft that turns without you: the first thing that works while you are away |
 | **Cogs, shafts, gearboxes** | wood first, bronze later | one engine drives many machines; trade speed for force |
 | **Shaft machines** | crusher, saw, bellows, trip hammer, fan, a slow conveyor | planks, plates, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |

@@ -468,8 +468,10 @@ impl Recipes {
     }
 
     /// The furnace that block `m` is, if it is one.
+    /// (a turned twin, the portable boiler's, is the block it drops)
     pub fn furnace(&self, m: u16) -> Option<&FurnaceDef> {
-        self.furnaces.iter().find(|f| f.block == m)
+        let base = crate::blocks::BLOCKS.get(m).and_then(|d| d.drops.filter(|_| d.turn != 0)).unwrap_or(m);
+        self.furnaces.iter().find(|f| f.block == base)
     }
 
     pub fn fuel(&self, item: u16) -> Option<&Fuel> {
@@ -519,6 +521,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         };
         if with.is_some_and(|w| w.1 == 0) {
             return bad("an amount of 0");
+        }
+        // (a slot holds one stack: a work wanting or making more than that would never run, or overfill its out)
+        if input.1 > items.stack(input.0) || out.1 > items.stack(out.0) || with.is_some_and(|w| w.1 > items.stack(w.0)) {
+            return bad("an amount over the item's stack");
         }
         if cast && with.is_some() || with.is_some_and(|w| w.0 == input.0) {
             return bad("a second input only on a melt, and another item than the first");
@@ -737,6 +743,13 @@ mod tests {
         assert!(l.fits(&g(["stick", "", "", "stick", "flint", "", "", "", ""])));
         assert!(l.fits(&g(["", "", "stick", "", "flint", "stick", "", "", ""])));
         assert!(!l.fits(&g(["stick", "flint", "", "stick", "", "", "", "", ""])));
+    }
+
+    #[test]
+    fn a_work_that_makes_more_than_a_stack_is_refused() {
+        let text = include_str!("../../../data/recipes.toml").replace("out = [\"copper pick head\", 1]", "out = [\"copper pick head\", 2]");
+        let e = Recipes::parse(&text, &ITEMS).err().unwrap_or_else(|| panic!("a cast of two pick heads loaded"));
+        assert!(e.contains("stack"), "{e}");
     }
 
     #[test]

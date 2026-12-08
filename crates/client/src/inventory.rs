@@ -426,7 +426,7 @@ pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat) -> RowBoxes {
     let (g, rows) = match cat {
         Cat::Hand => (2.0, 2.0),
         Cat::Bench => (3.0, 3.0),
-        Cat::Fire(_) | Cat::Crucible => (3.0, 1.0),
+        Cat::Fire(_) | Cat::Crucible | Cat::Machine(_) => (3.0, 1.0),
     };
     let (x, y) = (l.body[0] + 8.0, l.body[1] + k as f32 * l.row_h + 8.0);
     let mut r = RowBoxes::default();
@@ -448,7 +448,7 @@ fn used_cells(cat: Cat) -> &'static [usize] {
     match cat {
         Cat::Hand => &[0, 1, 3, 4],
         Cat::Bench => &[0, 1, 2, 3, 4, 5, 6, 7, 8],
-        Cat::Fire(_) | Cat::Crucible => &[0, 1, 2],
+        Cat::Fire(_) | Cat::Crucible | Cat::Machine(_) => &[0, 1, 2],
     }
 }
 
@@ -459,11 +459,12 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
     let within = |o: [f32; 4], b: [f32; 4]| inside(o, (b[0], b[1])) && inside(o, (b[0] + b[2] - 1.0, b[1] + b[3] - 1.0));
     let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     let n_fires = fires().len();
+    let n_machines = machines().len();
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
         for screen in [Screen::Creative, Screen::Inventory, Screen::Bench, Screen::Furnace(pile, Pot::Full), Screen::Chest(pile)] {
-            for cat in [Cat::Hand, Cat::Bench, Cat::Fire(0), Cat::Fire(n_fires)] {
+            for cat in [Cat::Hand, Cat::Bench, Cat::Fire(0), Cat::Fire(n_fires)].into_iter().chain(machines().into_iter().map(Cat::Machine)) {
                 let mut l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), &grid[..3], items::APE_SLOTS, Some(pile));
-                win_layout(&mut l, 2 + n_fires + 1, 3, Some(cat));
+                win_layout(&mut l, 2 + n_fires + 1 + n_machines, 3, Some(cat));
                 let at = format!("{lw}x{lh} {screen:?} {cat:?}");
                 let (sw, sh) = (lw / l.k, lh / l.k);
                 // on the screen, between the docks, over neither
@@ -475,7 +476,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                 let mut parts: Vec<[f32; 4]> = vec![l.win_icon, l.win_tabs[0], l.win_tabs[1], l.win_back, l.win_close, l.win_name, l.win_pages[0], l.win_pages[1], l.body];
                 parts.extend(l.cat_tabs.iter().copied());
                 parts.extend(l.catalysts.iter().copied());
-                assert_eq!(l.cat_tabs.len(), 2 + n_fires + 1, "{at}: a tab a category");
+                assert_eq!(l.cat_tabs.len(), 2 + n_fires + 1 + n_machines, "{at}: a tab a category");
                 assert!(!l.catalysts.is_empty(), "{at}: no catalyst shown");
                 for (k, b) in parts.iter().enumerate() {
                     assert!(b[2] > 0.0 && within(l.win, *b), "{at}: part {k} {b:?} out of the window {:?}", l.win);
@@ -490,7 +491,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                 for k in 0..l.fit {
                     let row = [l.body[0], l.body[1] + k as f32 * l.row_h, l.body[2] - l.bar[2] - 2.0, l.row_h];
                     let r = row_boxes(&l, k, cat);
-                    let fills = !matches!(cat, Cat::Fire(_));
+                    let fills = !matches!(cat, Cat::Fire(_) | Cat::Machine(_));
                     let mut boxes: Vec<[f32; 4]> = used_cells(cat).iter().map(|&j| r.cells[j]).chain([r.out, r.station, r.text]).collect();
                     if fills {
                         boxes.push(r.fill);
@@ -747,15 +748,24 @@ pub(crate) enum Cat {
     Fire(usize),
     /// The works of a crucible in a fire (ADR 0324): the metals' melts and the casts.
     Crucible,
+    /// The works of a machine alone (the crusher, the electrolyser; `RECIPES::machine`), its place in
+    /// `RECIPES.furnaces`: a machine is no fire, and its works are the machine's, not the coolest fire hot enough
+    /// for them (bugs/2026-12-06_15-09-02: a crusher's work read "Campfire, to 600 °C").
+    Machine(usize),
 }
 
 /// The furnaces (indexes of `RECIPES.furnaces`) from the coolest to the hottest.
 pub(crate) fn fires() -> Vec<usize> {
-    // (a machine is no fire: it runs only its own works. shortcut: its works are listed under the fire of their
-    // heat, with that fire's catalysts; a category of their own when a second machine comes)
+    // (a machine is no fire: it runs only its own works, which have a category of their own: `machines`)
     let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).filter(|&i| !RECIPES.machine(RECIPES.furnaces[i].block)).collect();
     f.sort_by(|a, b| RECIPES.furnaces[*a].top.total_cmp(&RECIPES.furnaces[*b].top));
     f
+}
+
+/// The machines (indexes of `RECIPES.furnaces`): a furnace that runs its own works only, and no other fire's
+/// (the crusher, the electrolyser).
+pub(crate) fn machines() -> Vec<usize> {
+    (0..RECIPES.furnaces.len()).filter(|&i| RECIPES.machine(RECIPES.furnaces[i].block)).collect()
 }
 
 /// The category a card is in.
@@ -764,10 +774,13 @@ pub(crate) fn cat_of(c: Card) -> Cat {
         Card::Craft(k) if RECIPES.rows[k].bench() => Cat::Bench,
         Card::Craft(_) => Cat::Hand,
         Card::Work(k) if RECIPES.works[k].crucible => Cat::Crucible,
-        Card::Work(k) => {
-            let f = fires();
-            Cat::Fire(f.iter().position(|&i| RECIPES.furnaces[i].top >= RECIPES.works[k].heat).unwrap_or(f.len()))
-        }
+        Card::Work(k) => match RECIPES.works[k].machine.and_then(|b| RECIPES.furnaces.iter().position(|f| f.block == b)) {
+            Some(m) => Cat::Machine(m),
+            None => {
+                let f = fires();
+                Cat::Fire(f.iter().position(|&i| RECIPES.furnaces[i].top >= RECIPES.works[k].heat).unwrap_or(f.len()))
+            }
+        },
     }
 }
 
@@ -783,6 +796,8 @@ pub(crate) fn catalysts(cat: Cat) -> Vec<u16> {
             let pots = RECIPES.furnaces.iter().filter_map(|f| Some((f.crucible?.0, f.block)));
             pots.clone().map(|p| p.0).take(1).chain(pots.map(|p| p.1)).collect()
         }
+        // a machine alone: its works are no fire's (the shaft that turns it is no station of its own)
+        Cat::Machine(m) => RECIPES.furnaces.get(m).map(|f| vec![f.block]).unwrap_or_default(),
     }
 }
 
@@ -793,6 +808,11 @@ pub(crate) fn cat_name(cat: Cat) -> String {
         Cat::Bench => "Workbench, 3 x 3".into(),
         Cat::Fire(k) => fires().get(k).map_or("Too hot for any furnace yet".into(), |&f| format!("{}, to {:.0} °C", cap(ITEMS.name(RECIPES.furnaces[f].block)), RECIPES.furnaces[f].top)),
         Cat::Crucible => RECIPES.furnaces.iter().find_map(|f| Some(format!("Crucible in a {}, to {:.0} °C", ITEMS.name(f.block), f.crucible?.1))).unwrap_or_default(),
+        // (a machine's works are its own: no fire's heat, and the shaft that turns it is not a temperature)
+        Cat::Machine(m) => RECIPES.furnaces.get(m).map_or(String::new(), |f| {
+            let name = cap(ITEMS.name(f.block));
+            if f.driven { format!("{name}, turned by a shaft") } else { name }
+        }),
     }
 }
 
@@ -868,9 +888,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser and the crusher, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher and the portable boiler, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
-    assert!(machines == 2 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 3 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -899,8 +919,37 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(n, s.cards().len());
     // the copper pick by hand (two tall), the bucket at the bench (three wide)
     assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
-    assert_eq!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Bench]);
+    // (and one boiled empty in the portable boiler)
+    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_)]));
     assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
+}
+
+/// A machine's works are the machine's alone (bugs/2026-12-06_15-09-02, "it doesnt say u can use rubble in the
+/// crusher"): on the rubble's uses the crushing read "Campfire, to 600 °C", so nothing said a crusher crushed it.
+#[test]
+fn a_machines_works_are_named_for_the_machine_and_no_fire() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let machine = |name: &str| Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id(name)).unwrap_or_else(|| panic!("no furnace named {name}")));
+    let rubble = id("chalcopyrite rubble");
+    let crush = uses_of(rubble).into_iter().find(|c| matches!(c, Card::Work(k) if RECIPES.works[*k].machine == Some(id("crusher")))).expect("rubble is crushed in a crusher");
+    assert_eq!(cat_of(crush), machine("crusher"));
+    assert_eq!(cat_name(cat_of(crush)), "Crusher, turned by a shaft");
+    assert_eq!(catalysts(cat_of(crush)), [id("crusher")]);
+    // the crusher is a tab of the rubble's uses, and its crushing a row of it
+    let mut s = Shown::default();
+    s.show(rubble, true);
+    assert!(s.cats().contains(&machine("crusher")), "{:?}", s.cats());
+    s.choose(s.cats().iter().position(|c| *c == machine("crusher")).unwrap());
+    assert!(s.rows().contains(&crush) && s.rows().iter().all(|r| cat_of(*r) == machine("crusher")));
+    // a fire's works are still its own: charcoal is burnt in a campfire
+    s.show(id("charcoal"), false);
+    assert_eq!(s.cats(), [Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id("campfire")).unwrap())]);
+    // every machine is a category named for it, with the machine as its one catalyst
+    for m in machines() {
+        let (cat, block) = (Cat::Machine(m), RECIPES.furnaces[m].block);
+        assert!(cat_name(cat).starts_with(&cap(ITEMS.name(block))), "{cat:?}: {}", cat_name(cat));
+        assert_eq!(catalysts(cat), [block]);
+    }
 }
 
 #[test]
@@ -995,7 +1044,7 @@ pub(crate) fn uses_of(item: u16) -> Vec<Card> {
     let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.mould == Some(item);
     let mut v: Vec<Card> = crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect();
     // a station's uses are all its categories make (JEI's catalyst)
-    let cats: Vec<Cat> = [Cat::Hand, Cat::Bench].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain([Cat::Crucible]).filter(|c| catalysts(*c).contains(&item)).collect();
+    let cats: Vec<Cat> = [Cat::Hand, Cat::Bench].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain([Cat::Crucible]).chain(machines().into_iter().map(Cat::Machine)).filter(|c| catalysts(*c).contains(&item)).collect();
     if !cats.is_empty() {
         v.extend(all_cards().filter(|c| cats.contains(&cat_of(*c))));
         v.sort();
@@ -2485,13 +2534,20 @@ impl App {
         // the arrow from the second input to what comes out, filling with the work's seconds
         let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
-        let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
+        // a boiler's work is its water, the share of a full bucket left
+        let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
+        // (a bucket `/give` made holds no units: its work's time)
+        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) });
+        let done = want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0));
         p.rect(ax, ay - 2.0, aw * done, 4.0, [1.0, 0.6, 0.25, 0.95], 0);
         for k in 0..5 {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
         let doing = match want {
+            Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
+            None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
+            None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
             Some(w) => format!("Needs {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
@@ -2580,7 +2636,7 @@ impl App {
     /// 0113), else the cube of its block (an item: of the block it looks like, with a mark of the accent in its
     /// corner); its count over one when `count`, or a tool's wear.
     fn icon(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64), count: bool) {
-        self.look_of(p, s.item, x, y, size, season);
+        self.look_of(p, s, x, y, size, season);
         if let Some(left) = crate::play::wear(s).filter(|_| count) {
             hud::wear_bar(p, x + 2.0, y + size, size - 4.0, left);
         } else if count && s.n > 1 {
@@ -2590,17 +2646,18 @@ impl App {
         }
     }
 
-    /// `item`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`).
-    /// Its rects are kept (`hud::Looks`) by all they are made from: the item, its block's colours this season,
+    /// Stack `s`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`).
+    /// Its rects are kept (`hud::Looks`) by all they are made from: the item, a bucket's fill, its block's colours this season,
     /// the textures and models loaded, the square's and the screen's size. A seasonal block's colour drifts every
     /// frame of the year: it is made again when a colour has moved by 1/4096 (a sixteenth of a step of the
     /// screen's 8 bits), not every frame.
-    pub(crate) fn look_of(&self, p: &mut hud::Paint, item: u16, x: f32, y: f32, size: f32, season: (f64, f64)) {
+    pub(crate) fn look_of(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64)) {
+        let item = s.item;
         let (colour, side, pattern) = BLOCKS.get(ITEMS.look(item)).map_or(([0.0; 3], [0.0; 3], 0), |d| crate::gpu::shown(d, season));
         let two = |a: f32, b: f32| a.to_bits() as u64 | (b.to_bits() as u64) << 32;
         let step = |a: f32, b: f32| two((a * 4096.0).round(), (b * 4096.0).round());
         let key = [
-            item as u64 | (pattern as u64) << 16,
+            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24,
             step(colour[0], colour[1]),
             step(colour[2], side[0]),
             step(side[1], side[2]),
@@ -2609,7 +2666,7 @@ impl App {
             two(size, p.w),
             p.h.to_bits() as u64,
         ];
-        self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, item, 0.0, 0.0, size, season));
+        self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, s, 0.0, 0.0, size, season));
         // a torch in a slot still burns (2026-12-01): a flickering flame over its head
         if BLOCKS.get(ITEMS.look(item)).is_some_and(|d| d.flame) {
             let t = self.start.elapsed().as_secs_f32() + item as f32;
@@ -2622,12 +2679,14 @@ impl App {
     }
 
     /// `look_of`, drawn: the reference its kept rects are made from.
-    fn look_at(&self, p: &mut hud::Paint, item: u16, x: f32, y: f32, size: f32, season: (f64, f64)) {
+    fn look_at(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64)) {
+        let item = s.item;
         let block = (item < items::ITEM_BASE).then(|| BLOCKS.get(item)).flatten();
         match look(item, block, &|n| self.models.picture(n, 0).is_some()) {
             Look::Model(name) => {
                 // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
-                if let Some(pic) = self.models.picture(name, 0) {
+                // (a bucket's at its fill)
+                if let Some(pic) = self.models.picture(&crate::models::stack_name(s), 0).or_else(|| self.models.picture(name, 0)) {
                     pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0);
                 }
             }

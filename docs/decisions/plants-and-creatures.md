@@ -268,8 +268,8 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
   [0091].
 - **Painting sizes** at 32 px a metre, a column's painting 32 px wide so neighbours merge: short grass 32x13, tall
   grass 32x32, fern 48x22, reeds 32x64. A painting is at most 64 x 80 px (2 m wide, 2.5 m high). Variants `.1`,
-  `.2` and so on by the place's hash. Files are in `data/plants/` (placeholders from `tools/paint_plants.py` until
-  repainted) [0091, 0133].
+  `.2` and so on by the place's hash. Files are in `data/plants/` (painted by
+  `tools/paint_textures.py`) [0091, 0133].
 - **Short grass**: three outlines 0.75 m high with a third more blades; the fourth (`.3`, one in four by hash) stays
   the 0.4 m young tuft [0099].
 - **Shrubs** (four planes, `SHRUB` flag): three leaning crosses of three planes at fixed offsets and sizes
@@ -324,21 +324,40 @@ planes is paper-thin from every side, and repainting the reeds' blades did not f
 plant flag (so they sway, fade and take the climate tint as a plant does), and skips the paintings -- the row is still
 a plant (cut for plant fibre, seasonal, wading). `reeds` has one: four voxel stalks with joints, cattail heads and
 leaves, and two crossed painted clumps between them (`tools/paint_reeds_model.py`), so the bed has real stalks and
-painted foliage. Its `data/plants/reeds*` paintings and `tools/paint_reeds.py` are no longer read; they stay as
-paintings for a far view that does not exist yet. The test `every_row_has_a_model_that_loads` holds a plant with a
+painted foliage. Its old paintings (`data/plants/reeds*`) and their painter are deleted. The test `every_row_has_a_model_that_loads` holds a plant with a
 model to its boxes (1 alternate, no darker inside).
 
 ### No fake clutter: a plant gives what it is cut for [0376, 2026-12-06]
 The developer (2026-12-06): "There are fake grasses again u cannot mine ... Remove fake clutter". Three plant rows
 gave nothing (`wild wheat`, `flowers`, `berry bush`), and the server refuses to cut a plant for nothing (`piles::take`:
-"a plant is never cut for nothing"), so they were drawn all over the meadows and could not be cleared. They are gone
-from `data/clutter.toml` and from every biome's `undergrowth`; the share each had on its biome went to the rows that
+"a plant is never cut for nothing"), so they were drawn all over the meadows and could not be cleared. `wild wheat`
+and `berry bush` are gone, and `flowers` came back later that day as a model that gives plant fibre (spring and
+summer). The three went from `data/clutter.toml` and from every biome's `undergrowth`; the share each had on its biome went to the rows that
 stay, so each biome's cover is what it was (the `undergrowth` weights are the column's chance in hundredths, not a
 sum of 100: grassland keeps 99.5). `clutter::parse` now refuses a `plant` with no `gives`, so no fake clutter can come
-back as data, and the server test `a_plant_over_a_pick_up_is_not_cut` holds that every plant gives. The paintings
-`data/plants/flowers.*`, `wild wheat.*` and `berry bush.*` are left in place, unused; the shrub shape (`SHRUB`,
+back as data, and the server test `no_plant_is_cut_where_a_pick_up_lies` holds that every plant gives. The paintings
+`data/plants/flowers.*`, `wild wheat.*` and `berry bush.*` are deleted; the shrub shape (`SHRUB`,
 `plant_faces`) stays for a shrub that gives something. A world's clutter differs from before (the roll's weights moved),
 which is accepted; nothing is stored for clutter, so saves carry over.
+
+### The berry bush and the wild wheat are models [0387, 2026-12-07]
+The developer: "put the berry bush and wheat back" as 3D models like the cattails. Both are plant rows again with a
+voxel model each (0379's way; `tools/paint_bush_wheat.py`, drafts), and both give, so 0376's rule stands: the bush 2
+berries, the wheat 1 plant fibre (taste default: there is no grain, flour or bread yet). The wheat stands as thick as it
+did; the bush is rarer, 0.4 to 0.5 in 100 columns, as it is food now. Each biome's whole cover is unchanged.
+
+### Every plant drawn can be cut [0385, 2026-12-07]
+The developer's "fake grasses u cannot mine" had a second cause: 1 plant in 22 stood on a column that holds a pick-up
+in some season. Cutting it writes an air edit, which would hide that pick-up for good, so the click refused it (ADR
+0147) while the mesher drew it. Now **no plant stands on a column whose pick-up gives something**, in season or not,
+taken or not: one rule, `clutter::stands`, asked by the mesher and by the click. Fallen leaves give nothing, so grass
+stands over them and is cut once they are broken. The cover is under 5 % thinner. Test: `every_plant_drawn_can_be_cut`.
+
+### The reed block is gone [0386, 2026-12-07]
+The developer: "remove the reed BLOCK". No biome grew it any more. Its row, paintings and painters are deleted; its id
+21 stays unused (`blocks::DELETED`), and a save that holds one loads with air in its cell and its stacks empty. The
+fibre clothes and the basket take the savanna grass's colours where they took the reed's. The reeds by the water are
+the plant.
 
 ### Wild crops are findable [0378, 2026-12-06]
 The developer (2026-12-06): "I have also not seen any wild carrots or potatoes spawn". They did spawn: the report of

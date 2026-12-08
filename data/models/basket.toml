@@ -1,6 +1,6 @@
 # A gathering basket: woven body, bound rim, coiled lid, a handle with a grip and shoulder cords
 # Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
-colours = ["reed"]
+colours = ["savanna grass"]
 item = 0.62
 
 [[part]]

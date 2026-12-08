@@ -1,5 +1,5 @@
-# The first-person hand's swing (ADR 0115, 0172): one swing for the bare arm and everything held. Presentation
-# only, the client's; reloads in a running game within a second. Ranges: engine `hand::RANGES`.
+# The first-person hand's swing and bob (ADR 0115, 0172): one swing for the bare arm and everything held.
+# Presentation only, the client's; reloads in a running game within a second. Ranges: engine `hand::RANGES`.
 
 # One swing lasts this long, seconds: as long as a survival dig's hit, so a held dig swings on.
 seconds = 0.25
@@ -12,8 +12,63 @@ reach = 0.45
 aim = 1.4
 # At its peak the hand is chopped down about itself this far, radians.
 chop = 0.35
+# ...and lifted up this far, metres (0: the dig's plain chop).
+lift = 0.0
+# ...and rolled about the look this far, radians (a wrist roll: what a block in hand shows off).
+roll = 0.0
 # The bare arm's hand end in the eye's frame, metres: ahead, right, up.
 arm_hand = [0.55, 0.30, -0.30]
 # The way from the hand's end to the shoulder in the eye's frame (ahead, right, up; normalised): below and
 # right, out of the view.
 arm_way = [-0.75, 0.5, -0.45]
+
+# The resting block in hand, degrees: turned this far about the eye's up and right, so its top and two sides
+# show as the hotbar's cube does.
+block_yaw = 35.0
+block_pitch = 25.0
+
+# The walk's bob of what is in hand, metres at full pace (a step's rise, a stride's sway), and its roll, radians.
+bob_up = 0.012
+bob_side = 0.008
+bob_roll = 0.02
+# The look's lag, metres at a radian a second of turning (the hand trails a flick of the mouse).
+sway = 0.008
+# Standing still the hand rises and falls with a resting breath: metres, and the seconds a breath.
+idle = 0.004
+idle_s = 4.2
+
+# A place pushes the hand forward and up, gently, and turns its wrist the other way (overrides the numbers above).
+[place]
+seconds = 0.2
+snap = 1.7
+reach = 0.32
+chop = 0.12
+lift = 0.035
+roll = -0.18
+
+# A strike (a hit, a knap, a prospect) is a quick short chop with the wrist turning in.
+[strike]
+seconds = 0.18
+snap = 1.8
+reach = 0.4
+chop = 0.5
+lift = 0.0
+roll = 0.3
+
+# A pick-up reaches in and lifts a little.
+[take]
+seconds = 0.22
+snap = 1.6
+reach = 0.25
+chop = 0.1
+lift = 0.05
+roll = 0.22
+
+# A drop flicks the hand out and lets go.
+[drop]
+seconds = 0.2
+snap = 1.5
+reach = 0.2
+chop = 0.06
+lift = 0.02
+roll = -0.3

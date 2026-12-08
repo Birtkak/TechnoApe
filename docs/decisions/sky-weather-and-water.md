@@ -362,7 +362,7 @@ Alternatives rejected: a new bake with a vadose zone (a new map version and gene
 gives); evaporating every pond (the water cycle's balance is the rain's and the reaches', not this step's).
 Open: the dry zone by the climate and the soil (one depth everywhere now); a pond's own evaporation.
 
-### Settling water is one surface, goes round a placed block, and stops a few blocks out [draft, 2026-12-07]
+### Settling water is one surface, goes round a placed block, and stops a few blocks out [0393, 2026-12-08]
 The developer's (2026-12-07): settling water "looks like its stuck layer to block faces" and must look connected and
 flowing; a block placed in water pushes it to the side, not on top; water spreads only so many blocks from a full
 block.
@@ -370,14 +370,21 @@ block.
   (`liquid::aside`, `push_aside`); with none (a shaft) it rises as before. Water only: other fluids rise. Every unit
   is kept.
 - **Spread.** Water runs onto dry level ground only while it is deeper than `liquid::SPREAD`, 3/16 block (was 1/16).
-  On a flat floor one block of water reaches 2 blocks out, ten reach 8, thirty reach 13. It is a limit by depth, not a
+  On a flat floor one block of water reaches 2 blocks out, ten reach 8, thirty reach 14. It is a limit by depth, not a
   count of blocks: nothing is lost and there are no endless sources, so more water still goes farther. At 1/4 block a
   slowly fed lake kept 254 of its 576 nodes awake.
+- **Steps.** With a drop within `liquid::DROP`, 4 blocks, over level ground, thin water runs toward it all the same (from
+  `MIN`; `liquid::nearer`), so a step drains whole into what lies below; the limit alone stranded a puddle behind every step's edge. An
+  edge drips its film off at once (2026-11-30) only when nothing feeds it: a flow over steps stays joined.
 - **Look.** The client's mesh (`water.rs`, `Near`) passes through each column's level at its middle and shares its
-  edge and corner points with the water it meets; at a shore it runs out on the ground, over a lip it bends into a
-  sheet. A bent top is four quads, a flat one stays one. Normals come from the surface's slope, ripples run along the
-  flow between columns, and the tint fades where the water thins out. Foam and ripples stay on the texel grid.
-Replaces: 0289's film sides (a film now has none).
+  edge and corner points with the water it meets. It is at least `THICK`, 0.2 block, deep; on dry ground it ends in a
+  rounded front (`EDGE`, 0.6 of its depth), over a lip it bends into a sheet (`LIP`). A film under `MIN` is not drawn.
+  A bent top is four quads, a flat one stays one. Normals come from the surface's slope and ripples run along the flow
+  between columns; foam and ripples stay on the texel grid.
+- **Lakes.** Generation's surface is drawn once a column (`sea_quads` leaves out what a lake or river stands over, also
+  where its bed lies under the sea) and not on a bank just at its level.
+Alternatives rejected: an edge run out to nothing on the ground (the developer: "super thin and not even connected").
+Replaces: 0289's drawing of films and its 0.1 block.
 
 ### Snow lies in thin layers that build and melt [0189, 2026-11-23]
 The developer: "have snow be smaller layers that build or melt over time", a slice of a block as in Minecraft,
@@ -957,30 +964,22 @@ A column is under water when the water's level (`water_at`) stands over its grou
 
 ## Clouds (`clouds.wgsl`, post.wgsl)
 
-- **Slab.** 250 to 314 m over the sea on every planet (`CL_BASE` 250, `CL_THICK` 64; also in `weather.rs`, a test
-  holds the two to each other), cells of an eighth of an air column (16 m on Terra, `CL_SUB`). The highest summits
-  (350 m) stand above the cloud sea [0105, replacing 0076's 300 m and 0098's 100 m].
-- A cell is filled where the column's cover (bilinear, sampled at the cell's middle) beats its own clumped number
-  (0.7 x clump + 0.3 x hash + `CL_OPEN`); its top rises with the margin, its edge soft where the margin is thin.
-  `CL_OPEN` = 0.06: a cell under it cannot fill [0076, 0098, 0104].
+The clouds' shape, decks, movement and light are in rendering-and-lighting.md, "Clouds of lit cubes in three decks"
+(2026-12-07). What holds here:
+- **Heights.** The low deck is 250 to 640 m over the sea (`CL_BASE` 250, `CL_THICK` 390; also in `weather.rs`, a test
+  holds the two to each other); two thin decks lie over it. The highest summits (350 m) stand in the low deck.
 - **Cover mapping.** `cl_cover` maps the air grid's share c to the cover the cells fill to, `c - 1.4 max(c - 0.3, 0)
   (1 - c)` (0.3 gives 0.3, 0.6 gives 0.43, 0.95 gives 0.90), in the clouds, their shadow field and the sky's grey
   (`weather::cl_cover`, a test holds it to the shader's line) [0108].
-- **Edges and light.** A cell's edge fades over a margin of 0.15; the light falloff `CL_K` is 0.09. The shadow is
-  `1 - 0.8 smoothstep(field)`: a thin edge lets most of the sun through, a thick body takes 80 % [0108].
-- **Motion.** The cells slide with the column's wind in two phases half of a 240 s period apart; the client blends the
-  last two landings over the 10 s step so cover moves instead of jumping. A step landing mid-blend goes on from what
-  showed. A joining client sees the current step at once [0076].
-- **March.** Marched after the water (premultiplied) in up to 12 (low) or 24 (high) steps a pixel, 4 m steps near the
-  camera (still capped by the setting), start by interleaved gradient noise, ends at the sea's sphere (no cloud
-  under the sea level, no cloud through the planet). Lit by Sol by the sun's height where the cell is (the night
-  side's are dark from orbit), grey to slate with held rain, fading into the air as far ground does [0076, 0098].
+- **The map.** The client blends the last two landings over the 10 s step so cover moves instead of jumping. A step
+  landing mid-blend goes on from what showed. A joining client sees the current step at once [0076].
+- **March.** After the water (premultiplied), ends at the sea's sphere (no cloud under the sea level, none through the
+  planet) [0076, 0098].
 - **Half resolution.** See "Clouds at half resolution" below: the march runs once for each 2 x 2 pixels unless
   `clouds_res=full` [0206].
-- **Shadow.** One sample where the sun ray crosses the slab's middle, in `light()` (so ground, bounce hits and
-  particles get it). The soft shadow `cl_soft` reads the same field as the cells but smooth; the clouds themselves
-  stay blocky. Clouds shadow only the sun's light, not the moon's; they are not in the traced scene, so reflections
-  do not show them [0076].
+- **Shadow.** Read where the sun ray crosses the clouds, in `light()` (so ground, bounce hits and particles get it;
+  `cl_shadow`), smooth where the clouds are cubes. Clouds shadow only the sun's light, not the moon's; they are not in
+  the traced scene, so only the water's own march mirrors them [0076].
 - Shortcut: the cells' pattern and the cover step at the cube's twelve edges (each face's texture is sampled alone)
   [0076].
 - **Cost accepted:** GPU median frame +0.8 ms with clouds low, +1.5 ms high (about 0.35 of it the shadow in
@@ -1550,6 +1549,8 @@ Open: liquids do not shield yet (water is 1 g/cm3); per-block densities as a row
 - 0076's cloud slab of 300 to 364 m, and its 8 m march step: replaced by 0098 (100 m, 4 m near the camera), then the
   base back at 250 m by 0105 (steps stay 4 m near the camera).
 - 0098's cloud base of 100 m, `CL_K` 0.14: replaced by 0105 (250 m) and 0108 (`CL_K` 0.09).
+- The 64 m slab of 16 m cells (0076, 0098, 0105, 0108's edge and falloff), its 240 s phases and 12 or 24 steps:
+  replaced by the decks of cubes (2026-12-07, rendering-and-lighting.md).
 - 0076's hard-edged cloud shadow of the 16 m cell: replaced in 0076 itself by the soft `cl_soft` shadow (0073's note
   that the shadows are hard by design is out of date).
 - 0076's rain that spawns wherever the column's air says it rains, even above the slab: replaced by 0108's `from_cloud`.

@@ -68,7 +68,7 @@ fn a_spectator_cannot_dig_or_place() {
     let air = s.world.block_at(pole + t * 2.0);
     for l in &links {
         l.send(ToServer::Dig(Some(Shape::one(dirt))));
-        l.send(ToServer::Edit { seq: 2, shape: Shape::one(air), material: stone });
+        l.send(ToServer::Edit { seq: 2, shape: Shape::one(air), material: stone, put: None });
         l.send(ToServer::Items { seq: 5, from: (items::Holder::Ape, 0), to: (items::Holder::Ape, 1), n: 1 });
         l.send(ToServer::Bucket { seq: 3, at: dirt, fill: true });
         l.send(ToServer::Take { seq: 4, at: dirt });
@@ -146,7 +146,7 @@ fn a_spectator_is_in_no_cell() {
     let cell = s.world.block_at(at + phys::up(&s.world, at) * 0.5);
     assert!(phys::holds(&s.world, &s.clients[0].phys, cell) && !phys::holds(&s.world, &s.clients[1].phys, cell));
     let _ = dirt;
-    links[1].send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: BLOCKS.id("stone") });
+    links[1].send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: BLOCKS.id("stone"), put: None });
     s.tick();
     assert!(drain(&links[1]).contains(&ToClient::Done { seq: 1, ok: true }));
     assert_eq!(s.world.block(cell), BLOCKS.id("stone"), "built where the spectator hangs");

@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0002;
+pub const PROTOCOL: u32 = 0x7A_0003;
 
 impl ToServer {
     /// This build's first message.
@@ -74,8 +74,10 @@ pub enum ToServer {
     /// exactly once, in order, at most as fast as real time, and answers `You` with the last one it took.
     Steps { first: u32, inputs: Vec<Input> },
     /// Dig (`material` 0) or place a shape. The server applies all of it or none and answers `Done` with the
-    /// same `seq`, after the `Edits` that carry what it changed.
-    Edit { seq: u32, shape: Shape, material: u16 },
+    /// same `seq`, after the `Edits` that carry what it changed. `put`: the turned block a single cell's place goes down
+    /// as, as the client drew it (`edit::facing`; taken when `edit::turns_into` says the item can); None, the server
+    /// turns it by the player's look.
+    Edit { seq: u32, shape: Shape, material: u16, put: Option<u16> },
     /// Survival or creative (counts nothing). shortcut: anyone may switch; an operator role when servers go public.
     Creative(bool),
     /// The bucket (ADR 0020): `fill` scoops up to a block of water from the gap that holds block `at`, else
@@ -468,6 +470,10 @@ pub fn map_pieces(map: &crate::bake::Map) -> Vec<ToClient> {
     bytes.chunks(1 << 20).enumerate().map(|(k, b)| ToClient::Map { piece: k as u32, pieces, bytes: b.to_vec() }).collect()
 }
 
+/// The most pieces a map may say it comes in: the 8 km planet's map is some 92 MiB, and a count far past it
+/// would let a bad server name a map of gigabytes (the download holds it whole).
+pub const MAP_PIECES_MAX: u32 = 512;
+
 /// The baked map `Welcome` named (`n` its body's columns): from memory or the disk, else asked of the server
 /// and kept. What the server sends meanwhile is put back ahead of the rest, so the client reads it as if nothing
 /// happened.
@@ -476,10 +482,22 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
         return Ok(m);
     }
     link.send(ToServer::Map(hash));
-    let (mut bytes, mut held) = (Vec::new(), Vec::new());
+    let (mut bytes, mut held, mut said) = (Vec::new(), Vec::new(), 0u32);
     loop {
         match link.rx.recv_timeout(std::time::Duration::from_secs(120)) {
             Ok(ToClient::Map { piece, pieces, bytes: b }) => {
+                // a peer says how many pieces there are once: a piece past them or a count that changes is
+                // refused, and so are more bytes than that many MiB (never unbounded memory from a bad server)
+                if pieces == 0 || pieces > MAP_PIECES_MAX || piece >= pieces {
+                    return Err(format!("the server's map piece {piece} of {pieces}"));
+                }
+                if said != 0 && said != pieces {
+                    return Err(format!("the server's map said {said} pieces, then {pieces}"));
+                }
+                said = pieces;
+                if bytes.len() + b.len() > pieces as usize * (1 << 20) {
+                    return Err(format!("the server's map is longer than its {pieces} pieces"));
+                }
                 bytes.extend_from_slice(&b);
                 crate::bake::report(DOWNLOAD, (piece + 1) as f32 / pieces as f32);
                 if piece + 1 >= pieces {
@@ -520,6 +538,23 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
 /// index by them unchecked, and a bad one would abort them, so a message that fails is dropped whole.
 pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     let ok = |b: &Block| Shape::one(*b).fits(world);
+    // a water column of the grid: its body, face and column exist. A tile is named by its tile index, so its
+    // own range is the tiles a face has, not its columns.
+    let column = |c: crate::liquid::Col| {
+        (c.body() as usize) < world.bodies.len()
+            && c.face() < 6
+            && world.bodies[c.body() as usize].n > 0
+            && (0..world.bodies[c.body() as usize].n).contains(&c.i())
+            && (0..world.bodies[c.body() as usize].n).contains(&c.j())
+    };
+    let tile = |c: crate::liquid::Col| {
+        (c.body() as usize) < world.bodies.len()
+            && c.face() < 6
+            && c.i() >= 0
+            && c.j() >= 0
+            && (c.i() as i64 * crate::liquid::TILE as i64) < world.bodies[c.body() as usize].n as i64
+            && (c.j() as i64 * crate::liquid::TILE as i64) < world.bodies[c.body() as usize].n as i64
+    };
     match m {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
@@ -565,6 +600,20 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
         }),
+        // a whole tile and each of its stored columns, bottom-up gaps whose floors are under their ceils
+        ToClient::Water(v) => v.iter().all(|(t, cols)| {
+            tile(*t) && cols.iter().all(|(c, gaps)| column(*c) && gaps.iter().all(|&(floor, ceil, units)| floor <= ceil && units >= 0))
+        }),
+        // a far tile and its coarse cells: one a FAR_CELL x FAR_CELL block of the tile, a finite height, a fluid
+        ToClient::FarWater(v) => {
+            let side = (crate::liquid::TILE / FAR_CELL) as usize;
+            v.iter().all(|(t, cells)| tile(*t) && cells.iter().all(|&(k, h, kind)| (k as usize) < side * side && h.is_finite() && (kind as usize) < crate::fluids::FLUIDS.now().rows.len()))
+        }
+        // the wind sea: the body's own cells a face edge, and cell ids within one face
+        ToClient::Waves { body, m, cells } => {
+            let bi = *body as usize;
+            bi < world.bodies.len() && *m as i32 == world.bodies[bi].n / crate::waves::CELL && cells.iter().all(|(k, _)| (*k as usize) < 6 * (*m as usize) * (*m as usize))
+        }
         // (a few, each from a finite place along a unit direction, a tool there is, a power within its bounds)
         ToClient::Beams(v) => {
             v.len() <= BEAMS_MAX
@@ -973,7 +1022,7 @@ mod tests {
         let addr = l.local_addr().unwrap();
         let client: Link<ToServer, ToClient> = tcp(TcpStream::connect(addr).unwrap()).unwrap();
         let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
-        let e = ToServer::Edit { seq: 4, shape: Shape::one(Block { body: 0, face: 3, pos: IVec3::new(5, -7, 9) }), material: 2 };
+        let e = ToServer::Edit { seq: 4, shape: Shape::one(Block { body: 0, face: 3, pos: IVec3::new(5, -7, 9) }), material: 2, put: None };
         client.send(ToServer::hello("bot".into()));
         client.send(e.clone());
         assert_eq!(server.rx.recv().unwrap(), ToServer::hello("bot".into()));
@@ -1072,6 +1121,29 @@ mod tests {
                 assert!(!fits(&w, &m), "{m:?}");
             }
         }
+    }
+
+    /// The messages a bad peer can make big or index with (Waves sizes a GPU texture, Water's columns are
+    /// dereferenced unchecked) are checked as the cell edits are: a body, face, column or sea the world lacks does
+    /// not fit; a valid one does.
+    #[test]
+    fn sea_and_water_messages_of_cells_the_world_lacks_do_not_fit() {
+        let w = crate::world::World::new(768, 256, 7);
+        let (n, m) = (w.bodies[0].n, (w.bodies[0].n / crate::waves::CELL) as u16);
+        let (tile, col) = (crate::liquid::Col::new(0, 2, 0, 0), crate::liquid::Col::new(0, 2, 4, 5));
+        let good = ToClient::Water(vec![(tile, vec![(col, vec![(0, 2, 3)])])]);
+        assert!(fits(&w, &good), "a column of the grid");
+        let bad = crate::liquid::Col::new(0, 2, n, 0);
+        assert!(!fits(&w, &ToClient::Water(vec![(tile, vec![(bad, Vec::new())])])), "a column past the face");
+        assert!(!fits(&w, &ToClient::Water(vec![(crate::liquid::Col::new(9, 2, 0, 0), Vec::new())])), "no body 9");
+        assert!(!fits(&w, &ToClient::Water(vec![(crate::liquid::Col::new(0, 7, 0, 0), Vec::new())])), "no face 7");
+        assert!(!fits(&w, &ToClient::FarWater(vec![(crate::liquid::Col::new(0, 7, 0, 0), Vec::new())])), "no face 7");
+        assert!(fits(&w, &ToClient::FarWater(vec![(tile, vec![(0, 1.0, 0)])])), "a far copy of a column");
+        // a sea's `m` is its body's cells a face edge: anything else would size a huge texture
+        assert!(fits(&w, &ToClient::Waves { body: 0, m, cells: vec![(3, [1, 2, 3])] }));
+        assert!(!fits(&w, &ToClient::Waves { body: 0, m: 65535, cells: Vec::new() }), "a sea of no such size");
+        assert!(!fits(&w, &ToClient::Waves { body: 0, m, cells: vec![(6 * m as u32 * m as u32, [0; 3])] }), "a cell past the sea");
+        assert!(!fits(&w, &ToClient::Waves { body: 9, m, cells: Vec::new() }), "no body 9");
     }
 
     /// A fragment (ADR 0357) fits when it comes from a rocky body the world has, its numbers finite and over 0.
@@ -1177,6 +1249,31 @@ mod tests {
             server.send(p);
         }
         assert!(fetch_map(&mut client, -12347, 3072, hash).is_err());
+    }
+
+    /// A download trusts neither the piece's number nor the bytes it says there are: a piece past the count, a
+    /// count that changes, or more bytes than `pieces` MiB are refused before a map is built from them.
+    #[test]
+    fn a_map_download_that_lies_about_its_pieces_is_refused() {
+        let (mut client, server) = local::<ToServer, ToClient>();
+        let hash = 0x0BAD_5EED_0BAD_5EED;
+        let e = |r: Result<std::sync::Arc<crate::bake::Map>, String>| match r {
+            Err(e) => e,
+            Ok(_) => panic!("a lying map download passed"),
+        };
+        // a piece whose index is at its count
+        server.send(ToClient::Map { piece: 2, pieces: 2, bytes: vec![0; 8] });
+        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("piece"));
+        // a count that changes between pieces
+        let (mut client, server) = local::<ToServer, ToClient>();
+        server.send(ToClient::Map { piece: 0, pieces: 2, bytes: vec![0; 8] });
+        server.send(ToClient::Map { piece: 1, pieces: 3, bytes: vec![0; 8] });
+        server.send(ToClient::Map { piece: 2, pieces: 3, bytes: vec![0; 8] });
+        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("pieces"));
+        // more bytes than the count allows
+        let (mut client, server) = local::<ToServer, ToClient>();
+        server.send(ToClient::Map { piece: 0, pieces: 1, bytes: vec![0; (1 << 20) + 1] });
+        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("longer"));
     }
 
     /// The download reports each piece as it comes (received / total) and ends at 1.

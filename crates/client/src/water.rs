@@ -102,8 +102,8 @@ impl WaterMesh {
         let mut again: Vec<Col> = Vec::new();
         for &t in ts {
             let wet = self.shown(world, t);
-            // in a tile drawn already, water in a dry column rises from its floor
-            let held = self.tiles.contains_key(&t);
+            // in a tile drawn whole already, water in a dry column rises from its floor
+            let held = tile_cols(t).any(|c| self.surf.contains_key(&c));
             let stored = world.water.wet(t);
             again.push(t);
             for c in tile_cols(t) {
@@ -242,7 +242,7 @@ impl WaterMesh {
         let g = world.ground();
         let near = Near::of(self, world, t, &g, memo, now);
         // every wet column's slope and flow, a ring past the tile's too: a point's are the mean of its columns'
-        // (a neighbour's ring may be a tick old, `edges`: only the light on it)
+        // (a neighbour's may be old until its border moves, `edges`: only the light on it)
         let mut lean = vec![([0.0; 2], [0.0; 2]); Near::N * Near::N];
         for (x, y) in (-1..=TILE).flat_map(|y| (-1..=TILE).map(move |x| (x, y))) {
             if near.wet(x, y, 1).is_some() && !near.level(x, y) {
@@ -291,27 +291,34 @@ impl WaterMesh {
             // the sheets and fronts: toward -i, +i, -j, +j, over the two halves of that edge
             for (kind, (dx, dy), ends) in [(1u32, (-1, 0), [(0, 0), (0, 1), (0, 2)]), (2, (1, 0), [(2, 0), (2, 1), (2, 2)]), (3, (0, -1), [(0, 0), (1, 0), (2, 0)]), (4, (0, 1), [(0, 2), (1, 2), (2, 2)])] {
                 // (a fall's `flow` is not 0: the shader's streaks run down it, a front on the ground has none)
-                let runs = match near.beside((x, y), (x + dx, y + dy), 1) {
-                    Beside::Fall(_) => 1,
-                    Beside::Shore(_) => 0,
-                    _ => continue,
+                let side = |d: (i32, i32), s: usize| match near.beside((x, y), (x + d.0, y + d.1), s) {
+                    Beside::Fall(_) => Some(1),
+                    Beside::Shore(_) => Some(0),
+                    _ => None,
                 };
+                // (one that was there closes the move till it is done)
+                let Some(runs) = side((dx, dy), 1).or_else(|| side((dx, dy), 0)) else { continue };
                 // what it falls to at a point of the edge: the lower water's surface there, or the floor
                 let foot = |(a, b): (i32, i32), s: usize| {
                     let top = if s == 0 { p[a as usize][b as usize].0 } else { p[a as usize][b as usize].1 };
                     match near.beside((x, y), (x + dx, y + dy), s) {
                         Beside::Fall(f) => near.wet(x + dx, y + dy, s).filter(|w| w.0 == f).map_or(f, |_| near.point(x, y, (a, b), (x + dx, y + dy), s).0).min(top),
                         Beside::Shore(f) => f.min(top),
-                        // (it did not fall yet: it comes down from the lip)
+                        // (it does not fall yet, or no more: from the lip, or up to it)
                         _ => top,
                     }
                 };
+                // where the next side round the corner falls too, both feet leap out along both (the shader): no wedge opens
+                let turn = |(a, b): (i32, i32)| {
+                    let d = if dx != 0 { (0, b - 1) } else { (a - 1, 0) };
+                    if d != (0, 0) && side(d, 1).is_some() { pack([d.0 as f32, d.1 as f32]) } else { 0 }
+                };
                 for (half, e) in (1..).zip(ends.windows(2)) {
                     let at = |s: usize| {
-                        let top = e.iter().map(|&(a, b)| if s == 0 { p[a as usize][b as usize].0 } else { p[a as usize][b as usize].1 }).collect::<Vec<_>>();
-                        [top[0], top[1], foot(e[0], s), foot(e[1], s)]
+                        let top = |(a, b): (i32, i32)| if s == 0 { p[a as usize][b as usize].0 } else { p[a as usize][b as usize].1 };
+                        [top(e[0]), top(e[1]), foot(e[0], s), foot(e[1], s)]
                     };
-                    out.push(quad(half, kind, at(0), at(1), [0; 4], [runs; 4]));
+                    out.push(quad(half, kind, at(0), at(1), [turn(e[0]), turn(e[1]), 0, 0], [runs; 4]));
                 }
             }
         }
@@ -1049,6 +1056,44 @@ mod tests {
             let (fi, fj) = ((q.flow[0] & 0xffff) as u16 as i16, (q.flow[0] >> 16) as u16 as i16);
             assert!((fi > 1000) == runs && fj == 0, "drop {drop}: flows {fi}, {fj}");
         }
+    }
+
+    /// No slit opens while water moves: when a front takes the next column its old front stays, from where it stood down
+    /// to nothing, and a far lake that comes whole stands at its level at once, not up from its bed.
+    #[test]
+    fn a_front_stays_closed_while_it_moves_and_a_far_lake_keeps_its_level() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (t, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            (t, g.gaps(Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8)).last().unwrap().0)
+        };
+        for c in tile_cols(t) {
+            w.water.set_column(&(c, vec![(floor, OPEN, if c.i() <= t.i() * TILE + 8 { U } else { 0 })]));
+        }
+        let mut m = WaterMesh::default();
+        m.update(&w, &[t], 1.0);
+        let c = Col::new(0, 2, t.i() * TILE + 9, t.j() * TILE + 8);
+        w.water.set_column(&(c, vec![(floor, OPEN, U)]));
+        m.update(&w, &[t], 2.0);
+        let front: Vec<&WQuad> = m.all.iter().filter(|q| (q.i & 0xff_ffff, q.j, q.info >> 7 & 7) == (c.i() - 1, c.j(), 2)).collect();
+        assert_eq!(front.len(), 2, "both halves of the old front");
+        for q in front {
+            assert!(q.prev[0] - q.prev[2] > 0.5 && q.cur[0] == q.cur[2] && q.cur[1] == q.cur[3], "{:?} to {:?}", q.prev, q.cur);
+        }
+        // the same tile far off, then whole
+        let mut m = WaterMesh::default();
+        let cols: Vec<_> = tile_cols(t).map(|c| (c, vec![(floor, OPEN, 4 * U)])).collect();
+        m.set_far(&mut w, t, &[(0, floor as f32 + 4.0, engine::fluids::WATER)]);
+        m.update(&w, &[t], 3.0);
+        assert_eq!(m.all.len(), 1, "its coarse cell");
+        cols.iter().for_each(|c| w.water.set_column(c));
+        m.whole(t);
+        m.update(&w, &[t], 4.0);
+        assert!(m.all.iter().all(|q| q.info >> 7 & 7 != 0 || q.prev == q.cur), "it rises from its bed");
     }
 
     /// A re-meshed tile with as many quads as before is rewritten in place, its range alone to upload; any

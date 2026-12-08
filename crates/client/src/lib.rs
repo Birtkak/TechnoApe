@@ -316,6 +316,9 @@ impl ApplicationHandler for App {
                     self.looking = false;
                     self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
+                    // nor a zoom held, a pick-up, a slider or the dock dragged
+                    self.zoomed &= self.settings.at(S::ZoomMode) == 1;
+                    (self.picking, self.drag, self.dock_drag) = (None, None, false);
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -385,7 +388,9 @@ impl ApplicationHandler for App {
                 return;
             }
         }
-        if self.done {
+        // (a lost GPU never draws again: play ends as a closed window does, so the local server saves; an off-screen run
+        // exits with 2, `surface_gives_up`)
+        if self.done || self.onscreen && gpu::DEVICE_LOST.load(Ordering::Relaxed) {
             el.exit();
             return;
         }
@@ -755,6 +760,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let mut fx_edits = Vec::new();
     // pot=1 (a stand run's): every placed fire that takes a crucible is drawn with one in it (ADR 0325)
     let mut stand_pots = Vec::new();
+    // turning=1 (a stand run's): every placed part of a shaft's line is drawn at work (ADR 0391)
+    let mut stand_turning = Vec::new();
     let mut pours: Vec<(f64, Block, u8)> = Vec::new();
     let erupt = args.0.get("erupt").and_then(|v| v.parse::<f64>().ok());
     let up = stand_at(&args).unwrap_or_else(|e| {
@@ -775,6 +782,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             world.set_block(Block { pos: feet.pos + d, ..feet }, id);
             if args.s("pot", "") == "1" && engine::recipes::RECIPES.furnace(id).is_some_and(|f| f.crucible.is_some()) {
                 stand_pots.push(Block { pos: feet.pos + d, ..feet });
+            }
+            if args.s("turning", "") == "1" && engine::shaft::SHAFTS.of(id).is_some() {
+                stand_turning.push(Block { pos: feet.pos + d, ..feet });
             }
         }
         // structure=name[:seed] stands data/structures/<name>.toml (a grown one from that seed) with its anchor in
@@ -880,6 +890,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let mut models = models::Models::new(&args);
     for b in stand_pots {
         models.set_pot(b, true);
+    }
+    for b in stand_turning {
+        models.set_machine(b, true, true);
     }
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them
@@ -1056,6 +1069,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),
         wquad_n: 0,
+        wquad_opaque: false,
         ghost_of: None,
         ghost_thing: None,
         ghost_n: 0,
@@ -1185,7 +1199,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prebake_tried: None,
         view: None,
         carried: window,
-        load_peak: 0,
+        load_peak: (0, 0.0),
         body_loads: Default::default(),
     };
     if let Some(n) = note {

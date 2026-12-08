@@ -964,7 +964,7 @@ machine = "electrolyser"
 energy = 2.89e10
 
 # The first machines (ADR 0374): the water wheel, planks round a hub of sticks; the shaft,
-# two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its stamps shod with
+# two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its roller toothed with
 # copper; the chute, two plank troughs. All at a workbench.
 [[recipe]]
 name = "water wheel"
@@ -989,6 +989,33 @@ name = "chute"
 grid = ["P P", "P P"]
 key = { P = "planks" }
 out = ["chute", 2]
+
+# The portable boiler (ADR 0384): the first and cheapest boiler (the developer, 2026-12-07): a
+# bronze drum and cylinder beaten round a pail, on a stone firebox. At a workbench.
+[[recipe]]
+name = "portable boiler"
+grid = [" B ", "BKB", "SSS"]
+key = { B = "bronze ingot", K = "bucket", S = "stone" }
+out = ["portable boiler", 1]
+
+# Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
+# hour at 16 MJ/kg: about 75 kW. Closed, so with no water in it no more fuel is lit: run dry, it stops.
+[[furnace]]
+block = "portable boiler"
+top = 180
+rise = 4
+fall = 2
+hrr = 75000
+
+# A full bucket boils away in 10 minutes (a part full one sooner), its steam turning the shaft (data/shafts.toml); the empty bucket comes out.
+# Taste default, not the water's heat: boiling a full bucket's cubic metre takes 2.6 GJ, over 9 hours of this fire.
+[[melt]]
+name = "boil water for steam"
+in = ["water bucket", 1]
+out = ["bucket", 1]
+heat = 100
+seconds = 600
+machine = "portable boiler"
 
 # The crusher (ADR 0374): no fire; its works run while its shaft turns, at the share of its
 # full rate its shaft's speed gives (data/shafts.toml). `driven`: it burns nothing and needs no air; its top is the

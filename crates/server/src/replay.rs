@@ -39,7 +39,8 @@ pub fn read_recording(path: &Path) -> std::io::Result<Vec<Ev>> {
     while at + 4 <= bytes.len() {
         let n = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
         let Some(b) = bytes.get(at + 4..at + 4 + n) else { break };
-        let mut ev: Ev = postcard::from_bytes(b).map_err(std::io::Error::other)?;
+        // (an Edit recorded before its turn was sent, `put`, ends at its material: read with none)
+        let mut ev: Ev = postcard::from_bytes(b).or_else(|e| postcard::from_bytes(&[b, &[0]].concat()).map_err(|_| e)).map_err(std::io::Error::other)?;
         // a Hello recorded before the wire's version ends at its name (read as 0; written again it is longer): it was
         // this build's client's. One recorded since keeps the version it came with, refused on replay as it was live.
         if matches!(&ev, Ev::Msg { m: ToServer::Hello { version: 0, .. }, .. }) && postcard::to_stdvec(&ev).map_or(0, |e| e.len()) > b.len() {

@@ -69,6 +69,12 @@ pub(crate) fn hurt(health: u8) -> f64 {
 }
 
 impl Body {
+    /// The steps' phase (radians: `PI` times the metres walked on the ground, as the bob's) and the bob's pace
+    /// (0 standing, 1 at the walk, past it running): what the hand's own bob keeps step with (2026-12-06).
+    pub(crate) fn gait(&self) -> (f64, f64) {
+        (std::f64::consts::PI * self.walked, self.amp)
+    }
+
     /// One frame: the speed over the ground and along up (m/s), whether the feet are down, the felt temperature (C,
     /// none when not known), the frame's seconds and the setting's scale.
     pub(crate) fn step(&mut self, ground: f64, along_up: f64, on_ground: bool, felt: Option<f64>, dt: f64, scale: f64) -> Offset {

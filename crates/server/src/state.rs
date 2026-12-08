@@ -371,7 +371,7 @@ impl Server {
             s.lay(*b, over, (0, 0));
         }
         s.piles = save.held.piles.iter().filter(|p| !chest(p) && items::stacks_fit(&p.1)).map(|(b, slots)| (key(*b), Pile { slots: slots.clone(), wait: (0, 0) })).collect();
-        for (b, slots) in save.held.piles.iter().filter(|p| !items::stacks_fit(&p.1)) {
+        for (b, slots) in save.held.piles.iter().filter(|p| !chest(p) && !items::stacks_fit(&p.1)) {
             let over: Vec<Stack> = slots.iter().flatten().filter(|s| s.n > 0).flat_map(|s| items::stacks(s.item, s.n as u32).into_iter().map(|t| Stack { payload: s.payload, ..t })).collect();
             s.lay(*b, over, (0, 0));
         }

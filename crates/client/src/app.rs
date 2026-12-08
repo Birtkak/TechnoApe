@@ -161,7 +161,7 @@ pub(crate) struct App {
     /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
     pub(crate) prospect_way: Option<(f64, f64)>,
     /// The effects (ADR 0031): the particle pool and the particles drawn this frame; the block in hand's dip
-    /// (a track, from the clock `start`); `walked` bobs it.
+    /// (a track, from the clock `start`; the HUD's fallback cube, a block with no painting to draw in hand).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
     pub(crate) models: models::Models,
@@ -171,6 +171,13 @@ pub(crate) struct App {
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,
+    /// The last swing: what the hand did (a dig, a place, a strike, a pick-up, a drop) and when it began (the
+    /// clock `start`); `engine::hand::HAND` gives the action's own curve (2026-12-06).
+    pub(crate) swing: (engine::hand::Swing, f64),
+    /// The hand's own bob and look-lag, (side, up) metres in the eye's frame, and the look last frame, for the
+    /// lag's speed (2026-12-06).
+    pub(crate) hand_off: [f64; 2],
+    pub(crate) hand_look: Option<glam::DVec3>,
     /// Blocks this player placed, growing into place: when their mesh may show (the clock `start`), the cell,
     /// the block, the grow's tag, and whether the mesh was asked for (play.rs `apply`).
     pub(crate) growing: Vec<(f64, Block, u16, u32, bool)>,
@@ -327,6 +334,8 @@ pub(crate) struct App {
     /// The wind sea as the server last told it (ADR 0255).
     pub(crate) sea: water::Sea,
     pub(crate) wquad_n: u32,
+    /// Whether the GPU's water mesh may hold a fluid nothing shows through.
+    pub(crate) wquad_opaque: bool,
     /// The lamps near the camera (`gather_lamps`), and the frame and edit count they were gathered at.
     pub(crate) lamps: Vec<(u16, DVec3, [f32; 3])>,
     pub(crate) lamps_at: (u64, u64),
@@ -512,8 +521,8 @@ pub(crate) struct App {
     pub(crate) next: Option<Vec<String>>,
     /// The window of the session before, taken over at the start (ADR 0073).
     pub(crate) carried: Option<std::sync::Arc<winit::window::Window>>,
-    /// The most chunks the loading screen saw missing: its bar's whole (ADR 0073).
-    pub(crate) load_peak: u32,
+    /// The most chunks the loading screen saw missing, its bar's whole, and the fill it has shown (ADR 0073).
+    pub(crate) load_peak: (u32, f32),
     /// A new world's bake or a server's map on its way, on a worker thread, before the game starts again with
     /// `next` (the title screen draws its bar).
     pub(crate) loading: Option<menu::Loading>,

@@ -62,8 +62,8 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             // never out of the top of its cell (a flooded cell under a ceiling): a model 0.1 m under it at most
             let lift = lift.min(2.0 * at.half.x - 0.1);
             let floor = at.p + at.axes[0] * lift + at.axes[1] * off.0 + at.axes[2] * off.1;
-            let name = ITEMS.name(s.item);
-            if let Some(half) = footprint(name, s.item >= ITEM_BASE, tool) {
+            let name = crate::models::stack_name(s);
+            if let Some(half) = footprint(&name, s.item >= ITEM_BASE, tool) {
                 // shrunk so that turned any way its footprint stays inside its cell (a long tool, a narrow cell)
                 let fit = ((at.half.y - off.0.abs()).min(at.half.z - off.1.abs()) / half).min(1.0);
                 feet.push((off, half * fit));

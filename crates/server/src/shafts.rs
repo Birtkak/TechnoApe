@@ -117,7 +117,7 @@ impl Server {
         s.loaded = loaded;
     }
 
-    /// Every network one tick on (`shaft::step`): its wheels' streams (each looked at once a second), its loads
+    /// Every network one tick on (`shaft::step`): its wheels' streams (each looked at once a second), its boilers' steam, its loads
     /// working while their furnace has work, its speed and its loads' drives kept; the parts that started or stopped
     /// turning told to everyone.
     pub(super) fn shafts(&mut self) {
@@ -153,6 +153,8 @@ impl Server {
                         Now::Wheel { v, depth }
                     }
                     Kind::Shaft => Now::Shaft,
+                    // (a portable boiler has steam up while its water boils)
+                    Kind::Engine { .. } => Now::Engine { steam: RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) },
                     Kind::Load { .. } => {
                         let working = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()));
                         Now::Load { working }

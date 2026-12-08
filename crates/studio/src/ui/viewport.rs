@@ -314,7 +314,10 @@ impl Viewport {
 
     fn write(&mut self, line: &str) {
         let Some(p) = &mut self.proc else {
-            self.queued.push(line.to_string());
+            // (a renderer that failed is not started again: nothing is kept for it)
+            if !matches!(self.state, State::Failed(..)) {
+                self.queued.push(line.to_string());
+            }
             return;
         };
         if writeln!(p.stdin, "{line}").and_then(|_| p.stdin.flush()).is_err() {
@@ -336,6 +339,7 @@ impl Viewport {
         if let Some(mut p) = self.proc.take() {
             let _ = p.child.kill();
         }
+        self.queued.clear();
         self.state = State::Failed(if why.is_empty() { "the renderer stopped".into() } else { format!("the renderer stopped: {why}") });
     }
 
@@ -736,6 +740,20 @@ mod tests {
     use super::*;
     use engine::sky::Sky;
     use glam::DVec3;
+
+    /// What the page sets before the renderer starts waits for it; once it has failed (it is not started again)
+    /// nothing is kept, or a view turned for an hour kept every camera line.
+    #[test]
+    fn a_failed_renderer_keeps_no_lines() {
+        let mut v = Viewport::new();
+        v.show_model(Some("ape"), None, 0.0);
+        assert_eq!(v.queued.len(), 1, "waits for the start");
+        v.fail();
+        for k in 0..100 {
+            v.show_model(Some("ape"), Some("walk"), k as f32);
+        }
+        assert!(v.queued.is_empty(), "{} lines kept for no one", v.queued.len());
+    }
 
     #[test]
     fn the_checkerboard_takes_the_grounds_pixels_and_leaves_the_things() {

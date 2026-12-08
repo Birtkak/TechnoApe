@@ -166,7 +166,7 @@ fn a_block_placed_in_a_gas_cell_takes_its_place() {
     wait(&mut s, 15.0);
     let o2 = |s: &Server| s.gas.o2_share(&s.world.ground(), World::col(cell(1)), at.pos.z + 1, false);
     assert!(!alight(&s, at) && o2(&s).is_some_and(|o| o < fire::MIN_O2 + 0.02), "burnt out: {:?}", o2(&s));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell(1)), material: BLOCKS.id("stone") });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell(1)), material: BLOCKS.id("stone"), put: None });
     s.tick();
     assert_eq!(s.world.block(cell(1)), BLOCKS.id("stone"), "placed");
     assert_eq!(o2(&s), None, "no air read in the stone");
@@ -321,7 +321,7 @@ fn a_fire_placed_by_hand_burns_out() {
     let l = &links[0];
     s.world.set_block(at, AIR);
     l.send(ToServer::Creative(true));
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: fire() });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: fire(), put: None });
     s.tick();
     assert_eq!(s.world.block(at), fire(), "placed");
     wait(&mut s, 60.0);
@@ -634,7 +634,7 @@ fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {
     let held = |s: &Server, item: u16| s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|l| l.stack.item == item)).map(|b| (b.pos - centre).length()).expect("its loose stack");
     for _ in 0..8 * TICK_HZ as usize {
         let mut r = std::mem::take(&mut s.world.rigid);
-        r.step(&s.world);
+        r.tick(&s.world);
         s.world.rigid = r;
     }
     eprintln!("the log {:.2} m from the surface, the iron {:.2} over the floor", held(&s, log) - top, held(&s, iron) - floor);

@@ -1,7 +1,7 @@
 # The first machines' guide (ADR 0239; the machines ADR 0374; their numbers data/shafts.toml and data/recipes.toml).
 # The wheel and the shafts lie at turn 0, their axles along z (the grid's i, as a turn-0 axle joins); the stream runs
 # along x at z = 1 under the wheel, between two low grass banks the shaft and the crusher stand on. Where they join,
-# their connected parts show (the couplings, the crusher's bearing).
+# their connected parts show (the couplings).
 title = "Water wheel, shafts and crusher"
 of = ["water wheel", "wooden shaft", "crusher"]
 size = [3, 2, 7]
@@ -27,7 +27,7 @@ place = [{ at = [1, 1, 2], to = [1, 1, 4], block = "wooden shaft" }]
 callout = [{ at = [1, 1, 3], text = "wooden shaft: two logs make four" }]
 
 [[step]]
-text = "The crusher takes the shaft on any of its four sides, a bearing where it does. Everything joined turns together at one speed."
+text = "The crusher has a shaft of its own through it: set it beside one, on any of its four sides, and it lines up, joins and turns with it. Everything joined turns together at one speed."
 place = [{ at = [1, 1, 5], block = "crusher" }]
 callout = [{ at = [1, 1, 5], text = "crusher: planks, copper, stone" }]
 

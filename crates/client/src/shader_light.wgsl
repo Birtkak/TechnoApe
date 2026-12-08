@@ -556,7 +556,9 @@ fn used_bits(w: u32) -> u32 {
     return (1u << (n - 32u * w)) - 1u;
 }
 
-fn light(p: vec3f, n: vec3f, body: u32) -> Light {
+fn light(p: vec3f, n: vec3f, body: u32) -> Light { return light_by(p, n, n, body); }
+// the same, the sun's light by a normal of its own, sn (gas, which the sun shines through)
+fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let sd = normalize(g.sun_pos.xyz - p);
     // eclipses: every other body's sphere over the sun's disc; what a body with air hides of it comes round
@@ -584,12 +586,12 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let mi = u32(g.moon_col.w);
     let moon = g.moon_col.rgb * select(1.0, 0.0, body == mi);
     o.l = vec3f(0.0);
-    let ndl = shade_dot(n, sd);
+    let ndl = shade_dot(sn, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
     // (the sunset's fade lowered by the horizon's dip at this height; the own sphere's cover takes the rest)
     let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
-        var seen = occ * sun_seen(p, n, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
+        var seen = occ * sun_seen(p, sn, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
         // the planet's clouds (ADR 0076), where the sun is not already hidden
         if (body == 0u && seen > 0.0 && g.cloud.y > 0.0) {
             let b0 = g.bodies[0];

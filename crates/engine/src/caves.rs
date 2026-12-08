@@ -1319,18 +1319,39 @@ mod tests {
         }
     }
 
+    /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
+    /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's.
+    #[test]
+    fn a_planet_with_a_mantle_walks_the_caves_it_did() {
+        let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        assert!(w.bodies[0].mantle > 0);
+        let got: Vec<u64> = w.bodies[..2].iter().map(|b| make(b, b.baked_seed().unwrap()).iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()))).collect();
+        assert_eq!(got, [0x427e6566ee1cb988, 0xb7c68298679987a3], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+    }
+
     #[test]
     fn the_caves_cache_gives_back_what_the_walk_gave() {
         let w = crate::world::World::baked(768, crate::bodies::moon_columns(768), 9091);
         let b = &w.bodies[0];
         let seed = b.baked_seed().unwrap();
         let map_hash = b.map().unwrap().hash;
-        let path = cache_file(seed, b.n, b.gen, map_hash);
+        let path = cache_file(b, seed, map_hash);
         let _ = std::fs::remove_file(&path);
+        // an older build's caves of the same map, dropped when the new ones are kept; another map's stay
+        let dir = path.parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join(path.file_name().unwrap().to_str().unwrap().replace(&format!("-v{CACHE_VERSION}.bin"), "-v0.bin"));
+        let other = dir.join(format!("caves-{seed}-{}-g{}-{:016x}-r0-v0.bin", b.n, b.gen, !map_hash));
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&other, b"other").unwrap();
         let fresh = make(b, seed);
+        let is = fresh.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()));
+        assert_eq!(is, 0xf983_3afe_3265_0255, "{is:#x}: the walk gives other caves than it did: bump CACHE_VERSION (a kept cache would hold the old ones), then write this number here");
         // the walk's caves kept, and the same ones read back
         let kept = make_cached(b, seed);
         assert!(path.exists(), "the walk's caves are kept beside the maps");
+        assert!(!old.exists() && other.exists(), "the old rules' caves go, another map's stay");
+        let _ = std::fs::remove_file(&other);
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
         let again = make_cached(b, seed);
         let after = std::fs::metadata(&path).unwrap().modified().unwrap();
@@ -1345,7 +1366,15 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
         let rebuilt = make_cached(b, seed);
         assert_eq!(rebuilt.len(), fresh.len(), "a cache of another map is not read");
-        assert_eq!(std::fs::metadata(&path).unwrap().len() as usize, HEADER + PER * fresh.len(), "and is written anew");
+        let whole = std::fs::read(&path).unwrap();
+        assert_eq!(whole.len(), HEADER + PER * fresh.len() + 8, "and is written anew");
+        // one bit of a cave turned, the end torn off, or more behind it: none is read
+        let mut bit = whole.clone();
+        bit[HEADER + 5] ^= 1;
+        for bad in [bit, whole[..whole.len() - 3].to_vec(), [&whole[..], &[0; 4]].concat()] {
+            std::fs::write(&path, &bad).unwrap();
+            assert!(read_cache(&path, b, map_hash).is_none(), "{} bytes of {}", bad.len(), whole.len());
+        }
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1505,9 +1534,10 @@ enum Worm {
     Tube,
 }
 
-/// The caves' cache's version: a walk's rule changed in code is a new number (the data files' own text is hashed
-/// with it, so a row added to `data/caves.toml` or `data/rocks.toml` misses the cache without a bump).
-pub const CACHE_VERSION: u32 = 1;
+/// The caves' cache's version: a walk's rule changed in code is a new number (the test
+/// `the_caves_cache_gives_back_what_the_walk_gave` fails until it is; the data files' own text is hashed with it, so
+/// a row changed there misses the cache without a bump).
+pub const CACHE_VERSION: u32 = 2;
 
 /// The caves of a baked body, read from the cache beside the maps when it is there, else walked and kept for the
 /// next load: the walk is 30 s of the 8 km planet's load (measured 2026-12-06: 250 s of walking on the pool) and the
@@ -1518,18 +1548,18 @@ pub fn make_cached(b: &Body, seed: u64) -> Vec<Cave> {
         return Vec::new();
     }
     let Some(map_hash) = b.map().map(|m| m.hash) else { return make(b, seed) };
-    let path = cache_file(seed, b.n, b.gen, map_hash);
-    if let Some(caves) = read_cache(&path, b.n, b.gen, map_hash) {
+    let path = cache_file(b, seed, map_hash);
+    if let Some(caves) = read_cache(&path, b, map_hash) {
         return caves;
     }
     let caves = make(b, seed);
-    write_cache(&path, b.n, b.gen, map_hash, &caves);
+    write_cache(&path, b, map_hash, &caves);
     caves
 }
 
 /// Where a body's caves are kept (`saves/bakes`, beside the maps; a cache).
-pub fn cache_file(seed: u64, n: i32, gen: u8, map_hash: u64) -> std::path::PathBuf {
-    std::path::PathBuf::from(crate::bake::DIR).join(format!("caves-{seed}-{n}-g{gen}-{map_hash:016x}-r{:016x}-v{CACHE_VERSION}.bin", rules_hash()))
+fn cache_file(b: &Body, seed: u64, map_hash: u64) -> std::path::PathBuf {
+    std::path::PathBuf::from(crate::bake::DIR).join(format!("caves-{seed}-{}-g{}-{map_hash:016x}-r{:016x}-v{CACHE_VERSION}.bin", b.n, b.gen, rules_hash(b)))
 }
 
 const MAGIC: &[u8; 4] = b"TAVC";
@@ -1538,23 +1568,19 @@ const HEADER: usize = 4 + 4 + 4 + 1 + 8 + 8 + 8;
 /// face, at, r, h, floor, kind
 const PER: usize = 1 + 3 * 8 + 3 * 8 + 1;
 
-/// The text the walk reads, hashed: `data/caves.toml`, `data/rocks.toml` and `CACHE_VERSION`.
-fn rules_hash() -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for s in [include_str!("../../../data/caves.toml"), include_str!("../../../data/rocks.toml")] {
-        for &byte in s.as_bytes() {
-            h ^= byte as u64;
-            h = h.wrapping_mul(0x100_0000_01b3);
-        }
-    }
-    for &byte in &CACHE_VERSION.to_le_bytes() {
-        h ^= byte as u64;
-        h = h.wrapping_mul(0x100_0000_01b3);
-    }
-    h
+/// `world::fnv`'s start.
+const START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// What the walk reads beside the map, hashed: the data files' text, the body's mantle, its spawn (which the biomes'
+/// plants move, and no cave opens near), its grid's warp and `CACHE_VERSION`.
+fn rules_hash(b: &Body) -> u64 {
+    let text = [include_str!("../../../data/caves.toml"), include_str!("../../../data/rocks.toml"), include_str!("../../../data/bodies.toml")];
+    let h = text.iter().fold(START, |h, s| crate::world::fnv(h, s.as_bytes()));
+    let h = [b.spawn.x, b.spawn.y, b.spawn.z, b.warp].iter().fold(h, |h, v| crate::world::fnv(h, &v.to_le_bytes()));
+    crate::world::fnv(crate::world::fnv(h, &b.mantle.to_le_bytes()), &CACHE_VERSION.to_le_bytes())
 }
 
-fn read_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64) -> Option<Vec<Cave>> {
+fn read_cache(path: &std::path::Path, b: &Body, map_hash: u64) -> Option<Vec<Cave>> {
     if std::env::var_os("NO_CAVE_CACHE").is_some() {
         return None;
     }
@@ -1564,11 +1590,13 @@ fn read_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64) -> Option<
     }
     let u32_at = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
     let u64_at = |o: usize| u64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
-    if u32_at(4) != CACHE_VERSION || u32_at(8) != n as u32 || bytes[12] != gen || u64_at(13) != map_hash || u64_at(21) != rules_hash() {
+    if u32_at(4) != CACHE_VERSION || u32_at(8) != b.n as u32 || bytes[12] != b.gen || u64_at(13) != map_hash || u64_at(21) != rules_hash(b) {
         return None;
     }
     let count = u64_at(29);
-    if count > 1 << 28 || bytes.len() < HEADER + PER * count as usize {
+    // whole and as written: its length, and the checksum at its end
+    let end = bytes.len().saturating_sub(8);
+    if count > 1 << 28 || end != HEADER + PER * count as usize || u64_at(end) != crate::world::fnv(START, &bytes[..end]) {
         return None;
     }
     let f64_at = |o: usize| f64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
@@ -1587,15 +1615,16 @@ fn read_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64) -> Option<
     Some(out)
 }
 
-/// Keeps the caves for the next load (a failed write is no error: the next load walks them again).
-fn write_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64, caves: &[Cave]) {
-    let mut out = Vec::with_capacity(HEADER + PER * caves.len());
+/// Keeps the caves for the next load (a failed write is no error: the next load walks them again), and drops those
+/// other rules or an older version made of the same map.
+fn write_cache(path: &std::path::Path, b: &Body, map_hash: u64, caves: &[Cave]) {
+    let mut out = Vec::with_capacity(HEADER + PER * caves.len() + 8);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&CACHE_VERSION.to_le_bytes());
-    out.extend_from_slice(&(n as u32).to_le_bytes());
-    out.push(gen);
+    out.extend_from_slice(&(b.n as u32).to_le_bytes());
+    out.push(b.gen);
     out.extend_from_slice(&map_hash.to_le_bytes());
-    out.extend_from_slice(&rules_hash().to_le_bytes());
+    out.extend_from_slice(&rules_hash(b).to_le_bytes());
     out.extend_from_slice(&(caves.len() as u64).to_le_bytes());
     for c in caves {
         out.push(c.face);
@@ -1604,12 +1633,22 @@ fn write_cache(path: &std::path::Path, n: i32, gen: u8, map_hash: u64, caves: &[
         }
         out.push(c.kind);
     }
+    out.extend_from_slice(&crate::world::fnv(START, &out).to_le_bytes());
     if std::fs::create_dir_all(crate::bake::DIR).is_err() {
         return;
     }
     let tmp = path.with_extension("bin.tmp");
-    if std::fs::write(&tmp, &out).is_ok() && std::fs::rename(&tmp, path).is_err() {
+    if std::fs::write(&tmp, &out).is_err() || std::fs::rename(&tmp, path).is_err() {
         let _ = std::fs::remove_file(&tmp);
+        return;
+    }
+    // (the name up to its rules' hash: the seed, the size, the generation and the map)
+    let name = |p: &std::path::Path| p.file_name().and_then(|n| n.to_str()).map(str::to_string);
+    let Some(map) = name(path).and_then(|n| Some(n[..n.rfind("-r")? + 2].to_string())) else { return };
+    for e in std::fs::read_dir(crate::bake::DIR).into_iter().flatten().flatten() {
+        if e.path() != path && e.path().extension().is_some_and(|x| x == "bin") && name(&e.path()).is_some_and(|n| n.starts_with(&map)) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
 }
 

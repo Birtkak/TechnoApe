@@ -426,7 +426,7 @@ impl Land {
     }
     /// The stores of a save made on the same map; refused when its sizes are another map's.
     pub fn restore(&mut self, st: &State) -> Result<(), String> {
-        if st.ground.len() != self.ground.len() || st.s.len() != self.s.len() || st.lakes.len() != self.lakes.len() || st.owned.iter().any(|&k| k as usize >= self.owned.len()) {
+        if st.ground.len() != self.ground.len() || st.s.len() != self.s.len() || st.lakes.len() != self.lakes.len() || st.owned.iter().any(|&k| k as usize >= self.owned.len()) || st.handed.iter().any(|&(k, _)| k as usize >= self.owned.len()) {
             return Err(format!("the land's state is for another map: {} columns, {} river cells, {} lakes", st.ground.len(), st.s.len(), st.lakes.len()));
         }
         self.ground.clone_from(&st.ground);
@@ -713,6 +713,17 @@ mod tests {
         for l in pools.into_iter().map(|l| &land.lakes[l]) {
             assert_eq!(l.v, l.rest, "a pool of {} cells at {} m stands at {} m", l.cells, l.spill, l.level(l.v));
         }
+    }
+
+    /// A saved land's `handed` names a store the map has (as its `owned` does): a key past them would be poured
+    /// into the sea when the stored water came for it, so the state is refused as one of another map.
+    #[test]
+    fn a_land_state_that_names_no_store_is_refused() {
+        let map = crate::bake::shared(5, 1536);
+        let (_, mut land) = start(&map);
+        let mut st = land.state();
+        st.handed = vec![(u32::MAX, 1000)];
+        assert!(land.restore(&st).is_err(), "a store that is not there");
     }
 
     /// A lake's volume and level are each other's inverse over its sorted beds.

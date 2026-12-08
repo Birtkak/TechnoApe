@@ -32,11 +32,8 @@ pub const EARTH_G: f64 = 9.81;
 const fn cg(g: f64) -> i64 {
     (g / 3600.0 / crate::world::BLOCK * (1u64 << VF) as f64) as i64
 }
-/// Fastest flow: an eighth of a block per step (2.5 m/s at 60 a second). It was half a block a step (30 m/s), and a
-/// displaced lake crossed itself in a blink and looked like it went mad; Minecraft's water moves a few metres a
-/// second (the developer, 2026-12-06: "i want our realistic fluids but the same smoothness in interacting with
-/// liquids like minecraft does").
-const VMAX: i64 = 1 << (VF - 3);
+/// Fastest flow: half a block per step (30 m/s).
+const VMAX: i64 = 1 << (VF - 1);
 /// The deepest water that still speeds a link up; deeper water flows as if it were this deep. It keeps a
 /// step of 1/60 s stable in deep water (waves there run at sqrt(g 16 m) instead of sqrt(g depth)).
 const ACAP: i64 = 16 * U;
@@ -55,19 +52,17 @@ const THIN: i64 = 128;
 const VSTOP: i64 = 1 << 2;
 /// Flow slower than this (12 cm/s) is calm (`settle`).
 const VSLOW: i64 = 1 << 11;
-/// Every SETTLE_EVERY steps, a pocket of water whose flow is all slower than VSLOW and whose level varies by
-/// less than SETTLE_DH (3 cm) is laid flat (`settle`). Pockets over SETTLE_MAX nodes are left to friction: a whole
-/// lake no longer levels itself in one step (2026-12-06: "sometimes it cuts back a whole chunk" -- a body of a
-/// hundred thousand nodes laid flat is a shore dropping a whole chunk at once), only the pockets that are already
-/// calm and small, which is what a lake's surface is made of.
+/// Every SETTLE_EVERY steps, a body of water whose flow is all slower than VSLOW and whose level varies by
+/// less than SETTLE_DH (3 cm) is laid flat (`settle`). Bodies over SETTLE_MAX nodes are left to friction.
 const SETTLE_EVERY: u64 = 15;
 const SETTLE_DH: i64 = U / 32;
-const SETTLE_MAX: usize = 2_000;
 /// Stored water next to open sea that is not stored, and this close to sea level, trades with the sea
 /// instead of storing it: the edge of the stored region is open water, and a wave smaller than this (3 cm)
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
-
+const SETTLE_MAX: usize = 200_000;
+/// The gaps a pool laid again may spread to past those it lies in and a quarter more (`fill`).
+const REACH: usize = 600;
 /// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
 /// (`fall`): `settle` neither follows it nor asks it to be calm, and a node pouring over one is left out of its body,
 /// so a fed lake sleeps while its sill pours over (`prototypes/fall-band`; the fall lakes' `FALL_M`).
@@ -115,7 +110,11 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
 /// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
 /// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
 fn spreads(nodes: &[Node], a: &Node, b: &Node) -> bool {
-    b.floor < a.floor || a.water >= SPREAD || a.water >= MIN && (b.water != 0 && b.kind == a.kind || b.floor == a.floor && drops(nodes, b, DROP))
+    b.floor < a.floor || a.water >= SPREAD || a.water >= MIN && (b.water != 0 && b.kind == a.kind || b.floor == a.floor && nearer(nodes, a, b))
+}
+/// Whether a drop lies within DROP blocks of b, and nearer to it than to a: water runs to the edge, not along it or back.
+fn nearer(nodes: &[Node], a: &Node, b: &Node) -> bool {
+    (1..=DROP).find(|&k| drops(nodes, b, k)).is_some_and(|k| !drops(nodes, a, k))
 }
 /// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
 const DROP: u32 = 4;
@@ -145,8 +144,11 @@ pub const fn word_body(v: u64) -> u16 {
     (v >> 56) as u16 | (((v >> 52) & 0xF) as u16) << 8
 }
 
+/// The columns `seep` looks up in the map for the first time a call, at most (4 us each).
+const AQ_LOOKS: usize = 2000;
+
 /// A column: body, face and column (i, j), packed.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Col(pub u64);
 
 impl Col {
@@ -757,6 +759,8 @@ pub struct Liquids {
     wake_order: Vec<Col>,
     /// Each stored column's aquifer as `seep` last looked it up (not saved).
     aq_of: FxMap<Col, Option<Aq>>,
+    /// The column `seep`'s look-ups go on from when one call's were not enough (not saved).
+    aq_from: Col,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
     /// than a block frozen through, into nothing. `counted_of(kind)` plus this is what was carried in.
     pub froze: std::collections::BTreeMap<u8, i64>,
@@ -945,14 +949,6 @@ impl Liquids {
         off - self.rim - SUB * self.ground_extra
     }
 
-    /// `dt` seconds of ground water (ADR 0190; the server's, once a second, at the calendar's pace, `Ground::calendar`):
-    /// every stored gap of water alone whose floor lies under its column's table is a well in its map cell, and trades
-    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), never
-    /// past the cell's head; whole units move, what is short of one waits in the cell. A touched cell draws from its
-    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness), each one untouched at its table's
-    /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
-    /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
-    /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
     /// Fills the aquifer cache for every stored column the home has (the first `seep` otherwise asks the map for
     /// every one of a broken world's columns at once: 2.9 s on the tick, `docs/perf-debt.md`). Call it where a wait is
     /// a load, before the first tick; what it fills is what `seep` would, so the sim sees the same answers.
@@ -973,6 +969,16 @@ impl Liquids {
         }
     }
 
+    /// `dt` seconds of ground water (ADR 0190; the server's, once a second, at the calendar's pace, `Ground::calendar`):
+    /// every stored gap of water alone whose floor lies under its column's table is a well in its map cell, and trades
+    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), never
+    /// past the cell's head; whole units move, what is short of one waits in the cell. A touched cell draws from its
+    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness), each one untouched at its table's
+    /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
+    /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
+    /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
+    /// At most `AQ_LOOKS` columns new to it are looked up a call, the rest in the next ones: a melt or a cut lake stores
+    /// tens of thousands at once.
     pub fn seep(&mut self, g: &impl Ground, dt: f64) {
         if !g.ground_water() {
             return;
@@ -985,10 +991,20 @@ impl Liquids {
         // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
         let Liquids { aq_of, cols: stored, .. } = self;
         aq_of.retain(|c, _| stored.contains_key(c));
+        let (mut looks, from) = (0, std::mem::take(&mut self.aq_from));
         for c in cols {
             let aq = match self.aq_of.get(&c) {
                 Some(&aq) => aq,
+                None if c < from => continue,
+                None if looks == AQ_LOOKS => {
+                    // (from here next: another body's none is not kept, and would be asked first every call)
+                    if self.aq_from == Col::default() {
+                        self.aq_from = c;
+                    }
+                    continue;
+                }
                 None => {
+                    looks += 1;
                     let aq = g.aquifer(c);
                     if aq.is_some() || c.body() == 0 {
                         self.aq_of.insert(c, aq);
@@ -1759,8 +1775,13 @@ impl Liquids {
             self.materialize(g, d);
         }
         let aside = self.aside(g, c, &mut wet);
-        self.remove(c, true);
+        self.take_out(c, true);
         self.build(g, c, &wet, true);
+        // (`build` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for
+        // every column of a crater beside 60,000 awake nodes it was seconds of a tick, 2026-12-07)
+        if ids.iter().any(|a| !self.cols[&c].contains(a)) {
+            self.awake.retain(|a| !ids.contains(a) || self.cols[&c].contains(a));
+        }
         self.give_heat(c, kept);
         self.push_aside(g, aside);
     }
@@ -1768,6 +1789,8 @@ impl Liquids {
     /// Takes out of `wet` (column c's intervals, before `build`) the water in what is solid now that has a side to go
     /// to, and says where: (node, units), evenly over the neighbours whose gap is open beside it with the room. Water
     /// with none (a shaft, a full closed cave), and any other fluid, stays in `wet` and rises (`build`).
+    /// shortcut: of blocks placed side by side in one tick in water not stored yet, the later ones' rises and runs off;
+    /// pass the edit's columns together if a tool that places many at once makes it seen.
     fn aside(&self, g: &impl Ground, c: Col, wet: &mut Vec<(i64, i64, i64, u8)>) -> Vec<(u32, i64)> {
         let mut out: Vec<(u32, i64)> = Vec::new();
         let mut below = i64::MIN;
@@ -1819,9 +1842,20 @@ impl Liquids {
         }
     }
 
+    /// `take_out`, its nodes off the awake list.
+    fn remove(&mut self, c: Col, wake: bool) {
+        let Some(ids) = self.cols.get(&c).cloned() else { return };
+        let awake = ids.iter().any(|&a| self.nodes[a as usize].quiet != u16::MAX);
+        self.take_out(c, wake);
+        // (a sleeping node is not on it)
+        if awake {
+            self.awake.retain(|a| !ids.contains(a));
+        }
+    }
+
     /// Drops column `c`'s nodes and their links (the neighbours' links to them too), waking the neighbours
     /// if `wake`: not when `c` is forgotten as generation gives it, which changes nothing they would see.
-    fn remove(&mut self, c: Col, wake: bool) {
+    fn take_out(&mut self, c: Col, wake: bool) {
         let Some(ids) = self.cols.remove(&c) else { return };
         if let Some(t) = self.tiles.get_mut(&c.tile()) {
             t.retain(|&d| d != c);
@@ -1844,7 +1878,6 @@ impl Liquids {
             // (its id may come back as a film: no progress from the water that was here)
             self.films.remove(&a);
         }
-        self.awake.retain(|a| !ids.contains(a));
     }
 
     /// Removes link `k` of node `a` (swap-remove, fixing the moved link's back index).
@@ -1893,6 +1926,185 @@ impl Liquids {
         }
         true
     }
+    /// `units` of fluid `kind` poured on the floor at column `c`'s layer `layer` and laid at once as the still pool they
+    /// end as, asleep: the dry gaps joined to it are filled from the lowest way out of the pool up (a priority flood)
+    /// until it holds all of them, each to one level. False, and nothing poured, where it cannot say how they end: the
+    /// pool reaches a column not `within`, or one that holds another fluid, or is under half a block deep on average (a film: lava
+    /// freezes before it has run that thin). The terrain's changes are found first (`regap`).
+    /// shortcut: two hollows with a sill between them both fill to the one level, not the nearer one first.
+    pub fn pour_pool(&mut self, g: &impl Ground, c: Col, layer: i32, units: i64, kind: u8, within: impl Fn(Col) -> bool) -> bool {
+        self.regapped(g, c);
+        let Some(&first) = self.cols[&c].iter().find(|&&i| self.nodes[i as usize].ceil > layer) else { return false };
+        self.fill(g, first, units, kind, &[], within)
+    }
+
+    /// Column `c` stored, its gaps the terrain's now.
+    fn regapped(&mut self, g: &impl Ground, c: Col) {
+        self.materialize(g, c);
+        let mut have: Vec<(i32, i32)> = self.cols[&c].iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil)).collect();
+        have.dedup();
+        if have != g.gaps(c) {
+            self.regap(g, c);
+        }
+    }
+
+    /// `pour_pool` from node `first`; `own` (sorted): nodes whose fluid, of `kind`, is part of `units` already, laid again
+    /// with the rest. False too where most of those would end dry, or it takes in `REACH` gaps and a quarter of its own more:
+    /// the pool would be gone from where it lies to a lower place it has not run to.
+    fn fill(&mut self, g: &impl Ground, first: u32, mut units: i64, kind: u8, own: &[u32], within: impl Fn(Col) -> bool) -> bool {
+        let mut ready: FxMap<Col, ()> = own.iter().map(|&a| (self.nodes[a as usize].col, ())).collect();
+        ready.insert(self.nodes[first as usize].col, ());
+        let held = |w: &Liquids, pool: &[u32], level: i64| -> i64 { pool.iter().map(|&a| &w.nodes[a as usize]).map(|n| (level - n.floor as i64 * U).clamp(0, n.cap())).sum() };
+        // (the level a gap is reached at, its node), the lowest first
+        let mut edge = std::collections::BinaryHeap::from([std::cmp::Reverse((self.nodes[first as usize].floor as i64 * U, first))]);
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut pool, mut lo, mut new) = (Vec::new(), i64::MIN, 0);
+        let mut hi = loop {
+            // (no way out left: a closed hollow, filled as high as it takes)
+            let Some(std::cmp::Reverse((at, a))) = edge.pop() else {
+                if pool.iter().all(|&a: &u32| self.nodes[a as usize].ceil != OPEN) {
+                    return false;
+                }
+                break lo + units;
+            };
+            if at > lo {
+                if held(self, &pool, at) >= units {
+                    break at;
+                }
+                lo = at;
+            }
+            let n = &self.nodes[a as usize];
+            if (n.water > 0 && n.kind != kind) || n.stack > 1 || !within(n.col) || pool.len() > SETTLE_MAX {
+                return false;
+            }
+            // (a puddle of the same fluid it comes to is taken in)
+            if own.binary_search(&a).is_err() {
+                units += n.water;
+                new += 1;
+                if !own.is_empty() && new > REACH + own.len() / 4 {
+                    return false;
+                }
+            }
+            pool.push(a);
+            // (every gap here is under the level it ends at: a film)
+            if units < pool.len() as i64 * U / 2 {
+                return false;
+            }
+            for d in g.neighbours(self.nodes[a as usize].col).into_iter().flatten() {
+                if ready.insert(d, ()).is_none() {
+                    self.regapped(g, d);
+                }
+            }
+            for l in &self.nodes[a as usize].links {
+                if seen.insert(l.to, ()).is_none() {
+                    edge.push(std::cmp::Reverse((at.max(self.nodes[l.to as usize].floor as i64 * U), l.to)));
+                }
+            }
+        };
+        // the highest level that takes no more than there is
+        let mut lo = pool.iter().map(|&a| self.nodes[a as usize].floor as i64 * U).min().unwrap_or(0);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if held(self, &pool, mid) <= units { lo = mid } else { hi = mid }
+        }
+        let mut left = units - held(self, &pool, lo);
+        let mut dry: Vec<u32> = own.iter().chain(&pool).copied().filter(|&a| self.nodes[a as usize].water > 0).collect();
+        pool.retain(|&a| self.nodes[a as usize].floor as i64 * U <= lo);
+        pool.sort_unstable();
+        if own.iter().filter(|a| pool.binary_search(a).is_ok()).count() * 4 < own.len() * 3 {
+            return false;
+        }
+        let pour = crate::fluids::FLUIDS.now().get(kind).heat.as_ref().map(|h| h.pour as f64);
+        dry.retain(|a| pool.binary_search(a).is_err());
+        for &a in &dry {
+            (self.nodes[a as usize].kind, self.nodes[a as usize].water) = (0, 0);
+            self.touch(g, a);
+        }
+        for &a in &pool {
+            let n = &self.nodes[a as usize];
+            // (the units short of one more everywhere: one each to the first with room)
+            let more = (left > 0 && lo - (n.floor as i64 * U) < n.cap()) as i64;
+            let w = (lo - n.floor as i64 * U).min(n.cap()) + more;
+            left -= more;
+            if w == 0 && n.water == 0 {
+                continue;
+            }
+            // (what lay there keeps its own heat; shortcut: what a settled pool spreads to is as hot as poured, until a
+            // pool is settled long after its pour)
+            if let Some(t) = pour.filter(|_| n.water == 0) {
+                self.warm(g, a, kind, w, t);
+            }
+            let n = &mut self.nodes[a as usize];
+            (n.kind, n.water) = (if w > 0 { kind } else { 0 }, w);
+            self.other |= kind != 0;
+            self.touch(g, a);
+        }
+        debug_assert_eq!(left, 0);
+        dry.extend(pool.iter().copied().filter(|&a| self.nodes[a as usize].water == 0));
+        for a in dry {
+            if let Some(h) = self.heat.remove(&a) {
+                self.hand_crust(a, kind, &h);
+            }
+        }
+        pool.retain(|&a| self.nodes[a as usize].water > 0);
+        self.rest(g, &pool);
+        true
+    }
+
+    /// The fluid joined to the one lying at column `c`'s top (as `gather` joins a body, however far from calm) laid as the
+    /// still pool it ends as (`pour_pool`); where that cannot be told, at one level as far as it lies.
+    pub fn settle_at(&mut self, g: &impl Ground, c: Col) {
+        let Some(&first) = self.cols.get(&c).and_then(|ids| ids.iter().rev().find(|&&i| self.nodes[i as usize].water > 0)) else { return };
+        let kind = self.nodes[first as usize].kind;
+        let mut seen: FxMap<u32, ()> = Default::default();
+        seen.insert(first, ());
+        let (mut body, mut k) = (vec![first], 0);
+        while k < body.len() {
+            let n = &self.nodes[body[k] as usize];
+            for l in &n.links {
+                let b = &self.nodes[l.to as usize];
+                let (lo, hi) = window(n, b);
+                if b.kind == kind && n.surface().min(hi) > lo && b.surface().min(hi) > lo && !fall(n, b) && !pours(&self.nodes, b) && seen.insert(l.to, ()).is_none() {
+                    body.push(l.to);
+                }
+            }
+            k += 1;
+            if body.len() > SETTLE_MAX {
+                return;
+            }
+        }
+        body.sort_unstable();
+        let units = body.iter().map(|&a| self.nodes[a as usize].water).sum();
+        let low = body.iter().copied().min_by_key(|&a| self.nodes[a as usize].floor).unwrap();
+        if !self.fill(g, low, units, kind, &body, |_| true) {
+            self.rest(g, &body);
+        }
+    }
+
+    /// Lays `body` (sorted) at rest (`lay`) and takes it off the awake list, but for what would still run out of it
+    /// (`lay` wakes a thick fluid's shore not at all).
+    fn rest(&mut self, g: &impl Ground, body: &[u32]) {
+        if body.is_empty() {
+            return;
+        }
+        self.lay(g, body, None);
+        self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || body.binary_search(a).is_err());
+        let pu = self.push(g);
+        let out = |a: u32| {
+            let n = &self.nodes[a as usize];
+            n.quiet == u16::MAX && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
+        };
+        let mut shore: Vec<u32> = body.iter().copied().filter(|&a| out(a)).collect();
+        // and what lies beside it and would run into it
+        for &a in body {
+            let n = &self.nodes[a as usize];
+            let runs = |b: u32| self.nodes[b as usize].water > 0 && body.binary_search(&b).is_err() && pushes(&self.nodes, &self.cols, &pu, &self.nodes[b as usize], n);
+            shore.extend(n.links.iter().map(|l| l.to).filter(|&b| runs(b)));
+        }
+        shore.into_iter().for_each(|a| self.wake(a));
+    }
+
     /// The stored nodes of a fluid that gives light in tiles `tiles` (`wet_tiles`), as (column, its surface's top
     /// layer, kind), sorted by column: what is round a camera, not the world.
     pub fn glowing_in(&self, tiles: &[Col]) -> Vec<(Col, i32, u8)> {
@@ -2166,6 +2378,7 @@ impl Liquids {
         }
         // shortcut: heat that flows into another node mid-round is stepped by that node's turn, so it can miss or take
         // a second step in the round; fix (a step's time kept per node) if a flowing melt's cooling is seen off
+        let pu = self.push(g);
         let mut ids: Vec<u32> = self.heat.keys().copied().filter(|a| a % of == k).collect();
         ids.sort_unstable();
         for a in ids {
@@ -2221,7 +2434,10 @@ impl Liquids {
                 if n.water == 0 && n.stack == 1 {
                     n.kind = 0;
                 }
-                if n.quiet == u16::MAX {
+                // (asleep, it wakes once it or a neighbour has cause to flow, not at every unit: a still pool that cooled was
+                // awake whole until it was rock, 2026-12-07)
+                let n = &self.nodes[a as usize];
+                if n.quiet == u16::MAX && n.links.iter().map(|l| &self.nodes[l.to as usize]).any(|m| pushes(&self.nodes, &self.cols, &pu, n, m) || pushes(&self.nodes, &self.cols, &pu, m, n)) {
                     self.wake(a);
                 }
                 self.dirty.insert(col, ());
@@ -3257,10 +3473,7 @@ impl Liquids {
                 self.dirty.insert(c, ());
             }
         }
-        let quiet: Vec<u32> = self.awake.iter().copied().filter(|&a| self.nodes[a as usize].quiet == u16::MAX).collect();
-        if !quiet.is_empty() {
-            self.awake.retain(|a| !quiet.contains(a));
-        }
+        self.awake.retain(|&a| self.nodes[a as usize].quiet != u16::MAX);
     }
 
     /// `forget_matching` asking every node of a body, failed or not, with a map of the nodes seen: the reference.
@@ -3330,10 +3543,7 @@ impl Liquids {
                 self.dirty.insert(c, ());
             }
         }
-        let quiet: Vec<u32> = self.awake.iter().copied().filter(|&a| self.nodes[a as usize].quiet == u16::MAX).collect();
-        if !quiet.is_empty() {
-            self.awake.retain(|a| !quiet.contains(a));
-        }
+        self.awake.retain(|&a| self.nodes[a as usize].quiet != u16::MAX);
     }
 
     /// Columns back to what generation gives (within the dead band) are not stored: the difference goes to
@@ -3725,6 +3935,28 @@ mod tests {
         assert!((0..8).all(|x| level(&w, x, 3) == 5.0));
     }
 
+    /// A lake of 4,900 columns a bucket is poured into is laid flat and sleeps within 15 s (9 measured): capped at 2,000 nodes
+    /// (2026-12-06) it took 27 s, and a breached lake moved no differently.
+    #[test]
+    fn a_splash_in_a_big_lake_sleeps() {
+        let mut g = Box3::new(70, 70, 8);
+        g.fill(0..70, 0..70, 0..1, true);
+        let mut w = stored(&g);
+        for y in 0..70 {
+            for x in 0..70 {
+                w.pour(&g, col(x, y), 1, 3 * U);
+            }
+        }
+        w.pour(&g, col(35, 35), 1, U);
+        let t = w.total();
+        let asleep = (1..=60 * 15).find(|_| {
+            w.step(&g);
+            w.awake() == 0
+        });
+        assert_eq!(w.total(), t);
+        assert!(asleep.is_some(), "{} nodes still awake after 15 s", w.awake());
+    }
+
     /// A dam breaks in a 120 m channel: 4 m of water rushes onto a dry floor. Ritter's solution gives a front
     /// at 2 sqrt(g h) = 12.5 m/s; a grid model is slower at the very tip. Then it all settles level and asleep
     /// within 150 s (a real one sloshes for a minute or two).
@@ -3919,7 +4151,7 @@ mod tests {
     /// More water reaches farther, but stops too.
     #[test]
     fn a_block_of_water_spreads_only_a_few_blocks() {
-        for (blocks, reach) in [(1, 2), (10, 8), (30, 13)] {
+        for (blocks, reach) in [(1, 2), (10, 8), (30, 14)] {
             let mut g = Box3::new(64, 64, 40);
             g.fill(0..64, 0..64, 0..1, true);
             let mut w = stored(&g);
@@ -3954,6 +4186,23 @@ mod tests {
             let most = (0..4 * wide).flat_map(|x| (0..7).map(move |y| (x, y))).map(|(x, y)| (w.column(col(x, y)).unwrap().last().unwrap().water, x, y)).max().unwrap();
             assert!(most.0 < MIN, "steps {wide} wide keep {most:?}");
         }
+    }
+
+    /// Thin water at a step's edge goes over it, never back over the dry step behind it.
+    #[test]
+    fn thin_water_runs_to_the_drop_and_not_from_it() {
+        let mut g = Box3::new(12, 7, 6);
+        g.fill(0..12, 0..7, 0..1, true);
+        g.fill(0..8, 0..7, 1..2, true);
+        let mut w = stored(&g);
+        w.pour(&g, col(7, 3), 2, SPREAD - 1);
+        for k in 0..300 {
+            w.step(&g);
+            for (x, y) in (0..7).flat_map(|x| (0..7).map(move |y| (x, y))) {
+                assert_eq!(w.column(col(x, y)).unwrap().last().unwrap().water, 0, "step {k}: at {x},{y}");
+            }
+        }
+        assert!(w.column(col(7, 3)).unwrap().last().unwrap().water < MIN);
     }
 
     /// A block placed in water pushes it aside (the developer, 2026-12-07: "displace water to the side when i place a
@@ -4248,9 +4497,10 @@ mod tests {
     /// river; the count holds every step; broken, its wave runs down and the patch is forgotten.
     #[test]
     fn a_dam_backs_the_river_up_and_its_wave_goes_when_broken() {
-        let mut g = Channel::new(200, 0.02, 1.5, 0.0);
+        // (long enough that the pond does not back up to the channel's end, where no river comes in)
+        let mut g = Channel::new(400, 0.02, 1.5, 0.0);
         let mut w = Liquids::default();
-        let (xd, top) = (100, (g.level(100) / U) as i32 + 1);
+        let (xd, top) = (300, (g.level(300) / U) as i32 + 1);
         for y in 2..2 + W {
             let z = g.gen_floor(xd, y)..top;
             g.set(&mut w, xd, y, z, true);
@@ -4452,7 +4702,7 @@ mod tests {
                 gaps.iter().for_each(|&(f, t, u)| [f as i64, t as i64, u].into_iter().for_each(&mut eat));
             }
         }
-        assert_eq!((h, w.counted()), (4317300626656457657, 164620), "the trace's hash and the ledger");
+        assert_eq!((h, w.counted()), (16552820061897122174, 164620), "the trace's hash and the ledger");
     }
 
     const LAVA: u8 = 1;
@@ -4838,6 +5088,22 @@ mod tests {
     fn lava_loss(w: &Liquids, g: &Box3, a: u32) -> f64 {
         let hr = crate::fluids::FLUIDS.now().get(LAVA).heat.clone().unwrap();
         w.loss(g, a, &w.heat[&a], w.rest_of(g, a), &hr).0
+    }
+
+    /// Thousands of columns stored at once (a melt, a cut lake) are looked up over several `seep`s, every one in the end.
+    #[test]
+    fn a_seep_looks_up_only_so_many_new_columns() {
+        let g = Cross { k: 1.0 };
+        let mut w = Liquids::default();
+        let side = (AQ_LOOKS as f64 * 1.5).sqrt() as i32;
+        for (x, y) in (0..side).flat_map(|x| (0..side).map(move |y| (x, y))) {
+            w.materialize(&g, col(x, y));
+        }
+        assert!(w.cols.len() > AQ_LOOKS && w.cols.len() < 2 * AQ_LOOKS, "{} stored", w.cols.len());
+        w.seep(&g, 1.0);
+        assert_eq!(w.aq_of.len(), AQ_LOOKS, "one call's");
+        w.seep(&g, 1.0);
+        assert_eq!(w.aq_of.len(), w.cols.len(), "the rest in the next");
     }
 
     /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a broken world's melt is thousands of

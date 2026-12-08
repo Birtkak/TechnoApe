@@ -826,10 +826,13 @@ impl State {
     /// Works out up to `n` touched columns' tops against `w` (each a walk down a few cells): the frame's budget,
     /// so an edit never costs more than that whatever the server sends at once.
     pub fn refresh(&mut self, w: &World, n: usize) {
-        // a body loaded since: what was touched on it while it was not
+        // a body loaded since: what was touched on it while it was not, the higher of a column touched again since
         for (b, waiting) in self.waiting.iter_mut().enumerate() {
             if !waiting.is_empty() && w.loaded(b) {
-                self.touched.append(waiting);
+                for (k, z) in std::mem::take(waiting) {
+                    let at = self.touched.entry(k).or_insert(z);
+                    *at = (*at).max(z);
+                }
             }
         }
         for _ in 0..n {
@@ -1720,9 +1723,12 @@ mod tests {
             let b = Block { pos: ground.pos + glam::IVec3::Z * k, ..ground };
             w.set_block(b, engine::blocks::BLOCKS.id("stone"));
             g.touch(b);
+            // (its foot put off already when the rest is built, just before the load)
+            if k == 0 {
+                g.refresh(&w, 64);
+                assert_eq!(g.edited(), 0, "nothing to work it out against yet");
+            }
         }
-        g.refresh(&w, 64);
-        assert_eq!(g.edited(), 0, "nothing to work it out against yet");
         w.lazy[2].as_mut().unwrap().loaded = true;
         g.refresh(&w, 64);
         assert_eq!(g.top_of((2, ground.face, ground.pos.x, ground.pos.y)).map(|t| t.dz), Some(3), "the tower, once Mars is in");

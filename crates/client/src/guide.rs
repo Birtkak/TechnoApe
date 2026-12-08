@@ -265,7 +265,7 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
             let warm = if scene.states.contains_key(&cell) { 0.5 + 0.5 * (clock * 11.0).sin().abs() } else { 0.0 };
             // turned with its row, and its connected looks by the diorama's cells beside it (the diorama's x is the
             // grid's j and its z the grid's i, as a cell's axes are)
-            let turn = crate::models::turned(d.turn);
+            let turn = crate::models::turned(engine::links::turn(id, |s| beside(scene, cell, s)));
             let joined = joined_in(scene, cell, id);
             // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
             // the normal change pixels; the review of 2026-11-28)
@@ -344,15 +344,19 @@ fn water(c: &mut Canvas, cam: &Cam, cell: [i32; 3], base: Vec3, fallen: f32, clo
     }
 }
 
+/// The block a grid step `s` from diorama cell `cell`.
+fn beside(scene: &Scene, cell: [i32; 3], s: glam::IVec3) -> u16 {
+    scene.cells.get(&[cell[0] + s.y, cell[1], cell[2] + s.x]).map_or(engine::blocks::AIR, |c| c.0)
+}
+
 /// The sides (bits of `models::LINKS`) of block `id`'s model in diorama cell `cell` joined to the cells beside it
 /// (`engine::links::linked`); the diorama's x is the grid's j and its z the grid's i, as a cell's axes are.
 fn joined_in(scene: &Scene, cell: [i32; 3], id: u16) -> u8 {
-    let turn = BLOCKS.get(id).map_or(0, |d| d.turn);
+    let turn = engine::links::turn(id, |s| beside(scene, cell, s));
     let mut on = 0;
     for k in 0..crate::models::LINKS.len() {
         let s = crate::models::side_step(turn, k);
-        let next = scene.cells.get(&[cell[0] + s.y, cell[1], cell[2] + s.x]).map_or(engine::blocks::AIR, |c| c.0);
-        if engine::links::linked(id, next, s) {
+        if engine::links::linked(id, beside(scene, cell, s), s) {
             on |= 1 << k;
         }
     }
