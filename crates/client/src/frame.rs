@@ -1433,7 +1433,9 @@ impl App {
         let room = self.audio.room.0;
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
-        let (breeze, wind) = audio::wind_mix(wind);
+        // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
+        let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];
+        let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
         self.audio.hold("wind", wind);
         // a fire near crackles, louder the nearer and the more of it (2026-11-28)
@@ -1461,7 +1463,7 @@ impl App {
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
         let cloud_k = b0.sea.map_or(1.0, |s| crate::weather::from_cloud(from - b0.layer_r(s), here.rain)) as f32;
-        let wet = (here.rain / 6.0).sqrt().min(1.0) * air * cloud_k;
+        let wet = (audio::rain_level(here.rain) * loud).min(1.0) * air * cloud_k;
         let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
         let open = self.fall.open;
         self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
