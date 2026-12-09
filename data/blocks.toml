@@ -4832,3 +4832,158 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# --- Family 6, things the world moves, and factory dressing (ADR 0419). The moving is the model's: states `vane`, `wind`, `over fire`, `placed`. ---
+
+[[block]]
+id = 774
+name = "weathervane"
+decor = true
+model = "weathervane"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 775
+name = "wind chimes"
+decor = true
+model = "wind chimes"
+see = "cutout"
+solid = false
+hardness = 0.5
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 776
+name = "sundial"
+decor = true
+model = "sundial"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.52, 0.50, 0.47]
+pattern = "plain"
+
+[[block]]
+id = 777
+name = "chimney"
+decor = true
+model = "chimney"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.52, 0.50, 0.47]
+pattern = "plain"
+
+[[block]]
+id = 778
+name = "chimney cap"
+decor = true
+model = "chimney cap"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.52, 0.50, 0.47]
+pattern = "plain"
+
+[[block]]
+id = 779
+name = "vent fan"
+decor = true
+model = "vent fan"
+see = "cutout"
+turns = [780, 781, 782]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 783
+name = "gauge"
+decor = true
+model = "gauge"
+see = "cutout"
+solid = false
+turns = [784, 785, 786]
+hardness = 0.6
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 787
+name = "barrel"
+decor = true
+model = "barrel"
+see = "cutout"
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 788
+name = "catwalk"
+decor = true
+model = "catwalk"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 789
+name = "hazard plate"
+decor = true
+model = "hazard plate"
+see = "cutout"
+solid = false
+turns = [790, 791, 792]
+hardness = 0.6
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 793
+name = "pendulum clock"
+decor = true
+model = "pendulum clock"
+see = "cutout"
+turns = [794, 795, 796]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

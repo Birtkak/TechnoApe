@@ -1817,7 +1817,7 @@ impl App {
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
         // (the wind as the plants take it: the air's here, none in another frame or a shot)
-        self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or(0.0, |a| a.wind[0].hypot(a.wind[1]));
+        self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
                 item: n.as_deref(),

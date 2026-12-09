@@ -1,0 +1,13 @@
+# A draft chimney (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a brick stack with its flue); made by tools/paint_building.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 4.0]
+size = [24, 32, 24]
+uv = [0, 0]

@@ -866,3 +866,25 @@ data/models/rug.toml
 data/models/rug.png
 data/models/side table.toml
 data/models/side table.png
+data/models/weathervane.toml
+data/models/weathervane.png
+data/models/wind chimes.toml
+data/models/wind chimes.png
+data/models/sundial.toml
+data/models/sundial.png
+data/models/chimney.toml
+data/models/chimney.png
+data/models/chimney cap.toml
+data/models/chimney cap.png
+data/models/vent fan.toml
+data/models/vent fan.png
+data/models/gauge.toml
+data/models/gauge.png
+data/models/barrel.toml
+data/models/barrel.png
+data/models/catwalk.toml
+data/models/catwalk.png
+data/models/hazard plate.toml
+data/models/hazard plate.png
+data/models/pendulum clock.toml
+data/models/pendulum clock.png

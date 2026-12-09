@@ -1,0 +1,33 @@
+# A draft sundial (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a stone dial with a copper gnomon: the sun's shadow tells the hour); made by tools/paint_building.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 0.0, 10.0]
+size = [12, 10, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 10.0, 6.0]
+size = [20, 2, 20]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [15.5, 12.0, 10.0]
+size = [1, 3, 12]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [15.5, 15.0, 14.0]
+size = [1, 3, 8]
+uv = [26, 22]
+
+[[part.boxes]]
+at = [15.5, 18.0, 18.0]
+size = [1, 3, 4]
+uv = [44, 22]

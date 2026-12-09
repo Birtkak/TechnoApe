@@ -1,0 +1,48 @@
+# A draft chimney cap (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a stone slab on four posts over a brick collar: it smokes while a fire burns under it); made by tools/paint_building.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 4.0]
+size = [24, 4, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 4.0, 6.0]
+size = [2, 6, 2]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [24.0, 4.0, 6.0]
+size = [2, 6, 2]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [6.0, 4.0, 24.0]
+size = [2, 6, 2]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [24.0, 4.0, 24.0]
+size = [2, 6, 2]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [3.0, 10.0, 3.0]
+size = [26, 2, 26]
+uv = [0, 28]
+
+# where its smoke rises (ADR 0050)
+[[point]]
+name = "flue"
+part = "body"
+at = [4.0, 1.75, 4.0]
+
+[[state]]
+name = "over fire"
+effects = [{ effect = "smoke", point = "flue" }]

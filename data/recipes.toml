@@ -1982,3 +1982,70 @@ name = "side table"
 grid = ["PP", "SS"]
 key = { P = "planks", S = "stick" }
 out = ["side table", 1]
+
+# Family 6, things the world moves, and factory dressing (ADR 0419).
+[[recipe]]
+name = "weathervane"
+grid = ["CI", " I", " S"]
+key = { I = "iron ingot", C = "copper ingot", S = "stick" }
+out = ["weathervane", 1]
+
+[[recipe]]
+name = "wind chimes"
+grid = ["S", "F", "C"]
+key = { S = "stick", F = "plant fibre", C = "copper ingot" }
+out = ["wind chimes", 1]
+
+[[recipe]]
+name = "sundial"
+grid = [" C ", "RRR"]
+key = { C = "copper ingot", R = "loose stone" }
+out = ["sundial", 1]
+
+[[recipe]]
+name = "chimney"
+grid = ["C C", "C C", "C C"]
+key = { C = "clay" }
+out = ["chimney", 4]
+
+[[recipe]]
+name = "chimney cap"
+grid = ["RRR", "C C"]
+key = { R = "loose stone", C = "clay" }
+out = ["chimney cap", 1]
+
+[[recipe]]
+name = "vent fan"
+grid = [" I ", "ISI", " I "]
+key = { I = "iron ingot", S = "stick" }
+out = ["vent fan", 1]
+
+[[recipe]]
+name = "gauge"
+grid = ["C", "G"]
+key = { C = "copper ingot", G = "glass" }
+out = ["gauge", 2]
+
+[[recipe]]
+name = "barrel"
+grid = ["PIP", "P P", "PIP"]
+key = { P = "planks", I = "iron ingot" }
+out = ["barrel", 2]
+
+[[recipe]]
+name = "catwalk"
+grid = ["III", "S S"]
+key = { I = "iron ingot", S = "stick" }
+out = ["catwalk", 4]
+
+[[recipe]]
+name = "hazard plate"
+grid = ["IC"]
+key = { I = "iron ingot", C = "coal" }
+out = ["hazard plate", 2]
+
+[[recipe]]
+name = "pendulum clock"
+grid = ["PGP", "PCP", "PPP"]
+key = { P = "planks", G = "glass", C = "copper ingot" }
+out = ["pendulum clock", 1]
