@@ -30,7 +30,7 @@ fn a_changed_row_is_in_force_at_once_and_a_bad_file_changes_nothing() {
     // the mesher's own tables are made again: stone seen through is more blocks in its table (the rows made
     // from stone follow it)
     let see = engine::mesh::table_counts()[0];
-    assert_eq!(live::apply(&blocks.replace("pattern = \"stone\"", "pattern = \"stone\"\nsee = \"cutout\""), ITEMS_TOML), Ok(true));
+    assert_eq!(live::apply(&blocks.replacen("pattern = \"stone\"", "pattern = \"stone\"\nsee = \"cutout\"", 1), ITEMS_TOML), Ok(true));
     assert!(engine::mesh::table_counts()[0] > see, "the mesher reads the new rows");
     assert_eq!(live::apply(&blocks, ITEMS_TOML), Ok(true));
     assert_eq!((engine::mesh::table_counts()[0], live::rev()), (see, 3));
