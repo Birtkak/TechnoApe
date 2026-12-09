@@ -1242,7 +1242,14 @@ impl App {
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
-            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
+            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => {
+                // opened from a page of the journal's book: back to that page (ADR 0403)
+                let lent = self.recipe_view.lent;
+                self.recipe_view.close();
+                if lent {
+                    self.set_menu(Some(Menu::Book));
+                }
+            }
             // the item list's search lets the keys go (Enter, Esc)
             "unfocus" => self.search_on = false,
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
@@ -1254,7 +1261,7 @@ impl App {
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
-                    self.book.select(k);
+                    self.book_go(k);
                 }
             }
             "pick" if self.menu.is_none() => self.pick_block(),
@@ -3157,7 +3164,7 @@ impl App {
             self.inv_draw(&mut paint, season);
             self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Book) {
-            self.book_draw(&mut paint);
+            self.book_draw(&mut paint, season);
             self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Guide) {
             self.guide_draw(&mut paint, season);

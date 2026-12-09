@@ -43,6 +43,11 @@ points_at = ["crucible"]
 - A **milestone** (a measured rule, "a room above 0° for a whole night") may still be an entry
   with a `measure` and a gauge of how far the best try got: a page that shows progress, not a lock.
 - Text is data, so another language is another file.
+- The book's map (ADR 0403): `[[group]]` rows (`name`, `title`, `colour = [r, g, b]`) and three optional
+  fields a row: `group` (the colour of its node and of the lines it sends out), `at = [column, row]` (its cell on
+  its age's map, one entry a cell; left out, it stands on a shelf of 10 columns under the placed ones, as the
+  recipes' pages do) and `icon` (the block or item its node shows; left out, the first thing `known_by` has).
+  Place an entry so a line to what it `points_at` crosses no other node: leading right, or along a column.
 
 ## What the engine needs
 - **Events out of the tick** (built, ADR 0149): the systems that decide things push small typed records, a pure
@@ -53,16 +58,24 @@ points_at = ["crucible"]
   it. `/journal` lists the entries by name.
 
 ## The book
-- J opens it in the HUD's glass (ADR 0151): every entry by title under its age's heading, in the file's order,
-  then the recipes; the chosen entry's page: its title, text and a "LEADS TO" line for each entry it points at.
-  The client draws every entry whatever the server says (an older server's states change nothing).
+- J opens it in the HUD's glass (ADR 0151), a quest book since ADR 0403 (the developer, 2026-12-08: as a
+  modpack's quest book, colour coded, tied to the recipe window and the guides, the things' own textures and
+  models on the nodes): a tab an age, then the recipes; the tab's map of nodes, each the entry's item as the
+  inventory draws it in a frame of its group's colour, a line to each entry it points at, a legend of the groups.
+  The chosen entry's page: icon, title and group; its text; the things `known_by` names ("MAKE OR FIND") and
+  `noticed_by` names ("LOOK FOR") as slots that open the recipe window on them (Esc there comes back); a
+  "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
+  The journal's key over an item in the inventory opens the book on the entry about it.
+  The client draws every entry whatever the server says (an older server's states change nothing); nothing is
+  locked, hidden or ticked.
 - Milestones would have their own page with their gauges.
 
 ## Tests
 - Data alone: every trigger names a block or item that exists; every `points_at` exists.
 - Every ape, survival or creative, new or back from an old save with noticed entries, is told every entry known
   once and nothing after, whatever it holds or looks at (server); a bot reports every entry known from its first
-  report (bot); the book lists every entry from the start and a page leads to every entry it points at (client).
+  report (bot); the book has every entry as a node from the start and a page leads to every entry it points at
+  and from every one pointing at it, its things land a click on their recipes and its guide on its button (client).
 
 ## Order of building
 1. The event list (built, ADR 0149).

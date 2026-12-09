@@ -504,7 +504,7 @@ impl App {
             let all: Vec<&str> = self.guide.guides.0.iter().map(|g| g.name.as_str()).collect();
             return self.note(format!("No guide '{name}'. Guides: {}", all.join(", ")));
         };
-        let back = self.menu.filter(|m| *m == Menu::Inventory);
+        let back = self.menu.filter(|m| matches!(m, Menu::Inventory | Menu::Book));
         if self.menu.is_some() && back.is_none() && self.menu != Some(Menu::Guide) {
             eprintln!("[technoape] guide {name}: not over {:?}", self.menu);
             return;
