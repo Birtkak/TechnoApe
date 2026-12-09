@@ -1859,6 +1859,7 @@ impl App {
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
+        // (`lamps=0`: none, to measure what they cost)
         let lamps: Vec<LampGpu> = crate::gpu::cap_lamps(self.lamps.iter().chain(self.fx.lamps()).chain(self.models.lamps()).chain(held.as_ref()).chain(&others), &near, cap)
             .iter()
             .filter_map(|&(bi, x, l)| {
@@ -1869,8 +1870,13 @@ impl App {
                 let w = holders.iter().find(|h| h.0 == x).map_or(0.0, |h| h.1);
                 Some(LampGpu { pos: [v.x, v.y, v.z, s as f32], col: [l[0], l[1], l[2], w] })
             })
+            .filter(|_| self.args.get("lamps", 1) != 0)
             .collect();
         g.n_lamps[0] = lamps.len() as u32;
+        // the light texels' table this frame (ADR 0430), with the land's depth prepass; `tl=0` lights every pixel
+        // itself. The shader looks in the table only when it was filled this frame (n_lamps.w)
+        let tl = self.args.get("tl", 1) == 1 && self.args.get("prepass", 1) == 1 && !self.view.as_ref().is_some_and(|v| v.bare);
+        g.n_lamps[3] = tl as u32;
         g.n_lamps[1] = self.gi.as_ref().unwrap().frame() as u32;
         // the far points `fs_sky` loops (ADR 0359)
         g.n_lamps[2] = far_points.len() as u32;
@@ -2099,6 +2105,9 @@ impl App {
                     ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store },
                 })
             };
+            if tl {
+                enc.clear_buffer(&gpu.tl_h, 0, None);
+            }
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("gbuffer"),
                 color_attachments: &[target(tdirect, if bare { BARE } else { sky }), target(talbedo, wgpu::Color::TRANSPARENT), target(tgbuf, wgpu::Color::TRANSPARENT)],
@@ -2149,6 +2158,35 @@ impl App {
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
+                if tl {
+                    // the seen land asks for its light texels, each is lit once, and the lit pass goes on in a pass
+                    // of its own (the table's writes done before it reads them)
+                    each(&mut rp, &gpu.land_request_pipeline, IND_LAND, &args[..pre]);
+                    drop(rp);
+                    {
+                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("light texels"), timestamp_writes: None });
+                        cp.set_pipeline(&gpu.tl_pipeline);
+                        cp.set_bind_group(0, &gpu.bind, &[]);
+                        cp.dispatch_workgroups((crate::gpu::TL_TEXELS / 64) as u32, 1, 1);
+                    }
+                    let load = |view| {
+                        Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })
+                    };
+                    rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("gbuffer lit"),
+                        color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &gpu.depth,
+                            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                            stencil_ops: None,
+                        }),
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    rp.set_bind_group(0, &gpu.bind, &[]);
+                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+                }
                 let lit = if prepass { pre } else { 0 };
                 each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
                 each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
