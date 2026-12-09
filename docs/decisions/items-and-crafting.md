@@ -1374,6 +1374,15 @@ are weaker than the lamp block on purpose (0.2 to 0.6 of it): several stand in o
 Decoration gives nothing but its look and its light; a candle or lantern stands on the floor or a full block, not
 on a table's top (a table's cell is taller than the table).
 
+Family 6, things the world moves, and factory dressing (2026-12-09, ids 774 to 796). The moving is the model's
+own, read by the client alone (nothing on the wire, nothing saved): a state `vane` is held at the clip time that
+turns the part into the wind's bearing at its cell (`models::bearing`), with a gust's wobble; `wind` (family 4's)
+also swings the chimes, whose clip's events ring them, so they ring with the wind's pace; `over fire` plays (a
+chimney cap's smoke) while a flame not under water or a cell in a working state is under it, down through at
+most six cells of air and models, a plain solid block ending the flue (`models::over_fire`); `placed` turns the
+fan, trembles the gauge's needle and swings the clock, which ticks. The sundial has no rule: the sun casts its
+gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
+
 ### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
   (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in

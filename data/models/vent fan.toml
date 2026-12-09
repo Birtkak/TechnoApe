@@ -1,0 +1,72 @@
+# A draft vent fan (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (an iron fan in a frame on the wall it was placed facing, turning); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 26.0, 26.0]
+size = [24, 2, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 4.0, 26.0]
+size = [24, 2, 6]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [4.0, 6.0, 26.0]
+size = [2, 20, 6]
+uv = [0, 8]
+
+[[part.boxes]]
+at = [26.0, 6.0, 26.0]
+size = [2, 20, 6]
+uv = [16, 8]
+
+[[part.boxes]]
+at = [6.0, 6.0, 31.0]
+size = [20, 20, 1]
+uv = [32, 8]
+
+[[part]]
+name = "fan"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 7.25]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 14.5, 27.5]
+size = [3, 3, 3]
+uv = [74, 8]
+
+[[part.boxes]]
+at = [7.0, 15.0, 28.5]
+size = [18, 2, 1]
+uv = [86, 8]
+
+[[part.boxes]]
+at = [15.0, 7.0, 28.75]
+size = [2, 18, 1]
+uv = [0, 34]
+
+[[clip]]
+name = "spin"
+length = 1.2
+loop = true
+key = [
+  { part = "fan", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "fan", t = 0.300, turn = [0.0, 0.0, 90.0] },
+  { part = "fan", t = 0.600, turn = [0.0, 0.0, 180.0] },
+  { part = "fan", t = 0.900, turn = [0.0, 0.0, 270.0] },
+  { part = "fan", t = 1.200, turn = [0.0, 0.0, 360.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "spin"

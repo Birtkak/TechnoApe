@@ -1003,9 +1003,9 @@ pub struct Models {
     /// and the time of the last frame.
     paces: [f64; engine::shaft::LEVELS as usize + 1],
     paced: f64,
-    /// The wind where the camera is, m/s, and the clock cloth swings on (`breeze`): the state `wind` of a placed
-    /// model plays on it (ADR 0419, family 4).
-    pub wind: f32,
+    /// The wind where the camera is, east and north, m/s, and the clock cloth swings on (`breeze`): the state
+    /// `wind` of a placed model plays on it (ADR 0419, family 4); a state `vane` is turned into it (family 6).
+    pub wind: [f32; 2],
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
@@ -1156,7 +1156,7 @@ impl Models {
             runs: Default::default(),
             paces: Default::default(),
             paced: 0.0,
-            wind: 0.0,
+            wind: [0.0; 2],
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -1503,7 +1503,7 @@ impl Models {
         // shortcut: a part jumps to the next pace's clock as its speed doubles; a clock a network if that is seen
         let dt = (t - std::mem::replace(&mut self.paced, t)).clamp(0.0, 1.0);
         self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c = (*c + dt * engine::shaft::pace(l)) % 3600.0);
-        self.blown = (self.blown + dt * breeze(self.wind)) % 3600.0;
+        self.blown = (self.blown + dt * breeze(self.wind[0].hypot(self.wind[1]))) % 3600.0;
         // the models asked into a state: (cell, model, state, clock)
         let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         // (the states borrowed, never a String per cell per frame)
@@ -1538,13 +1538,32 @@ impl Models {
                 asked.push((*b, m, PLACED, t));
             }
         }
-        // cloth (family 4): a placed model with a state `wind` plays it while near, on the wind's clock
+        // what the world moves (ADR 0419): cloth and chimes play a state `wind` on the wind's clock (family 4); a
+        // `vane` is held at the clip time that turns it into the wind, with a gust's wobble; a chimney cap plays
+        // `over fire` while something burns or works under it (family 6). Near ones only, and none that has a state
+        // `placed` or was asked into another.
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
-            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == WIND) && !self.list[*m].0.life.states.iter().any(|s| s.name == PLACED)) else { continue };
-            if (world.block_centre(*b) - cams[b.body as usize].0).length() < NEAR_M {
-                // (each a little out of step with its neighbour, by its cell)
-                asked.push((*b, m, WIND, self.blown + (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11));
+            let Some(m) = d.model.as_deref().and_then(by_name) else { continue };
+            let has = |n: &str| self.list[m].0.life.states.iter().any(|s| s.name == n);
+            // (the states first, the review of family 6: most placed models have none of them, and a cell's
+            // centre is not free)
+            if has(PLACED) || !(has(WIND) || has(VANE) || has(OVER_FIRE)) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
+                continue;
+            }
+            // (each a little out of step with its neighbour, by its cell)
+            let step = (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11;
+            if has(WIND) {
+                asked.push((*b, m, WIND, self.blown + step));
+            } else if has(VANE) {
+                let speed = self.wind[0].hypot(self.wind[1]);
+                // (a whole number of wobbles in the clock's hour, so it has no jump; the wind is Terra's: another
+                // body's vane stands still)
+                let wobble = (self.blown * std::f64::consts::TAU * 0.35 + step).sin() * (3.0 + speed as f64).min(12.0);
+                let wind = if b.body == 0 { self.wind } else { [0.0; 2] };
+                asked.push((*b, m, VANE, (bearing(world, *b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN));
+            } else if has(OVER_FIRE) && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
+                asked.push((*b, m, OVER_FIRE, t));
             }
         }
         // each one's clip and time, for the drawing below
@@ -1559,7 +1578,7 @@ impl Models {
             };
             // (the parts of a shaft's line on one clock, so one placed later turns in step with the rest)
             let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some());
-            let (start, prev) = if st.is_empty() || line || st == WIND { (0.0, clock) } else { (clock, -1e-9) };
+            let (start, prev) = if st.is_empty() || line || st == WIND || st == VANE { (0.0, clock) } else { (clock, -1e-9) };
             let run = self.runs.entry(b).or_insert_with(|| Run { model: l.name.clone(), state: st.to_string(), start, prev, fx: Vec::new() });
             if run.model != l.name || run.state != st {
                 for (h, _) in run.fx.drain(..) {
@@ -2179,6 +2198,43 @@ pub const PLACED: &str = "placed";
 /// The state a placed cloth plays (family 4), on the wind's clock.
 pub const WIND: &str = "wind";
 
+/// The state of a model that turns into the wind (a weathervane, family 6): its clip turns it once round in
+/// `VANE_TURN` seconds, and is held at the time of the wind's bearing.
+pub const VANE: &str = "vane";
+pub const VANE_TURN: f64 = 4.0;
+/// The state a chimney cap plays while something burns or works under it (family 6).
+pub const OVER_FIRE: &str = "over fire";
+
+/// The turn about up, degrees from 0 to 360, that points a model's +z (the grid's i) into the wind at cell `b`:
+/// where an (east, north) wind comes from, in the cell's own axes (a turn takes +z toward +x, the grid's j). 0 in
+/// still air.
+pub fn bearing(world: &World, b: Block, wind: [f32; 2]) -> f32 {
+    let c = world.block_centre(b);
+    let axis = |v: glam::IVec3| (world.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
+    let from = -crate::weather::wind_at((c - world.bodies[b.body as usize].centre).normalize(), wind);
+    if from.length() < 1e-6 {
+        return 0.0;
+    }
+    (from.dot(axis(glam::IVec3::Y)).atan2(from.dot(axis(glam::IVec3::X))).to_degrees() as f32).rem_euclid(360.0)
+}
+
+/// Whether something burns or works under cell `b`, for a chimney cap's smoke: down through at most six cells of
+/// air and models (a chimney's stack), the first flame not under water or cell that `works` (a lit furnace); a
+/// plain solid block ends the flue.
+pub fn over_fire(world: &World, b: Block, works: &dyn Fn(Block) -> bool) -> bool {
+    for k in 1..=6 {
+        let c = Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+        let Some(d) = BLOCKS.get(world.block(c)) else { continue };
+        if works(c) || d.flame && world.water_surface(world.block_centre(c)).is_none() {
+            return true;
+        }
+        if d.solid && d.model.is_none() {
+            return false;
+        }
+    }
+    false
+}
+
 /// How fast cloth's clock runs in a wind of `speed` m/s: a lazy stir in still air (a shot, a world with no air), the
 /// clip's own pace in a fresh breeze, two and a half times it in a gale and no more.
 pub fn breeze(speed: f32) -> f64 {
@@ -2263,6 +2319,54 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Family 6: a vane's turn points its +z into the wind, in the cell's own axes; a chimney cap smokes over a
+    /// flame or a working cell down its flue, not through a plain block, not over a flame under water's place.
+    #[test]
+    fn a_vane_turns_into_the_wind_and_a_cap_smokes_over_a_fire() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let b = Block { pos: b.pos + glam::IVec3::Z * 8, ..b };
+        let c = w.block_centre(b);
+        let axis = |v: glam::IVec3| (w.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
+        let up = (c - w.bodies[0].centre).normalize();
+        let east = DVec3::Z.cross(up).normalize();
+        // a wind blowing along `to`, as (east, north)
+        let wind = |to: DVec3| [to.dot(east) as f32 * 6.0, to.dot(up.cross(east)) as f32 * 6.0];
+        let near = |a: f32, want: f32| ((a - want + 180.0).rem_euclid(360.0) - 180.0).abs() < 3.0;
+        assert_eq!(bearing(&w, b, [0.0, 0.0]), 0.0);
+        // blowing toward +i: it comes from -i, the model's +z turned half round; toward +j: from -j, +z toward -x
+        for (to, want) in [(axis(glam::IVec3::X), 180.0), (-axis(glam::IVec3::X), 0.0), (axis(glam::IVec3::Y), 270.0), (-axis(glam::IVec3::Y), 90.0)] {
+            let a = bearing(&w, b, wind(to));
+            assert!(near(a, want), "{a} {want}");
+            // the engine's own quarter turns agree: +z turned by it lies along where the wind comes from
+            let z = glam::Quat::from_rotation_y(a.to_radians()) * Vec3::Z;
+            let from = axis(glam::IVec3::X) * z.z as f64 + axis(glam::IVec3::Y) * z.x as f64;
+            assert!(from.dot(-to) > 0.99, "{from:?} {to:?}");
+        }
+        assert!(turned(1).transform_vector3(Vec3::Z).x > 0.99);
+        // the cap: nothing under it, a torch three down, a plain block between, a working cell
+        let id = |n: &str| BLOCKS.id(n);
+        let down = |k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+        let none = |_: Block| false;
+        assert!(!over_fire(&w, b, &none));
+        w.set_block(down(3), id("torch"));
+        assert!(over_fire(&w, b, &none));
+        w.set_block(down(1), id("chimney"));
+        assert!(over_fire(&w, b, &none), "through a stack");
+        w.set_block(down(2), id("planks"));
+        assert!(!over_fire(&w, b, &none), "not through a plain block");
+        assert!(over_fire(&w, b, &|c| c == down(1)), "a working cell");
+        w.set_block(down(2), 0);
+        w.set_block(down(3), 0);
+        w.set_block(down(7), id("torch"));
+        assert!(!over_fire(&w, b, &none), "too far down");
+        // every such model has its state
+        for (n, st) in [("weathervane", VANE), ("wind chimes", WIND), ("chimney cap", OVER_FIRE)] {
+            let text = std::fs::read_to_string(format!("{}/../../data/models/{n}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert!(text.contains(&format!(r#"name = "{st}""#)), "{n}");
+        }
+    }
 
     /// Family 4: cloth's clock runs with the wind, lazily in still air and no faster than a gale's; every cloth's
     /// model has the state the game plays on it.

@@ -1176,6 +1176,32 @@ pitch = 0.08
 from = [{ base = "base.scrape", gain = 0.8 }, { base = "base.click", gain = 0.5, delay = 0.5 }]
 chain = [{ pitch = 2 }, { highpass = 500 }, { lowpass = 5000 }, { trim = 0.0, end = 0.75 }, { fade = 0.0, out = 0.1 }]
 
+# family 6: a wind chime's tube struck, a clock's tick (their models' clips' events)
+[[sound]]
+name = "chime.ring"
+bus = "world"
+reach = 20
+gain = 0.3
+variants = 5
+pitch = 0.25
+layer = [
+  { wave = "sine", freq = [1760, 1755], decay = 0.9 },
+  { wave = "sine", freq = [2640, 2630], decay = 0.5, gain = 0.5 },
+  { wave = "sine", freq = [4400, 4380], decay = 0.15, gain = 0.3 },
+]
+
+[[sound]]
+name = "clock.tick"
+bus = "world"
+reach = 8
+gain = 0.25
+variants = 2
+pitch = 0.03
+layer = [
+  { wave = "noise", freq = [3000, 2200], q = 3.0, decay = 0.012 },
+  { wave = "sine", freq = [900, 700], decay = 0.02, gain = 0.4 },
+]
+
 [[sound]]
 name = "open.cloth"
 bus = "world"

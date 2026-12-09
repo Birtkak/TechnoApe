@@ -1,0 +1,49 @@
+# A draft gauge (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a copper gauge on the wall it was placed facing, its needle trembling); made by tools/paint_building.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 3.0, 29.5]
+size = [2, 7, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 10.0, 29.0]
+size = [12, 12, 3]
+uv = [8, 0]
+
+[[part]]
+name = "needle"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 7.1]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 16.0, 28.5]
+size = [1, 5, 1]
+uv = [38, 0]
+
+[[clip]]
+name = "tremble"
+length = 3.0
+loop = true
+key = [
+  { part = "needle", t = 0.000, turn = [0.0, 0.0, 20.0] },
+  { part = "needle", t = 0.400, turn = [0.0, 0.0, 26.0] },
+  { part = "needle", t = 0.900, turn = [0.0, 0.0, 17.0] },
+  { part = "needle", t = 1.500, turn = [0.0, 0.0, 24.0] },
+  { part = "needle", t = 2.100, turn = [0.0, 0.0, 14.0] },
+  { part = "needle", t = 2.600, turn = [0.0, 0.0, 23.0] },
+  { part = "needle", t = 3.000, turn = [0.0, 0.0, 20.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "tremble"

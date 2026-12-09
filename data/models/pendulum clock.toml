@@ -1,0 +1,57 @@
+# A draft pendulum clock (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a tall oak clock against the wall it was placed facing, its pendulum swinging); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 23.0]
+size = [14, 32, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 21.0, 22.0]
+size = [10, 9, 1]
+uv = [44, 0]
+
+[[part]]
+name = "pendulum"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 5.0, 5.375]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 8.0, 21.5]
+size = [1, 12, 1]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [14.5, 5.0, 21.25]
+size = [3, 3, 1]
+uv = [70, 0]
+
+[[clip]]
+name = "swing"
+length = 2.0
+loop = true
+key = [
+  { part = "pendulum", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "pendulum", t = 0.250, turn = [0.0, 0.0, 7.78] },
+  { part = "pendulum", t = 0.500, turn = [0.0, 0.0, 11.0] },
+  { part = "pendulum", t = 0.750, turn = [0.0, 0.0, 7.78] },
+  { part = "pendulum", t = 1.000, turn = [0.0, 0.0, 0.0] },
+  { part = "pendulum", t = 1.250, turn = [0.0, 0.0, -7.78] },
+  { part = "pendulum", t = 1.500, turn = [0.0, 0.0, -11.0] },
+  { part = "pendulum", t = 1.750, turn = [0.0, 0.0, -7.78] },
+  { part = "pendulum", t = 2.000, turn = [0.0, 0.0, -0.0] },
+]
+event = [{ t = 0.50, sound = "clock.tick" }, { t = 1.50, sound = "clock.tick" }]
+
+[[state]]
+name = "placed"
+clip = "swing"
