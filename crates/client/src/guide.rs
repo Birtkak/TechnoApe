@@ -827,7 +827,7 @@ place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
         eprintln!("the crucible guide: {:.2} ms a step's picture of {} x {}", t0.elapsed().as_secs_f64() * 1e3 / g.steps.len() as f64, l.pic.2, l.pic.3);
     }
 
-    /// The steel boiler's guide, drawn from its row of data/multiblocks.toml (ADR 0XXX), draws each of its steps; the last, formed,
+    /// The steel boiler's guide, drawn from its row of data/multiblocks.toml (ADR 0429), draws each of its steps; the last, formed,
     /// differs from the layers placed.
     #[test]
     fn the_steel_boiler_guide_draws_each_step() {

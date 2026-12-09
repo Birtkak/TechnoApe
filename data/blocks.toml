@@ -2875,7 +2875,7 @@ sound = "metal"
 colour = [0.58, 0.61, 0.65]
 metal = 0.6
 
-# The steel boiler (ADR 0402; its shape is its row of data/multiblocks.toml, ADR 0XXX; its pressure crates/engine/src/boiler.rs):
+# The steel boiler (ADR 0402; its shape is its row of data/multiblocks.toml, ADR 0429; its pressure crates/engine/src/boiler.rs):
 # 26 casings, 3 x 3 x 3 round a steel firebox in the middle of the bottom layer, become one boiler, its shaft along the firebox's;
 # the casing over its middle may be a safety valve. A formed piece drops what was placed. `alike`: the block whose rows in
 # shafts.toml and recipes.toml a turned one follows.

@@ -1,4 +1,4 @@
-//! The steel boiler (ADR 0402), the first machine built of many blocks: its shape is its row of data/multiblocks.toml (ADR 0XXX),
+//! The steel boiler (ADR 0402), the first machine built of many blocks: its shape is its row of data/multiblocks.toml (ADR 0429),
 //! formed and parted by `multiblocks`; here is what is its own. Its heat over `STEAM` is its pressure: steam made and not used
 //! raises it, and at `BURST` it bursts, unless its port on top holds a safety valve.
 use crate::blocks::BLOCKS;

@@ -157,7 +157,7 @@ impl Guide {
         Ok(Guide { name: name.into(), title: raw.title, of: raw.of, size: raw.size, floor, steps })
     }
 
-    /// The guide drawn from multiblock `p`'s row (ADR 0XXX): named as the row with hyphens, of its placed pieces that are items; a
+    /// The guide drawn from multiblock `p`'s row (ADR 0429): named as the row with hyphens, of its placed pieces that are items; a
     /// step a layer from the bottom, one that marks its ports and what each takes, and a last one with every cell formed.
     pub fn of_pattern(p: &crate::multiblocks::Pattern, blocks: &Registry) -> Guide {
         let name = |m: u16| blocks.get(m).map_or("?".to_string(), |d| d.name.clone());

@@ -1,4 +1,4 @@
-//! Multiblocks (ADR 0402, 0XXX): machines built of many blocks, each a row of `data/multiblocks.toml`: layers of letters and a key
+//! Multiblocks (ADR 0402, 0429): machines built of many blocks, each a row of `data/multiblocks.toml`: layers of letters and a key
 //! that names what each cell is placed as and formed into, a port's cell any one of several. Every cell holding a piece it takes,
 //! the pieces turn into the formed blocks; one gone, the others turn back into what was placed. The heart's cell carries the
 //! machine and the pattern turns with it. Nothing is saved but the blocks.
@@ -260,7 +260,7 @@ pub fn missing(w: &World, b: Block) -> Vec<Block> {
     p.cells(t).filter(|(d, ps)| !ps.iter().any(|q| Some(q.placed(t)) == w.edit(at(*d)))).map(|(d, _)| at(d)).collect()
 }
 
-/// The ghost's cells (ADR 0XXX): with `held` in hand a placed piece of a pattern, and the first of `at` (the aimed block, then the
+/// The ghost's cells (ADR 0429): with `held` in hand a placed piece of a pattern, and the first of `at` (the aimed block, then the
 /// cell a piece would go into) that is that pattern's unformed heart or a cell in reach of one, that heart's `missing`; else none.
 pub fn to_place(w: &World, held: u16, at: &[Block]) -> Vec<Block> {
     let takes = |k: usize| MULTIBLOCKS.rows[k].cells.iter().any(|c| c.1.iter().any(|q| q.placed.contains(&held)));

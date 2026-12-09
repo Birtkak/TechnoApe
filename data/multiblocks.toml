@@ -1,4 +1,4 @@
-# Multiblocks (ADR 0402, 0XXX; schema and checks in crates/engine/src/multiblocks.rs): machines built of many blocks.
+# Multiblocks (ADR 0402, 0429; schema and checks in crates/engine/src/multiblocks.rs): machines built of many blocks.
 # Every cell holding its placed piece, the pieces turn into the formed blocks in the same tick; one piece gone, the rest
 # turn back into what was placed. The blocks are the state: nothing about a multiblock is saved.
 #

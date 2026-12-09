@@ -272,7 +272,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   fuel, lit as the portable boiler; 3000 W by shaft, a bucket in 5 minutes. Steam it makes and you do not use raises its pressure: under about a fifth
   used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) in
   place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
-  A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0XXX); `/guide steel-boiler` shows it built
+  A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
   layer by layer (a guide drawn from the row). With a piece in hand (a casing, a firebox, a valve), looking at a firebox not yet
   formed, or at a block within its 3 x 3 x 3, outlines in pale blue the cells it still wants.
 - The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a boiler, on a shaft (the end of the boiler's own will do), with water beside it

@@ -367,7 +367,7 @@ pub(crate) struct App {
     pub(crate) ghost_of: Option<(Shape, [u8; 4])>,
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
-    /// And the cells a multiblock still wants, outlined beside it while one of its pieces is in hand (ADR 0XXX).
+    /// And the cells a multiblock still wants, outlined beside it while one of its pieces is in hand (ADR 0429).
     pub(crate) ghost_missing: Vec<Block>,
     pub(crate) ghost_n: u32,
     /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be

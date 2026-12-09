@@ -38,7 +38,7 @@ pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: melts the world you st
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 3 km off its
 /// path, 1.2 km over its strike, out of its crater (1.2 km from its middle on the 8 km planet), its fire front to come.
 const DESTROYER_FAR: f64 = 10.0;
-/// The colour of the outline of a multiblock's cells still to place (ADR 0XXX): a pale blue, apart from the white aim and the red dig.
+/// The colour of the outline of a multiblock's cells still to place (ADR 0429): a pale blue, apart from the white aim and the red dig.
 const MISSING: [u8; 4] = [110, 190, 255, 200];
 /// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
@@ -2912,7 +2912,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        // a multiblock's piece in hand by its heart: the cells it still wants (ADR 0XXX; a few dozen look-ups, none with no piece in hand)
+        // a multiblock's piece in hand by its heart: the cells it still wants (ADR 0429; a few dozen look-ups, none with no piece in hand)
         let held = self.inv.get(self.slot).copied().flatten().map(|s| s.item);
         let missing = held.zip(self.aim).map_or(Vec::new(), |(m, (hit, into))| engine::multiblocks::to_place(&self.world, m, &[hit, into]));
         if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || missing != self.ghost_missing {
