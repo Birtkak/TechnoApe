@@ -235,6 +235,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a boiler, on a shaft (the end of the boiler's own will do), with water beside it
   or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
   `/give boiler casing 26`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
+- The `copper pipe` is a block (3 from 3 copper plates; ADR 0417): pipes joined face to face carry counted water. A pump with no
+  thirsty boiler beside it pushes what it lifts into a pipe on any of its faces, up to 10 blocks of head over the pump: water
+  climbs a pipe about 9 blocks above the pump and no higher. A boiler beside any pipe drinks from it. A pipe dug pours its water out
+  where it lay. Looking at a pipe tells how full it is and its pressure over the air's. Check: `cargo test -p engine pipes::`,
+  `cargo test -p server pipe`.
 - More on a shaft's line (ADR 0402). A wooden shaft placed on the top or the underside of a gearbox, or on the end of an upright shaft, stands: a line goes up and
   down. The `step gear` (4 bronze cogs, 3 iron plates, 2 wooden shafts) turns the end its arrow points to, away from what you put it on, twice as fast with half the
   torque; turned round it gives twice the torque at half the speed, so a boiler too weak for a load starts it. Gears that ask two speeds of one

@@ -1015,12 +1015,6 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 # The parts machines and steam gear share (ADR 0402). They weigh what they are made of.
 [[item]]
-name = "copper pipe"
-density = 8960
-look = "copper"
-tip = ["Carries steam, water or air"]
-
-[[item]]
 name = "bronze cog"
 density = 8800
 look = "copper"

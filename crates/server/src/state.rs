@@ -150,6 +150,7 @@ impl Server {
             shafts: Default::default(),
             chutes: BTreeSet::new(),
             boilers: Default::default(),
+            pipes: Default::default(),
             diggers: Default::default(),
             carts: Vec::new(),
             cart_next: 0,
@@ -227,6 +228,7 @@ impl Server {
         }
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
+        s.note_pipes(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         // a boiler that forms as it loads is a part and a furnace as one formed in play is
@@ -292,6 +294,8 @@ impl Server {
             }
         }
         s.tick0 = save.tick;
+        // the pipes' water (ADR 0417), after `removed`, which books any whose pipe is gone
+        s.restore_pipes(&save.pipes);
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
@@ -473,6 +477,7 @@ impl Server {
             land: self.weather.as_ref().and_then(|w| w.land_state()),
             carts: self.carts.clone(),
             melts: self.melts(),
+            pipes: self.pipes.net.cells().filter(|c| c.1 != 0).collect(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -535,6 +540,8 @@ impl Server {
         let held: i64 = self.clients.iter().map(|c| c.water as i64).chain(self.absent.values().map(|p| p.water as i64)).sum();
         // and the units in every water bucket, wherever it lies (ADR 0217)
         let held = held + self.in_buckets("water");
+        // and in the pipes (ADR 0417)
+        let held = held + self.pipes.net.held();
         // (water a reaction or its heat boiled off is steam, water frozen is ice, both still counted: liquids.md
         // steps 4 and 5)
         let w = &self.world.water;

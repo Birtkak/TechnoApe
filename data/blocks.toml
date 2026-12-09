@@ -2363,6 +2363,23 @@ colour2 = [0.85, 0.50, 0.30]
 pattern = "frame"
 metal = 0.3
 
+# Copper pipe (ADR 0417): carries counted water from a pump to a boiler. It was an item before, a part of machines;
+# a save's copper pipe items load as this block.
+
+[[block]]
+id = 433
+name = "copper pipe"
+model = "copper pipe"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.47, 0.30]
+colour2 = [0.60, 0.34, 0.20]
+pattern = "frame"
+metal = 0.8
+tip = ["Carries water from a pump to a boiler"]
+
 # The electrolyser (Luna's water, air and suit, [number at merge, 2026-12-02]): an iron cell of glass-walled
 # baths over a hearth. It splits water into hydrogen and oxygen at 80 C and molten regolith at 1400 C; its works
 # (data/recipes.toml `machine`) run in it alone. shortcut: it runs on its hearth's fuel until there is electric

@@ -21,7 +21,7 @@ pub(super) struct Boilers {
     hearts: BTreeSet<PileKey>,
     /// Those whose pressure burst them in the last step: broken at the next tick's edits.
     burst: Vec<Block>,
-    /// The pumps that had water to lift and a boiler to fill at their last look, once a second.
+    /// The pumps that had water to lift and a boiler or a pipe to fill at their last look, once a second.
     pumping: BTreeSet<PileKey>,
 }
 
@@ -122,15 +122,14 @@ impl Server {
         }
     }
 
-    /// Whether the pump at `b` has a boiler to fill and water to fill it from: what makes it a load on its shaft.
+    /// Whether the pump at `b` has a boiler or a pipe to fill and water to fill it from: what makes it a load on its shaft.
     pub(super) fn pumps_now(&self, b: Block) -> bool {
         self.boilers.pumping.contains(&key(b))
     }
 
-    /// The boiler's cell beside `b` (any wall of a steel one) with room for a bucket's hundredth or more, and that room, in units.
-    fn thirsty(&self, b: Block) -> Option<(Block, i64)> {
-        let sides = [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| Block { pos: b.pos + d, ..b });
-        sides.into_iter().find_map(|n| {
+    /// The boiler's cell a step of `sides` from `b` (any wall of a steel one) with room for a bucket's hundredth or more, and that room, in units.
+    pub(super) fn thirsty(&self, b: Block, sides: &[IVec3]) -> Option<(Block, i64)> {
+        sides.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| {
             let at = boiler::of(&self.world, n).unwrap_or(n);
             let m = self.world.edit(at)?;
             if !SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) {
@@ -149,16 +148,23 @@ impl Server {
     }
 
     /// Once a second each pump lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
-    /// `LIFT` blocks under it, through whatever is between, into the bucket of the boiler beside it (the empty one it gave back, if it ran dry).
-    /// shortcut: the boiler stands beside the pump, no pipes; sea water will do.
+    /// `LIFT` blocks under it, through whatever is between, into the bucket of the boiler beside it (the empty one it gave back, if it ran dry),
+    /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0417).
+    /// shortcut: sea water will do.
     pub(super) fn pumps(&mut self) {
         if self.tick % TICK_HZ as u64 != 0 {
             return;
         }
         let pump = BLOCKS.id("pump");
         let mut pumping = BTreeSet::new();
+        self.pipe_net();
         for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b) == Some(pump)).collect::<Vec<_>>() {
-            let Some((at, room)) = self.thirsty(b) else { continue };
+            let beside = self.thirsty(b, &[IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y]);
+            let pipe = if beside.is_none() { self.pipe_to_fill(b) } else { None };
+            if beside.is_none() && pipe.is_none() {
+                continue;
+            }
+            let room = beside.or(pipe).map_or(0, |x| x.1);
             let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
             let n = self.world.bodies[b.body as usize].n;
             let World { bodies, edits, water, sky, time, .. } = &mut self.world;
@@ -169,15 +175,17 @@ impl Server {
             let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64) as i64;
             // (a pump that stands leaves the water asleep)
             let took = if dose > 0 { water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room)) } else { 0 };
-            if took > 0 {
-                self.top_up(at, took);
+            match (beside, pipe) {
+                (Some((at, _)), _) if took > 0 => self.top_up(at, took),
+                (None, Some((p, _))) if took > 0 => _ = self.pipes.net.add(p, took),
+                _ => {}
             }
         }
         self.boilers.pumping = pumping;
     }
 
     /// `units` of water put in the bucket of the boiler at `at` (`thirsty` found room there).
-    fn top_up(&mut self, at: Block, units: i64) {
+    pub(super) fn top_up(&mut self, at: Block, units: i64) {
         let (Some(full), Some(empty)) = (ITEMS.named("water bucket"), ITEMS.named("bucket")) else { return };
         let Some(f) = self.furnaces.get_mut(&key(at)) else { return };
         if let Some(s) = water_slot(f, full).and_then(|k| f.slots[k].as_mut()) {

@@ -1584,6 +1584,20 @@ def copper_cable():
     return m.write("copper", "a cable in black cloth, a copper clamp in its middle")
 
 
+def copper_pipe():
+    """A copper pipe through the middle of its cell (ADR 0417), an arm to every pipe, pump and boiler it touches, a flange where they meet."""
+    m = Parts("copper pipe")
+    copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
+    m.box((12, 12, 12), (8, 8, 8), copper("joint"))
+    for side, at, size, ring, broad in [("+x", (19.5, 13, 13), (13, 6, 6), (28, 12, 12), (3, 8, 8)), ("-x", (-0.5, 13, 13), (13, 6, 6), (1, 12, 12), (3, 8, 8)),
+                                        ("+y", (13, 19.5, 13), (6, 13, 6), (12, 28, 12), (8, 3, 8)), ("-y", (13, -0.5, 13), (6, 13, 6), (12, 1, 12), (8, 3, 8)),
+                                        ("+z", (13, 13, 19.5), (6, 6, 13), (12, 12, 28), (8, 8, 3)), ("-z", (13, 13, -0.5), (6, 6, 13), (12, 12, 1), (8, 8, 3))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, copper(side))
+        m.box(ring, broad, copper(("flange", side)))
+    return m.write("copper", "a copper pipe, a flange where it meets the next")
+
+
 def electric_lamp(lit):
     """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`)."""
     m = Parts("electric lamp lit" if lit else "electric lamp")

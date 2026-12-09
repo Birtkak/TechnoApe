@@ -749,6 +749,16 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // the pipes' water (ADR 0417): what the look-at panel reads for a pipe
+                Recv::Msg(ToClient::Pipes(v)) => {
+                    for (b, fill, bar) in v {
+                        if (fill, bar) == (0, 0) {
+                            self.world.told_pipes.remove(&b);
+                        } else {
+                            self.world.told_pipes.insert(b, (fill, bar));
+                        }
+                    }
+                }
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {

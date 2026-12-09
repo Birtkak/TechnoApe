@@ -91,16 +91,21 @@ pub fn settle(w: &World, b: Block) -> Vec<(Block, u16)> {
 
 /// The formed boiler the block in `b` is a piece of, itself too: its cell.
 pub fn of(w: &World, b: Block) -> Option<Block> {
-    let i = &*IDS;
     let m = w.edit(b)?;
     if formed(m) {
         return Some(b);
     }
-    if m != i.wall && m != i.blowing && !i.axle.contains(&m) {
+    if !formed_piece(m) {
         return None;
     }
     // (two boilers stand at least three apart, so a piece is in reach of one only)
     cells().map(|d| Block { pos: b.pos - d, ..b }).find(|c| w.edit(*c).is_some_and(formed))
+}
+
+/// Whether `m` is a formed boiler's wall, axle or blowing valve: a block `of` finds its boiler from.
+pub fn formed_piece(m: u16) -> bool {
+    let i = &*IDS;
+    m == i.wall || m == i.blowing || i.axle.contains(&m)
 }
 
 /// Whether the formed boiler at `b` has a safety valve.
