@@ -1,5 +1,5 @@
 # A draft open wooden shutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pair of slatted shutters between two posts, swung open); made by tools/paint_building.py.
+# boxes at 32 px a metre (a pair of slatted shutters between two posts, on iron straps, swung open); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -18,71 +18,111 @@ size = [2, 32, 3]
 uv = [10, 0]
 
 [[part.boxes]]
+at = [1.0, 4.0, 14.0]
+size = [2, 3, 4]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [1.0, 24.0, 14.0]
+size = [2, 3, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [29.0, 4.0, 14.0]
+size = [2, 3, 4]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [29.0, 24.0, 14.0]
+size = [2, 3, 4]
+uv = [56, 0]
+
+[[part.boxes]]
 at = [3.0, 1.0, 17.5]
 size = [1, 30, 14]
-uv = [20, 0]
+uv = [68, 0]
 
 [[part.boxes]]
 at = [28.0, 1.0, 17.5]
 size = [1, 30, 14]
-uv = [50, 0]
+uv = [98, 0]
 
 [[part.boxes]]
 at = [2.5, 3.0, 18.0]
 size = [2, 2, 13]
-uv = [80, 0]
+uv = [0, 44]
 
 [[part.boxes]]
 at = [27.5, 3.0, 18.0]
 size = [2, 2, 13]
-uv = [0, 44]
+uv = [30, 44]
 
 [[part.boxes]]
 at = [2.5, 8.0, 18.0]
 size = [2, 2, 13]
-uv = [30, 44]
+uv = [60, 44]
 
 [[part.boxes]]
 at = [27.5, 8.0, 18.0]
 size = [2, 2, 13]
-uv = [60, 44]
+uv = [90, 44]
 
 [[part.boxes]]
 at = [2.5, 13.0, 18.0]
 size = [2, 2, 13]
-uv = [90, 44]
+uv = [0, 59]
 
 [[part.boxes]]
 at = [27.5, 13.0, 18.0]
 size = [2, 2, 13]
-uv = [0, 59]
+uv = [30, 59]
 
 [[part.boxes]]
 at = [2.5, 18.0, 18.0]
 size = [2, 2, 13]
-uv = [30, 59]
+uv = [60, 59]
 
 [[part.boxes]]
 at = [27.5, 18.0, 18.0]
 size = [2, 2, 13]
-uv = [60, 59]
+uv = [90, 59]
 
 [[part.boxes]]
 at = [2.5, 23.0, 18.0]
 size = [2, 2, 13]
-uv = [90, 59]
+uv = [0, 74]
 
 [[part.boxes]]
 at = [27.5, 23.0, 18.0]
 size = [2, 2, 13]
-uv = [0, 74]
+uv = [30, 74]
 
 [[part.boxes]]
 at = [2.5, 28.0, 18.0]
 size = [2, 2, 13]
-uv = [30, 74]
+uv = [60, 74]
 
 [[part.boxes]]
 at = [27.5, 28.0, 18.0]
 size = [2, 2, 13]
-uv = [60, 74]
+uv = [90, 74]
+
+[[part.boxes]]
+at = [4.1, 5.5, 17.7]
+size = [1, 1, 9]
+uv = [0, 89]
+
+[[part.boxes]]
+at = [26.9, 5.5, 17.7]
+size = [1, 1, 9]
+uv = [20, 89]
+
+[[part.boxes]]
+at = [4.1, 25.5, 17.7]
+size = [1, 1, 9]
+uv = [40, 89]
+
+[[part.boxes]]
+at = [26.9, 25.5, 17.7]
+size = [1, 1, 9]
+uv = [60, 89]

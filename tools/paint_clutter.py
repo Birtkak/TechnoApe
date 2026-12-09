@@ -769,15 +769,7 @@ def woodwork():
         m.box((x, 0, z), (3, 27, 3), wood(("table leg", k)))
     written += m.write("log", "a plank table on four legs")
     block_model("table", "")
-    for name, (sx, sz), knob in [("door", (32, 4), (26, 15, 4)), ("open door", (4, 32), (4, 15, 26))]:
-        m = Model(name, w=128)
-        m.box((0, 0, 0), (sx, 32, sz), wood((name, "panel"), 8))
-        for k, y in enumerate([4, 26]):  # the two battens across it, standing out on the room side
-            # 30 px, not 32: two battens' nets share one shelf and the painting stays within 128 px
-            m.box((1, y, sz) if sz < sx else (sx, y, 1), (30, 3, 1) if sz < sx else (1, 3, 30), wood((name, "batten", k)))
-        m.box(knob, (2, 2, 2), metal((name, "knob"), None))
-        written += m.write("log", "a plank door, battened, a copper knob" + (", swung open" if name == "open door" else ""))
-        block_model(name, "")
+    # the door and its open twin are drawn by tools/paint_building.py since 2026-12-09 (the look pass)
     # the bed (ADR 0287): a low plank frame, a woven fibre mattress whose top is the seat's height (phys::SEAT_H,
     # 0.45 m: 14.4 px), and a headboard at -z; till now drawn as a planks cube a metre high
     m = Model("bed", w=128)

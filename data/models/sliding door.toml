@@ -1,5 +1,5 @@
 # A draft sliding door (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a sliding door: two paper screens in a lattice of sticks); made by tools/paint_building.py.
+# boxes at 32 px a metre (a sliding door: two paper screens in a lattice of sticks, a bronze pull); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -48,19 +48,24 @@ size = [1, 30, 1]
 uv = [60, 33]
 
 [[part.boxes]]
+at = [11.0, 13.0, 13.7]
+size = [2, 4, 1]
+uv = [64, 33]
+
+[[part.boxes]]
 at = [16.5, 0.5, 17.25]
 size = [15, 31, 1]
-uv = [64, 33]
+uv = [70, 33]
 
 [[part.boxes]]
 at = [16.0, 0.0, 17.0]
 size = [1, 32, 1]
-uv = [96, 33]
+uv = [102, 33]
 
 [[part.boxes]]
 at = [31.0, 0.0, 17.0]
 size = [1, 32, 1]
-uv = [100, 33]
+uv = [106, 33]
 
 [[part.boxes]]
 at = [17.0, 0.0, 17.0]
@@ -86,3 +91,8 @@ uv = [90, 66]
 at = [23.5, 1.0, 16.9]
 size = [1, 30, 1]
 uv = [120, 66]
+
+[[part.boxes]]
+at = [27.0, 13.0, 16.7]
+size = [2, 4, 1]
+uv = [0, 97]

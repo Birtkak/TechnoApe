@@ -1,5 +1,5 @@
 # A draft open sliding door top (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a sliding door: two paper screens in a lattice of sticks, slid open); made by tools/paint_building.py.
+# boxes at 32 px a metre (a sliding door: two paper screens in a lattice of sticks, a bronze pull, slid open); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]

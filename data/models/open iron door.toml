@@ -1,5 +1,5 @@
 # A draft open iron door (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron door, banded in steel, swung open); made by tools/paint_building.py.
+# boxes at 32 px a metre (an iron door, banded in steel on both faces, riveted, on two hinges, swung open); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,21 +8,101 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [3, 32, 32]
+at = [1.0, 0.0, 0.0]
+size = [2, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [3.0, 5.0, 1.0]
+at = [-0.6, 13.0, 23.0]
+size = [1, 6, 5]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [-1.4, 14.0, 24.0]
+size = [1, 1, 3]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [3.6, 14.0, 24.0]
+size = [1, 4, 4]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [0.0, 5.0, 1.0]
 size = [1, 2, 30]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [3.0, 25.0, 1.0]
+at = [3.0, 5.0, 1.0]
 size = [1, 2, 30]
 uv = [62, 64]
 
 [[part.boxes]]
-at = [3.0, 28.0, 25.0]
-size = [2, 3, 3]
+at = [-0.8, 5.5, 3.0]
+size = [1, 1, 1]
+uv = [124, 64]
+
+[[part.boxes]]
+at = [-0.8, 5.5, 9.0]
+size = [1, 1, 1]
 uv = [0, 96]
+
+[[part.boxes]]
+at = [-0.8, 5.5, 15.0]
+size = [1, 1, 1]
+uv = [4, 96]
+
+[[part.boxes]]
+at = [-0.8, 5.5, 21.0]
+size = [1, 1, 1]
+uv = [8, 96]
+
+[[part.boxes]]
+at = [-0.8, 5.5, 27.0]
+size = [1, 1, 1]
+uv = [12, 96]
+
+[[part.boxes]]
+at = [0.0, 25.0, 1.0]
+size = [1, 2, 30]
+uv = [16, 96]
+
+[[part.boxes]]
+at = [3.0, 25.0, 1.0]
+size = [1, 2, 30]
+uv = [0, 128]
+
+[[part.boxes]]
+at = [-0.8, 25.5, 3.0]
+size = [1, 1, 1]
+uv = [62, 128]
+
+[[part.boxes]]
+at = [-0.8, 25.5, 9.0]
+size = [1, 1, 1]
+uv = [66, 128]
+
+[[part.boxes]]
+at = [-0.8, 25.5, 15.0]
+size = [1, 1, 1]
+uv = [70, 128]
+
+[[part.boxes]]
+at = [-0.8, 25.5, 21.0]
+size = [1, 1, 1]
+uv = [74, 128]
+
+[[part.boxes]]
+at = [-0.8, 25.5, 27.0]
+size = [1, 1, 1]
+uv = [78, 128]
+
+[[part.boxes]]
+at = [0.5, 4.0, -1.0]
+size = [3, 4, 2]
+uv = [82, 128]
+
+[[part.boxes]]
+at = [0.5, 24.0, -1.0]
+size = [3, 4, 2]
+uv = [92, 128]
