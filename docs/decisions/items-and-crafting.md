@@ -1367,8 +1367,8 @@ it is solid. Defaults taken, the developer's to overrule: one ink, undyed linen 
 rewrite any sign.
 
 Family 5, light and furniture (2026-12-09, ids 747 to 773): rows and models only, on keys that were there
-(`light`, `flame`, `hangs`, `seat`). Eight lights (candle, lantern, hanging lantern, wall sconce, brazier,
-chandelier, lamp post, fireplace), those with an open fire playing the torch's flame at their model's points and
+(`light`, `flame`, `hangs`, `seat`). Seven lights (candle, lantern, hanging lantern, wall sconce,
+chandelier, lamp post, fireplace; the brazier was taken out, 0422), those with an open fire playing the torch's flame at their model's points and
 out under water; six pieces of furniture (stool, bench, armchair: seats; bookshelf, rug, side table). The lights
 are weaker than the lamp block on purpose (0.2 to 0.6 of it): several stand in one room and their light adds up.
 Decoration gives nothing but its look and its light; a candle or lantern stands on the floor or a full block, not
@@ -1380,8 +1380,7 @@ turns the part into the wind's bearing at its cell (`models::bearing`), with a g
 also swings the chimes, whose clip's events ring them, so they ring with the wind's pace; `over fire` plays (a
 chimney cap's smoke) while a flame not under water or a cell in a working state is under it, down through at
 most six cells of air and models, a plain solid block ending the flue (`models::over_fire`); `placed` turns the
-fan, trembles the gauge's needle and swings the clock, which ticks. The sundial has no rule: the sun casts its
-gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
+fan, trembles the gauge's needle and swings the clock, which ticks. (The sundial was taken out, 0422.) The clock shows no time and the gauge no pressure: looks only.
 
 ### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
@@ -1439,7 +1438,26 @@ gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
   down, as at the pipe's (saves keep names). A boiler beside a tank takes up to its bucket's room in one drink.
 - Not yet: steam and pressure kept in it, a valve, a tank inside the steel boiler in place of the bucket (part 4).
 
+### The building items' look pass; the brazier and the sundial taken out [0422, 2026-12-09]
+- The developer's calls (2026-12-09): "Make our new blocks look more pretty"; "remove brazier" (out of the game:
+  its row, recipe and model); "drop the sundial" (its gnomon cast no shadow on its dial: a placed model's shadow
+  rays skip what lies within a few cm of their start, so it could not tell the hour). Their ids, 754 and 776, stay
+  unused; a save that holds one keeps an id with no row.
+- The look (Claude's taste calls under the standing ones: the Studio's modern look, realistic but exaggerated):
+  sawn wood shows grain lines, growth rings and knots, a post's top its end grain; logs have furrowed bark;
+  walls are dressed stone in courses; wrought iron rusts lightly low down, copper takes verdigris; every box's
+  edges are bevelled; cloth is woven, hemmed with a running stitch and pleated; furniture is walnut with tapering
+  legs; the flower pot is terracotta and the chimney red brick. Hardware where a real one has it: nails, rivets,
+  straps, hinges, braces, rings. The look lives in `tools/paint_building.py`, which refuses two boxes sharing a
+  face (the engine's own test), and the wooden door is drawn there now too.
+- A decoration's light paints its flame on its model (candle, sconce, chandelier, fireplace), so it shows in
+  hand and in a slot; the slot's own flickering flame is drawn over a torch only (`inventory::flame_in_slot`:
+  a flame that is not decor).
+- Replaces: 0419's eight lights (now seven) and its sundial.
+Open: a sundial needs a placed model's small shadows on itself (the trace's near skip), renderer work.
+
 ## No longer holds
+- The brazier (0419, family 5) and the sundial (0419, family 6, read by its gnomon's shadow): taken out (0422).
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
   carries the pump's water (0418).

@@ -1,5 +1,5 @@
 # A draft rug (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a woven rug: a red field, a pale border and diamond); made by tools/paint_building.py.
+# boxes at 32 px a metre (a woven rug: a red field with stars, pale borders, an indigo-hearted lozenge, fringed ends); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,6 +8,16 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [1.0, 0.0, 1.0]
-size = [30, 1, 30]
+at = [1.0, 0.0, 2.0]
+size = [30, 1, 28]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.2, 0.0]
+size = [28, 0, 2]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [2.0, 0.2, 30.0]
+size = [28, 0, 2]
+uv = [60, 29]

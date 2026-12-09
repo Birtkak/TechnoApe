@@ -1,5 +1,5 @@
 # A draft wind chimes (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (five copper tubes hung under a wooden disc from the block above); made by tools/paint_building.py.
+# boxes at 32 px a metre (five copper tubes hung under a walnut disc from the block above); made by tools/paint_building.py.
 colours = ["copper"]
 
 [[part]]
@@ -8,14 +8,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 29.0, 15.5]
-size = [1, 3, 1]
+at = [15.5, 30.0, 15.5]
+size = [1, 2, 1]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 29.0, 13.0]
+size = [6, 1, 6]
+uv = [4, 0]
 
 [[part.boxes]]
 at = [11.0, 28.0, 11.0]
 size = [10, 1, 10]
-uv = [4, 0]
+uv = [28, 0]
 
 [[part]]
 name = "tube 0"
@@ -28,7 +33,7 @@ voxels = "."
 [[part.boxes]]
 at = [12.0, 18.0, 12.0]
 size = [1, 10, 1]
-uv = [44, 0]
+uv = [68, 0]
 
 [[part]]
 name = "tube 1"
@@ -41,7 +46,7 @@ voxels = "."
 [[part.boxes]]
 at = [19.0, 15.0, 12.0]
 size = [1, 13, 1]
-uv = [48, 0]
+uv = [72, 0]
 
 [[part]]
 name = "tube 2"
@@ -54,7 +59,7 @@ voxels = "."
 [[part.boxes]]
 at = [12.0, 13.0, 19.0]
 size = [1, 15, 1]
-uv = [52, 0]
+uv = [76, 0]
 
 [[part]]
 name = "tube 3"
@@ -67,7 +72,7 @@ voxels = "."
 [[part.boxes]]
 at = [19.0, 16.0, 19.0]
 size = [1, 12, 1]
-uv = [56, 0]
+uv = [80, 0]
 
 [[part]]
 name = "tube 4"
@@ -80,7 +85,7 @@ voxels = "."
 [[part.boxes]]
 at = [15.5, 11.0, 15.5]
 size = [1, 17, 1]
-uv = [60, 0]
+uv = [84, 0]
 
 [[clip]]
 name = "sway"
