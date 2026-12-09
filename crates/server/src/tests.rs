@@ -2589,6 +2589,12 @@ fn the_bucket_carries_water_and_none_is_lost() {
         s.tick();
         assert_eq!(s.water_ledger(), 0);
     }
+    // a spectator's bucket does nothing (the server checks every scoop of a held right click, 2026-12-09)
+    s.clients[0].spectator = true;
+    l.send(ToServer::Bucket { seq: 20, at, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 20, ok: false }), "a spectator pours nothing");
+    s.clients[0].spectator = false;
     l.send(ToServer::Bucket { seq: 3, at, fill: false });
     l.send(ToServer::Creative(true));
     s.tick();

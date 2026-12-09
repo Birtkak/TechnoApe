@@ -789,6 +789,28 @@ fn a_menu_opening_lets_go_of_a_held_pick_up() {
     }
 }
 
+/// What the place button does with a bucket in hand (ADR 0431): `Some(true)` scoops, `Some(false)`
+/// pours, None nothing. Right click scoops (held, again and again) into an empty or part full bucket; only shift and
+/// right click pours, so a full bucket is never emptied by a click meant to scoop. `units` what it holds (`liquid::U` full).
+pub(crate) fn bucket_press(shift: bool, empty: bool, units: i64) -> Option<bool> {
+    if shift {
+        (!empty && units > 0).then_some(false)
+    } else {
+        (empty || units < engine::liquid::U).then_some(true)
+    }
+}
+
+#[test]
+fn the_bucket_scoops_on_right_click_and_pours_only_with_shift() {
+    let u = engine::liquid::U;
+    assert_eq!(bucket_press(false, true, 0), Some(true), "empty: scoops");
+    assert_eq!(bucket_press(false, false, u / 3), Some(true), "part full: scoops more");
+    assert_eq!(bucket_press(false, false, u), None, "full: right click alone never pours");
+    assert_eq!(bucket_press(true, false, u), Some(false), "shift pours");
+    assert_eq!(bucket_press(true, false, u / 3), Some(false), "a part full one too");
+    assert_eq!(bucket_press(true, true, 0), None, "nothing to pour");
+}
+
 /// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
 /// no pick-up takes the press, so a thing lying on a bed before leaves keeps its button.
 pub(crate) fn claims(thing_aimed: bool, bed: bool) -> bool {
@@ -1028,15 +1050,12 @@ impl App {
                 self.ate_at = self.start.elapsed().as_secs_f64();
                 self.audio.play("eat", None, 1.0, 1.0, false);
             }
-            // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
-            // empty one, or pours a full one out before the face aimed at; the server judges both. In creative
-            // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
+            // a bucket in hand (ADR 0217): right click scoops the fluid aimed at, again every SCOOP_S while held;
+            // shift and right click pours it out before the face aimed at (`bucket_press`); the server judges each.
+            // In creative too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
-                if let Some((_, before)) = self.aim {
-                    // a part full one aimed at a fluid takes more of it (a bucket holds a block, 1000 mB; bugs/2026-11-30_18-39-32)
-                    let part = self.inv.get(self.slot).copied().flatten().is_some_and(|s| (s.payload as i64) < engine::liquid::U);
-                    let fill = self.bucket_in_hand() == Some(true) || part && self.world.water.kind_in(&self.world.ground(), World::col(before), before.pos.z).is_some();
-                    self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+                if self.bucket_once() == Some(true) {
+                    self.scoop = Some(self.start.elapsed().as_secs_f64() + SCOOP_S);
                 }
             }
             // a prospecting tool on hard rock strikes it (ADR 0138)
@@ -1076,6 +1095,9 @@ impl App {
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
+                if a == "r" {
+                    self.scoop = None;
+                }
                 if a == "l" {
                     self.dig_again = false;
                 }
@@ -2362,6 +2384,29 @@ impl App {
         }
     }
 
+    /// One press of the place button with a bucket in hand (`bucket_press`), told to the server: what it asked
+    /// (`Some(true)` a scoop), None when there was nothing to ask.
+    fn bucket_once(&mut self) -> Option<bool> {
+        let (_, before) = self.aim?;
+        let units = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.payload as i64);
+        let fill = bucket_press(self.shift, self.bucket_in_hand()?, units)?;
+        self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+        Some(fill)
+    }
+
+    /// Each frame: the place button held with a bucket scoops on once a SCOOP_S (`scoop`) until it is full, let go,
+    /// or put away; a menu or the chat lets go.
+    pub(crate) fn scoop_repeat(&mut self, now: f64) {
+        if self.menu.is_some() || self.texting() || self.shift || self.bucket_in_hand().is_none() {
+            self.scoop = None;
+        }
+        if let Some(at) = self.scoop.filter(|at| now >= *at) {
+            // (a late frame does not bunch the scoops up; a full bucket asks nothing and waits)
+            self.scoop = Some(at.max(now - SCOOP_S) + SCOOP_S);
+            self.bucket_once();
+        }
+    }
+
     /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
     pub(crate) fn creative_repeat(&mut self, now: f64) {
         // a menu, the chat or a change of mode or tool lets go (its release may never come)
@@ -2897,6 +2942,7 @@ impl App {
         self.dig_step(self.start.elapsed().as_secs_f64());
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
+        self.scoop_repeat(self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {

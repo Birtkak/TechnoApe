@@ -325,12 +325,14 @@ name = "bucket"
 stack = 1
 look = "copper"
 melts = 1085.0
+tip = ["yellow: Hold right click on water to scoop it", "yellow: Shift and right click pours it out"]
 
 [[item]]
 name = "water bucket"
 stack = 1
 look = "ice"
 full = ["water", "bucket"]
+tip = ["yellow: Shift and right click pours it out", "yellow: Hold right click on water to fill it up"]
 
 # The telescope (bugs/2026-11-30_19-20-07): held, the place button held looks through it, the player's own view
 # narrowed 8x wherever it looks, the sky too; the wheel zooms it 2x to 64x.
