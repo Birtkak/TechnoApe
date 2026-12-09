@@ -69,15 +69,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   2; both faces). The text is read up to 16 m away.
   Light: `candle` (`F / C` plant fibre over clay, 2; weak), `lantern` (`I / T / I` iron ingots round a torch),
   `hanging lantern` (`F / I / T`; under the block above), `wall sconce` (`IT`, 2; on the wall you face),
-  `brazier` (`ICI / _I_` iron and coal), `chandelier` (`TIT / _I_ / TIT`; under the block above, the brightest),
+  `chandelier` (`TIT / _I_ / TIT`; under the block above, the brightest),
   `lamp post` (`T / S / S`; nearly two blocks tall), `fireplace` (`RRR / RTR / RRR` loose stones round a torch; its
-  mouth toward you). Candle, sconce, brazier, chandelier and fireplace are fires: out under water.
+  mouth toward you). Candle, sconce, chandelier and fireplace are fires: out under water.
   Furniture: `stool` (`P / S`), `bench` (`PPP / S S / S S`) and `armchair` (`P__ / PLP / S S`, leather) are seats
   (right click sits, jump stands up); `bookshelf` (`PPP / LLL / PPP`), `rug` (`FF / FF / FF`, 2; walked over),
   `side table` (`PP / SS`).
   Things the world moves: `weathervane` (`CI / _I / _S` copper, iron, a stick; its arrow points into the wind),
-  `wind chimes` (`S / F / C`; under the block above, swing and ring faster the harder it blows), `sundial`
-  (`_C_ / RRR`; the sun's shadow of its gnomon), `chimney` (`C C / C C / C C` clay, 4) and `chimney cap`
+  `wind chimes` (`S / F / C`; under the block above, swing and ring faster the harder it blows),
+  `chimney` (`C C / C C / C C` clay, 4) and `chimney cap`
   (`RRR / C C`; smokes while a fire, a torch or a working furnace is under it, down a flue of up to six cells of
   chimney or air), `pendulum clock` (`PGP / PCP / PPP`; swings and ticks). Factory dressing: `vent fan`
   (`_I_ / ISI / _I_`; on the wall you face, turning), `gauge` (`C / G` copper over glass, 2; its needle trembles),

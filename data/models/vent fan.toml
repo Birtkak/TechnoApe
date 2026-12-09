@@ -1,5 +1,5 @@
 # A draft vent fan (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron fan in a frame on the wall it was placed facing, turning); made by tools/paint_building.py.
+# boxes at 32 px a metre (a steel fan in a bolted frame on the wall it was placed facing, its pitched blades turning); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -28,9 +28,29 @@ size = [2, 20, 6]
 uv = [16, 8]
 
 [[part.boxes]]
+at = [4.5, 4.5, 25.5]
+size = [1, 1, 1]
+uv = [32, 8]
+
+[[part.boxes]]
+at = [26.5, 4.5, 25.5]
+size = [1, 1, 1]
+uv = [36, 8]
+
+[[part.boxes]]
+at = [4.5, 26.5, 25.5]
+size = [1, 1, 1]
+uv = [40, 8]
+
+[[part.boxes]]
+at = [26.5, 26.5, 25.5]
+size = [1, 1, 1]
+uv = [44, 8]
+
+[[part.boxes]]
 at = [6.0, 6.0, 31.0]
 size = [20, 20, 1]
-uv = [32, 8]
+uv = [48, 8]
 
 [[part]]
 name = "fan"
@@ -43,17 +63,19 @@ voxels = "."
 [[part.boxes]]
 at = [14.5, 14.5, 27.5]
 size = [3, 3, 3]
-uv = [74, 8]
+uv = [90, 8]
 
 [[part.boxes]]
 at = [7.0, 15.0, 28.5]
 size = [18, 2, 1]
-uv = [86, 8]
+turn = [25.0, 0.0, 0.0]
+uv = [0, 34]
 
 [[part.boxes]]
 at = [15.0, 7.0, 28.75]
 size = [2, 18, 1]
-uv = [0, 34]
+turn = [0.0, 25.0, 0.0]
+uv = [38, 34]
 
 [[clip]]
 name = "spin"

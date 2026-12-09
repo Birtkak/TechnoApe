@@ -782,9 +782,12 @@ mod tests {
         // and a candle stop no one; none is in the journal
         let lit = |n: &str| get(n).light.iter().sum::<f32>();
         assert!(lit("wall sconce 2") > 0.3 && lit("wall sconce 2") == lit("wall sconce") && get("wall sconce 3").flame && lit("candle") < lit("lantern") && lit("lantern") < lit("chandelier"));
-        assert!(!get("hanging lantern").flame && get("brazier").flame && get("fireplace 1").flame && lit("lamp post") > 0.5 && !get("candle").solid && get("candle").hangs);
+        assert!(!get("hanging lantern").flame && get("fireplace 1").flame && lit("lamp post") > 0.5 && !get("candle").solid && get("candle").hangs);
         assert!(get("stool").seat && get("bench 1").seat && get("armchair 3").seat && !get("bookshelf").seat && !get("rug").solid && get("side table").solid);
-        assert!(["candle", "lantern", "hanging lantern", "wall sconce", "brazier", "chandelier", "lamp post", "fireplace", "stool", "bench", "armchair", "bookshelf", "rug", "side table"].iter().all(|n| get(n).decor && get(n).model.as_deref() == Some(*n)));
+        assert!(["candle", "lantern", "hanging lantern", "wall sconce", "chandelier", "lamp post", "fireplace", "stool", "bench", "armchair", "bookshelf", "rug", "side table"].iter().all(|n| get(n).decor && get(n).model.as_deref() == Some(*n)));
+        // the brazier and the sundial were taken out of the game (the developer, 2026-12-09: "remove brazier",
+        // "drop the sundial": its gnomon cast no shadow it could be read by)
+        assert!(BLOCKS.defs.iter().flatten().all(|d| d.name != "brazier" && d.name != "sundial"));
         // a sign (family 4) and its twins take a text; no holder does
         assert!(get("wooden sign").sign.is_some() && get("wooden sign 3").sign == get("wooden sign").sign && get("hanging sign 1").sign.is_some() && get("wall shelf").sign.is_none() && get("wooden sign").shows.is_empty());
         // refused: two twins, twins of a turned row or of a rock with rubble, an id that is taken

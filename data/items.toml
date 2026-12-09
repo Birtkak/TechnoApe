@@ -12,7 +12,7 @@
 # any other line plain grey. Left out: the name alone.
 # shortcut: packs cannot be made yet (no recipes, crafting.md); /give hands them out.
 
-# The creative screen's tabs (ADR 0075, 0422; engine::items::TABS). A block listed here stands in that tab, in the
+# The creative screen's tabs (ADR 0075, 0423; engine::items::TABS). A block listed here stands in that tab, in the
 # order written. One not listed: ores takes every block data/minerals.toml names, rocks every layer of
 # data/rocks.toml, lights every block that gives light, nature the rest. A new block with a model must be listed
 # (a test refuses one left under nature); items holds the items of this file.
@@ -41,7 +41,7 @@ decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
     "chest", "barrel", "open crate", "flower pot", "planter", "wall shelf", "display stand", "tool rack",
     "wooden sign", "wall sign", "hanging sign", "banner", "flag", "curtain", "bunting", "weathervane", "wind chimes",
-    "sundial", "pendulum clock",
+    "pendulum clock",
 ]
 lights = ["electric lamp"]
 machines = [

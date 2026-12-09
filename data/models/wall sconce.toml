@@ -1,5 +1,5 @@
 # A draft wall sconce (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a torch in an iron bracket on the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a pitch torch in a riveted iron bracket on the wall it was placed facing, burning); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,29 +8,74 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [13.0, 9.0, 30.0]
-size = [6, 10, 2]
+at = [13.0, 8.0, 30.5]
+size = [6, 12, 1]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [15.0, 12.0, 23.0]
+at = [15.5, 9.5, 30.0]
+size = [1, 1, 1]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [15.5, 17.5, 30.0]
+size = [1, 1, 1]
+uv = [18, 0]
+
+[[part.boxes]]
+at = [15.0, 11.0, 24.0]
 size = [2, 2, 7]
-uv = [16, 0]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [15.0, 9.0, 26.0]
+size = [2, 2, 2]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [13.5, 13.0, 19.5]
+size = [5, 1, 5]
+uv = [48, 0]
 
 [[part.boxes]]
 at = [13.5, 14.0, 19.5]
-size = [5, 2, 5]
-uv = [34, 0]
+size = [5, 2, 1]
+uv = [68, 0]
 
 [[part.boxes]]
-at = [15.0, 16.0, 21.0]
-size = [2, 7, 2]
-uv = [54, 0]
+at = [13.5, 14.0, 23.5]
+size = [5, 2, 1]
+uv = [80, 0]
 
 [[part.boxes]]
-at = [14.5, 23.0, 20.5]
+at = [13.5, 14.0, 20.5]
+size = [1, 2, 3]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [17.5, 14.0, 20.5]
+size = [1, 2, 3]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [15.0, 14.0, 21.0]
+size = [2, 8, 2]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [14.5, 22.0, 20.5]
 size = [3, 3, 3]
-uv = [62, 0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [15.0, 24.5, 21.0]
+size = [2, 3, 2]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [15.5, 27.5, 21.5]
+size = [1, 2, 1]
+uv = [8, 13]
 
 # its flames (ADR 0050): the torch's small fire at each, while it stands placed
 [[point]]

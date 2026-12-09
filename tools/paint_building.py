@@ -886,137 +886,269 @@ def plain(ramp, seed, tone=4.5):
     return p
 
 
+def fire(seed, hot=False):
+    """A painted flame: white-yellow at its heart and tip, orange at its root (the look pass: the icon's flame,
+    moved onto the model, so it shows in hand and in the inventory too)."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6
+        if face == "bottom" or (face == "side" and y == h - 1):
+            return pc.R("ember", 5 + n)
+        if face == "top" or hot:
+            return pc.R("glint", 7)
+        if h > 3 and y >= h // 2:
+            return pc.R("ember", 6.2 + n - 0.6 * (x == w - 1))
+        return pc.R("yellow petal", 6.0 + n - 0.5 * (x == w - 1))
+    return p
+
+
+def flame(m, x, y, z, size=1.0):
+    """The flame at a model's point (x, y, z): a core whose foot sits on the wick or the coals, a tip over it."""
+    w, h = (3, 4) if size > 1 else (2, 3) if size >= 1 else (1, 3)
+    m.box((x - w / 2, y - 2, z - w / 2), (w, h, w), fire(("flame", m.name, x, y, z)))
+    m.box((x - 0.5, y - 2 + h, z - 0.5), (1, 2 if size >= 1 else 1, 1), fire(("flame tip", m.name, x, y, z), True))
+
+
 def glow(seed):
-    """A lantern's lit panes: bright at the middle, an iron bar down each edge."""
+    """A lantern's lit pane: bright at its middle where the flame is, softer to its edges."""
     def p(face, x, y, w, h):
         if face in ("top", "bottom"):
-            return pc.R("steel", 2)
-        edge = min(x, w - 1 - x)
-        return pc.R("steel", 2) if edge == 0 else pc.R("ember", 7 - 0.5 * edge % 2 - 2.0 * abs(y - h / 2) / h + (pc.rnd(seed, face, x, y) - 0.5))
+            return pc.R("ember", 4)
+        d = abs(x - (w - 1) / 2) / max(1, w) + abs(y - h * 0.55) / max(1, h)
+        return pc.R("yellow petal" if d < 0.12 else "ember", 6.6 if d < 0.12 else 6.4 - 2.2 * d + (pc.rnd(seed, face, x, y) - 0.5) * 0.4)
     return p
 
 
 def lantern_body(m, y, glass):
-    iron = lambda seed: pc.metal(seed, None, "steel")
-    m.box((11, y, 11), (10, 2, 10), iron(("lantern base", m.name)))
+    """An iron lantern: a stepped base, four corner posts round its glowing panes, a stepped cap and a ring."""
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    m.box((10.5, y, 10.5), (11, 1, 11), iron(("lantern foot", m.name)))
+    m.box((11, y + 1, 11), (10, 1, 10), iron(("lantern base", m.name)))
     m.box((12, y + 2, 12), (8, 9, 8), glass)
-    m.box((11, y + 11, 11), (10, 2, 10), iron(("lantern cap", m.name)))
-    m.box((14, y + 13, 14), (4, 1, 4), iron(("lantern top", m.name)))
+    for k, (x, z) in enumerate(((11, 11), (20, 11), (11, 20), (20, 20))):
+        m.box((x, y + 2, z), (1, 9, 1), iron(("lantern post", m.name, k)))
+    m.box((10.5, y + 11, 10.5), (11, 1, 11), iron(("lantern brim", m.name)))
+    m.box((12, y + 12, 12), (8, 1, 8), iron(("lantern cap", m.name)))
+    m.box((13.5, y + 13, 13.5), (5, 1, 5), iron(("lantern cap 2", m.name)))
+    m.box((15, y + 14, 15), (2, 1, 2), iron(("lantern top", m.name)))
+
+
+def ring(m, y, name):
+    """A carrying ring over a lantern: two sides and a top bar."""
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    for k, x in enumerate((13, 18)):
+        m.box((x, y, 15.5), (1, 3, 1), iron((name, "ring side", k)))
+    m.box((13.5, y + 3, 15.5), (5, 1, 1), iron((name, "ring top")))
+
+
+def chain(m, x, z, y0, y1, name):
+    """Links of chain from y0 up to y1, each turned a quarter from the last."""
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    y, k = y0, 0
+    while y < y1 - 0.5:
+        h = max(1, round(min(2, y1 - y)))
+        m.box((x - 0.5, y, z - 1) if k % 2 else (x - 1, y, z - 0.5), (1, h, 2) if k % 2 else (2, h, 1), iron((name, "link", k)))
+        y, k = y + 1.8, k + 1
 
 
 def rug_paint(seed):
-    """A woven rug: a red field, a pale border two pixels in, a pale diamond at its middle."""
+    """A woven rug: a red field, a pale border two pixels in, an indigo guard line, a pale lozenge at its middle with
+    an indigo heart, small stars in the field."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.8 - 0.4 * ((x + y) % 2)
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6 - 0.35 * ((x + y) % 2)
         if face != "top":
             return pc.R("red petal", 2.5 + n)
-        ring = min(x, w - 1 - x, y, h - 1 - y)
+        ring_ = min(x, w - 1 - x, y, h - 1 - y)
         diamond = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2)
-        if ring in (2, 3) or 5 <= diamond < 7 or ring == 0 and (x + y) % 3 == 0:
+        if ring_ == 0 and (x + y) % 3 == 0:
             return pc.R("hare pale", 5 + n)
-        return pc.R("red petal", (3.2 if diamond < 5 else 4.2) + n)
+        if ring_ in (2, 3) or 6 <= diamond < 8:
+            return pc.R("hare pale", 5 + n)
+        if ring_ == 4 or diamond < 2.5:
+            return pc.R("indigo", 3.5 + n)
+        if ring_ > 5 and diamond > 9 and (x % 6, y % 6) in ((2, 3), (3, 2), (3, 3), (4, 3), (3, 4)):
+            return pc.R("yellow petal", 4.5 + n)
+        return pc.R("red petal", (3.2 if diamond < 6 else 4.2) + n)
     return p
 
 
+def fringe(seed):
+    """A rug's fringe: pale threads with gaps between."""
+    def p(face, x, y, w, h):
+        return pc.R("hare pale", 4.6 + (pc.rnd(seed, x, y) - 0.5)) if x % 2 == 0 else None
+    return p
+
+
+def tufted(seed, every=6, ramp="leather"):
+    """Buttoned leather: soft cushions puffed between the buttons, a dark button at each crossing, a sheen."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.5
+        cx, cy = x % every - every / 2 + 0.5, y % every - every / 2 + 0.5
+        off = (y // every) % 2 * (every // 2)
+        bx, by = (x + off) % every, y % every
+        if face in ("top", "side") and w > every and h > every and bx == every // 2 and by == every // 2:
+            return pc.R(ramp, 1.2)
+        puff = 1.2 - 0.12 * (cx * cx + cy * cy)
+        base = 4.6 if face == "top" else 4.2 - 1.2 * y / max(1, h - 1)
+        return pc.R(ramp, base + puff * 0.6 + n + (0.8 if x == w // 4 else 0))
+    return bevel(p, 1.0, 0.6)
+
+
+def leg(m, x, z, top, seed, thick=3, paint=None):
+    """A leg that tapers: `thick` square at the seat, a pixel thinner for its lower half, a darker foot."""
+    paint = paint or wood
+    hi = round(top * 0.45)
+    m.box((x, top - hi, z), (thick, hi, thick), paint((seed, "upper")))
+    m.box((x + 0.5, 0.5, z + 0.5), (thick - 1, int(top - hi - 0.5), thick - 1), paint((seed, "lower")))
+    m.box((x + 0.25, 0, z + 0.25), (thick - 1, 1, thick - 1), paint((seed, "foot")))
+
+
 def light_and_furniture():
-    wood = pc.wood
-    iron = lambda seed: pc.metal(seed, None, "steel")
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    walnut = lambda seed, plank=0: grain(seed, plank, "walnut")  # noqa: E731
     written = []
     m = Lit("candle")
-    m.box((12, 0, 12), (8, 1, 8), plain("fired clay", "candle dish"))
-    m.box((14.5, 1, 14.5), (3, 7, 3), plain("tusk", "candle wax", 5.5))
-    written += m.write("sand", "a tallow candle on a clay dish", [(16, 9, 16)])
+    m.box((11.5, 0, 11.5), (9, 1, 9), glazed("candle dish", glaze="walnut"))
+    m.box((12.5, 1, 12.5), (7, 1, 7), glazed("candle dish rim", glaze="walnut"))
+    m.box((19.5, 0.5, 15), (3, 1, 2), glazed("candle dish handle", glaze="walnut"))
+    m.box((14.5, 1.5, 14.5), (3, 8, 3), plain("tusk", "candle wax", 5.5))
+    for k, (x, y, z) in enumerate(((14, 5, 15), (17.2, 7, 15.5), (15.5, 3, 17.2))):
+        m.box((x, y, z), (1, 3, 1), plain("tusk", ("candle drip", k), 6))
+    m.box((15.5, 9.5, 15.5), (1, 1, 1), plain("coal lump", "candle wick", 2))
+    flame(m, 16, 12.5, 16, 0.5)
+    written += m.write("sand", "a tallow candle, drips down its side, on a brown-glazed terracotta dish with a handle", [(16, 10.5, 16)])
     m = Built("lantern")
     lantern_body(m, 0, glow("lantern"))
-    m.box((15, 14, 15), (2, 2, 2), iron("lantern ring"))
-    written += m.write("hematite", "an iron lantern, its panes lit")
+    ring(m, 15, "lantern")
+    written += m.write("hematite", "an iron lantern: four posts round its lit panes, a stepped cap and a ring")
     m = Built("hanging lantern")
-    lantern_body(m, 13, glow("hanging lantern"))
-    m.box((15.5, 27, 15.5), (1, 5, 1), iron("lantern chain"))
+    lantern_body(m, 12, glow("hanging lantern"))
+    chain(m, 16, 16, 27, 32, "hanging lantern")
     written += m.write("hematite", "an iron lantern hung from the block above on a chain")
     m = Lit("wall sconce")
-    m.box((13, 9, 30), (6, 10, 2), iron("sconce plate"))
-    m.box((15, 12, 23), (2, 2, 7), iron("sconce arm"))
-    m.box((13.5, 14, 19.5), (5, 2, 5), iron("sconce cup"))
-    m.box((15, 16, 21), (2, 7, 2), wood("sconce stick"))
-    m.box((14.5, 23, 20.5), (3, 3, 3), plain("coal lump", "sconce head", 3))
-    written += m.write("hematite", "a torch in an iron bracket on the wall it was placed facing", [(16, 27, 22)])
-    m = Lit("brazier")
-    for k, (x, z) in enumerate(((9, 9), (21, 9), (15, 21))):
-        m.box((x, 0, z), (2, 10, 2), iron(("brazier leg", k)))
-    m.box((8, 10, 8), (16, 2, 16), iron("brazier bowl"))
-    for k, (at, size) in enumerate((((8, 12, 8), (16, 4, 2)), ((8, 12, 22), (16, 4, 2)), ((8, 12, 10), (2, 4, 12)), ((22, 12, 10), (2, 4, 12)))):
-        m.box(at, size, iron(("brazier rim", k)))
-    m.box((10, 12, 10), (12, 3, 12), plain("ember", "brazier coals", 5))
-    written += m.write("hematite", "an iron bowl of burning coals on three legs", [(13, 16, 13), (19, 16, 19), (16, 16.5, 15)])
+    m.box((13, 8, 30.5), (6, 12, 1), iron("sconce plate"))
+    for y in (9.5, 17.5):
+        nail(m, (15.5, y, 30))
+    m.box((15, 11, 24), (2, 2, 7), iron("sconce arm"))
+    m.box((15, 9, 26), (2, 2, 2), iron("sconce curl"))
+    m.box((13.5, 13, 19.5), (5, 1, 5), iron("sconce cup foot"))
+    for k, (at, size) in enumerate((((13.5, 14, 19.5), (5, 2, 1)), ((13.5, 14, 23.5), (5, 2, 1)), ((13.5, 14, 20.5), (1, 2, 3)), ((17.5, 14, 20.5), (1, 2, 3)))):
+        m.box(at, size, iron(("sconce cup", k)))
+    m.box((15, 14, 21), (2, 8, 2), wood("sconce stick"))
+    m.box((14.5, 22, 20.5), (3, 3, 3), rope("sconce head", "leather"))
+    flame(m, 16, 26.5, 22)
+    written += m.write("hematite", "a pitch torch in a riveted iron bracket on the wall it was placed facing, burning", [(16, 27, 22)])
     m = Lit("chandelier")
-    m.box((15.5, 24, 15.5), (1, 8, 1), iron("chandelier chain"))
+    chain(m, 16, 16, 24, 32, "chandelier")
     m.box((14, 20, 14), (4, 4, 4), iron("chandelier hub"))
+    m.box((15, 18, 15), (2, 2, 2), iron("chandelier drop"))
     m.box((3, 21.5, 15), (26, 2, 2), iron("chandelier bar x"))
     m.box((15, 21.25, 3), (2, 2, 26), iron("chandelier bar z"))
     flames = []
     for k, (x, y, z) in enumerate(((3, 23.5, 14.5), (26, 23.5, 14.5), (14.5, 23.25, 3), (14.5, 23.25, 26))):
-        m.box((x, y, z), (3, 4, 3), plain("tusk", ("chandelier candle", k), 5.5))
-        flames.append((x + 1.5, y + 5, z + 1.5))
-    written += m.write("hematite", "an iron cross of four candles hung from the block above", flames)
+        m.box((x - 1, y - 0.2, z - 1), (5, 1, 5), iron(("chandelier cup", k)))
+        m.box((x, y + 0.8, z), (3, 4, 3), plain("tusk", ("chandelier candle", k), 5.5))
+        flames.append((x + 1.5, y + 5.8, z + 1.5))
+        flame(m, x + 1.5, y + 6.3, z + 1.5, 0.5)
+    written += m.write("hematite", "an iron cross of four candles in drip cups, hung from the block above on a chain", flames)
     m = Built("lamp post")
-    m.box((12, 0, 12), (8, 3, 8), pc.stone("lamp post foot"))
-    m.box((14.5, 3, 14.5), (3, 43, 3), wood("lamp post"))
+    m.box((11, 0, 11), (10, 2, 10), stone("lamp post plinth"))
+    m.box((12.5, 2, 12.5), (7, 2, 7), stone("lamp post foot"))
+    m.box((14.5, 4, 14.5), (3, 42, 3), metal("lamp post", None, "wrought iron"))
+    for y in (12, 40):
+        m.box((14, y, 14), (4, 1, 4), metal(("lamp post collar", y), None, "wrought iron"))
     lantern_body(m, 46, glow("lamp post"))
-    written += m.write("log", "a post nearly two blocks tall with a lit lantern on it")
+    written += m.write("log", "an iron post nearly two blocks tall on a stone foot, collared, a lit lantern on it")
     m = Lit("fireplace")
     for k, x in enumerate((2, 24)):
-        m.box((x, 0, 8), (6, 22, 18), pc.stones(("fireplace pier", k)))
-    m.box((8, 0, 22), (16, 22, 4), plain("coal lump", "fireplace back", 2))
-    m.box((0, 22, 6), (32, 5, 20), pc.stones("fireplace mantel"))
-    m.box((6, 27, 12), (20, 5, 14), pc.stones("fireplace breast"))
+        m.box((x, 0, 8), (6, 22, 18), stones(("fireplace pier", k)))
+    m.box((8, 0, 22), (16, 22, 4), bricks("fireplace back"))
+    m.box((0, 22, 6), (32, 5, 20), stones("fireplace mantel"))
+    m.box((-1, 27, 5), (34, 2, 22), walnut("fireplace shelf", 0))
+    m.box((6, 29, 12), (20, 3, 14), stones("fireplace breast"))
+    m.box((1, 0, 2), (30, 1, 6), stone("fireplace hearth"))
     m.box((8, 0, 8), (16, 1, 14), plain("coal lump", "fireplace floor", 2.5))
-    m.box((10, 1, 12), (12, 3, 3), wood("fireplace log 0"))
-    m.box((11, 1, 16.5), (10, 3, 3), plain("ember", "fireplace log 1", 4))
-    written += m.write("stone", "a fieldstone hearth with a fire in it, its mouth toward the one who placed it", [(13, 5, 14), (19, 5, 15), (16, 5.5, 17)])
+    for k, x in enumerate((10, 21)):
+        m.box((x, 1, 8), (1, 4, 1), iron(("firedog", k)))
+        m.box((x, 1, 9), (1, 1, 11), iron(("firedog bar", k)))
+    m.box((10, 2, 12), (12, 3, 3), bark("fireplace log 0"))
+    m.box((11, 2, 16.5), (10, 3, 3), plain("ember", "fireplace log 1", 4))
+    pts = [(13, 5, 14), (19, 5, 15), (16, 5.5, 17)]
+    for x, y, z in pts:
+        flame(m, x, y + 1, z + 0.3, 1.5)
+    written += m.write("stone", "a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it", pts)
     m = Built("stool")
-    m.box((8, 11, 8), (16, 3, 16), wood("stool seat", 6))
+    m.box((9, 11, 8), (14, 3, 16), wood("stool seat"))
+    m.box((8, 11.1, 9), (16, 3, 14), wood("stool seat across"))
     for k, (x, z) in enumerate(((9, 9), (20, 9), (14.5, 20))):
-        m.box((x, 0, z), (3, 11, 3), wood(("stool leg", k)))
-    written += m.write("log", "a three-legged stool")
+        leg(m, x, z, 11, ("stool leg", k))
+    m.box((11, 4, 10), (10, 1, 1), wood("stool rung"))
+    written += m.write("log", "a three-legged stool, its seat's corners cut, its legs tapering, a rung")
     m = Built("bench")
-    m.box((1, 12, 9), (30, 3, 14), wood("bench seat", 7))
+    for k, z in enumerate((9, 16)):
+        m.box((1, 12, z), (30, 3, 7), wood(("bench seat plank", k)))
     for k, x in enumerate((3, 26)):
-        m.box((x, 0, 10), (3, 12, 12), wood(("bench leg", k)))
-    written += m.write("log", "a plank bench across the cell")
+        m.box((x, 1, 11), (3, 11, 10), wood(("bench leg", k)))
+        m.box((x - 0.5, 0, 9.5), (4, 1, 13), wood(("bench leg foot", k)))
+    m.box((6, 5, 15), (20, 2, 2), wood("bench stretcher"))
+    for x in (4, 27):
+        for z in (11, 19):
+            nail(m, (x, 14.4, z))
+    written += m.write("log", "a bench of two planks across the cell on footed trestles, a stretcher between them, nailed")
     m = Built("armchair")
     for k, (x, z) in enumerate(((5, 5), (24, 5), (5, 22), (24, 22))):
-        m.box((x, 0, z), (3, 10, 3), wood(("armchair leg", k)))
-    m.box((5, 10, 5), (22, 5, 20), plain("leather", "armchair seat", 4.5))
-    m.box((5, 15, 24), (22, 15, 3), plain("leather", "armchair back", 4))
-    for k, x in enumerate((3, 26)):
-        m.box((x, 15, 5), (3, 6, 19), wood(("armchair arm", k)))
-    written += m.write("log", "a leather armchair, its back to the wall it was placed facing")
+        leg(m, x, z, 10, ("armchair leg", k), 3, walnut)
+    m.box((5, 10, 5), (22, 2, 20), walnut("armchair rail"))
+    m.box((5.5, 12, 5.5), (21, 4, 18), tufted("armchair seat"))
+    m.box((5, 15, 23.5), (22, 15, 3), tufted("armchair back"))
+    m.box((4.5, 29.5, 23), (23, 2, 4), walnut("armchair crest"))
+    for k, x in enumerate((2.5, 26.5)):
+        m.box((x, 15.5, 5), (3, 6, 19), walnut(("armchair arm", k)))
+        m.box((x - 0.5, 18, 4), (4, 4, 3), walnut(("armchair scroll", k)))
+    written += m.write("log", "a buttoned leather armchair in a walnut frame, scrolled arms, tapering legs, its back to the wall it was placed facing")
     m = Built("bookshelf")
     for k, x in enumerate((0, 30)):
-        m.box((x, 0, 4), (2, 32, 24), wood(("bookshelf side", k)))
-    m.box((2, 0, 26), (28, 32, 2), wood("bookshelf back"))
-    for k, (y, h) in enumerate(((0, 2), (10, 1), (20, 1), (30, 2))):
-        m.box((2, y, 4), (28, h, 22), wood(("bookshelf shelf", k), 7))
-    spines = ("red petal", "meadow green", "mandrill blue", "leather", "tusk")
+        m.box((x, 1, 4), (2, 30, 24), walnut(("bookshelf side", k)))
+    m.box((2, 1, 26), (28, 30, 2), walnut("bookshelf back"))
+    for k, (y, h) in enumerate(((1, 1), (10, 1), (20, 1), (30, 1))):
+        m.box((2, y, 4), (28, h, 22), walnut(("bookshelf shelf", k), 7))
+    m.box((-0.5, 31, 3), (33, 2, 25), walnut("bookshelf crown"))
+    m.box((-0.5, 0, 3.5), (33, 1, 24), walnut("bookshelf plinth"))
+    spines = ("red petal", "glaze green", "indigo", "leather", "tusk", "walnut")
     for row, y in enumerate((2, 11, 21)):
         x = 3
         while x < 27:
             w = 2 + int(pc.rnd("book w", row, x) * 3)
             w = min(w, 29 - x)
             h = 6 + int(pc.rnd("book h", row, x) * 3)
-            m.box((x, y, 8), (w, h, 14), plain(spines[int(pc.rnd("book c", row, x) * len(spines))], ("book", row, x), 4))
+            m.box((x, y, 8 + pc.rnd("book in", row, x)), (w, h, 13), spine(spines[int(pc.rnd("book c", row, x) * len(spines))], ("book", row, x)))
             x += w
-    written += m.write("log", "a plank case of three shelves of books, its back to the wall it was placed facing")
+    written += m.write("log", "a walnut case, crowned, of three shelves of books with gilt bands, its back to the wall it was placed facing")
     m = Built("rug")
-    m.box((1, 0, 1), (30, 1, 30), rug_paint("rug"))
-    written += m.write("hematite", "a woven rug: a red field, a pale border and diamond")
+    m.box((1, 0, 2), (30, 1, 28), rug_paint("rug"))
+    for k, z in enumerate((0, 30)):
+        m.box((2, 0.2, z), (28, 0, 2), fringe(("rug fringe", k)))
+    written += m.write("hematite", "a woven rug: a red field with stars, pale borders, an indigo-hearted lozenge, fringed ends")
     m = Built("side table")
-    m.box((6, 13, 6), (20, 2, 20), wood("side table top", 6))
-    for k, (x, z) in enumerate(((7, 7), (23, 7), (7, 23), (23, 23))):
-        m.box((x, 0, z), (2, 13, 2), wood(("side table leg", k)))
-    written += m.write("log", "a low small table")
+    m.box((5.5, 13, 5.5), (21, 2, 21), walnut("side table top"))
+    m.box((7, 10, 7), (18, 3, 18), walnut("side table apron"))
+    m.box((12, 10.5, 6.6), (8, 2, 1), walnut("side table drawer"))
+    m.box((15.5, 11, 5.8), (1, 1, 1), metal("side table knob", None, "bronze"))
+    for k, (x, z) in enumerate(((7, 7), (22.5, 7), (7, 22.5), (22.5, 22.5))):
+        leg(m, x, z, 10, ("side table leg", k), 3, walnut)
+    written += m.write("log", "a small walnut table with a drawer, its legs tapering")
     return written
+
+
+def spine(ramp, seed):
+    """A book's spine: cloth or leather, a gilt band near each end, the page edges pale on its top."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6
+        if face == "top":
+            return pc.R("tusk", 5.5 + n) if 0 < y < h - 1 else pc.R(ramp, 4 + n)
+        if face == "side" and y == 1 and w > 1:
+            return pc.R("gold nugget", 3.6 + n)
+        return pc.R(ramp, 4.2 - 1.0 * y / max(1, h - 1) + n)
+    return bevel(p, 1.0, 0.6)
 
 
 # --- family 6: things the world moves, and factory dressing. The game plays a model's state `vane` at the wind's
@@ -1063,145 +1195,262 @@ class Moved(Built):
         return files
 
 
-def bricks(seed, hole=0):
-    """Fired bricks in courses, dark mortar; `hole`: the top's middle is a dark flue, that many pixels in."""
+def bricks(seed, hole=0, soot=0.0):
+    """Red bricks in courses, pale lime mortar between them, each brick its own tone (the developer's call, left
+    open by the last pass: red brick, not grey); `hole`: the top's middle is a dark flue, that many pixels in;
+    `soot`: the share of the side's height, from its top, blackened by smoke."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.9
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.8
         if face in ("top", "bottom"):
             if hole and min(x, w - 1 - x, y, h - 1 - y) >= hole:
                 return pc.R("coal lump", 1 + n * 0.3)
-            return pc.R("fired clay", 4.5 + n)
+            if hole and min(x, w - 1 - x, y, h - 1 - y) == hole - 1:
+                return pc.R("coal lump", 2.5 + n * 0.3)
+            return pc.R("brick", 4.2 + n)
         row = y // 4
+        dark = 2.4 * max(0.0, 1 - y / max(1, soot * h)) if soot else 0
         if y % 4 == 3 or (x + 4 * (row % 2)) % 8 == 7:
-            return pc.R("pebble", 2 + n * 0.4)
-        return pc.R("fired clay", 4.6 - 1.5 * y / max(1, h - 1) + n + (pc.rnd(seed, face, row, (x + 4 * (row % 2)) // 8) - 0.5) * 1.5)
+            return pc.R("pebble", 4.6 + n * 0.4 - dark)
+        t = 4.6 - 1.2 * y / max(1, h - 1) + n + (pc.rnd(seed, face, row, (x + 4 * (row % 2)) // 8) - 0.5) * 1.8
+        return pc.R("brick", t + (0.8 if y % 4 == 0 else 0) - dark)
     return p
 
 
 def staves(seed):
-    """A barrel's side: staves with an iron hoop near each end; its top the lid's boards."""
+    """A barrel's side: oak staves running up it, a dark joint between, each its own tone; its top the lid's boards."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x // 3, y) - 0.5) * 0.9
+        n = (pc.rnd(seed, face, x // 3, y) - 0.5) * 0.6 + (pc.rnd(seed, face, x, y) - 0.5) * 0.4
         if face in ("top", "bottom"):
-            return pc.R("bench wood", (2.0 if min(x, w - 1 - x, y, h - 1 - y) == 0 else 4.4) + n)
-        if y in (3, 4, h - 5, h - 4):
-            return pc.R("steel", 3.5 + n * 0.5)
-        return pc.R("bench wood", (2.6 if x % 4 == 3 else 4.6 - 1.6 * abs(y - h / 2) / h) + n)
-    return p
+            return pc.R("bench wood", (2.0 if min(x, w - 1 - x, y, h - 1 - y) == 0 or x % 5 == 4 else 4.6) + n)
+        if x % 4 == 3:
+            return pc.R("bench wood", 1.8)
+        return pc.R("bench wood", 4.5 - 1.2 * y / max(1, h - 1) + n + (pc.rnd(seed, face, "stave", x // 4) - 0.5) * 1.4)
+    return bevel(p, 1.0, 0.6)
 
 
 def grate(seed):
-    """An iron grate: bars every fourth pixel, the holes cut out."""
+    """An iron grate: bars every fourth pixel, the holes cut out, the bars' tops worn bright."""
+    base = metal(seed, None, "wrought iron")
+
     def p(face, x, y, w, h):
         if face in ("top", "bottom") and min(x, w - 1 - x, y, h - 1 - y) > 1 and x % 4 not in (0, 1) and y % 4 not in (0, 1):
             return None
-        return pc.R("steel", 3.5 + (pc.rnd(seed, face, x, y) - 0.5) * 1.2 + (1 if face == "top" else 0))
+        c = base(face, x, y, w, h)
+        return shade(c, 1) if face == "top" and (x + y) % 4 == 0 else c
     return p
 
 
 def stripes(seed):
+    """Hazard stripes, yellow and black, the paint chipped to the iron here and there."""
     def p(face, x, y, w, h):
         n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6
         if min(x, w - 1 - x, y, h - 1 - y) == 0:
             return pc.R("steel", 2.5 + n)
+        if pc.rnd(seed, face, x // 2, y // 2, "chip") > 0.95:
+            return pc.R("wrought iron", 3 + n)
         return pc.R("yellow petal", 5 + n) if (x + y) // 4 % 2 == 0 else pc.R("coal lump", 1.5 + n)
     return p
 
 
-def dial(seed, marks):
-    """A pale face with dark marks round its edge (a clock's, a gauge's, a sundial's hours)."""
+def dial(seed, marks, rim="bronze", red=False):
+    """A round enamelled face in a square plate: a metal rim, hour marks round its edge, `red`: a red arc for the
+    danger end (a gauge's)."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.5
-        ring = min(x, w - 1 - x, y, h - 1 - y)
-        if ring == 0:
-            return pc.R("copper nugget", 3 + n)
-        if ring == 1 and (x + y) % marks == 0:
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.4
+        if face != "side" or w < 6 or h < 6:
+            return pc.R(rim, 4 + n)
+        cx, cy = (w - 1) / 2, (h - 1) / 2
+        r = math.hypot(x - cx, y - cy) / (min(w, h) / 2)
+        a = math.atan2(y - cy, x - cx)
+        if r > 0.92:
+            return pc.R(rim, 3.2 + n + (1.5 if y < cy and x < cx else 0))
+        if 0.66 < r <= 0.92 and int((a + math.pi) / (2 * math.pi) * marks * 4 + 0.5) % 4 == 0:
             return pc.R("coal lump", 1.5)
-        return pc.R("tusk", 5.5 + n)
+        if red and 0.6 < r <= 0.92 and -0.9 < a < -0.1:
+            return pc.R("red petal", 4)
+        if 0.18 < r < 0.3 and x < cx and y < cy:
+            return pc.R("glint", 7)
+        return pc.R("tusk", 5.6 + n - 0.6 * r)
     return p
 
 
 def world_moved():
-    wood = pc.wood
-    iron = lambda seed: pc.metal(seed, None, "steel")
-    copper = lambda seed: pc.metal(seed)
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    copper = lambda seed: metal(seed)  # noqa: E731
+    walnut = lambda seed, plank=0: grain(seed, plank, "walnut")  # noqa: E731
     written = []
-    # a weathervane: a post and a fixed cross, the arrow on it turned into the wind
+    # a weathervane: a post on a plate, a fixed cross with balls at its ends, the arrow on it turned into the wind
     m = Moved("weathervane")
-    m.box((15, 0, 15), (2, 19, 2), iron("vane post"))
+    m.box((13, 0, 13), (6, 1, 6), iron("vane plate"))
+    m.box((15, 0.5, 15), (2, 19, 2), iron("vane post"))
     m.box((7, 13, 15.5), (18, 1, 1), iron("vane cross x"))
     m.box((15.5, 13.25, 7), (1, 1, 18), iron("vane cross z"))
+    for k, (x, z) in enumerate(((5.5, 15), (24.5, 15), (15, 5.5), (15, 24.5))):
+        m.box((x, 12.5, z), (2, 2, 2), copper(("vane ball", k)))
     m.part("vane", [4, 5, 4])
-    m.box((15.5, 20, 4), (1, 2, 24), copper("vane shaft"))
-    m.box((14.5, 19.5, 26), (3, 3, 3), copper("vane head"))
-    m.box((15.75, 18, 2), (1, 6, 7), copper("vane tail"))
-    m.box((15.25, 19, 15.25), (2, 1, 2), copper("vane hub"))
+    m.box((15.5, 20, 4), (1, 2, 22), copper("vane shaft"))
+    m.box((14, 19.5, 25), (4, 3, 2), copper("vane head"))
+    m.box((14.5, 20, 27), (3, 2, 2), copper("vane head 2"))
+    m.box((15.5, 20.5, 29), (1, 1, 2), copper("vane tip"))
+    m.box((15.75, 17, 1), (1, 8, 4), copper("vane tail"))
+    m.box((15.75, 18.5, 5), (1, 5, 3), copper("vane tail 2"))
+    m.box((15, 19, 15), (2, 1, 2), copper("vane hub"))
     keys = [("vane", k, [0, 90 * k, 0]) for k in range(5)]
-    written += m.write("copper", "an iron post with a copper arrow that turns into the wind", clip("turn", 4.0, keys) + state("vane", "turn"))
-    # wind chimes: five tubes under a disc, each swinging; two ring a turn of the clip
+    written += m.write("copper", "an iron post with a copper arrow, fletched, that turns into the wind over a cross of balls", clip("turn", 4.0, keys) + state("vane", "turn"))
+    # wind chimes: five tubes under a stepped disc, each swinging; two ring a turn of the clip
     m = Moved("wind chimes")
-    m.box((15.5, 29, 15.5), (1, 3, 1), pc.rock("cord", "chime cord"))
-    m.box((11, 28, 11), (10, 1, 10), wood("chime disc"))
+    m.box((15.5, 30, 15.5), (1, 2, 1), rope("chime cord"))
+    m.box((13, 29, 13), (6, 1, 6), walnut("chime disc top"))
+    m.box((11, 28, 11), (10, 1, 10), walnut("chime disc"))
     parts = []
     for k, (x, z, length) in enumerate(((12, 12, 10), (19, 12, 13), (12, 19, 15), (19, 19, 12), (15.5, 15.5, 17))):
         m.part(f"tube {k}", [(x + 0.5) / 4, 7, (z + 0.5) / 4])
         m.box((x, 28 - length, z), (1, length, 1), copper(("chime tube", k)))
         parts.append((f"tube {k}", 0 if k % 2 else 2, 7 + k, 0.19 * k))
-    written += m.write("copper", "five copper tubes hung under a wooden disc from the block above", clip("sway", 8.0, swing(parts, 8.0, 16), ((1.3, "chime.ring"), (5.1, "chime.ring"), (5.6, "chime.ring"))) + state("wind", "sway"))
-    # a sundial: the sun's own shadow of its gnomon tells the hour
-    m = Built("sundial")
-    m.box((10, 0, 10), (12, 10, 12), pc.stone("sundial foot"))
-    m.box((6, 10, 6), (20, 2, 20), dial("sundial plate", 4))
-    for k in range(3):
-        m.box((15.5, 12 + 3 * k, 10 + 4 * k), (1, 3, 12 - 4 * k), copper(("gnomon", k)))
-    written += m.write("stone", "a stone dial with a copper gnomon: the sun's shadow tells the hour")
+    written += m.write("copper", "five copper tubes hung under a walnut disc from the block above", clip("sway", 8.0, swing(parts, 8.0, 16), ((1.3, "chime.ring"), (5.1, "chime.ring"), (5.6, "chime.ring"))) + state("wind", "sway"))
     m = Built("chimney")
-    m.box((4, 0, 4), (24, 32, 24), bricks("chimney", 4))
-    written += m.write("stone", "a brick stack with its flue")
+    m.box((4, 0, 4), (24, 26, 24), bricks("chimney"))
+    m.box((3, 26, 3), (26, 2, 26), bricks("chimney corbel"))
+    m.box((4, 28, 4), (24, 4, 24), bricks("chimney top", 4, 1.0))
+    written += m.write("stone", "a red brick stack, a corbelled course near its top, sooted round its flue")
     m = Moved("chimney cap")
-    m.box((4, 0, 4), (24, 4, 24), bricks("chimney cap collar", 4))
+    m.box((4, 0, 4), (24, 4, 24), bricks("chimney cap collar", 4, 0.6))
     for k, (x, z) in enumerate(((6, 6), (24, 6), (6, 24), (24, 24))):
-        m.box((x, 4, z), (2, 6, 2), pc.stone(("cap post", k)))
-    m.box((3, 10, 3), (26, 2, 26), pc.stone("cap slab"))
+        m.box((x, 4, z), (2, 6, 2), bricks(("cap post", k)))
+    m.box((3, 10, 3), (26, 2, 26), stone("cap slab"))
+    m.box((6, 12, 6), (20, 1, 20), stone("cap slab top"))
     more = NL.join(["", "# where its smoke rises (ADR 0050)", "[[point]]", 'name = "flue"', 'part = "body"', "at = [4.0, 1.75, 4.0]", ""]) + state("over fire", None, (("smoke", "flue"),))
-    written += m.write("stone", "a stone slab on four posts over a brick collar: it smokes while a fire burns under it", more)
-    # a vent fan in a frame on the wall, its blades turning
+    written += m.write("stone", "a stone slab on four brick piers over a red brick collar: it smokes while a fire burns under it", more)
+    # a vent fan in a bolted frame on the wall, its pitched blades turning
     m = Moved("vent fan")
     for k, (at, size) in enumerate((((4, 26, 26), (24, 2, 6)), ((4, 4, 26), (24, 2, 6)), ((4, 6, 26), (2, 20, 6)), ((26, 6, 26), (2, 20, 6)))):
-        m.box(at, size, iron(("fan frame", k)))
-    m.box((6, 6, 31), (20, 20, 1), plain("coal lump", "fan back", 1.5))
+        m.box(at, size, metal(("fan frame", k), None, "steel"))
+    for x, y in ((4.5, 4.5), (26.5, 4.5), (4.5, 26.5), (26.5, 26.5)):
+        nail(m, (x, y, 25.5))
+    m.box((6, 6, 31), (20, 20, 1), louvre("fan back"))
     m.part("fan", [4, 4, 7.25])
-    m.box((14.5, 14.5, 27.5), (3, 3, 3), iron("fan hub"))
-    m.box((7, 15, 28.5), (18, 2, 1), iron("fan blade x"))
-    m.box((15, 7, 28.75), (2, 18, 1), iron("fan blade y"))
+    m.box((14.5, 14.5, 27.5), (3, 3, 3), metal("fan hub", None, "steel"))
+    m.box((7, 15, 28.5), (18, 2, 1), metal("fan blade x", None, "steel"), (25, 0, 0))
+    m.box((15, 7, 28.75), (2, 18, 1), metal("fan blade y", None, "steel"), (0, 25, 0))
     keys = [("fan", 0.3 * k, [0, 0, 90 * k]) for k in range(5)]
-    written += m.write("hematite", "an iron fan in a frame on the wall it was placed facing, turning", clip("spin", 1.2, keys) + state("placed", "spin"))
-    # a gauge on the wall, its needle trembling
+    written += m.write("hematite", "a steel fan in a bolted frame on the wall it was placed facing, its pitched blades turning", clip("spin", 1.2, keys) + state("placed", "spin"))
+    # a gauge on the wall, its needle trembling, on a pipe with a valve
     m = Moved("gauge")
-    m.box((15, 3, 29.5), (2, 7, 2), copper("gauge pipe"))
-    m.box((10, 10, 29), (12, 12, 3), dial("gauge face", 3))
+    m.box((15, 0, 29.5), (2, 10, 2), copper("gauge pipe"))
+    m.box((13, 4, 27.8), (6, 1, 1), plain("red petal", "gauge valve x", 3.5))
+    m.box((15.5, 1.5, 27.9), (1, 6, 1), plain("red petal", "gauge valve y", 3.5))
+    m.box((15.6, 4.2, 28.6), (1, 1, 1), metal("gauge valve stem", None, "steel"))
+    m.box((11, 10, 29), (10, 12, 3), metal("gauge case", None, "bronze"))
+    m.box((10, 11, 29.2), (12, 10, 3), metal("gauge case across", None, "bronze"))
+    m.box((10.5, 10.5, 28.6), (11, 11, 1), dial("gauge face", 8, red=True))
     m.part("needle", [4, 4, 7.1])
-    m.box((15.5, 16, 28.5), (1, 5, 1), plain("red petal", "gauge needle", 4))
+    m.box((15.5, 16, 28.2), (1, 5, 1), plain("red petal", "gauge needle", 4))
     keys = [("needle", t, [0, 0, a]) for t, a in ((0, 20), (0.4, 26), (0.9, 17), (1.5, 24), (2.1, 14), (2.6, 23), (3.0, 20))]
-    written += m.write("copper", "a copper gauge on the wall it was placed facing, its needle trembling", clip("tremble", 3.0, keys) + state("placed", "tremble"))
+    written += m.write("copper", "a bronze gauge on a copper pipe with a red valve wheel, on the wall it was placed facing, its needle trembling", clip("tremble", 3.0, keys) + state("placed", "tremble"))
+    # a barrel: oak staves bulging at its middle, four iron hoops, a bung in its lid
     m = Built("barrel")
-    m.box((6, 0, 6), (20, 28, 20), staves("barrel"))
-    written += m.write("log", "an oak barrel with two iron hoops")
+    m.box((7, 0, 7), (18, 8, 18), staves("barrel foot"))
+    m.box((6, 8, 6), (20, 12, 20), staves("barrel belly"))
+    m.box((7, 20, 7), (18, 8, 18), staves("barrel head"))
+    for k, (o, y, s) in enumerate(((6.5, 3, 19), (5.5, 9.5, 21), (5.5, 17.5, 21), (6.5, 24, 19))):
+        m.box((o, y, o), (s, 1, s), iron(("barrel hoop", k)))
+    m.box((19, 28, 15), (2, 1, 2), wood("barrel bung"))
+    written += m.write("log", "an oak barrel bulging at its middle, four iron hoops, a bung in its lid")
     m = Built("catwalk")
     m.box((0, 29, 0), (32, 3, 32), grate("catwalk"))
-    written += m.write("hematite", "an iron grate to walk on, at the top of its cell")
+    for k, (at, size) in enumerate((((0, 27, 0), (32, 2, 2)), ((0, 27, 30), (32, 2, 2)), ((0, 27, 2), (2, 2, 28)), ((30, 27, 2), (2, 2, 28)))):
+        m.box(at, size, iron(("catwalk angle", k)))
+    written += m.write("hematite", "an iron grate to walk on in an angle-iron frame, at the top of its cell")
     m = Built("hazard plate")
     m.box((4, 8, 31), (24, 16, 1), stripes("hazard plate"))
-    written += m.write("hematite", "a plate of yellow and black stripes on the wall it was placed facing")
-    # a pendulum clock: a tall case against the wall, the pendulum swinging in front, a tick each way
+    for x, y in ((5, 9), (26, 9), (5, 22), (26, 22)):
+        nail(m, (x, y, 30.4))
+    written += m.write("hematite", "a bolted plate of yellow and black stripes, chipped, on the wall it was placed facing")
+    # a pendulum clock: a walnut longcase against the wall, a hood and a crown, its pendulum swinging in front, a
+    # tick each way
     m = Moved("pendulum clock")
-    m.box((9, 0, 23), (14, 32, 8), wood("clock case"))
-    m.box((11, 21, 22), (10, 9, 1), dial("clock face", 3))
+    m.box((8, 0, 22), (16, 3, 10), walnut("clock plinth"))
+    m.box((9, 3, 23), (14, 17, 8), walnut("clock trunk"))
+    m.box((8, 20, 22), (16, 11, 10), walnut("clock hood"))
+    m.box((7.5, 31, 21.5), (17, 2, 11), walnut("clock crown"))
+    for k, (at, size) in enumerate((((10, 4, 22.6), (12, 1, 1)), ((10, 18, 22.6), (12, 1, 1)), ((10, 5, 22.6), (1, 13, 1)), ((21, 5, 22.6), (1, 13, 1)))):
+        m.box(at, size, metal(("clock trim", k), None, "bronze"))
+    m.box((10.5, 21.5, 21.6), (11, 8, 1), dial("clock face", 12, "gold nugget"))
+    m.box((15.5, 25, 21.3), (1, 3, 1), plain("coal lump", "clock hour hand", 1.5))
+    m.box((16, 25.5, 21.1), (4, 1, 1), plain("coal lump", "clock minute hand", 1.5))
     m.part("pendulum", [4, 5, 5.375])
-    m.box((15.5, 8, 21.5), (1, 12, 1), copper("pendulum rod"))
-    m.box((14.5, 5, 21.25), (3, 3, 1), copper("pendulum bob"))
-    written += m.write("log", "a tall oak clock against the wall it was placed facing, its pendulum swinging", clip("swing", 2.0, swing([("pendulum", 2, 11, 0.0)], 2.0), ((0.5, "clock.tick"), (1.5, "clock.tick"))) + state("placed", "swing"))
-    return written
+    m.box((15.5, 8, 21.5), (1, 12, 1), metal("pendulum rod", None, "bronze"))
+    m.box((14, 4, 21.25), (4, 4, 1), metal("pendulum bob", None, "gold nugget"))
+    written += m.write("log", "a walnut longcase clock against the wall it was placed facing, a gilt dial, its brass pendulum swinging", clip("swing", 2.0, swing([("pendulum", 2, 11, 0.0)], 2.0), ((0.5, "clock.tick"), (1.5, "clock.tick"))) + state("placed", "swing"))
+    return written + blockcutter()
+
+
+def louvre(seed):
+    """A vent's back: dark slats with light between, sloping down."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.4
+        return pc.R("steel", (3.5 if y % 3 == 0 else 1.2) + n)
+    return p
+
+
+def toothed(seed):
+    """A saw blade: worn copper, its top row cut into teeth, their tips bright."""
+    base = metal(seed, None, "copper nugget")
+
+    def p(face, x, y, w, h):
+        if face == "side" and y == 0 and x % 2:
+            return None
+        if face == "side" and y <= 1:
+            return pc.R("copper nugget", 7)
+        return base(face, x, y, w, h)
+    return p
+
+
+def slab(seed):
+    """The cutter's slab: worn pebble stone, a dark slot down its middle where the blade comes through."""
+    base = stone(seed)
+
+    def p(face, x, y, w, h):
+        if face == "top" and 4 <= x < w - 4 and abs(y - h / 2) < 1:
+            return pc.R("coal lump", 1)
+        return base(face, x, y, w, h)
+    return p
+
+
+def ruler(seed):
+    """The guide fence: walnut, its top marked off every two pixels, longer every eight."""
+    base = grain(seed, ramp="walnut")
+
+    def p(face, x, y, w, h):
+        if face == "top" and y < (2 if x % 8 == 0 else 1) and x % 2 == 0:
+            return pc.R("tusk", 6)
+        return base(face, x, y, w, h)
+    return p
+
+
+def blockcutter():
+    """The BlockCutter (ADR 0420, drawn here since the look pass): a bench of dressed stone on a plinth under a slab
+    with a slot, a toothed copper blade through it on a bolted hub, a walnut guide fence marked off, a hand wheel at
+    its side and a drawer for the dust."""
+    m = Built("blockcutter", w=256)
+    m.box((1, 0, 1), (30, 2, 30), stone("cutter plinth"))
+    m.box((2, 2, 2), (28, 13, 28), stones("cutter base"))
+    m.box((0, 15, 0), (32, 4, 32), slab("cutter top"))
+    m.box((8, 17, 15.5), (16, 12, 1), toothed("cutter blade"))
+    m.box((6, 18, 15.6), (20, 8, 1), toothed("cutter blade across"))
+    m.box((14, 19, 14.5), (4, 4, 3), metal("cutter hub", None, "steel"))
+    m.box((15, 20, 14.1), (2, 2, 1), metal("cutter bolt", None, "steel"))
+    m.box((2, 19, 26), (28, 3, 3), ruler("cutter fence"))
+    m.box((32, 6, 13), (1, 6, 6), metal("cutter wheel", None, "wrought iron"))
+    m.box((33, 8.5, 15.5), (2, 1, 1), wood("cutter wheel handle"))
+    m.box((10, 5, 1.5), (12, 5, 1), wood("cutter drawer"))
+    m.box((15, 7, 0.9), (2, 1, 1), metal("cutter drawer pull", None, "bronze"))
+    for k, (at, size) in enumerate((((5, 19, 6), (2, 1, 1)), ((24, 19, 8), (1, 1, 2)), ((21, 19, 4), (1, 1, 1)))):
+        m.box(at, size, stone(("cutter chip", k)))
+    files = m.write("stone", "a bench of dressed stone, a toothed copper saw through its slotted slab, a walnut fence marked off, a hand wheel, a dust drawer")
+    path = pc.OUT / "blockcutter.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("ADR 0419", "ADR 0420"), encoding="utf-8")
+    return files
 
 
 def family_1():
