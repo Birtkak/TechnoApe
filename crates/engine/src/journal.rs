@@ -1,12 +1,15 @@
 //! The journal (docs/design/journal.md, ADR 0150): the entries are `data/journal.toml`'s rows, checked at load,
 //! and the recipes' pages. Every entry is readable from the start (draft ADR journal-open): nothing is noticed, learned or
 //! unlocked by doing or seeing; the rows' triggers and `points_at` are still read and checked, so the data and the
-//! saves that name states load, but they gate nothing.
+//! saves that name states load, but they gate nothing. An entry is ticked as done once an ape has had one of
+//! its `known_by` things (ADR 0405): a mark in the book, no more.
+use std::collections::HashMap;
 use crate::blocks::BLOCKS;
 use crate::items::Items;
 use serde::{Deserialize, Serialize};
 
-/// An entry's state for one ape, in the order it rises.
+/// An entry's state for one ape: `Known` is done, ticked in the book (ADR 0405); `Unknown` not yet. `Noticed`
+/// is only in saves from before ADR 0302 and counts as not done.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum State {
     #[default]
@@ -50,7 +53,8 @@ pub struct Entry {
     pub title: String,
     pub question: String,
     pub text: String,
-    /// What raised it before draft ADR journal-open, read and checked, gating nothing.
+    /// What raised it before draft ADR journal-open, read and checked, gating nothing; having a `have:` thing of
+    /// `known_by` ticks the entry as done (ADR 0405).
     pub noticed_by: Vec<Trigger>,
     pub known_by: Vec<Trigger>,
     /// The entries its page leads to, by index.
@@ -122,6 +126,22 @@ struct File {
 pub struct Journal {
     pub entries: Vec<Entry>,
     pub groups: Vec<Group>,
+    /// The entries a thing ticks as done when an ape has it (`had`), by index.
+    have: HashMap<u16, Vec<usize>>,
+}
+
+/// `Journal::have` of these entries: each `have:` of `known_by`.
+/// shortcut: a `look:` in `known_by` ticks nothing (no row has one), when a row needs a tick by looking.
+fn ticked_by(entries: &[Entry]) -> HashMap<u16, Vec<usize>> {
+    let mut have: HashMap<u16, Vec<usize>> = HashMap::new();
+    for (k, e) in entries.iter().enumerate() {
+        for t in &e.known_by {
+            if let Trigger::Have(i) = *t {
+                have.entry(i).or_default().push(k);
+            }
+        }
+    }
+    have
 }
 
 impl Journal {
@@ -180,7 +200,7 @@ impl Journal {
             entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]) });
         }
         shelve(&mut entries);
-        Ok(Journal { entries, groups: f.group })
+        Ok(Journal { have: ticked_by(&entries), entries, groups: f.group })
     }
 
     /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
@@ -251,6 +271,7 @@ impl Journal {
             });
         }
         shelve(&mut self.entries);
+        self.have = ticked_by(&self.entries);
         self
     }
 
@@ -258,9 +279,33 @@ impl Journal {
         self.entries.iter().position(|e| e.name == name)
     }
 
-    /// An ape's journal: every entry known (draft ADR journal-open), whatever a save held.
+    /// A new ape's journal: no entry done.
     pub fn fresh(&self) -> Vec<State> {
-        vec![State::Known; self.entries.len()]
+        vec![State::Unknown; self.entries.len()]
+    }
+
+    /// An ape has a block or item of this id: the entries about it are done.
+    pub fn had(&self, s: &mut [State], item: u16) {
+        for &k in self.have.get(&item).into_iter().flatten() {
+            s[k] = State::Known;
+        }
+    }
+
+    /// What a save keeps: the done entries by name, in the journal's order.
+    pub fn saved(&self, s: &[State]) -> Vec<(String, State)> {
+        self.entries.iter().zip(s).filter(|(_, t)| **t == State::Known).map(|(e, t)| (e.name.clone(), *t)).collect()
+    }
+
+    /// A save's entries as states: the done ones this journal still has (a name it lost is dropped; having
+    /// the thing again ticks its new entry).
+    pub fn load(&self, v: &[(String, State)]) -> Vec<State> {
+        let mut s = self.fresh();
+        for (name, _) in v.iter().filter(|(_, t)| *t == State::Known) {
+            if let Some(k) = self.index(name) {
+                s[k] = State::Known;
+            }
+        }
+        s
     }
 }
 
@@ -371,13 +416,21 @@ mod tests {
         assert!(Journal::parse(&twice, &ITEMS).err().is_some_and(|e| e.contains("'a' stands there")));
     }
 
-    /// Every entry is readable from the start (the developer, 2026-11-30): a new ape knows them all, and an
-    /// entry needs no trigger.
+    /// An entry is done once an ape has had one of its `known_by` things (the ticks, ADR 0405): a new ape has
+    /// none done; having a thing ticks the file's entry about it and its recipe's page; a save keeps the done
+    /// ones by name, and neither an old save's noticed entry nor a name the file lost is done. An entry needs
+    /// no trigger (the developer, 2026-11-30: every one is readable from the start).
     #[test]
-    fn every_entry_is_known_from_the_start() {
-        assert!(JOURNAL.fresh().iter().all(|s| *s == State::Known));
-        let j = Journal::parse(ROW, &ITEMS).expect("no known_by needed");
-        assert_eq!(j.fresh(), [State::Known]);
+    fn an_entry_is_done_once_an_ape_has_its_thing() {
+        let j = &*JOURNAL;
+        let mut s = j.fresh();
+        assert!(s.iter().all(|t| *t == State::Unknown), "nothing done at the start");
+        j.had(&mut s, ITEMS.named("workbench").unwrap());
+        let done = vec![("workbench".to_string(), State::Known), ("recipe:workbench".to_string(), State::Known)];
+        assert_eq!(j.saved(&s), done);
+        let old = vec![("flint".to_string(), State::Noticed), ("gone".to_string(), State::Known)];
+        assert_eq!(j.load(&[done, old].concat()), s);
+        assert_eq!(Journal::parse(ROW, &ITEMS).expect("no known_by needed").fresh(), [State::Unknown]);
     }
 
     /// The state's bytes on the wire and on disk (draft ADR journal-data): a change here breaks old saves.

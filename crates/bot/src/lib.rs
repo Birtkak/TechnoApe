@@ -1015,28 +1015,22 @@ mod tests {
         assert!(line.contains("\"flint\",1") && line.contains("\"gravel\",1"), "{line} ({} refused)", bot.refused);
     }
 
-    /// The journal by script (ADR 0150, draft ADR journal-open): a survival bot knows every entry from its first report, before it
-    /// holds or looks at anything, and holding flint or looking at clay changes nothing.
+    /// The journal's ticks by script (ADR 0405): a survival bot has flint's entry done once it holds flint, not
+    /// before, and no entry about a thing it never held.
     #[test]
-    fn a_survival_bot_knows_every_entry_from_the_start() {
+    fn a_survival_bot_has_an_entry_done_once_it_holds_its_thing() {
         let (tx, rx) = channel();
         std::thread::spawn(move || Server::new(256, 32, 1, rx).run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false)));
         let (c, s) = local();
         tx.send(s).unwrap();
         let mut bot = Bot::new("learner", c);
-        let w = World::new(256, 32, 1);
-        let h = w.bodies[0].height(DVec3::Y);
-        let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
+        let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
         let mut out = Vec::new();
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; say /place clay {} {} {} {}; look {d}; wait 1; report", at.face, at.pos.x, at.pos.y, at.pos.z);
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; wait 1; report");
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"journal\"")).collect();
-        for name in ["flint", "workbench", "clay", "crucible"] {
-            assert!(reports[0].contains(&format!("\"{name}\":\"known\"")), "{name}: {out:?}");
-        }
-        assert!(!reports[0].contains("noticed") && !reports[0].contains("unknown"), "{out:?}");
-        let journal = |r: &str| r[r.find("\"journal\"").unwrap()..].split('}').next().unwrap().to_string();
-        assert_eq!(journal(reports[0]), journal(reports[1]), "nothing learned by holding or looking");
+        assert!(!reports[0].contains("\"flint\":\"known\""), "{out:?}");
+        assert!(reports[1].contains("\"flint\":\"known\"") && !reports[1].contains("\"clay\":"), "{out:?}");
     }
 
     /// Crafting by script, end to end (ADR 0140, 0213): a survival bot moves two flint over two logs into the 2 x 2 and

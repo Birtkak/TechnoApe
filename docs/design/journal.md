@@ -5,6 +5,7 @@
   all of it. ADR 0027's "nothing is locked" holds; its "a journal fills in from what happens" does not. The event
   list (step 1, ADR 0149) stays exactly as it is: the effects and sounds play from it, and later systems may
   listen to it. The recipe viewer and the guides already show everything; nothing gates on the journal.
+  Since 2026-12-09 (ADR 0405, the developer's call) the book **ticks what an ape has done**: a mark, no more.
 
 ## What it is for, since it hides nothing
 A player who knows the game can do everything on a new world from memory, and should. The journal has
@@ -52,10 +53,12 @@ points_at = ["crucible"]
 ## What the engine needs
 - **Events out of the tick** (built, ADR 0149): the systems that decide things push small typed records, a pure
   result of the tick in a fixed order; the effects and the sounds listen to them. Unchanged by draft ADR journal-open.
-- **The journal** (`engine::journal`): the rows, checked at load, and every ape's journal all known
-  (`Journal::fresh`). The server runs no triggers and keeps no journal in the save or the state hash; it still
-  tells each named ape every entry known once (`ToClient::Journal`, variant and bytes unchanged) and bots report
-  it. `/journal` lists the entries by name.
+- **The journal** (`engine::journal`): the rows, checked at load, and a state an entry for every ape: `Known`
+  is done, the book's tick (ADR 0405); a new ape has none (`Journal::fresh`). When a survival ape's slots change
+  the server ticks the entries whose `known_by` names a thing in them (`Journal::had`; `have:` only, a creative
+  ape's slots tick nothing), keeps the done ones by name in the ape's save (`Journal::saved`, `load`; the field
+  save 19 has), and tells its client each once (`ToClient::Journal`, variant and bytes unchanged); bots report
+  them. Not in the state hash. `/journal` lists the entries by name.
 
 ## The book
 - J opens it in the HUD's glass (ADR 0151), a quest book since ADR 0403 (the developer, 2026-12-08: as a
@@ -66,8 +69,11 @@ points_at = ["crucible"]
   `noticed_by` names ("LOOK FOR") as slots that open the recipe window on them (Esc there comes back); a
   "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
   The journal's key over an item in the inventory opens the book on the entry about it.
-  The client draws every entry whatever the server says (an older server's states change nothing); nothing is
-  locked, hidden or ticked.
+  On a UI of 1920 x 1080 or more the book is drawn 1.5 times larger than its layout (ADR 0406, `book::zoom`):
+  text of 3 screen pixels a font pixel, a window over most of the screen.
+  The client draws every entry whatever the server says; nothing is locked or hidden. An entry the server
+  names known is ticked (ADR 0405): a green tick on its node, "DONE" on its page, and its tab counts them
+  ("THE STEAM AGE  5/25"). A server from before the ticks names every entry known, so there all are ticked.
 - Milestones would have their own page with their gauges.
 
 ## Tests

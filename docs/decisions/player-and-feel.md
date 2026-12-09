@@ -39,7 +39,8 @@ today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came fr
   "like Minecraft" [0118].
 - Aiming at things: a click on the thing itself, left takes it, held right picks it up with the hand empty [0144].
 - The journal keeps its event list but drops "unknown until done": every entry readable from the start, nothing
-  hidden, noticed or unlocked by doing or seeing [0302, 2026-11-30].
+  hidden, noticed or unlocked by doing or seeing [0302, 2026-11-30]. The book ticks what an ape has done
+  ("Add ticks", 2026-12-09) [0405].
 
 ## Movement
 
@@ -648,7 +649,42 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   recipe's page); the item's tooltip says so.
 - Nothing is locked, hidden or ticked: 0302 holds. The drafts' leads were changed so no line crosses a node.
 - Amends: 0151's list by title and its "LEADS TO" lines; 0150's row (three more fields, the groups).
-- Open: ticks for what an ape has done (a state per ape on the server and in the save again, which 0302 took out).
+- Ticks for what an ape has done: 0405.
+
+### The journal ticks what an ape has done [0405, 2026-12-09]
+- The developer's call ("Add ticks", asked whether the quest book should mark the entries an ape has done).
+- An entry is done once a survival ape has held one of its `known_by` things (the page's "MAKE OR FIND"; a
+  recipe's page: the item made). Any one of them is enough. A creative ape's slots tick nothing; what it still
+  holds when it goes back to survival counts, as a `/give` does (the review's finding, accepted: the server
+  does not know where a held thing came from).
+- The server decides, when an ape's slots change (`Journal::had` beside the inventory message in `tick.rs`): no
+  work on a tick without a change. An ape's journal is a state an entry again, `Known` for done; a new ape has none.
+- Kept by name in the ape's save, in the journal field save 19 already has (no new save version; an entry renamed
+  loses its tick until the thing is held again; a save from before 0302 keeps its known entries as done, its
+  noticed ones not). Told to the ape's own client each once (`ToClient::Journal`, variant and bytes unchanged;
+  nothing sent while nothing is done). Not in the state hash, a present ape's or an absent one's, so recordings
+  replay as before; the one exception (the review): a recording made from a save of before 0302 in which an ape
+  that never came back had journal states hashed them and parts now. Recordings are throwaway (0302).
+- The book: a green tick on a done entry's node (map, page head, leads), "DONE" beside its group on its page, and
+  a count on its age's tab ("THE STEAM AGE  5/25").
+- Nothing is hidden, locked or gated by a tick: 0302's "every entry readable from the start" holds.
+- Replaces: 0302's "every ape holds every entry known", "keeps no journal in the save" and "tells each named ape
+  every entry known once"; 0403's "nothing is ticked".
+- A server from before this names every entry known: a new client shows every entry ticked there until the
+  server is updated.
+- Not done: a tick by looking (`look:` in `known_by`; no row has one), a notice or sound when an entry is done,
+  rewards.
+
+### The journal's book is drawn half as large again [0406, 2026-12-09]
+- The developer's call, on seeing the quest book: "Make a bit bigger and the texts even more clear".
+- On a UI of 1920 x 1080 or more the book is laid out for a UI 1.5 times smaller and drawn that much larger
+  (`book::zoom`, `ZOOM`; the pointer is brought into the layout by `App::book_point`): its window takes most of
+  the screen, a node's item is 48 px and the body text 3 screen pixels a font pixel (whole pixels, so the
+  strokes stay even). A smaller UI keeps the plain size (text 2), down to the smallest window.
+- The quiet texts (tabs not shown, the legend, the hint) are brighter and opaque, the page's labels full cyan,
+  the body text nearer white.
+- The UI scale setting still scales the whole HUD, the book with it.
+- Not done: a setting for the book's size alone.
 
 ## Guides
 

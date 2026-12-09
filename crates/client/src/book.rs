@@ -38,7 +38,11 @@ const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: play this guide";
+/// See `zoom`. 1.5 keeps the body text on whole screen pixels (2 a font pixel become 3).
+const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
+/// The colour of an entry done: its tick and the word on its page.
+const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
 /// The frame of a page's slot (a thing, no entry: no group's colour).
 const SLOT_INK: [f32; 4] = [0.52, 0.58, 0.66, 1.0];
 
@@ -61,6 +65,17 @@ pub(crate) struct Layout {
     /// Characters a line of the page, and of its title.
     pub cols: usize,
     pub head_cols: usize,
+}
+
+/// How many times larger than its layout the book is drawn on a `lw` x `lh` UI (the developer, 2026-12-09: "a
+/// bit bigger and the texts even more clear"): `ZOOM` where the layout it then has is no smaller than a
+/// 1280 x 720 UI's, which shows the whole Steam Age; else 1.
+pub(crate) fn zoom(lw: f32, lh: f32) -> f32 {
+    if lw >= 1280.0 * ZOOM && lh >= 720.0 * ZOOM {
+        ZOOM
+    } else {
+        1.0
+    }
 }
 
 /// The book on a `lw` x `lh` UI: a window in the middle, as large as fits up to `MAX_W` x `MAX_H`.
@@ -289,6 +304,8 @@ pub(crate) struct Book {
     pub page_scroll: f32,
     /// Where the pointer was while the map is dragged.
     pub drag: Option<(f32, f32)>,
+    /// The entries done, by index (the ticks, ADR 0405): what the server said (`take`).
+    pub done: std::collections::HashSet<usize>,
 }
 
 impl Book {
@@ -298,14 +315,26 @@ impl Book {
         (0..JOURNAL.entries.len()).filter(move |&k| JOURNAL.entries[k].age == age)
     }
 
-    /// The tabs: an age each, its heading's width.
+    /// The server's word on what this ape has done (`ToClient::Journal`): each entry it names known is ticked.
+    pub fn take(&mut self, v: &[(String, engine::journal::State)]) {
+        self.done.extend(v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)));
+    }
+
+    /// A tab's words: its age's heading and how many of its entries are done.
+    pub fn tab_label(&self, tab: usize) -> String {
+        let age = ages().get(tab).copied().unwrap_or("");
+        let of = |k: &usize| JOURNAL.entries[*k].age == age;
+        format!("{}  {}/{}", age_head(age), self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
+    }
+
+    /// The tabs: an age each, its words' width.
     pub fn tabs(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
         let mut x = l.tabs[0];
         ages()
             .iter()
             .enumerate()
-            .map(|(k, a)| {
-                let w = age_head(a).chars().count() as f32 * hud::ADV * TEXT + 24.0;
+            .map(|(k, _)| {
+                let w = self.tab_label(k).chars().count() as f32 * hud::ADV * TEXT + 24.0;
                 x += w + 6.0;
                 ([x - w - 6.0, l.tabs[1], w, l.tabs[3]], k)
             })
@@ -488,9 +517,18 @@ impl App {
         }
     }
 
+    /// The book's layout: of the UI made `zoom` times smaller, which it is then drawn that much larger over.
     pub(crate) fn book_layout(&self) -> Layout {
         let (lw, lh) = self.ui_size();
-        layout(lw, lh)
+        let k = zoom(lw, lh);
+        layout(lw / k, lh / k)
+    }
+
+    /// A point of the UI in the book's layout (`book_layout`).
+    fn book_point(&self, p: (f32, f32)) -> (f32, f32) {
+        let (lw, lh) = self.ui_size();
+        let k = zoom(lw, lh);
+        (p.0 / k, p.1 / k)
     }
 
     /// Entry k chosen and in view (`entry:<name>` of a script, the inventory's key).
@@ -502,8 +540,8 @@ impl App {
     /// A click (`right`: the right button): a tab shown, an entry chosen, a thing's recipes (right: its uses)
     /// in the recipe window, a guide played; on the bare map it takes hold of the map.
     pub(crate) fn book_click(&mut self, right: bool) {
-        let l = self.book_layout();
-        match self.book.hit(&l, &self.guide.guides, self.pointer) {
+        let (l, at) = (self.book_layout(), self.book_point(self.pointer));
+        match self.book.hit(&l, &self.guide.guides, at) {
             Some(Target::Tab(t)) => self.book.turn(t),
             Some(Target::Entry(k)) => self.book.go(&l, k),
             Some(Target::Item(i)) => {
@@ -513,7 +551,7 @@ impl App {
                 self.recipe_view.lent = true;
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
-            None if !right && inside(l.map, self.pointer) => self.book.drag = Some(self.pointer),
+            None if !right && inside(l.map, at) => self.book.drag = Some(at),
             None => {}
         }
     }
@@ -521,17 +559,21 @@ impl App {
     pub(crate) fn book_move(&mut self, p: (f32, f32)) {
         if self.book.drag.is_some() {
             let l = self.book_layout();
-            self.book.drag_to(&l, p);
+            self.book.drag_to(&l, self.book_point(p));
         }
     }
 
     pub(crate) fn book_scroll(&mut self, d: i32) {
         let l = self.book_layout();
-        self.book.scroll(&l, &self.guide.guides, self.pointer, d);
+        self.book.scroll(&l, &self.guide.guides, self.book_point(self.pointer), d);
     }
 
     pub(crate) fn book_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
-        draw(&self.book, &self.book_layout(), p, &self.guide.guides, self.pointer, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        // drawn on a UI `zoom` times smaller: its rects are in clip space, so they come out that much larger on `p`
+        let k = zoom(p.w, p.h);
+        let mut q = hud::Paint::new(p.w / k, p.h / k);
+        draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        p.out.append(&mut q.out);
     }
 
     /// The inventory's tooltip line for an item the journal has an entry about.
@@ -563,17 +605,27 @@ fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], icon: Option<u16>, lit: bo
     }
 }
 
+/// The mark of an entry done, on the lower right corner of its node `r`: a green tick on a dark square.
+fn tick(p: &mut hud::Paint, r: [f32; 4]) {
+    let (x, y) = (r[0] + r[2] - 12.0, r[1] + r[2] - 12.0);
+    p.rect(x, y, 16.0, 16.0, DONE, 0);
+    p.rect(x + 1.0, y + 1.0, 14.0, 14.0, [0.03, 0.09, 0.05, 1.0], 0);
+    // the short stroke down to the right, the long one up
+    for (col, row) in [(0.0, 2.0), (1.0, 3.0), (2.0, 2.0), (3.0, 1.0), (4.0, 0.0)] {
+        p.rect(x + 3.0 + col * 2.0, y + 3.0 + row * 2.0, 2.0, 4.0, DONE, 0);
+    }
+}
+
 /// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
 /// the legend of the groups on it, the page, the hint for what is under the pointer and that thing's name.
 pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
-    let dim = [0.55, 0.61, 0.70, 0.9];
+    let dim = [0.76, 0.81, 0.88, 1.0];
     let faint = |c: [f32; 4], a: f32| [c[0], c[1], c[2], a];
     // text in the middle of its row, at the size it is drawn
     let ty = |r: [f32; 4], px: f32| r[1] + ((r[3] - 8.0 * px) / 2.0).floor();
     let es = &JOURNAL.entries;
-    let ages = ages();
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
     hud::cut(p, x, y, w, h, [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0]);
     hud::glass(p, x, y, w, h);
@@ -590,7 +642,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         if on {
             p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
         }
-        p.text_px(r[0] + 12.0, ty(r, TEXT), &age_head(ages[k]), if on || lit { [1.0; 4] } else { dim }, TEXT);
+        p.text_px(r[0] + 12.0, ty(r, TEXT), &b.tab_label(k), if on || lit { [1.0; 4] } else { dim }, TEXT);
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
 
@@ -623,6 +675,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
         node(p, r, colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
+        if b.done.contains(&k) {
+            tick(p, r);
+        }
     }
     // a thin bar along an edge the map runs over
     let (ex, pan) = (b.extent(), b.pans(l));
@@ -646,23 +701,29 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
 
     // the page: the chosen entry large in its frame, its title and its group's name in its colour
-    if let Some(e) = b.sel.and_then(|k| es.get(k)) {
+    if let Some((k, e)) = b.sel.and_then(|k| Some((k, es.get(k)?))) {
         let c = colour(e);
         node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], c, e.icon, false, false, look);
+        if b.done.contains(&k) {
+            tick(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE]);
+        }
         let tx = l.head[0] + BIG_NODE + 12.0;
         p.text_px(tx, l.head[1] + 3.0, &fit(&e.title, l.head_cols), [1.0; 4], BIG);
         let tag = e.group.map_or(age_head(&e.age), |g| JOURNAL.groups[g].title.to_uppercase());
         p.rect(tx, l.head[1] + 35.0, 10.0, 10.0, c, 0);
         p.text_px(tx + 16.0, l.head[1] + 32.0, &tag, faint(c, 0.95), TEXT);
+        if b.done.contains(&k) && tag.chars().count() + 8 <= l.head_cols {
+            p.text_px(tx + 16.0 + (tag.chars().count() + 2) as f32 * hud::ADV * TEXT, l.head[1] + 32.0, "DONE", DONE, TEXT);
+        }
         p.rect(l.head[0], l.head[1] + l.head[3] - 3.0, l.head[2], 1.0, faint(cyan, 0.28), 0);
     }
     let (placed, total, scroll) = b.placed(l, guides);
     for (r, part) in &placed {
         match part {
-            Part::Text(t) => p.text_px(r[0], ty(*r, TEXT), t, [0.9, 0.92, 0.95, 1.0], TEXT),
+            Part::Text(t) => p.text_px(r[0], ty(*r, TEXT), t, [0.97, 0.98, 0.99, 1.0], TEXT),
             Part::Label(t) => {
                 let tw = t.len() as f32 * hud::ADV * TEXT + 8.0;
-                p.text_px(r[0], ty(*r, TEXT), t, faint(cyan, 0.7), TEXT);
+                p.text_px(r[0], ty(*r, TEXT), t, cyan, TEXT);
                 p.rect(r[0] + tw, r[1] + (r[3] / 2.0).floor(), (r[2] - tw - 6.0).max(0.0), 1.0, faint(cyan, 0.2), 0);
             }
             Part::Items(items) => {
@@ -673,6 +734,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             Part::Leads(ks) => {
                 for (i, &k) in ks.iter().enumerate() {
                     node(p, cell(*r, i, NODE), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
+                    if b.done.contains(&k) {
+                        tick(p, cell(*r, i, NODE));
+                    }
                 }
             }
             Part::Ponder { guide, title } => {
@@ -931,5 +995,47 @@ mod tests {
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
         eprintln!("the open book: {us:.1} us a frame, {rects} rects");
         assert!(us < 2000.0, "{us} us");
+    }
+
+    /// The book is drawn half as large again where there is room (the developer, 2026-12-09): on a 1920 x 1080
+    /// UI it takes most of the screen, its text 3 screen pixels a font pixel, and still shows the whole Steam
+    /// Age; a smaller UI keeps the plain size, down to the smallest window.
+    #[test]
+    fn the_book_is_drawn_larger_where_there_is_room() {
+        assert_eq!((zoom(1920.0, 1080.0), zoom(2560.0, 1440.0)), (1.5, 1.5));
+        assert_eq!((zoom(1919.0, 1080.0), zoom(1920.0, 1000.0), zoom(1280.0, 720.0), zoom(640.0, 360.0)), (1.0, 1.0, 1.0, 1.0));
+        let (k, b) = (zoom(1920.0, 1080.0), Book::default());
+        let l = layout(1920.0 / k, 1080.0 / k);
+        assert!(l.panel[2] * k >= 1600.0 && l.panel[3] * k >= 1000.0, "{:?}", l.panel);
+        assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "the whole Steam Age");
+        assert_eq!(TEXT * k, 3.0, "whole screen pixels a font pixel");
+    }
+
+    /// The ticks (ADR 0405): the book ticks the entries the server names known, counts them on their age's tab
+    /// and draws a mark on each one's node; an entry only noticed (a save from before ADR 0302) and a name the
+    /// journal has not are not ticked.
+    #[test]
+    fn the_book_ticks_what_the_server_says_is_done() {
+        use engine::journal::State;
+        let (l, gs) = (layout(1280.0, 720.0), guides());
+        let rects = |b: &Book| {
+            let mut p = hud::Paint::new(1280.0, 720.0);
+            draw(b, &l, &mut p, &gs, (0.0, 0.0), &mut |_, _, _, _, _| {});
+            p.out.len()
+        };
+        let mut b = Book::default();
+        let steam = b.shown().count();
+        assert_eq!(b.tab_label(0), format!("THE STEAM AGE  0/{steam}"));
+        let plain = rects(&b);
+        b.take(&[("copper".into(), State::Known), ("flint".into(), State::Noticed), ("gone".into(), State::Known), ("recipe:workbench".into(), State::Known)]);
+        assert_eq!(b.done, [k("copper"), k("recipe:workbench")].into_iter().collect());
+        assert_eq!(b.tab_label(0), format!("THE STEAM AGE  1/{steam}"));
+        assert!(b.tab_label(1).starts_with("RECIPES  1/"), "{}", b.tab_label(1));
+        assert!(rects(&b) > plain, "a mark on copper's node");
+        // every tab still stands inside the panel with its count, at the smallest window too
+        for (w, h) in [(1280.0, 720.0), (640.0, 360.0)] {
+            let l = layout(w, h);
+            assert!(b.tabs(&l).iter().all(|t| within(t.0, l.tabs)), "{w} x {h}");
+        }
     }
 }

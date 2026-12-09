@@ -330,6 +330,7 @@ impl Server {
                             let p = if phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
+                            c.journal = engine::journal::JOURNAL.load(&sv.journal);
                         }
                         let feet = self.clients[i].phys.pos;
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
@@ -1196,6 +1197,13 @@ impl Server {
             }
             if std::mem::take(&mut c.inv_dirty) {
                 c.link.send(ToClient::Inventory { creative: c.creative, slots: c.slots.clone(), water: c.water });
+                // the journal's ticks (ADR 0405): an entry about a thing a survival ape holds is done (a creative
+                // ape's slots are a builder's; what it still holds back in survival counts, as a /give does)
+                if !c.creative && !c.spectator {
+                    for s in c.slots.iter().flatten() {
+                        engine::journal::JOURNAL.had(&mut c.journal, s.item);
+                    }
+                }
             }
             if let Some(w) = self.weather.as_ref().filter(|_| self.tick % engine::net::AIR_EVERY == 0) {
                 let b = &self.world.bodies[0];
@@ -1228,11 +1236,15 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
-            // the journal once it has its name (a save's comes with it): all of it first, then what changed
+            // the journal's done entries (ADR 0405) once it has its name (a save's come with it): all of them
+            // first, then each as it is done; nothing done, nothing sent
             if !c.player.name.is_empty() && c.told.as_ref() != Some(&c.journal) {
                 let was = c.told.replace(c.journal.clone());
                 let changed = engine::journal::JOURNAL.entries.iter().zip(&c.journal).enumerate().filter(|(k, (_, s))| was.as_ref().map_or(**s != engine::journal::State::Unknown, |w| w[*k] != **s));
-                c.link.send(ToClient::Journal(changed.map(|(_, (e, s))| (e.name.clone(), *s)).collect()));
+                let changed: Vec<_> = changed.map(|(_, (e, s))| (e.name.clone(), *s)).collect();
+                if !changed.is_empty() {
+                    c.link.send(ToClient::Journal(changed));
+                }
             }
         }
         // clients count the list; each one's own position comes in its `You` every tick. The others' come
