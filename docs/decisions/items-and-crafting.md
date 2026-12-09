@@ -1277,6 +1277,11 @@ Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes";
 first, lamps lit all or nothing, no loss and no limit; `networks.md`'s proposal of trees only.
 Open: the ring solver (a spike: the tree's one pass plus one unknown a ring, against relaxation); the voltage behind the watts (240 V,
 never shown); how fast a cable heats and what its fire catches; whether the portable boiler's bucket follows its fire's heat too.
+### The crusher takes three rubble and gives four [0415, 2026-12-09]
+The developer: "Make the crusher intake 3 and output 4 so it doesn't break progress as much". Every crush work takes 3
+rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an ingot: a third more metal than by
+hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
+weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
 
 ## No longer holds
 

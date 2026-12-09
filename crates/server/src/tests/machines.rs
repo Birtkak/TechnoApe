@@ -46,9 +46,9 @@ fn count(slots: &[Slot], item: &str) -> u32 {
     slots.iter().flatten().filter(|s| s.item == id).map(|s| s.n as u32).sum()
 }
 
-/// A wheel in a brisk stream spins the line up; every rubble block goes down the chutes, is crushed into two sacks
-/// and each sack melted into an ingot, which comes down into the bottom chest: twice the copper the rubble gave by
-/// hand. The shaft's work balances, and every player is told the wheel turns.
+/// A wheel in a brisk stream spins the line up; the three rubble blocks go down the chutes, are crushed into four
+/// sacks and each sack melted into an ingot, which comes down into the bottom chest: a third more copper than the
+/// rubble gave by hand (ADR 0415). The shaft's work balances, and every player is told the wheel turns.
 #[test]
 fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     let (mut s, links) = server_with(1);
@@ -59,7 +59,7 @@ fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     assert!(told, "the turning parts told");
     wait(&mut s, 120.0);
     let got = s.chests.get(&key(bottom)).cloned().unwrap_or_default();
-    assert_eq!(count(&got, "copper ingot"), 6, "{got:?}; the fire {:?}", s.furnaces.get(&key(fire)));
+    assert_eq!(count(&got, "copper ingot"), 4, "{got:?}; the fire {:?}", s.furnaces.get(&key(fire)));
     assert_eq!(count(&s.chests.get(&key(top)).cloned().unwrap_or_default(), "chalcopyrite rubble"), 0);
     let f = s.furnaces.get(&key(fire)).cloned().unwrap_or_default();
     assert!(f.slots[OUT].is_none() && s.furnaces.get(&key(crusher)).is_none_or(|c| c.slots.iter().all(Option::is_none)), "nothing left on the way");
@@ -139,7 +139,8 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     assert_eq!(s.shaft_speed(crusher), 0.0, "the water does not boil yet");
     wait(&mut s, 120.0);
     assert!(s.shaft_speed(crusher) >= 0.5, "full rate, {}", s.shaft_speed(crusher));
-    assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 20);
+    // three rubble a work: nine of the ten crushed into twelve, one waiting for two more
+    assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 12);
     // taken out now, the bucket is as empty as it was boiled: one bucket does not run it for ever
     let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
     assert!(left < half * 3 / 4 && left > half / 2 && s.removed - gone == half - left, "{left} units of {half} left, {} gone", s.removed - gone);
