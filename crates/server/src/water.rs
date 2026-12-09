@@ -348,6 +348,9 @@ impl Server {
             return false;
         }
         let col = World::col(at);
+        // how far a pour falls to the first solid block under it: it lands after the fall's real time (`land_pours`)
+        let drop = (1..=at.pos.z).take_while(|d| !BLOCKS.solid(self.world.block(Block { pos: at.pos - glam::IVec3::Z * d, ..at }))).count();
+        let land = self.tick + ((2.0 * drop as f64 / engine::phys::G).sqrt() * engine::net::TICK_HZ).round() as u64;
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
@@ -402,7 +405,11 @@ impl Server {
                 let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);
                 // (one /give or creative's grid made holds nothing: it pours nothing and is empty again)
                 let units = c.slots[k].map_or(0, |s| s.payload as i64);
-                if units > 0 && !water.pour_kind(&g, col, at.pos.z, units, kind) {
+                if units > 0 && land > self.tick + 1 {
+                    // in the air until it lands (water booked as taken out meanwhile, so the ledger holds)
+                    self.pours.push((land, at, units, kind));
+                    self.removed += if kind == engine::fluids::WATER { units } else { 0 };
+                } else if units > 0 && !water.pour_kind(&g, col, at.pos.z, units, kind) {
                     return false;
                 }
                 c.slots[k] = Some(Stack::new(empty, 1));
@@ -428,6 +435,21 @@ impl Server {
         // a bucket in hand changed its slot, in creative too (the client does not predict the swap)
         c.inv_dirty |= ok && !tool;
         ok
+    }
+
+    /// The bucket's pours that have fallen as far as they fall (`pours`) land: poured where they were let go, the gap's
+    /// floor taking them as any pour. One that no longer fits (the gap filled meanwhile) is spilt.
+    pub(super) fn land_pours(&mut self) {
+        let tick = self.tick;
+        let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pours).into_iter().partition(|f| f.0 <= tick);
+        self.pours = later;
+        for (_, at, units, kind) in now {
+            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            if water.pour_kind(&g, World::col(at), at.pos.z, units, kind) && kind == engine::fluids::WATER {
+                self.made += units;
+            }
+        }
     }
 
     /// The trust boundary: a box within the size limits on a face that exists, a known block, every cell

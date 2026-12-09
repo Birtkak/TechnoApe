@@ -2550,6 +2550,46 @@ fn a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save() {
 
 /// A bucket scoops a block of sea and pours it back; creative water is counted as made. Through all of it,
 /// a save and a load, not a unit appears or vanishes (the ledger stays 0).
+/// Bug (the developer, 2026-12-09): water poured from a bucket high on a tree's side was on the ground at once, before
+/// it could be seen falling (a pour went straight to its gap's floor). It lands after the fall's real time, sqrt(2h/g),
+/// and the water ledger holds while it is in the air.
+#[test]
+fn water_poured_high_up_lands_after_its_fall() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let floor = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    s.world.set_block(under_of(floor), BLOCKS.id("stone"));
+    let h = 6;
+    for dz in 0..=h + 1 {
+        s.world.set_block(Block { pos: floor.pos + glam::IVec3::Z * dz, ..floor }, AIR);
+    }
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    s.tick();
+    let (ledger, had) = (s.water_ledger(), s.world.water.counted());
+    let at = Block { pos: floor.pos + glam::IVec3::Z * h, ..floor };
+    l.send(ToServer::Bucket { seq: 1, at, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }), "poured");
+    assert_eq!(s.clients[0].slots[k].map(|t| t.item), ITEMS.named("bucket"), "the bucket empty at once");
+    let fall = (2.0 * h as f64 / engine::phys::G).sqrt();
+    let mut landed = None;
+    for t in 1..60 {
+        assert_eq!(s.water_ledger(), ledger, "the ledger holds at tick {t}");
+        if landed.is_none() && s.world.water.counted() != had {
+            landed = Some(t as f64 / engine::net::TICK_HZ);
+        }
+        s.tick();
+    }
+    let landed = landed.expect("it lands");
+    assert!((landed - fall).abs() < 0.15, "landed after {landed} s, a fall of {h} m takes {fall} s");
+}
+
 #[test]
 fn the_bucket_carries_water_and_none_is_lost() {
     let (mut s, links) = server_with(1);

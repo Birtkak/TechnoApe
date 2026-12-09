@@ -2391,6 +2391,10 @@ impl App {
         let units = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.payload as i64);
         let fill = bucket_press(self.shift, self.bucket_in_hand()?, units)?;
         self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+        // a pour is seen falling at its real speed, as the server lands it (`land_pours`)
+        if !fill && units > 0 {
+            self.fx.play(fx::id("pour"), &fx::At::cell(&self.world, before, AIR));
+        }
         Some(fill)
     }
 

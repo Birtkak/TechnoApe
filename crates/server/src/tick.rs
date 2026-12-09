@@ -1069,6 +1069,7 @@ impl Server {
             }
         }
         self.send_rigid(&moving);
+        self.land_pours();
         let cols: Vec<Col> = self.world.water.take_changes().into_iter().map(|w| w.0).collect();
         // a flame the water reached (a torch, ADR 0117) pops off as itself, in a message of its own
         // shortcut: every placed model is looked at when any water moved, and once a second; by the changed
