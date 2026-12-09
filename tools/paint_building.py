@@ -3,7 +3,7 @@
 painting, at 32 pixels a metre, from data/palette.toml's colours (tools/paint_clutter.py's painter and paints).
 Every file goes on data/drafts.txt.
 
-    python -I tools/paint_building.py
+    python -I tools/paint_building.py [family ...]   (1 to 6; none: all)
 
 A model stands in its cell with its corner at 0 (x and z 0..32 px, y up); its +z is the way its row's `turn` faces
 (the look it was placed along). A part named `link+x`, `link-x`, `link+z` or `link-z` is drawn only while the
@@ -18,9 +18,178 @@ from paint_machines import Parts  # noqa: E402  a model of named parts
 
 SIDES = {"+x": (1, 0), "-x": (-1, 0), "+z": (0, 1), "-z": (0, -1)}
 
+# --- the look pass (2026-12-09, the developer: "Make our new blocks look more pretty"): real grain, bark, worn metal,
+# laid stone, glazed clay, every box's edges bevelled (lit along its top, shaded along its foot), so the boxes read
+# as made things rather than noise. pc's own wood, metal and stone stay as they were for the older models. ---
+import math  # noqa: E402
+
+pc.RAMPS.update({"terracotta": pc.rich_rgb(16, 0.72, 0.02), "walnut": pc.rich_rgb(24, 0.5, -0.12),
+                 "indigo": pc.rich_rgb(222, 0.6, -0.04), "glaze green": pc.rich_rgb(150, 0.42, 0.02)})
+pc.PAL = pc.ramps()
+_wood0, _metal0, _stone0, _stones0 = pc.wood, pc.metal, pc.stone, pc.stones
+
+
+def shade(c, dt):
+    """A palette name `<ramp> r<k>` moved `dt` tones along its ramp."""
+    if not c or dt == 0 or " r" not in c:
+        return c
+    ramp, k = c.rsplit(" r", 1)
+    return pc.R(ramp, int(k) - 1 + dt) if k.isdigit() else c
+
+
+def bevel(paint, lit=1.0, dark=0.8):
+    """`paint` with its edges worked: a face's top row and a top face's rim catch the light, a side's foot row and
+    its last column fall into shade, so every box reads rounded off rather than cut."""
+    def p(face, x, y, w, h):
+        c = paint(face, x, y, w, h)
+        if face == "top":
+            return shade(c, round(lit) if w > 3 and h > 3 and min(x, y, w - 1 - x, h - 1 - y) == 0 else 0)
+        if face == "bottom":
+            return c
+        dt = 0.0
+        if h > 2 and y == 0:
+            dt += lit
+        elif h > 3 and y == h - 1:
+            dt -= dark
+        if w > 2 and x == w - 1:
+            dt -= dark * 0.6
+        return shade(c, round(dt))
+    return p
+
+
+def grain(seed, plank=0, ramp="bench wood", tone=4.6):
+    """Sawn wood with real grain: lines along the face's long way, each its own tone, a wavy darker growth ring
+    every few, a rare knot; a post's top shows end grain in rings; `plank`: a top's boards, a seam every that many."""
+    ph = pc.rnd(seed, "phase") * 6.3
+
+    def p(face, x, y, w, h):
+        fine = (pc.rnd(seed, face, x, y) - 0.5) * 0.4
+        if face == "bottom":
+            return pc.R(ramp, 1.8 + fine)
+        if face == "top" and not plank and max(w, h) <= 8 and abs(w - h) <= 2:
+            d = math.hypot(x - (w - 1) / 2, y - (h - 1) / 2)
+            return pc.R(ramp, tone + 0.4 - (1.1 if int(d * 1.5 + ph) % 2 else 0) - 0.5 * (d > min(w, h) / 2 - 0.6) + fine)
+        along, across = (x, y) if (face == "top" or w >= h) else (y, x)
+        base = tone + 0.7 if face == "top" else tone - 1.6 * y / max(1, h - 1)
+        line = (pc.rnd(seed, face, "line", across) - 0.5) * 1.1
+        ring = math.sin((across + 1.4 * math.sin(along * 0.19 + ph)) * 1.25 + ph)
+        t = base + line + fine - (1.0 if ring > 0.8 else 0)
+        long = w if (face == "top" or w >= h) else h
+        if long > 12:
+            kx, ky = int(pc.rnd(seed, face, "kx") * long), int(pc.rnd(seed, face, "ky") * 7)
+            dk = math.hypot((along - kx) * 0.6, across - ky)
+            t -= 2.2 if dk < 0.9 else (0.8 if dk < 2.0 else 0)
+        if face == "top" and plank and (y % plank == plank - 1 or (x + 11 * (y // plank)) % 17 == 0):
+            t -= 2.0
+        return pc.R(ramp, t)
+    return bevel(p)
+
+
+def bark(seed, ramp="broadleaf bark", wood="bench wood"):
+    """A round log seen as a box: deep furrows running up its sides that wander and split, a lit ridge beside each;
+    its top a sawn end, rings inside a rim of bark."""
+    ph = pc.rnd(seed, "phase") * 6.3
+
+    def p(face, x, y, w, h):
+        fine = (pc.rnd(seed, face, x, y) - 0.5) * 0.6
+        if face in ("top", "bottom"):
+            d = math.hypot(x - (w - 1) / 2, y - (h - 1) / 2)
+            if d > min(w, h) / 2 - 1:
+                return pc.R(ramp, 2.4 + fine)
+            return pc.R(wood, (4.8 if face == "top" else 2.5) - (0.9 if int(d * 1.4 + ph) % 2 else 0) + fine)
+        col = x + 0.9 * math.sin(y * 0.33 + pc.rnd(seed, face, "c", x // 3) * 6.3)
+        f = (col + ph) % 3.0
+        t = 4.4 - 1.4 * y / max(1, h - 1) + fine
+        t += -2.2 if f < 0.8 else (0.9 if f < 1.6 else 0)
+        if pc.rnd(seed, face, "lichen", x // 2, y // 2) > 0.985:
+            return pc.R("glaze green", 4 + fine)
+        return pc.R(ramp, t - 0.6 * (x == 0 or x == w - 1))
+    return p
+
+
+def metal(seed, edge=None, ramp="copper nugget", span=None):
+    """pc's cast metal, worked and worn: bevelled edges, a few bright scratches; wrought iron rust in its lower rows,
+    copper verdigris, steel clean."""
+    base = _metal0(seed, edge, ramp, span)
+
+    def p(face, x, y, w, h):
+        c = base(face, x, y, w, h)
+        r = pc.rnd(seed, face, x, y, "wear")
+        low = y / max(1, h - 1) if face not in ("top", "bottom") else 0.5
+        if ramp == "wrought iron" and r < 0.008 + 0.035 * low * low:
+            return pc.R("iron pebble", 2.2 + 1.5 * pc.rnd(seed, face, x, y, "rust"))
+        if ramp == "copper nugget" and r < 0.006 + 0.04 * low * low:
+            return pc.R("verdigris", 3.5 + 1.5 * pc.rnd(seed, face, x, y, "vg"))
+        if r > 0.985 and face != "bottom":
+            return shade(c, 2)
+        return c
+    return bevel(p, 1.0, 0.6)
+
+
+def stone(seed, ramp="pebble", moss=0.0):
+    return bevel(_stone0(seed, ramp, moss), 1.0, 0.6)
+
+
+def stones(seed):
+    """Dressed stones laid in courses: pc's fieldstones, every stone's top edge lit, the joints deep."""
+    base = _stones0(seed)
+
+    def p(face, x, y, w, h):
+        c = base(face, x, y, w, h)
+        if face not in ("top", "bottom") and y % 3 == 0 and y > 0 and c and pc.R("pebble", 0.8) != shade(c, 0):
+            return shade(c, 1)
+        return c
+    return bevel(p, 1.0, 0.6)
+
+
+def glazed(seed, ramp="terracotta", glaze=None, band=None):
+    """Fired terracotta, warm and lit from above, a sheen down each side; `glaze`: a glazed ramp over the upper
+    part with drips at its edge; `band`: rows (from, to) of a pale slip band."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6
+        if face == "bottom":
+            return pc.R(ramp, 2 + n)
+        if face == "top":
+            return pc.R(glaze or ramp, 5.2 + n)
+        t = 5.0 - 2.0 * y / max(1, h - 1) + n + (1.2 if w > 3 and x == w // 4 else 0) - 0.7 * (x == w - 1)
+        if band and band[0] <= y < band[1]:
+            return pc.R("tusk", t + 0.5)
+        drip = int(h * 0.45 + 2.5 * pc.rnd(seed, face, "drip", x // 2))
+        if glaze and y < drip:
+            return pc.R(glaze, t + 0.6)
+        return pc.R(ramp, t)
+    return bevel(p, 1.0, 0.6)
+
+
+def nail(m, at, size=(1, 1, 1)):
+    """A forged nail's head, or a rivet: a dark iron stud."""
+    m.box(at, size, lambda face, x, y, w, h: pc.R("wrought iron", 1.6 if face != "top" else 3.2))
+
+
+pc.wood, pc.metal, pc.stone, pc.stones = grain, metal, stone, stones
+wood = grain
+
+
+def shared_faces(m):
+    """engine::models' test `no_two_boxes_share_a_face`, here so a model is refused as it is made."""
+    bad = []
+    flat = [(b, of) for b, of in zip(m.boxes, m.of) if not any(b[2])]
+    for i, ((a0, sa, _, _), pa) in enumerate(flat):
+        for (b0, sb, _, _), pb in flat[i + 1:]:
+            if pa != pb:
+                continue
+            a1, b1 = [a0[k] + sa[k] for k in range(3)], [b0[k] + sb[k] for k in range(3)]
+            for ax in range(3):
+                u, v = (ax + 1) % 3, (ax + 2) % 3
+                if min(min(a1[u], b1[u]) - max(a0[u], b0[u]), min(a1[v], b1[v]) - max(a0[v], b0[v])) > 0 and (a0[ax] == b0[ax] or a1[ax] == b1[ax]):
+                    bad.append(f"{m.name}: {a0} and {b0}, axis {ax}")
+    return bad
+
 
 class Built(Parts):
     def write(self, colours, note):
+        bad = shared_faces(self)
+        assert not bad, "faces painted twice:\n" + "\n".join(bad)
         files = super().write(colours, note)
         path = pc.OUT / f"{self.name}.toml"
         text = path.read_text(encoding="utf-8").replace("ADR 0374", "ADR 0419").replace("tools/paint_machines.py", "tools/paint_building.py")
@@ -47,103 +216,172 @@ def joined(m, each):
         each(side)
 
 
+def rope(seed, ramp="cord"):
+    """Twisted cord: strands slanting round it, a dark line between them."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.5
+        k = (x + y) % 3
+        return pc.R(ramp, (2.2 if k == 0 else 4.4 + 0.7 * (k == 1)) + n)
+    return p
+
+
+def stick(seed):
+    """A peeled hazel rod: grain along it in the twig's colour."""
+    return grain(seed, ramp="twig", tone=4.4)
+
+
 def wooden_fence():
     m = Built("wooden fence")
-    m.box((13, 0, 13), (6, 30, 6), pc.wood("fence post"))
-    m.box((12, 30, 12), (8, 2, 8), pc.wood("fence cap", 8))
-    joined(m, lambda s: [arm(m, s, y, 4, 2, pc.wood(("fence rail", s, y)), 3) for y in (9, 20)])
-    return m.write("log", "a plank fence: a capped post, two rails to each side joined")
+    m.box((13, 0, 13), (6, 29, 6), wood("fence post"))
+    m.box((12, 29, 12), (8, 2, 8), wood("fence cap"))
+    m.box((14, 31, 14), (4, 1, 4), wood("fence cap top"))
+
+    def side(s):
+        dx, dz = SIDES[s]
+        for y in (9, 20):
+            arm(m, s, y, 4, 2, wood(("fence rail", s, y)), 3)
+            # two nails where the rail meets the post, on its near face
+            if dx:
+                nail(m, (16 + 5 * dx - 0.5, y + 1.5, 14.4))
+            else:
+                nail(m, (14.4, y + 1.5, 16 + 5 * dz - 0.5))
+    joined(m, side)
+    return m.write("log", "a plank fence: a capped post, two nailed rails to each side joined")
 
 
 def wattle_fence():
     m = Built("wattle fence")
-    m.box((15, 0, 15), (2, 30, 2), pc.rock("twig", "wattle stake"))
+    m.box((15, 0, 15), (2, 31, 2), stick("wattle stake"))
 
     def side(s):
         dx, dz = SIDES[s]
-        # a thinner stake half way, and four rods woven past it, now before it and now behind
-        m.box((15 + 8 * dx, 0, 15 + 8 * dz), (2, 28, 2), pc.rock("twig", ("wattle stake", s)))
-        for k, y in enumerate((4, 10, 16, 22)):
-            arm(m, s, y, 3, 1, pc.rock("twig", ("wattle rod", s, k), 0.6 if k % 2 else 0.0), 1)
+        # a thinner stake half way, and five rods woven past it, now before it and now behind
+        m.box((15.25 + 8 * dx, 0, 15.25 + 8 * dz), (2, 29, 2), stick(("wattle stake", s)))
+        for k, y in enumerate((3, 8.5, 14, 19.5, 25)):
+            for j, (a, b) in enumerate(((1, 8), (8, 16))):
+                o = (1.2 if (k + j) % 2 else -1.2)
+                lo, n = 16 + a if dx + dz > 0 else 16 - b, b - a
+                paint = stick(("wattle rod", s, k, j))
+                if dx:
+                    m.box((lo, y, 15.5 + o), (n, 3, 1), paint)
+                else:
+                    m.box((15.5 + o, y, lo), (1, 3, n), paint)
     joined(m, side)
     return m.write("log", "a wattle fence: a stake, rods woven to each side joined")
 
 
 def palisade():
     m = Built("palisade", w=256)
-    log = pc.rock("twig", "palisade log", -0.6)
-    m.box((11, 0, 11), (10, 36, 10), log)
-    m.box((13, 36, 13), (6, 4, 6), pc.wood("palisade point"))
-    m.box((15, 40, 15), (2, 3, 2), pc.wood("palisade tip"))
+    m.box((11, 0, 11), (10, 36, 10), bark("palisade log"))
+    m.box((12, 36, 12), (8, 3, 8), wood("palisade point"))
+    m.box((13.5, 39, 13.5), (5, 3, 5), wood("palisade point 2"))
+    m.box((15, 42, 15), (2, 2, 2), wood("palisade tip"))
 
     def side(s):
         dx, dz = SIDES[s]
-        arm(m, s, 0, 33, 9, pc.rock("twig", ("palisade log", s), -0.6), 5)
-        m.box((13.5 + 10 * dx, 33, 13.5 + 10 * dz), (5, 4, 5), pc.wood(("palisade point", s)))
+        arm(m, s, 0, 33, 9, bark(("palisade log", s)), 5)
+        m.box((13 + 10 * dx, 33, 13 + 10 * dz), (6, 3, 6), wood(("palisade point", s)))
+        m.box((14.5 + 10 * dx, 36, 14.5 + 10 * dz), (3, 2, 3), wood(("palisade tip", s)))
         a = 21.5 if dx + dz > 0 else 0.5  # the lashing, short of the log's ends
-        m.box((a, 22, 11) if dx else (11, 22, a), (10, 2, 10), pc.rock("cord", ("palisade lashing", s)))
+        for k, y in enumerate((8, 24)):
+            m.box((a, y, 11) if dx else (11, y, a), (10, 2, 10), rope(("palisade lashing", s, k)))
     joined(m, side)
     return m.write("log", "a palisade: a sharpened log taller than a block, half logs lashed to each side joined")
 
 
 def stone_wall():
     m = Built("stone wall", w=256)
-    m.box((10, 0, 10), (12, 28, 12), pc.stone("wall pillar"))
-    m.box((9, 28, 9), (14, 3, 14), pc.stone("wall pillar cap", moss=0.3))
+    m.box((10, 0, 10), (12, 27, 12), stones("wall pillar"))
+    m.box((9, 27, 9), (14, 3, 14), stone("wall pillar cap", moss=0.3))
+    m.box((11, 30, 11), (10, 2, 10), stone("wall pillar cap top", moss=0.2))
 
     def side(s):
-        arm(m, s, 0, 24, 9, pc.stone(("wall", s)), 6)
-        arm(m, s, 24, 2, 11, pc.stone(("wall cap", s), moss=0.3), 6)
+        arm(m, s, 0, 24, 9, stones(("wall", s)), 6)
+        arm(m, s, 24, 2, 11, stone(("wall cap", s), moss=0.3), 6)
+        arm(m, s, 26, 1, 7, stone(("wall cap ridge", s), moss=0.2), 6)
     joined(m, side)
-    return m.write("stone", "a dry stone wall: a capped pillar, a lower wall to each side joined")
+    return m.write("stone", "a dry stone wall: a capped pillar, a lower coped wall to each side joined")
 
 
 def railing(metal_name, ramp, look):
     m = Built(f"{metal_name} railing")
-    m.box((15, 0, 15), (2, 31, 2), pc.metal(("railing post", metal_name), None, ramp))
-    m.box((14.5, 31, 14.5), (3, 1, 3), pc.metal(("railing knob", metal_name), None, ramp))
+    m.box((13.5, 0, 13.5), (5, 1, 5), metal(("railing foot", metal_name), None, ramp))
+    m.box((15, 1, 15), (2, 30, 2), metal(("railing post", metal_name), None, ramp))
+    m.box((14.5, 30, 14.5), (3, 2, 3), metal(("railing knob", metal_name), None, ramp))
+    m.box((15, 32, 15), (2, 1, 2), metal(("railing knob top", metal_name), None, ramp))
 
     def side(s):
         dx, dz = SIDES[s]
-        arm(m, s, 29, 2, 2, pc.metal(("handrail", metal_name, s), "y+", ramp), 1)
-        arm(m, s, 15, 1, 1, pc.metal(("knee rail", metal_name, s), None, ramp), 1)
-        m.box((15.6 + 8 * dx, 3, 15.6 + 8 * dz), (1, 26, 1), pc.metal(("baluster", metal_name, s), None, ramp))
-        arm(m, s, 0, 3, 1, pc.metal(("kick plate", metal_name, s), None, ramp), 1)
+        arm(m, s, 29, 2, 2, metal(("handrail", metal_name, s), "y+", ramp), 1)
+        arm(m, s, 15, 1, 1, metal(("knee rail", metal_name, s), None, ramp), 1)
+        for o in (6, 11):
+            m.box((15.6 + o * dx, 3, 15.6 + o * dz), (1, 26, 1), metal(("baluster", metal_name, s, o), None, ramp))
+        arm(m, s, 0, 3, 1, metal(("kick plate", metal_name, s), None, ramp), 1)
     joined(m, side)
-    return m.write(look, f"a {metal_name} railing for a walkway: a post, a handrail, a knee rail and a kick plate to each side joined")
+    return m.write(look, f"a {metal_name} railing for a walkway: a post on its foot, a handrail, a knee rail, balusters and a kick plate to each side joined")
 
 
-def gate(name, stile, rail, picket, note):
+def gate(name, stile, rail, picket, note, strap):
     """A double gate across its cell's x, shut and swung open to +z: two leaves, each hung on its stile at the cell's
-    edge."""
+    edge by two iron straps, a diagonal brace behind its pickets; the leaf is drawn shut and turned about its hinge."""
     written = []
+    rise = math.degrees(math.atan2(10, 13))
     for swung in (False, True):
         m = Built(f"open {name}" if swung else name)
         for k, x in enumerate((0, 29)):
             m.box((x, 0, 14.5), (3, 29, 3), stile((name, "stile", k)))
-            for j, y in enumerate((8, 21)):
-                at, size = ((0.5, y, 17.5), (2, 3, 12)) if swung else ((3, y, 15), (13, 3, 2))
-                m.box((at[0] if k == 0 else 32 - at[0] - size[0], at[1], at[2]), size, rail((name, "rail", k, j)))
-            for j, d in enumerate((4, 9)):
-                at, size = ((1, 5, 17.5 + d), (1, 22, 2)) if swung else ((3 + d, 5, 15.5), (2, 22, 1))
-                m.box((at[0] if k == 0 else 32 - at[0] - size[0], at[1], at[2]), size, picket((name, "picket", k, j)))
+            m.box((x - 0.5, 29, 14), (4, 2, 4), stile((name, "stile cap", k)))
+            leaf = [((3, y, 15), (13, 3, 2), rail((name, "rail", k, j)), (0, 0, 0)) for j, y in enumerate((8, 21))]
+            leaf += [((3 + d, 5, 15.5), (2, 22, 1), picket((name, "picket", k, j)), (0, 0, 0)) for j, d in enumerate((2, 6.5, 10.5))]
+            leaf.append(((1.5, 15, 16.6), (16, 2, 1), rail((name, "brace", k)), (0, 0, rise)))
+            leaf += [((1.5, y + 0.5, 14.3), (6, 2, 1), strap((name, "strap", k, j)), (0, 0, 0)) for j, y in enumerate((8, 21))]
+            if k == 1:
+                leaf.append(((14.5, 14, 14.3), (2, 3, 1), strap((name, "latch")), (0, 0, 0)))
+            for at, size, paint, turn in leaf:
+                if swung:
+                    at, size = rot(at, size, 1.5, 16)
+                    turn = (-turn[2], 0, 0)
+                if k == 1:
+                    at, size = mir(at, size)
+                    turn = (turn[0], 0, -turn[2])
+                m.box(at, size, paint, turn)
         written += m.write("log", note + (", swung open" if swung else ""))
     return written
 
 
+def tread(seed):
+    """A tread plate: worn iron, short raised bars in a herringbone, the bars lit."""
+    base = metal(seed, None, "wrought iron")
+
+    def p(face, x, y, w, h):
+        c = base(face, x, y, w, h)
+        if face == "top" and min(x, y, w - 1 - x, h - 1 - y) > 1:
+            cell = (x // 4 + y // 4) % 2
+            if (cell and x % 4 in (1, 2) and y % 4 == 1) or (not cell and y % 4 in (1, 2) and x % 4 == 1):
+                return shade(c, 2)
+        return c
+    return p
+
+
 def hatch(name, panel, band, colours, note):
-    """A cell's lid at its top, hinged at +z, a ring to pull it by; open, it hangs down the +z side, rungs on it."""
+    """A cell's lid at its top, hinged at +z, a ring to pull it by, its bands nailed; open, it hangs down the +z
+    side, rungs on it."""
     written = []
     m = Built(name)
     m.box((0, 28, 0), (32, 4, 32), panel((name, "lid")))
     for k, x in enumerate((5, 25)):
         m.box((x, 27.5, 0.5), (2, 5, 31), band((name, "band", k)))
-    m.box((14, 32, 4), (4, 1, 4), band((name, "ring")))
+        m.box((x - 0.5, 27, 27.8), (3, 6, 4), band((name, "hinge", k)))
+        for z in (3, 10, 17, 24):
+            nail(m, (x + 0.5, 32.25, z))
+    m.box((13, 32, 3), (6, 1, 2), band((name, "ring plate")))
+    m.box((14, 32.5, 5), (4, 1, 4), band((name, "ring")))
     written += m.write(colours, note)
     m = Built(f"open {name}")
     m.box((0, 0, 28), (32, 32, 4), panel((name, "lid")))
     for k, x in enumerate((5, 25)):
         m.box((x, 0.5, 27.5), (2, 31, 5), band((name, "band", k)))
+        m.box((x - 0.5, 27.8, 27), (3, 4, 6), band((name, "hinge", k)))
     for k, y in enumerate((4, 11.5, 19, 26.5)):
         m.box((7, y, 26), (18, 2, 2), band((name, "rung", k)))
     written += m.write(colours, note + ", open: hanging down its hinge side, rungs to climb")
@@ -785,21 +1023,27 @@ def world_moved():
     return written
 
 
-def make():
-    wood, twig = pc.wood, lambda seed: pc.rock("twig", seed)  # noqa: E731
-    iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
+def family_1():
+    wood_ = wood
     written = wooden_fence() + wattle_fence() + palisade() + stone_wall()
     written += railing("copper", "copper nugget", "copper") + railing("iron", "wrought iron", "hematite")
-    written += gate("wooden gate", wood, wood, wood, "a double plank gate hung between two stiles")
-    written += gate("wattle gate", twig, twig, lambda seed: pc.rock("cord", seed), "a double gate of sticks, bound with cord")
-    written += hatch("wooden trapdoor", lambda seed: wood(seed, 8), lambda seed: pc.metal(seed, None, "wrought iron"), "log", "a plank trapdoor, iron bands and a ring")
-    written += hatch("iron hatch", iron, lambda seed: pc.metal(seed, "y+", "steel"), "hematite", "an iron hatch, steel ribs and a ring")
-    written += iron_ladder()
-    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars() + holders() + signs_and_cloth() + light_and_furniture() + world_moved()
+    written += gate("wooden gate", wood_, wood_, wood_, "a double plank gate hung between two stiles", lambda seed: metal(seed, None, "wrought iron"))
+    written += gate("wattle gate", stick, stick, stick, "a double gate of sticks, bound with cord", rope)
+    written += hatch("wooden trapdoor", lambda seed: wood_(seed, 8), lambda seed: metal(seed, None, "wrought iron"), "log", "a plank trapdoor, iron bands and a ring")
+    written += hatch("iron hatch", tread, lambda seed: metal(seed, "y+", "steel"), "hematite", "an iron hatch, steel ribs and a ring")
+    return written + iron_ladder()
+
+
+FAMILIES = {"1": family_1, "2": lambda: iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars(),
+            "3": lambda: holders(), "4": lambda: signs_and_cloth(), "5": lambda: light_and_furniture(), "6": lambda: world_moved()}
+
+
+def make(which=None):
+    return [f for k, fam in FAMILIES.items() if not which or k in which for f in fam()]
 
 
 if __name__ == "__main__":
-    files = make()
+    files = make(sys.argv[1:])
     drafts = pc.DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
