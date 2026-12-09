@@ -703,8 +703,8 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Data: a row's `main = true` puts its entry on its age's main path (left out: optional). The Steam Age's, Claude's
   pick, to be corrected by the developer: flint, plant fibre, workbench, flint tools, campfire, fire making,
   charcoal, clay, crucible, clay mould, copper, copper tools, bloomery, iron tools, lead, dynamo, circuit.
-  Optional: planks, chest, bucket, tin, bronze, food, wild crops, farming, and a new entry for the crusher (iron
-  tools lead to it). A test holds the path together: a main entry that anything leads to is led to by a main one.
+  Optional: planks, chest, bucket, tin, bronze, food, wild crops, farming, and a new entry for the crusher (planks
+  lead to it: its recipe is planks, a copper ingot and stone). A test holds the path together: a main entry that anything leads to is led to by a main one.
 - The book: a main entry's frame is gold, an optional one's grey (a recipe's page too); a line between two main
   entries is gold, any other grey; the group's colour stays as the tint inside the node and the group's name on
   the page. The tooltip of an optional entry says "(optional)"; the NEXT strip names the main path's entries first.

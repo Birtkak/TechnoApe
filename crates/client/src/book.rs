@@ -1,8 +1,9 @@
 //! The journal's book, a quest book (docs/design/journal.md, "The book"; ADR 0151, ADR 0403): a tab an
-//! age, each a map of its entries as nodes (the entry's item drawn as the inventory draws it, in a frame of its
-//! group's colour) joined by the lines of `points_at`; the chosen entry's page at the right, the things it is
-//! about as slots that open the recipe window, a button for each guide. Every entry is readable from the start
-//! (ADR 0302): nothing is locked or ticked. The layout is in named rects; the drawing and the clicks read the
+//! age, each a map of its entries as nodes (the entry's item drawn as the inventory draws it, in a gold frame on
+//! the main path and a grey one off it, ADR 0408) joined by the lines of `points_at`; the chosen entry's page at
+//! the right, the things it is about as slots that open the recipe window, a button for each guide. Every entry
+//! is readable from the start (ADR 0302): nothing is locked; a done one is ticked (ADR 0405) and the strip under
+//! the map names what to do next (ADR 0407). The layout is in named rects; the drawing and the clicks read the
 //! same placed parts (`Book::targets`).
 use crate::app::App;
 use crate::hud;
