@@ -145,6 +145,7 @@ impl Server {
             crops: BTreeSet::new(),
             decay: BTreeSet::new(),
             decaying: BTreeSet::new(),
+            saplings: BTreeSet::new(),
             elec: Default::default(),
             shafts: Default::default(),
             chutes: BTreeSet::new(),

@@ -1,6 +1,7 @@
 //! Leaf decay (the developer, 2026-12-09: "leaf decay like mc"): leaves with no wood within `REACH` steps through
 //! leaves fall a few seconds after a change beside them, as Minecraft's do.
 use super::*;
+use engine::biomes::ROWS;
 
 /// Steps through leaves (to the 26 cells round) a leaf may lie from wood and live.
 pub(super) const REACH: u32 = engine::biomes::LEAF_REACH;
@@ -9,6 +10,10 @@ pub(super) const WAIT_S: f64 = 6.0;
 /// The most leaves one change looks through: a crown larger is left as it is (shortcut: none of it falls; a
 /// larger reach when such crowns are met).
 const MOST: usize = 4096;
+/// A decaying leaf drops its tree's sapling one time in this many (Minecraft's 1 in 20).
+const SAPLING_ONE_IN: u64 = 20;
+/// The mean seconds a sapling on dirt or grass takes to grow into its tree (a taste default: about a day and a third).
+pub(super) const SAPLING_S: f64 = 2400.0;
 /// Leaves that fall a tick, at most; the rest wait their turn.
 const A_TICK: usize = 64;
 
@@ -114,6 +119,14 @@ impl Server {
             }
             self.world.set_block(b, AIR);
             changed.push((b, AIR));
+            // now and then its tree's sapling, by the cell (the same on every run)
+            if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m) {
+                if cell_hash(b, 0x5a91) % SAPLING_ONE_IN == 0 {
+                    let id = BLOCKS.id(&format!("{} sapling", p.name));
+                    *self.item_made.entry(id).or_default() += 1;
+                    self.lay(b, items::stacks(id, 1).collect(), (0, 0));
+                }
+            }
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             fell += 1;
         }
@@ -140,5 +153,60 @@ impl Server {
             ring = next;
         }
         false
+    }
+}
+
+/// The tree a sapling block grows into: the plant named as it, less " sapling".
+pub(super) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
+    let name = BLOCKS.get(m)?.name.strip_suffix(" sapling")?;
+    ROWS.plants.iter().find(|p| p.name == name)
+}
+
+impl Server {
+    /// Each sapling, `passed` looks of `farm::EVERY_S` on: on dirt, grass or farmland it grows into its tree, a share
+    /// of `EVERY_S / SAPLING_S` a look, its height and shape by the cell; the tree's blocks go only where air is.
+    /// shortcut: none of it reaches over a face's edge (a crown there is cut flat), until saplings by edges matter;
+    /// only air is filled (a shrub or tall grass in the way cuts the tree there); a pile lying where a block grows is
+    /// left inside it.
+    pub(super) fn grow_saplings(&mut self, passed: u64, changed: &mut Vec<(Block, u16)>) {
+        let now = self.tick0.wrapping_add(self.tick);
+        let seed = self.seed as u64;
+        let share = (engine::farm::EVERY_S * passed as f64 / SAPLING_S).min(1.0);
+        for k in self.saplings.clone() {
+            let b = unkey(k);
+            let m = self.world.block(b);
+            let Some(p) = sapling_of(m) else {
+                self.saplings.remove(&k);
+                continue;
+            };
+            let under = self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b });
+            if !(engine::farm::tillable(under) || under == BLOCKS.id(engine::farm::FARMLAND)) || engine::farm::roll(seed, b, now) >= share {
+                continue;
+            }
+            self.saplings.remove(&k);
+            let v = engine::farm::hash(seed, b, 0) as u32;
+            let h = p.height[0] + (v % (p.height[1] - p.height[0] + 1) as u32) as i32;
+            let r = engine::biomes::REACH + 1;
+            // (a player's feet and head are kept clear: the tree is cut there)
+            let players: Vec<Block> = self.clients.iter().flat_map(|c| {
+                let f = self.world.block_at(c.phys.pos);
+                [f, Block { pos: f.pos + glam::IVec3::Z, ..f }]
+            }).collect();
+            for dz in 0..=engine::biomes::TALLEST + 1 {
+                for (dx, dy) in (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))) {
+                    let c = Block { pos: b.pos + glam::IVec3::new(dx, dy, dz), ..b };
+                    if !Shape::one(c).fits(&self.world) || players.contains(&c) {
+                        continue;
+                    }
+                    let Some((t, _)) = p.block(h, v, dx, dy, dz) else { continue };
+                    let was = self.world.block(c);
+                    if was == AIR || c == b {
+                        self.world.set_block(c, t);
+                        changed.push((c, t));
+                        self.events.push(Event::Edit { at: c, was, now: t, by: None });
+                    }
+                }
+            }
+        }
     }
 }
