@@ -286,6 +286,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   looking at a pipe tells its steam's pressure and heat. Steam cools to water along the line, about half of its pressure left
   after 30 blocks and next to none after 90; the water runs back to the boiler, which drinks it, along a level or rising line, but a line that runs down from
   the boiler needs a pipe going down into a pressure tank to catch it. Check: `cargo test -p engine pipes::`, `cargo test -p server steam`.
+  A copper pipe bursts over 16 bar and a pressure tank over 25 (ADR 0426), of steam or of its water's head: it is left lying,
+  its water spills, and who stands within 3 m is hurt; a safety valve on the steel boiler keeps its pipes under that. Check:
+  `cargo test -p server burst`.
 - More on a shaft's line (ADR 0402). A wooden shaft placed on the top or the underside of a gearbox, or on the end of an upright shaft, stands: a line goes up and
   down. The `step gear` (4 bronze cogs, 3 iron plates, 2 wooden shafts) turns the end its arrow points to, away from what you put it on, twice as fast with half the
   torque; turned round it gives twice the torque at half the speed, so a boiler too weak for a load starts it. Gears that ask two speeds of one

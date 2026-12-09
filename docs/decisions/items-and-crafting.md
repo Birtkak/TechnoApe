@@ -1500,7 +1500,26 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   The save keeps steam in its own tail; looking at a pipe or tank shows its steam's pressure and temperature (the
   temperature that pressure boils at: `boiler::heat_of`).
 - Not yet: a machine that takes steam; a vent or valve; hot water keeping its heat in a pipe; the boiler's heat and
-  shaft paying for the steam it gives; a pipe that bursts (the plan's next line).
+  shaft paying for the steam it gives; a pipe that bursts (0426).
+
+### A pipe or tank over its pressure bursts [0426, 2026-12-09]
+The last line of the power plan's pipes (`docs/plans/power.md` part 2).
+- A copper pipe holds 16 bar and a pressure tank 25 (`pipes::BURST_PIPE`, `BURST_TANK`): the greater of its steam's
+  pressure and its water's head (0.098 bar a block). Once a second the one cell furthest over its limit bursts, so
+  a line that goes over together goes a pipe a second and its bursts do not sum on who stands beside it.
+- Steam squeezed by rising water condenses (0425's cooling, once a second: a cell whose room shrank keeps its
+  steam's pressure and the rest turns to water), so a pump topping up a pipe that holds steam, the boiler's feed
+  pipe above all, does not burst it. Pressure rises only by what a boiler gives.
+- The numbers are taste defaults, set against the boilers: the portable boiler tops at 180 C (10.5 bar) and never
+  bursts a pipe; a steel boiler with a safety valve is held at 190 C (13 bar) and never does; one without climbs
+  past 200 C (16 bar), where the pipes beside it burst, before it bursts itself at 212 C (20 bar). A tank never
+  bursts by a boiler's steam. Water alone bursts a pipe under about 163 blocks of head, or one far over full.
+- A burst: the block is left lying as an item, what it held spills where it stood (steam as water, the ledger
+  exact), the boiler's bang and steam play (`Event::Burst`), and who stands within 3 m with nothing solid between
+  is hurt, a third of a boiler's burst at its middle. The cells beside a burst one keep their steam: the line is
+  cut from its boiler there and cools.
+- Looking at a pipe or tank that holds steam shows what it holds.
+- Two kinds, two constants; a field of the block's row when a third kind of pipe comes.
 
 ## No longer holds
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their

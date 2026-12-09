@@ -15,6 +15,9 @@ pub(super) const PUMP_HEAD: i64 = 10;
 const BAR_A_BLOCK: f64 = 0.098;
 /// Units of water a fire of 300 kW boils into the pipes a second: a block in about 45 s at the steel boiler's full fire.
 const BOILS: i64 = 91;
+/// How far a bursting pipe or tank hurts, m, and the health it takes beside it, less further off (ADR 0426; taste defaults).
+const PIPE_BLAST: f64 = 3.0;
+const PIPE_BLAST_HURTS: f64 = 8.0;
 /// The six faces of a cell.
 pub(super) const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
@@ -30,6 +33,8 @@ pub(super) struct Pipes {
     /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
     /// against what came back.
     pub(super) boiled: i64,
+    /// Those over their pressure at the last second's look (ADR 0426): broken at the next tick's edits.
+    pub(super) burst: Vec<Block>,
 }
 
 impl Server {
@@ -49,6 +54,21 @@ impl Server {
                 self.spill(b, units);
             }
         }
+    }
+
+    /// The pipe or tank at `b` over its pressure burst (ADR 0426): set to air as an edit of this tick, so `note_pipes` pours out
+    /// what it held where it stood; left lying, everyone near told, who stands by hurt. Nothing where it is no longer one,
+    /// or no longer over (one dug and laid again holds nothing).
+    pub(super) fn pipe_burst(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) {
+        let m = self.world.block(b);
+        if m != BLOCKS.id("copper pipe") && m != BLOCKS.id("pressure tank") || self.pipes.net.over(b).is_none() {
+            return;
+        }
+        self.world.set_block(b, AIR);
+        changed.push((b, AIR));
+        self.knock_off(b, m);
+        self.events.push(Event::Burst { at: b });
+        self.blast(b, self.world.block_centre(b), PIPE_BLAST, PIPE_BLAST_HURTS, "a bursting pipe");
     }
 
     /// `units` of water poured out into the world at `b`; booked as removed where the water there takes none.
@@ -147,6 +167,9 @@ impl Server {
         }
         self.pipes.net.cool();
         self.steam_up();
+        // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
+        let worst = self.pipes.net.cells().filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
+        self.pipes.burst.extend(worst.map(|c| c.0));
         let cells: Vec<(Block, i64)> = self.pipes.net.cells().filter(|c| c.1 > 0).collect();
         for (b, _) in cells {
             let Some((at, room)) = self.thirsty(b, &FACES) else { continue };
