@@ -13,7 +13,9 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [ ] The times looked at in play by the developer: a log now burns 31 min in a campfire, 8 in a bloomery (it was 40 s in both)
 
 ## 2. Pipes (`networks.md` "Pipes")
-- [ ] A spike: the pipe network on the liquid's own link code, its cost a tick (`prototypes/`)
+- [x] A spike: the pipe network on the liquid's own link code, its cost a tick (`prototypes/pipe-links`): 10,000
+  pipe blocks in use cost 1 % of a thread and lose no unit; every pipe block a node first, runs merged only if a
+  profile asks. A pipe swells at the water's stiffness: a line of 100 is steady after about 80 s
 - [ ] The pipe block and its network: counted water from an open end to a tank; the pump drives it
 - [ ] Pressure and temperature in a pipe; steam in pipes, which cools and must drain
 - [ ] A pipe over its pressure bursts
