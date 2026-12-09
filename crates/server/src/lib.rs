@@ -236,7 +236,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: Vec::new() }
+    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved itself, ADR 0202) is kept where leaving the mode would
@@ -398,8 +398,8 @@ struct Client {
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
     hit_at: Option<u64>,
-    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, every one known (draft ADR journal-open; not saved); what its
-    /// client was last told of it (None: nothing yet).
+    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, known once done (the ticks, ADR 0405: saved, not
+    /// hashed); what its client was last told of it (None: nothing yet).
     journal: Vec<engine::journal::State>,
     told: Option<Vec<engine::journal::State>>,
     /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.

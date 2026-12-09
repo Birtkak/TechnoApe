@@ -609,7 +609,7 @@ impl Server {
             h = fnv(h, &postcard::to_allocvec(&(&c.vitals, c.was.to_array())).unwrap());
             // the ape's own rows (ADR 0288) only when they hold something: the same for the recordings from before them
             h = fnv(h, &postcard::to_allocvec(&without_own_rows(&c.slots)).unwrap());
-            // (the journal is not hashed: every ape knows every entry, draft ADR journal-open; a recording from before it in
+            // (the journal is not hashed: its ticks are a mark in the book, ADR 0405; a recording from before ADR 0302 in
             // which a survival ape held anything hashed it and no longer replays)
             for x in c.player.pos {
                 h = fnv(h, &x.to_bits().to_le_bytes());
@@ -718,9 +718,9 @@ fn without_own_rows(slots: &[items::Slot]) -> Vec<items::Slot> {
     slots.iter().enumerate().filter(|(k, _)| !empty || !own.contains(k)).map(|(_, x)| *x).collect()
 }
 
-/// A player as `hashed` sees it: its slots `without_own_rows`.
+/// A player as `hashed` sees it: its slots `without_own_rows`, and no journal (its ticks are not hashed, ADR 0405).
 fn old_rows(p: &save::Saved) -> save::Saved {
-    save::Saved { slots: without_own_rows(&p.slots), ..p.clone() }
+    save::Saved { slots: without_own_rows(&p.slots), journal: Vec::new(), ..p.clone() }
 }
 
 pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {

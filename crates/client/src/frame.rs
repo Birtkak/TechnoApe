@@ -720,8 +720,8 @@ impl App {
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
-                // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
-                Recv::Msg(ToClient::Journal(_)) => {}
+                // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
+                Recv::Msg(ToClient::Journal(v)) => self.book.take(&v),
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),

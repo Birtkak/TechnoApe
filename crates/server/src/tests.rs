@@ -5648,38 +5648,39 @@ fn journals(got: &[ToClient]) -> Vec<Vec<(String, engine::journal::State)>> {
     got.iter().filter_map(|m| if let ToClient::Journal(v) = m { Some(v.clone()) } else { None }).collect()
 }
 
-/// Every entry readable from the start (draft ADR journal-open): a named ape, survival or creative, new or back from a save
-/// that held noticed and unknown entries, is told every entry known, once, and nothing after, whatever it holds
-/// or looks at; the journal is no longer saved or in the state hash (it is the same for every ape).
+/// The journal's ticks (ADR 0405): a named survival ape is told nothing done while it holds nothing, then the
+/// entries about a thing it comes to hold, once; a creative ape's slots tick nothing; the done entries are in its
+/// save and told again when it comes back, an old save's noticed entry not one; the journal is in no state hash.
 #[test]
-fn every_ape_is_told_every_entry_known_once() {
+fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     use engine::journal::{State::*, JOURNAL};
     let (mut s, links) = server_with(3);
     let (l, friend, late) = (&links[0], &links[1], &links[2]);
-    let all: Vec<(String, engine::journal::State)> = JOURNAL.entries.iter().map(|e| (e.name.clone(), Known)).collect();
+    let told = |l: &Link<ToServer, ToClient>| -> Vec<String> { journals(&drain(l)).concat().into_iter().inspect(|(_, t)| assert_eq!(*t, Known)).map(|(n, _)| n).collect() };
     friend.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::hello("ape".into()));
     friend.send(ToServer::hello("friend".into()));
     s.tick();
-    assert_eq!(journals(&drain(l)), vec![all.clone()]);
-    assert_eq!(journals(&drain(friend)), vec![all.clone()], "creative too");
-    let cell = over_dirt(&mut s, l);
-    drain(l);
-    s.world.set_block(cell, BLOCKS.id("clay"));
-    l.send(ToServer::Move { pos: s.clients[0].phys.pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: -1.55 });
+    assert!(journals(&drain(l)).is_empty(), "nothing done, nothing told");
     l.send(ToServer::Chat("/give clay 1".into()));
-    wait(&mut s, 0.6);
-    assert!(journals(&drain(l)).is_empty(), "nothing is learned by holding or looking");
+    friend.send(ToServer::Chat("/give clay 1".into()));
+    wait(&mut s, 0.2);
+    assert_eq!(told(l), ["clay"]);
+    assert!(s.clients[1].slots.iter().flatten().next().is_some() && told(friend).is_empty(), "a builder's slots tick nothing");
+    wait(&mut s, 0.2);
+    assert!(told(l).is_empty(), "told once");
     let mut sv = saved(&s.clients[0]);
-    assert!(sv.journal.is_empty(), "not saved");
-    // a save from before draft ADR journal-open, with entries noticed and unknown
-    sv.journal = vec![("flint".into(), Unknown), ("workbench".into(), Noticed)];
-    s.absent.insert("bob".into(), sv);
+    assert_eq!(sv.journal, [("clay".to_string(), Known)], "kept in its save");
+    // back with empty hands, from a save that also names an entry noticed (before ADR 0302)
+    sv.slots = engine::items::ape();
+    sv.journal.push(("flint".into(), Noticed));
+    s.absent.insert("bob".into(), sv.clone());
     late.send(ToServer::hello("bob".into()));
     s.tick();
-    assert_eq!(journals(&drain(late)), vec![all], "a returning ape knows every entry");
-    s.clients[0].journal[0] = Noticed;
-    assert_eq!(s.hash(), { s.clients[0].journal[0] = Known; s.hash() }, "the journal is not in the state hash");
+    assert_eq!(told(late), ["clay"], "a returning ape's done entries");
+    let k = JOURNAL.index("flint").unwrap();
+    assert_eq!(s.hash(), { s.clients[0].journal[k] = Known; s.hash() }, "the journal is not in the state hash");
+    assert_eq!(crate::state::hashed(&sv), crate::state::hashed(&save::Saved { journal: Vec::new(), ..sv.clone() }), "nor an absent ape's");
 }
 
 /// The feel run's correction after a dig (ADR 0015, 0019): the steps a client sent before its edit were taken

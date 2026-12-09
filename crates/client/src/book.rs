@@ -39,6 +39,8 @@ const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: play this guide";
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
+/// The colour of an entry done: its tick and the word on its page.
+const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
 /// The frame of a page's slot (a thing, no entry: no group's colour).
 const SLOT_INK: [f32; 4] = [0.52, 0.58, 0.66, 1.0];
 
@@ -289,6 +291,8 @@ pub(crate) struct Book {
     pub page_scroll: f32,
     /// Where the pointer was while the map is dragged.
     pub drag: Option<(f32, f32)>,
+    /// The entries done, by index (the ticks, ADR 0405): what the server said (`take`).
+    pub done: std::collections::HashSet<usize>,
 }
 
 impl Book {
@@ -298,14 +302,26 @@ impl Book {
         (0..JOURNAL.entries.len()).filter(move |&k| JOURNAL.entries[k].age == age)
     }
 
-    /// The tabs: an age each, its heading's width.
+    /// The server's word on what this ape has done (`ToClient::Journal`): each entry it names known is ticked.
+    pub fn take(&mut self, v: &[(String, engine::journal::State)]) {
+        self.done.extend(v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)));
+    }
+
+    /// A tab's words: its age's heading and how many of its entries are done.
+    pub fn tab_label(&self, tab: usize) -> String {
+        let age = ages().get(tab).copied().unwrap_or("");
+        let of = |k: &usize| JOURNAL.entries[*k].age == age;
+        format!("{}  {}/{}", age_head(age), self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
+    }
+
+    /// The tabs: an age each, its words' width.
     pub fn tabs(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
         let mut x = l.tabs[0];
         ages()
             .iter()
             .enumerate()
-            .map(|(k, a)| {
-                let w = age_head(a).chars().count() as f32 * hud::ADV * TEXT + 24.0;
+            .map(|(k, _)| {
+                let w = self.tab_label(k).chars().count() as f32 * hud::ADV * TEXT + 24.0;
                 x += w + 6.0;
                 ([x - w - 6.0, l.tabs[1], w, l.tabs[3]], k)
             })
@@ -563,6 +579,17 @@ fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], icon: Option<u16>, lit: bo
     }
 }
 
+/// The mark of an entry done, on the lower right corner of its node `r`: a green tick on a dark square.
+fn tick(p: &mut hud::Paint, r: [f32; 4]) {
+    let (x, y) = (r[0] + r[2] - 12.0, r[1] + r[2] - 12.0);
+    p.rect(x, y, 16.0, 16.0, DONE, 0);
+    p.rect(x + 1.0, y + 1.0, 14.0, 14.0, [0.03, 0.09, 0.05, 1.0], 0);
+    // the short stroke down to the right, the long one up
+    for (col, row) in [(0.0, 2.0), (1.0, 3.0), (2.0, 2.0), (3.0, 1.0), (4.0, 0.0)] {
+        p.rect(x + 3.0 + col * 2.0, y + 3.0 + row * 2.0, 2.0, 4.0, DONE, 0);
+    }
+}
+
 /// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
 /// the legend of the groups on it, the page, the hint for what is under the pointer and that thing's name.
 pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
@@ -573,7 +600,6 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     // text in the middle of its row, at the size it is drawn
     let ty = |r: [f32; 4], px: f32| r[1] + ((r[3] - 8.0 * px) / 2.0).floor();
     let es = &JOURNAL.entries;
-    let ages = ages();
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
     hud::cut(p, x, y, w, h, [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0]);
     hud::glass(p, x, y, w, h);
@@ -590,7 +616,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         if on {
             p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
         }
-        p.text_px(r[0] + 12.0, ty(r, TEXT), &age_head(ages[k]), if on || lit { [1.0; 4] } else { dim }, TEXT);
+        p.text_px(r[0] + 12.0, ty(r, TEXT), &b.tab_label(k), if on || lit { [1.0; 4] } else { dim }, TEXT);
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
 
@@ -623,6 +649,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
         node(p, r, colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
+        if b.done.contains(&k) {
+            tick(p, r);
+        }
     }
     // a thin bar along an edge the map runs over
     let (ex, pan) = (b.extent(), b.pans(l));
@@ -646,14 +675,20 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
 
     // the page: the chosen entry large in its frame, its title and its group's name in its colour
-    if let Some(e) = b.sel.and_then(|k| es.get(k)) {
+    if let Some((k, e)) = b.sel.and_then(|k| Some((k, es.get(k)?))) {
         let c = colour(e);
         node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], c, e.icon, false, false, look);
+        if b.done.contains(&k) {
+            tick(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE]);
+        }
         let tx = l.head[0] + BIG_NODE + 12.0;
         p.text_px(tx, l.head[1] + 3.0, &fit(&e.title, l.head_cols), [1.0; 4], BIG);
         let tag = e.group.map_or(age_head(&e.age), |g| JOURNAL.groups[g].title.to_uppercase());
         p.rect(tx, l.head[1] + 35.0, 10.0, 10.0, c, 0);
         p.text_px(tx + 16.0, l.head[1] + 32.0, &tag, faint(c, 0.95), TEXT);
+        if b.done.contains(&k) && tag.chars().count() + 8 <= l.head_cols {
+            p.text_px(tx + 16.0 + (tag.chars().count() + 2) as f32 * hud::ADV * TEXT, l.head[1] + 32.0, "DONE", DONE, TEXT);
+        }
         p.rect(l.head[0], l.head[1] + l.head[3] - 3.0, l.head[2], 1.0, faint(cyan, 0.28), 0);
     }
     let (placed, total, scroll) = b.placed(l, guides);
@@ -673,6 +708,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             Part::Leads(ks) => {
                 for (i, &k) in ks.iter().enumerate() {
                     node(p, cell(*r, i, NODE), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
+                    if b.done.contains(&k) {
+                        tick(p, cell(*r, i, NODE));
+                    }
                 }
             }
             Part::Ponder { guide, title } => {
@@ -931,5 +969,33 @@ mod tests {
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
         eprintln!("the open book: {us:.1} us a frame, {rects} rects");
         assert!(us < 2000.0, "{us} us");
+    }
+
+    /// The ticks (ADR 0405): the book ticks the entries the server names known, counts them on their age's tab
+    /// and draws a mark on each one's node; an entry only noticed (a save from before ADR 0302) and a name the
+    /// journal has not are not ticked.
+    #[test]
+    fn the_book_ticks_what_the_server_says_is_done() {
+        use engine::journal::State;
+        let (l, gs) = (layout(1280.0, 720.0), guides());
+        let rects = |b: &Book| {
+            let mut p = hud::Paint::new(1280.0, 720.0);
+            draw(b, &l, &mut p, &gs, (0.0, 0.0), &mut |_, _, _, _, _| {});
+            p.out.len()
+        };
+        let mut b = Book::default();
+        let steam = b.shown().count();
+        assert_eq!(b.tab_label(0), format!("THE STEAM AGE  0/{steam}"));
+        let plain = rects(&b);
+        b.take(&[("copper".into(), State::Known), ("flint".into(), State::Noticed), ("gone".into(), State::Known), ("recipe:workbench".into(), State::Known)]);
+        assert_eq!(b.done, [k("copper"), k("recipe:workbench")].into_iter().collect());
+        assert_eq!(b.tab_label(0), format!("THE STEAM AGE  1/{steam}"));
+        assert!(b.tab_label(1).starts_with("RECIPES  1/"), "{}", b.tab_label(1));
+        assert!(rects(&b) > plain, "a mark on copper's node");
+        // every tab still stands inside the panel with its count, at the smallest window too
+        for (w, h) in [(1280.0, 720.0), (640.0, 360.0)] {
+            let l = layout(w, h);
+            assert!(b.tabs(&l).iter().all(|t| within(t.0, l.tabs)), "{w} x {h}");
+        }
     }
 }
