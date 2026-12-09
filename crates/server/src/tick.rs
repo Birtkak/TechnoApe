@@ -1235,7 +1235,7 @@ impl Server {
                     c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
                     // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
-                    //RED c.link.send(ToClient::Air(None));
+                    c.link.send(ToClient::Air(None));
                 }
             }
             let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some(), c.core.shown());
