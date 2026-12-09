@@ -1262,9 +1262,14 @@ The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Deci
   them, a burst), not a simple first kind.
 - **Its wire leaves by a generator piece** in an axle port: its 3000 W less the dynamo's sixth, 2500 W; the other end may stay a
   shaft. It stays 1 % of its 300 kW fire.
-- **Fuel is an energy, in every furnace**: an item's joules over the fire's power (`hrr`) is how long it burns. Its real heat of
-  burning over the world's `LIGHT` (300): an oak log about 37 MJ, two minutes in the steel boiler, eight in the portable one (taste
-  defaults).
+- **Fuel is an energy, in every furnace**: an item's joules over the fire's power (`hrr`) is how long it burns. **Built, 2026-12-09**
+  (`data/recipes.toml`'s fuel rows carry `energy`, J, where they had `seconds`; `Furnace::light`): the energy is the real heat of
+  burning of what the item stands for, over the world's 300 (`HEAT_PACE` x `LIGHT`: what stored heat holds back runs 300 times
+  real), not of its `mass`, which is a hand's weight. A log 37 MJ (a cubic metre of oak), charcoal 17.5 MJ (what charring leaves of
+  that log), a coal lump 60 MJ (half a block of coal); a stick 7.4 MJ and tinder 2.8 MJ are taste defaults, their old share of a
+  log. So a log burns 31 min in the campfire (20 kW), 8 in the bloomery and the portable boiler (75 kW), 4 in the blast furnace
+  (150 kW), 2 in the steel boiler (300 kW), where every fuel had one time in every fire (a log 40 s). An electric furnace has a
+  power too (the electrolyser 75 kW, burning its hearth's fuel). A fire saved burning keeps its seconds.
 - **The water a boiler boils follows its fire's heat** (a block in about 45 s at the steel boiler's full fire), and its steam goes to
   the air's water.
 - **Wires**: one voltage (0303), and the player is shown watts only. Supply against demand is one share a network: every machine slows
@@ -1273,13 +1278,15 @@ The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Deci
   heats, melts and can set fire to what burns beside it. A ring of cable is solved, not left idle.
 Alternatives rejected: a machine placed whole, and a free size of shell; an intake in the boiler's wall, and simple pipes first; a
 rating a network; a breaker that trips with nothing lost; a tree-only solver whose ring's last cable carries nothing.
-Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes"; the fuels' seconds an item; `engine::power`'s lamps
+Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes"; `engine::power`'s lamps
 first, lamps lit all or nothing, no loss and no limit; `networks.md`'s proposal of trees only.
 Open: the ring solver (a spike: the tree's one pass plus one unknown a ring, against relaxation); the voltage behind the watts (240 V,
 never shown); how fast a cable heats and what its fire catches; whether the portable boiler's bucket follows its fire's heat too.
 
 ## No longer holds
 
+- The fuels' seconds an item, one time in every fire (a log 40 s, a coal lump 80 s, charcoal 30 s, a stick 8 s): a fuel is an
+  energy burned at its fire's power (0414).
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

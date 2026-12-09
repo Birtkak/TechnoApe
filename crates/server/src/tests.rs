@@ -622,6 +622,13 @@ fn wait(s: &mut Server, secs: f32) {
     }
 }
 
+/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a stick burns six minutes in a
+/// campfire and a log eight in a boiler (ADR 0414), which no test waits out.
+fn burn_out(s: &mut Server, at: Block) {
+    s.furnaces.get_mut(&key(at)).unwrap().burn = 1.0;
+    wait(s, 2.0);
+}
+
 /// A survival player on dry land over a dirt cell (made dirt), and the cell.
 fn over_dirt(s: &mut Server, l: &Link<ToServer, ToClient>) -> Block {
     let (pole, under) = on_land(s);
@@ -4988,8 +4995,10 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
     assert!(drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))), "the world told");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // burnt out and cold: tinder in the fuel slot lights by itself, none in the pack
-    wait(&mut s, 60.0);
+    // burnt out and cold (both sticks, then the embers): tinder in the fuel slot lights by itself, none in the pack
+    burn_out(&mut s, at);
+    burn_out(&mut s, at);
+    wait(&mut s, 56.0);
     assert!(!furnace_of(&s, at).lit(), "{:?}", furnace_of(&s, at));
     feed(&mut s, l, 0, at, "tinder", 2, FUEL as u16);
     light(&mut s, l, 0, at, false);
@@ -5033,7 +5042,8 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
-    wait(&mut s, 10.0);
+    burn_out(&mut s, at);
+    wait(&mut s, 8.0);
     assert!(!furnace_of(&s, at).burning() && !s.world.fires.contains(&at), "burnt out");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }

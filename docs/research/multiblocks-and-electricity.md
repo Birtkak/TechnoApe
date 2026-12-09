@@ -58,7 +58,7 @@ of the steel boiler's fire. Where the boiled water goes was not found in the fur
   engines 5 to 10 %.
 - Elsewhere the world does count heat by real laws (`data/thermal.toml`, water's phases in
   `crates/engine/src/liquid/phases.rs`), on two world constants: every heat flow 6 times real, every stored heat
-  300 times lighter (`interior::HEAT_PACE`, `LIGHT`).
+  50 times lighter (`interior::HEAT_PACE`, `LIGHT`), so what stored heat holds back runs 300 times real.
 
 **Shafts** (`data/shafts.toml`, `crates/engine/src/shaft.rs`): everything joined turns at one speed; each tick the
 sources' torque less the loads' and the friction, over the inertia, changes it. Gear ratios, flywheel, clutch,
@@ -208,7 +208,7 @@ and ports give the choices the ask needs without a free-size solver. M1 is right
   built, a pipe joins the same port and the 8 block reach can go.
 - **Fuel by its energy.** Give each fuel an `energy` in joules beside its flame heat, and let the firebox burn at
   its own power (`hrr`). Then a fuel lasts energy / power, and the same log no longer gives four times as much in a
-  bigger fire. With the world's own rule (stored heat 300 times lighter), a cubic metre of oak is about 37 MJ:
+  bigger fire. With the world's own rule (what stored heat holds back runs 300 times real), a cubic metre of oak is about 37 MJ:
   two minutes in the steel boiler's 300 kW fire against today's 40 s, eight minutes in the portable one.
 - **Steam from the fire's heat.** Water boiled per second = the fire's power x the boiler's efficiency / the heat
   it takes to boil a kilogram. On the same world rule a block of water lasts about 45 seconds at full fire (today:
