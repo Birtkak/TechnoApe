@@ -2133,7 +2133,10 @@ impl App {
             }
             // how many the open category (or the search) holds, under the grid's right end
             let n = all.len();
-            let count = format!("{n} {}{}", if self.inv_tab < items::BLOCK_TABS { "block" } else { "item" }, if n == 1 { "" } else { "s" });
+            let count = match self.inv_tab {
+                t if t >= TABS.len() => format!("{n} found"),
+                t => format!("{n} {}{}", if t < items::BLOCK_TABS { "block" } else { "item" }, if n == 1 { "" } else { "s" }),
+            };
             p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, l.rows[1] + l.rows[3] + 8.0, &count, dim, small);
             if all.is_empty() {
                 let s = format!("Nothing named '{}'", self.inv_query);

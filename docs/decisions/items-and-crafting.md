@@ -152,7 +152,8 @@ then, of nine bare icon tabs over the grid: "not the best", so the list and the 
   drawn faint.
 - The window is the inventory's shape: the ape with its clothes (2 x 2, warmth and armour beside them) over the
   Pack slot and the offhand, a column at the left; the categories; the grid over the rows carried (headed by the
-  worn pack's name, or "Carried") and the hotbar. 978 px wide: not drawn smaller at 1280 x 720.
+  worn pack's name, or "Carried") and the hotbar. 978 px wide: with the ape's own two rows not drawn smaller at
+  1280 x 720 (a worn pack's rows are, as before).
 Replaces: 0075's six derived tabs and its `made` list.
 
 ## The look of the inventory [0113]
