@@ -130,3 +130,22 @@ fn grow_stands_a_tree_ahead_and_grows_the_saplings_near() {
     s.tick();
     assert!(chats(&drain(l)).iter().any(|t| t.contains("spectator changes nothing")));
 }
+
+/// A trunk burnt out leaves ash, not air (`fire.rs`): its crown falls all the same (it hung on for good: only a cell
+/// turned to air was looked round).
+#[test]
+fn a_crown_falls_when_its_trunk_burns_to_ash() {
+    let (mut s, _links) = server_with(1);
+    let (_, over) = on_land(&s);
+    let at = |x: i32, y: i32, z: i32| Block { pos: over.pos + glam::IVec3::new(x, y, z), ..over };
+    let (leaf, log) = (BLOCKS.id("oak leaves"), BLOCKS.id("oak log"));
+    let ash = BLOCKS.get(log).and_then(|d| d.ash).expect("a log burns to ash");
+    let crown: Vec<Block> = (6..12).flat_map(|x| (-3..3).map(move |y| at(x, y, 9))).collect();
+    crown.iter().for_each(|b| s.world.set_block(*b, leaf));
+    let trunk = at(9, 0, 10);
+    s.world.set_block(trunk, log);
+    s.world.set_block(trunk, ash);
+    s.note_leaves(&[(trunk, ash)]);
+    wait(&mut s, crate::leaves::WAIT_S as f32 + 2.0);
+    assert!(crown.iter().all(|b| s.world.block(*b) != leaf), "the crown fell");
+}
