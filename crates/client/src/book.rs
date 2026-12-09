@@ -39,7 +39,7 @@ const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: play this guide";
-/// See `zoom`. 1.5 keeps the body text on whole screen pixels (2 a font pixel become 3).
+/// The most `zoom` gives.
 const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
 /// The colour of an entry done: its tick and the word on its page.
@@ -68,15 +68,15 @@ pub(crate) struct Layout {
     pub head_cols: usize,
 }
 
-/// How many times larger than its layout the book is drawn on a `lw` x `lh` UI (the developer, 2026-12-09: "a
-/// bit bigger and the texts even more clear"): `ZOOM` where the layout it then has is no smaller than a
-/// 1280 x 720 UI's, which shows the whole Steam Age; else 1.
-pub(crate) fn zoom(lw: f32, lh: f32) -> f32 {
-    if lw >= 1280.0 * ZOOM && lh >= 720.0 * ZOOM {
-        ZOOM
-    } else {
-        1.0
-    }
+/// How many times larger than its layout the book is drawn on a `lw` x `lh` UI at interface scale `ui` (the
+/// developer, 2026-12-09: "a bit bigger and the texts even more clear"): the most, up to `ZOOM`, that leaves its
+/// layout no smaller than a 1280 x 720 UI's (which shows the whole Steam Age) and its text on whole screen
+/// pixels (a step is one more screen pixel a font pixel: 1.5 at scale 1, 4/3 at 1.5); else 1.
+pub(crate) fn zoom(lw: f32, lh: f32, ui: f32) -> f32 {
+    let step = 1.0 / (hud::PX * ui);
+    let first = (hud::PX * ui).floor() as u32 + 1;
+    // (half a pixel's leave: a 2560 wide window at scale 1.5 is a 1706.67 wide UI, 1280 at 4/3 but for rounding)
+    (first..=first * 2).map(|n| n as f32 * step).take_while(|&k| k <= ZOOM + 1e-4 && lw / k >= 1279.5 && lh / k >= 719.5).last().unwrap_or(1.0)
 }
 
 /// The book on a `lw` x `lh` UI: a window in the middle, as large as fits up to `MAX_W` x `MAX_H`.
@@ -544,15 +544,19 @@ impl App {
 
     /// The book's layout: of the UI made `zoom` times smaller, which it is then drawn that much larger over.
     pub(crate) fn book_layout(&self) -> Layout {
-        let (lw, lh) = self.ui_size();
-        let k = zoom(lw, lh);
+        let ((lw, lh), k) = (self.ui_size(), self.book_zoom());
         layout(lw / k, lh / k)
+    }
+
+    /// `zoom` of the UI as it is now.
+    fn book_zoom(&self) -> f32 {
+        let (lw, lh) = self.ui_size();
+        zoom(lw, lh, self.ui())
     }
 
     /// A point of the UI in the book's layout (`book_layout`).
     fn book_point(&self, p: (f32, f32)) -> (f32, f32) {
-        let (lw, lh) = self.ui_size();
-        let k = zoom(lw, lh);
+        let k = self.book_zoom();
         (p.0 / k, p.1 / k)
     }
 
@@ -595,7 +599,7 @@ impl App {
 
     pub(crate) fn book_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         // drawn on a UI `zoom` times smaller: its rects are in clip space, so they come out that much larger on `p`
-        let k = zoom(p.w, p.h);
+        let k = self.book_zoom();
         let mut q = hud::Paint::new(p.w / k, p.h / k);
         draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
         p.out.append(&mut q.out);
@@ -1024,18 +1028,27 @@ mod tests {
         assert!(us < 2000.0, "{us} us");
     }
 
-    /// The book is drawn half as large again where there is room (the developer, 2026-12-09): on a 1920 x 1080
-    /// UI it takes most of the screen, its text 3 screen pixels a font pixel, and still shows the whole Steam
-    /// Age; a smaller UI keeps the plain size, down to the smallest window.
+    /// The book is drawn larger where there is room (the developer, 2026-12-09), whatever the interface scale: on
+    /// a 1920 x 1080 window at scale 1, the developer's 2560 x 1440 at 1.5 (a UI of 1707 x 960, where a rule
+    /// by the UI's size alone drew it no larger: seen in a frame filmed with those settings) and a 3840 x 2160
+    /// at 2 it takes most of the screen and still shows the whole Steam Age, its text more whole screen pixels
+    /// a font pixel than the HUD's; a smaller window keeps the plain size, down to the smallest.
     #[test]
     fn the_book_is_drawn_larger_where_there_is_room() {
-        assert_eq!((zoom(1920.0, 1080.0), zoom(2560.0, 1440.0)), (1.5, 1.5));
-        assert_eq!((zoom(1919.0, 1080.0), zoom(1920.0, 1000.0), zoom(1280.0, 720.0), zoom(640.0, 360.0)), (1.0, 1.0, 1.0, 1.0));
-        let (k, b) = (zoom(1920.0, 1080.0), Book::default());
-        let l = layout(1920.0 / k, 1080.0 / k);
-        assert!(l.panel[2] * k >= 1600.0 && l.panel[3] * k >= 1000.0, "{:?}", l.panel);
-        assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "the whole Steam Age");
-        assert_eq!(TEXT * k, 3.0, "whole screen pixels a font pixel");
+        // a window and its interface scale: the UI is the window over the scale
+        let z = |w: f32, h: f32, ui: f32| zoom(w / ui, h / ui, ui);
+        assert_eq!((z(1920.0, 1080.0, 1.0), z(3840.0, 2160.0, 2.0)), (1.5, 1.5));
+        assert!((z(2560.0, 1440.0, 1.5) - 4.0 / 3.0).abs() < 1e-4, "{}", z(2560.0, 1440.0, 1.5));
+        assert_eq!((z(1919.0, 1080.0, 1.0), z(1920.0, 1000.0, 1.0), z(1280.0, 720.0, 1.0), z(640.0, 360.0, 0.5)), (1.0, 1.0, 1.0, 1.0));
+        let b = Book::default();
+        for (w, h, ui) in [(1920.0, 1080.0, 1.0), (2560.0, 1440.0, 1.5), (3840.0, 2160.0, 2.0)] {
+            let k = z(w, h, ui);
+            let l = layout(w / ui / k, h / ui / k);
+            assert!(l.panel[2] * k * ui >= 0.85 * w && l.panel[3] * k * ui >= 0.9 * h, "{w}: {:?}", l.panel);
+            assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "{w}: the whole Steam Age");
+            let px = TEXT * k * ui;
+            assert!((px - px.round()).abs() < 1e-3 && px > TEXT * ui, "{w}: {px} screen pixels a font pixel");
+        }
     }
 
     /// The main path (ADR 0408): an entry on it is framed in gold, any other in grey whatever its group, a

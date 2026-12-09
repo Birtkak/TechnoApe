@@ -684,6 +684,10 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - The quiet texts (tabs not shown, the legend, the hint) are brighter and opaque, the page's labels full cyan,
   the body text nearer white.
 - The UI scale setting still scales the whole HUD, the book with it.
+- Corrected the same day: the rule went by the UI's size alone, so on the developer's own 2560 x 1440 window (scale
+  1.5 by default, a UI of 1707 x 960) the book was no larger at all (seen in a frame filmed with those settings).
+  `zoom` now takes the interface scale: the most, up to 1.5, that leaves the layout no smaller than a 1280 x 720
+  UI's and the text on whole screen pixels (1.5 at scale 1 and 2, 4/3 at scale 1.5: 4 screen pixels a font pixel).
 - Not done: a setting for the book's size alone.
 
 ### The strip under the journal's map names what to do next [0407, 2026-12-09]
