@@ -46,9 +46,9 @@ fn count(slots: &[Slot], item: &str) -> u32 {
     slots.iter().flatten().filter(|s| s.item == id).map(|s| s.n as u32).sum()
 }
 
-/// A wheel in a brisk stream spins the line up; every rubble block goes down the chutes, is crushed into two sacks
-/// and each sack melted into an ingot, which comes down into the bottom chest: twice the copper the rubble gave by
-/// hand. The shaft's work balances, and every player is told the wheel turns.
+/// A wheel in a brisk stream spins the line up; the three rubble blocks go down the chutes, are crushed into four
+/// sacks and each sack melted into an ingot, which comes down into the bottom chest: a third more copper than the
+/// rubble gave by hand (ADR 0415). The shaft's work balances, and every player is told the wheel turns.
 #[test]
 fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     let (mut s, links) = server_with(1);
@@ -59,7 +59,7 @@ fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     assert!(told, "the turning parts told");
     wait(&mut s, 120.0);
     let got = s.chests.get(&key(bottom)).cloned().unwrap_or_default();
-    assert_eq!(count(&got, "copper ingot"), 6, "{got:?}; the fire {:?}", s.furnaces.get(&key(fire)));
+    assert_eq!(count(&got, "copper ingot"), 4, "{got:?}; the fire {:?}", s.furnaces.get(&key(fire)));
     assert_eq!(count(&s.chests.get(&key(top)).cloned().unwrap_or_default(), "chalcopyrite rubble"), 0);
     let f = s.furnaces.get(&key(fire)).cloned().unwrap_or_default();
     assert!(f.slots[OUT].is_none() && s.furnaces.get(&key(crusher)).is_none_or(|c| c.slots.iter().all(Option::is_none)), "nothing left on the way");
@@ -139,19 +139,23 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     assert_eq!(s.shaft_speed(crusher), 0.0, "the water does not boil yet");
     wait(&mut s, 120.0);
     assert!(s.shaft_speed(crusher) >= 0.5, "full rate, {}", s.shaft_speed(crusher));
-    assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 20);
+    // three rubble a work: nine of the ten crushed into twelve, one waiting for two more
+    assert_eq!(count(&s.furnaces[&key(crusher)].slots, "crushed malachite"), 12);
     // taken out now, the bucket is as empty as it was boiled: one bucket does not run it for ever
     let left = s.furnaces[&key(boiler)].slots[IN].unwrap().payload as i64;
     assert!(left < half * 3 / 4 && left > half / 2 && s.removed - gone == half - left, "{left} units of {half} left, {} gone", s.removed - gone);
     wait(&mut s, 300.0);
     let f = s.furnaces[&key(boiler)].clone();
-    assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1 && !f.burning(), "{f:?}");
+    assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1, "{f:?}");
     assert_eq!(s.removed - gone, half, "the water left as steam");
+    // (ADR 0414: a log's 37 MJ in this 75 kW fire is 8 minutes, so one log boiled the half bucket and burns on a while)
     let logs = count(&f.slots, "log");
-    assert!((50..60).contains(&logs), "{logs} logs left");
+    assert_eq!(logs, 63, "{logs} logs left");
     assert_eq!(s.shaft_speed(crusher), 0.0, "dry, it stands");
-    wait(&mut s, 60.0);
-    assert_eq!(count(&s.furnaces[&key(boiler)].slots, "log"), logs, "a dry boiler burns nothing");
+    burn_out(&mut s, boiler);
+    wait(&mut s, 58.0);
+    let f = &s.furnaces[&key(boiler)];
+    assert!(!f.burning() && count(&f.slots, "log") == logs, "a dry boiler lights no log more: {f:?}");
     let l = s.shaft_ledger();
     assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
     // a bucket `/give` made holds no counted water: it boils all the same, and nothing is booked
@@ -506,6 +510,87 @@ fn a_pump_keeps_a_boiler_full() {
             assert_eq!(left(&s), u - boiled, "nothing to lift");
         }
     }
+}
+
+/// Copper pipes at `at(1)` to `at(n)`, set and noted.
+fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
+    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id("copper pipe"))).collect();
+    for &(b, m) in &pipes {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&pipes);
+    pipes.into_iter().map(|p| p.0).collect()
+}
+
+/// ADR 0418: a pump on a water wheel's shaft lifts the water under it into three copper pipes, and a portable boiler past
+/// their far end drinks from them; no unit of water is made or lost on the way.
+#[test]
+fn a_pump_fills_a_boiler_through_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+    let (pump, boiler) = (at(0, 0), at(0, 4));
+    let edits = [(at(2, 0), BLOCKS.id("water wheel")), (at(1, 0), BLOCKS.id("wooden shaft")), (pump, BLOCKS.id("pump")), (boiler, BLOCKS.id("portable boiler"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let pipes = lay_pipes(&mut s, |k| at(0, k), 3);
+    // a tank of water three under the pump
+    let pool = Block { pos: pump.pos - glam::IVec3::Z * 3, ..pump };
+    for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+        s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
+    }
+    let u = engine::liquid::U;
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * u, engine::fluids::WATER));
+    }
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack { payload: (u / 2) as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    s.furnaces.insert(key(boiler), f);
+    let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+    let ledger = s.water_ledger();
+    for _ in 0..45 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(left(&s) > u * 3 / 4, "{} of {u} in the boiler, the pipes {:?}", left(&s), pipes.iter().map(|p| s.pipes.net.units(*p)).collect::<Vec<_>>());
+}
+
+/// ADR 0418: a pipe dug while it holds water pours it out where it lay: nothing booked as removed, the ledger exact.
+#[test]
+fn a_pipe_dug_gives_its_water_back() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    let pipes = lay_pipes(&mut s, at, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[1], 3 * engine::pipes::FULL));
+    let (ledger, removed) = (s.water_ledger(), s.removed);
+    s.world.set_block(pipes[1], engine::blocks::AIR);
+    s.note_pipes(&[(pipes[1], engine::blocks::AIR)]);
+    assert_eq!((s.water_ledger(), s.removed), (ledger, removed), "the water lies where the pipe was");
+    wait(&mut s, 2.0);
+    assert_eq!(s.water_ledger(), ledger);
+    assert_eq!(s.pipes.net.units(pipes[1]), None);
+}
+
+/// ADR 0418: a save keeps each pipe's water, and the ledger with it.
+#[test]
+fn a_save_keeps_the_water_in_the_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let pipes = lay_pipes(&mut s, |dj| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air }, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[0], 3 * engine::pipes::FULL));
+    wait(&mut s, 0.5);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let water = |s: &Server| s.pipes.net.cells().collect::<Vec<_>>();
+    assert_eq!(water(&back), water(&s));
+    assert_eq!(back.water_ledger(), s.water_ledger());
 }
 
 /// ADR 0402: a clutch opened by hand parts the line: the crusher past it stands while the boiler turns on; shut again it turns, the spin

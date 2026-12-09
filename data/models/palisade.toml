@@ -1,0 +1,115 @@
+# A draft palisade (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a palisade: a sharpened log taller than a block, half logs lashed to each side joined); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 0.0, 11.0]
+size = [10, 36, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 36.0, 13.0]
+size = [6, 4, 6]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [15.0, 40.0, 15.0]
+size = [2, 3, 2]
+uv = [64, 0]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [21.0, 0.0, 11.5]
+size = [11, 33, 9]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [23.5, 33.0, 13.5]
+size = [5, 4, 5]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [21.5, 22.0, 11.0]
+size = [10, 2, 10]
+uv = [132, 0]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 11.5]
+size = [11, 33, 9]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [3.5, 33.0, 13.5]
+size = [5, 4, 5]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [0.5, 22.0, 11.0]
+size = [10, 2, 10]
+uv = [0, 46]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.5, 0.0, 21.0]
+size = [9, 33, 11]
+uv = [40, 46]
+
+[[part.boxes]]
+at = [13.5, 33.0, 23.5]
+size = [5, 4, 5]
+uv = [80, 46]
+
+[[part.boxes]]
+at = [11.0, 22.0, 21.5]
+size = [10, 2, 10]
+uv = [100, 46]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.5, 0.0, 0.0]
+size = [9, 33, 11]
+uv = [140, 46]
+
+[[part.boxes]]
+at = [13.5, 33.0, 3.5]
+size = [5, 4, 5]
+uv = [180, 46]
+
+[[part.boxes]]
+at = [11.0, 22.0, 0.5]
+size = [10, 2, 10]
+uv = [200, 46]

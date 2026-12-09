@@ -1,0 +1,43 @@
+# A draft open wooden trapdoor (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a plank trapdoor, iron bands and a ring, open: hanging down its hinge side, rungs to climb); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 28.0]
+size = [32, 32, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 0.5, 27.5]
+size = [2, 31, 5]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [25.0, 0.5, 27.5]
+size = [2, 31, 5]
+uv = [86, 0]
+
+[[part.boxes]]
+at = [7.0, 4.0, 26.0]
+size = [18, 2, 2]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [7.0, 11.5, 26.0]
+size = [18, 2, 2]
+uv = [40, 36]
+
+[[part.boxes]]
+at = [7.0, 19.0, 26.0]
+size = [18, 2, 2]
+uv = [80, 36]
+
+[[part.boxes]]
+at = [7.0, 26.5, 26.0]
+size = [18, 2, 2]
+uv = [0, 40]

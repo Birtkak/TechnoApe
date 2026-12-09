@@ -81,7 +81,7 @@ impl Server {
                 return false;
             }
         }
-        // a BlockCutter's piece goes down turned to the look (ADR 0415): its entry so turned, made when new
+        // a BlockCutter's piece goes down turned to the look (ADR 0420): its entry so turned, made when new
         let turned = if engine::cut::is(m) && shape.min == shape.max {
             let k = edit::look_turn(&self.world, Block { body: shape.body, face: shape.face, pos: shape.min }, self.clients[i].phys.fwd) as u8;
             let Some(c) = self.world.cuts.get(m).copied() else { return false };
@@ -150,7 +150,7 @@ impl Server {
                         // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
                     } else if let Some(c) = self.world.cuts.get(old) {
-                        // a piece gives itself as it was cut (ADR 0415), made above
+                        // a piece gives itself as it was cut (ADR 0420), made above
                         drops.push(self.world.cuts.id_of(&engine::cut::Cut { turn: 0, ..*c }).unwrap_or(old));
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
                         drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
@@ -982,6 +982,8 @@ impl Server {
         let mut thrown = None;
         match (from.0, to.0) {
             (Holder::Grid, _) if !ITEMS.known(from.1) || n == 0 || n > ITEMS.stack(from.1) => return false,
+            // a piece only as an entry of the table names it, never the bare row (ADR 0420)
+            (Holder::Grid, _) if BLOCKS.get(from.1).is_some_and(|d| d.name == engine::cut::ROW) && self.world.cuts.get(from.1).is_none() => return false,
             (Holder::Grid, Holder::Grid) => return false,
             (Holder::Grid, Holder::Ground) => {
                 thrown = Some(Stack::new(from.1, n));

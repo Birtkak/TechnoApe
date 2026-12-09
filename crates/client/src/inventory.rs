@@ -124,7 +124,7 @@ pub(crate) enum Screen {
     Furnace(Block, Pot),
     /// A chest (lane C): its `items::CHEST_SLOTS` slots in rows of nine.
     Chest(Block),
-    /// A BlockCutter (ADR 0415): its input slot (the crafting grid's first cell), the presets and designs, the view
+    /// A BlockCutter (ADR 0420): its input slot (the crafting grid's first cell), the presets and designs, the view
     /// of the shape, its buttons and the design's name.
     Cutter(Block),
 }
@@ -666,7 +666,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the window's own boxes: the crafting output or the heat's bar; in the panel, apart, over no slot
             // (a chest's part is its slots alone)
             let chest = matches!(screen, Screen::Chest(_));
-            // (a cutter's: its rows, view, name field and buttons, ADR 0415)
+            // (a cutter's: its rows, view, name field and buttons, ADR 0420)
             let cutter = matches!(screen, Screen::Cutter(_));
             assert_eq!((l.cut_rows.len(), l.cut_btns.len()), if cutter { (CUT_ROWS, crate::cutter::BUTTONS.len()) } else { (0, 0) }, "{at}: the cutter's parts");
             let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else if cutter { [l.cut_view, l.cut_name].into_iter().chain(l.cut_rows.iter().copied()).chain(l.cut_btns.iter().copied()).collect() } else { vec![if furnace { l.heat } else { l.out }] };
@@ -2619,7 +2619,7 @@ impl App {
         crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| h.0)
     }
 
-    /// The cutter's window (ADR 0415): the block put in, the presets and designs each with its picture, the shape
+    /// The cutter's window (ADR 0420): the block put in, the presets and designs each with its picture, the shape
     /// seen large (dragged to look round it, a cube clicked away), its buttons (the shape's turns and flips in their
     /// own colour, apart from the view's drag) and the design's name.
     fn cutter_draw(&self, p: &mut hud::Paint, l: &Layout, pointer: (f32, f32)) {
@@ -2693,7 +2693,7 @@ impl App {
         }
     }
 
-    /// A click on the cutter's own parts (ADR 0415); false when it is not on them. The view begins a drag (a drag
+    /// A click on the cutter's own parts (ADR 0420); false when it is not on them. The view begins a drag (a drag
     /// looks round, a press let go where it was cuts the cube there: `cutter_release`); a row loads its shape (a
     /// right click forgets a design); a button does its step; the name field takes the keys.
     fn cutter_click(&mut self, l: &Layout, p: (f32, f32), right: bool) -> bool {

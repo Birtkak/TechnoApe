@@ -587,7 +587,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                         s
                     }
                     // a new world of the newest generation, or `gen=` (mantle=0: generation 0, the 192 m floor before ADR 0152)
-                    None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("mantle", 1), args.get("gen", -1)), accept_rx),
+                    None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("mantle", 1), args.get("gen", -1), args.get("flat", 0)), accept_rx),
                 };
                 server.autosave = save.clone().map(|p| (p.into(), 30 * TICK_HZ as u64));
                 server.live_data = true;

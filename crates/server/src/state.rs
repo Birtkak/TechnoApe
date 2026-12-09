@@ -145,10 +145,12 @@ impl Server {
             crops: BTreeSet::new(),
             decay: BTreeSet::new(),
             decaying: BTreeSet::new(),
+            saplings: BTreeSet::new(),
             elec: Default::default(),
             shafts: Default::default(),
             chutes: BTreeSet::new(),
             boilers: Default::default(),
+            pipes: Default::default(),
             diggers: Default::default(),
             carts: Vec::new(),
             cart_next: 0,
@@ -197,7 +199,7 @@ impl Server {
                 Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("charts").display()),
             }
         }
-        // the BlockCutter's pieces and designs (`<save>.cuts`, ADR 0415): the cells already name them
+        // the BlockCutter's pieces and designs (`<save>.cuts`, ADR 0420): the cells already name them
         if let Ok(b) = std::fs::read(save.with_extension("cuts")) {
             match postcard::from_bytes::<CutsFile>(&b) {
                 Ok((table, designs)) => {
@@ -216,7 +218,7 @@ impl Server {
         }
     }
 
-    /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0415) beside the save at `path`, before the save.
+    /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
     pub(super) fn write_cuts((_, _, _, cuts): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
         crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))
     }
@@ -245,6 +247,7 @@ impl Server {
         }
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
+        s.note_pipes(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         // a boiler that forms as it loads is a part and a furnace as one formed in play is
@@ -310,6 +313,8 @@ impl Server {
             }
         }
         s.tick0 = save.tick;
+        // the pipes' water (ADR 0418), after `removed`, which books any whose pipe is gone
+        s.restore_pipes(&save.pipes);
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
@@ -491,6 +496,7 @@ impl Server {
             land: self.weather.as_ref().and_then(|w| w.land_state()),
             carts: self.carts.clone(),
             melts: self.melts(),
+            pipes: self.pipes.net.cells().filter(|c| c.1 != 0).collect(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -553,6 +559,8 @@ impl Server {
         let held: i64 = self.clients.iter().map(|c| c.water as i64).chain(self.absent.values().map(|p| p.water as i64)).sum();
         // and the units in every water bucket, wherever it lies (ADR 0217)
         let held = held + self.in_buckets("water");
+        // and in the pipes (ADR 0418)
+        let held = held + self.pipes.net.held();
         // (water a reaction or its heat boiled off is steam, water frozen is ice, both still counted: liquids.md
         // steps 4 and 5)
         let w = &self.world.water;
@@ -687,7 +695,7 @@ impl Server {
         if let Some((path, _)) = &self.autosave {
             match {
                 // the pieces' table before the save whose cells name them: it only grows, so a newer one under an
-                // older save is safe, the other way round not (ADR 0415)
+                // older save is safe, the other way round not (ADR 0420)
                 let beside = self.beside();
                 Server::write_cuts(&beside, path).and_then(|_| self.snapshot().write(path)).and_then(|_| Server::write_herds(&beside, path))
             } {
@@ -758,5 +766,5 @@ pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {
     b
 }
 
-/// What `<save>.cuts` holds (ADR 0415): the pieces' table, and each player's designs by name.
+/// What `<save>.cuts` holds (ADR 0420): the pieces' table, and each player's designs by name.
 type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);

@@ -162,11 +162,11 @@ pub enum ToServer {
     /// carried laid there (not one ridden); or ridden (`Seat` answers), an ore cart's slots opened (`Chest`).
     Cart { id: u32, take: bool },
     /// Cut the block in the open BlockCutter's input slot (the grid's first cell, `items::CRAFT_AT`) into `shape`
-    /// (ADR 0415): alive, a cutter opened by `Use` within `items::BENCH_REACH`, a shape not empty, a block there that
+    /// (ADR 0420): alive, a cutter opened by `Use` within `items::BENCH_REACH`, a shape not empty, a block there that
     /// `cut::cuttable` takes. One block in, one piece out into the slots (at the feet when they are full). Answered
     /// by `Inventory`, and `Cuts` to everyone when the piece is new.
     Cut { shape: crate::cut::Shape },
-    /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0415): a name of 1 to
+    /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0420): a name of 1 to
     /// `cut::NAME` characters, at most `cut::DESIGNS` designs. Answered by `Designs`.
     Design { name: String, shape: Option<crate::cut::Shape> },
 }
@@ -357,10 +357,13 @@ pub enum ToClient {
     Turning(Vec<(Block, u8)>),
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
-    /// BlockCutter pieces' entries (ADR 0415, `cut::Cuts`): the whole table to a joining client, each new one to
+    /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
+    /// each its fill, percent, and its pressure over the air's, hundredths of a bar; (0, 0) an empty pipe or one gone.
+    Pipes(Vec<(Block, u8, u16)>),
+    /// BlockCutter pieces' entries (ADR 0420, `cut::Cuts`): the whole table to a joining client, each new one to
     /// everyone as it is made, before any edit that puts it in a cell.
     Cuts(Vec<(u16, crate::cut::Cut)>),
-    /// This player's own designs, by name (ADR 0415): on join and after each `Design`.
+    /// This player's own designs, by name (ADR 0420): on join and after each `Design`.
     Designs(Vec<(String, crate::cut::Shape)>),
 }
 
@@ -584,6 +587,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Pipes(v) => v.iter().all(|(b, fill, _)| ok(b) && *fill <= 100),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
@@ -815,6 +819,8 @@ pub const HELP: &[&str] = &[
     "  /give <block> [n]    n blocks, 64 if left out",
     "  /place <block>       one under your feet; or at",
     "    [face i j layer]   that block of the body you are on (F3)",
+    "  /grow [tree]         that tree grown five blocks ahead;",
+    "                       alone: the saplings within 32 m",
     "  /structure <name>    a file of data/structures stood five",
     "    [seed]             blocks ahead (a grown one: that seed)",
     "  /spawn <creature>    a row of data/creatures.toml ahead",
@@ -1276,11 +1282,11 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
-        assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
+        assert_eq!(c("/g"), (1, vec!["give".to_string(), "grow".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));
         assert_eq!(c("/sleep "), (7, vec!["yes".to_string(), "8".to_string()]));
         assert_eq!(c("/time set N"), (10, vec!["noon".to_string(), "night".to_string()]));

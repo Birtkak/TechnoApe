@@ -40,6 +40,7 @@ mod furnaces;
 mod power;
 mod shafts;
 mod boilers;
+mod pipes;
 mod carts;
 mod diggers;
 mod chutes;
@@ -104,9 +105,12 @@ pub enum Ev {
     Atmos(Vec<u8>),
 }
 
-/// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
-/// `mantle=0` (the 192 m floor of the worlds before ADR 0152).
-pub fn gen_arg(mantle: i32, gen: i32) -> u8 {
+/// A new world's generation from the arguments: `flat=1` the flat world (`world::FLAT`), else `gen=` when given (-1:
+/// not), else the newest, or 0 with `mantle=0` (the 192 m floor of the worlds before ADR 0152).
+pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
+    if flat != 0 {
+        return engine::world::FLAT;
+    }
     let g = if gen >= 0 { gen } else if mantle != 0 { engine::world::GENERATION as i32 } else { 0 };
     if gen > 0 && mantle == 0 {
         eprintln!("[technoape] gen={gen} and mantle=0 disagree: gen={gen} wins");
@@ -332,7 +336,7 @@ struct Client {
     /// (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
-    /// The BlockCutter whose window it opened (ADR 0415), while within `BENCH_REACH` (`Server::at_cutter`).
+    /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
     cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
     heard: u64,
@@ -585,6 +589,8 @@ pub struct Server {
     decay: BTreeSet<(u64, PileKey)>,
     /// The leaves in `decay`, by cell: each waits once.
     decaying: BTreeSet<PileKey>,
+    /// Every sapling, by its cell, found as the crops are (`leaves.rs`).
+    saplings: BTreeSet<PileKey>,
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,
@@ -595,6 +601,8 @@ pub struct Server {
     chutes: BTreeSet<PileKey>,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
+    /// The copper pipes and their water (`pipes::Pipes`, ADR 0418).
+    pipes: pipes::Pipes,
     /// What each steam digger is at (`diggers`, ADR 0402).
     diggers: BTreeMap<PileKey, diggers::Bore>,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
@@ -651,7 +659,7 @@ pub struct Server {
     /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
     /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
     pub charts: BTreeMap<String, Vec<u8>>,
-    /// Each player's own BlockCutter designs by name (ADR 0415, `ToServer::Design`): kept beside the save with the
+    /// Each player's own BlockCutter designs by name (ADR 0420, `ToServer::Design`): kept beside the save with the
     /// pieces' table as `<save>.cuts` and sent back on join.
     pub designs: BTreeMap<String, Vec<(String, engine::cut::Shape)>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).

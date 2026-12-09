@@ -869,7 +869,7 @@ pub struct FxModel {
 
 /// A particle's block in its `FxGpu::info`: the id's low 8 bits at 0-7, its high 4 at 20-23 (shader_sky_fx.wgsl
 /// `fx_id`; 12 bits, `engine::blocks::IDS`).
-/// The block a cell's looks (cracks, a break's bits) are drawn as: a piece's (ADR 0415) the block it was cut from, its
+/// The block a cell's looks (cracks, a break's bits) are drawn as: a piece's (ADR 0420) the block it was cut from, its
 /// own id being past the bits a look carries.
 pub(crate) fn drawn_as(world: &World, id: u16) -> u16 {
     world.cuts.get(id).map_or(id, |c| c.block)
@@ -2439,7 +2439,7 @@ mod tests {
         assert_eq!(w.lights.get(&b).copied(), lit);
     }
 
-    /// A crack on a piece (ADR 0415) is drawn in the look of the block it was cut from, not of whatever block its
+    /// A crack on a piece (ADR 0420) is drawn in the look of the block it was cut from, not of whatever block its
     /// id's low bits would name (a piece's id is past the 12 bits a cell look carries).
     #[test]
     fn a_pieces_crack_is_its_blocks() {

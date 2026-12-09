@@ -242,9 +242,16 @@ pub fn year_of(planet_n: i32, gen: u8) -> f64 {
     World::with_grid(planet_n, crate::bodies::moon_columns(planet_n), 0, None, None, 0.0, gen).sky.year
 }
 
+/// The flat world's generation (the developer, 2026-12-09: "a super smooth world creation option where everything is
+/// just smooth and in layers, no mountains and clutter getting in the way", for tests and views): Terra on
+/// `bake::flat`, one height everywhere, grass over dirt over rock, no cave, ore, plant, clutter, sea or river; every
+/// other rule as the newest generation's (a rule asks `gen >=`, and this is past them all). Not a step in the line:
+/// a flat world stays flat.
+pub const FLAT: u8 = u8::MAX;
+
 /// Refuses a world of a generation newer than this build's: it would generate other ground under the edits.
 pub fn known_generation(gen: u8) -> Result<u8, String> {
-    if gen <= GENERATION { Ok(gen) } else { Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game")) }
+    if gen <= GENERATION || gen == FLAT { Ok(gen) } else { Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game")) }
 }
 pub fn mantle_layers(n: i32, core: f64) -> i32 {
     let deep = deep_layers(n);
@@ -866,7 +873,7 @@ pub struct World {
     pub lights_rev: u64,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
-    /// The BlockCutter's pieces (ADR 0415): what each piece's id in a cell is. The server's makes them; a client's is
+    /// The BlockCutter's pieces (ADR 0420): what each piece's id in a cell is. The server's makes them; a client's is
     /// as the server told it (`net::ToClient::Cuts`).
     pub cuts: crate::cut::Cuts,
     /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
@@ -884,6 +891,9 @@ pub struct World {
     pub dev_hot: FxMap<Block, f32>,
     /// On the client, each warm furnace's heat as the server told it, C (`net::ToClient::Heats`): a boiler's is its pressure.
     pub told_heat: FxMap<Block, u16>,
+    /// Each copper pipe's fill, percent, and pressure, hundredths of a bar, as the server told it (`ToClient::Pipes`,
+    /// ADR 0418); an empty one is not kept.
+    pub told_pipes: FxMap<Block, (u8, u16)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.

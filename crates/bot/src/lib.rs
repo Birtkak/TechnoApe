@@ -98,7 +98,7 @@ pub enum Cmd {
     /// A dev tool's beam (ADR draft-dev-tools) at this power, fired from the eye until `beam 0`: straight down, or at
     /// the middle of the block at this offset from the feet (`beam <power> dx dy dz`).
     Beam(f32, Option<DVec3>),
-    /// The BlockCutter (ADR 0415): keep a design by a name of one word (`design <name> <shape>`), cut the open
+    /// The BlockCutter (ADR 0420): keep a design by a name of one word (`design <name> <shape>`), cut the open
     /// cutter's input into a shape (`cut <shape>`), place the first piece held at this offset (`placecut dx dy dz`),
     /// report the designs (`designs`). A shape is a preset (`slab`, `stairs`, `vslab`) or one of its designs, then
     /// any of `rx ry rz` (a quarter turn about that axis) and `fx fy fz` (a flip along it), in order.
@@ -196,7 +196,7 @@ pub fn shape_of(words: &[String], designs: &[(String, engine::cut::Shape)]) -> O
 
 pub struct Bot {
     pub name: String,
-    /// The BlockCutter's pieces and this bot's designs, as the server told them (ADR 0415).
+    /// The BlockCutter's pieces and this bot's designs, as the server told them (ADR 0420).
     pub cuts: engine::cut::Cuts,
     pub designs: Vec<(String, engine::cut::Shape)>,
     pub link: Link<ToServer, ToClient>,
@@ -494,7 +494,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. }) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_)) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
@@ -697,7 +697,7 @@ impl Bot {
                 return Some(format!(
                     "{{\"bot\":\"{}\",\"block\":[{},{},{}],\"face\":{},\"pos\":[{},{},{}],\"material\":{},\"cut\":{}}}",
                     self.name, d.x, d.y, d.z, b.face, b.pos.x, b.pos.y, b.pos.z, w.block(b),
-                    // a BlockCutter's piece: what it was cut from, its turn and how many small cubes it keeps (ADR 0415)
+                    // a BlockCutter's piece: what it was cut from, its turn and how many small cubes it keeps (ADR 0420)
                     self.cuts.get(w.block(b)).map_or("null".into(), |c| format!("{{\"block\":{:?},\"turn\":{},\"cubes\":{}}}", ITEMS.name(c.block), c.turn, c.shape.count()))
                 ));
             }
@@ -1469,7 +1469,7 @@ mod tests {
         assert!(at(&home).distance(DVec3::new(4.5, h, 0.0)) < 2.0, "the bed claimed: {r}");
     }
 
-    /// ADR 0415: the BlockCutter's commands parse, and a shape's words give a preset turned and flipped as asked.
+    /// ADR 0420: the BlockCutter's commands parse, and a shape's words give a preset turned and flipped as asked.
     #[test]
     fn the_cutters_commands_and_shapes() {
         use engine::cut::Shape;

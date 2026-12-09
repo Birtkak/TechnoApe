@@ -13,6 +13,7 @@ mod power;
 mod radiation;
 mod machines;
 mod leaves;
+mod building;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)
@@ -620,6 +621,13 @@ fn wait(s: &mut Server, secs: f32) {
     for _ in 0..(secs as f64 * TICK_HZ).round() as u32 {
         s.tick();
     }
+}
+
+/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a stick burns six minutes in a
+/// campfire and a log eight in a boiler (ADR 0414), which no test waits out.
+fn burn_out(s: &mut Server, at: Block) {
+    s.furnaces.get_mut(&key(at)).unwrap().burn = 1.0;
+    wait(s, 2.0);
 }
 
 /// A survival player on dry land over a dirt cell (made dirt), and the cell.
@@ -4988,8 +4996,10 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
     assert!(drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))), "the world told");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // burnt out and cold: tinder in the fuel slot lights by itself, none in the pack
-    wait(&mut s, 60.0);
+    // burnt out and cold (both sticks, then the embers): tinder in the fuel slot lights by itself, none in the pack
+    burn_out(&mut s, at);
+    burn_out(&mut s, at);
+    wait(&mut s, 56.0);
     assert!(!furnace_of(&s, at).lit(), "{:?}", furnace_of(&s, at));
     feed(&mut s, l, 0, at, "tinder", 2, FUEL as u16);
     light(&mut s, l, 0, at, false);
@@ -5033,7 +5043,8 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
-    wait(&mut s, 10.0);
+    burn_out(&mut s, at);
+    wait(&mut s, 8.0);
     assert!(!furnace_of(&s, at).burning() && !s.world.fires.contains(&at), "burnt out");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
@@ -7786,6 +7797,22 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }
 
+/// ADR 0418: the copper pipe was an item and is a block now. A save whose slots hold copper pipe items loads them as
+/// the block.
+#[test]
+fn a_save_holding_an_item_that_became_a_block_loads_it_as_the_block() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let mut save = s.snapshot();
+    let was = engine::items::ITEM_BASE + 3000;
+    save.held.items.push((was, "copper pipe".into()));
+    save.players[0].slots[0] = Some(Stack::new(was, 5));
+    let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
+    assert_eq!(back.players[0].slots[0].map(|s| (s.item, s.n)), Some((BLOCKS.id("copper pipe"), 5)));
+}
+
 /// What a player has charted on the map (bugs/2026-11-30_20-01-19: a survival player's map was blank again after a
 /// rejoin on a remote server): kept by name beside the save (`<save>.charts`) and sent back when it joins again.
 #[test]
@@ -8224,7 +8251,7 @@ fn a_scars_iron_lies_in_its_floor() {
     assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
 }
 
-/// The BlockCutter (ADR 0415): a cut is refused away from a cutter, with an empty shape and with a block that cannot be
+/// The BlockCutter (ADR 0420): a cut is refused away from a cutter, with an empty shape and with a block that cannot be
 /// cut; at the cutter the input's block is used up and a piece comes out, the clients told of its entry. A design is
 /// saved for its player, kept beside the save, and sent back. The piece goes down turned to the look, collides by
 /// its shape, and dug gives the same piece back; the ledger stays exact.

@@ -506,7 +506,7 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
     Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint))
 }
 
-/// A BlockCutter's piece as it lies (ADR 0415), named `held:cut:<id>`: a box for each of its boxes (`Cuts::boxes`),
+/// A BlockCutter's piece as it lies (ADR 0420), named `held:cut:<id>`: a box for each of its boxes (`Cuts::boxes`),
 /// a small cube a model pixel (drawn at scale 2: 16 to the cell), each box's net of its own painted where its faces
 /// lie in the block (the top's painting on the tops, the side's on the sides), so the cut faces carry on the block's
 /// pattern. None for a block with no painting (the plain cut model, data/models/cut.toml, draws it).
@@ -1184,7 +1184,7 @@ impl Models {
         }
     }
 
-    /// The pieces in the world's cells this frame (ADR 0415), after `want_held`: their models built with the held
+    /// The pieces in the world's cells this frame (ADR 0420), after `want_held`: their models built with the held
     /// cubes (`cut_model`), each id once.
     pub fn want_cuts(&mut self, cuts: Vec<(u16, engine::cut::Cut)>) {
         self.want_held.extend(cuts.iter().map(|c| format!("{CUT}{}", c.0)));
@@ -1655,7 +1655,7 @@ impl Models {
         // (by model and place in its instances: the sides joined, for its connected looks; none listed, none)
         let mut joined: std::collections::HashMap<(usize, usize), u8> = Default::default();
         for (b, id) in &world.models {
-            // a piece (ADR 0415): its own model at scale 2 when it is built, else the row's plain one
+            // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
             if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {
                 let x = cell_frame(world, cams, *b);
                 if (x.w_axis.truncate().length() as f64) < NEAR_M {

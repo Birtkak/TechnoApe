@@ -1079,3 +1079,61 @@ variants = 3
 pitch = 0.06
 from = [{ base = "base.click" }, { base = "base.thud", gain = 0.5 }, { base = "base.ring", gain = 0.12, delay = 0.01 }]
 chain = [{ pitch = -5 }, { lowpass = 3500 }]
+
+# --- building (ADR 0419): what swings has its own sound each way, made from bases: a block's `swing` in
+# data/blocks.toml names a family, which needs open.<it> and close.<it> (a row without one plays its place sound) ---
+[[sound]]
+name = "open.gate"
+bus = "world"
+gain = 0.55
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.7 }, { base = "base.scrape", gain = 0.6, delay = 0.04 }]
+chain = [{ pitch = -9 }, { lowpass = 2400 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "close.gate"
+bus = "world"
+gain = 0.6
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.5 }, { base = "base.thud", gain = 0.8, delay = 0.25 }, { base = "base.click", gain = 0.6, delay = 0.27 }]
+chain = [{ pitch = -9 }, { lowpass = 2400 }, { trim = 0.0, end = 0.6 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "open.hatch"
+bus = "world"
+gain = 0.6
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.6 }, { base = "base.thud", gain = 0.5, delay = 0.3 }]
+chain = [{ pitch = -12 }, { lowpass = 1800 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "close.hatch"
+bus = "world"
+gain = 0.7
+variants = 3
+pitch = 0.08
+from = [{ base = "base.thud" }, { base = "base.click", gain = 0.5, delay = 0.01 }, { base = "base.scrape", gain = 0.3 }]
+chain = [{ pitch = -10 }, { lowpass = 2000 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "open.iron"
+bus = "world"
+reach = 30
+gain = 0.6
+variants = 3
+pitch = 0.06
+from = [{ base = "base.scrape", gain = 0.7 }, { base = "base.ring", gain = 0.25, delay = 0.05 }]
+chain = [{ pitch = -4 }, { highpass = 300 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.2 }]
+
+[[sound]]
+name = "close.iron"
+bus = "world"
+reach = 30
+gain = 0.75
+variants = 3
+pitch = 0.06
+from = [{ base = "base.ring", gain = 0.5 }, { base = "base.thud", gain = 0.9 }, { base = "base.click", gain = 0.6 }]
+chain = [{ pitch = -8 }, { trim = 0.0, end = 0.9 }, { fade = 0.0, out = 0.3 }]

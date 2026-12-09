@@ -1,0 +1,58 @@
+# A draft open wattle gate (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a double gate of sticks, bound with cord, swung open); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 14.5]
+size = [3, 29, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.5, 8.0, 17.5]
+size = [2, 3, 12]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [0.5, 21.0, 17.5]
+size = [2, 3, 12]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [1.0, 5.0, 21.5]
+size = [1, 22, 2]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [1.0, 5.0, 26.5]
+size = [1, 22, 2]
+uv = [74, 0]
+
+[[part.boxes]]
+at = [29.0, 0.0, 14.5]
+size = [3, 29, 3]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [29.5, 8.0, 17.5]
+size = [2, 3, 12]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [29.5, 21.0, 17.5]
+size = [2, 3, 12]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [30.0, 5.0, 21.5]
+size = [1, 22, 2]
+uv = [28, 32]
+
+[[part.boxes]]
+at = [30.0, 5.0, 26.5]
+size = [1, 22, 2]
+uv = [34, 32]

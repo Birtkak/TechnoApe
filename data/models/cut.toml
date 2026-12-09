@@ -1,4 +1,4 @@
-# A BlockCutter's piece whose entry this client has not been told yet (ADR 0415): a plain stone cube. Every piece
+# A BlockCutter's piece whose entry this client has not been told yet (ADR 0420): a plain stone cube. Every piece
 # with an entry is drawn by its shape in its block's painting (crates/client/src/models.rs `cut_model`).
 colours = ["stone"]
 

@@ -1,4 +1,4 @@
-# A draft blockcutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0415. Painted
+# A draft blockcutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0420. Painted
 # boxes at 32 px a metre (a stone bench, a copper saw blade through its slab, a wooden rail); made by tools/paint_clutter.py.
 colours = ["stone"]
 

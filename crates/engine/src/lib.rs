@@ -37,6 +37,7 @@ pub mod models;
 pub mod net;
 pub mod palette;
 pub mod phys;
+pub mod pipes;
 pub mod power;
 pub mod links;
 pub mod shaft;

@@ -712,7 +712,7 @@ impl App {
                         self.furnace = Some((at, f.whole()));
                     }
                 }
-                // the world's pieces (ADR 0415): every entry at the join, a new one as it is first cut or turned
+                // the world's pieces (ADR 0420): every entry at the join, a new one as it is first cut or turned
                 Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
                 Recv::Msg(ToClient::Designs(v)) => self.designs = v,
                 Recv::Msg(ToClient::Chest { at, slots }) => {
@@ -752,6 +752,16 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
+                Recv::Msg(ToClient::Pipes(v)) => {
+                    for (b, fill, bar) in v {
+                        if (fill, bar) == (0, 0) {
+                            self.world.told_pipes.remove(&b);
+                        } else {
+                            self.world.told_pipes.insert(b, (fill, bar));
+                        }
+                    }
+                }
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {
@@ -1658,7 +1668,7 @@ impl App {
         let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
         let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
         self.models.want_held([hand_block, off_block]);
-        // the pieces in the cells (ADR 0415): each one's model, built when it is first seen
+        // the pieces in the cells (ADR 0420): each one's model, built when it is first seen
         // shortcut: every model cell walked a frame; the near ones kept apart when a world holds many machines
         let mut cuts: Vec<(u16, engine::cut::Cut)> = self.world.models.values().filter(|id| engine::cut::is(**id)).filter_map(|&id| Some((id, *self.world.cuts.get(id)?))).collect();
         cuts.sort_by_key(|c| c.0);

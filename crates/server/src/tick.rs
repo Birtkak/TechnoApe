@@ -91,7 +91,7 @@ impl Server {
             if let Some(b) = self.atmos_loaded.take() {
                 self.log(Ev::Atmos(b));
             }
-            // shortcut: a save's pieces' table (`<save>.cuts`, ADR 0415) is not recorded, so a recording begun on a
+            // shortcut: a save's pieces' table (`<save>.cuts`, ADR 0420) is not recorded, so a recording begun on a
             // save holding pieces replays them as whole cells; log it as the air is when such replays are needed
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
@@ -131,7 +131,7 @@ impl Server {
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
             }
-            // the pieces' entries before the edits that name them (ADR 0415)
+            // the pieces' entries before the edits that name them (ADR 0420)
             let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
             // (in parts well under the wire's 16 MB a message: an entry is up to about 650 bytes)
             for part in cuts.chunks(engine::cut::WIRE_PART) {
@@ -176,6 +176,9 @@ impl Server {
             }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
+            }
+            if !self.pipes.told.is_empty() {
+                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1)).collect()));
             }
             link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
@@ -752,6 +755,7 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
+        self.note_pipes(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
@@ -1014,6 +1018,8 @@ impl Server {
         lap.mark("changed");
         // the shafts turn (the first machines): each crusher's drive for its furnace step
         self.pumps();
+        // the pipes' water, stepped as often as the water's (ADR 0418)
+        self.pipes(steps);
         self.shafts();
         self.furnaces();
         self.carts();

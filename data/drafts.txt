@@ -726,5 +726,57 @@ data/models/electric lamp lit.toml
 data/models/electric lamp lit.png
 data/models/fibre bedroll.toml
 data/models/fibre bedroll.png
+data/models/spruce sapling.toml
+data/models/spruce sapling.png
+data/models/broadleaf sapling.toml
+data/models/broadleaf sapling.png
+data/models/jungle tree sapling.toml
+data/models/jungle tree sapling.png
+data/models/acacia sapling.toml
+data/models/acacia sapling.png
+data/models/birch sapling.toml
+data/models/birch sapling.png
+data/models/oak sapling.toml
+data/models/oak sapling.png
+data/models/pine sapling.toml
+data/models/pine sapling.png
+data/models/willow sapling.toml
+data/models/willow sapling.png
+data/models/palm sapling.toml
+data/models/palm sapling.png
+data/models/bamboo sapling.toml
+data/models/bamboo sapling.png
+data/models/rubber tree sapling.toml
+data/models/rubber tree sapling.png
+data/models/wooden fence.toml
+data/models/wooden fence.png
+data/models/wattle fence.toml
+data/models/wattle fence.png
+data/models/palisade.toml
+data/models/palisade.png
+data/models/stone wall.toml
+data/models/stone wall.png
+data/models/copper railing.toml
+data/models/copper railing.png
+data/models/iron railing.toml
+data/models/iron railing.png
+data/models/wooden gate.toml
+data/models/wooden gate.png
+data/models/open wooden gate.toml
+data/models/open wooden gate.png
+data/models/wattle gate.toml
+data/models/wattle gate.png
+data/models/open wattle gate.toml
+data/models/open wattle gate.png
+data/models/wooden trapdoor.toml
+data/models/wooden trapdoor.png
+data/models/open wooden trapdoor.toml
+data/models/open wooden trapdoor.png
+data/models/iron hatch.toml
+data/models/iron hatch.png
+data/models/open iron hatch.toml
+data/models/open iron hatch.png
+data/models/iron ladder.toml
+data/models/iron ladder.png
 data/models/blockcutter.toml
 data/models/blockcutter.png

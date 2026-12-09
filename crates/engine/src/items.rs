@@ -1067,7 +1067,7 @@ mod tests {
         want.sort_unstable();
         assert_eq!(tabbed, want);
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
-        let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.contains("door")).collect();
+        let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();
         assert_eq!(door, ["wooden door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));

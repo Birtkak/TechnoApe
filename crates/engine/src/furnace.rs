@@ -115,14 +115,15 @@ impl Furnace {
         self.slots[k] = (s.n > n).then_some(Stack { n: s.n - n, ..s });
     }
 
-    /// Lights the next fuel item when the fire is out and there is one (the ledger's -1 in `moved`).
-    fn light(&mut self, r: &Recipes, moved: &mut Vec<(u16, i64)>) {
+    /// Lights the next fuel item when the fire is out and there is one (the ledger's -1 in `moved`): it burns its energy at the
+    /// fire's power (ADR 0414).
+    fn light(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) {
         if self.burning() {
             return;
         }
         if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, r.fuel(s.item)?))) {
             self.slots[FUEL] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
-            (self.burn, self.flame) = (fuel.secs, fuel.heat);
+            (self.burn, self.flame) = ((fuel.energy / f.hrr) as f32, fuel.heat);
             moved.push((s.item, -1));
         }
     }
@@ -149,7 +150,7 @@ impl Furnace {
         if f.driven || self.lit() || !(f.open || self.wants(f, r).is_some()) {
             return false;
         }
-        self.light(r, moved);
+        self.light(f, r, moved);
         self.burning()
     }
 
@@ -182,7 +183,7 @@ impl Furnace {
         let reaches = f.blast.is_none() || want.is_some_and(|w| next + blown >= w.heat);
         let lights = !f.driven && (want.is_some() || f.open) && self.lit() && reaches;
         if lights {
-            self.light(r, &mut moved);
+            self.light(f, r, &mut moved);
         }
         if self.burning() {
             let to = (self.flame + blown).min(self.top(f));
@@ -190,7 +191,7 @@ impl Furnace {
             self.burn = (self.burn - dt).max(0.0);
             // the next fuel item catches as this one burns out, so the fire is never out a step between them
             if lights {
-                self.light(r, &mut moved);
+                self.light(f, r, &mut moved);
             }
         } else {
             self.heat = (self.heat - f.fall * dt).max(AIR_C);
@@ -269,6 +270,34 @@ mod tests {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
     }
 
+    /// ADR 0414: a fuel is an energy, and a fire burns it at its own power: a stick lasts its joules over the fire's watts, so
+    /// four times as long in the campfire's small fire as in the bloomery's, and no charcoal gives more heat than the log it
+    /// was charred from.
+    #[test]
+    fn a_fuel_lasts_its_energy_over_the_fires_power() {
+        let fire = |n: &str| RECIPES.furnace(crate::blocks::BLOCKS.id(n)).unwrap_or_else(|| panic!("no furnace {n}"));
+        let (stick, log, coal) = (RECIPES.fuel(id("stick")).unwrap(), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("charcoal")).unwrap());
+        assert!(coal.energy <= log.energy, "charcoal's {} J of a log's {} J", coal.energy, log.energy);
+        // (a closed fire lights only for a work of its own)
+        let burns = |def: &FurnaceDef, work: &str| {
+            let mut f = holding(&[(FUEL, "stick", 1), (IN, work, 1)]);
+            assert!(f.kindle(def, &RECIPES, &mut Vec::new()));
+            let lit = f.burn;
+            let steps = (0..).take_while(|_| {
+                f.step(def, &RECIPES, 0.05, 0.0);
+                f.burning()
+            });
+            (lit, steps.count() as f32 * 0.05)
+        };
+        for (n, work) in [("campfire", "raw fish"), ("bloomery", "bog iron"), ("steel boiler", "water bucket")] {
+            let def = fire(n);
+            let (lit, burned) = burns(def, work);
+            let secs = (stick.energy / def.hrr) as f32;
+            assert!((lit - secs).abs() < 1e-3 && (burned - secs).abs() <= 0.25, "{n}: a stick lit for {lit} s, burned {burned} s, of {secs} s");
+        }
+        assert!((burns(fire("campfire"), "raw fish").0 / burns(fire("bloomery"), "bog iron").0 - 75.0 / 20.0).abs() < 1e-3);
+    }
+
     /// Bellows at about a third of their rate (a line with two crushers on it too) still make steel; with them standing no
     /// charcoal is lit for it, and while it is warm it goes on by itself when they turn again.
     #[test]
@@ -343,14 +372,15 @@ mod tests {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
         let mut c = holding(&[(FUEL, "stick", 1)]);
         assert!(c.kindle(f, &RECIPES, &mut Vec::new()));
-        for _ in 0..(10.0 / 0.05) as u32 {
+        let stick = (RECIPES.fuel(id("stick")).unwrap().energy / f.hrr) as f32;
+        for _ in 0..((stick + 2.0) / 0.05) as u32 {
             c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.burning() && c.lit() && c.heat > AIR_C, "embers: {c:?}");
         c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
         c.step(f, &RECIPES, 0.05, 1.0);
         assert!(c.burning(), "fuel on warm embers catches");
-        for _ in 0..(60.0 / 0.05) as u32 {
+        for _ in 0..((stick + 60.0) / 0.05) as u32 {
             c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.lit() && c.heat == AIR_C && c.idle(), "out and cold: {c:?}");
@@ -390,7 +420,8 @@ mod tests {
             *led.entry(k).or_default() += d;
         }
         assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 1))), "{c:?}");
-        assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 1)].into_iter().collect::<Ledger>());
+        // (one stick's fire outlasts the charring: ADR 0414)
+        assert_eq!(led, [(id("stick"), -1), (id("oak log"), -1), (coal, 1)].into_iter().collect::<Ledger>());
         let (char, log, lump) = (RECIPES.fuel(coal).expect("charcoal burns"), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("coal lump")).unwrap());
         assert!(char.heat >= 1400.0 && char.heat > lump.heat && log.heat < 1400.0, "{} {} {}", char.heat, lump.heat, log.heat);
         // not in a crucible (ADR 0324: it works only the metals)
@@ -448,7 +479,7 @@ mod tests {
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("crusher")).expect("the crusher is a furnace");
         assert!(def.driven && RECIPES.machine(def.block));
         let secs = RECIPES.works.iter().find(|w| w.name == "crush chalcopyrite").unwrap().secs;
-        let rubble = || Furnace { slots: { let mut s = vec![None; SLOTS]; s[IN] = Some(Stack::new(id("chalcopyrite rubble"), 1)); s }, ..Default::default() };
+        let rubble = || Furnace { slots: { let mut s = vec![None; SLOTS]; s[IN] = Some(Stack::new(id("chalcopyrite rubble"), 3)); s }, ..Default::default() };
         let ticks = |drive: f32| {
             let mut f = rubble();
             let mut moved = Vec::new();
@@ -457,9 +488,9 @@ mod tests {
         };
         let (full, f, moved) = ticks(1.0).expect("crushed at full drive");
         assert!((full as f32 * 0.05 - secs).abs() < 0.06, "{full} ticks for {secs} s");
-        assert_eq!(f.slots[OUT], Some(Stack::new(id("crushed chalcopyrite"), 2)));
+        assert_eq!(f.slots[OUT], Some(Stack::new(id("crushed chalcopyrite"), 4)));
         assert!(f.slots[IN].is_none() && !f.burning() && f.heat == AIR_C);
-        assert_eq!(moved, vec![(id("chalcopyrite rubble"), -1), (id("crushed chalcopyrite"), 2)]);
+        assert_eq!(moved, vec![(id("chalcopyrite rubble"), -3), (id("crushed chalcopyrite"), 4)]);
         let (half, ..) = ticks(0.5).unwrap();
         assert!((half as i32 - 2 * full as i32).abs() <= 1, "half drive {half}, full {full}");
         assert!(ticks(0.0).is_none(), "a crusher whose shaft stands crushes nothing");
@@ -492,7 +523,7 @@ mod tests {
             let mut led = Ledger::new();
             run_in(b, &mut f, 60.0, &mut led);
             assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(fe, 2))), "{n}: {f:?}");
-            assert_eq!(led, [(id("charcoal"), -2), (id(n), -2 * k as i64), (fe, 2)].into_iter().collect::<Ledger>(), "{n}");
+            assert_eq!(led, [(id("charcoal"), -1), (id(n), -2 * k as i64), (fe, 2)].into_iter().collect::<Ledger>(), "{n}");
             // a log's fire: hot, but not hot enough
             let mut l = holding(&[(IN, n, k), (FUEL, "oak log", 1)]);
             run_in(b, &mut l, 40.0, &mut Ledger::new());
@@ -652,15 +683,15 @@ mod tests {
         assert!(RECIPES.fuel(id("coal lump")).unwrap().heat > crucible_top() && RECIPES.fuel(id("oak log")).unwrap().heat >= 1100.0);
         // a stick's fire is cool: the heat heads for its own and no further
         let stick = RECIPES.fuel(id("stick")).unwrap();
-        assert!(stick.heat < 1085.0 && stick.secs < RECIPES.fuel(id("oak log")).unwrap().secs);
+        assert!(stick.heat < 1085.0 && stick.energy < RECIPES.fuel(id("oak log")).unwrap().energy);
         let mut s = with([(IN, "copper gravel", 4), (FUEL, "stick", 1)]);
-        run(&mut s, stick.secs - 0.1, &mut led);
+        run(&mut s, (stick.energy / crucible().hrr) as f32 - 0.1, &mut led);
         assert!(s.heat <= stick.heat && s.heat > AIR_C);
         assert_eq!(s.slots[OUT], None, "a stick never melts copper");
         // no fire: back down to the air's
         f.slots[FUEL] = None;
         f.slots[IN] = None;
-        run(&mut f, 120.0, &mut led);
+        run(&mut f, (RECIPES.fuel(id("oak log")).unwrap().energy / crucible().hrr) as f32 + 60.0, &mut led);
         assert!(!f.burning() && f.heat == AIR_C, "{f:?}");
         assert!(f.idle() || f.slots[OUT].is_some());
     }
@@ -686,7 +717,7 @@ mod tests {
         run(&mut f, melt.secs + 0.1, &mut led);
         assert_eq!((f.slots[OUT], f.slots[IN]), (Some(Stack::new(nugget, 2)), Some(Stack::new(gravel, 2))));
         // the ledger: 4 gravel used, 4 nuggets made, both logs burned (an open fire burns on with nothing to work)
-        run(&mut f, 120.0, &mut led);
+        run(&mut f, 2.0 * (RECIPES.fuel(log).unwrap().energy / c.hrr) as f32, &mut led);
         assert_eq!(led, [(log, -2), (gravel, -4), (nugget, 4)].into_iter().collect::<std::collections::BTreeMap<_, _>>(), "{f:?}");
         // the other melts: nine nuggets, and the two ores' rubble
         for (n, k) in [("copper nugget", 9), ("malachite rubble", 1), ("chalcopyrite rubble", 1)] {

@@ -1,4 +1,4 @@
-//! The BlockCutter (ADR 0415): its window, cutting a piece from the block in its input slot (the grid's first cell),
+//! The BlockCutter (ADR 0420): its window, cutting a piece from the block in its input slot (the grid's first cell),
 //! the players' own designs, and the pieces' table told to the clients. A piece's place and dig are `piles::edit`'s.
 use super::*;
 use engine::cut::{Cut, Shape as Form};

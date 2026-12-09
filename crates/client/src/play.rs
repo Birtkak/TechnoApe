@@ -168,7 +168,14 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let hot = w.told_heat.get(&b).map_or(0.0, |h| *h as f32);
             let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("steam at {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
-            let mut note = format!("{power}{wire}{steam}{risk}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
+            // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
+            let water = if d.name == "copper pipe" {
+                let (fill, bar) = w.told_pipes.get(&b).copied().unwrap_or_default();
+                format!("{fill}% full of water at {:.2} bar, ", bar as f32 / 100.0)
+            } else {
+                String::new()
+            };
+            let mut note = format!("{power}{wire}{steam}{risk}{water}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
             }
@@ -1331,7 +1338,7 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
-            // the cutter by script (ADR 0415): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
+            // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
             a if a.starts_with("cutter:") && self.menu == Some(Menu::Inventory) => self.cutter_act(&a[7..]),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open)
@@ -2730,9 +2737,9 @@ impl App {
     /// A cell's delta heard (docs/design/sound.md): a dig in the sound of what was there, a place in the new
     /// block's; whether it played.
     pub(crate) fn heard(&mut self, b: Block, was: u16, now: u16, touch: bool) -> bool {
-        // a door's swing plays its place sound, not a dig (ADR 0213)
+        // a door's swing plays its place sound, not a dig (ADR 0213); a gate's or a hatch's its own (ADR 0419)
         if engine::edit::swings(was, now) {
-            return BLOCKS.get(now).is_some_and(|d| self.audio.play(&format!("place.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch));
+            return engine::edit::swing_sound(now).is_some_and(|row| self.audio.play(&row, Some(self.world.block_centre(b)), 1.0, 1.0, touch));
         }
         let (what, id) = if now == AIR || engine::edit::breaks(was, now) { ("dig", was) } else { ("place", now) };
         match BLOCKS.get(id).filter(|_| was != now) {

@@ -7,13 +7,17 @@ a time writes in the server and the engine's world, so the parts are not built s
 `docs/perf-debt.md`, its keys in `docs/playing.md`, and the journal's entries it made wrong set right (part 6 names them).
 
 ## 1. Fuel by its energy
-- [ ] Every fuel row has an `energy` (J): its real heat of burning over the world's `LIGHT`; the seconds an item go
-- [ ] A fire burns an item for its energy over the fire's power (`hrr`), in every furnace
-- [ ] The times that play needs looked at again: the campfire, the bloomery, the blast furnace, both boilers
+- [x] Every fuel row has an `energy` (J): its real heat of burning over the world's 300 (`HEAT_PACE` x `LIGHT`); the seconds an
+      item go
+- [x] A fire burns an item for its energy over the fire's power (`hrr`), in every furnace
+- [ ] The times looked at in play by the developer: a log now burns 31 min in a campfire, 8 in a bloomery (it was 40 s in both)
 
 ## 2. Pipes (`networks.md` "Pipes")
-- [ ] A spike: the pipe network on the liquid's own link code, its cost a tick (`prototypes/`)
-- [ ] The pipe block and its network: counted water from an open end to a tank; the pump drives it
+- [x] A spike: the pipe network on the liquid's own link code, its cost a tick (`prototypes/pipe-links`): 10,000
+  pipe blocks in use cost 1 % of a thread and lose no unit; every pipe block a node first, runs merged only if a
+  profile asks. A pipe swells at the water's stiffness: a line of 100 is steady after about 80 s
+- [x] The pipe block and its network: counted water from the pump to a boiler's bucket (ADR 0418)
+- [ ] A tank block that a pipe fills and empties (the `pressure tank` is still only an item)
 - [ ] Pressure and temperature in a pipe; steam in pipes, which cools and must drain
 - [ ] A pipe over its pressure bursts
 

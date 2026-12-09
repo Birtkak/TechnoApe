@@ -49,7 +49,7 @@ pub const FLY_MAX: f64 = 10_000.0;
 const CONTACT: f64 = 0.001;
 /// How far a walk lifts over a snag in the floor, metres: far under a block, so a ledge needs a jump.
 const SKIM: f64 = 0.02;
-/// How far a walk steps up onto what stops it, metres (ADR 0415): half a block and a hair, a slab's or a stair's step.
+/// How far a walk steps up onto what stops it, metres (ADR 0420): half a block and a hair, a slab's or a stair's step.
 const STEP: f64 = 0.5 * BLOCK + SKIM;
 /// The body's own orientation (ADR 0024): gravity turns its up towards the pull this fast, rad/s, at full G;
 /// with the square of the pull less higher up, so deep space leaves it as it is.
@@ -257,7 +257,7 @@ fn half_widths(b: &crate::world::Body, face: usize, g: DVec3) -> (f64, f64) {
     (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
 }
 
-/// Whether the player's box with its feet at `pos` overlaps the boxes of piece `m` in cell `b` (ADR 0415), in the
+/// Whether the player's box with its feet at `pos` overlaps the boxes of piece `m` in cell `b` (ADR 0420), in the
 /// grid's coordinates as `cells` meets cells. A piece with no entry, or met past the face's edge (shortcut: a piece
 /// across a seam is its whole cell there), is the whole cell.
 fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
@@ -430,13 +430,15 @@ fn ledge(world: &World, p: &Player, dir: DVec3) -> bool {
     }
     // across the body's width: a ledge's corner stops the box though the middle of the way is free
     let (dir, side) = (dir.normalize(), dir.cross(up).normalize() * (WIDTH * 0.5));
-    let solid = |h: f64| {
+    let any = |h: f64, f: fn(&crate::blocks::Def) -> bool| {
         [-1.0, 0.0, 1.0].iter().any(|k| {
             let id = world.block(world.block_at(p.pos + dir * (WIDTH * 0.5 + 0.5) + side * *k + up * h));
-            crate::blocks::BLOCKS.get(id).is_some_and(|d| d.solid)
+            crate::blocks::BLOCKS.get(id).is_some_and(f)
         })
     };
-    solid(0.5 * BLOCK) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
+    let solid = |h: f64| any(h, |d| d.solid);
+    // (a fence is no ledge, ADR 0419: nothing hops onto one, an animal or the auto jump; a block beside it still is)
+    any(0.5 * BLOCK, |d| d.solid && !d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
 }
 
 /// Whether a player at `pos` (moving `step` metres this step) is held by a body whose ground is not in yet (step
@@ -907,7 +909,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             if slide(world, pos, h) {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
                 // off the grid's): the same move from SKIM higher, then back down; and a step of half a block (a
-                // BlockCutter's slab or stairs, ADR 0415) from STEP higher. A ledge of a whole block still stops it.
+                // BlockCutter's slab or stairs, ADR 0420) from STEP higher. A ledge of a whole block still stops it.
                 // (the step only onto a piece in the way, so the ground walks as it always has)
                 let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(crate::cut::is));
                 let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
@@ -1042,7 +1044,7 @@ mod tests {
         assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
     }
 
-    /// ADR 0415: a BlockCutter's slab is stood on at half a block and its upper half is open; stairs are walked up
+    /// ADR 0420: a BlockCutter's slab is stood on at half a block and its upper half is open; stairs are walked up
     /// without a jump, onto the block behind them; a piece the table has no entry for is a whole cell.
     #[test]
     fn a_slab_is_stood_on_and_stairs_are_walked_up() {
@@ -1851,6 +1853,42 @@ mod tests {
         assert!(along(&q) > 4.0 && hops <= 2, "auto jump clears it: {} m along, {hops} hops", along(&q));
         run(&w, &mut p, &Input { jump: true, ..walk }, 1.0);
         assert!(along(&p) > 4.0, "a jump clears it: {} m along", along(&p));
+    }
+
+    /// ADR 0419: a fence a block high in the way is no ledge (what an animal hops, and the auto jump): the walk
+    /// stops at it; the same wall of planks is hopped; an open gate in the fence is walked through.
+    #[test]
+    fn a_fence_is_not_hopped_and_an_open_gate_is_walked_through() {
+        let id = |n: &str| crate::blocks::BLOCKS.id(n);
+        let walked = |wall: u16, gap: u16| {
+            let mut w = world();
+            let b0 = w.block_at(ground(&w) - up(&w, ground(&w)) * 0.5);
+            let at = |dx: i32, dy: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 };
+            for dx in -3..=7 {
+                for dy in -3..=3 {
+                    w.set_block(at(dx, dy, 0), 3);
+                    for dz in 1..=5 {
+                        w.set_block(at(dx, dy, dz), if dz == 1 && dx == 3 { if dy == 0 { gap } else { wall } } else { 0 });
+                    }
+                }
+            }
+            let start = w.block_centre(b0);
+            let u = up(&w, start);
+            let dir = (w.block_centre(at(1, 0, 0)) - start).reject_from(u).normalize();
+            let f = dir.as_vec3().to_array();
+            let mut p = Player::at(start + u * 0.6, dir);
+            run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 1.0);
+            for _ in 0..80 {
+                let jump = ledge_ahead(&w, &p);
+                step(&w, &mut p, &Input { mv: [1.0, 0.0], fwd: f, jump, ..Default::default() }, 0.05);
+            }
+            (p.pos - start).dot(dir)
+        };
+        let (fence, gate, open) = (id("wooden fence"), id("wooden gate 1"), id("open wooden gate 1"));
+        assert!(walked(id("planks"), id("planks")) > 4.0, "a wall of planks is hopped");
+        let (shut, through) = (walked(fence, gate), walked(fence, open));
+        assert!(shut > 1.5 && shut < 2.5, "the fence and its shut gate stop the walk, at {shut} m");
+        assert!(through > 4.0, "the open gate is walked through: {through} m");
     }
 
     /// Crouch (the down key walking, ADR 0307): the walk at `CROUCH` of its speed, and the edge

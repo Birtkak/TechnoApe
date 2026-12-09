@@ -1,6 +1,7 @@
 //! Leaf decay (the developer, 2026-12-09: "leaf decay like mc"): leaves with no wood within `REACH` steps through
 //! leaves fall a few seconds after a change beside them, as Minecraft's do.
 use super::*;
+use engine::biomes::ROWS;
 
 /// Steps through leaves (to the 26 cells round) a leaf may lie from wood and live.
 pub(super) const REACH: u32 = engine::biomes::LEAF_REACH;
@@ -9,6 +10,12 @@ pub(super) const WAIT_S: f64 = 6.0;
 /// The most leaves one change looks through: a crown larger is left as it is (shortcut: none of it falls; a
 /// larger reach when such crowns are met).
 const MOST: usize = 4096;
+/// A decaying leaf drops its tree's sapling one time in this many (Minecraft's 1 in 20).
+const SAPLING_ONE_IN: u64 = 20;
+/// The mean seconds a sapling on dirt or grass takes to grow into its tree (a taste default: about a day and a third).
+pub(super) const SAPLING_S: f64 = 2400.0;
+/// How far `/grow` alone reaches for saplings, m.
+pub(super) const GROW_M: f64 = 32.0;
 /// Leaves that fall a tick, at most; the rest wait their turn.
 const A_TICK: usize = 64;
 
@@ -114,6 +121,14 @@ impl Server {
             }
             self.world.set_block(b, AIR);
             changed.push((b, AIR));
+            // now and then its tree's sapling, by the cell (the same on every run)
+            if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m) {
+                if cell_hash(b, 0x5a91) % SAPLING_ONE_IN == 0 {
+                    let id = BLOCKS.id(&format!("{} sapling", p.name));
+                    *self.item_made.entry(id).or_default() += 1;
+                    self.lay(b, items::stacks(id, 1).collect(), (0, 0));
+                }
+            }
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             fell += 1;
         }
@@ -140,5 +155,112 @@ impl Server {
             ring = next;
         }
         false
+    }
+}
+
+/// The tree a sapling block grows into: the plant named as it, less " sapling".
+pub(super) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
+    let name = BLOCKS.get(m)?.name.strip_suffix(" sapling")?;
+    ROWS.plants.iter().find(|p| p.name == name)
+}
+
+impl Server {
+    /// Each sapling, `passed` looks of `farm::EVERY_S` on: on dirt, grass or farmland it grows into its tree, a share
+    /// of `EVERY_S / SAPLING_S` a look, its height and shape by the cell; the tree's blocks go only where air is.
+    /// shortcut: none of it reaches over a face's edge (a crown there is cut flat), until saplings by edges matter;
+    /// only air is filled (a shrub or tall grass in the way cuts the tree there); a pile lying where a block grows is
+    /// left inside it.
+    pub(super) fn grow_saplings(&mut self, passed: u64, changed: &mut Vec<(Block, u16)>) {
+        let now = self.tick0.wrapping_add(self.tick);
+        let seed = self.seed as u64;
+        let share = (engine::farm::EVERY_S * passed as f64 / SAPLING_S).min(1.0);
+        for k in self.saplings.clone() {
+            let b = unkey(k);
+            let m = self.world.block(b);
+            let Some(p) = sapling_of(m) else {
+                self.saplings.remove(&k);
+                continue;
+            };
+            let under = self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b });
+            if !(engine::farm::tillable(under) || under == BLOCKS.id(engine::farm::FARMLAND)) || engine::farm::roll(seed, b, now) >= share {
+                continue;
+            }
+            self.saplings.remove(&k);
+            self.grow_tree(b, p, changed);
+        }
+    }
+
+    /// Tree `p` grown at once from cell `b` (its trunk's foot, the cell over the ground): its height and shape by the
+    /// cell, its blocks only where air is, a player's feet and head kept clear.
+    pub(super) fn grow_tree(&mut self, b: Block, p: &engine::biomes::Plant, changed: &mut Vec<(Block, u16)>) {
+        let v = engine::farm::hash(self.seed as u64, b, 0) as u32;
+        let h = p.height[0] + (v % (p.height[1] - p.height[0] + 1) as u32) as i32;
+        let r = engine::biomes::REACH + 1;
+        // (a player's feet and head are kept clear: the tree is cut there)
+        let players: Vec<Block> = self.clients.iter().flat_map(|c| {
+            let f = self.world.block_at(c.phys.pos);
+            [f, Block { pos: f.pos + glam::IVec3::Z, ..f }]
+        }).collect();
+        for dz in 0..=engine::biomes::TALLEST + 1 {
+            for (dx, dy) in (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))) {
+                let c = Block { pos: b.pos + glam::IVec3::new(dx, dy, dz), ..b };
+                if !Shape::one(c).fits(&self.world) || players.contains(&c) {
+                    continue;
+                }
+                let Some((t, _)) = p.block(h, v, dx, dy, dz) else { continue };
+                let was = self.world.block(c);
+                if was == AIR || c == b {
+                    self.world.set_block(c, t);
+                    changed.push((c, t));
+                    self.events.push(Event::Edit { at: c, was, now: t, by: None });
+                }
+            }
+        }
+    }
+
+    /// `/grow` (the developer, 2026-12-09): with a tree's name, that tree grown on the ground five blocks ahead of
+    /// player `i`; alone, every sapling within `GROW_M` of them grown now. The answer.
+    pub(super) fn grow_command(&mut self, i: usize, name: &str, changed: &mut Vec<(Block, u16)>) -> String {
+        let trees = || ROWS.plants.iter().filter(|p| BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))).map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ");
+        let feet = self.clients[i].phys.pos;
+        if name.is_empty() {
+            let near: Vec<PileKey> = self.saplings.iter().copied().filter(|k| self.world.block_centre(unkey(*k)).distance(feet) <= GROW_M).collect();
+            for k in &near {
+                let b = unkey(*k);
+                if let Some(p) = sapling_of(self.world.block(b)) {
+                    self.saplings.remove(k);
+                    self.grow_tree(b, p, changed);
+                }
+            }
+            return format!("grew {} sapling{} within {GROW_M} m", near.len(), if near.len() == 1 { "" } else { "s" });
+        }
+        let Some(p) = ROWS.plants.iter().find(|p| p.name.eq_ignore_ascii_case(name) && BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))) else {
+            return format!("no tree '{name}'
+usage: /grow [tree]   alone: the saplings near you
+trees: {}", trees());
+        };
+        if self.world.frame_at(feet) == engine::world::INERTIAL {
+            return "there is no body under you out here: /grow works on the ground".into();
+        }
+        // the first air over the ground five ahead, as /structure finds it
+        let world = &self.world;
+        let mut foot = world.block_at(feet + self.clients[i].phys.fwd * 5.0);
+        let solid = |b: Block| Shape::one(b).fits(world) && BLOCKS.solid(world.block(b));
+        let found = (0..24).any(|_| {
+            let below = Block { pos: foot.pos - glam::IVec3::Z, ..foot };
+            if solid(foot) {
+                foot.pos.z += 1;
+            } else if !solid(below) && Shape::one(below).fits(world) {
+                foot.pos.z -= 1;
+            } else {
+                return true;
+            }
+            false
+        });
+        if !found {
+            return "no ground within 24 blocks of the point five ahead of you".into();
+        }
+        self.grow_tree(foot, p, changed);
+        format!("grew a {} five blocks ahead", p.name)
     }
 }

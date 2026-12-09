@@ -158,6 +158,9 @@ pub struct Map {
     /// FNV of the bytes it was read from or would be written as.
     #[serde(skip)]
     pub hash: u64,
+    /// The flat world's map (`flat`): no cave, ore, plant or clutter stands on it. Made in memory, never kept.
+    #[serde(skip)]
+    pub flat: bool,
 }
 
 impl Map {
@@ -966,6 +969,10 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     if let Some(m) = find(seed, n, Some(hash)) {
         return Some(m);
     }
+    let f = flat(seed, n);
+    if f.hash == hash {
+        return Some(f);
+    }
     let b = keep(Map::bake(seed, n));
     if b.hash == hash {
         return Some(b);
@@ -1062,6 +1069,9 @@ pub fn get(seed: i32, n: i32) -> Arc<Map> {
 /// `get` for a world of generation `gen`: before the ground water (`world::GROUND_WATER`) the map of version 9, before
 /// the volcanoes (`world::VOLCANOES`) the map of version 8, before real gravity (`world::REAL`) the map of version 7.
 pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
+    if gen == crate::world::FLAT {
+        return flat(seed, n);
+    }
     if gen >= crate::world::SWAMPS {
         return get(seed, n);
     }
@@ -1663,3 +1673,26 @@ mod probe {
         }
     }
 }
+
+/// The flat world's Terra (`world::FLAT`): every cell `FLAT_M` over the sea, grassland on basin rock (sediment in
+/// layers), no river, lake, volcano, water table or climate, its detail none; made in a moment, so kept only in
+/// memory (`LOADED`, under a version no file has). shortcut: no climate, so its air is the old world's plain one.
+pub fn flat(seed: i32, n: i32) -> Arc<Map> {
+    const KEY: u32 = u32::MAX;
+    if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, KEY)).and_then(Weak::upgrade) {
+        return m;
+    }
+    // (coarse: one height needs few cells, and the giant planet's would be a quarter of a gigabyte at the bake's)
+    let m = (n / 32).max(4) as u32;
+    let cells = 6 * (m * m) as usize;
+    let mut map = Map { version: VERSION, seed, n, m, h: vec![FLAT_M; cells], biome: vec![life::GRASSLAND; cells], rock: vec![rock::BASIN; cells], ..Map::empty() };
+    map.finish(&map.to_bytes());
+    map.rough = vec![0.0; cells];
+    map.flat = true;
+    let map = Arc::new(map);
+    LOADED.lock().unwrap().insert((seed, n, KEY), Arc::downgrade(&map));
+    map
+}
+
+/// The flat world's ground over the sea, m: dry, with no water to fill.
+pub const FLAT_M: f32 = 24.0;

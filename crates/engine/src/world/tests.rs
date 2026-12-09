@@ -1052,3 +1052,29 @@ fn the_plain_world_is_of_the_newest_generation() {
     let w = World::new(256, 32, 1);
     assert_eq!((w.bodies[0].gen, w.rows.len()), (GENERATION, crate::bodies::of(GENERATION).len()));
 }
+
+/// The flat world (`FLAT`, the developer 2026-12-09: "everything is just smooth and in layers, no mountains and
+/// clutter getting in the way"): every column of the planet at one height, grass over dirt over rock, no cave, ore,
+/// plant, sea or river; its generation known to saves.
+#[test]
+fn a_flat_world_is_one_height_in_layers_with_nothing_in_the_way() {
+    let n = 768;
+    let w = World::with_grid(n, crate::bodies::moon_columns(n), 1, Some(crate::bake::flat(1, n)), None, 0.0, FLAT);
+    let b = &w.bodies[0];
+    assert!(known_generation(FLAT).is_ok());
+    assert!(b.caves.is_empty() && b.ores.is_empty(), "{} caves, {} ores", b.caves.len(), b.ores.len());
+    let top = b.first_air(b.col_height(0, n / 2, n / 2));
+    for f in 0..6u8 {
+        for (i, j) in [(1, 1), (n / 3, n / 2), (n / 2, n / 2), (n - 2, 7), (n / 5, n - 3)] {
+            assert_eq!(b.first_air(b.col_height(f, i, j)), top, "face {f} column {i} {j}");
+            assert!(b.col_plants(f, i, j).is_empty(), "a plant at face {f} column {i} {j}");
+            let at = |z: i32| w.generated_block(Block { body: 0, face: f, pos: IVec3::new(i, j, top + z) });
+            assert_eq!(at(0), crate::blocks::AIR, "air over the ground at face {f} {i} {j}");
+            let (grass, dirt) = (crate::blocks::BLOCKS.get(at(-1)).unwrap(), crate::blocks::BLOCKS.get(at(-3)).unwrap());
+            assert!(grass.name.contains("grass") && dirt.name == "dirt", "{} over {}", grass.name, dirt.name);
+            assert!(crate::blocks::BLOCKS.solid(at(-12)) && at(-12) != at(-3), "rock under the dirt");
+        }
+    }
+    let sea = b.sea.unwrap_or(f64::NEG_INFINITY);
+    assert!((top as f64) > sea + 8.0, "the ground {top} well over the sea {sea}");
+}

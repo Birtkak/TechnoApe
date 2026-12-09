@@ -1,4 +1,4 @@
-//! The BlockCutter's pieces (ADR 0415): a block cut into any shape on a 16 x 16 x 16 grid. A cell holding a piece
+//! The BlockCutter's pieces (ADR 0420): a block cut into any shape on a 16 x 16 x 16 grid. A cell holding a piece
 //! names an entry of the world's table (`Cuts`): its id is `BASE` + the entry, and the entry is the block it was
 //! cut from, the shape and its quarter turn. Every piece reads as the `cut block` row (`blocks::Registry::get`), so
 //! the edits, the saves, the wire and the mesher's hiding of models take it as any block; its drawing (the client's
@@ -98,7 +98,7 @@ impl Shape {
         s
     }
 
-    /// Turned a quarter turn about axis `a` (0 x, 1 y, 2 z) in the screen (ADR 0415): the shape itself, as the
+    /// Turned a quarter turn about axis `a` (0 x, 1 y, 2 z) in the screen (ADR 0420): the shape itself, as the
     /// design is saved and the piece cut. About y it is `turned(1)`.
     pub fn rotated(&self, a: usize) -> Shape {
         let (b, c) = ((a + 1) % 3, (a + 2) % 3);
@@ -146,7 +146,7 @@ pub fn cubes() -> impl Iterator<Item = (usize, usize, usize)> {
     (0..N).flat_map(|y| (0..N).flat_map(move |z| (0..N).map(move |x| (x, y, z))))
 }
 
-/// The cutter's editing (ADR 0415): the shape being cut and its history. A deletion, a rotation and a flip are each
+/// The cutter's editing (ADR 0420): the shape being cut and its history. A deletion, a rotation and a flip are each
 /// one step back with `undo` and on again with `redo`; a new step forgets what was undone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Editor {

@@ -1262,9 +1262,14 @@ The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Deci
   them, a burst), not a simple first kind.
 - **Its wire leaves by a generator piece** in an axle port: its 3000 W less the dynamo's sixth, 2500 W; the other end may stay a
   shaft. It stays 1 % of its 300 kW fire.
-- **Fuel is an energy, in every furnace**: an item's joules over the fire's power (`hrr`) is how long it burns. Its real heat of
-  burning over the world's `LIGHT` (300): an oak log about 37 MJ, two minutes in the steel boiler, eight in the portable one (taste
-  defaults).
+- **Fuel is an energy, in every furnace**: an item's joules over the fire's power (`hrr`) is how long it burns. **Built, 2026-12-09**
+  (`data/recipes.toml`'s fuel rows carry `energy`, J, where they had `seconds`; `Furnace::light`): the energy is the real heat of
+  burning of what the item stands for, over the world's 300 (`HEAT_PACE` x `LIGHT`: what stored heat holds back runs 300 times
+  real), not of its `mass`, which is a hand's weight. A log 37 MJ (a cubic metre of oak), charcoal 17.5 MJ (what charring leaves of
+  that log), a coal lump 60 MJ (half a block of coal); a stick 7.4 MJ and tinder 2.8 MJ are taste defaults, their old share of a
+  log. So a log burns 31 min in the campfire (20 kW), 8 in the bloomery and the portable boiler (75 kW), 4 in the blast furnace
+  (150 kW), 2 in the steel boiler (300 kW), where every fuel had one time in every fire (a log 40 s). An electric furnace has a
+  power too (the electrolyser 75 kW, burning its hearth's fuel). A fire saved burning keeps its seconds.
 - **The water a boiler boils follows its fire's heat** (a block in about 45 s at the steel boiler's full fire), and its steam goes to
   the air's water.
 - **Wires**: one voltage (0303), and the player is shown watts only. Supply against demand is one share a network: every machine slows
@@ -1273,12 +1278,65 @@ The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Deci
   heats, melts and can set fire to what burns beside it. A ring of cable is solved, not left idle.
 Alternatives rejected: a machine placed whole, and a free size of shell; an intake in the boiler's wall, and simple pipes first; a
 rating a network; a breaker that trips with nothing lost; a tree-only solver whose ring's last cable carries nothing.
-Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes"; the fuels' seconds an item; `engine::power`'s lamps
+Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes"; `engine::power`'s lamps
 first, lamps lit all or nothing, no loss and no limit; `networks.md`'s proposal of trees only.
 Open: the ring solver (a spike: the tree's one pass plus one unknown a ring, against relaxation); the voltage behind the watts (240 V,
 never shown); how fast a cable heats and what its fire catches; whether the portable boiler's bucket follows its fire's heat too.
+### The crusher takes three rubble and gives four [0415, 2026-12-09]
+The developer: "Make the crusher intake 3 and output 4 so it doesn't break progress as much". Every crush work takes 3
+rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an ingot: a third more metal than by
+hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
+weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
 
-### The BlockCutter: any shape cut from one block [0415, 2026-12-09]
+### The copper pipe is a block that carries counted water [0418, 2026-12-09]
+The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after the spike `prototypes/pipe-links`.
+- **The pipe is a block** (`copper pipe`, 433), no longer an item: a block and an item may not share a name, as with
+  the cable. Recipes and the journal name it as before. A save that holds copper pipe items loads them as the block
+  (`save.rs`: a saved item name that is now a block's maps to the block).
+- **Its water is the world's water** (`engine::pipes`): the units of `liquid.rs`, on its scheme, every pipe block a
+  node joined to the pipes on its six faces. A pipe holds a sixteenth of a block (256 units) full; its head is its
+  height and its fill, and rises steeply over full at the water's stiffness. Integers only, the cells sorted.
+- **Its own drag.** A link loses a sixteenth of its speed a step (`DRAG`), where open water loses 1/512: at the
+  water's own a column fed at 10 blocks of head rang up past 11 and stayed there. The price, summed by hand and not measured: a level
+  line of 100 blocks at 10 blocks of head carries about 66 units a second, half of what one pump lifts. A taste number.
+- **The pump** fills a thirsty boiler beside it first, as before; with none it pushes what it lifts into a pipe on any
+  face, up to 10 blocks of head over itself (`PUMP_HEAD`, a taste default). **A boiler** beside any pipe drinks from it
+  once a second.
+- **Nothing is lost.** The pipes' units are in the water ledger and in the save (a tail under `PIPES_BIT`; an older
+  save loads with dry pipes); a pipe dug pours its water out where it lay, or books it removed where the water there
+  takes none.
+- **Seen:** looking at a pipe tells its fill and its pressure over the air's. On the wire `ToClient::Pipes`, the last
+  variant, sent to everyone once a second for the pipes that changed and in full on join.
+- Accepted (the review): a link's speed is not saved, and the network is built again after any pipe edit, so every
+  flow starts from rest then and after a load; no unit is in it, and a flow is back within a second at this drag. A
+  pipe taken away by something that is no edit would stay in the network with its water still counted, as a cable does.
+- Not yet: tanks, valves, heat, steam and bursting (the next lines of part 2); a pipe's open face does not leak.
+
+### Building and decorating: turned twins, fences that join, no journal page [0419, 2026-12-09]
+The developer's call (2026-12-09): "more building fun", and none of it in the journal ("it will get cluttered").
+Building things are block rows with a model, as the door (0213): their state is their block id, so a save and the
+wire carry nothing new. Four row keys in `data/blocks.toml`, each general:
+- `turns = [ids]`: the row's turned twins are made from it at load (`blocks::with_turns`): `<name> 1` to `<name> 3`
+  with those ids (one id: the row lies along i, its twin along j), turned k quarter turns, dropping what the row
+  drops or the row, their pair (`opens`, `above`) the same turn of the row's pair. Such a row is placed facing the
+  look (`edit::facing`, `Def::faces`). A twin's name and id are what a save holds: never renumber or reorder them.
+- `fence = true`: it joins sideways (`links::linked`, the models' `link+x` parts) to another fence and to a whole
+  solid block that is not seen through, among placed blocks only (generated ground joins nothing, as for shafts);
+  and it is no ledge (`phys::ledge`): no animal and no auto jump hops onto it.
+- `decor = true`: the journal makes no recipe page for it (`Journal::with_recipes`), and a test refuses a journal
+  entry about one; the recipe viewer still lists it. Every row of this work has it; rows before it do not.
+- `swing = "<family>"`: a swing plays `open.<family>` into the twin that is not solid and `close.<family>` into the
+  solid one (`edit::swing_sound`); without it the place sound, as the first door.
+Ids from 600 (the rows before end at 421; another branch was adding blocks at the same time).
+Family 1, fences and openings: wooden fence, wattle fence, palisade, stone wall, copper and iron railing (fences);
+wooden and wattle gate (two leaves, `opens`, one twin); wooden trapdoor and iron hatch (the cell's lid at its top,
+hinged on the side faced; open it hangs down that side and is `climb`ed as a ladder; three twins); iron ladder.
+Alternatives rejected: a state beside the block id (a new field in saves and deltas for what ids already say);
+one row a turn written out (the ladder's way: 26 rows more for this family alone).
+Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump
+key; a cell's shape less than a block comes with the block cutter's shaped cells, then a fence takes a shape there.
+
+### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
   (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in
   shows as a turnable model of 16 x 16 x 16 small cubes in its own painting; a click takes a cube away, Undo and Redo
@@ -1313,7 +1371,11 @@ never shown); how fast a cable heats and what its fire catches; whether the port
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
 ## No longer holds
+- The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
+  carries the pump's water (0418).
 
+- The fuels' seconds an item, one time in every fire (a log 40 s, a coal lump 80 s, charcoal 30 s, a stick 8 s): a fuel is an
+  energy burned at its fire's power (0414).
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

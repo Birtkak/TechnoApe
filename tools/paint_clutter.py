@@ -45,6 +45,21 @@ RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(
               "potato flower": rich_rgb(280, 0.35, 0.22)})
 RAMPS.update({"raw clay": rich_rgb(28, 0.16, 0.04), "fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04), "steel": rich_rgb(205, 0.1, 0.12), "brick": rich_rgb(12, 0.42, -0.06), "hide leather": rich_rgb(14, 0.38, -0.16)})
 
+# the saplings (one a tree, data/blocks.toml): a ramp each from its leaves' green
+def _saplings():
+    import colorsys
+    import tomllib
+    rows = tomllib.loads((DATA / "blocks.toml").read_text(encoding="utf-8"))["block"]
+    out = []
+    for r in (r for r in rows if r["name"].endswith(" sapling")):
+        h, l, sat = colorsys.rgb_to_hls(*r["colour"])
+        RAMPS[r["name"]] = rich_rgb(h * 360, min(1.0, sat * 1.1), (l - 0.25) * 0.4)
+        out.append(r["name"])
+    return out
+
+
+SAPLINGS = _saplings()
+
 
 def ramps():
     pal = Palette(DATA / "palette.toml")
@@ -714,7 +729,7 @@ def chest():
 
 
 def blockcutter():
-    """The BlockCutter (ADR 0415): a bench of dry-laid stone under a pebble slab, a copper saw blade standing up through
+    """The BlockCutter (ADR 0420): a bench of dry-laid stone under a pebble slab, a copper saw blade standing up through
     a slot in the slab, its hub, and a wooden guide rail along the far edge."""
     m = Model("blockcutter", w=128)
     m.box((2, 0, 2), (28, 17, 28), stones("cutter base"))
@@ -723,7 +738,7 @@ def blockcutter():
     m.box((14, 19, 14.5), (4, 6, 3), metal("cutter hub"))
     m.box((2, 21, 26), (28, 3, 3), wood("cutter rail"))
     files = m.write("stone", "a stone bench, a copper saw blade through its slab, a wooden rail")
-    block_model("blockcutter", "", "0415")
+    block_model("blockcutter", "", "0420")
     return files
 
 
@@ -1054,13 +1069,10 @@ def round_(m, y, wide, high, key, paint):
 
 
 def parts():
-    """The parts machines and steam gear share (ADR 0402): a pipe, a cog, a blown bulb, a gauge and a steel tank."""
+    """The parts machines and steam gear share (ADR 0402): a cog, a blown bulb, a gauge and a steel tank (the copper pipe is a block now,
+    `paint_machines.copper_pipe`, ADR 0418)."""
     copper, bronze, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "bronze", "steel"))
-    m = Model("copper pipe")
-    m.box((4, 1, 13.5), (24, 5, 5), copper("pipe"))
-    for k, x in enumerate([3, 14.5, 26]):
-        m.box((x, 0.25, 12.75), (3, 6, 6), copper(("flange", k)))
-    written = m.write("copper", "a length of pipe, a flange at each end", item=0.5)
+    written = []
     m = Model("bronze cog")
     for k in range(4):
         m.box((5, 0.5 + 0.05 * k, 14), (22, 3, 4), bronze(("teeth", k)), (0, 45 * k, 0))
@@ -1243,6 +1255,18 @@ def crossed(m, w, h, paint, turns=(0, 90), y0=0):
         m.box((16 - w / 2, y0, 16), (w, h, 0), paint(k), (0, t, 0))
 
 
+def saplings():
+    """A sapling for every tree (data/blocks.toml's `... sapling` rows; the developer, 2026-12-09): a thin stem with two
+    or three crossed sprigs of its leaves, the green of its leaves' block. Blocks' models, so `block_model`'s note."""
+    written = []
+    for ramp in SAPLINGS:
+        m = Model(ramp)
+        m.box((15.5, 0, 15.5), (1, 9, 1), rock("bench wood", (ramp, "stem"), 0.8))
+        crossed(m, 14, 16, lambda k: sprig(ramp, (ramp, k), 0.8), turns=(0, 60, 120), y0=3)
+        written += m.write("grass", f"a {ramp}: a thin stem, crossed sprigs of its leaves")
+    return written
+
+
 def farming():
     """Simple farming (ADR ????): the potato and the carrot, the four stages of each
     crop on farmland and the dead crop. Crop stages are blocks' models, so `block_model`'s note."""
@@ -1355,7 +1379,7 @@ def dev_tools():
 
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
         m.box((x, 0.5, z), (6, 0, 5), leaf("fallen leaves", k), (0, 40 * k, 0))

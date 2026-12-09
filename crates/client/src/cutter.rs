@@ -1,4 +1,4 @@
-//! The BlockCutter's screen (ADR 0415): the shape being cut seen as 16 x 16 x 16 small cubes in its block's painting,
+//! The BlockCutter's screen (ADR 0420): the shape being cut seen as 16 x 16 x 16 small cubes in its block's painting,
 //! turned by dragging, a cube under the pointer found by the same ray that draws it. The screen's parts and clicks
 //! are inventory.rs's (`Screen::Cutter`); this is its picture and its state.
 use crate::sprite::Sprite;
