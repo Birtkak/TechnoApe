@@ -3576,3 +3576,149 @@ soft = true
 sound = "plant"
 colour = [0.12, 0.34, 0.12]
 pattern = "leaves"
+
+# Saplings (the developer 2026-12-09: "saplings then"): one a tree, dropped now and then by its decaying leaves;
+# planted on dirt or grass it grows into its tree in time (the server's leaves.rs). Broken by hand at once.
+
+[[block]]
+id = 422
+name = "spruce sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "spruce sapling"
+colour = [0.12, 0.30, 0.18]
+
+[[block]]
+id = 423
+name = "broadleaf sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "broadleaf sapling"
+colour = [0.22, 0.45, 0.15]
+
+[[block]]
+id = 424
+name = "jungle tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "jungle tree sapling"
+colour = [0.10, 0.36, 0.10]
+
+[[block]]
+id = 425
+name = "acacia sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "acacia sapling"
+colour = [0.40, 0.48, 0.18]
+
+[[block]]
+id = 426
+name = "birch sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "birch sapling"
+colour = [0.42, 0.62, 0.22]
+
+[[block]]
+id = 427
+name = "oak sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "oak sapling"
+colour = [0.16, 0.38, 0.12]
+
+[[block]]
+id = 428
+name = "pine sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "pine sapling"
+colour = [0.10, 0.28, 0.20]
+
+[[block]]
+id = 429
+name = "willow sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "willow sapling"
+colour = [0.46, 0.58, 0.32]
+
+[[block]]
+id = 430
+name = "palm sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "palm sapling"
+colour = [0.40, 0.60, 0.16]
+
+[[block]]
+id = 431
+name = "bamboo sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "bamboo sapling"
+colour = [0.36, 0.62, 0.18]
+
+[[block]]
+id = 432
+name = "rubber tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "rubber tree sapling"
+colour = [0.12, 0.34, 0.12]

@@ -75,7 +75,11 @@ impl Server {
         // world's time (bugs/2026-11-29_15-23-40), under any warp, a sleep's 120x too (the review of sleeping as a warp)
         let every = (farm::EVERY_S * TICK_HZ) as u64;
         let passed = now / every - now.saturating_sub(self.warp.max(1)) / every;
-        if self.crops.is_empty() || passed == 0 {
+        if passed == 0 {
+            return;
+        }
+        self.grow_saplings(passed, changed);
+        if self.crops.is_empty() {
             return;
         }
         let (t, year, seed) = (self.world.time, self.world.sky.year, self.seed as u64);
@@ -106,6 +110,9 @@ impl Server {
         for &(b, m) in changed {
             if farm::crop_of(m).is_some() {
                 self.crops.insert(key(b));
+            }
+            if crate::leaves::sapling_of(m).is_some() {
+                self.saplings.insert(key(b));
             }
         }
     }

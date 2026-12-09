@@ -7327,3 +7327,443 @@ ramp = "boiler casing"
 name = "boiler casing light"
 rgb = "#b4b6aa"
 ramp = "boiler casing"
+
+[[colour]]
+name = "spruce sapling r1"
+rgb = "#0c1a16"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r2"
+rgb = "#142f23"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r3"
+rgb = "#1d482e"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r4"
+rgb = "#266236"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r5"
+rgb = "#317b3a"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r6"
+rgb = "#40943f"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r7"
+rgb = "#5cac4d"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "spruce sapling r8"
+rgb = "#80b868"
+ramp = "spruce sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r1"
+rgb = "#102810"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r2"
+rgb = "#1b3f17"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r3"
+rgb = "#29591e"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r4"
+rgb = "#3b7525"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r5"
+rgb = "#528f30"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r6"
+rgb = "#6da83c"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r7"
+rgb = "#89bb50"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "broadleaf sapling r8"
+rgb = "#a3c36f"
+ramp = "broadleaf sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r1"
+rgb = "#0b1f10"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r2"
+rgb = "#113617"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r3"
+rgb = "#17511a"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r4"
+rgb = "#216f1d"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r5"
+rgb = "#378a27"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r6"
+rgb = "#51a432"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r7"
+rgb = "#6fbe3f"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "jungle tree sapling r8"
+rgb = "#91c55e"
+ramp = "jungle tree sapling rich"
+
+[[colour]]
+name = "acacia sapling r1"
+rgb = "#232b13"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r2"
+rgb = "#35411b"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r3"
+rgb = "#4b5b23"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r4"
+rgb = "#63762a"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r5"
+rgb = "#7c8f36"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r6"
+rgb = "#96a843"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r7"
+rgb = "#abb859"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "acacia sapling r8"
+rgb = "#b9c277"
+ramp = "acacia sapling rich"
+
+[[colour]]
+name = "birch sapling r1"
+rgb = "#233918"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r2"
+rgb = "#334f1f"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r3"
+rgb = "#466926"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r4"
+rgb = "#5c862d"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r5"
+rgb = "#759f39"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r6"
+rgb = "#8fb746"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r7"
+rgb = "#a5c064"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "birch sapling r8"
+rgb = "#b8c982"
+ramp = "birch sapling rich"
+
+[[colour]]
+name = "oak sapling r1"
+rgb = "#0d210e"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r2"
+rgb = "#143814"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r3"
+rgb = "#21521b"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r4"
+rgb = "#316f21"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r5"
+rgb = "#47892c"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r6"
+rgb = "#61a338"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r7"
+rgb = "#7ebb46"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "oak sapling r8"
+rgb = "#9bc265"
+ramp = "oak sapling rich"
+
+[[colour]]
+name = "pine sapling r1"
+rgb = "#0a1817"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r2"
+rgb = "#122d28"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r3"
+rgb = "#1a4737"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r4"
+rgb = "#226240"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r5"
+rgb = "#2c7c45"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r6"
+rgb = "#399546"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r7"
+rgb = "#49ae47"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "pine sapling r8"
+rgb = "#71ba61"
+ramp = "pine sapling rich"
+
+[[colour]]
+name = "willow sapling r1"
+rgb = "#293620"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r2"
+rgb = "#394a2b"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r3"
+rgb = "#4b6036"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r4"
+rgb = "#607841"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r5"
+rgb = "#778f4f"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r6"
+rgb = "#8ea45f"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r7"
+rgb = "#a1b07a"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "willow sapling r8"
+rgb = "#b4bd93"
+ramp = "willow sapling rich"
+
+[[colour]]
+name = "palm sapling r1"
+rgb = "#213612"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r2"
+rgb = "#314e18"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r3"
+rgb = "#456a1d"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r4"
+rgb = "#5d8922"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r5"
+rgb = "#77a42c"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r6"
+rgb = "#93bd38"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r7"
+rgb = "#a9c853"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "palm sapling r8"
+rgb = "#bbce74"
+ramp = "palm sapling rich"
+
+[[colour]]
+name = "bamboo sapling r1"
+rgb = "#1d3914"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r2"
+rgb = "#2b501a"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r3"
+rgb = "#3c6b20"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r4"
+rgb = "#528926"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r5"
+rgb = "#6ba430"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r6"
+rgb = "#87bd3c"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r7"
+rgb = "#9fc659"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "bamboo sapling r8"
+rgb = "#b5cd79"
+ramp = "bamboo sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r1"
+rgb = "#0c1e11"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r2"
+rgb = "#143319"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r3"
+rgb = "#1c4d1e"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r4"
+rgb = "#276923"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r5"
+rgb = "#3c832e"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r6"
+rgb = "#559c3b"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r7"
+rgb = "#71b449"
+ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "rubber tree sapling r8"
+rgb = "#91bd66"
+ramp = "rubber tree sapling rich"
