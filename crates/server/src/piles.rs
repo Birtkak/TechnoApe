@@ -476,6 +476,10 @@ impl Server {
         let Some(at) = hit.map(|h| h.0).filter(|b| self.sign(*b).is_some()) else {
             return "look at a sign within reach: /sign line one|line two (four lines of sixteen)".into();
         };
+        // a chest's things still in the cell (dug and the sign put there this tick) are laid down by the tick's sweep, never written over
+        if self.chests.get(&key(at)).is_some_and(|v| v.iter().flatten().any(|s| !engine::signs::is_text(s))) {
+            return "the sign is not ready: write it again".into();
+        }
         let slots = engine::signs::slots(self.world.block(at), &engine::signs::lines(text));
         if slots.iter().all(Option::is_none) {
             self.chests.remove(&key(at));
