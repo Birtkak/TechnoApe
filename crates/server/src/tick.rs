@@ -1232,7 +1232,10 @@ impl Server {
                 if self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0 {
                     let d = rel.normalize();
                     let h = w.here(d, b.over_sea(c.phys.pos).unwrap_or(0.0));
-                    c.link.send(ToClient::Air(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)]))));
+                    c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
+                } else {
+                    // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
+                    //RED c.link.send(ToClient::Air(None));
                 }
             }
             let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some(), c.core.shown());

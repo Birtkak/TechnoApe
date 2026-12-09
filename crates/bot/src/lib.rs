@@ -447,7 +447,7 @@ impl Bot {
                     }
                     self.journal.retain(|_, s| *s != engine::journal::State::Unknown);
                 }
-                Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
+                Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Kinds(k)) => self.kinds = k,
                 Recv::Msg(ToClient::Defs { blocks, items }) => {
                     if let Err(e) = engine::live::apply(&blocks, &items) {

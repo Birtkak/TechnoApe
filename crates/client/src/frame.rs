@@ -693,7 +693,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
-                Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
+                Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows

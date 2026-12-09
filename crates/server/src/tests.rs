@@ -199,7 +199,7 @@ fn a_player_is_sent_the_live_air_and_a_save_carries_it_on() {
     for _ in 0..engine::net::AIR_EVERY * 3 {
         s.tick();
     }
-    let airs: Vec<engine::weather::Here> = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { Some(h) } else { None }).collect();
+    let airs: Vec<engine::weather::Here> = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { h } else { None }).collect();
     assert_eq!(airs.len(), 3, "one at ticks 0, 40 and 80");
     assert!((-40.0..50.0).contains(&airs[0].temp) && (0.0..=1.0).contains(&airs[0].cover), "{:?}", airs[0]);
     let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
@@ -215,11 +215,31 @@ fn a_player_is_sent_the_live_air_and_a_save_carries_it_on() {
     // the air at the player's height over the sea in metres, not over the sea's layer number (ADR 0072):
     // the one sent at tick 320 against where the player stands then
     s.tick();
-    let sent = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { Some(h) } else { None }).last().unwrap();
+    let sent = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { h } else { None }).last().unwrap();
     let b = &s.world.bodies[0];
     let pos = s.clients[0].phys.pos;
     let want = s.weather.as_ref().unwrap().here((pos - b.centre).normalize(), b.over_sea(pos).unwrap());
     assert!((sent.temp - want.temp).abs() < 0.05, "sent {} C, the air {} m over the sea is {} C", sent.temp, b.over_sea(pos).unwrap(), want.temp);
+}
+
+/// No air off the planet (bug 2026-12-09_19-42-20, "there is no wind on the moon"): a player on Luna, which has no
+/// air grid, is told there is none, so the wind it last had on Terra does not blow its flags and chimes there.
+#[test]
+fn a_player_on_an_airless_body_is_sent_no_air() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&c);
+    let luna = &s.world.bodies[1];
+    s.clients[0].phys.pos = luna.centre + glam::DVec3::X * (luna.radius + 3.0);
+    assert_ne!(s.world.frame_at(s.clients[0].phys.pos), 0);
+    for _ in 0..engine::net::AIR_EVERY {
+        s.tick();
+    }
+    let airs: Vec<Option<engine::weather::Here>> = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { Some(h) } else { None }).collect();
+    assert_eq!(airs, vec![None], "told once a round that there is no air");
 }
 
 /// The live rain feeds the rivers (W5, ADR 0059; in the water cycle the coarse land, ADR 0236 stage 3): the air hands
