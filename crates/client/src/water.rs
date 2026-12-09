@@ -1138,6 +1138,9 @@ mod tests {
                 assert_eq!(v, w, "round {round}: column {} {} kind {} point {} {} of {tile}", k.0, k.1, k.2, k.3, k.4);
             }
             assert!(met > 1000, "round {round}: {met} points compared");
+            // (a top may be split in one and whole in the other while it moves; a sheet or front is in both or neither)
+            let sheets = |p: &FxMap<(i32, i32, u32, i32, i32), _>| p.keys().filter(|k| k.2 != 0).copied().collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(sheets(&got), sheets(&want), "round {round}: the same sheets");
         }
     }
 
