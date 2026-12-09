@@ -9,7 +9,7 @@ use super::*;
 pub(super) fn anyones(cmd: &str) -> bool {
     let w: Vec<&str> = cmd.split_whitespace().collect();
     match w.first().map(|s| s.to_lowercase()).as_deref() {
-        None | Some("help" | "look" | "sleep" | "players") => true,
+        None | Some("help" | "look" | "sleep" | "players" | "sign") => true,
         Some("journal" | "time") => w.len() == 1,
         _ => false,
     }

@@ -4446,3 +4446,161 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# --- Family 4, signs and cloth (ADR 0419). `sign`: where the text is drawn; cloth sways with the wind (its model's state `wind`). ---
+
+[[block]]
+id = 713
+name = "wooden sign"
+decor = true
+model = "wooden sign"
+see = "cutout"
+sign = [0.5, 0.6875, 0.46875, 0.8, 0.0625]
+turns = [714, 715, 716]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 717
+name = "wall sign"
+decor = true
+model = "wall sign"
+see = "cutout"
+sign = [0.5, 0.5, 0.9375, 0.8, 0.0]
+turns = [718, 719, 720]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 721
+name = "hanging sign"
+decor = true
+model = "hanging sign"
+see = "cutout"
+sign = [0.5, 0.40625, 0.46875, 0.8, 0.0625]
+turns = [722, 723, 724]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 725
+name = "banner"
+decor = true
+model = "banner"
+see = "cutout"
+turns = [726, 727, 728]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"
+
+[[block]]
+id = 729
+name = "flag"
+decor = true
+model = "flag"
+see = "cutout"
+turns = [730, 731, 732]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"
+
+[[block]]
+id = 733
+name = "curtain"
+decor = true
+model = "curtain"
+see = "cutout"
+opens = "open curtain"
+swing = "cloth"
+turns = [734, 735, 736]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"
+
+[[block]]
+id = 737
+name = "open curtain"
+decor = true
+model = "open curtain"
+see = "cutout"
+solid = false
+opens = "curtain"
+drops = "curtain"
+swing = "cloth"
+turns = [738, 739, 740]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"
+
+[[block]]
+id = 741
+name = "awning"
+decor = true
+model = "awning"
+see = "cutout"
+turns = [742, 743, 744]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"
+
+[[block]]
+id = 745
+name = "bunting"
+decor = true
+model = "bunting"
+see = "cutout"
+turns = [746]
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.85, 0.78, 0.60]
+pattern = "plain"

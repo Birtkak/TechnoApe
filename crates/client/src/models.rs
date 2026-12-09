@@ -1003,6 +1003,10 @@ pub struct Models {
     /// and the time of the last frame.
     paces: [f64; engine::shaft::LEVELS as usize + 1],
     paced: f64,
+    /// The wind where the camera is, m/s, and the clock cloth swings on (`breeze`): the state `wind` of a placed
+    /// model plays on it (ADR 0419, family 4).
+    pub wind: f32,
+    blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
     /// in use, where the next dressed one goes.
@@ -1152,6 +1156,8 @@ impl Models {
             runs: Default::default(),
             paces: Default::default(),
             paced: 0.0,
+            wind: 0.0,
+            blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
             reach,
@@ -1497,6 +1503,7 @@ impl Models {
         // shortcut: a part jumps to the next pace's clock as its speed doubles; a clock a network if that is seen
         let dt = (t - std::mem::replace(&mut self.paced, t)).clamp(0.0, 1.0);
         self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c = (*c + dt * engine::shaft::pace(l)) % 3600.0);
+        self.blown = (self.blown + dt * breeze(self.wind)) % 3600.0;
         // the models asked into a state: (cell, model, state, clock)
         let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         // (the states borrowed, never a String per cell per frame)
@@ -1531,6 +1538,15 @@ impl Models {
                 asked.push((*b, m, PLACED, t));
             }
         }
+        // cloth (family 4): a placed model with a state `wind` plays it while near, on the wind's clock
+        for (b, id) in &world.models {
+            let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
+            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == WIND) && !self.list[*m].0.life.states.iter().any(|s| s.name == PLACED)) else { continue };
+            if (world.block_centre(*b) - cams[b.body as usize].0).length() < NEAR_M {
+                // (each a little out of step with its neighbour, by its cell)
+                asked.push((*b, m, WIND, self.blown + (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11));
+            }
+        }
         // each one's clip and time, for the drawing below
         let mut posed: std::collections::HashMap<Block, (Option<usize>, f64)> = Default::default();
         let mut held: Vec<(String, f32)> = Vec::new();
@@ -1543,7 +1559,7 @@ impl Models {
             };
             // (the parts of a shaft's line on one clock, so one placed later turns in step with the rest)
             let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some());
-            let (start, prev) = if st.is_empty() || line { (0.0, clock) } else { (clock, -1e-9) };
+            let (start, prev) = if st.is_empty() || line || st == WIND { (0.0, clock) } else { (clock, -1e-9) };
             let run = self.runs.entry(b).or_insert_with(|| Run { model: l.name.clone(), state: st.to_string(), start, prev, fx: Vec::new() });
             if run.model != l.name || run.state != st {
                 for (h, _) in run.fx.drain(..) {
@@ -2160,6 +2176,14 @@ fn painting_of(m: &Model, bytes: Option<Vec<u8>>, palette: &engine::palette::Pal
 
 /// The state a placed model plays by itself when it has one (ADR 0117: a torch's flame).
 pub const PLACED: &str = "placed";
+/// The state a placed cloth plays (family 4), on the wind's clock.
+pub const WIND: &str = "wind";
+
+/// How fast cloth's clock runs in a wind of `speed` m/s: a lazy stir in still air (a shot, a world with no air), the
+/// clip's own pace in a fresh breeze, two and a half times it in a gale and no more.
+pub fn breeze(speed: f32) -> f64 {
+    (0.5 + speed.max(0.0) as f64 * 0.1).min(2.5)
+}
 
 /// A hanging block's model in its cell (ADR 0117): standing on a floor as it is; held from a side, its foot
 /// moved against that wall's face and its top leaned 12 degrees out from it, a sconce (at 30 degrees it read as
@@ -2239,6 +2263,18 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Family 4: cloth's clock runs with the wind, lazily in still air and no faster than a gale's; every cloth's
+    /// model has the state the game plays on it.
+    #[test]
+    fn cloth_swings_at_the_winds_pace() {
+        assert!(breeze(0.0) > 0.1 && breeze(0.0) < 0.6 && (breeze(5.0) - 1.0).abs() < 0.1 && breeze(10.0) > breeze(5.0) && breeze(99.0) == 2.5 && breeze(-1.0) == breeze(0.0));
+        for n in ["banner", "flag", "curtain", "open curtain", "awning", "bunting"] {
+            assert_eq!(BLOCKS.get(BLOCKS.id(n)).and_then(|d| d.model.as_deref()), Some(n));
+            let text = std::fs::read_to_string(format!("{}/../../data/models/{n}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert!(text.contains(&format!(r#"name = "{WIND}""#)) && text.contains(r#"clip = "sway""#), "{n}");
+        }
+    }
 
     /// A bed's model turns with its row's `turn`: the middle of its head edge (model +z) goes the way its head half
     /// lies, `edit::TURNS` in the cell's axes (x the grid's j, z its i).

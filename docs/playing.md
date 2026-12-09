@@ -63,7 +63,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   1), `planter` (`P P / PPP` planks; 3), `wall shelf` (`PPP / S S` planks over sticks, 2; holds 3, against the wall
   you face), `display stand` (`_R_ / _R_ / RRR` loose stones; 1), `tool rack` (`S S / PPP / S S`; 3), `open crate`
   (`P P / P P / PPP` planks; 4). Anything can go on them: a sapling in a pot, tools on the rack.
-- Bots (`technoape-bot`): `look dx dy dz` looks at the middle of the block there until the next walk; `report` carries `"journal":{"flint":"known",..}` (the entries it has done, the book's ticks: ADR 0405). `eat` eats one of the food in hand (ADR 0210); `hit` hits the nearest animal it knows (ADR 0211); `report` carries
+  Signs: `/sign line one|line two` writes the sign you look at, within 6 m: four lines of sixteen plain characters,
+  `|` between lines; `/sign` alone wipes it. `wooden sign` (`PPP / _S_` planks over a stick, 2; on a post, both
+  faces), `wall sign` (`PPP`, 2; against the wall you face), `hanging sign` (`F F / PPP` plant fibre over planks,
+  2; both faces). The text is read up to 16 m away.
+  Cloth, which swings with the wind where you stand (lazily in still air, fast in a storm): `banner`
+  (`SSS / FFF / FFF` sticks over plant fibre, 2; on the wall you face), `flag` (`SFF / SFF / S__`; a pole nearly
+  two blocks tall), `curtain` (`SSS / F F / F F`, 2; right click draws it open or shut, shut it stops you),
+  `awning` (`FFF / S S`, 2; out from the wall you face), `bunting` (`F F / _F_ / F F`, 4; a cord of pennants).
+- Bots (`technoape-bot`): `report` carries `"shown"`, what it was told lies or is shown in cells: `{"at":[i,j,layer],"is":"1 oak sapling"}` a pile or a holder, a sign its lines (`"Hello|from a bot||"`; ADR 0419). `look dx dy dz` looks at the middle of the block there until the next walk; `report` carries `"journal":{"flint":"known",..}` (the entries it has done, the book's ticks: ADR 0405). `eat` eats one of the food in hand (ADR 0210); `hit` hits the nearest animal it knows (ADR 0211); `report` carries
   `"vitals":[health,hunger,breath]`, `"death"` and `"home"` the centres of its death pile's cell and its sleeping place (null without); `use dx dy dz` on a bed claims it. `prospect dx dy dz` strikes the prospecting tool in hand on that block and prints the answer
   as one JSON line, `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}` (empty: nothing in range; `"way":null` at traces); `hold k` first.
   `follow m` walks m metres the way the last answer pointed (ADR 0242).

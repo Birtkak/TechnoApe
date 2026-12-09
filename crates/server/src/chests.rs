@@ -11,12 +11,28 @@ impl Server {
     /// an open window is told its slots each tick they changed; one walked away from (or gone) closes.
     pub(super) fn chests(&mut self) {
         // (a body not loaded yet reads as air: its chests wait for it, not spilled at the spawn)
-        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| !self.chest_at(unkey(*k)) && self.shows(unkey(*k)) == 0).collect();
+        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| !self.chest_at(unkey(*k)) && self.shows(unkey(*k)) == 0 && self.sign(unkey(*k)).is_none()).collect();
         for k in gone {
             let slots = self.chests.remove(&k).unwrap();
             // (a holder's cell shows nothing more: told with the piles)
             self.piles_changed.push(unkey(k));
-            self.lay(unkey(k), slots.into_iter().flatten().collect(), (0, 0));
+            // (a sign's text is no thing: gone with the sign)
+            self.lay(unkey(k), slots.into_iter().flatten().filter(|s| !engine::signs::is_text(s)).collect(), (0, 0));
+        }
+        // a cell that changed kind within a tick (the review of family 4): a sign's text is never a chest's or a
+        // holder's things, and their things never a sign's text: the text goes, the things are laid down
+        let odd = |s: &Server, k: &PileKey, v: &Vec<Slot>| s.world.loaded(unkey(*k).body as usize) && v.iter().flatten().any(|st| engine::signs::is_text(st) != s.sign(unkey(*k)).is_some());
+        let mixed: Vec<PileKey> = self.chests.iter().filter(|(k, v)| odd(self, k, v)).map(|(k, _)| *k).collect();
+        for k in mixed {
+            let (text, things): (Vec<Stack>, Vec<Stack>) = self.chests.remove(&k).unwrap().into_iter().flatten().partition(engine::signs::is_text);
+            drop(text);
+            self.piles_changed.push(unkey(k));
+            if self.sign(unkey(k)).is_some() {
+                self.lay(unkey(k), things, (0, 0));
+            } else if !things.is_empty() {
+                // (kept in their slots' order from the first: a chest's window shows them moved up)
+                self.chests.insert(k, things.into_iter().map(Some).chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
+            }
         }
         for i in 0..self.clients.len() {
             let c = &self.clients[i];

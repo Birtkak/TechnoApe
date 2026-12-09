@@ -1,0 +1,72 @@
+# A draft awning (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a linen awning stepping down from the wall it was placed facing, a red-edged fringe at its front); made by tools/paint_building.py.
+colours = ["sand"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 27.0, 24.0]
+size = [32, 2, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 25.0, 16.0]
+size = [32, 2, 8]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [0.0, 23.0, 8.0]
+size = [32, 2, 8]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [0.0, 21.0, 0.0]
+size = [32, 2, 8]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [0.0, 18.0, 0.0]
+size = [2, 3, 2]
+uv = [80, 30]
+
+[[part.boxes]]
+at = [30.0, 18.0, 0.0]
+size = [2, 3, 2]
+uv = [88, 30]
+
+[[part]]
+name = "fringe"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.5, 0.25]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 13.0, 0.25]
+size = [28, 5, 1]
+uv = [0, 40]
+
+# cloth: it swings at the wind's pace (ADR 0419, family 4)
+[[clip]]
+name = "sway"
+length = 3.0
+loop = true
+key = [
+  { part = "fringe", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "fringe", t = 0.375, turn = [6.36, 0.0, 0.0] },
+  { part = "fringe", t = 0.750, turn = [9.0, 0.0, 0.0] },
+  { part = "fringe", t = 1.125, turn = [6.36, 0.0, 0.0] },
+  { part = "fringe", t = 1.500, turn = [0.0, 0.0, 0.0] },
+  { part = "fringe", t = 1.875, turn = [-6.36, 0.0, 0.0] },
+  { part = "fringe", t = 2.250, turn = [-9.0, 0.0, 0.0] },
+  { part = "fringe", t = 2.625, turn = [-6.36, 0.0, 0.0] },
+  { part = "fringe", t = 3.000, turn = [-0.0, 0.0, 0.0] },
+]
+
+[[state]]
+name = "wind"
+clip = "sway"

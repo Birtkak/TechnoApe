@@ -1,0 +1,101 @@
+# A draft banner (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a linen banner with a red band, hung from a bar on the wall it was placed facing); made by tools/paint_building.py.
+colours = ["sand"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 29.0, 23.0]
+size = [24, 2, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 29.0, 25.0]
+size = [2, 2, 7]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [24.0, 29.0, 25.0]
+size = [2, 2, 7]
+uv = [70, 0]
+
+[[part]]
+name = "cloth 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 7.25, 6.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 20.0, 23.5]
+size = [20, 9, 1]
+uv = [0, 9]
+
+[[part]]
+name = "cloth 1"
+parent = "cloth 0"
+at = [0, 0, 0]
+pivot = [4.0, 5.0, 6.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 11.0, 23.5]
+size = [20, 9, 1]
+uv = [42, 9]
+
+[[part]]
+name = "cloth 2"
+parent = "cloth 1"
+at = [0, 0, 0]
+pivot = [4.0, 2.75, 6.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 2.0, 23.5]
+size = [20, 9, 1]
+uv = [84, 9]
+
+# cloth: it swings at the wind's pace (ADR 0419, family 4)
+[[clip]]
+name = "sway"
+length = 3.0
+loop = true
+key = [
+  { part = "cloth 0", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.375, turn = [2.83, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.750, turn = [4.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.125, turn = [2.83, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.500, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.875, turn = [-2.83, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.250, turn = [-4.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.625, turn = [-2.83, 0.0, 0.0] },
+  { part = "cloth 0", t = 3.000, turn = [-0.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.000, turn = [-4.11, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.375, turn = [0.19, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.750, turn = [4.37, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.125, turn = [6.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.500, turn = [4.11, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.875, turn = [-0.19, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.250, turn = [-4.37, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.625, turn = [-6.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 3.000, turn = [-4.11, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.000, turn = [-7.98, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.375, turn = [-5.29, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.750, turn = [0.5, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.125, turn = [6.0, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.500, turn = [7.98, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.875, turn = [5.29, 0.0, 0.0] },
+  { part = "cloth 2", t = 2.250, turn = [-0.5, 0.0, 0.0] },
+  { part = "cloth 2", t = 2.625, turn = [-6.0, 0.0, 0.0] },
+  { part = "cloth 2", t = 3.000, turn = [-7.98, 0.0, 0.0] },
+]
+
+[[state]]
+name = "wind"
+clip = "sway"

@@ -1,0 +1,69 @@
+# A draft open curtain (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (the curtain drawn open: a bunch at each side, tied); made by tools/paint_building.py.
+colours = ["sand"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 29.0, 15.0]
+size = [32, 2, 2]
+uv = [0, 0]
+
+[[part]]
+name = "cloth 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0.625, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.5, 14.5]
+size = [5, 28, 3]
+uv = [68, 0]
+
+[[part]]
+name = "cloth 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [7.375, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [27.0, 0.5, 14.5]
+size = [5, 28, 3]
+uv = [84, 0]
+
+# cloth: it swings at the wind's pace (ADR 0419, family 4)
+[[clip]]
+name = "sway"
+length = 3.0
+loop = true
+key = [
+  { part = "cloth 0", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.375, turn = [1.06, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.750, turn = [1.5, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.125, turn = [1.06, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.500, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.875, turn = [-1.06, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.250, turn = [-1.5, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.625, turn = [-1.06, 0.0, 0.0] },
+  { part = "cloth 0", t = 3.000, turn = [-0.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.000, turn = [-0.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.375, turn = [-1.06, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.750, turn = [-1.5, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.125, turn = [-1.06, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.500, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.875, turn = [1.06, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.250, turn = [1.5, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.625, turn = [1.06, 0.0, 0.0] },
+  { part = "cloth 1", t = 3.000, turn = [0.0, 0.0, 0.0] },
+]
+
+[[state]]
+name = "wind"
+clip = "sway"

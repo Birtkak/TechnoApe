@@ -452,8 +452,38 @@ impl Server {
     /// What the holder in cell `b` shows, a slot a place; None where no holder stands. Kept under its cell among the
     /// chests' slots (so a save holds it as a chest's, and it lies there when the holder is gone: `chests`).
     pub fn shown(&self, b: Block) -> Option<Vec<Slot>> {
-        let n = self.shows(b);
+        // (a sign's text is kept and told the same way: `signs`)
+        let n = if self.sign(b).is_some() { engine::signs::SLOTS } else { self.shows(b) };
         (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].to_vec()))
+    }
+
+    /// The lines of the sign in cell `b` (ADR 0419, family 4); None where no sign stands.
+    pub fn sign(&self, b: Block) -> Option<[String; engine::signs::LINES]> {
+        BLOCKS.get(self.world.block(b)).filter(|d| d.sign.is_some()).map(|_| engine::signs::read(self.chests.get(&key(b)).map_or(&[], |s| s)))
+    }
+
+    /// `/sign <text>` of client i: the sign its look falls on, within a bench's reach, takes the text (lines split
+    /// at `|`, cleaned by `signs::lines`); a text of no characters wipes it. What it answers.
+    pub(super) fn write_sign(&mut self, i: usize, text: &str) -> String {
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() {
+            return "the dead write nothing".into();
+        }
+        // the look as `/meteor` takes it: the heading square to up, lifted by the pitch
+        let up = engine::phys::up(&self.world, c.phys.pos);
+        let (flat, pitch) = (engine::phys::tangent(c.phys.fwd, up, c.phys.fwd), c.player.pitch as f64);
+        let hit = engine::edit::aim(&self.world, c.phys.pos + up * engine::phys::EYE, flat * pitch.cos() + up * pitch.sin(), items::BENCH_REACH);
+        let Some(at) = hit.map(|h| h.0).filter(|b| self.sign(*b).is_some()) else {
+            return "look at a sign within reach: /sign line one|line two (four lines of sixteen)".into();
+        };
+        let slots = engine::signs::slots(self.world.block(at), &engine::signs::lines(text));
+        if slots.iter().all(Option::is_none) {
+            self.chests.remove(&key(at));
+        } else {
+            self.chests.insert(key(at), slots.into_iter().chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
+        }
+        self.piles_changed.push(at);
+        if self.chests.contains_key(&key(at)) { "written".into() } else { "the sign is wiped".into() }
     }
 
     /// Every holder that shows something, as the piles are told (`ToClient::Piles`): to one who joins.
@@ -522,6 +552,9 @@ impl Server {
             return;
         }
         // a holder (ADR 0419, family 3): one of what is in hand put on it, or one taken back
+        if self.sign(at).is_some() {
+            return;
+        }
         if self.shows(at) > 0 {
             let c = &self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {

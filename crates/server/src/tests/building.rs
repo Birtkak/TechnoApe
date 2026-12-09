@@ -216,3 +216,114 @@ fn a_holder_takes_shows_and_gives_back() {
     assert_eq!((n, held(&s)), (2, 2));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
+
+/// Family 4: `/sign a|b` writes the sign ahead of the look, within reach: four lines of sixteen plain characters,
+/// cleaned by the server; every client is told, a save keeps it, one who joins is told; an empty text wipes it; dug,
+/// the sign gives one sign and its text is no thing lying about.
+#[test]
+fn a_sign_is_written_cleaned_told_and_kept() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let id = |n: &str| BLOCKS.id(n);
+    let (pole, under) = on_land(&s);
+    // (the look along the grid's i, at the cell two ahead)
+    let mid = |di: i32| s.world.block_centre(Block { pos: under.pos + glam::IVec3::new(di, 0, 2), ..under });
+    let look = (mid(2) - mid(0)).normalize().as_vec3().to_array();
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    // (at the eye's height: the look is a ray, the review of family 4)
+    let at = |di: i32, dj: i32| Block { pos: under.pos + glam::IVec3::new(di, dj, 3), ..under };
+    // two signs in reach: the one the look goes to is the one written
+    let ahead = at(2, 0);
+    let behind = Block { pos: under.pos * 2 - ahead.pos + glam::IVec3::new(0, 0, 6), ..under };
+    for b in [ahead, behind] {
+        s.world.set_block(under_of(b), id("stone"));
+        s.world.set_block(b, id("wooden sign 1"));
+    }
+    drain(l);
+    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).last();
+    l.send(ToServer::Chat(format!("/sign Mine  shaft|keep{}out! {}|a line that is far too long|4|5", char::from(9u8), char::from_u32(0xe9).unwrap())));
+    s.tick();
+    let want = ["Mine  shaft".to_string(), "keepout!".into(), "a line that is f".into(), "4".into()];
+    assert_eq!((s.sign(ahead), s.sign(behind)), (Some(want.clone()), Some(Default::default())));
+    assert_eq!(told(l, ahead).map(|v| engine::signs::read(&v)), Some(want.clone()));
+    assert!(!s.piles.contains_key(&key(ahead)), "no pile to pick up");
+    // kept by a save, told to one who joins
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.sign(ahead), Some(want.clone()));
+    assert_eq!(back.all_shown().into_iter().map(|p| (p.0, engine::signs::read(&p.1))).collect::<Vec<_>>(), vec![(ahead, want.clone())]);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // the place button on a sign takes nothing from the hand (it is no holder)
+    l.send(ToServer::Chat("/give stick 1".into()));
+    l.send(ToServer::Use(ahead));
+    s.tick();
+    assert_eq!(s.sign(ahead), Some(want.clone()));
+    // the look's pitch chooses between two in one heading (the review): the one over it, looked up at
+    let over = Block { pos: ahead.pos + glam::IVec3::Z, ..ahead };
+    s.world.set_block(over, id("wooden sign 1"));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.5 });
+    s.tick();
+    l.send(ToServer::Chat("/sign up".into()));
+    s.tick();
+    assert_eq!((s.sign(over).unwrap()[0].as_str(), s.sign(ahead)), ("up", Some(want.clone())));
+    s.world.set_block(over, AIR);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
+    s.tick();
+    // anyone writes a sign, not only an operator (the review); a text of nothing but bars wipes and says so
+    s.admin_all = false;
+    drain(l);
+    l.send(ToServer::Chat("/sign |".into()));
+    s.tick();
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t == "the sign is wiped")));
+    assert_eq!(s.sign(ahead), Some(Default::default()));
+    l.send(ToServer::Chat("/sign Mine".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "Mine");
+    // wiped by an empty text; told so
+    l.send(ToServer::Chat("/sign".into()));
+    s.tick();
+    assert_eq!((s.sign(ahead), told(l, ahead)), (Some(Default::default()), Some(Vec::new())));
+    // out of reach: nothing is written
+    l.send(ToServer::Chat("/sign again".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "again");
+    l.send(ToServer::Move { pos: (pole + (pole - s.world.bodies[0].centre).normalize().any_orthonormal_vector() * 30.0).to_array(), fwd: look, pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Chat("/sign far".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "again");
+    // gone: its text is no thing (nothing lies there), the cell told empty
+    drain(l);
+    s.world.set_block(ahead, AIR);
+    s.tick();
+    assert_eq!((s.sign(ahead), told(l, ahead)), (None, Some(Vec::new())));
+    assert!(lying(&s).iter().flatten().all(|x| BLOCKS.get(x.item).is_none_or(|d| d.sign.is_none())), "{:?}", lying(&s));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// The review of family 4: a cell that changes kind within a tick never turns a sign's text into things, nor
+/// things into text: a chest where a sign stood is empty; a sign where a chest stood lays the chest's things down.
+#[test]
+fn a_signs_text_never_turns_into_things() {
+    let (mut s, _links) = server_with(1);
+    let id = |n: &str| BLOCKS.id(n);
+    let (_, under) = on_land(&s);
+    let at = |di: i32| Block { pos: under.pos + glam::IVec3::new(di, 0, 1), ..under };
+    let full = |v: Vec<Slot>| v.into_iter().chain(std::iter::repeat(None)).take(engine::items::CHEST_SLOTS).collect::<Vec<Slot>>();
+    let stick = Stack::new(ITEMS.named("stick").unwrap(), 3);
+    s.world.set_block(at(2), id("wooden sign"));
+    s.chests.insert(key(at(2)), full(engine::signs::slots(id("wooden sign"), &engine::signs::lines("no|thing"))));
+    s.world.set_block(at(3), id("chest"));
+    s.chests.insert(key(at(3)), full(vec![Some(stick)]));
+    s.tick();
+    assert_eq!(s.sign(at(2)).unwrap()[0], "no");
+    // swapped between two ticks' checks
+    s.world.set_block(at(2), id("chest"));
+    s.world.set_block(at(3), id("wooden sign"));
+    s.tick();
+    assert!(s.chests.get(&key(at(2))).is_none_or(|v| v.iter().all(Option::is_none)), "{:?}", s.chests.get(&key(at(2))));
+    assert_eq!(s.sign(at(3)), Some(Default::default()));
+    assert_eq!(lying(&s).into_iter().flatten().collect::<Vec<_>>(), vec![stick]);
+}

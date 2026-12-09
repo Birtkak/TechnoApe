@@ -47,6 +47,7 @@ pub mod recipes;
 pub mod regolith;
 pub mod rigid;
 pub mod rock;
+pub mod signs;
 pub mod sky;
 pub mod snow;
 pub mod stream;

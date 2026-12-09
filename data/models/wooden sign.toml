@@ -1,0 +1,18 @@
+# A draft wooden sign (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a board on a post, written on both faces (the game draws its text)); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 0.0, 14.5]
+size = [3, 15, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 15.0, 15.0]
+size = [28, 14, 2]
+uv = [12, 0]
