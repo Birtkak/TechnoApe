@@ -405,13 +405,15 @@ fn ledge(world: &World, p: &Player, dir: DVec3) -> bool {
     }
     // across the body's width: a ledge's corner stops the box though the middle of the way is free
     let (dir, side) = (dir.normalize(), dir.cross(up).normalize() * (WIDTH * 0.5));
-    let solid = |h: f64| {
+    let any = |h: f64, f: fn(&crate::blocks::Def) -> bool| {
         [-1.0, 0.0, 1.0].iter().any(|k| {
             let id = world.block(world.block_at(p.pos + dir * (WIDTH * 0.5 + 0.5) + side * *k + up * h));
-            crate::blocks::BLOCKS.get(id).is_some_and(|d| d.solid)
+            crate::blocks::BLOCKS.get(id).is_some_and(f)
         })
     };
-    solid(0.5 * BLOCK) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
+    let solid = |h: f64| any(h, |d| d.solid);
+    // (a fence is no ledge, ADR 0416: nothing hops onto one, an animal or the auto jump)
+    solid(0.5 * BLOCK) && !any(0.5 * BLOCK, |d| d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
 }
 
 /// Whether a player at `pos` (moving `step` metres this step) is held by a body whose ground is not in yet (step
@@ -1769,6 +1771,42 @@ mod tests {
         assert!(along(&q) > 4.0 && hops <= 2, "auto jump clears it: {} m along, {hops} hops", along(&q));
         run(&w, &mut p, &Input { jump: true, ..walk }, 1.0);
         assert!(along(&p) > 4.0, "a jump clears it: {} m along", along(&p));
+    }
+
+    /// ADR 0416: a fence a block high in the way is no ledge (what an animal hops, and the auto jump): the walk
+    /// stops at it; the same wall of planks is hopped; an open gate in the fence is walked through.
+    #[test]
+    fn a_fence_is_not_hopped_and_an_open_gate_is_walked_through() {
+        let id = |n: &str| crate::blocks::BLOCKS.id(n);
+        let walked = |wall: u16, gap: u16| {
+            let mut w = world();
+            let b0 = w.block_at(ground(&w) - up(&w, ground(&w)) * 0.5);
+            let at = |dx: i32, dy: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 };
+            for dx in -3..=7 {
+                for dy in -3..=3 {
+                    w.set_block(at(dx, dy, 0), 3);
+                    for dz in 1..=5 {
+                        w.set_block(at(dx, dy, dz), if dz == 1 && dx == 3 { if dy == 0 { gap } else { wall } } else { 0 });
+                    }
+                }
+            }
+            let start = w.block_centre(b0);
+            let u = up(&w, start);
+            let dir = (w.block_centre(at(1, 0, 0)) - start).reject_from(u).normalize();
+            let f = dir.as_vec3().to_array();
+            let mut p = Player::at(start + u * 0.6, dir);
+            run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 1.0);
+            for _ in 0..80 {
+                let jump = ledge_ahead(&w, &p);
+                step(&w, &mut p, &Input { mv: [1.0, 0.0], fwd: f, jump, ..Default::default() }, 0.05);
+            }
+            (p.pos - start).dot(dir)
+        };
+        let (fence, gate, open) = (id("wooden fence"), id("wooden gate 1"), id("open wooden gate 1"));
+        assert!(walked(id("planks"), id("planks")) > 4.0, "a wall of planks is hopped");
+        let (shut, through) = (walked(fence, gate), walked(fence, open));
+        assert!(shut > 1.5 && shut < 2.5, "the fence and its shut gate stop the walk, at {shut} m");
+        assert!(through > 4.0, "the open gate is walked through: {through} m");
     }
 
     /// Crouch (the down key walking, ADR 0307): the walk at `CROUCH` of its speed, and the edge

@@ -210,11 +210,12 @@ impl Journal {
 
     /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
     /// a grid recipe or a furnace's work makes, after the file's, under the age "recipes", named "recipe:<item>",
-    /// its text every way it is made.
+    /// its text every way it is made. But none for building and decoration (a `decor` block; the developer,
+    /// 2026-12-09, ADR 0416: the book would be cluttered): those are found in the recipe viewer alone.
     pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {
         let mut made: Vec<u16> = Vec::new();
         for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().map(|w| w.out.0)) {
-            if !made.contains(&out) {
+            if !made.contains(&out) && !BLOCKS.get(out).is_some_and(|d| d.decor) {
                 made.push(out);
             }
         }
@@ -356,8 +357,31 @@ mod tests {
         // the fire a crucible work runs in: one that holds the crucible to its heat, not the first hot one
         assert!(ingot.contains("campfire") && !ingot.contains("bloomery"), "a crucible work's furnace: {ingot}");
         assert!(ingot.contains("crucible"), "{ingot}");
-        for r in &crate::recipes::RECIPES.rows {
+        for r in crate::recipes::RECIPES.rows.iter().filter(|r| !BLOCKS.get(r.out.0).is_some_and(|d| d.decor)) {
             assert!(j.index(&format!("recipe:{}", ITEMS.name(r.out.0))).is_some());
+        }
+    }
+
+    /// The developer, 2026-12-09 (ADR 0416): decoration is not in the journal. No entry is about a `decor` block, by its
+    /// icon or by what ticks it, and a recipe that makes one has no page; the recipe itself is still there to make.
+    #[test]
+    fn decoration_has_no_page() {
+        let j = &*JOURNAL;
+        let decor = |id: u16| BLOCKS.get(id).is_some_and(|d| d.decor);
+        let made: Vec<u16> = crate::recipes::RECIPES.rows.iter().map(|r| r.out.0).filter(|&o| decor(o)).collect();
+        assert!(made.len() >= 10 && made.contains(&BLOCKS.id("wooden fence")), "the decoration's recipes: {}", made.len());
+        for e in &j.entries {
+            let about = e.icon.into_iter().chain(e.known_by.iter().chain(&e.noticed_by).map(|t| match *t {
+                Trigger::Look(b) | Trigger::Have(b) => b,
+            }));
+            for id in about {
+                assert!(!decor(id), "{} is about {}, which is decoration", e.name, ITEMS.name(id));
+            }
+        }
+        // every decoration block is an item or a twin of one, so the flag reaches all of them
+        for d in BLOCKS.placeable().filter(|d| d.decor) {
+            assert!(j.index(&format!("recipe:{}", d.name)).is_none(), "{}", d.name);
+            assert!(d.drops.is_none_or(decor), "{} drops something that is no decoration", d.name);
         }
     }
 

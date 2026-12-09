@@ -143,6 +143,17 @@ struct Raw {
     lays: bool,
     #[serde(default)]
     climb: bool,
+    /// The ids of its turned twins (`with_turns`): one (the row lies along i, its twin along j) or three (every way).
+    #[serde(default)]
+    turns: Vec<u16>,
+    /// Set by `with_turns`, never read from the file: the row this one is a turn of (`Def::faces`).
+    #[serde(skip)]
+    faces: Option<u16>,
+    #[serde(default)]
+    fence: bool,
+    #[serde(default)]
+    decor: bool,
+    swing: Option<String>,
     #[serde(default)]
     burns: f32,
     #[serde(default)]
@@ -374,6 +385,17 @@ pub struct Def {
     /// Climbed (a ladder, ADR 0307): a box in its cell does not fall, rises with forward or jump
     /// and goes down with the down key (`phys::step`); placed turned to face the look (`edit::facing`).
     pub climb: bool,
+    /// The row this one is a turn of, itself for the row the file has (its `turns`, ADR 0416): placed turned to face
+    /// the look (`edit::facing`), the twins `<name> 1` to `<name> 3` made from the row and dropping what it drops.
+    pub faces: Option<u16>,
+    /// A fence, a wall, a railing (ADR 0416): it joins sideways to another of these and to a whole solid block
+    /// (`links::linked`), and is no ledge an animal or an ape hops onto (`phys::ledge`).
+    pub fence: bool,
+    /// Building and decoration (ADR 0416): the journal has no page for it, not its recipe's either (`journal`).
+    pub decor: bool,
+    /// Its swing's sounds (a gate, a hatch; `opens`): `open.<swing>` and `close.<swing>` in data/sounds.toml. None:
+    /// its `place.<sound>` both ways, as the first door.
+    pub swing: Option<String>,
     /// The tooltip's lines under its name, each plain or `colour: text` (`items::tip_line`).
     pub tip: Vec<String>,
     /// Seconds a cell of it burns once alight (fire that spreads, `fire`), 0: it does not burn.
@@ -390,6 +412,31 @@ pub struct Def {
 /// four slots in the world and its heat, ADR 0141; its numbers are a `furnace` row of data/recipes.toml).
 /// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's.
 pub const WINDOWS: [&str; 3] = ["workbench", "crucible", "chest"];
+
+/// The rows with their turned twins (`turns`, ADR 0416) as rows of their own after them: `<name> k` with the id
+/// `turns[k - 1]`, turned k quarter turns, dropping what the row drops or the row itself, its pair (`opens`, `above`)
+/// the same turn of the row's pair, which therefore has as many turns.
+fn with_turns(rows: Vec<Raw>) -> Result<Vec<Raw>, String> {
+    let mut out = Vec::with_capacity(rows.len());
+    for mut r in rows {
+        if !matches!(r.turns.len(), 0 | 1 | 3) || !r.turns.is_empty() && (r.turn != 0 || r.rubble.is_some() || r.lays) {
+            return Err(format!("block '{}': turns names one twin (the row along i, it along j) or three (every way), on a row of turn 0 that makes no rubble and does not lay", r.name));
+        }
+        let ids = std::mem::take(&mut r.turns);
+        r.faces = (!ids.is_empty()).then_some(r.id);
+        let twins: Vec<Raw> = ids
+            .iter()
+            .enumerate()
+            .map(|(k, &id)| {
+                let of = |n: &Option<String>| n.as_ref().map(|n| format!("{n} {}", k + 1));
+                Raw { id, name: format!("{} {}", r.name, k + 1), turn: k as u8 + 1, was: Vec::new(), drops: r.drops.clone().or(Some(r.name.clone())), opens: of(&r.opens), above: of(&r.above), ..r.clone() }
+            })
+            .collect();
+        out.push(r);
+        out.extend(twins);
+    }
+    Ok(out)
+}
 
 impl Def {
     /// The block whose shaft part and furnace this one is: a turned twin's, the one it is `alike` or drops; else itself.
@@ -430,7 +477,8 @@ impl Registry {
     /// colours lie in 0..1, `size`, `amount` and `contrast` in their ranges. `hash` covers the whole text,
     /// so a client and a server whose looks differ in any field refuse each other.
     pub fn parse(text: &str) -> Result<Registry, String> {
-        let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
+        let mut f: File = toml::from_str(text).map_err(|e| e.to_string())?;
+        f.block = with_turns(f.block)?;
         // as long as the highest id in use (a row or a rubble), not IDS: a reload keeps its old table (`live`)
         let top = f.block.iter().flat_map(|r| [r.id, r.rubble.unwrap_or(0)]).max().unwrap_or(0) as usize;
         let mut defs: Vec<Option<Def>> = vec![None; (top + 1).min(IDS)];
@@ -549,7 +597,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -689,6 +737,28 @@ pub static BLOCKS: crate::live::Live<Registry> =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 0416: a row's `turns` makes its turned twins, each dropping the row and placed as it is; the twins of a
+    /// pair (a gate and its open twin) open into each other turn by turn; decoration, fences and swings are flagged.
+    #[test]
+    fn a_row_makes_its_turned_twins() {
+        let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
+        let (gate, open) = (get("wooden gate"), get("open wooden gate"));
+        let (gate1, open1) = (get("wooden gate 1"), get("open wooden gate 1"));
+        assert_eq!((gate1.id, gate1.turn, gate1.drops, gate1.faces, gate.faces, gate.turn), (611, 1, Some(gate.id), Some(gate.id), Some(gate.id), 0));
+        assert_eq!((gate1.opens, open1.opens, open1.drops, open1.faces), (Some(open1.id), Some(gate1.id), Some(gate.id), Some(open.id)));
+        assert!(gate.solid && !open1.solid && gate1.decor && gate1.fence && gate1.swing.as_deref() == Some("gate") && gate1.was.is_empty());
+        let hatch: Vec<u8> = (1..4).map(|k| get(&format!("open wooden trapdoor {k}")).turn).collect();
+        assert_eq!(hatch, [1, 2, 3]);
+        assert!(get("wooden fence").faces.is_none() && get("ladder").faces.is_none() && !get("ladder").decor && !get("planks").fence);
+        // refused: two twins, twins of a turned row or of a rock with rubble, an id that is taken
+        let file = |more: &str| format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"a\"\nhardness = 1\n{more}");
+        let made = Registry::parse(&file("turns = [2]")).unwrap();
+        assert_eq!(made.get(2).map(|d| (d.name.as_str(), d.turn, d.drops)), Some(("a 1", 1, Some(1))));
+        for bad in ["turns = [2, 3]", "turns = [2]\nturn = 1", "turns = [1]", "turns = [2]\nrubble = 3"] {
+            assert!(Registry::parse(&file(bad)).is_err(), "{bad}");
+        }
+    }
 
     /// The same rows checked out with Windows or Unix line endings are one build: a client whose data folder
     /// had LF was refused by a server whose archive had CRLF (bugs/2026-11-30_18-48-24-crash).
@@ -976,7 +1046,7 @@ see = \"glass\"
         // ADR 0117: the torch is the one row with a model: walked through, seen through, a warm light weaker than
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
-        let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
+        let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some() && !d.decor).map(|d| d.name.as_str()).collect();
         assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();

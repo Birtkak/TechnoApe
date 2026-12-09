@@ -1,0 +1,58 @@
+# A draft open wooden gate (Claude's, listed in data/drafts.txt): a block's model, ADR 0416. Painted
+# boxes at 32 px a metre (a double plank gate hung between two stiles, swung open); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 14.5]
+size = [3, 29, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 8.0, 17.0]
+size = [2, 3, 13]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [1.0, 21.0, 17.0]
+size = [2, 3, 13]
+uv = [42, 0]
+
+[[part.boxes]]
+at = [1.5, 5.0, 21.0]
+size = [1, 22, 2]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [1.5, 5.0, 26.0]
+size = [1, 22, 2]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [29.0, 0.0, 14.5]
+size = [3, 29, 3]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [29.0, 8.0, 17.0]
+size = [2, 3, 13]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [29.0, 21.0, 17.0]
+size = [2, 3, 13]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [29.5, 5.0, 21.0]
+size = [1, 22, 2]
+uv = [30, 32]
+
+[[part.boxes]]
+at = [29.5, 5.0, 26.0]
+size = [1, 22, 2]
+uv = [36, 32]

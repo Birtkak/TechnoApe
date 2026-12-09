@@ -1688,3 +1688,70 @@ out = ["vacuum tube", 1]
 heat = 1
 seconds = 10
 machine = "vacuum pump"
+
+# Building and decorating (ADR 0416): fences and openings. None has a page in the journal (their blocks are `decor`).
+[[recipe]]
+name = "wooden fence"
+grid = ["PSP", "PSP"]
+key = { P = "planks", S = "stick" }
+out = ["wooden fence", 3]
+
+[[recipe]]
+name = "wattle fence"
+grid = ["SFS", "SFS"]
+key = { S = "stick", F = "plant fibre" }
+out = ["wattle fence", 3]
+
+[[recipe]]
+name = "palisade"
+grid = ["LL", "LL"]
+key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
+out = ["palisade", 4]
+
+[[recipe]]
+name = "stone wall"
+grid = ["RRR", "RRR"]
+key = { R = ["loose stone", "stone rubble", "stone"] }
+out = ["stone wall", 6]
+
+[[recipe]]
+name = "copper railing"
+grid = ["CCC", "C C"]
+key = { C = "copper ingot" }
+out = ["copper railing", 6]
+
+[[recipe]]
+name = "iron railing"
+grid = ["III", "I I"]
+key = { I = "iron ingot" }
+out = ["iron railing", 6]
+
+[[recipe]]
+name = "wooden gate"
+grid = ["SPS", "SPS"]
+key = { P = "planks", S = "stick" }
+out = ["wooden gate", 1]
+
+[[recipe]]
+name = "wattle gate"
+grid = ["FSF", "FSF"]
+key = { S = "stick", F = "plant fibre" }
+out = ["wattle gate", 1]
+
+[[recipe]]
+name = "wooden trapdoor"
+grid = ["PPP", "PPP"]
+key = { P = "planks" }
+out = ["wooden trapdoor", 2]
+
+[[recipe]]
+name = "iron hatch"
+grid = ["II", "II"]
+key = { I = "iron plate" }
+out = ["iron hatch", 1]
+
+[[recipe]]
+name = "iron ladder"
+grid = ["I I", "III", "I I"]
+key = { I = "iron ingot" }
+out = ["iron ladder", 6]

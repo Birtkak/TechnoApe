@@ -370,6 +370,11 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
         (body.dir(b.face as usize, c.x + i, c.y + j) - body.dir(b.face as usize, c.x - i, c.y - j)).dot(fwd)
     };
     let Some(k) = (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))) else { return m };
+    // a row with turned twins of its own (ADR 0416): the one facing the look, of four, or of two (a gate lies along i or j)
+    if BLOCKS.get(m).is_some_and(|d| d.faces == Some(m)) {
+        let twin = |t: usize| BLOCKS.placeable().find(|d| d.faces == Some(m) && d.turn as usize == t);
+        return twin(k).or_else(|| twin(k % 2)).map_or(m, |d| d.id);
+    }
     if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
         return m;
     }
@@ -404,7 +409,7 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
 
 /// The item a turned twin is placed from (a laid log, a turned shaft, ladder or bed's foot); any other block itself.
 pub fn turned_of(m: u16) -> u16 {
-    let twin = |d: &crate::blocks::Def| d.lays || d.climb || (d.lie && d.above.is_some());
+    let twin = |d: &crate::blocks::Def| d.lays || d.climb || d.faces.is_some() || (d.lie && d.above.is_some());
     match BLOCKS.get(m) {
         Some(d) if twin(d) => d.drops.unwrap_or(m),
         Some(d) if crate::rail::ends(m).is_some() => d.drops.unwrap_or(m),
@@ -428,6 +433,16 @@ pub fn turns_into(m: u16, put: u16) -> bool {
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
 pub fn swings(was: u16, now: u16) -> bool {
     BLOCKS.get(was).is_some_and(|d| d.opens == Some(now))
+}
+
+/// The sound row a swing into `now` plays (ADR 0416): its `swing`'s `open` when it gives way and `close` when it bars
+/// the way again (the solid twin); a row that names none, its place sound both ways (the first door, ADR 0213).
+pub fn swing_sound(now: u16) -> Option<String> {
+    let d = BLOCKS.get(now)?;
+    Some(match &d.swing {
+        Some(s) => format!("{}.{s}", if d.solid { "close" } else { "open" }),
+        None => format!("place.{}", d.sound),
+    })
 }
 
 impl Predictor {
@@ -549,6 +564,31 @@ mod tests {
         assert!(turns_into(bed, facing(&w, cell, bed, look(0), None)) && !turns_into(bed, bed), "a bed goes down as its foot");
         let stone = BLOCKS.id("stone");
         assert!(turns_into(stone, stone) && !turns_into(stone, log) && !turns_into(log, shaft) && !turns_into(log, u16::MAX));
+    }
+
+    /// ADR 0416: a row with `turns` goes down turned to the look: a gate along i or j (one twin), a trapdoor each of
+    /// the four ways, an iron ladder as the ladder; never as its open twin; the server takes each turn for the item.
+    #[test]
+    fn a_turned_row_faces_the_look() {
+        use super::*;
+        let w = World::new(256, 32, 1337);
+        let cell = w.block_at(w.bodies[0].spawn_point());
+        let c = w.block_centre(cell);
+        let id = |n: &str| BLOCKS.id(n);
+        for (k, [i, j]) in TURNS.into_iter().enumerate() {
+            let fwd = (w.block_centre(Block { pos: cell.pos + IVec3::new(i, j, 0), ..cell }) - c).normalize();
+            for (item, turns) in [("wooden gate", 2), ("wattle gate", 2), ("wooden trapdoor", 4), ("iron hatch", 4), ("iron ladder", 4)] {
+                let put = facing(&w, cell, id(item), fwd, None);
+                let d = BLOCKS.get(put).unwrap();
+                assert_eq!((d.turn as usize, d.faces, d.solid || d.climb), (k % turns, Some(id(item)), true), "{item} looking {k}: {}", d.name);
+                assert!(turns_into(id(item), put) && turned_of(put) == id(item), "{}", d.name);
+                // swung open it is still the item's, and digs into it
+                if let Some(o) = d.opens {
+                    assert_eq!((turned_of(o), BLOCKS.get(o).unwrap().turn), (id(item), d.turn));
+                }
+            }
+        }
+        assert!(!turns_into(id("wooden gate"), id("wattle gate 1")) && !turns_into(id("wooden fence"), id("wooden gate")));
     }
 
     /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
