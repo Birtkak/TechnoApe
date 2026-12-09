@@ -776,7 +776,7 @@ def woodwork():
     m.box((2, 11.4, 2), (28, 3, 28), weave("bedroll cover", "reed"))
     m.box((6, 14.4, 2), (20, 4, 7), weave("bedroll pillow", "reed"))
     for k, z in enumerate([13, 24]):  # twine tied round the bundle
-        m.box((1.5, 0, z), (29, 15, 2), rock("twig", ("bedroll tie", k)))
+        m.box((1.5, 0.02, z), (29, 15, 2), rock("twig", ("bedroll tie", k)))  # off the pallet's bottom face
     written += m.write("log", "a fibre bedroll: a thick woven pallet on the ground, a rolled pillow")
     block_model("fibre bedroll", "", "2026-12-09 recipe calls")
     return written + bed_halves()

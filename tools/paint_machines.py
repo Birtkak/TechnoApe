@@ -1607,7 +1607,7 @@ def pressure_tank():
     pc.round_(m, 1, 28, 28, "drum", steel)
     pc.round_(m, 0, 22, 30, "ends", steel)
     for n, y in enumerate([6, 21]):
-        pc.round_(m, y, 30, 2, ("band", n), bronze)
+        pc.round_(m, y, 31, 2, ("band", n), bronze)  # 31 wide: its sides stand off the drum's, not on its faces
     m.box((13, 30, 13), (6, 2, 6), pc.metal(("tank", "flange"), ramp="copper nugget"))
     return m.write("hematite", "a steel drum on end, two bronze bands, a flange on top")
 

@@ -94,6 +94,8 @@ struct Raw {
     #[serde(default)]
     hangs: bool,
     #[serde(default)]
+    hung: bool,
+    #[serde(default)]
     flame: bool,
     #[serde(default)]
     soft: bool,
@@ -306,6 +308,9 @@ pub struct Def {
     /// It needs a solid block under it or beside it (a torch, ADR 0117): placed only there, dropped as itself
     /// when the last one goes (`fall::held_from`).
     pub hangs: bool,
+    /// It hangs on a chain from the solid block over it (a hanging lantern, a chandelier): placed only under one, dropped
+    /// as itself when that goes (`fall::held_from`).
+    pub hung: bool,
     /// A fire (a torch, ADR 0117): out under water, held or placed; its light and flame then are none.
     pub flame: bool,
     /// Sound passes it without an echo (leaves, a shrub): no wall to the cave reverb (ADR 0054).
@@ -474,7 +479,7 @@ pub const ROW: [usize; 4] = [1, 0, 2, 3];
 
 /// Blocks taken out of `data/blocks.toml`: their ids stay unused, and a save that holds one loads it as air, its stacks
 /// as empty slots (server `save.rs`).
-pub const DELETED: &[(u16, &str)] = &[(21, "reed")];
+pub const DELETED: &[(u16, &str)] = &[(21, "reed"), (754, "brazier"), (776, "sundial")];
 
 /// How many block ids there are, 0..IDS: 12 bits, as a mesh quad and the renderer's look table carry them
 /// (mesh.rs `id_bits`, shader_vertex.wgsl `IDS`).
@@ -602,8 +607,8 @@ impl Registry {
             if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid && r.hardness == 0.0) {
                 return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block (or one not solid with a hardness: an open door, the campfire), grade 0..4 and later only with a tool on a block that is not loose", r.name));
             }
-            if r.hangs && (r.solid || r.falls) {
-                return Err(format!("block '{}': hangs is for a block that is not solid and does not fall", r.name));
+            if (r.hangs || r.hung) && (r.solid || r.falls) || r.hangs && r.hung {
+                return Err(format!("block '{}': hangs or hung (not both) is for a block that is not solid and does not fall", r.name));
             }
             if r.sign.is_some_and(|s| s[..3].iter().any(|v| !(0.0..=1.0).contains(v)) || !(s[3] > 0.0 && s[3] <= 2.0) || !(0.0..=1.0).contains(&s[4])) || r.sign.is_some() && (!r.shows.is_empty() || r.window.is_some() || r.opens.is_some()) {
                 return Err(format!("block '{}': sign is [x, y, z, width, thick], x, y, z and thick from 0 to 1 and the width over 0, on a block that holds nothing, has no window and does not swing", r.name));
@@ -618,7 +623,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -639,7 +644,7 @@ impl Registry {
                 if r.window.is_some() || r.burns > 0.0 || r.seat || r.lie || r.climb || r.turn > 0 || r.opens.is_some() || r.drops.is_some() || r.above.is_some() {
                     return Err(format!("block '{}': rubble is plain rock (no window, fire, seat, ladder or pair)", r.name));
                 }
-                defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, tip: Vec::new(), ..def.clone() });
+                defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, hung: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, tip: Vec::new(), ..def.clone() });
             }
             if defs[r.id as usize].is_some() {
                 return Err(format!("block id {} is used twice", r.id));

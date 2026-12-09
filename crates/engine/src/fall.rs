@@ -38,9 +38,17 @@ const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 /// so the server's rule and every client's drawing (which wall it leans from) agree. A crop (ADR 0285) is held
 /// by the farmland under it alone.
 pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
-    let m = world.block(b);
+    held_by(world, b, world.block(b))
+}
+
+/// `held_from` for block `m` in cell `b`, before it is there (a placement asked).
+pub fn held_by(world: &World, b: Block, m: u16) -> Option<(i32, i32, i32)> {
     if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {
         return (world.block(near(world, b, 0, 0, -1)) == BLOCKS.id(crate::farm::FARMLAND)).then_some((0, 0, -1));
+    }
+    // a light on a chain hangs from the block over it alone
+    if BLOCKS.get(m).is_some_and(|d| d.hung) {
+        return BLOCKS.solid(world.block(near(world, b, 0, 0, 1))).then_some((0, 0, 1));
     }
     // a rail lies on the ground
     if crate::rail::ends(m).is_some() {
@@ -56,9 +64,9 @@ pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
 pub fn unheld(world: &World, changed: &[(Block, u16)]) -> Vec<Block> {
     let mut out = Vec::new();
     for (b, _) in changed {
-        for (di, dj, dl) in [(0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 0)] {
+        for (di, dj, dl) in [(0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1), (0, 0, 0)] {
             let n = near(world, *b, di, dj, dl);
-            if BLOCKS.get(world.block(n)).is_some_and(|d| d.hangs) && held_from(world, n).is_none() && !out.contains(&n) {
+            if BLOCKS.get(world.block(n)).is_some_and(|d| d.hangs || d.hung) && held_from(world, n).is_none() && !out.contains(&n) {
                 out.push(n);
             }
         }
@@ -270,6 +278,26 @@ mod tests {
         assert_eq!(unheld(&w, &[(wall, AIR)]), vec![hung]);
         w.set_block(under, AIR);
         assert_eq!(unheld(&w, &[(under, AIR)]), vec![top], "its floor dug");
+    }
+
+    /// A light hung on a chain (the hanging lantern, the chandelier: `hung`) is held by the solid block over it alone,
+    /// not by its floor or a wall; dug out from over it, it is found unheld and drops (it stayed floating).
+    #[test]
+    fn a_hung_light_is_held_from_above_and_drops_when_that_is_dug() {
+        let (mut w, top) = floor();
+        let stone = BLOCKS.id("stone");
+        for n in ["hanging lantern", "chandelier"] {
+            let lamp = BLOCKS.id(n);
+            let (hung, roof) = (at(top, 0, 0, 1), at(top, 0, 0, 2));
+            w.set_block(at(top, 1, 0, 1), stone);
+            w.set_block(hung, lamp);
+            assert_eq!(held_from(&w, hung), None, "{n}: a floor and a wall do not hold it");
+            w.set_block(roof, stone);
+            assert_eq!(held_from(&w, hung), Some((0, 0, 1)), "{n}");
+            assert!(unheld(&w, &[(roof, stone)]).is_empty());
+            w.set_block(roof, AIR);
+            assert_eq!(unheld(&w, &[(roof, AIR)]), vec![hung], "{n}: the block over it dug");
+        }
     }
 
     /// ADR 0117 (review): a block falling or sliding into a torch's cell (open: not solid) knocks it off first,
