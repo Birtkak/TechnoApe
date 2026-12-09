@@ -1,0 +1,48 @@
+# Power, the list
+
+What is to be built, from the developer's calls of 2026-12-09 (ADR 0414; the research and the numbers:
+`docs/research/multiblocks-and-electricity.md`). Done in this order, a feature a branch, each merged when it works; a line is
+ticked when it is in main. Parts 1 and 3 wait for nothing; part 4 needs 2 and 3; part 5 needs only today's cable. One session at
+a time writes in the server and the engine's world, so the parts are not built side by side. Each part ends with its row in
+`docs/perf-debt.md`, its keys in `docs/playing.md`, and the journal's entries it made wrong set right (part 6 names them).
+
+## 1. Fuel by its energy
+- [ ] Every fuel row has an `energy` (J): its real heat of burning over the world's `LIGHT`; the seconds an item go
+- [ ] A fire burns an item for its energy over the fire's power (`hrr`), in every furnace
+- [ ] The times that play needs looked at again: the campfire, the bloomery, the blast furnace, both boilers
+
+## 2. Pipes (`networks.md` "Pipes")
+- [ ] A spike: the pipe network on the liquid's own link code, its cost a tick (`prototypes/`)
+- [ ] The pipe block and its network: counted water from an open end to a tank; the pump drives it
+- [ ] Pressure and temperature in a pipe; steam in pipes, which cools and must drain
+- [ ] A pipe over its pressure bursts
+
+## 3. Multiblocks in data
+- [ ] `data/multiblocks.toml`: a pattern in layers, a key, ports; its schema and tests (every piece a block, every formed block
+      drops its placed piece, no formed block in two patterns, each pattern forms and comes apart in each turn)
+- [ ] The steel boiler's shape read from it: `engine::boiler` keeps only its pressure and its burst
+- [ ] The guide drawn from the pattern, so the steel boiler has one
+- [ ] The cells still missing shown as a ghost while a piece is held near a heart
+
+## 4. The steel boiler
+- [ ] A pipe port, and a tank inside in place of the bucket
+- [ ] The water boiled follows the fire's heat; its steam goes to the air's water
+- [ ] Its window says which of its fire, its water and its demand holds it back
+- [ ] The generator piece in an axle port: 2500 W by wire
+
+## 5. Wires (`networks.md` "Wires")
+- [ ] A spike: rings solved by the tree's one pass plus one unknown a ring, against relaxation (`prototypes/wire-tree` has the tree)
+- [ ] Cable runs as a graph kept between edits; a flow a run; copper's loss; a dynamo asked for a share; the stores' charge saved
+- [ ] Thick cable and the bus bar beside today's thin cable
+- [ ] A cable over its limit heats, smokes, melts and can set fire to what burns beside it
+- [ ] Short supply: every machine slows alike and lamps dim
+- [ ] A cable looked at reads its flow, its limit and its loss, in watts
+
+## 6. The journal and the guides
+- [ ] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the
+      generator piece, the two new cables
+- [ ] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
+
+## Open
+The ring solver's kind; the voltage behind the watts (240 V, never shown); how fast a cable heats and what its fire catches; whether
+the portable boiler's bucket follows its fire's heat.

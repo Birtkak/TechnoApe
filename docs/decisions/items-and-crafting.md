@@ -1252,6 +1252,32 @@ Alternatives rejected: latex cut from a felled log at the bench (a grid keeps ma
 quarter of a 600 kg log); vulcanising (no sulphur yet: a shortcut).
 Open: leaf decay and saplings (the developer: "we will need leaf decay like mc and saplings then").
 
+### Power: multiblocks in data, fuel by energy, pipes, and wires with a flow [0414, 2026-12-09]
+The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Decided, not built**: built in the order of
+`docs/plans/power.md`, and until a part is built the entries above say what the game does.
+- **Multiblocks** are a fixed pattern in a data file, with **ports**: a cell that takes one of several pieces. They form as the steel
+  boiler does (0402: placed blocks swapped for formed ones by the edit that completes the shape, nothing saved, nothing a tick). The
+  steel boiler's shape moves out of `engine::boiler` into that file with the first of them.
+- **The steel boiler's water comes by pipe**, and the pipes are built first and whole: `networks.md`'s (pressure, temperature, steam in
+  them, a burst), not a simple first kind.
+- **Its wire leaves by a generator piece** in an axle port: its 3000 W less the dynamo's sixth, 2500 W; the other end may stay a
+  shaft. It stays 1 % of its 300 kW fire.
+- **Fuel is an energy, in every furnace**: an item's joules over the fire's power (`hrr`) is how long it burns. Its real heat of
+  burning over the world's `LIGHT` (300): an oak log about 37 MJ, two minutes in the steel boiler, eight in the portable one (taste
+  defaults).
+- **The water a boiler boils follows its fire's heat** (a block in about 45 s at the steel boiler's full fire), and its steam goes to
+  the air's water.
+- **Wires**: one voltage (0303), and the player is shown watts only. Supply against demand is one share a network: every machine slows
+  alike and lamps dim. Each cable run carries a flow, loses by copper's real resistance and is limited by its thickness. Three
+  cables from the start: thin (today's, 1.5 mm2, 3.6 kW), thick (16 mm2, 18 kW) and a bus bar (150 mm2, 72 kW). A cable over its limit
+  heats, melts and can set fire to what burns beside it. A ring of cable is solved, not left idle.
+Alternatives rejected: a machine placed whole, and a free size of shell; an intake in the boiler's wall, and simple pipes first; a
+rating a network; a breaker that trips with nothing lost; a tree-only solver whose ring's last cable carries nothing.
+Replaces, as each part is built: 0402's boiler shape in Rust and its "no pipes"; the fuels' seconds an item; `engine::power`'s lamps
+first, lamps lit all or nothing, no loss and no limit; `networks.md`'s proposal of trees only.
+Open: the ring solver (a spike: the tree's one pass plus one unknown a ring, against relaxation); the voltage behind the watts (240 V,
+never shown); how fast a cable heats and what its fire catches; whether the portable boiler's bucket follows its fire's heat too.
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).
