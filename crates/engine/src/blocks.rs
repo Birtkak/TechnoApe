@@ -474,7 +474,7 @@ pub const ROW: [usize; 4] = [1, 0, 2, 3];
 
 /// Blocks taken out of `data/blocks.toml`: their ids stay unused, and a save that holds one loads it as air, its stacks
 /// as empty slots (server `save.rs`).
-pub const DELETED: &[(u16, &str)] = &[(21, "reed")];
+pub const DELETED: &[(u16, &str)] = &[(21, "reed"), (754, "brazier"), (776, "sundial")];
 
 /// How many block ids there are, 0..IDS: 12 bits, as a mesh quad and the renderer's look table carry them
 /// (mesh.rs `id_bits`, shader_vertex.wgsl `IDS`).

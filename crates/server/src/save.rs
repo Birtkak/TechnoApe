@@ -1220,6 +1220,21 @@ mod tests {
         assert_eq!(back.iter().filter_map(|b| b.loose.map(|l| l.stack.item)).collect::<Vec<_>>(), [stone, flint]);
     }
 
+    /// The brazier and the sundial are gone too (ADR 0422, 2026-12-09): a save of the day before that holds them loads,
+    /// air in their cells, their stacks gone (it was refused: "data/blocks.toml no longer has it so").
+    #[test]
+    fn a_save_with_a_brazier_or_a_sundial_loads_them_as_air() {
+        let (a, b) = (Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) }, Block { body: 0, face: 2, pos: IVec3::new(5, 6, 8) });
+        let mut blocks = registry();
+        blocks.extend([(754, "brazier".into()), (776, "sundial".into())]);
+        let mut s = save(VERSION, blocks);
+        s.edits = vec![(a, 754), (b, 776)];
+        s.held.piles = vec![(a, vec![Some(items::Stack::new(776, 1)); items::PILE_SLOTS])];
+        let back = load(&s.to_bytes()).unwrap();
+        assert_eq!(back.edits, vec![(a, 0), (b, 0)]);
+        assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
+    }
+
     /// A block renamed in data (moon dust became regolith, W0) keeps its id: a save under the old name loads.
     #[test]
     fn a_save_with_a_renamed_block_loads() {
