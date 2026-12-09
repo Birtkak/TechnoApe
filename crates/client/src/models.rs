@@ -1546,7 +1546,9 @@ impl Models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
             let Some(m) = d.model.as_deref().and_then(by_name) else { continue };
             let has = |n: &str| self.list[m].0.life.states.iter().any(|s| s.name == n);
-            if has(PLACED) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
+            // (the states first, the review of family 6: most placed models have none of them, and a cell's
+            // centre is not free)
+            if has(PLACED) || !(has(WIND) || has(VANE) || has(OVER_FIRE)) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
                 continue;
             }
             // (each a little out of step with its neighbour, by its cell)
@@ -1555,9 +1557,12 @@ impl Models {
                 asked.push((*b, m, WIND, self.blown + step));
             } else if has(VANE) {
                 let speed = self.wind[0].hypot(self.wind[1]);
-                let wobble = (self.blown * 2.3 + step).sin() * (3.0 + speed as f64).min(12.0);
-                asked.push((*b, m, VANE, (bearing(world, *b, self.wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN));
-            } else if has(OVER_FIRE) && over_fire(world, *b, &|c| self.states.contains_key(&c)) {
+                // (a whole number of wobbles in the clock's hour, so it has no jump; the wind is Terra's: another
+                // body's vane stands still)
+                let wobble = (self.blown * std::f64::consts::TAU * 0.35 + step).sin() * (3.0 + speed as f64).min(12.0);
+                let wind = if b.body == 0 { self.wind } else { [0.0; 2] };
+                asked.push((*b, m, VANE, (bearing(world, *b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN));
+            } else if has(OVER_FIRE) && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
                 asked.push((*b, m, OVER_FIRE, t));
             }
         }
