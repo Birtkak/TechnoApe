@@ -1331,6 +1331,11 @@ Ids from 600 (the rows before end at 421; another branch was adding blocks at th
 Family 1, fences and openings: wooden fence, wattle fence, palisade, stone wall, copper and iron railing (fences);
 wooden and wattle gate (two leaves, `opens`, one twin); wooden trapdoor and iron hatch (the cell's lid at its top,
 hinged on the side faced; open it hangs down that side and is `climb`ed as a ladder; three twins); iron ladder.
+Family 2, doors and windows (2026-12-09, ids 644 to 698): every door is two blocks tall (0215) and now faces the way
+it is placed, the wooden one too (three twins a row; a door standing in an old save keeps its one way); iron door (a
+barred window in its top half), sliding door (two paper screens that slide to one side); glass pane (one twin);
+wooden window and wooden shutter (two leaves, swing open and are then walked through); iron bars (a fence). A swing
+sounds by material: `door`, `iron`, `slide`, `shutter`, `window`. Glass in a model is clear pixels (the models' cut-out).
 Alternatives rejected: a state beside the block id (a new field in saves and deltas for what ids already say);
 one row a turn written out (the ladder's way: 26 rows more for this family alone).
 Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump
