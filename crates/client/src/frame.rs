@@ -1431,6 +1431,9 @@ impl App {
         let t = self.start.elapsed().as_secs_f64();
         let room = self.audio.room.0;
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
+        // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
+        let (breeze, wind) = audio::wind_mix(wind);
+        self.audio.hold("breeze", breeze);
         self.audio.hold("wind", wind);
         // a fire near crackles, louder the nearer and the more of it (2026-11-28)
         self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });

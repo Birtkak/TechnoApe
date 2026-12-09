@@ -510,6 +510,23 @@ layer = [
 # slow gusts and a quick flutter, a thin howl over the strongest. Three of them at different rates and bands, 24 s
 # round, so no gust lines up with another the same way twice and the ear cannot hear the round come back. Low: no more
 # of it is over 1 kHz than of the wind before (`the_wind_is_no_hiss_and_no_surf`), the last gain makes up for the low-pass.
+# --- the breeze: the code-made air heard most of the time; `wind` (a recording) only when it blows hard (audio::wind_mix) ---
+[[sound]]
+name = "breeze"
+bus = "world"
+loop = 24.0
+gain = 2.0
+reach = 1
+pitch = 0.12
+width = 0.85
+layer = [
+  { wave = "air", freq = [70, 500], q = 0.7, rate = 0.17, depth = 0.85, wander = 0.8, gain = 1.0 },
+  { wave = "air", freq = [150, 750], q = 1.1, rate = 0.21, depth = 0.85, wander = 1.0, gain = 0.5 },
+  { wave = "air", freq = [350, 1000], q = 5.0, rate = 0.13, depth = 1.0, wander = 0.8, gain = 0.2 },
+]
+chain = [{ highpass = 45, q = 0.7 }, { lowpass = 1100, q = 0.6 }, { gain = 1.25 }]
+
+# --- the wind in high wind: these layers are heard only when data/sounds/wind*.wav (a recording, CC0) is gone ---
 [[sound]]
 name = "wind"
 bus = "world"
