@@ -146,13 +146,16 @@ fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     assert!(left < half * 3 / 4 && left > half / 2 && s.removed - gone == half - left, "{left} units of {half} left, {} gone", s.removed - gone);
     wait(&mut s, 300.0);
     let f = s.furnaces[&key(boiler)].clone();
-    assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1 && !f.burning(), "{f:?}");
+    assert!(f.slots[IN].is_none() && count(&f.slots, "bucket") == 1, "{f:?}");
     assert_eq!(s.removed - gone, half, "the water left as steam");
+    // (ADR 0414: a log's 37 MJ in this 75 kW fire is 8 minutes, so one log boiled the half bucket and burns on a while)
     let logs = count(&f.slots, "log");
-    assert!((50..60).contains(&logs), "{logs} logs left");
+    assert_eq!(logs, 63, "{logs} logs left");
     assert_eq!(s.shaft_speed(crusher), 0.0, "dry, it stands");
-    wait(&mut s, 60.0);
-    assert_eq!(count(&s.furnaces[&key(boiler)].slots, "log"), logs, "a dry boiler burns nothing");
+    burn_out(&mut s, boiler);
+    wait(&mut s, 58.0);
+    let f = &s.furnaces[&key(boiler)];
+    assert!(!f.burning() && count(&f.slots, "log") == logs, "a dry boiler lights no log more: {f:?}");
     let l = s.shaft_ledger();
     assert!(l.put > 0.0 && (l.put - l.used - l.friction - l.spin).abs() < 1e-6 * l.put, "{l:?}");
     // a bucket `/give` made holds no counted water: it boils all the same, and nothing is booked
