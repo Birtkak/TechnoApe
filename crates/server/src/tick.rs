@@ -440,10 +440,10 @@ impl Server {
                     Recv::Msg(ToServer::Chat(text)) => self.chat(i, &text, &mut changed),
                     Recv::Msg(ToServer::Respawn) if self.clients[i].vitals.dead.is_some() => {
                         // it wakes at its sleeping place while it is one and the ape fits on it, else at the spawn
-                        // (or, while the ground there still glows from a melt, the nearest cold ground: `wake_point`),
-                        // and forgets it; with nowhere it stays dead, carrying all, until the melt crusts over
+                        // (cooled at once while a melt keeps it hot: `wake_point`), and forgets it
                         let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
-                        if let Some(p) = home.map(|b| vitals::wake_at(&self.world, b)).or_else(|| self.wake_point()) {
+                        {
+                            let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point() };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
@@ -478,8 +478,6 @@ impl Server {
                             // (a set begun where it died is not the spawn's)
                             self.clients[i].rays = Default::default();
                             self.clients[i].dose = Default::default();
-                        } else {
-                            self.clients[i].link.send(ToClient::Chat("the ground is molten all round the spawn: you wake when it cools".into()));
                         }
                     }
                     Recv::Msg(ToServer::Respawn) => {}

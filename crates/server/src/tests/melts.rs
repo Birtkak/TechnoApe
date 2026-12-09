@@ -157,21 +157,29 @@ fn a_death_on_molten_ground_wakes_somewhere_safe() {
     let p = s.clients[0].phys.pos;
     assert!(!glows_under(&s, p), "on cold ground");
     assert!(p.distance(s.spawn()) < 200.0, "near the spawn: {:.0} m", p.distance(s.spawn()));
-    // the whole planet a magma sea: no waking yet
+    // the whole planet a magma sea: the spawn cools at once, wide enough that no glow is within the felt heat's reach
     let born = s.world.time;
     s.lay_melt_sheet(0, engine::world::Melt::whole(up, r, 60.0, born));
-    c.send(ToServer::Chat("/give oak_log 4".into()));
-    s.tick();
-    let log = ITEMS.named("oak log").unwrap();
     die(&mut s);
-    assert!(s.clients[0].vitals.dead.is_some(), "still dead");
-    assert_eq!(items::count(&s.clients[0].slots, log), 4, "carrying all");
-    assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains("molten"))), "told why");
-    // crusted over: it wakes on its rock
-    s.world.time = born + CRUSTS_S;
-    s.run_melts();
-    c.send(ToServer::Respawn);
-    s.tick();
-    assert!(s.clients[0].vitals.dead.is_none(), "woke once crusted");
-    assert!(!glows_under(&s, s.clients[0].phys.pos), "on cold ground");
+    assert!(s.clients[0].vitals.dead.is_none(), "woke at once");
+    let p = s.clients[0].phys.pos;
+    let cold_round = |s: &Server| {
+        let (x, y) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
+        (0..8).all(|j| {
+            let t = std::f64::consts::TAU * j as f64 / 8.0;
+            let d = (up + (x * t.cos() + y * t.sin()) * ((engine::world::RAY_REACH + 2.0) / r)).normalize();
+            !glows_under(s, s.world.bodies[0].centre + d * r)
+        })
+    };
+    assert!(!glows_under(&s, p) && p.distance(s.spawn()) < 3.0, "on cold rock at the spawn");
+    assert!(cold_round(&s), "no glow within reach");
+    // and it stays so as the front runs round and the sea crusts
+    for t in [FRONT_S + 1.0, CRUSTS_S] {
+        s.world.time = born + t;
+        s.run_melts();
+        assert!(!glows_under(&s, s.spawn()) && cold_round(&s), "at {t} s");
+        if t < CRUSTS_S {
+            assert!(glows_under(&s, s.world.bodies[0].centre - up * r), "the far side a magma sea");
+        }
+    }
 }

@@ -1,6 +1,10 @@
 //! Server: animals sent to players, chat and the commands.
 use super::*;
 
+/// The radius of the spawn's ground that cools at once for one waking on a molten planet (`Server::wake_point`), m:
+/// past the felt heat's rays, so the glow beyond does not cook the ape.
+const SPARED_M: f64 = engine::world::RAY_REACH + 16.0;
+
 /// Seconds a meteorite is seen coming before it strikes (ADR 0230).
 pub const METEOR_S: f64 = 5.0;
 /// Seconds the planet destroyer is seen coming (ADR 0338): time for its dig on a worker (some 8 s on the 4 km
@@ -1404,30 +1408,17 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
         if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
     }
 
-    /// Where one with no sleeping place wakes: the spawn, or while the ground there still glows from a melt
-    /// (`world::Melt`) the nearest ground round it that does not, in rings 8 m apart out to 1 km; None while there is
-    /// none, or while the whole planet's melt is a magma sea (its front may not be round yet: ground ahead of it is no
-    /// refuge).
-    pub(super) fn wake_point(&self) -> Option<DVec3> {
+    /// Where one with no sleeping place wakes: the spawn. While the ground there is still warm from a melt
+    /// (`world::Melt`), a disc round it cools at once (a cold melt laid over it, `SPARED_M` wide, past the felt heat's
+    /// reach): one who dies on a molten planet plays on at once, on black rock in the magma sea, rather than waiting.
+    pub(super) fn wake_point(&mut self) -> DVec3 {
         let b = &self.world.bodies[0];
-        if b.melts().iter().any(|m| m.stage == 0 && m.end >= b.radius * std::f64::consts::PI) {
-            return None;
+        if b.melt_stage(b.spawn).is_some_and(|s| s < 2) {
+            // (a melt is known by its direction and hour: a millisecond on, never a strike's at the spawn that second)
+            let m = engine::world::Melt { stage: 2, ..engine::world::Melt::sheet(b.spawn, SPARED_M, self.world.time + 1e-3) };
+            self.lay_melt_sheet(0, m);
         }
-        let glows = |d: DVec3| {
-            let a = self.world.air_over_ground(0, d);
-            BLOCKS.get(self.world.block(Block { pos: a.pos - glam::IVec3::Z, ..a })).is_some_and(|d| d.radiates > 0.0)
-        };
-        if b.melt_stage(b.spawn).is_none() || !glows(b.spawn) {
-            return Some(self.spawn());
-        }
-        let (x, y) = (b.spawn.any_orthonormal_vector(), b.spawn.cross(b.spawn.any_orthonormal_vector()));
-        (1..=125).flat_map(|k| (0..16).map(move |j| (k, j))).map(|(k, j)| {
-            let t = std::f64::consts::TAU * j as f64 / 16.0;
-            (b.spawn + (x * t.cos() + y * t.sin()) * (k as f64 * 8.0 / b.radius).tan()).normalize()
-        }).find(|d| !glows(*d)).map(|d| {
-            let at = b.stand_point(d);
-            if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
-        })
+        self.spawn()
     }
 
     /// The server's clock in seconds: ticks, so a replay decides as the run did.
