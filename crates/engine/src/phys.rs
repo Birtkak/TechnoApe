@@ -908,7 +908,9 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
                 // off the grid's): the same move from SKIM higher, then back down; and a step of half a block (a
                 // BlockCutter's slab or stairs, ADR 0415) from STEP higher. A ledge of a whole block still stops it.
-                let lifted = [SKIM, STEP].into_iter().find_map(|lift| {
+                // (the step only onto a piece in the way, so the ground walks as it always has)
+                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(crate::cut::is));
+                let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
                     let mut q = was + up * lift;
                     (skim && !blocked(world, q) && !slide(world, &mut q, h)).then(|| {
                         slide(world, &mut q, up * -lift);
