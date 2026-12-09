@@ -81,6 +81,13 @@ grid = ["FFF", "PPP"]
 key = { F = "plant fibre", P = "planks" }
 out = ["bed", 1]
 
+# The fibre bedroll (the developer, 2026-12-09): the first place to sleep, before the saw: six plant fibre bundled.
+[[recipe]]
+name = "fibre bedroll"
+grid = ["FFF", "FFF"]
+key = { F = "plant fibre" }
+out = ["fibre bedroll", 1]
+
 [[recipe]]
 name = "ladder"
 grid = ["S S", "SSS", "S S"]
@@ -227,35 +234,41 @@ key = { C = "clay", S = "loose stone" }
 out = ["bloomery", 1]
 
 # The iron tools (ADR 0284): iron does not melt in a bloomery, so no cast: ingots (I) beaten onto sticks at the
-# workbench, the tool whole.
+# workbench, the tool whole, under a hammer (H) that stays, worn a use (the developer, 2026-12-09: forged, not
+# shaped by hand, as copper and bronze are cast). The steel tools below the same.
 [[recipe]]
 name = "iron pick"
-grid = ["III", " S ", " S "]
-key = { I = "iron ingot", S = "stick" }
+grid = ["III", "HS ", " S "]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["iron pick", 1]
 
 [[recipe]]
 name = "iron axe"
-grid = ["II", "IS", " S"]
-key = { I = "iron ingot", S = "stick" }
+grid = ["II ", "ISH", " S "]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["iron axe", 1]
 
 [[recipe]]
 name = "iron shovel"
-grid = ["I", "S", "S"]
-key = { I = "iron ingot", S = "stick" }
+grid = ["IH", "S ", "S "]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["iron shovel", 1]
 
 [[recipe]]
 name = "iron knife"
-grid = ["  I", " I ", "S  "]
-key = { I = "iron ingot", S = "stick" }
+grid = ["H I", " I ", "S  "]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["iron knife", 1]
 
 [[recipe]]
 name = "iron hammer"
-grid = ["III", "ISI", " S "]
-key = { I = "iron ingot", S = "stick" }
+grid = ["III", "ISI", "HS "]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "steel hammer"] }
+keep = "H"
 out = ["iron hammer", 1]
 
 # The wooden chest (lane C): eight planks round an empty middle, at a workbench.
@@ -521,47 +534,48 @@ out = ["cooked fish", 1]
 heat = 150
 seconds = 10
 
-# Charcoal (ADR 0284): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
+# Charcoal (ADR 0284): a log of any kind in the input slot of a lit fire chars into one charcoal at 400 C (two
+# burned longer, and hotter, than the log: heat from nothing; the developer, 2026-12-09), in
 # the campfire or any furnace. shortcut: one row a kind of log; a melt takes one item, not a list.
 [[melt]]
 name = "charcoal from log"
 in = ["log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
 [[melt]]
 name = "charcoal from birch log"
 in = ["birch log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
 [[melt]]
 name = "charcoal from oak log"
 in = ["oak log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
 [[melt]]
 name = "charcoal from pine log"
 in = ["pine log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
 [[melt]]
 name = "charcoal from willow log"
 in = ["willow log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
 [[melt]]
 name = "charcoal from palm log"
 in = ["palm log", 1]
-out = ["charcoal", 2]
+out = ["charcoal", 1]
 heat = 400
 seconds = 20
 
@@ -1011,11 +1025,12 @@ grid = ["PSP", "SPS", "PSP"]
 key = { P = "planks", S = "stick" }
 out = ["water wheel", 1]
 
+# (sawn: two planks make two, the developer 2026-12-09; it was two logs by hand, before the saw)
 [[recipe]]
 name = "wooden shaft"
-grid = ["L", "L"]
-key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
-out = ["wooden shaft", 4]
+grid = ["P", "P"]
+key = { P = "planks" }
+out = ["wooden shaft", 2]
 
 [[recipe]]
 name = "crusher"
@@ -1093,44 +1108,51 @@ out = ["frame pack", 1]
 
 [[recipe]]
 name = "iron hoe"
-grid = ["II", " S", " S"]
-key = { I = "iron ingot", S = "stick" }
+grid = ["II", " S", "HS"]
+key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["iron hoe", 1]
 
 [[recipe]]
 name = "steel pick"
-grid = ["III", " S ", " S "]
-key = { I = "steel ingot", S = "stick" }
+grid = ["III", "HS ", " S "]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["steel pick", 1]
 
 [[recipe]]
 name = "steel axe"
-grid = ["II", "IS", " S"]
-key = { I = "steel ingot", S = "stick" }
+grid = ["II ", "ISH", " S "]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["steel axe", 1]
 
 [[recipe]]
 name = "steel shovel"
-grid = ["I", "S", "S"]
-key = { I = "steel ingot", S = "stick" }
+grid = ["IH", "S ", "S "]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["steel shovel", 1]
 
 [[recipe]]
 name = "steel knife"
-grid = ["  I", " I ", "S  "]
-key = { I = "steel ingot", S = "stick" }
+grid = ["H I", " I ", "S  "]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["steel knife", 1]
 
 [[recipe]]
 name = "steel hammer"
-grid = ["III", "ISI", " S "]
-key = { I = "steel ingot", S = "stick" }
+grid = ["III", "ISI", "HS "]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer"] }
+keep = "H"
 out = ["steel hammer", 1]
 
 [[recipe]]
 name = "steel hoe"
-grid = ["II", " S", " S"]
-key = { I = "steel ingot", S = "stick" }
+grid = ["II", " S", "HS"]
+key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
 out = ["steel hoe", 1]
 
 # Plates by hand: a hammer over the ingot, worn a use a plate, as the saw over a log. Iron and steel are the trip hammer's.
@@ -1464,7 +1486,7 @@ out = ["boiler casing", 4]
 [[recipe]]
 name = "steel firebox"
 grid = ["PCP", "GBG", "PPP"]
-key = { P = "steel plate", C = "copper pipe", G = "bronze cog", B = "portable boiler" }
+key = { P = "steel plate", C = "copper pipe", G = "iron plate", B = "portable boiler" }  # G: the grate, iron bars (no gears)
 out = ["steel firebox", 1]
 
 [[recipe]]

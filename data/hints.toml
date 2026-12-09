@@ -19,7 +19,7 @@ text = "You are getting hot: find shade or water and slow down."
 
 [[hint]]
 trigger = "night"
-text = "Night falls: a torch or a fire lights the dark, a bed or leaves by a torch is a place to sleep."
+text = "Night falls: a torch or a fire lights the dark, a fibre bedroll, a bed or leaves by a torch is a place to sleep."
 
 [[hint]]
 trigger = "death"

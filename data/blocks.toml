@@ -3524,3 +3524,22 @@ size = 2
 amount = 0.4
 light = [0.35, 0.10, 0.02]
 radiates = 500.0
+
+# The fibre bedroll (the developer, 2026-12-09): the first place to sleep, six plant fibre bundled at a workbench,
+# before the saw makes planks for a bed. One cell; lain on (the place button) it is Home, as a bed is. Its model
+# (tools/paint_clutter.py) is a thick woven pallet on the ground whose top is the seat's height.
+[[block]]
+id = 419
+name = "fibre bedroll"
+model = "fibre bedroll"
+seat = true
+lie = true
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"

@@ -1157,4 +1157,38 @@ seconds=8
         assert_eq!(e.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), [("Fe", 6.25), ("O", 18.75), ("Ti", 6.25), ("tank", 1.0)]);
         assert!(elements("H2O").is_err() && elements("2 h2O").is_err() && elements("x H2").is_err());
     }
+
+    /// The developer's recipe calls of 2026-12-09: iron and steel are forged under a hammer that stays; steel's
+    /// carbon is its fuel's; a log chars to one charcoal; the firebox has no gears; shafts are sawn from planks; a bedroll of fibre
+    /// is the first place to sleep.
+    #[test]
+    fn iron_is_forged_steel_takes_carbon_and_a_bedroll_comes_first() {
+        let hammers = [id("copper hammer"), id("bronze hammer"), id("iron hammer"), id("steel hammer")];
+        for m in ["iron", "steel"] {
+            for t in ["pick", "axe", "shovel", "knife", "hammer", "hoe"] {
+                let r = RECIPES.named(&format!("{m} {t}")).unwrap();
+                // (any hammer but the one made)
+                let k = r.cells.iter().position(|c| c.as_ref().is_some_and(|any| hammers.iter().filter(|h| **h != r.out.0).all(|h| any.contains(h)))).unwrap_or_else(|| panic!("{m} {t}: no hammer"));
+                assert!(r.kept[k], "{m} {t}: the hammer stays");
+            }
+        }
+        // steel's carbon is its fuel's: only coal and charcoal burn hot enough, blown, to make it
+        let steel = RECIPES.works.iter().find(|w| w.name == "steel").unwrap();
+        let blast = RECIPES.furnaces.iter().find_map(|f| f.blast).unwrap().1;
+        for f in RECIPES.fuels.iter().filter(|f| f.heat + blast >= steel.heat) {
+            assert!([id("coal lump"), id("charcoal")].contains(&f.item), "{}: makes steel without carbon", ITEMS.name(f.item));
+        }
+        for w in RECIPES.works.iter().filter(|w| w.name.starts_with("charcoal from")) {
+            assert_eq!(w.out, (id("charcoal"), 1), "{}: a log chars to one", w.name);
+        }
+        let firebox = RECIPES.named("steel firebox").unwrap();
+        assert!(!firebox.cells.iter().flatten().any(|c| c.contains(&id("bronze cog"))), "no gears in a firebox");
+        let shaft = RECIPES.named("wooden shaft").unwrap();
+        assert!(shaft.cells.iter().flatten().all(|c| c == &[id("planks")]), "shafts are sawn wood");
+        let roll = RECIPES.making(id("fibre bedroll")).expect("a bedroll recipe");
+        assert!(roll.cells.iter().flatten().all(|c| c == &[id("plant fibre")]), "fibre only");
+        assert!(roll.bench() && roll.cells.iter().flatten().count() == 6 && roll.out == (id("fibre bedroll"), 1), "six fibre at the bench");
+        let d = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("fibre bedroll")).unwrap();
+        assert!(d.lie && d.seat, "lain on, it is a sleeping place");
+    }
 }
