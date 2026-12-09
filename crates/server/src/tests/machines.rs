@@ -401,23 +401,337 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
 }
 
 /// The steel boiler's 27 pieces placed by edits round `heart`, its firebox turned `turn`, the last one by the server's own tick; a
-/// safety valve with `valve`.
-fn steel_boiler(s: &mut Server, heart: Block, valve: bool, turn: usize) {
-    // (its row's port takes a casing first, a safety valve second)
+/// safety valve with `valve`; with `intakes` its two intakes (ADR 0430), each inlet holding a full block of water. Its fire burns logs at 170 C.
+fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: usize) {
+    // (its row's ports take a casing first, a safety valve or an intake second)
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
-    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if valve { ps.len() - 1 } else { 0 }].placed(turn))).collect();
+    let pick = |ps: &[engine::multiblocks::Piece]| if ps.iter().any(|q| q.placed(turn) == BLOCKS.id("safety valve")) { valve } else { intakes };
+    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if pick(ps) { ps.len() - 1 } else { 0 }].placed(turn))).collect();
     let mut changed = place.clone();
     for (b, m) in place {
         s.world.set_block(b, m);
     }
     s.boilers(&mut changed);
     s.note_shafts(&changed);
+    s.note_pipes(&changed);
     assert!(engine::boiler::formed(s.world.block(heart)), "formed");
+    s.pipe_net();
+    for c in engine::boiler::inlets(&s.world, heart) {
+        assert!(s.pipes.net.add(c, engine::pipes::TANK), "an inlet is a cell of the pipes");
+    }
     let id = |n: &str| ITEMS.named(n).unwrap();
-    let mut f = Furnace { heat: 170.0, ..Default::default() };
-    f.slots[IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(id("water bucket"), 1) });
+    let mut f = Furnace { heat: 170.0, burn: 200.0, flame: 900.0, ..Default::default() };
     f.slots[FUEL] = Some(Stack::new(id("log"), 64));
     s.furnaces.insert(key(heart), f);
+}
+
+/// What the inlets of the steel boiler at `heart` hold, units.
+fn inlets_hold(s: &Server, heart: Block) -> i64 {
+    engine::boiler::inlets(&s.world, heart).iter().map(|c| s.pipes.net.units(*c).unwrap_or(0)).sum()
+}
+
+/// The steam the world's water ledger books in the air, units.
+fn in_the_air(s: &Server) -> i64 {
+    s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0)
+}
+
+/// ADR 0430: a burning steel boiler boils 91 units a second out of its inlets, its fire's 300 kW; with no pipe on it all of it goes to
+/// the air's water, the ledger exact every second, and its shaft turns while it boils.
+#[test]
+fn a_steel_boiler_boils_its_inlets_water_into_the_air() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    assert_eq!(engine::boiler::inlets(&s.world, heart).len(), 2);
+    let (ledger, held, steam) = (s.water_ledger(), inlets_hold(&s, heart), in_the_air(&s));
+    assert_eq!(held, 2 * engine::liquid::U);
+    for _ in 0..30 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+        assert_eq!(held - inlets_hold(&s, heart), in_the_air(&s) - steam, "what it boiled is in the air");
+    }
+    let boiled = held - inlets_hold(&s, heart);
+    assert!(boiled % 91 == 0 && (29..=31).contains(&(boiled / 91)), "{boiled} units in 30 s");
+    assert!(s.shaft_speed(heart) > 0.1, "its shaft turns while it boils: {} rad/s", s.shaft_speed(heart));
+    assert_eq!(s.boilers_told().iter().find(|t| t.0 == heart).map(|t| t.1), Some(100), "everyone told it boils all its fire could");
+}
+
+/// The steel boiler at `heart` with a crusher at work on each of its axles, a wooden shaft between.
+fn loaded(s: &mut Server, heart: Block) {
+    let axle = BLOCKS.id("boiler axle");
+    let mut edits = Vec::new();
+    for a in engine::multiblocks::cells_of(&s.world, heart).into_iter().filter(|c| s.world.block(*c) == axle) {
+        let d = a.pos - heart.pos;
+        edits.extend([(Block { pos: a.pos + d, ..a }, BLOCKS.id("wooden shaft")), (Block { pos: a.pos + 2 * d, ..a }, BLOCKS.id("crusher"))]);
+    }
+    assert_eq!(edits.len(), 4, "two axles");
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    for &(b, _) in edits.iter().skip(1).step_by(2) {
+        let mut c = Furnace::default();
+        c.slots[IN] = Some(Stack::new(ITEMS.named("malachite rubble").unwrap(), 64));
+        s.furnaces.insert(key(b), c);
+    }
+}
+
+/// ADR 0430: a steel boiler's shaft gets the share of its fire's steam that it boiled and no pipe took: fed about half of what its fire
+/// boils, or with a pipe line on its wall taking steam, it turns its loaded shaft clearly slower than one with full inlets and no pipe.
+#[test]
+fn a_steel_boiler_short_of_steam_turns_its_shaft_slower() {
+    let run = |feed: Option<i64>, wall: bool| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        steel_boiler(&mut s, heart, true, true, 0);
+        loaded(&mut s, heart);
+        if wall {
+            let edits: Vec<(Block, u16)> = (3..23).map(|z| (Block { pos: heart.pos + glam::IVec3::new(1, 1, z), ..heart }, BLOCKS.id("copper pipe"))).collect();
+            for &(b, m) in &edits {
+                s.world.set_block(b, m);
+            }
+            s.note_pipes(&edits);
+        }
+        let inlets = engine::boiler::inlets(&s.world, heart);
+        // (its slowest second after the first three, and the least share it was told)
+        let (mut slowest, mut least) = (f64::MAX, 100);
+        for k in 0..20 {
+            if let Some(n) = feed {
+                s.pipe_net();
+                for (i, c) in inlets.iter().enumerate() {
+                    let u = s.pipes.net.units(*c).unwrap();
+                    s.pipes.net.add(*c, if i == 0 { n - u } else { -u });
+                }
+            }
+            wait(&mut s, 1.0);
+            if k >= 3 {
+                slowest = slowest.min(s.shaft_speed(heart));
+                least = least.min(s.boilers_told().iter().find(|t| t.0 == heart).map_or(100, |t| t.1));
+            }
+        }
+        eprintln!("feed {feed:?} wall {wall}: slowest {slowest} rad/s, told {least} %, pipes took {}", s.pipes.boiled);
+        (slowest, least)
+    };
+    let (full, told) = run(None, false);
+    assert_eq!(told, 100, "full: told it gets all its steam");
+    // (two crushers are a light load for it, 640 of its 8000 N m: at half its torque it slows by a tenth)
+    let (half, told) = run(Some(45), false);
+    assert!(half < 0.95 * full, "half fed {half} rad/s, full {full}");
+    assert!((45..=55).contains(&told), "told {told} % of its steam");
+    let (piped, told) = run(None, true);
+    assert!(piped < full && told < 100, "a pipe line on its wall: {piped} rad/s, full {full}, told {told} %");
+}
+
+/// What a steel boiler's second of boiling costs (`boil`: its pattern's cells looked at, its inlets taken from, its shares told), a call.
+/// `cargo test -p server --lib --release -- machines::the_boil_costs --ignored --nocapture`
+#[test]
+#[ignore]
+fn the_boil_costs() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let inlet = engine::boiler::inlets(&s.world, heart)[0];
+    let n = 10_000;
+    let t = std::time::Instant::now();
+    for _ in 0..n {
+        let left = s.boil();
+        s.pipes.net.add(inlet, left.values().sum());
+    }
+    eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
+}
+
+/// ADR 0430: a steel boiler with empty inlets, or with no intake, boils nothing and is dry: it climbs as fast as a dry one did, and its
+/// shaft gets no steam; with water it climbs as a wet one.
+#[test]
+fn a_steel_boiler_with_no_water_in_its_inlets_is_dry() {
+    for intakes in [true, false] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        steel_boiler(&mut s, heart, true, intakes, 0);
+        s.furnaces.get_mut(&key(heart)).unwrap().heat = 185.0;
+        let def = engine::recipes::RECIPES.furnace(s.world.block(heart)).unwrap();
+        let climbs = |s: &Server| s.pressed(heart, def).unwrap().rise;
+        wait(&mut s, 1.5);
+        let first = climbs(&s);
+        for c in engine::boiler::inlets(&s.world, heart) {
+            let n = s.pipes.net.units(c).unwrap();
+            s.pipes.net.add(c, -n);
+        }
+        wait(&mut s, 1.0);
+        let dry = climbs(&s);
+        assert!(dry > 1.0 && (!intakes || first < dry), "intakes {intakes}: wet {first}, dry {dry} C/s");
+        assert_eq!(dry, engine::boiler::climbs(185.0, 0.0, true, true, def.rise).1);
+        assert_eq!(s.boilers_told().iter().find(|t| t.0 == heart).map(|t| t.1), Some(0), "everyone told its water holds it back");
+    }
+}
+
+/// ADR 0430: a pipe on the boiler's wall takes steam out of what it boiled, the rest goes to the air; a feed pipe on an inlet takes none,
+/// nor does an inlet; the ledger exact.
+#[test]
+fn a_pipe_on_its_wall_takes_steam_and_its_feed_pipe_none() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let at = |d: glam::IVec3| Block { pos: heart.pos + d, ..heart };
+    let (wall, feed) = (at(glam::IVec3::new(1, 1, 3)), at(glam::IVec3::new(0, -2, 1)));
+    let edits = [(wall, BLOCKS.id("copper pipe")), (feed, BLOCKS.id("copper pipe"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&edits);
+    let (ledger, held, steam) = (s.water_ledger(), inlets_hold(&s, heart), in_the_air(&s));
+    for _ in 0..5 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(s.pipes.net.steam(wall).unwrap() > 0, "the pipe on its wall has steam");
+    assert_eq!(s.pipes.net.steam(feed), Some(0), "its feed pipe none");
+    assert!(engine::boiler::inlets(&s.world, heart).iter().all(|c| s.pipes.net.steam(*c) == Some(0)), "nor its inlets");
+    let boiled = held - inlets_hold(&s, heart) - s.pipes.net.units(feed).unwrap();
+    assert_eq!(boiled, in_the_air(&s) - steam + s.pipes.boiled, "what it boiled is in the air and the pipe on its wall");
+}
+
+/// ADR 0430: the boiler parted, its inlets turn back into intakes and leave the pipes: their water lies where they stood, the ledger exact.
+#[test]
+fn a_parted_boiler_pours_its_inlets_water_out() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    let (ledger, removed, held, counted) = (s.water_ledger(), s.removed, inlets_hold(&s, heart), s.world.water.counted());
+    let corner = Block { pos: heart.pos + glam::IVec3::new(1, 1, 0), ..heart };
+    s.world.set_block(corner, AIR);
+    let mut changed = vec![(corner, AIR)];
+    s.boilers(&mut changed);
+    s.note_pipes(&changed);
+    s.pipe_net();
+    assert!(inlets.iter().all(|c| s.world.block(*c) == BLOCKS.id("boiler intake") && s.pipes.net.units(*c).is_none()), "intakes again, off the pipes");
+    assert!(s.pipes.net.cells().all(|c| !inlets.contains(&c.0)), "no inlet left in the net");
+    assert_eq!((s.water_ledger(), s.removed), (ledger, removed), "their water lies where they stood");
+    assert_eq!(s.world.water.counted() - counted, held, "the world's water rose by what they held");
+}
+
+/// ADR 0430: joined lines share their steam. A pipe on the wall joined to the feed pipe carries steam into the feed and the inlet,
+/// where it comes back as condensate (a return loop): for a minute the ledger is exact every second and the boiler boils on.
+#[test]
+fn a_wall_pipe_joined_to_the_feed_line_returns_its_steam() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let at = |d: glam::IVec3| Block { pos: heart.pos + d, ..heart };
+    // (the feed pipe on the inlet at (0, -1, 1), and beside it one on the wall at (1, -1, 1))
+    let (feed, wall) = (at(glam::IVec3::new(0, -2, 1)), at(glam::IVec3::new(1, -2, 1)));
+    let edits = [(feed, BLOCKS.id("copper pipe")), (wall, BLOCKS.id("copper pipe"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&edits);
+    let (ledger, mut held) = (s.water_ledger(), inlets_hold(&s, heart));
+    let mut fed = false;
+    for k in 0..60 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "{k} s: no unit made or lost");
+        assert!(s.boils_now(key(heart)), "{k} s: it boils on");
+        let now = inlets_hold(&s, heart);
+        assert!(now < held, "{k} s: its inlets boiled from, {now} of {held}");
+        held = now;
+        fed |= s.pipes.net.steam(feed).is_some_and(|g| g > 0);
+    }
+    assert!(s.pipes.boiled > 0 && fed, "the wall pipe took steam and its line carried some into the feed pipe");
+}
+
+/// ADR 0430: a steam suit fills at a steel boiler only from an inlet that holds its whole take: with a few units in each, none.
+#[test]
+fn a_steel_boiler_with_less_than_a_take_in_its_inlets_fills_no_suit() {
+    let (mut s, _l) = server_with(1);
+    let (feet, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(3, 0, 0), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    // (its first second boils 91 and leaves 3 in the second inlet, its steam up the next second)
+    s.pipes.net.add(inlets[0], -engine::pipes::TANK);
+    s.pipes.net.add(inlets[1], 94 - engine::pipes::TANK);
+    let c = &mut s.clients[0];
+    c.slots[items::WORN] = Some(Stack::new(ITEMS.named("steam jetpack").unwrap(), 1));
+    items::use_steam(&mut c.slots, 1.0);
+    (c.phys.pos, c.input) = (feet, Some(Default::default()));
+    let (empty, removed) = (items::steam_worn(&s.clients[0].slots).unwrap().1, s.removed);
+    // (half a second past its first boil: its steam up and the 3 units still there)
+    for _ in 0..3 * TICK_HZ as u32 / 2 {
+        s.tick();
+    }
+    assert!(s.boils_now(key(heart)), "its steam up");
+    assert_eq!(s.pipes.net.units(inlets[1]), Some(3), "the inlet keeps its 3 units");
+    assert_eq!(items::steam_worn(&s.clients[0].slots).unwrap().1, empty, "no fill from 3 units");
+    assert_eq!(s.removed, removed, "nothing taken for it");
+}
+
+/// ADR 0430: a save and its load keep what each inlet holds, and the ledger.
+#[test]
+fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    wait(&mut s, 3.0);
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    let units = |s: &Server| inlets.iter().map(|c| s.pipes.net.units(*c)).collect::<Vec<_>>();
+    let (held, ledger) = (units(&s), s.water_ledger());
+    assert!(held.iter().all(|u| u.is_some_and(|u| u > 0)) && held[0] != held[1], "{held:?}");
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    back.pipe_net();
+    assert_eq!(units(&back), held, "each inlet holds what it did");
+    assert_eq!(back.water_ledger(), ledger, "the ledger the same");
+}
+
+/// ADR 0430: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
+/// beside a steel boiler fills nothing of it but a pipe.
+#[test]
+fn a_pump_fills_a_steel_boiler_through_a_pipe_into_its_inlet() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32, dk: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4 + dk), ..air };
+    let pump = at(0, 0, 0);
+    let edits = [(at(2, 0, 0), BLOCKS.id("water wheel")), (at(1, 0, 0), BLOCKS.id("wooden shaft")), (pump, BLOCKS.id("pump"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    // (its inlet over the fire door at -j, at the far end of three pipes)
+    let heart = at(0, 5, -1);
+    steel_boiler(&mut s, heart, true, true, 0);
+    let inlet = engine::boiler::inlets(&s.world, heart)[0];
+    assert_eq!(inlet, at(0, 4, 0));
+    // (cold, an empty bucket in it: once a bucket to fill)
+    let f = s.furnaces.get_mut(&key(heart)).unwrap();
+    (f.burn, f.heat, f.slots[FUEL], f.slots[OUT]) = (0.0, 20.0, None, Some(Stack::new(ITEMS.named("bucket").unwrap(), 1)));
+    let n = s.pipes.net.units(inlet).unwrap();
+    s.pipes.net.add(inlet, -n);
+    lay_pipes(&mut s, |k| at(0, k, 0), 3);
+    assert!(s.thirsty(at(0, 3, 0), &super::pipes::FACES).is_none(), "nothing beside a steel boiler drinks as a bucket");
+    let pool = Block { pos: pump.pos - glam::IVec3::Z * 3, ..pump };
+    for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+        s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
+    }
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * engine::liquid::U, engine::fluids::WATER));
+    }
+    let ledger = s.water_ledger();
+    for _ in 0..45 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(s.pipes.net.units(inlet).unwrap() > engine::liquid::U / 4, "the inlet holds {}", s.pipes.net.units(inlet).unwrap());
 }
 
 /// ADR 0402: a steel boiler drives a crusher off the end of its shaft; its steam hardly used it bursts, hurting who stands by, half its casings
@@ -428,25 +742,13 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         let (mut s, l) = server_with(1);
         let (feet, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 0), ..air };
-        steel_boiler(&mut s, heart, valve, 0);
+        steel_boiler(&mut s, heart, valve, true, 0);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
         let crusher = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(crusher, BLOCKS.id("crusher"));
         s.note_shafts(&[(crusher, BLOCKS.id("crusher"))]);
         let sand = Block { pos: heart.pos + glam::IVec3::new(1, 1, 3), ..heart };
         s.world.set_block(sand, BLOCKS.id("sand"));
-        // a full bucket that waits for the empty one to be taken out is not dry
-        let def = engine::recipes::RECIPES.furnace(s.world.block(heart)).unwrap();
-        let climbs = |s: &Server| s.pressed(heart, def).unwrap().rise;
-        let empty = Some(Stack::new(ITEMS.named("bucket").unwrap(), 1));
-        s.furnaces.get_mut(&key(heart)).unwrap().heat = 185.0;
-        let wet = climbs(&s);
-        s.furnaces.get_mut(&key(heart)).unwrap().slots[OUT] = empty;
-        assert_eq!(climbs(&s), wet);
-        let full = s.furnaces.get_mut(&key(heart)).unwrap().slots[IN].take();
-        assert!(climbs(&s) > wet, "dry");
-        let f = s.furnaces.get_mut(&key(heart)).unwrap();
-        (f.slots[IN], f.slots[OUT], f.heat) = (full, None, 170.0);
         s.clients[0].phys.pos = feet;
         s.clients[0].input = Some(Default::default());
         drain(&l[0]);
@@ -459,7 +761,10 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         if valve {
             assert!(engine::boiler::formed(at(glam::IVec3::ZERO)) && !told);
             assert_eq!(s.furnaces[&key(heart)].heat, engine::boiler::VALVE);
-            s.furnaces.get_mut(&key(heart)).unwrap().slots[IN] = None;
+            for c in engine::boiler::inlets(&s.world, heart) {
+                let n = s.pipes.net.units(c).unwrap();
+                s.pipes.net.add(c, -n);
+            }
             wait(&mut s, 60.0);
             assert!(engine::boiler::formed(s.world.block(heart)), "dry, its valve saves it");
             continue;
@@ -484,7 +789,8 @@ fn a_turned_steel_boiler_forms_and_bursts_whole() {
     let at = |d: glam::IVec3| Block { pos: heart.pos + d, ..heart };
     let around = at(glam::IVec3::new(0, 2, 0));
     s.world.set_block(around, BLOCKS.id("stone"));
-    steel_boiler(&mut s, heart, false, 1);
+    steel_boiler(&mut s, heart, false, true, 1);
+    assert_eq!(s.world.block(at(glam::IVec3::new(1, 0, 1))), BLOCKS.id("boiler inlet 1"), "its intakes across its axle");
     assert_eq!(s.world.block(heart), BLOCKS.id("steel boiler 1"));
     for d in [glam::IVec3::Y, -glam::IVec3::Y] {
         assert_eq!(s.world.block(at(d)), BLOCKS.id("boiler axle 1"), "{d}");
@@ -501,16 +807,17 @@ fn a_turned_steel_boiler_forms_and_bursts_whole() {
     assert_eq!(s.world.block(around), BLOCKS.id("stone"));
 }
 
-/// ADR 0402: a pump on the boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle without water.
+/// ADR 0402: a pump on a portable boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle
+/// without water. (The steel boiler drinks by pipe only, ADR 0430.)
 #[test]
 fn a_pump_keeps_a_boiler_full() {
     for wet in [true, false] {
         let (mut s, _l) = server_with(0);
         let (_, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
-        steel_boiler(&mut s, heart, true, 0);
+        boiler_burning(&mut s, heart, engine::liquid::U);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
-        let pump = Block { pos: heart.pos + a * 2, ..heart };
+        let pump = Block { pos: heart.pos + a, ..heart };
         s.world.set_block(pump, BLOCKS.id("pump"));
         s.note_shafts(&[(pump, BLOCKS.id("pump"))]);
         // a tank of water three under it
@@ -528,7 +835,7 @@ fn a_pump_keeps_a_boiler_full() {
         let gone = s.removed;
         wait(&mut s, 120.0);
         let boiled = s.removed - gone;
-        assert!(boiled > u / 4, "{boiled}");
+        assert!(boiled > u / 8, "{boiled}");
         if wet {
             assert!(left(&s) > u * 9 / 10, "{} of {u} left", left(&s));
         } else {
@@ -771,6 +1078,26 @@ fn steamed_pipes(s: &mut Server, at: impl Fn(i32) -> Block, units: i64) -> Vec<B
         s.pipes.net.step();
     }
     pipes
+}
+
+/// ADR 0430: the cell picked to burst each second is one that can: an inlet further over than a pipe, which does not burst, does not
+/// hide the pipe.
+#[test]
+fn an_inlet_over_its_pressure_hides_no_pipe_that_bursts() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler(&mut s, heart, true, true, 0);
+    let inlet = engine::boiler::inlets(&s.world, heart)[0];
+    s.pipes.net.add(inlet, -engine::pipes::TANK / 2);
+    let grains = s.pipes.net.steam_room(inlet, 6000).unwrap();
+    assert!(s.pipes.net.add_steam(inlet, grains / engine::pipes::GRAIN * engine::pipes::GRAIN));
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(4, dj, 1), ..air };
+    let pipes = steamed_pipes(&mut s, at, 180);
+    assert!(s.pipes.net.over(inlet) > s.pipes.net.over(pipes[0]), "the inlet the worst: {:?} {:?}", s.pipes.net.over(inlet), s.pipes.net.over(pipes[0]));
+    wait(&mut s, 2.0);
+    assert!(pipes.iter().any(|p| s.world.block(*p) == AIR), "a pipe burst");
+    assert_eq!(s.world.block(inlet), BLOCKS.id("boiler inlet"), "the inlet stands");
 }
 
 /// The copper pipes lying loose anywhere.

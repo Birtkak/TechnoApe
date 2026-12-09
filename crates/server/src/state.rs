@@ -256,6 +256,7 @@ impl Server {
         s.boilers(&mut formed);
         s.note_crops(&formed);
         s.note_shafts(&formed);
+        s.note_pipes(&formed);
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once
         for (b, m) in &save.edits {

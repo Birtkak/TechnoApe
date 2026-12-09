@@ -40,6 +40,24 @@ pub fn safe(w: &World, b: Block) -> bool {
     valve_cell(w, b).is_some_and(|c| w.edit(c) == Some(*BLOWING))
 }
 
+/// Whether `m` is a formed boiler intake (ADR 0430): a cell of the pipes that holds a block of water, as a pressure tank does, the water its
+/// boiler boils.
+pub fn inlet(m: u16) -> bool {
+    INLETS.contains(&m)
+}
+static INLETS: LazyLock<[u16; 2]> = LazyLock::new(|| [BLOCKS.id("boiler inlet"), BLOCKS.id("boiler inlet 1")]);
+
+/// The inlets of the formed boiler whose heart is at `b`, in its pattern's order.
+pub fn inlets(w: &World, b: Block) -> Vec<Block> {
+    multiblocks::cells_of(w, b).into_iter().filter(|c| w.edit(*c).is_some_and(inlet)).collect()
+}
+
+/// What holds a steel boiler back of its fire, its water and its demand (ADR 0430), each the share of its full power it lets through:
+/// the least under 1 (0 its fire, 1 its water, 2 its demand; the first on a tie) and that share; none at full power.
+pub fn holds(shares: [f32; 3]) -> Option<(usize, f32)> {
+    shares.into_iter().enumerate().filter(|s| s.1 < 1.0).min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The heat its fire drives it to and how fast (C, C/s), at `heat` now: `STEAM` with all its steam used (`used` 0..1 of its best power), up
 /// to 40 C over it with none; with no water (`dry`) past `BURST`; a safety valve holds it at `VALVE` either way.
 pub fn climbs(heat: f32, used: f32, dry: bool, safe: bool, rise: f32) -> (f32, f32) {
@@ -79,6 +97,10 @@ mod tests {
             }
             assert!(formed(w.block(b)) && part(w.block(at(glam::IVec3::Z))) && !formed(w.block(at(glam::IVec3::Z))));
             assert_eq!((safe(&w, b), valve_cell(&w, b)), (k == 1, Some(at(glam::IVec3::new(0, 0, 2)))));
+            // (its intakes in the middle layer across its axle, over its fire doors)
+            let across = glam::IVec3::new(-crate::edit::TURNS[t][1], crate::edit::TURNS[t][0], 1);
+            assert_eq!(inlets(&w, b), if k == 1 { vec![at(across * glam::IVec3::new(-1, -1, 1)), at(across)] } else { vec![] }, "turn {t}");
+            assert!(inlets(&w, b).iter().all(|c| part(w.block(*c))));
             let a = crate::shaft::axis(w.block(b)).unwrap();
             assert_eq!(a, glam::IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0));
             assert!(crate::shaft::linked(w.block(b), w.block(at(a)), a) && crate::shaft::linked(w.block(at(a)), w.block(b), -a), "its shaft runs out of it");
@@ -93,6 +115,16 @@ mod tests {
         assert!(climbs(STEAM, 1.0, true, false, 4.0).0 > BURST);
         assert!(climbs(STEAM, 0.0, true, true, 4.0).0 == VALVE && climbs(STEAM, 1.0, false, true, 4.0).0 == STEAM);
         assert!((bar(180.0) - 10.0).abs() < 1.0 && (bar(BURST) - 20.0).abs() < 1.0);
+    }
+
+    /// ADR 0430: the least of fire, water and demand under full holds it back, the fire first on a tie; none at full power.
+    #[test]
+    fn the_least_of_fire_water_and_demand_holds_it_back() {
+        assert_eq!(holds([0.0, 0.0, 0.3]), Some((0, 0.0)), "no fire");
+        assert_eq!(holds([1.0, 0.4, 0.7]), Some((1, 0.4)), "short of water");
+        assert_eq!(holds([1.0, 1.0, 0.2]), Some((2, 0.2)), "its steam not all used");
+        assert_eq!(holds([1.0, 0.5, 0.5]), Some((1, 0.5)), "water before demand on a tie");
+        assert_eq!(holds([1.0, 1.0, 1.0]), None);
     }
 
     #[test]

@@ -181,6 +181,10 @@ impl Server {
             if !self.pipes.told.is_empty() {
                 link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2)).collect()));
             }
+            let boilers = self.boilers_told();
+            if !boilers.is_empty() {
+                link.send(ToClient::Boilers(boilers));
+            }
             link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
