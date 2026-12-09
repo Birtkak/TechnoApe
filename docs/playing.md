@@ -268,16 +268,24 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
 - The steel boiler (ADR 0402): put a `steel firebox` (5 steel plates, a pipe, 2 iron plates and a portable boiler) down with 26 `boiler casing`s
   (4 steel plates make 4) round and over it, 3 x 3 x 3, the firebox in the middle of the bottom layer; the last block turns them into the boiler.
-  The way the firebox lies is the way its shaft comes out, at both ends. The place button anywhere on it opens its window: a water bucket and
-  fuel, lit as the portable boiler; 3000 W by shaft, a bucket in 5 minutes. Steam it makes and you do not use raises its pressure: under about a fifth
+  The way the firebox lies is the way its shaft comes out, at both ends. Its water comes by pipe (ADR 0430): a `boiler intake` (a casing
+  and a copper pipe) in place of a casing in the middle layer, over a fire door, across the shaft (either or both of the two), becomes an
+  inlet that holds a block of water as a pressure tank does; lay a pipe to it from a pump or a tank. A boiler with no intake forms and
+  stays dry. The place button anywhere on it opens its window: fuel, lit as the portable boiler; its water, per cent of its inlets' room,
+  and one line that says which of its fire (out, under 100 °C), its water (it boils less than its fire could) and its demand (its shaft
+  uses less than all its steam) holds it back, or "At full power"; looking at it says the same in a few words. 3000 W by shaft; at 100 °C
+  or more its fire boils 91 units a second (a block in 45 s), whatever is asked of it: pipes on its walls take steam out of that, the rest
+  goes to the air. The boiler gives no steam at an inlet, but joined lines share their steam: a wall pipe joined to the feed line sends steam back into the inlet, where it turns to water again. Its shaft turns with the share of steam it gets, so a half-fed boiler or one whose wall pipes take steam gives less. A boiler formed before this has no inlet and is dry: break and lay its casing
+  over a door again, and take out a water bucket left in it. Steam it makes and you do not use raises its pressure: under about a fifth
   used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) in
   place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
   A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
   layer by layer (a guide drawn from the row). With a piece in hand (a casing, a firebox, a valve), looking at a firebox not yet
   formed, or at a block within its 3 x 3 x 3, outlines in pale blue the cells it still wants.
-- The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a boiler, on a shaft (the end of the boiler's own will do), with water beside it
+- The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a portable boiler, on a shaft (the end of the boiler's own will do), with water beside it
   or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
-  `/give boiler casing 26`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
+  Beside a steel boiler it fills only a pipe on it, which carries the water to an intake (ADR 0430).
+  `/give boiler casing 26`, `/give boiler intake 2`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
 - The `copper pipe` is a block (3 from 3 copper plates; ADR 0418): pipes joined face to face carry counted water. A pump with no
   thirsty boiler beside it pushes what it lifts into a pipe on any of its faces, up to 10 blocks of head over the pump: water
   climbs a pipe about 9 blocks above the pump and no higher. A boiler beside any pipe drinks from it. A pipe dug pours its water out

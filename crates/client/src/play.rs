@@ -177,6 +177,9 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let holds = if d.name == "pressure tank" { engine::pipes::BURST_TANK } else { engine::pipes::BURST_PIPE } / 100;
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
                 format!("{fill}% full of water at {:.2} bar, {steam}", bar as f32 / 100.0)
+            } else if engine::boiler::formed(m) {
+                // (a steel boiler: its water, and what holds it back, ADR 0430)
+                format!("{}, {}, ", boiler_water(w, b).map_or("no intake".to_string(), |n| format!("water {n} %")), boiler_holds(w, b, true))
             } else {
                 String::new()
             };
@@ -207,6 +210,32 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None, model: None }
         }
     }
+}
+
+/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
+/// none with no intake.
+pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
+    let inlets = engine::boiler::inlets(w, b);
+    (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
+}
+
+/// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): its fire (out, or under 100 C), its water (it boiled less than its
+/// fire could) or its demand (its shaft takes less than all its steam), the least of them; "At full power" when none does. `short`: a few
+/// words for the look-at panel.
+pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
+    let lit = w.fires.contains(&b);
+    let hot = lit && w.told_heat.get(&b).is_some_and(|h| *h as f32 >= 100.0);
+    let (water, used) = w.told_boilers.get(&b).copied().unwrap_or((100, 100));
+    let says = match (engine::boiler::holds([hot as u8 as f32, water as f32 / 100.0, used as f32 / 100.0]), short) {
+        (None, _) => "at full power".to_string(),
+        (Some((0, _)), true) => "held back by its fire".into(),
+        (Some((0, _)), false) => format!("held back by its fire: {}", if lit { "under 100 °C" } else { "it is out" }),
+        (Some((1, _)), true) => format!("held back by its water ({water} %)"),
+        (Some((1, _)), false) => format!("held back by its water: it boils {water} % of what its fire could"),
+        (Some(_), true) => format!("held back by demand ({used} %)"),
+        (Some(_), false) => format!("held back by demand: its shaft takes {used} % of its steam"),
+    };
+    if short { says } else { capital(&says) }
 }
 
 /// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
@@ -3686,11 +3715,49 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
         }
+    }
+
+    /// ADR 0430: a steel boiler's window and panel name the least of its fire, its water and its demand, its fire first on a tie, "at full
+    /// power" when none holds it back; its water is its inlets' fill, "no intake" with none.
+    #[test]
+    fn a_steel_boiler_says_what_holds_it_back() {
+        let mut w = World::new(768, 256, 7);
+        let b = w.block_at(w.bodies[0].centre + DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
+        let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+        for (d, ps) in p.cells(0) {
+            w.set_block(Block { pos: b.pos + d, ..b }, ps[ps.len() - 1].placed(0));
+        }
+        for (c, m) in engine::multiblocks::settle(&w, b) {
+            w.set_block(c, m);
+        }
+        let says = |w: &World| (boiler_holds(w, b, false), boiler_holds(w, b, true));
+        assert_eq!(says(&w), ("Held back by its fire: it is out".to_string(), "held back by its fire".to_string()));
+        (w.fires.insert(b), w.told_heat.insert(b, 75));
+        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C");
+        w.told_boilers.insert(b, (0, 0));
+        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C", "the fire first on a tie");
+        w.told_heat.insert(b, 175);
+        w.told_boilers.insert(b, (40, 70));
+        assert_eq!(says(&w), ("Held back by its water: it boils 40 % of what its fire could".to_string(), "held back by its water (40 %)".to_string()));
+        w.told_boilers.insert(b, (100, 20));
+        assert_eq!(says(&w), ("Held back by demand: its shaft takes 20 % of its steam".to_string(), "held back by demand (20 %)".to_string()));
+        w.told_boilers.insert(b, (50, 50));
+        assert!(says(&w).0.contains("its water"), "water before demand on a tie");
+        w.told_boilers.remove(&b);
+        assert_eq!(says(&w), ("At full power".to_string(), "at full power".to_string()));
+        let inlets = engine::boiler::inlets(&w, b);
+        (w.told_pipes.insert(inlets[0], (80, 0, 0)), w.told_pipes.insert(inlets[1], (40, 0, 0)));
+        assert_eq!(boiler_water(&w, b), Some(60));
+        let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
+        assert!(note.contains("water 60 %, at full power, "), "{note}");
+        w.set_block(inlets[0], BLOCKS.id("boiler wall"));
+        w.set_block(inlets[1], BLOCKS.id("boiler wall"));
+        assert_eq!(boiler_water(&w, b), None, "no intake");
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".
