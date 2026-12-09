@@ -31,9 +31,9 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] The cells still missing shown as a ghost while a piece is held near a heart (ADR 0429)
 
 ## 4. The steel boiler
-- [x] A pipe port, and a tank inside in place of the bucket (ADR 0XXX)
-- [x] The water boiled follows the fire's heat; its steam goes to the air's water (ADR 0XXX)
-- [x] Its window says which of its fire, its water and its demand holds it back (ADR 0XXX)
+- [x] A pipe port, and a tank inside in place of the bucket (ADR 0430)
+- [x] The water boiled follows the fire's heat; its steam goes to the air's water (ADR 0430)
+- [x] Its window says which of its fire, its water and its demand holds it back (ADR 0430)
 - [ ] The generator piece in an axle port: 2500 W by wire
 
 ## 5. Wires (`networks.md` "Wires")

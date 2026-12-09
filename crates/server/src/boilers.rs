@@ -1,5 +1,5 @@
 //! Server: the multiblocks (ADR 0402, 0429; `engine::multiblocks`, the rows of data/multiblocks.toml) formed and parted as the edits
-//! come; the steel boiler's pressure, its burst (`engine::boiler`) and its boiling of what its inlets hold (ADR 0XXX), and the pumps
+//! come; the steel boiler's pressure, its burst (`engine::boiler`) and its boiling of what its inlets hold (ADR 0430), and the pumps
 //! that keep a portable boiler's bucket up.
 use super::*;
 use engine::{boiler, multiblocks};
@@ -24,7 +24,7 @@ pub(super) struct Boilers {
     burst: Vec<Block>,
     /// The pumps that had water to lift and a boiler or a pipe to fill at their last look, once a second.
     pumping: BTreeSet<PileKey>,
-    /// Each formed steel boiler's last second (ADR 0XXX): the units it boiled out of its inlets, those its fire could have, and those
+    /// Each formed steel boiler's last second (ADR 0430): the units it boiled out of its inlets, those its fire could have, and those
     /// of what it boiled no pipe on its wall took (`steam_up`): its shaft's steam.
     pub(super) boiled: BTreeMap<PileKey, (i64, i64, i64)>,
     /// Each one's water and demand, percent of its full power, as everyone was last told it (`ToClient::Boilers`).
@@ -122,7 +122,7 @@ impl Server {
             return None;
         }
         let used = self.used(b)?;
-        // (dry: it boiled nothing in the last second for want of water, ADR 0XXX)
+        // (dry: it boiled nothing in the last second for want of water, ADR 0430)
         let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could, _)| n == 0 && could > 0);
         let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise);
         Some(FurnaceDef { top, rise, ..def.clone() })
@@ -136,7 +136,7 @@ impl Server {
     }
 
     /// Once a second each formed steel boiler whose fire burns at 100 C or more boils what its fire does (`pipes::BOILS` at 300 kW) out of
-    /// its inlets in their pattern's order, less when they hold less (ADR 0XXX).
+    /// its inlets in their pattern's order, less when they hold less (ADR 0430).
     /// Returns what each boiled, for the pipes beside it to take as steam (`steam_up`) and the rest the air.
     pub(super) fn boil(&mut self) -> BTreeMap<PileKey, i64> {
         let (mut left, mut seen) = (BTreeMap::new(), BTreeMap::new());
@@ -161,7 +161,7 @@ impl Server {
     }
 
     /// Everyone told each formed steel boiler's water (the share of its fire's steam its shaft gets, `steam_share`) and demand as they
-    /// change (ADR 0XXX): after `steam_up` has booked what its wall's pipes took.
+    /// change (ADR 0430): after `steam_up` has booked what its wall's pipes took.
     pub(super) fn tell_boilers(&mut self) {
         let now: BTreeMap<PileKey, (u8, u8)> = self.boilers.boiled.keys().map(|&k| {
             let water = self.steam_share(k).map_or(100, |x| (x * 100.0).round() as u8);
@@ -178,12 +178,12 @@ impl Server {
         }
     }
 
-    /// Whether the steel boiler at `k` boiled water in the last second: its steam is up (ADR 0XXX).
+    /// Whether the steel boiler at `k` boiled water in the last second: its steam is up (ADR 0430).
     pub(super) fn boils_now(&self, k: PileKey) -> bool {
         self.boilers.boiled.get(&k).is_some_and(|r| r.0 > 0)
     }
 
-    /// The share of its fire's full steam the shaft of the steel boiler at `k` got in the last second (ADR 0XXX): what it boiled less what
+    /// The share of its fire's full steam the shaft of the steel boiler at `k` got in the last second (ADR 0430): what it boiled less what
     /// the pipes on its wall took, over what its fire could boil. None for one not burning, or not a formed steel boiler.
     pub(super) fn steam_share(&self, k: PileKey) -> Option<f64> {
         self.boilers.boiled.get(&k).filter(|r| r.1 > 0).map(|r| r.2 as f64 / r.1 as f64)
@@ -213,7 +213,7 @@ impl Server {
     }
 
     /// The boiler's cell a step of `sides` from `b` with room in its bucket for a bucket's hundredth or more, and that room, in units. Not
-    /// a steel boiler, which drinks by pipe (ADR 0XXX).
+    /// a steel boiler, which drinks by pipe (ADR 0430).
     pub(super) fn thirsty(&self, b: Block, sides: &[IVec3]) -> Option<(Block, i64)> {
         sides.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| {
             let at = self.engine_at(n).filter(|a| !boiler::formed(self.world.block(*a)))?;

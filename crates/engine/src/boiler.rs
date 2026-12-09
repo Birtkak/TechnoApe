@@ -40,7 +40,7 @@ pub fn safe(w: &World, b: Block) -> bool {
     valve_cell(w, b).is_some_and(|c| w.edit(c) == Some(*BLOWING))
 }
 
-/// Whether `m` is a formed boiler intake (ADR 0XXX): a cell of the pipes that holds a block of water, as a pressure tank does, the water its
+/// Whether `m` is a formed boiler intake (ADR 0430): a cell of the pipes that holds a block of water, as a pressure tank does, the water its
 /// boiler boils.
 pub fn inlet(m: u16) -> bool {
     INLETS.contains(&m)
@@ -52,7 +52,7 @@ pub fn inlets(w: &World, b: Block) -> Vec<Block> {
     multiblocks::cells_of(w, b).into_iter().filter(|c| w.edit(*c).is_some_and(inlet)).collect()
 }
 
-/// What holds a steel boiler back of its fire, its water and its demand (ADR 0XXX), each the share of its full power it lets through:
+/// What holds a steel boiler back of its fire, its water and its demand (ADR 0430), each the share of its full power it lets through:
 /// the least under 1 (0 its fire, 1 its water, 2 its demand; the first on a tie) and that share; none at full power.
 pub fn holds(shares: [f32; 3]) -> Option<(usize, f32)> {
     shares.into_iter().enumerate().filter(|s| s.1 < 1.0).min_by(|a, b| a.1.total_cmp(&b.1))
@@ -117,7 +117,7 @@ mod tests {
         assert!((bar(180.0) - 10.0).abs() < 1.0 && (bar(BURST) - 20.0).abs() < 1.0);
     }
 
-    /// ADR 0XXX: the least of fire, water and demand under full holds it back, the fire first on a tie; none at full power.
+    /// ADR 0430: the least of fire, water and demand under full holds it back, the fire first on a tie; none at full power.
     #[test]
     fn the_least_of_fire_water_and_demand_holds_it_back() {
         assert_eq!(holds([0.0, 0.0, 0.3]), Some((0, 0.0)), "no fire");

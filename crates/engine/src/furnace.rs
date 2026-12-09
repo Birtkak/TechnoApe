@@ -21,7 +21,7 @@ pub const SLOTS: usize = 6;
 pub const AIR_C: f32 = 20.0;
 
 /// Whether the fire of `f` burns with no work in it: an open fire for its warmth (ADR 0251), a steel boiler for the water its inlets hold
-/// (ADR 0XXX).
+/// (ADR 0430).
 fn bare(f: &FurnaceDef) -> bool {
     f.open || crate::boiler::formed(f.block)
 }
@@ -295,7 +295,7 @@ mod tests {
             });
             (lit, steps.count() as f32 * 0.05)
         };
-        // (a steel boiler has no work: it burns for its inlets' water, ADR 0XXX; a bucket in it is only an item)
+        // (a steel boiler has no work: it burns for its inlets' water, ADR 0430; a bucket in it is only an item)
         for (n, work) in [("campfire", "raw fish"), ("bloomery", "bog iron"), ("steel boiler", "water bucket")] {
             let def = fire(n);
             let (lit, burned) = burns(def, work);

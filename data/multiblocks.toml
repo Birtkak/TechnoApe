@@ -13,7 +13,7 @@
 
 # The steel boiler (ADR 0402): 26 casings round a steel firebox in the middle of the bottom layer; the two casings along
 # the firebox's axle become the shaft's ends, the casing on top of the middle may be a safety valve, and the two in the
-# middle layer across the axle, over its fire doors, may be boiler intakes, where a pipe brings it its water (ADR 0XXX).
+# middle layer across the axle, over its fire doors, may be boiler intakes, where a pipe brings it its water (ADR 0430).
 [[multiblock]]
 name = "steel boiler"
 heart = "H"

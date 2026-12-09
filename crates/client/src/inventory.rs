@@ -108,7 +108,7 @@ pub(crate) enum Pot {
     Driven,
     /// No crucible, but works that mix two inputs (the bloomery's glass): the second input shows.
     Two,
-    /// A formed steel boiler: its fuel only, its water comes by pipe (ADR 0XXX).
+    /// A formed steel boiler: its fuel only, its water comes by pipe (ADR 0430).
     Steel,
 }
 
@@ -846,7 +846,7 @@ pub(crate) enum Cat {
 /// The furnaces (indexes of `RECIPES.furnaces`) from the coolest to the hottest.
 pub(crate) fn fires() -> Vec<usize> {
     // (a machine is no fire: it runs only its own works, which have a category of their own: `machines`; nor is the steel boiler, which
-    // runs none, ADR 0XXX)
+    // runs none, ADR 0430)
     let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).filter(|&i| !RECIPES.machine(RECIPES.furnaces[i].block) && !engine::boiler::formed(RECIPES.furnaces[i].block)).collect();
     f.sort_by(|a, b| RECIPES.furnaces[*a].top.total_cmp(&RECIPES.furnaces[*b].top));
     f
@@ -1014,7 +1014,7 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(n, s.cards().len());
     // the copper pick by hand (two tall), the bucket at the bench (three wide)
     assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
-    // (and one boiled empty in the portable boiler: the steel boiler drinks by pipe, ADR 0XXX)
+    // (and one boiled empty in the portable boiler: the steel boiler drinks by pipe, ADR 0430)
     assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_)]));
     assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
 }
@@ -2851,7 +2851,7 @@ impl App {
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
         // a boiler's work is its water, the share of a full bucket left
         let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
-        // (a steel boiler's is what its inlets hold, ADR 0XXX: none with no intake)
+        // (a steel boiler's is what its inlets hold, ADR 0430: none with no intake)
         let at = self.furnace.as_ref().unwrap().0;
         let steel = engine::boiler::formed(def.block).then(|| crate::play::boiler_water(&self.world, at));
         // (a bucket `/give` made holds no units: its work's time)
@@ -2909,7 +2909,7 @@ impl App {
         p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), glow_colour(f.heat), small);
         // the heat's bar, marked at what the work needs
         let h = l.heat;
-        // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0XXX)
+        // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0430)
         if steel.is_some() {
             let holds = crate::play::boiler_holds(&self.world, at, false);
             p.text_px(h[0], h[1] + h[3] + 6.0, &holds, if holds == "At full power" { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.7, 0.35, 1.0] }, small);

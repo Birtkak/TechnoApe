@@ -1549,7 +1549,7 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
 - Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, outlines its missing cells.
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
 
-### The steel boiler drinks by pipe and boils by its fire [0XXX, 2026-12-09]
+### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
 - The developer's call: its water comes **by pipe**, not by an intake that lifts water itself (the research note's sketch).
 - A `boiler intake` (a boiler casing over a copper pipe at the workbench) is a port of the steel boiler's row in the two cells of the
@@ -1578,10 +1578,10 @@ The first three lines of part 4 of `docs/plans/power.md`.
 
 ## No longer holds
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
-  filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0XXX).
+  filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
 - 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed
-  line joined to a wall pipe shares its steam (0XXX).
-- 0402's steam up or not for the steel boiler's shaft: its torque follows its share of steam (0XXX).
+  line joined to a wall pipe shares its steam (0430).
+- 0402's steam up or not for the steel boiler's shaft: its torque follows its share of steam (0430).
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
   column (0424).

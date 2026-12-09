@@ -762,7 +762,7 @@ impl App {
                         }
                     }
                 }
-                // the steel boilers' water and demand (ADR 0XXX): what holds one back, in its window and the look-at panel
+                // the steel boilers' water and demand (ADR 0430): what holds one back, in its window and the look-at panel
                 Recv::Msg(ToClient::Boilers(v)) => {
                     for (b, water, used) in v {
                         if (water, used) == (100, 100) {

@@ -401,7 +401,7 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
 }
 
 /// The steel boiler's 27 pieces placed by edits round `heart`, its firebox turned `turn`, the last one by the server's own tick; a
-/// safety valve with `valve`; with `intakes` its two intakes (ADR 0XXX), each inlet holding a full block of water. Its fire burns logs at 170 C.
+/// safety valve with `valve`; with `intakes` its two intakes (ADR 0430), each inlet holding a full block of water. Its fire burns logs at 170 C.
 fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: usize) {
     // (its row's ports take a casing first, a safety valve or an intake second)
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
@@ -435,7 +435,7 @@ fn in_the_air(s: &Server) -> i64 {
     s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0)
 }
 
-/// ADR 0XXX: a burning steel boiler boils 91 units a second out of its inlets, its fire's 300 kW; with no pipe on it all of it goes to
+/// ADR 0430: a burning steel boiler boils 91 units a second out of its inlets, its fire's 300 kW; with no pipe on it all of it goes to
 /// the air's water, the ledger exact every second, and its shaft turns while it boils.
 #[test]
 fn a_steel_boiler_boils_its_inlets_water_into_the_air() {
@@ -477,7 +477,7 @@ fn loaded(s: &mut Server, heart: Block) {
     }
 }
 
-/// ADR 0XXX: a steel boiler's shaft gets the share of its fire's steam that it boiled and no pipe took: fed about half of what its fire
+/// ADR 0430: a steel boiler's shaft gets the share of its fire's steam that it boiled and no pipe took: fed about half of what its fire
 /// boils, or with a pipe line on its wall taking steam, it turns its loaded shaft clearly slower than one with full inlets and no pipe.
 #[test]
 fn a_steel_boiler_short_of_steam_turns_its_shaft_slower() {
@@ -543,7 +543,7 @@ fn the_boil_costs() {
     eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
-/// ADR 0XXX: a steel boiler with empty inlets, or with no intake, boils nothing and is dry: it climbs as fast as a dry one did, and its
+/// ADR 0430: a steel boiler with empty inlets, or with no intake, boils nothing and is dry: it climbs as fast as a dry one did, and its
 /// shaft gets no steam; with water it climbs as a wet one.
 #[test]
 fn a_steel_boiler_with_no_water_in_its_inlets_is_dry() {
@@ -569,7 +569,7 @@ fn a_steel_boiler_with_no_water_in_its_inlets_is_dry() {
     }
 }
 
-/// ADR 0XXX: a pipe on the boiler's wall takes steam out of what it boiled, the rest goes to the air; a feed pipe on an inlet takes none,
+/// ADR 0430: a pipe on the boiler's wall takes steam out of what it boiled, the rest goes to the air; a feed pipe on an inlet takes none,
 /// nor does an inlet; the ledger exact.
 #[test]
 fn a_pipe_on_its_wall_takes_steam_and_its_feed_pipe_none() {
@@ -596,7 +596,7 @@ fn a_pipe_on_its_wall_takes_steam_and_its_feed_pipe_none() {
     assert_eq!(boiled, in_the_air(&s) - steam + s.pipes.boiled, "what it boiled is in the air and the pipe on its wall");
 }
 
-/// ADR 0XXX: the boiler parted, its inlets turn back into intakes and leave the pipes: their water lies where they stood, the ledger exact.
+/// ADR 0430: the boiler parted, its inlets turn back into intakes and leave the pipes: their water lies where they stood, the ledger exact.
 #[test]
 fn a_parted_boiler_pours_its_inlets_water_out() {
     let (mut s, _l) = server_with(0);
@@ -617,7 +617,7 @@ fn a_parted_boiler_pours_its_inlets_water_out() {
     assert_eq!(s.world.water.counted() - counted, held, "the world's water rose by what they held");
 }
 
-/// ADR 0XXX: joined lines share their steam. A pipe on the wall joined to the feed pipe carries steam into the feed and the inlet,
+/// ADR 0430: joined lines share their steam. A pipe on the wall joined to the feed pipe carries steam into the feed and the inlet,
 /// where it comes back as condensate (a return loop): for a minute the ledger is exact every second and the boiler boils on.
 #[test]
 fn a_wall_pipe_joined_to_the_feed_line_returns_its_steam() {
@@ -647,7 +647,7 @@ fn a_wall_pipe_joined_to_the_feed_line_returns_its_steam() {
     assert!(s.pipes.boiled > 0 && fed, "the wall pipe took steam and its line carried some into the feed pipe");
 }
 
-/// ADR 0XXX: a steam suit fills at a steel boiler only from an inlet that holds its whole take: with a few units in each, none.
+/// ADR 0430: a steam suit fills at a steel boiler only from an inlet that holds its whole take: with a few units in each, none.
 #[test]
 fn a_steel_boiler_with_less_than_a_take_in_its_inlets_fills_no_suit() {
     let (mut s, _l) = server_with(1);
@@ -673,7 +673,7 @@ fn a_steel_boiler_with_less_than_a_take_in_its_inlets_fills_no_suit() {
     assert_eq!(s.removed, removed, "nothing taken for it");
 }
 
-/// ADR 0XXX: a save and its load keep what each inlet holds, and the ledger.
+/// ADR 0430: a save and its load keep what each inlet holds, and the ledger.
 #[test]
 fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
     let (mut s, _l) = server_with(0);
@@ -691,7 +691,7 @@ fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
     assert_eq!(back.water_ledger(), ledger, "the ledger the same");
 }
 
-/// ADR 0XXX: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
+/// ADR 0430: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
 /// beside a steel boiler fills nothing of it but a pipe.
 #[test]
 fn a_pump_fills_a_steel_boiler_through_a_pipe_into_its_inlet() {
@@ -808,7 +808,7 @@ fn a_turned_steel_boiler_forms_and_bursts_whole() {
 }
 
 /// ADR 0402: a pump on a portable boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle
-/// without water. (The steel boiler drinks by pipe only, ADR 0XXX.)
+/// without water. (The steel boiler drinks by pipe only, ADR 0430.)
 #[test]
 fn a_pump_keeps_a_boiler_full() {
     for wet in [true, false] {
@@ -1080,7 +1080,7 @@ fn steamed_pipes(s: &mut Server, at: impl Fn(i32) -> Block, units: i64) -> Vec<B
     pipes
 }
 
-/// ADR 0XXX: the cell picked to burst each second is one that can: an inlet further over than a pipe, which does not burst, does not
+/// ADR 0430: the cell picked to burst each second is one that can: an inlet further over than a pipe, which does not burst, does not
 /// hide the pipe.
 #[test]
 fn an_inlet_over_its_pressure_hides_no_pipe_that_bursts() {

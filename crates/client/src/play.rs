@@ -178,7 +178,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
                 format!("{fill}% full of water at {:.2} bar, {steam}", bar as f32 / 100.0)
             } else if engine::boiler::formed(m) {
-                // (a steel boiler: its water, and what holds it back, ADR 0XXX)
+                // (a steel boiler: its water, and what holds it back, ADR 0430)
                 format!("{}, {}, ", boiler_water(w, b).map_or("no intake".to_string(), |n| format!("water {n} %")), boiler_holds(w, b, true))
             } else {
                 String::new()
@@ -212,14 +212,14 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     }
 }
 
-/// The water the steel boiler at `b` holds (ADR 0XXX): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
+/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
 /// none with no intake.
 pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
     let inlets = engine::boiler::inlets(w, b);
     (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
 }
 
-/// What holds the steel boiler at `b` back (ADR 0XXX, `boiler::holds`): its fire (out, or under 100 C), its water (it boiled less than its
+/// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): its fire (out, or under 100 C), its water (it boiled less than its
 /// fire could) or its demand (its shaft takes less than all its steam), the least of them; "At full power" when none does. `short`: a few
 /// words for the look-at panel.
 pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
@@ -3722,7 +3722,7 @@ mod looked_tests {
         }
     }
 
-    /// ADR 0XXX: a steel boiler's window and panel name the least of its fire, its water and its demand, its fire first on a tie, "at full
+    /// ADR 0430: a steel boiler's window and panel name the least of its fire, its water and its demand, its fire first on a tie, "at full
     /// power" when none holds it back; its water is its inlets' fill, "no intake" with none.
     #[test]
     fn a_steel_boiler_says_what_holds_it_back() {

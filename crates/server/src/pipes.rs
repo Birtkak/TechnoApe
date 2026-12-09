@@ -13,7 +13,7 @@ use glam::IVec3;
 pub(super) const PUMP_HEAD: i64 = 10;
 /// The pressure of a block of head of water, bar.
 const BAR_A_BLOCK: f64 = 0.098;
-/// Units of water a fire of 300 kW boils a second: a block in about 45 s at the steel boiler's full fire (`boil`, ADR 0XXX), and at most
+/// Units of water a fire of 300 kW boils a second: a block in about 45 s at the steel boiler's full fire (`boil`, ADR 0430), and at most
 /// what a portable boiler's fire gives the pipes beside it out of its bucket.
 pub(super) const BOILS: i64 = 91;
 /// How far a bursting pipe or tank hurts, m, and the health it takes beside it, less further off (ADR 0427; taste defaults).
@@ -40,7 +40,7 @@ pub(super) struct Pipes {
 
 impl Server {
     /// What the edits did to the pipes (`changed`, or a save's edits): one put down joins, one taken away or built over
-    /// leaves and pours out what it held. A steel boiler's inlet is a tank of the network (ADR 0XXX).
+    /// leaves and pours out what it held. A steel boiler's inlet is a tank of the network (ADR 0430).
     pub(super) fn note_pipes(&mut self, changed: &[(Block, u16)]) {
         let (pipe, tank) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"));
         for &(b, m) in changed {
@@ -126,7 +126,7 @@ impl Server {
     }
 
     /// Once a second each pipe beside a boiler whose fire burns at 100 C or more takes steam (ADR 0425): whole units, up to the
-    /// boiler's own pressure; of a steel boiler out of what it boiled this second (`left`, ADR 0XXX), never at an inlet's face nor into
+    /// boiler's own pressure; of a steel boiler out of what it boiled this second (`left`, ADR 0430), never at an inlet's face nor into
     /// an inlet (joined lines still share their steam, `Pipes::spread`: a wall pipe joined to the feed line returns its steam to the inlet
     /// as condensate); of a portable boiler out of its bucket, at most what its fire boils in a second
     /// (`BOILS`) and never the bucket's last unit, which the boiler's own boiling ends (a bucket at none would count as one `/give` made).
@@ -165,7 +165,7 @@ impl Server {
     }
 
     /// Every tick the pipes step as often as the water (`steps`); once a second the steel boilers boil (`boil`), the pipes beside a
-    /// boiler take its steam and what none took of a steel boiler's goes to the air's water (ADR 0XXX), each thirsty portable boiler
+    /// boiler take its steam and what none took of a steel boiler's goes to the air's water (ADR 0430), each thirsty portable boiler
     /// beside a pipe drinks from it, and everyone is told the pipes whose fill or pressure changed.
     pub(super) fn pipes(&mut self, steps: u32) {
         if self.pipes.cells.is_empty() && self.pipes.told.is_empty() && self.boilers.hearts.is_empty() {
@@ -189,7 +189,7 @@ impl Server {
         self.tell_boilers();
         self.book_steam(left.values().sum());
         // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
-        // (of those `pipe_burst` takes, ADR 0XXX: an inlet over its pressure would hide a pipe that bursts)
+        // (of those `pipe_burst` takes, ADR 0430: an inlet over its pressure would hide a pipe that bursts)
         let bursts = [BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank")];
         let worst = self.pipes.net.cells().filter(|c| bursts.contains(&self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
         self.pipes.burst.extend(worst.map(|c| c.0));

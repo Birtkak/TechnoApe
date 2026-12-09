@@ -1050,7 +1050,7 @@ def boiler_wall():
 
 
 def boiler_intake():
-    """A boiler casing with a copper flange on one side, where a pipe joins it (ADR 0XXX)."""
+    """A boiler casing with a copper flange on one side, where a pipe joins it (ADR 0430)."""
     m = Parts("boiler intake")
     copper = lambda key: pc.metal(("intake", key), ramp="copper nugget")
     m.box((0, 0, 0), (32, 32, 29), plates(4.2))

@@ -237,7 +237,7 @@ pub fn stream(q: f64, fall: f64) -> (f64, f64) {
 }
 
 /// What a network's parts are in one step: each wheel's stream (speed and depth), the share of its full steam each engine has (0..1,
-/// ADR 0XXX), and whether each load works.
+/// ADR 0430), and whether each load works.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now {
     Wheel { v: f64, depth: f64 },
@@ -564,7 +564,7 @@ mod tests {
         };
         assert_eq!(rate(c, run(2, 1.0, 0.0)), 1.0);
         assert!(rate(c, run(3, 1.0, 0.0)) < 1.0);
-        // (half its steam, half its torque: two are too many, ADR 0XXX)
+        // (half its steam, half its torque: two are too many, ADR 0430)
         assert!(rate(c, run(2, 0.5, 0.0)) < 1.0 && run(0, 0.5, 0.0) > 0.0);
         assert!(run(0, 1.0, 0.0) > 0.9 * speed);
         assert_eq!((run(1, 0.0, 0.0), run(0, 0.0, 1.0)), (0.0, 0.0));

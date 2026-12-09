@@ -895,7 +895,7 @@ pub struct World {
     /// ADR 0418); an empty one is not kept.
     pub told_pipes: FxMap<Block, (u8, u16, u16)>,
     /// Each steel boiler's water and demand, percent of its full power, by its heart, as the server told it (`ToClient::Boilers`, ADR
-    /// 0XXX); one at full power is not kept.
+    /// 0430); one at full power is not kept.
     pub told_boilers: FxMap<Block, (u8, u8)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
