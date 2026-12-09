@@ -746,6 +746,11 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     Ok(Rows { plants, biomes, tree_rolls })
 }
 
+/// Steps through leaves (to any of the 26 cells round, edges and corners too: the willow's curtains hang by their
+/// corners) a leaf may lie from wood and live (leaf decay, the server's `leaves.rs`; the
+/// developer, 2026-12-09: "like mc"): every tree's crown lies within it.
+pub const LEAF_REACH: u32 = 6;
+
 pub static ROWS: LazyLock<Rows> = LazyLock::new(|| parse(include_str!("../../../data/biomes.toml")).unwrap_or_else(|e| panic!("data/biomes.toml: {e}")));
 
 #[cfg(test)]
@@ -1063,6 +1068,36 @@ mod tests {
         assert!(hashes().filter(|&v| span(&tree(shrub, shrub.height[1], v)) == 4).count() >= 32, "a bush with a second clump, four across, now and then");
         let bamboo = named("bamboo");
         assert!(hashes().any(|v| tree(bamboo, bamboo.height[1], v).iter().filter(|(k, b)| b.1 && k.2 == 0).count() >= 3), "a clump of stalks");
+    }
+
+    /// Leaf decay: every leaf a tree grows lies within `LEAF_REACH` steps (of the 26 round) through its leaves of its
+    /// wood, so none of a whole tree falls.
+    #[test]
+    fn every_crown_lies_within_the_leaf_reach() {
+        for p in ROWS.plants.iter().filter(|p| crate::blocks::BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))) {
+            for h in p.height[0]..=p.height[1] {
+                for v in hashes().take(32) {
+                    let t = tree(p, h, v);
+                    let leaf = |k: &(i32, i32, i32)| t.get(k).is_some_and(|(m, w)| !w && *m == p.leaves);
+                    let mut near: std::collections::BTreeMap<(i32, i32, i32), u32> = std::collections::BTreeMap::new();
+                    let mut ring: Vec<(i32, i32, i32)> = t.iter().filter(|(_, (_, w))| *w).map(|(k, _)| *k).collect();
+                    for step in 1..=LEAF_REACH {
+                        let mut next = Vec::new();
+                        for (x, y, z) in ring {
+                            for n in (-1..=1).flat_map(|a| (-1..=1).flat_map(move |b| (-1..=1).map(move |c| (x + a, y + b, z + c)))) {
+                                if leaf(&n) && !near.contains_key(&n) {
+                                    near.insert(n, step);
+                                    next.push(n);
+                                }
+                            }
+                        }
+                        ring = next;
+                    }
+                    let far = t.keys().filter(|k| leaf(k) && !near.contains_key(k)).count();
+                    assert_eq!(far, 0, "{} {h} {v}: {far} leaves past the reach", p.name);
+                }
+            }
+        }
     }
 
     /// ADR 0092: the new species, each with its own log and leaves, in botanically sensible biomes.

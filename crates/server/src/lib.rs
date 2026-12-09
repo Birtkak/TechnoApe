@@ -48,6 +48,7 @@ mod fire;
 mod tiles;
 mod water;
 mod melts;
+mod leaves;
 mod replay;
 mod devtools;
 pub use replay::*;
@@ -577,6 +578,10 @@ pub struct Server {
     /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
+    /// Leaves cut off from wood, by the tick each falls at (`leaves.rs`). Not saved.
+    decay: BTreeSet<(u64, PileKey)>,
+    /// The leaves in `decay`, by cell: each waits once.
+    decaying: BTreeSet<PileKey>,
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,

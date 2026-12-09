@@ -687,6 +687,9 @@ impl Server {
         // the crops grow, or die (simple farming, ADR 0285)
         lap.mark("rigid");
         self.grow(&mut changed);
+        // leaves no wood holds fall a few seconds on (leaf decay), before the falls: what hung from one drops
+        self.note_leaves(&changed);
+        self.drop_leaves(&mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
