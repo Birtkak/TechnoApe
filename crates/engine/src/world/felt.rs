@@ -188,10 +188,7 @@ impl World {
     /// glass, leaves and plants let it through.
     /// shortcut: a wall blocks all radiant heat and passes none by conduction, until blocks' rows carry conductivity,
     /// heat capacity and emissivity.
-    /// In body `bi`'s grid, the one nearest its start (asking `nearest` at each step, None, was most of a frame's rays
-    /// with a break's pieces about: the reference).
-    /// shortcut: a ray never crosses into another body's grid, so a piece touching the one it starts in is not felt;
-    /// upgrade if the heat of a neighbouring piece matters.
+    /// In body `bi`'s grid, the one nearest its start (None asks `nearest` at each step: the reference).
     #[allow(clippy::too_many_arguments)]
     fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
         let grid_at = |q: DVec3| self.grid_in(bi.unwrap_or_else(|| self.nearest(q)), q);
@@ -438,6 +435,9 @@ impl World {
         if let Some(t) = self.flame_heat(b, m) {
             return t;
         }
+        if let Some(d) = BLOCKS.get(m).filter(|d| d.radiates > 0.0) {
+            return d.radiates as f64;
+        }
         let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         // what the dev heat gun put in, as the server told it
         let t = t + self.dev_hot.get(&b).copied().unwrap_or(0.0) as f64;
@@ -586,15 +586,11 @@ mod tests {
         }
     }
 
-    /// With a break's worth of pieces about, a march's rays read their start's body's grid and give the reference's
+    /// A march's rays read their start's body's grid and give the reference's
     /// sets (`nearest` asked at every step) to the bit.
     #[test]
-    fn rays_among_many_bodies_give_the_reference_rays() {
-        let mut w = volcano_world();
-        for k in 0..40 {
-            let f = crate::bodies::Fragment { name: format!("A fragment {}", k + 1), from: 0, size: 8.0, orbit: (5.0 + 0.3 * k as f64, 0.0), cut: None };
-            w.add_fragment(f).unwrap();
-        }
+    fn rays_in_one_bodys_grid_give_the_reference_rays() {
+        let w = volcano_world();
         let b = &w.bodies[0];
         let p = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
         let (mut kept, mut reference) = (Rays::default(), Rays::default());

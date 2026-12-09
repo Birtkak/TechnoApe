@@ -146,7 +146,7 @@ impl Body {
         let d = self.dir(face, ci, cj);
         let (x, y) = self.jittered(b, ci, cj, d);
         let (mx, my) = self.map_xy(s, x, y);
-        if b.map.biome(face, mx, my) != crate::bake::life::ICE {
+        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt_stage(d).is_some() {
             return None;
         }
         let (top, _, river) = self.water_at(face as u8, i, j)?;
@@ -246,7 +246,7 @@ impl Body {
                     // the crown first: between points far apart most trees stand under none, and whether one grows at
                     // all is the dear question
                     seen.clear();
-                    let foot = self.candidate_of(face, cx, cy, true, false, |f| {
+                    let foot = self.candidate_of(face, cx, cy, true, |f| {
                         let p = &ROWS.plants[f.plant];
                         each(f, &mut |x, y, dx, dz, crown| {
                             seen.extend((0..=f.h).rev().find_map(|z| p.cell(crown, f.h, f.v, dx, dz, z).map(|(m, wood)| (x, y, z, m, wood))));
@@ -303,7 +303,7 @@ impl Body {
     /// The ground (`material`) of level-0 column (i, j) of a face: from its cached tile, else computed.
     /// `height`: the column's surface radius when the caller has it (`col_height`'s, to the bit).
     pub fn col_ground(&self, face: u8, i: i32, j: i32, height: Option<f64>) -> [u16; 3] {
-        if self.baked.is_none() && self.piece.is_none() && !self.has_removed() {
+        if self.baked.is_none() && self.scar_epoch() == 0 {
             return self.ground;
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -313,11 +313,7 @@ impl Body {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let d = self.dir(face as usize, ci, cj);
         let h = height.unwrap_or_else(|| self.height_at(face as usize, ci, cj, d, 0));
-        let g = match &self.piece {
-            Some(pc) => self.piece_ground(pc, d, h),
-            None => self.ground_at(face as usize, ci, cj, d, h),
-        };
-        if self.on_cut(d, h) { self.cut_ground(self.rock_at(face as usize, ci, cj, d), h, g) } else { g }
+        self.ground_at(face as usize, ci, cj, d, h)
     }
     /// The body with continents, oceans and a sea (ADR 0020, 0021), and its spawn on land.
     pub fn with_continents(mut self, seed: i32) -> Self {
@@ -337,11 +333,9 @@ impl Body {
     pub fn spawn_point(&self) -> DVec3 {
         self.stand_point(self.spawn)
     }
-    /// Feet on the surface over direction d (from the centre): over the highest ground a step around. Where a break
-    /// took all the ground over d (or left only a cut face deep down), over the nearest direction that has ground a
-    /// quarter of the radius out or more (bugs/2026-12-05_04-31-50: the spawn put the player at Terra's old core).
+    /// Feet on the surface over direction d (from the centre): over the highest ground a step around.
     pub fn stand_point(&self, d: DVec3) -> DVec3 {
-        let d = self.ground_near(d.normalize());
+        let d = d.normalize();
         let a = d.any_orthonormal_vector();
         let b = d.cross(a);
         let mut top: f64 = 0.0;
@@ -350,26 +344,6 @@ impl Body {
         }
         // (a block's top stands up to half a block over its column's height)
         self.centre + d * (top + 0.6 + 0.5 * BLOCK)
-    }
-    /// `d`, or past a break's hole the nearest direction with ground `radius / 4` out or more: rings 1 degree apart,
-    /// 24 directions each (d itself where no direction has it).
-    fn ground_near(&self, d: DVec3) -> DVec3 {
-        let deep = 0.25 * self.radius;
-        if !self.has_removed() || self.height(d) >= deep {
-            return d;
-        }
-        let a = d.any_orthonormal_vector();
-        let b = d.cross(a);
-        (1..=180)
-            .flat_map(|k| {
-                let t = (k as f64).to_radians();
-                (0..24).map(move |j| {
-                    let p = (j as f64) * std::f64::consts::TAU / 24.0;
-                    d * t.cos() + (a * p.cos() + b * p.sin()) * t.sin()
-                })
-            })
-            .find(|&e| self.height(e) >= deep)
-            .unwrap_or(d)
     }
     /// The tide at body-frame direction d in layers over the mean sea (the sea's layers are a metre thick to
     /// within a part in a thousand).
@@ -722,13 +696,8 @@ impl Body {
                         }
                     }
                 }
-                // a fragment's ground is its parent's, a removed cell's face bare deep rock (step 4a of ADR 0340's 4b)
-                if let Some(pc) = &self.piece {
-                    t.g[u + v * P] = self.piece_ground(pc, d, hv);
-                }
-                // (not where a crown or the ice raised a far cell over it)
-                if self.on_cut(d, hv) && t.h[u + v * P] == hv {
-                    t.g[u + v * P] = self.cut_ground(t.rock[u + v * P], hv, t.g[u + v * P]);
+                if self.baked.is_none() {
+                    t.g[u + v * P] = self.ground_at(f, pi, pj, d, hv);
                 }
             }
         }
@@ -772,28 +741,15 @@ impl Body {
             let (f, i, j) = self.locate(d);
             return self.height_at(f, i, j, d, 0);
         }
-        self.cut(self.height_uncut(d), d)
-    }
-    /// `height` without the removed cells (step 4a of ADR 0340's 4b): the land before the break, its scars on it,
-    /// which a fragment carries away. A fragment's: the outermost of its parent's ground in its cell (`piece_height`).
-    pub fn height_uncut(&self, d: DVec3) -> f64 {
-        if self.gas {
-            return self.radius;
-        }
-        if self.baked.is_some() {
-            let (f, i, j) = self.locate(d);
-            return self.height_uncut_at(f, i, j, d, 0);
-        }
         let p = d * self.radius;
-        let h = match (&self.piece, &self.land) {
-            (Some(pc), _) => return Body::piece_height(pc, d),
-            (None, Some(l)) => l.sea_r + l.over_sea(p),
-            (None, None) => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
+        let h = match &self.land {
+            Some(l) => l.sea_r + l.over_sea(p),
+            None => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
         };
         // (the noise land's scars, ADR 0351; a map's are in `height_at`)
         self.scarred(h, d)
     }
-    /// Bounding sphere of a chunk, clamped to the streamed layers (under layer 0 only the core under a hole streams).
+    /// Bounding sphere of a chunk, clamped to the streamed layers.
     pub fn bounds(&self, k: Key) -> Bounds {
         let (b, s) = (k.base(), k.span());
         let (i0, i1, j0, j1) = (b.x as f64, (b.x + s) as f64, b.y as f64, (b.y + s) as f64);

@@ -3,8 +3,7 @@
 //! clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a lamp lit while its network
 //! gives it its full power, and the stores' charge.
 //! shortcut: the stores' charge is not saved (a restart finds every store empty); the machines are found again
-//! among the edits, as the crops are. A machine on a body that never loads (a piece of a broken body that is not
-//! in) waits, left out of every network.
+//! among the edits, as the crops are. A machine on a body that never loads waits, left out of every network.
 use super::*;
 use engine::power::{self, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;

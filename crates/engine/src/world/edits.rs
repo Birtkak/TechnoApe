@@ -76,16 +76,6 @@ impl World {
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
         let body = &self.bodies[b.body as usize];
         let r = body.layer_r(b.pos.z as f64 + 0.5);
-        // a fragment's block is its parent's; a cell taken out of a body is air (step 4a of ADR 0340's 4b)
-        if body.piece.is_some() || body.has_removed() {
-            let p = body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5) * r;
-            if body.piece.is_some() {
-                return body.piece_block(p);
-            }
-            if body.in_removed(p) {
-                return AIR;
-            }
-        }
         let depth = height - r;
         if depth < 0.0 || body.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
@@ -120,7 +110,7 @@ impl World {
         let body = &self.bodies[b.body as usize];
         let solid = if body.gas {
             false
-        } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 || body.piece.is_some() || body.has_removed() {
+        } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 {
             BLOCKS.solid(self.generated_under(b, height))
         } else {
             !body.col_caves(b.face, b.pos.x, b.pos.y).iter().any(|&(lo, hi)| (lo..hi).contains(&b.pos.z))
@@ -137,7 +127,7 @@ impl World {
         Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, &self.sky, self.time) }
     }
     /// Fills the water's aquifer cache for every stored column before the first tick (the first `seep` otherwise
-    /// asks the map for a broken world's thousands of columns on the tick: 2.9 s, `docs/perf-debt.md`). A load may
+    /// asks the map for a big strike's thousands of columns on the tick: 2.9 s). A load may
     /// wait; the tick may not.
     pub fn warm_aquifers(&mut self) {
         let World { bodies, edits, sky, time, water, gases, .. } = self;
@@ -379,21 +369,12 @@ impl World {
         }
         light
     }
-    /// Whether cell b is a cell of the grid one can aim at, dig and build in: a layer under 0 only where a break
-    /// opened the core and it is drawn (`Body::core_open`: by a removed cell's face, or on a piece; step 4a of ADR
-    /// 0340's 4b); elsewhere the core is never reached.
-    pub fn in_grid(&self, b: Block) -> bool {
-        let body = &self.bodies[b.body as usize];
-        // (2 m: a block's reach and some; the chunks drawn there are wider)
-        b.pos.z >= 0 || (body.has_removed() || body.piece.is_some()) && body.core_open(self.block_centre(b) - body.centre, 2.0)
-    }
     /// Whether cell b is a closed floor (ADR 0179): layer 0 of a body with no metal sea under it, which
     /// nothing digs or edits, so nothing is ever open under the grid. From generation 9 (`DEEP_BODIES`) on a body
     /// with the deep grid that is the top of its solid core, iron-nickel (`Body::rock`); on one too small for it, or
     /// in an older world, the old floor of rock.
-    /// Where a break opened the core under it (`in_grid`), layer 0 is open too.
     pub fn closed_floor(&self, b: Block) -> bool {
-        b.pos.z == 0 && self.bodies[b.body as usize].core.is_none() && !self.in_grid(Block { pos: b.pos - IVec3::Z, ..b })
+        b.pos.z == 0 && self.bodies[b.body as usize].core.is_none()
     }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before

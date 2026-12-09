@@ -305,6 +305,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             }
             (hx, hot_y) = (x0, pack_y + rows_h);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0 + wide + SEP, hot_y, SIZE, SIZE]));
+            // the clothes and armour down the top of that column (bugs/2026-12-08_21-01-40: creative could wear nothing)
+            for k in 0..items::WEAR.len() {
+                l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + wide + SEP, gy + k as f32 * step, SIZE, SIZE]));
+            }
             // the offhand (ADR 0321): in that column over the Pack slot and its heading (clear of the grid's scrollbar)
             l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + wide + SEP, hot_y - SIZE - HEAD - 4.0, SIZE, SIZE]));
         }
@@ -675,7 +679,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
             let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (items::WEAR_AT..items::OFFHAND).contains(&(s.1 as usize))).map(|s| s.2).collect();
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the offhand (ADR 0321)");
-            assert_eq!(clothes.len(), if screen == Screen::Inventory { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
+            assert_eq!(clothes.len(), if matches!(screen, Screen::Inventory | Screen::Creative) { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
                 // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
                 assert!(clothes.iter().all(|c| c[1] - 18.0 >= l.ape[1] + l.ape[3] && c[1] + c[3] <= wb[1] - 18.0 && c[0] + c[2] <= l.ape[0] + l.ape[2]), "{at}: {clothes:?} {wb:?}");
@@ -691,7 +695,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 Screen::Creative => 0,
             };
             let want = match screen {
-                Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 2 + (open - items::ROWS_AT),
+                Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 2 + items::WEAR.len() + (open - items::ROWS_AT),
                 Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len() + 1,
                 _ => 9 + (open - items::ROWS_AT) + cells,
             };
@@ -1911,8 +1915,8 @@ impl App {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
             return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
-        // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the inventory's screen, the one that shows it
-        if let Some(k) = items::worn_at(st.item).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
+        if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);

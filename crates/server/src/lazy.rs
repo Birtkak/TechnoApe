@@ -49,7 +49,7 @@ impl Server {
         for (i, r) in done {
             match r {
                 Ok(b) => {
-                    let _ = self.put_body(i, b);
+                    self.put_body(i, b);
                 }
                 Err(e) => {
                     let line = format!("{}'s ground cannot be loaded: {e}", self.world.bodies[i].name);
@@ -116,13 +116,8 @@ impl Server {
         self.loads.running.push((i, rx));
     }
 
-    /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's. Whether it went in (not one in
-    /// already).
-    pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) -> bool {
-        // (a load on its way when a break took the body in, `load_now`)
-        if self.world.loaded(i) {
-            return false;
-        }
+    /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's.
+    pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) {
         let at = self.world.ore_base(i);
         self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
         self.world.put(i, b);
@@ -132,20 +127,6 @@ impl Server {
             c.player.pos = c.phys.pos.to_array();
         }
         self.log(Ev::Body { tick: self.tick, body: i as u16 });
-        true
-    }
-
-    /// Body i's ground in now, on this thread, as `put_body` takes it (a break's body: its pieces are cut from its map,
-    /// `World::load_now`); one that cannot be loaded (another map of its hash) stays a stub, which `shatter` would
-    /// cut from its noise land, so the callers then dig the crater instead of the break.
-    pub(super) fn load_now(&mut self, i: usize) {
-        let Some(load) = self.world.loader(i) else { return };
-        match load() {
-            Ok(b) => {
-                let _ = self.put_body(i, b);
-            }
-            Err(e) => eprintln!("[technoape-server] {}'s ground cannot be loaded for its break: {e}", self.world.bodies[i].name),
-        }
     }
 
     /// The /goto's and map downloads that waited for a body now in.

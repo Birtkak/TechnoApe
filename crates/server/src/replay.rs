@@ -102,7 +102,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                 Some(Ev::Mantle) => Some(1),
                 _ => None,
             };
-            (Server::on_map(&bodies, &[], seed, gen.unwrap_or(0), rx), &evs[1 + gen.is_some() as usize..])
+            (Server::on_map(&bodies, seed, gen.unwrap_or(0), rx), &evs[1 + gen.is_some() as usize..])
         }
     };
     s.dt = dt;

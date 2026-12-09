@@ -99,12 +99,11 @@ fn atmo_phase(mu: f32) -> vec2f {
 }
 
 // where the ray from o along d is marched: the air's near and far side (t0, t1), where it ends (tc: tmax, the sea),
-// and whether it has any air (an eye under the sea level out of the water, a dry crater or a cave: a ray down goes
-// into the planet, no air)
+// and whether it has any air (an eye under the sea level out of the water, on a sea's dried floor or in a crater: the air
+// goes on down as thick as at the sea; a ray down had none, and the haze ended in a line across the land)
 struct AtmoSpan { t0: f32, t1: f32, tc: f32, any: bool };
 fn atmo_span(o: vec3f, d: vec3f, tmax: f32, rg: f32) -> AtmoSpan {
     var out = AtmoSpan(0.0, 0.0, 0.0, false);
-    if (dot(o, o) < rg * rg && dot(o, d) < 0.0) { return out; }
     let top = atmo_sphere(o, d, rg + ATMO_TOP);
     out.t0 = max(top.x, 0.0);
     out.t1 = top.y;

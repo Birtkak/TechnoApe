@@ -376,8 +376,7 @@ fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
 struct FxOut {
-    // invariant: a broken body's pieces' depth and colour passes meet with Equal (frame.rs, `fs_piece_depth`)
-    @builtin(position) @invariant clip: vec4f,
+    @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
     @location(1) normal: vec3f,
     @location(2) uvw: vec3f, // in the cube, 0..1 a side
@@ -672,8 +671,9 @@ fn puff_grid(q: FxP, r: f32) -> PuffGrid {
     // (by each side: near the planet's corners the columns are narrow)
     let m = vec3f(length(i), l, length(j));
     let k = max(r / m, vec3f(1e-3));
-    // (a small billow's are a share of a block, a large one's whole blocks, and more only where it is ten of them across)
-    let c = max(min(exp2(ceil(log2(k * 0.45))), vec3f(1.0)), exp2(ceil(log2(k * 0.15))));
+    // (a small billow's are a share of a block, a large one's whole blocks, and more only where it is ten of them across; twenty
+    // across one over 6 blocks in radius: an impact's were cubes of 100 m)
+    let c = max(min(exp2(ceil(log2(k * 0.45))), vec3f(1.0)), exp2(ceil(log2(k * select(vec3f(0.15), vec3f(0.07), k > vec3f(6.0))))));
     // (the columns j run along the cross or against it, by the face)
     let way = sign(dot(j, cross(i, qp)));
     let n = vec3f(at.g.x, at.g.z, at.g.y * way) / c;
@@ -955,7 +955,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
     var mid = vec3f(0.0);
     var first = -1.0;
     // (a line crosses at most three walls a cube's width)
-    for (var k = 0; k < 64; k++) {
+    for (var k = 0; k < 96; k++) {
         let on = min(min(next.x, min(next.y, next.z)), end);
         if (on - t > 0.01 * w.x && puff_cube(cell, i.at, w, seed, gone) > 0.0) { first = t; mid = (cell + 0.5 - i.at) * w; break; }
         t = on;

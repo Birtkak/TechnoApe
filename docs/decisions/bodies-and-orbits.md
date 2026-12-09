@@ -223,43 +223,6 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
-### A broken body's cells: the parent loses them, a fragment is the parent's grid inside one [0360, 2026-12-02]
-Step 4a of 0340's stage 4b, the terrain half of a break (the developer, 2026-12-02: the biggest piece stays Terra, on its
-grid; the others carry their piece of the planet; then convex cells in place of a hemisphere's remap). A break is a set
-of convex **cells** (`world::Cell`: unit-normal `Plane`s n.q <= d in the body's frame from its centre, a `noise_seed`
-and `noise_amp`); `Cell::cap(dir, radius, depth)` is the one-plane cell beyond a plane, `Cell::for_fraction(R, kept)`
-its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
-- **One predicate** (`Cell::inside`) decides both sides, so their faces meet exactly. A face is roughened by one warp of
-  the point before the planes are asked (value noise on a 6 m lattice, `noise_amp` a way): every cell of one break shares
-  its seed, so they still divide space exactly, and a point farther than the warp's reach from every face skips it. The
-  warp stands in for "noise on the faces, faded where they meet": the fade was there so pieces still fit, which a shared
-  warp gives by itself.
-- **The parent** (`Body::remove(cell)`, kept and invalidating as `add_scar`): a column whose top lies in a removed cell
-  ends at its face (`height`, the far tiles too; under the old `AMP` clamp, down to the centre), every cell inside is air
-  at every depth (`generated_under`, `generate` asks a chunk a cell reaches cell by cell, plants, caves, ores and the deep
-  layers too), and the face (`on_cut`) is the body's deep rock at that depth (the mantle's where it has one) with no
-  plant, soil or water (the sea and a river or lake whose top lies in a cell are none).
-- **A fragment** (`Body::from_cell(parent, cell, t)`, or `with_cell` on a body already made) keeps an `Arc` of its parent
-  and reads it through `t`'s inverse: its block at p is the parent's before the break at T^-1 p inside the cell, air
-  outside (`piece_block`: height, ground, rock, caves, ores and plants of the land before the break); its height along a
-  ray from its centre is the outermost of that ground (`piece_height`), so its old surface tilts towards its rim (down is
-  its own centre; the developer accepted it). It has its **own grid** (n from the farthest of its ground over 4096
-  directions; layers down to an eighth of its radius), whose `generate` asks the predicate at every cell's middle: the
-  streamer, mesher and physics need nothing new, where drawing the parent's chunks under a model matrix needs the
-  renderer and the streamer. `radii(res)` is a body's height over a small cube map, for the far impostor.
-- **Cost** (test profile, `a_fragments_block_and_tile_cost`, the 1536 noise planet): a block asked alone about 4 us, the same as a plain body's (3.9 against 4.0); a
-  height tile 23 ms against a plain body's 4.1 (5.6 times; 0.2 s before the search stepped by the gap) (the ray's search asks the parent's height about six times a column).
-- Shortcuts: the fragment's blocks are the parent's resampled on its own grid (a one-block feature can show twice or not
-  at all); a fragment's deep chunks under the parent's lowest ground show their caves and ores only once dug; its ground
-  under an eighth of its radius is not stored; a ray's search can step over a ridge narrower than its step; a warped face
-  that a column crosses more than once may keep a sliver; a river bed by a face reads the water after the break; "uncut"
-  is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
-- Done by 0362: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire.
-  Still left: a fragment's edits through
-  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p). Collision against the cell
-  rather than a sphere is done (2026-12-02, the speed batch; its hull and separating axes 2026-12-03:
-  `Body::support`, 0358's contact).
-
 ### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
 The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
 four limits of 0354 and 0356 on what such a world draws are gone.
@@ -285,105 +248,6 @@ four limits of 0354 and 0356 on what such a world draws are gone.
 - For 5 bodies nothing drawn changed: the fixed views as before (`lake` flaky as on main).
 Replaces: 0354's lanes and its "only the first 16 get wind seas" and "only the first 32 can cast an eclipse"; 0356's
 "a body past the 256 nearest is not drawn at all" and "only a body whose slot is its number has wind seas".
-
-### Fragments move by live gravity [0358, 2026-12-02]
-Step 3 of 0340's stage 4b: fragments, and every body near them, move by live gravity the server steps, so pieces settle
-round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fixed orbits by rule; the method is
-`reports/Planet break research.md`, "Verlet stays; substeps, rails and snapshots change").
-- **Free bodies** (`bodies::Free`, `World::free` per body): every fragment from when it is made, and a row's body
-  (Terra too, as just the biggest body) from when something touches its motion: a free body has it as its dominant
-  body, one comes within 3 of its own Hill radii, or its mass is set. Its state: the world time, its position and
-  velocity relative to the centre of its **dominant body** `around` (the heavier body of the smallest Hill sphere it lies
-  in, or the sun) in the inertial axes, its mass (`World::set_mass`: the pull goes with it, the velocity stays, so the
-  mass that left took its share of the momentum), its mode, and a fragment's spin about its own +z (a row's body turns
-  as its row does). With no fragment nothing is free and every body is on its analytic orbit, to the bit.
-- **Made with its momentum**: `add_fragment` starts a piece on the circle it was posed on, at that circle's speed and
-  spin, and takes its momentum from its parent (the parent leaves its analytic orbit), so the two's common centre keeps
-  the parent's motion; the parent's other satellites keep theirs (as after a contact pushes a live body).
-- **Modes** (`modes`, each chunk, in a fixed order: heaviest first, then by index): a free body is on **Kepler rails**
-  round its dominant body while no other body (but its own satellites, down the line) is, or could come in the chunk at
-  their speed apart, within 3 of its Hill radii and its orbit does not graze its dominant body; else **live**, and so is
-  every free body within 3 Hill radii of a live one, and the dominant body of one that grazes it (so they touch). A body
-  whose dominant body changes is re-expressed on the new one from every body's inertial motion taken first (Terra made
-  lighter than Luna swaps them in one step). A piece under a ninth of its parent's mass
-  alone beside it rides rails; a heavier one is live with its parent, which then recoils from it.
-- **Step** (`step_free`, `free_to`): chunks of at most 10 s; in each, a half kick, the drift, a half kick (velocity
-  Verlet). A body on rails drifts on its two-body orbit (`kepler`: universal variables, exact on any conic, mu the two
-  masses) and is kicked by every other body and the sun less what they pull its dominant body by (the tides; round the sun, which does not move, nothing less). The live
-  bodies drift together in the inertial frame under their **direct pairwise pull** on each other (each pair once, its
-  force shared, a fixed order, no fused multiply-adds), in substeps of at most 1 s (of at most the server's tick in
-  eight, 1/160 s, while any pair is within twice its radii; and short enough that no pair which could meet moves along
-  each other more than half their half-thicknesses in one, `Body::thin`, so nothing passes through, a sliver and a
-  client's catch-up too), and are kicked by every body not live and the sun **once a chunk** at its
-  ends (one chunk a tick). A step past an hour (a clock set far, a client's first frame) is every free body's two-body
-  orbit alone. G is the one of real gravity (ADR 0180).
-- **Contact** (`contact_along`, after every substep, the pairs from a **sorted sweep** along x): live bodies that
-  overlap are pushed apart to just touching along the axis they overlap least on, of the line between their centres
-  and each one's faces (separating axes; a break's piece is its hull, its cell's planes and tangent planes of its
-  parent's sphere, `Body::support`, so it rests on its flat cut face; any other body its sphere, the line alone), by
-  each other's share of their mass (the
-  parent moves as any body does); the closing speed along that axis goes (restitution 0) and Coulomb friction
-  (mu 0.6) takes up to 0.6 times that from the slide of their grounds along each other (their turning with them), so
-  pieces come to rest on each other: the settling. Friction does not turn them: a body's spin is about its own +z alone.
-- **Amended 2026-12-03** (the review of the speed batch): the push along the line between the centres, with each
-  piece's reach along that line as the depth, was no face's normal, so a piece resting off the middle of another's face
-  was pushed off sideways; now along the separating axis above (the axes across two edges are left out, a shortcut).
-  The substeps' pass-through bound was half the spheres' radii, through which a sliver passed; now its thickness. The
-  close substeps were at least 8 a chunk, so a client's frame of 7 ms took as many as the server's 50 ms tick; now by
-  time, the tick's eighth at most (the server's tick still 8, the same states), so a frame takes what its time needs.
-  The client takes its substeps by its frames' time, not the server's ticks, so a tumbling heap it steps may drift
-  from the server's states between them and snap back when the next one corrects it.
-  A step under a warp (over a tick and a half) holds its substeps to a budget, substeps times live bodies times
-  (live bodies + 32) at most 1e6 (`WORK`, shared by its chunks): past it they are longer than the rules above ask,
-  so a sleep warp beside a heap does not stall the server's tick (a warp of 1800 beside 20 resting pieces: within the
-  budget, 8.6 ms a tick, was 159), a coarser settling then. A step of a tick has no budget: however many pieces, it
-  keeps every substep the pass-through bound asks.
-- **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
-  it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
-  on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.
-- **Frames**: a fragment's sphere of influence is its Hill sphere round its dominant body at its distance now, ended
-  `AMP` short of that body's ground (a player on Terra under a big piece stays Terra's) but at least its own radius and
-  `AMP` (a player on a piece resting on Terra stays the piece's), at most a quarter of the grids' spacing; so a piece
-  most of Terra's mass beside it keeps a frame its size. `add_fragment` refuses a piece bigger than that sphere before
-  its floor. A player on a moving piece stays in its frame. A row's body keeps its sphere
-  of influence when free.
-- **Sync**: the server steps them every tick (the authority; deterministic, so a replay steps them the same) and sends
-  `ToClient::Free` (every free body's state with its dominant body, mass and mode; the last variant) to everyone once a
-  second and to a joining client right after its welcome; a client (and a bot, which stands on them) sets them and
-  steps the same code on its own clock (`set_free`, `free_to`). `net::fits` asks that every body named is there, its
-  dominant body is the sun or another body there with no loop of bodies round each other, all states are of one time,
-  and every number is within reach (`Free::finite`); the states told replace all a client had. A save's are checked the
-  same way on reading.
-- **Saves v24** keep the states after the fragments (`Save::free`); a 23 reads with none and its fragments start on
-  their circles at its time. A recording that starts from a save of 23 or older (`Ev::Loaded`) no longer reads.
-- `/goto <name>` takes the whole rest of the line and the world's rows (`World::find`): `/goto Terra fragment 1`.
-- What stays out: pieces do not merge, and resting pieces are not yet welded into compounds (a `shortcut:` in
-  `contact`; the research's weld and sleep rule is a later step); over a clock jump past an hour pieces neither pull nor
-  touch; a row's body still on its analytic orbit is not pushed (it leaves that orbit when something comes near);
-  the sun does not move; Kepler's trig is the platform's (the client takes the server's states once a second); the
-  command line does not complete a fragment's name; a world before real gravity starts its pieces at its circle's
-  speed, not that gravity's. Cost: `docs/perf-debt.md`.
-Replaces: 0357's analytic circle for a fragment ("live n-body motion is step 3").
-
-### Bodies added at runtime: fragments [0357, 2026-12-02]
-Step 2 of 0340's stage 4b (a planet struck past its binding energy breaks into fragment bodies): a body can be added to
-a running world, saved and sent. A **fragment** (`bodies::Fragment`: name, the body it came from, size, orbit) is the
-last body; its row (`Row::fragment`) is its parent's with its own name, size and orbit, a moon of the body it came from
-posed by the analytic orbit code as any moon, generated from the seed (no bake, no map). `World::add_fragment` builds it
-with `of_sources`' own step and grows every per-body list (the world's `rows`, `lazy`, `gases`, the ledger; the
-client's streamer and map). The world keeps `rows` (the generation's file rows, then a row a fragment) and reads a
-body's row from there by index, not from `data/bodies.toml`.
-- A fragment's grid lies on **-x** (`-MOON_AT` times its index): the rows' grids run along +x, a gas body's ten times as
-  far, so they never meet (body 30's would have been the giant's).
-- Saves **v23** keep the fragments after the bodies' list (a few bytes each; `bodies` lists theirs last); a 22 reads
-  with none. `ToClient::Welcome` carries them (the client adds them in order once the rows' bodies are built, and
-  `known_bodies` counts them); `ToClient::Fragment` tells everyone of a new one (`fits` checks it: from a rocky body
-  there is, numbers finite and over 0, room under 1024).
-- Creative's `/fragment [size]` makes one of the body you stand on, "<name> fragment k", 3 of its radii out.
-- Shortcuts: a fragment is airless (give it its share of the parent's air when the break is played, step 4); it is a
-  moon on its analytic circle (live n-body motion is step 3); a gas body does not break; a recording from the seed
-  replays a fragment only by its /fragment line (a save-based one carries them); a scar on a body past 255 is saved on
-  the wrong body (the save's scars keep a u8 body).
 
 ### The nearest 256 bodies hold the GPU's slots [0356, 2026-12-02]
 The GPU holds 256 bodies (ADR 0354), a world up to 1024 (0355): every word the GPU reads a body from carries its
@@ -778,6 +642,8 @@ Replaces: 0162's field of liquid share x spin alone.
 
 ## No longer holds
 
+- Fragments: bodies added at runtime [0357], moved by live gravity [0358], cut from their parent's cells [0360]. No
+  planet breaks since 0404 (physics-and-destruction.md).
 - (0236 stage 2, 2026-11-26) 0067's tide as a level laid on the sea: the hand-set amplitudes (`TIDE_LUNA` 0.5 m,
   `TIDE_SUN`, a metre at springs) in the worlds before real gravity (derived there too now), `TIDE_HIGH` and the sea's
   quads meshed for it (`sea_high`), the tidal band going wet and dry, `Ground::tide_epoch`'s `retide` waking stored

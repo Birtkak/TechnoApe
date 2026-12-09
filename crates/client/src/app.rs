@@ -99,9 +99,6 @@ pub(crate) struct App {
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
     pub(crate) streamer: Streamer,
-    /// The holes broken into the planet (ADR 0340 4b): each removed cell's `Cell::footprint` so far, and the cones
-    /// as `post.wgsl`'s `holes` (`gi::Holes`).
-    pub(crate) holes: crate::gi::Holes,
     /// The bodies loading on approach (step 6b, `App::bodies_in`), each on a thread of its own, and those whose
     /// map this build cannot make (they stay points).
     pub(crate) body_loads: (Vec<(usize, std::sync::mpsc::Receiver<Result<engine::world::Body, String>>)>, Vec<usize>),
@@ -166,8 +163,6 @@ pub(crate) struct App {
     /// The voxel models and this frame's draws of them (ADR 0047).
     pub(crate) models: models::Models,
     pub(crate) fx_n: u32,
-    /// A broken body's pieces small on screen, drawn as one mesh each (far_piece.rs).
-    pub(crate) pieces: crate::far_piece::Pieces,
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
     /// How many billows of gas lie after those `fx_n`, far to near (`Fx::gas_last`).
@@ -255,6 +250,10 @@ pub(crate) struct App {
     /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
     /// within `play::SIGHT_S`, else dropped.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// The melted ground by body as last told, so what is meshed again (`ToClient::Melts`).
+    pub(crate) melted: Vec<(u16, engine::world::Melt)>,
+    /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
+    pub(crate) front_n: u32,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
     /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
     /// (when told, where it strikes, its way, speed, seconds to go, its glow, its size m)
@@ -443,6 +442,8 @@ pub(crate) struct App {
     /// F3: the overlay of numbers; the last frames' times, the last GPU time, RAM and VRAM now and then, and
     /// what the last frame drew.
     pub(crate) f3: bool,
+    /// F3 shows all its numbers, not the few (`play::brief`).
+    pub(crate) f3_all: bool,
     pub(crate) recent: VecDeque<f32>,
     /// The places the player marked and the file they are kept in (beside the save; none without one).
     pub(crate) waypoints: Vec<nav::Waypoint>,

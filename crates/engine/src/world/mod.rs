@@ -19,16 +19,10 @@ mod heights;
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
-mod cells;
-pub use cells::{Cell, Plane};
 mod solid;
 pub use solid::*;
 mod frames;
 pub use frames::lazy_row;
-mod free;
-pub use free::kepler;
-mod shatter;
-pub use shatter::{Shatter, PER_BREAK, R_MIN};
 mod edits;
 mod far;
 mod water;
@@ -435,7 +429,7 @@ pub struct Body {
     /// Columns per face edge: 32 * m * 2^root_level with a small m, so the chunk quadtree tiles the face.
     pub n: i32,
     pub root_level: u8,
-    /// Radius of the bottom of layer 0. Below it is the core: generated, drawn and dug only where a break opened it.
+    /// Radius of the bottom of layer 0. Nothing below it is stored, meshed or dug.
     pub r0: f64,
     /// Each layer is exp(lnq) times thicker than the one below.
     pub lnq: f64,
@@ -487,12 +481,8 @@ pub struct Body {
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
     /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
-    /// The cells that flew off it when it broke (`Body::remove`): air at every depth inside each.
-    removed: std::sync::RwLock<Vec<Cell>>,
-    /// How many: the cells' fast path (a body with scars alone asks no cell).
-    removed_n: std::sync::atomic::AtomicUsize,
-    /// A fragment's land: its parent's inside a cell, moved (`Body::with_cell`); None for every other body.
-    piece: Option<Box<cells::Piece>>,
+    /// The ground impacts melted (`Body::set_melt`).
+    melts: std::sync::RwLock<Vec<Melt>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.
     baked: Option<Box<Baked>>,
 }
@@ -598,6 +588,63 @@ impl Scar {
         } else {
             0.0
         }
+    }
+}
+
+/// Ground an impact melted (the molten world): everything within `reach` m along the surface of unit direction `dir`,
+/// a crater's floor or a whole planet (`Melt::whole`). The blocks are worked out from it wherever the ground is made
+/// (`Body::melt_ground`), so it is a few bytes to keep and to send whatever its size, and nothing of it is simulated.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Melt {
+    pub dir: DVec3,
+    pub reach: f64,
+    /// How far it will reach: past `reach` while its front still runs round the body (`Melt::at`).
+    pub end: f64,
+    /// The world's time it melted at, s.
+    pub born: f64,
+    /// How far it has cooled: 0 a magma sea, 1 a crust with glowing cracks, 2 cold basalt (`Melt::stage_at`).
+    pub stage: u8,
+}
+
+/// Seconds after the strike a melt's surface is crusted over, and cold: half a day and three days. A taste default.
+pub const CRUSTS_S: f64 = 900.0;
+pub const COLD_S: f64 = 5400.0;
+
+/// Seconds a world-melting strike's front takes to the far side of the body. A taste default: time to run for a cellar.
+pub const FRONT_S: f64 = 40.0;
+
+impl Melt {
+    /// A crater's floor: `reach` m, all of it at once.
+    pub fn sheet(dir: DVec3, reach: f64, born: f64) -> Melt {
+        Melt { dir, reach, end: reach, born, stage: 0 }
+    }
+    /// All of a body `radius` m in radius, from the strike's `reach` m on as its front runs (`FRONT_S`).
+    pub fn whole(dir: DVec3, radius: f64, reach: f64, born: f64) -> Melt {
+        Melt { dir, reach, end: radius * 4.0, born, stage: 0 }
+    }
+    /// How far its front has run by world time `t`, m: `end` once it is round the body.
+    pub fn front(&self, t: f64, radius: f64) -> f64 {
+        let far = radius * std::f64::consts::PI;
+        let run = far * (t - self.born) / FRONT_S;
+        if self.end <= self.reach || run >= far || self.undone(t) { self.end } else { self.reach.max(run) }
+    }
+    /// It at world time `t`: its front a step a second, its surface cooled to its stage.
+    pub fn at(&self, t: f64, radius: f64) -> Melt {
+        Melt { reach: self.front(self.born + (t - self.born).floor(), radius), stage: self.stage_at(t), ..*self }
+    }
+    /// Whether the clock was set back to before it: it is over then, run round and cold, rather than held half way until
+    /// its hour comes again. (A minute's grace: a client's clock may be a little behind the server's.)
+    fn undone(&self, t: f64) -> bool {
+        t < self.born - 60.0
+    }
+    /// Whether unit direction `d` of a body `radius` m in radius lies on it.
+    pub fn over(&self, d: DVec3, radius: f64) -> bool {
+        d.dot(self.dir).clamp(-1.0, 1.0).acos() * radius < self.reach
+    }
+    /// The stage it has cooled to at world time `t`; never hotter than it was (`/time` set back).
+    pub fn stage_at(&self, t: f64) -> u8 {
+        let age = if self.undone(t) { COLD_S } else { t - self.born };
+        self.stage.max((age >= CRUSTS_S) as u8 + (age >= COLD_S) as u8)
     }
 }
 
@@ -749,6 +796,8 @@ impl Facing {
 /// The beds' blocks (ADR 0086, `Body::bed`), looked up once: sand, clay, mud, gravel, dirt.
 static BED: std::sync::LazyLock<[u16; 5]> =
     std::sync::LazyLock::new(|| ["sand", "clay", "mud", "gravel", "dirt"].map(|n| BLOCKS.id(n)));
+/// Melted ground's blocks (`Body::melt_ground`): the magma, the crust with glowing cracks, the cold rock.
+static MOLTEN: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n)));
 static GEN: std::sync::LazyLock<[u16; 3]> =
     std::sync::LazyLock::new(|| [BLOCKS.id("grass"), BLOCKS.id("dirt"), BLOCKS.id("stone")]);
 
@@ -801,16 +850,8 @@ pub const AIR_TOP_M: f64 = 1500.0;
 
 pub struct World {
     pub bodies: Arc<Vec<Arc<Body>>>,
-    /// The rows its bodies were built of (`bodies::of` the generation's, a test's), then a row for each fragment
-    /// added (`add_fragment`): what a body's row is read from by its index, a fragment having none in the file.
+    /// The rows its bodies were built of (`bodies::of` the generation's, a test's).
     pub rows: Vec<crate::bodies::Row>,
-    /// The bodies added at runtime (ADR 0357), in order: they are the last bodies, after the rows built at the start.
-    pub fragments: Vec<crate::bodies::Fragment>,
-    /// Per body, the free state of one that moves by live gravity (ADR 0358: every fragment; None for every row's
-    /// body, posed by the analytic orbits). `step_free` moves them; `pose` reads them.
-    pub free: Vec<Option<crate::bodies::Free>>,
-    /// The seed the bodies were made from (a fragment's ground is its noise).
-    pub seed: i32,
     /// The sky's mechanics, and the world's time in seconds that poses them (ADR 0022).
     pub sky: Sky,
     /// The home's first moon (`bodies::moon`): the body the sky's eclipses, tides and moonlight are of.
@@ -989,12 +1030,6 @@ mod tests;
 
 #[cfg(test)]
 mod water_tests;
-
-#[cfg(test)]
-mod break_tests;
-
-#[cfg(test)]
-mod shatter_tests;
 
 #[cfg(test)]
 mod frame_tests {

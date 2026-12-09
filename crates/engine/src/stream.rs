@@ -404,22 +404,19 @@ pub struct Streamer {
     /// A slot was evicted or every one changed since the last walk: the next frame walks them all.
     dirty: bool,
     /// Per body: a job of its landed, so it is walked again (on its own when nothing else changed, the last walk's
-    /// chunks of the others kept, as when it moves: a break's pieces move every frame, ADR 0362).
+    /// chunks of the others kept, as when it moves).
     dirty_on: Vec<bool>,
     /// Counts the drawn walks, the partial ones too (`Walk::stamp`), and the partial ones since the last full one.
     draw_no: u64,
     partials: u64,
-    /// Per body: the chunks its last walk visited, and the walk (`draw_no`) it was last walked in: a partial walk
-    /// spends `WALK_BUDGET` visits, the most stale bodies first.
-    walk_cost: Vec<u32>,
-    walked_at: Vec<u64>,
-    walk_budget: u32,
     /// The block rows these meshes were asked from (`live::rev`, ADR 0134).
     defs_rev: u64,
     /// The last walk left a cover out for a child out of view: the next frame that looks another way walks.
     look_dirty: bool,
     /// Slots touched since the last frame.
     touched: Vec<Key>,
+    /// A region was touched (`touch_ring`) and not all of it has gone out: `dispatch` keeps what the workers cannot take.
+    behind: bool,
     /// Walks done, for the benchmark line.
     pub walks: u64,
     /// Quad-buffer offsets released since the client last took them: their BLAS go too (ADR 0025, G).
@@ -463,10 +460,6 @@ pub const IN_PX: f64 = 1.0;
 /// A walk of every body after this many partial walks (`select`'s, while only other bodies than the camera's move):
 /// the slots of the others age from the last full one (`evict`).
 const FULL_EVERY: u64 = 60;
-/// The visits a partial walk spends on the bodies other than the camera's own, about 7 ms (bugs/2026-12-04_18-48-59:
-/// a break's pieces fly apart and their meshes land, so every frame re-walked a dozen of them, 50,000 visits, 35 ms).
-/// The most stale go first and at least one a frame; the others are drawn as last walked, and walked in the frames after.
-const WALK_BUDGET: u32 = 12_000;
 pub const OUT_PX: f64 = 0.5;
 
 /// How many pixels across a ball of radius r is from distance d, a pixel being `px` radians.
@@ -503,15 +496,11 @@ impl View {
         let hz = world.bodies.iter().enumerate().filter_map(|(i, b)| {
             let cv = at[i].1 * (b.centre - at[i].0);
             let dc = cv.length();
-            // the core hides what is behind it, less what a break's hole took of it (its floor is drawn in there)
-            let occ = b.r0.min(b.intact_r());
-            // (a fragment's core under 3 degrees across hides next to nothing: 170 pieces' cones were most of a
-            // frame's cull, ADR 0362; so does a core a hole left a small ball of)
-            if dc <= occ || (world.is_fragment(i) && occ < 0.025 * dc) || occ < 0.1 * b.r0 {
+            if dc <= b.r0 {
                 return None;
             }
-            let t2 = dc * dc - occ * occ;
-            Some(Horizon { u: cv / dc, plane: t2 / dc, sin: occ / dc, cos: t2.sqrt() / dc })
+            let t2 = dc * dc - b.r0 * b.r0;
+            Some(Horizon { u: cv / dc, plane: t2 / dc, sin: b.r0 / dc, cos: t2.sqrt() / dc })
         }).collect();
         View { cam, planes, hz, at }
     }
@@ -581,96 +570,23 @@ impl Drop for Streamer {
     }
 }
 
-/// Body `bi`'s chunk tree roots (none for a gas body: step 6a, the sky's shader draws it).
-fn roots_of(world: &World, bi: usize, roots: &mut Vec<Key>) {
-    let b = &world.bodies[bi];
-    if b.gas {
-        return;
-    }
-    let top = (b.layers - 1) >> (5 + b.root_level);
-    for face in 0..6 {
-        for z in 0..=top {
-            for y in 0..b.roots() {
-                for x in 0..b.roots() {
-                    let k = Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) };
-                    // (a fragment's roots outside its cell hold none of its land, ADR 0362)
-                    if !b.piece_misses(k) {
-                        roots.push(k);
-                    }
-                }
-            }
-        }
-    }
-    // one walk down to the deepest floor (`core_open` asks every cell)
-    let lo = if world.is_fragment(bi) { Some(MIN_CORE) } else { b.removed().iter().map(floor_lo).reduce(f64::min) };
-    if let Some(lo) = lo {
-        core_roots(world, bi, lo, roots);
-    }
-    b.ceiling();
-}
-
-/// The roots under layer 0 of body `bi` that may show ground there (`Body::core_open`), those not in `roots` yet,
-/// down to radius `lo`: the core is walked only where a break's hole opens it, or a piece's cell lies (step 4a of
-/// ADR 0340's 4b).
-fn core_roots(world: &World, bi: usize, lo: f64, roots: &mut Vec<Key>) {
-    let b = &world.bodies[bi];
-    if b.gas {
-        return;
-    }
-    let span = CS << b.root_level;
-    let bottom = (b.layer_of(lo) - 1.0).floor() as i32;
-    if bottom >= 0 {
-        return;
-    }
-    for face in 0..6 {
-        for z in bottom.div_euclid(span)..0 {
-            for y in 0..b.roots() {
-                for x in 0..b.roots() {
-                    let k = Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) };
-                    let bd = b.bounds(k);
-                    if b.core_open(bd.c - b.centre, bd.rad) && !roots.contains(&k) {
-                        roots.push(k);
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Chunk k's edge for its detail, m: its nominal one (`Key::edge`), or under layer 0 its real one, as much smaller
-/// as its layers are nearer the centre (with the nominal edge a core near the camera split to its finest everywhere,
-/// its columns all meeting there: 12,000 chunks and 18 ms a walk 10 m from the centre).
-/// On a break's piece, its grid resampled from its own small floor (`r0` an eighth of its radius), every chunk under
-/// its top is as much smaller as its layers are nearer the centre, over layer 0 too (bugs/2026-12-04_18-48-59: buried
-/// near a piece's floor, 72,000 chunks of 2 m asked as if 32 m, 80 ms a walk).
-fn edge(world: &World, k: &Key) -> f64 {
-    let b = &world.bodies[k.body as usize];
-    if world.is_fragment(k.body as usize) {
-        return k.edge() * (b.layer_r((k.base().z + k.span()) as f64) / b.radius).min(1.0);
-    }
-    if k.pos.z >= 0 {
-        return k.edge();
-    }
-    k.edge() * b.layer_r((k.base().z + k.span()) as f64) / b.r0
-}
-
-/// How deep `core_roots` goes under removed cell `cell`: its floor's nearest point to the centre, less the warp
-/// (dozens of the core's thin layers).
-fn floor_lo(cell: &crate::world::Cell) -> f64 {
-    if cell.planes.len() == 1 { cell.planes[0].d.abs() - cell.noise_amp * 3f64.sqrt() } else { 0.0 }.max(MIN_CORE)
-}
-
-/// The ball round a body's centre, m, the core's walk leaves out (`core_roots`): its layers shrink without end there.
-/// Each halving of it costs a few hundred chunks more near the centre (the core's chunks by their real size,
-/// `edge`), so a floor through the centre is open only within a block's half of it.
-const MIN_CORE: f64 = 0.25;
-
 impl Streamer {
     pub fn new(world: &World, cap: u32, opts: Opts) -> Self {
         let (tx, rx) = channel();
         let mut roots = Vec::new();
-        for bi in 0..world.bodies.len() {
-            roots_of(world, bi, &mut roots);
+        // (a gas body has no chunks: step 6a, the sky's shader draws it)
+        for (bi, b) in world.bodies.iter().enumerate().filter(|(_, b)| !b.gas) {
+            let top = (b.layers - 1) >> (5 + b.root_level);
+            for face in 0..6 {
+                for z in 0..=top {
+                    for y in 0..b.roots() {
+                        for x in 0..b.roots() {
+                            roots.push(Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) });
+                        }
+                    }
+                }
+            }
+            b.ceiling();
         }
         Streamer {
             slots: Slots::default(),
@@ -695,6 +611,7 @@ impl Streamer {
             defs_rev: crate::live::rev(),
             look_dirty: false,
             touched: Vec::new(),
+            behind: false,
             walks: 0,
             released: Vec::new(),
             clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
@@ -711,26 +628,11 @@ impl Streamer {
             dirty_on: vec![false; world.bodies.len()],
             draw_no: 0,
             partials: 0,
-            walk_cost: Vec::new(),
-            walked_at: Vec::new(),
-            walk_budget: WALK_BUDGET,
             ready: vec![false; world.bodies.len()],
             size_all: false,
         }
     }
 
-    /// Body `bi`, the next after the bodies this streamer has, added at runtime (ADR 0357; a break adds many at once,
-    /// ADR 0362): its roots, and whether it streams.
-    pub fn add_body(&mut self, world: &World, bi: usize) {
-        assert_eq!(bi, self.on.len(), "the next body");
-        let n = self.roots.len();
-        roots_of(world, bi, &mut self.roots);
-        self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
-        self.on.push(!world.bodies[bi].gas && world.loaded(bi));
-        self.ready.push(false);
-        self.dirty_on.push(false);
-        self.dirty = true;
-    }
     /// Step 6b: which bodies this view streams, by how big each looks (`IN_PX`, `OUT_PX`; the camera's own body
     /// always). One that drops out has its chunks and their quad-buffer room released now. Returns the bodies it
     /// would stream whose ground is not in (`World::loaded`): the caller loads them, and they stream from the first
@@ -782,11 +684,7 @@ impl Streamer {
         let s = k.span();
         let b = &world.bodies[k.body as usize];
         k.pos.z * s < b.layers
-            && ((k.pos.z + 1) * s > 0 || {
-                // under layer 0 only where a hole's or a piece's cell's face is, or a dug cell (`core_roots`)
-                let bd = b.bounds(k);
-                b.core_face_near(bd.c - b.centre, bd.rad) || self.edited.contains(&k)
-            })
+            && (k.pos.z + 1) * s > 0
             && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
     }
 
@@ -796,15 +694,10 @@ impl Streamer {
             return;
         }
         self.edited.clear();
-        // a dug chunk and the 26 round it: a tunnel's wall at its border is the next chunk's face, which under a
-        // piece's layer 0 is walked only for the dig (`in_band`)
-        // shortcut: a neighbour over a face's edge is left out; upgrade if a dig at a face's edge deep in a piece shows a hole
-        for e in world.edits.keys() {
-            for n in 0..27 {
-                let mut k = Key { pos: e.pos + IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1), ..*e };
-                while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
-                    k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
-                }
+        for k in world.edits.keys() {
+            let mut k = *k;
+            while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
+                k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
             }
         }
         self.edited_n = Some(world.edits.len());
@@ -817,7 +710,7 @@ impl Streamer {
     /// Chunk `k` splits for this view: the camera is nearer than `kk` of its edges.
     fn splits(&self, world: &World, view: &View, k: &Key, kk: f64) -> bool {
         let bd = self.slots.get(k).map_or_else(|| world.bodies[k.body as usize].bounds(*k), |s| s.bounds);
-        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * edge(world, k)
+        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge()
     }
 
     /// Chunk `k` draws without its parent's cover: it has a mesh (or is empty), or it splits and all its
@@ -848,7 +741,7 @@ impl Streamer {
             return s.complete.1;
         }
         let bd = s.bounds;
-        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * edge(world, k);
+        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge();
         let done = splits
             && (0..8).all(|i| {
                 let c = k.child(i);
@@ -912,7 +805,7 @@ impl Streamer {
             let still = !moved.contains(&true);
             // (a hidden child's left-out cover: only a new look or place can show its hole; a walk for the same one
             // picks the same, and at detail 8 one that never came, its quad buffer full, walked 6 ms every frame,
-            // ADR 0111; a fragment's move walks it alone, as below)
+            // ADR 0111; another body's move walks it alone, as below)
             let cf = world.frame_at(view.cam);
             let turned = self.look_dirty && self.walk.as_ref().is_none_or(|w| w.planes != view.planes || !near(w, cf, 0.0));
             // a tile raised a ceiling since: the chunks it lets in want a walk (a tile built by physics or a remesh)
@@ -922,32 +815,14 @@ impl Streamer {
                 self.cull(view, prio_mul, out, reqs, st);
                 return;
             }
-            // only the bodies that moved (or a fragment's job landed), the camera's own if the look turned, and those
+            // only the bodies that moved (or a job of theirs landed), the camera's own if the look turned, and those
             // whose cover hung on the look are walked; every other body's chunks are kept as the last walk drew them,
-            // its asks asked again (a break's 170 pieces move every frame, ADR 0362; riding one, its own meshes land
-            // every frame and the rest still wait for theirs: a full walk of all, 15 ms a frame, bugs/2026-12-03_17-28-50);
-            // a full walk at least every `FULL_EVERY` frames, which slots age from
-            let mut walk_b: Vec<bool> = match &self.walk {
+            // its asks asked again; a full walk at least every `FULL_EVERY` frames, which slots age from
+            let walk_b: Vec<bool> = match &self.walk {
                 // (`by_view` is a look-dependent choice: a frame whose look did not turn re-picks the same cover)
-                Some(w) if w.cams.len() == cams.len() => (0..moved.len()).map(|b| moved[b] || (turned && (w.by_view[b] || b == cf))).collect(),
-                _ => vec![true; moved.len()],
+                Some(w) => (0..moved.len()).map(|b| moved[b] || (turned && (w.by_view[b] || b == cf))).collect(),
+                None => vec![true; moved.len()],
             };
-            self.walk_cost.resize(cams.len(), 0);
-            self.walked_at.resize(cams.len(), 0);
-            if self.walk.as_ref().is_some_and(|w| w.cams.len() == cams.len()) {
-                let mut order: Vec<usize> = (0..walk_b.len()).filter(|&b| walk_b[b] && b != cf).collect();
-                order.sort_by_key(|&b| self.walked_at[b]);
-                let mut spent = 0;
-                for (n, b) in order.into_iter().enumerate() {
-                    if n > 0 && spent + self.walk_cost[b] > self.walk_budget {
-                        // (still due: a look turned for it is not lost once the look is saved as walked)
-                        walk_b[b] = false;
-                        self.dirty_on[b] = true;
-                    } else {
-                        spent += self.walk_cost[b];
-                    }
-                }
-            }
             let partial = !self.dirty && !lifted && self.partials < FULL_EVERY && walk_b.contains(&false);
             if partial {
                 // the others' touched chunks, as a frame that only culls asks them
@@ -1013,8 +888,7 @@ impl Streamer {
         let slots = &self.slots;
         let known = |k: &Key, i: u32| (!self.slow_walk && i != NONE && slots.slab[i as usize].live && slots.slab[i as usize].key == *k).then_some(i);
         // the look-ahead passes over a body too far for its camera to split a root (its roots would only repeat the
-        // drawn walk's asks): riding a break's piece, or flying, it walked all 170 bodies every fourth frame
-        // (bugs/2026-12-03_17-28-50); the slow walk, the reference, walks them all
+        // drawn walk's asks); the slow walk, the reference, walks them all
         // The look-ahead splits 10 % earlier: its camera is a straight-line guess, and a chunk the real camera
         // only grazes (a few frames inside the split distance) would otherwise never be requested ahead.
         let kk = if draw { self.opts.k } else { self.opts.k * 1.1 };
@@ -1027,7 +901,7 @@ impl Streamer {
                 reach[b] = match known(k, i) {
                     Some(i) => {
                         let bd = &slots.slab[i as usize].bounds;
-                        k.level > 0 && (bd.c - view.cam_in(k.body)).length() - bd.rad < kk * edge(world, k)
+                        k.level > 0 && (bd.c - view.cam_in(k.body)).length() - bd.rad < kk * k.edge()
                     }
                     None => self.in_band(world, *k),
                 };
@@ -1038,13 +912,11 @@ impl Streamer {
             .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
             .collect();
         let (mut holes_on, mut missing_on) = (vec![0u32; self.on.len()], vec![0u32; self.on.len()]);
-        let mut visits_on = vec![0u32; self.on.len()];
         let mut by_view_on = vec![false; self.on.len()];
         let (stamp, leaf_stamp) = (self.draw_no, self.walk_frame);
         let frame = self.frame;
         while let Some((k, covered, id, root)) = stack.pop() {
             self.visits += 1;
-            visits_on[k.body as usize] += 1;
             let id = if id == NONE { self.slots.make(k, frame, || world.bodies[k.body as usize].bounds(k)) } else { id };
             if root != NONE {
                 self.root_ids[root as usize] = id;
@@ -1053,8 +925,8 @@ impl Streamer {
             slot.last_seen = frame;
             let (bd, needs_job, pending, hurry) = (slot.bounds, slot.needs_job(), slot.state == State::Pending, slot.hurry());
             let d = ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0);
-            if k.level > 0 && d < kk * edge(world, &k) {
-                if !draw && d >= self.opts.k * edge(world, &k) && needs_job {
+            if k.level > 0 && d < kk * k.edge() {
+                if !draw && d >= self.opts.k * k.edge() && needs_job {
                     // split only because of the look-ahead margin: the real camera may still want this chunk itself
                     reqs.push((d * prio_mul + REFINE, k));
                 }
@@ -1098,7 +970,7 @@ impl Streamer {
                     empty_leaves &= s.is_some_and(|s| {
                         s.state == State::Empty
                             && !s.needs_job()
-                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * edge(world, &c))
+                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * c.edge())
                     });
                     // as `all` over the children, stopping at the first that neither draws nor is out of view
                     let bounds = s.map(|s| s.bounds);
@@ -1184,11 +1056,6 @@ impl Streamer {
             }
         }
         if draw {
-            for b in 0..visits_on.len().min(self.walk_cost.len()) {
-                if walked.as_ref().is_none_or(|w| w[b]) {
-                    (self.walk_cost[b], self.walked_at[b]) = (visits_on[b], self.draw_no);
-                }
-            }
             let mut cams = cams;
             // the bodies not walked keep their counts and the camera they were walked for
             if let (Some(w), Some(o)) = (&walked, &old) {
@@ -1267,7 +1134,7 @@ impl Streamer {
     pub fn dispatch(&mut self, world: &World, reqs: &mut Vec<(f64, Key)>) {
         // no worker free: nothing goes out, whatever the order
         if self.inflight >= self.opts.max_inflight {
-            reqs.clear();
+            self.keep_behind(reqs);
             return;
         }
         // nearest first, as a stable sort hands them out (ties in the order asked), but sorted only as far as the
@@ -1295,6 +1162,19 @@ impl Streamer {
                 }
                 self.send(world, reqs[i as usize].1);
             }
+        }
+        self.keep_behind(reqs);
+    }
+
+    /// Empties `reqs`. While a touched region is behind, its chunks still to go out are touched again: a still camera's
+    /// frames ask only the touched ones, and a mesh that lands in place calls no walk.
+    fn keep_behind(&mut self, reqs: &mut Vec<(f64, Key)>) {
+        if self.behind {
+            let mut seen: FxMap<Key, ()> = FxMap::default();
+            let left = reqs.iter().map(|r| r.1).filter(|k| self.slots.get(k).is_some_and(|s| s.state != State::Pending && s.needs_job()) && seen.insert(*k, ()).is_none());
+            let left: Vec<Key> = left.collect();
+            self.behind = !left.is_empty() || self.inflight > 0;
+            self.touched.extend(left);
         }
         reqs.clear();
     }
@@ -1472,15 +1352,6 @@ impl Streamer {
                     let d = &mut w.draws[(s.drawn_at.1 - w.first) as usize].0;
                     (d.off, d.len, d.counts, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still, d.low) = (off, len, counts, water, cut, ray_cut, fluff, glass, still, low);
                 }
-                // a drawn mesh gone empty: its range is released above and may be handed on in this pass, and the walk
-                // budget may keep its body's last list some frames (`walk_budget`): it draws nothing until walked
-                (State::Ready { .. }, _, Some(w)) if s.drawn_at.0 == w.stamp => {
-                    let d = &mut w.draws[(s.drawn_at.1 - w.first) as usize].0;
-                    (d.len, d.counts, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still, d.low) = (0, [0; 6], 0, 0, 0, 0, 0, 0, 0);
-                    self.dirty_on[r.key.body as usize] = true;
-                }
-                // (its body walked again, alone if nothing else changed: while a break's world streams in, its home's
-                // and moon's meshes landing walked all 170 bodies every few frames, bugs/2026-12-03_17-28-50)
                 _ => self.dirty_on[r.key.body as usize] = true,
             }
             s.state = new;
@@ -1577,9 +1448,17 @@ impl Streamer {
     /// A scar reshaped body `body`'s land within `reach_m` of unit direction `dir` (ADR 0351): every chunk there, at
     /// every level, gets a new version.
     pub fn touch_region(&mut self, world: &World, body: u16, dir: DVec3, reach_m: f64) {
+        self.touch_ring(world, body, dir, 0.0, reach_m);
+    }
+    /// `touch_region` from `from_m` on only: the ring a front ran over.
+    pub fn touch_ring(&mut self, world: &World, body: u16, dir: DVec3, from_m: f64, reach_m: f64) {
         let b = &world.bodies[body as usize];
-        let near = |bd: &Bounds| (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius < reach_m + bd.rad;
+        let near = |bd: &Bounds| {
+            let far = (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius;
+            far < reach_m + bd.rad && far > from_m - bd.rad
+        };
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();
+        self.behind = true;
         for k in keys {
             if let Some(sl) = self.slots.get_mut(&k) {
                 // (not urgent: a scar's region is thousands of chunks)
@@ -1587,40 +1466,6 @@ impl Streamer {
                 self.touched.push(k);
             }
         }
-    }
-
-    /// Cell `cell` taken out of body `body` (ADR 0340 4b): every chunk it reaches meshed again, and one wholly in it
-    /// emptied at once, no job asked (a break's cap is thousands of chunks, which took half a minute to mesh away).
-    pub fn cut_out(&mut self, world: &World, body: u16, cell: &crate::world::Cell) {
-        let b = &world.bodies[body as usize];
-        let p = cell.planes[0];
-        self.touch_region(world, body, -p.n, (-p.d / b.radius).clamp(-1.0, 1.0).acos() * b.radius + 64.0);
-        let n = self.roots.len();
-        core_roots(world, body as usize, floor_lo(cell), &mut self.roots);
-        self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
-        // (`Cell::inside`'s rule for a ball: its warp moves no point farther than noise_amp * sqrt 3)
-        let gone = |bd: &Bounds| cell.margin(bd.c - b.centre) < -bd.rad - cell.noise_amp * 3f64.sqrt();
-        let (alloc, released) = (&mut self.alloc, &mut self.released);
-        for (k, sl) in self.slots.iter_mut() {
-            if k.body != body || !gone(&sl.bounds) {
-                continue;
-            }
-            // (a build in the cap stays, its edits with it: its chunk is meshed again, not emptied)
-            if self.edited.contains(&k) {
-                sl.want_v += 1;
-                continue;
-            }
-            if let State::Ready { off, len, .. } = sl.state {
-                alloc.release(off, len);
-                released.push(off);
-            }
-            // (a job in flight lands older than this and is dropped, `apply`; the touch above may miss a slot over a
-            // small cap's rim, so the version moves here too)
-            sl.state = State::Empty;
-            sl.want_v += 1;
-            sl.shown_v = sl.want_v;
-        }
-        self.dirty = true;
     }
 
     /// Tile `t` became wet or dry: the chunks that draw its generated water (levels up to 4) are meshed again.
@@ -1651,7 +1496,7 @@ impl Streamer {
                     released.push(off);
                 }
                 // only its body is walked again (a full walk of all after every eviction was 50 ms every 30 frames
-                // among a break's pieces, bugs/2026-12-04_18-48-59)
+                // with many bodies)
                 if let Some(d) = dirty_on.get_mut(s.key.body as usize) {
                     *d = true;
                 }
@@ -1981,128 +1826,19 @@ mod tests {
         }
     }
 
-    /// A body added at runtime (ADR 0357) streams as any other: a camera over its ground draws its chunks, and the
-    /// streamer's lists hold it.
+    /// Land changed over a whole region under a still camera: every chunk drawn is meshed again, however few the workers
+    /// take at once (the melting world's rings stayed green: an ask past `max_inflight` was forgotten, 2026-12-09).
     #[test]
-    fn a_fragment_added_streams_in() {
-        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+    fn a_region_touched_is_all_meshed_again_under_a_still_camera() {
+        let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
-        let b = w.add_fragment(crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap();
-        s.add_body(&w, b);
-        let f = &w.bodies[b];
-        let cam = f.centre + DVec3::Z * (f.radius + 40.0);
-        assert_eq!(w.frame_at(cam), b);
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        assert!(s.seen(&w, &view, 1000.0).is_empty(), "its ground is in: generated from the seed");
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 20.0;
+        settle(&mut s, &w, cam);
+        s.touch_region(&w, 0, w.bodies[0].spawn, w.bodies[0].radius * 4.0);
         let out = settle(&mut s, &w, cam);
-        assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the fragment's chunks are drawn");
-        assert!(s.ready(b));
-    }
-
-    /// A break's pieces (ADR 0362) come into the world together, then into the streamer one by one: each streams, a
-    /// camera over a piece draws its chunks (the client crashed taking them in: "the last body").
-    #[test]
-    fn a_breaks_pieces_stream_in() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), DVec3::NEG_Y, 5, 3).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for b in added.clone() {
-            s.add_body(&w, b);
-        }
-        let b = added.start;
-        let f = &w.bodies[b];
-        let d = DVec3::Z;
-        let cam = f.centre + d * (f.height(d) + 20.0);
-        assert_eq!(w.frame_at(cam), b);
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        assert!(s.seen(&w, &view, 1000.0).is_empty());
-        let out = settle(&mut s, &w, cam);
-        assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the piece's chunks are drawn");
-    }
-
-    /// The home's hole after a break (ADR 0340 4b) is drawn from far by a streamer that had settled over it
-    /// before, as the client cuts the cap out (`cut_out`): the same chunks a fresh streamer draws.
-    #[test]
-    fn a_breaks_hole_is_drawn_by_a_streamer_that_saw_the_ground_before() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        let cam = w.bodies[0].centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (r * 4.0);
-        let mut old = Streamer::new(&w, 1 << 22, opts);
-        old.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-        settle(&mut old, &w, cam);
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for b in added.clone() {
-            old.add_body(&w, b);
-        }
-        old.cut_out(&w, 0, &p.cap);
-        // the next frame, before any job lands, draws nothing wholly in the cap: the hole shows at once
-        let inside = |s: &Streamer, k: &Key| s.slots.get(k).is_some_and(|sl| p.cap.margin(sl.bounds.c - w.bodies[0].centre) < -sl.bounds.rad - p.cap.noise_amp * 3f64.sqrt());
-        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-        old.frame += 1;
-        old.select(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), true, 1.0, &mut out, &mut reqs, &mut st);
-        let held = out.iter().filter(|d| d.key.body == 0 && d.len > 0 && inside(&old, &d.key)).count();
-        assert_eq!(held, 0, "{held} of {} chunks drawn wholly in the cap", out.len());
-        old.dispatch(&w, &mut reqs);
-        // the pieces fly every frame as in the game: the walks are the pieces' alone (ADR 0362)
-        for _ in 0..600 {
-            w.time += 1.0 / 60.0;
-            w.free_to(w.time);
-            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-            old.apply(usize::MAX, &mut st, |_, _| {});
-            old.frame += 1;
-            old.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-            old.dispatch(&w, &mut reqs);
-            if old.frame % 30 == 0 {
-                old.evict(120);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        let mut fresh = Streamer::new(&w, 1 << 22, opts);
-        let home = |s: &mut Streamer| {
-            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-            let mut v: Vec<(Key, u32)> = settle(s, &w, cam).into_iter().filter(|d| d.key.body == 0).map(|d| (d.key, d.len)).collect();
-            v.sort_by_key(|(k, n)| (k.face, k.level, k.pos.x, k.pos.y, k.pos.z, *n));
-            v
-        };
-        let (a, b) = (home(&mut old), home(&mut fresh));
-        let only_old: Vec<_> = a.iter().filter(|x| !b.contains(x)).collect();
-        let only_fresh: Vec<_> = b.iter().filter(|x| !a.contains(x)).collect();
-        assert!(only_old.is_empty() && only_fresh.is_empty(), "{} drawn, {} only by the old streamer {:?}, {} only by a fresh one {:?}", a.len(), only_old.len(), &only_old[..only_old.len().min(5)], only_fresh.len(), &only_fresh[..only_fresh.len().min(5)]);
-    }
-
-    /// A build inside the cap a break removes is not cut out with the ground: the server keeps an edit there, so its
-    /// chunk is meshed again over the hole instead of being emptied.
-    #[test]
-    fn a_build_in_a_breaks_cap_is_not_cut_out() {
-        let mut w = World::new(768, 256, 7);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        let cam = w.bodies[0].centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (r * 4.0);
-        let mut old = Streamer::new(&w, 1 << 22, opts);
-        old.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-        settle(&mut old, &w, cam);
-        // a stone two metres over the ground where the break will come
-        let d = DVec3::Y;
-        let b = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) + 2.0));
-        w.set_block(b, crate::blocks::BLOCKS.id("stone"));
-        old.touch_block(&w, b);
-        let p = w.plan_break(0, d * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for bi in added {
-            old.add_body(&w, bi);
-        }
-        old.cut_out(&w, 0, &p.cap);
-        let c = w.block_centre(b);
-        let edited = &old.edited;
-        let (k, sl) = old.slots.iter().find(|(k, sl)| k.body == 0 && edited.contains(k) && (sl.bounds.c - c).length() < sl.bounds.rad).expect("the build's chunk was streamed");
-        assert!(!matches!(sl.state, State::Empty), "the build's chunk was cut out ({k:?})");
-        assert!(sl.want_v > sl.shown_v, "the build's chunk is meshed again over the hole");
+        let stale = out.iter().filter(|d| d.key.body == 0 && s.slots.get(&d.key).is_some_and(|sl| sl.shown_v < sl.want_v)).count();
+        assert_eq!(stale, 0, "of {} drawn", out.len());
     }
 
     /// A mesh on its way to a slot dropped since is not the new slot's of that chunk (a body turned off and on): both
@@ -2154,282 +1890,14 @@ mod tests {
         assert!(st.requests > 0, "finer chunks asked for");
     }
 
-    /// A break's hole reaching under layer 0 has its floor drawn there too, in the core (no layer under 0 was ever
-    /// streamed: one saw the stars through the planet): over the hole, every floor cell under layer 0 is in a drawn
-    /// chunk that is not hidden, whether the streamer saw the break come (`cut_out`) or began after it.
+    /// A body that moves walks only itself: the frame after Luna moved draws what a walk of every body draws, and
+    /// visits a fraction of its chunks. An eviction of her slots walks her alone too.
     #[test]
-    fn a_breaks_floor_in_the_core_is_drawn() {
-        floor_drawn(World::with_grid(768, 256, 7, None, None, 0.0, 0));
-    }
-
-    /// `a_breaks_floor_in_the_core_is_drawn` on the baked 4 km Terra (the bake cached in saves/bakes; `--ignored`).
-    #[test]
-    #[ignore]
-    fn a_breaks_floor_in_the_core_is_drawn_baked() {
-        floor_drawn(World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144)), None, 0.0, 0));
-    }
-
-    fn floor_drawn(mut w: World) {
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        let mut old = Streamer::new(&w, 1 << 22, opts);
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for bi in added {
-            old.add_body(&w, bi);
-        }
-        old.cut_out(&w, 0, &p.cap);
-        let b = &w.bodies[0];
-        let (a, d) = (-p.cap.planes[0].n, -p.cap.planes[0].d);
-        assert!(d < b.r0, "the destroyer's cap reaches under layer 0: its floor {d:.0} m from the centre, layer 0 at {:.0} m", b.r0);
-        let cam = b.centre + a * (3.0 * r);
-        // points of the cut plane under layer 0 (its own ground there: no other cell over it), as directions
-        let side = a.any_orthonormal_vector();
-        let floor: Vec<DVec3> = (1..40)
-            .flat_map(|k| (0..12).map(move |m| (k, m)))
-            .map(|(k, m)| a * d + DQuat::from_axis_angle(a, m as f64 * std::f64::consts::TAU / 12.0) * side * (r * k as f64 / 40.0))
-            .filter(|&q| (0.1 * r..b.r0).contains(&q.length()) && b.in_removed(q + a * 8.0) && !b.in_removed(q - a * 8.0))
-            .collect();
-        assert!(floor.len() > 50, "{} floor points under layer 0", floor.len());
-        eprintln!("the floor {d:.0} m from the centre, layer 0 at {:.0} m, {} points", b.r0, floor.len());
-        for (name, s) in [("cut out", &mut old), ("fresh", &mut Streamer::new(&w, 1 << 22, opts))] {
-            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-            let out = settle(s, &w, cam);
-            let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body == 0 && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
-            // the cell just under the face or just over it (the warp moves the face up to 7 m)
-            let open: Vec<DVec3> = floor
-                .iter()
-                .copied()
-                .filter(|&q| {
-                    !(-8..=8).any(|o| {
-                        let x = q + a * o as f64;
-                        let (f, i, j) = b.locate(x.normalize());
-                        holds(f as u8, IVec3::new(i.floor() as i32, j.floor() as i32, b.layer_of(x.length()).floor() as i32))
-                    })
-                })
-                .collect();
-            assert!(open.is_empty(), "{name}: {} of {} floor cells under layer 0 in no drawn chunk, as {:?}", open.len(), floor.len(), open.first());
-        }
-    }
-
-    /// A floor through the centre is drawn close to it (`floor_lo`: its plane's distance, here half a metre, or
-    /// `MIN_CORE`): seen from inside the hole, every point of the plane from 1 m out to a twentieth of the radius lies
-    /// in a drawn chunk (there the core's walk stopped before).
-    #[test]
-    fn a_floor_through_the_centre_is_drawn_near_it() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        // the cap over the plane 0.001 R under the centre
-        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: 0.001 * r }], noise_seed: 1, noise_amp: 0.0 });
-        let b = &w.bodies[0];
-        let cam = b.centre + DVec3::new(0.01, 0.3, 0.02) * r;
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-        let out = settle(&mut s, &w, cam);
-        let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body == 0 && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
-        let (mut n, mut open) = (0, Vec::new());
-        for k in 0..24 {
-            let rho = 1.0 * (0.05 * r / 1.0f64).powf(k as f64 / 23.0);
-            for m in 0..8 {
-                let t = m as f64 * std::f64::consts::TAU / 8.0 + k as f64;
-                let q = DVec3::new(rho * t.cos(), -0.001 * r, rho * t.sin());
-                n += 1;
-                // the cell just under the plane
-                let x = q - DVec3::Y * 0.02 * q.length().max(1.0);
-                let (f, i, j) = b.locate(x.normalize());
-                // a point on a cube edge locates one past the face's last cell
-                let last = b.n - 1;
-                if !holds(f as u8, IVec3::new((i.floor() as i32).min(last), (j.floor() as i32).min(last), b.layer_of(x.length()).floor() as i32)) {
-                    open.push(q);
-                }
-            }
-        }
-        assert!(open.is_empty(), "{} of {n} floor points near the centre in no drawn chunk, the nearest {:.2} m from it", open.len(), open.iter().map(|q| q.length()).fold(f64::MAX, f64::min));
-    }
-
-    /// What the core's walk costs under a floor through the centre, the camera near it and far (`--ignored
-    /// --nocapture`): slots, visits and chunks drawn.
-    #[test]
-    #[ignore]
-    fn a_floor_through_the_centre_walk_cost() {
-        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.001 * r }], noise_seed: 1, noise_amp: 0.0 });
-        let c = w.bodies[0].centre;
-        for (name, cam) in [("3 R over", c + DVec3::Y * 3.0 * r), ("0.3 R over", c + DVec3::Y * 0.3 * r), ("10 m over the centre", c + DVec3::new(0.0, 10.0, 0.0)), ("2 m over the centre", c + DVec3::new(0.3, 2.0, 0.1))] {
-            let mut s = Streamer::new(&w, 1 << 24, opts);
-            let t = Instant::now();
-            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-            let out = settle(&mut s, &w, cam);
-            let core = out.iter().filter(|d| d.key.pos.z < 0 && d.len > 0).count();
-            s.dirty = true;
-            let (mut o, mut q, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-            let (t2, v0) = (Instant::now(), s.visits);
-            s.select(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), true, 1.0, &mut o, &mut q, &mut st);
-            eprintln!("{name}: settled in {:.1} s, {} slots, {} drawn ({core} in the core), a walk {:.2} ms and {} visits", t.elapsed().as_secs_f64(), s.slots.len(), out.len(), t2.elapsed().as_secs_f64() * 1e3, s.visits - v0);
-        }
-    }
-
-    /// A break's piece has its ground drawn under its own layer 0 too (an eighth of its radius from its centre, where
-    /// its grid stopped: a slab cut near its centre was open there): every change between rock and air along rays
-    /// from its centre under that layer lies in a drawn chunk that is not hidden.
-    #[test]
-    fn a_pieces_ground_under_its_layer_0_is_drawn() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        let added = w.shatter(&p).unwrap();
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        let (mut faces, mut open) = (0, Vec::new());
-        for bi in added {
-            let b = &w.bodies[bi];
-            // the rock and air changes under its layer 0, down to a twentieth of its radius
-            let mut at: Vec<DVec3> = Vec::new();
-            for k in 0..400 {
-                let (z, t) = (1.0 - 2.0 * (k as f64 + 0.5) / 400.0, k as f64 * 2.399963);
-                let u = DVec3::new((1.0 - z * z).sqrt() * t.cos(), (1.0 - z * z).sqrt() * t.sin(), z);
-                let mut q = 0.05 * b.radius;
-                while q + 0.25 < b.r0 {
-                    if (b.piece_block(u * q) != 0) != (b.piece_block(u * (q + 0.25)) != 0) {
-                        at.push(u * (q + 0.125));
-                    }
-                    q += 0.25;
-                }
-            }
-            if at.is_empty() {
-                continue;
-            }
-            faces += at.len();
-            let cam = b.centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (3.0 * b.radius);
-            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
-            let out = settle(&mut s, &w, cam);
-            let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body as usize == bi && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
-            for x in at {
-                let (f, i, j) = b.locate(x.normalize());
-                // (a point on a cube edge locates one past the face's last cell)
-                let last = b.n - 1;
-                if !holds(f as u8, IVec3::new((i.floor() as i32).min(last), (j.floor() as i32).min(last), b.layer_of(x.length()).floor() as i32)) {
-                    open.push((bi, x));
-                }
-            }
-        }
-        assert!(faces > 0, "a piece has ground under its layer 0");
-        assert!(open.is_empty(), "{} of {faces} changes of rock and air under a piece's layer 0 in no drawn chunk, as {:?}", open.len(), open.first());
-    }
-
-    /// A camera in a piece's rock near its centre (bugs/2026-12-04_18-48-59: 200,000 visits and 60,000 asks a walk,
-    /// 100 ms) walks only the chunks near its cell's faces under layer 0: a chunk wholly inside the cell there is
-    /// solid rock and shows nothing, unless it was dug.
-    #[test]
-    fn a_camera_inside_a_pieces_rock_walks_only_its_faces() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        let added: Vec<usize> = w.shatter(&p).unwrap().collect();
-        // the piece with the most rock round a point a tenth of its radius from its centre
-        let mut best = None;
-        for &bi in &added {
-            let b = &w.bodies[bi];
-            for k in 0..200 {
-                let (z, t) = (1.0 - 2.0 * (k as f64 + 0.5) / 200.0, k as f64 * 2.399963);
-                let u = DVec3::new((1.0 - z * z).sqrt() * t.cos(), (1.0 - z * z).sqrt() * t.sin(), z);
-                let q = u * 0.1 * b.radius;
-                let solid = (0..26).filter(|&n| b.piece_block(q + DVec3::new((n % 3) as f64 - 1.0, (n / 3 % 3) as f64 - 1.0, (n / 9) as f64 - 1.0) * 0.05 * b.radius) != 0).count();
-                if best.is_none_or(|(_, _, s)| solid > s) {
-                    best = Some((bi, q, solid));
-                }
-            }
-        }
-        let (bi, q, solid) = best.unwrap();
-        assert!(solid >= 20, "no piece has rock round a point near its centre ({solid} of 26)");
-        // one walk's asks on the piece, and its visits, from a fresh streamer with the camera at `cam`
-        let asks = |w: &World, cam: DVec3| {
-            let mut s = Streamer::new(w, 1 << 22, opts);
-            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
-            s.seen(w, &view, 1e-3);
-            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-            s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-            (reqs.iter().filter(|r| r.1.body as usize == bi).count(), s.visits)
-        };
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        let cam = w.bodies[bi].centre + q;
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        s.seen(&w, &view, 1e-3);
-        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-        let under: Vec<&Key> = reqs.iter().map(|r| &r.1).filter(|k| k.body as usize == bi && k.pos.z < 0).collect();
-        let b = &w.bodies[bi];
-        let inside: Vec<&&Key> = under.iter().filter(|k| { let bd = b.bounds(***k); !b.core_face_near(bd.c - b.centre, bd.rad) }).collect();
-        assert!(inside.is_empty(), "{} of {} asks under layer 0 wholly inside the piece's cell, as {:?}", inside.len(), under.len(), inside.first());
-        // a dug cell deep inside is walked all the same: the level-0 chunk under the camera
-        let (f, i, j) = b.locate(q.normalize());
-        let at = IVec3::new(i.floor() as i32, j.floor() as i32, b.layer_of(q.length()).floor() as i32);
-        let k = Key { body: bi as u16, face: f as u8, level: 0, pos: at.div_euclid(IVec3::splat(CS)) };
-        let bd = b.bounds(k);
-        assert!(!b.core_face_near(bd.c - b.centre, bd.rad), "the camera's chunk is near a face: pick another point");
-        assert!(!s.in_band(&w, k), "an undug chunk wholly inside the cell is walked");
-        let dug = Block { body: bi as u16, face: f as u8, pos: at };
-        w.set_block(dug, crate::blocks::AIR);
-        assert_eq!(w.edit(dug), Some(crate::blocks::AIR), "the dig did not take");
-        s.mark_edited(&w);
-        assert!(s.in_band(&w, k), "a dug chunk inside the cell is not walked");
-        // buried over its layer 0, where its grid's columns crowd (each chunk a fraction of its nominal edge), the walk
-        // splits chunks by their real size (`edge`)
-        let b = &w.bodies[bi];
-        let cam = b.centre + q.normalize() * b.layer_r(b.layer_of(b.r0) + 0.25 * (b.layer_of(b.radius) - b.layer_of(b.r0)));
-        // (31,407 asks split by the nominal edge, 20,034 by the real one)
-        let (asked, visits) = asks(&w, cam);
-        assert!(asked <= 25_000, "buried near the piece's floor: {asked} asks, {visits} visits");
-    }
-
-    /// A piece's chunk wholly out of its cell is air at once, before its height tile (bugs/2026-12-04_18-48-59: nine in ten
-    /// of a break's jobs came out empty, 40 ms each): every cell of it read one by one (an edit of air forces that
-    /// path, the reference) is air too.
-    #[test]
-    fn a_pieces_chunk_out_of_its_cell_is_air_as_its_cells_say() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        let added: Vec<usize> = w.shatter(&p).unwrap().collect();
-        let mut seen = 0;
-        for &bi in &added {
-            let b = &w.bodies[bi];
-            for level in 0..3u8 {
-                let e = b.n >> (5 + level);
-                for (face, x, y) in (0..6u8).flat_map(|f| (0..e).flat_map(move |x| (0..e).map(move |y| (f, x, y)))).step_by(7) {
-                    for z in 0..(b.layers >> (5 + level)).max(1) {
-                        let k = Key { body: bi as u16, face, level, pos: IVec3::new(x, y, z) };
-                        if !b.piece_misses(k) || seen >= 400 {
-                            continue;
-                        }
-                        seen += 1;
-                        assert!(matches!(crate::world::generate_raw(b, k, &[]), Gen::Empty), "{k:?} out of its cell is not air");
-                        assert!(matches!(crate::world::generate_raw(b, k, &[(0, crate::blocks::AIR)]), Gen::Empty), "{k:?}: its cells hold ground");
-                    }
-                }
-            }
-        }
-        assert!(seen > 50, "only {seen} chunks out of a cell looked at");
-    }
-
-    /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every
-    /// body draws, and visits a fraction of its chunks.
-    #[test]
-    fn moving_pieces_walk_alone_and_draw_as_a_full_walk() {
+    fn a_moving_moon_walks_alone_and_draws_as_a_full_walk() {
         let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for b in added.clone() {
-            s.add_body(&w, b);
-        }
-        // over the home's far side from the break, the pieces some kilometres off
         let cam = w.bodies[0].centre + DVec3::X * (r + 300.0);
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
         assert!(s.seen(&w, &view, 1e-3).is_empty());
@@ -2440,8 +1908,7 @@ mod tests {
             v
         };
         for _ in 0..3 {
-            w.time += 20.0;
-            w.free_to(w.time);
+            w.time += 200.0;
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
@@ -2453,72 +1920,15 @@ mod tests {
             let v0 = s.visits;
             s.select(&w, &view, true, 1.0, &mut full, &mut reqs2, &mut st2);
             let all = s.visits - v0;
-            assert!(part > 0 && part * 3 < all, "the pieces walked alone: {part} visits against {all}");
+            assert!(part > 0 && part * 3 < all, "Luna walked alone: {part} visits against {all}");
             assert_eq!(keys(&out), keys(&full), "the same chunks drawn");
             assert_eq!((st.missing, st.holes), (st2.missing, st2.holes));
         }
-    }
-
-    /// A break's pieces all moving walk the camera's own body and at most `walk_budget` visits of the others a frame,
-    /// the most stale first (bugs/2026-12-04_18-48-59: a dozen re-walked every frame, 35 ms); within as many frames as
-    /// there are bodies every one is walked and it draws what a walk of all does. An eviction walks only the bodies it
-    /// took slots from, not all of them.
-    #[test]
-    fn moving_pieces_spend_a_walk_budget_and_none_starves() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        for b in w.shatter(&p).unwrap() {
-            s.add_body(&w, b);
-        }
-        let cam = w.bodies[0].centre + DVec3::X * (r + 300.0);
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        assert!(s.seen(&w, &view, 1e-3).is_empty());
-        settle(&mut s, &w, cam);
-        let keys = |out: &[DrawChunk]| {
-            let mut v: Vec<(Key, bool)> = out.iter().map(|d| (d.key, d.hidden)).collect();
-            v.sort_by_key(|(k, h)| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z, *h));
-            v
-        };
-        s.walk_budget = 1;
-        w.time += 20.0;
-        w.free_to(w.time);
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        let n = w.bodies.len();
-        let mut out = Vec::new();
-        for frame in 0..n {
-            let at = s.walked_at.clone();
-            let (mut reqs, mut st) = (Vec::new(), FrameStats::default());
-            out.clear();
-            no_raise(&mut s);
-            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-            let others = (0..n).filter(|&b| b != w.frame_at(cam) && s.walked_at[b] != at[b]).count();
-            assert!(others <= 1, "frame {frame}: {others} bodies besides the camera's walked on a budget of one");
-        }
-        let (mut full, mut reqs2, mut st2) = (Vec::new(), Vec::new(), FrameStats::default());
-        s.dirty = true;
-        s.select(&w, &view, true, 1.0, &mut full, &mut reqs2, &mut st2);
-        assert_eq!(keys(&out), keys(&full), "every body walked within {n} frames draws what a walk of all does");
-        // a drawn mesh of a piece gone empty (its range released, maybe handed on in the same pass) draws nothing
-        // from the kept list while the budget keeps its body unwalked
-        let k = full.iter().find(|d| d.len > 0 && d.key.body as usize != w.frame_at(cam)).expect("a piece's drawn chunk").key;
-        let v = s.slots.get(&k).unwrap().shown_v;
-        s.slots.get_mut(&k).unwrap().inflight = true;
-        s.inflight += 1;
-        s.tx.send(JobResult { key: k, version: v, epoch: s.slots.get(&k).unwrap().epoch, mesh: None, us: 0.0, wait_us: 0.0, clim: 0, facing: None }).unwrap();
-        s.apply(usize::MAX, &mut FrameStats::default(), |_, _| {});
-        let kept = s.walk.as_ref().unwrap().draws.iter().find(|(d, _)| d.key == k).expect("still in the kept list").0;
-        assert_eq!((kept.len, kept.water, kept.still), (0, 0, 0), "an emptied chunk keeps drawing its released range");
-        // an eviction (every slot of a far piece unseen) walks only its body
-        let piece = n - 1;
-        let f = s.walk_frame;
-        for sl in s.slots.slab.iter_mut().filter(|sl| sl.live && sl.key.body as usize == piece) {
+        for sl in s.slots.slab.iter_mut().filter(|sl| sl.live && sl.key.body == 1) {
             sl.last_seen = 0;
         }
-        s.evict(f.max(1));
-        assert!(!s.dirty && s.dirty_on[piece], "an eviction of one piece's slots dirtied {} (all: {})", if s.dirty_on[piece] { "it" } else { "not it" }, s.dirty);
+        s.evict(s.walk_frame);
+        assert!(!s.dirty && s.dirty_on[1] && !s.dirty_on[0], "{:?}, all: {}", s.dirty_on, s.dirty);
     }
 
     /// A chunk changed again while the job of its last change is out is asked for once that older mesh lands, though
@@ -2557,22 +1967,14 @@ mod tests {
         assert_eq!(s.walks, walks, "without a walk");
     }
 
-    /// Riding a piece after a break (bugs/2026-12-03_17-28-50, 5 fps): its own meshes land every frame, the look turns
-    /// and the other pieces still wait for jobs, yet a frame walks only the piece ridden; the rest are kept, their asks
-    /// carried, and it draws and asks what a walk of every body does.
+    /// On Luna her own meshes land every frame, the look turns and Terra still waits for jobs, yet a frame walks only
+    /// Luna; Terra's chunks are kept, her asks carried, and it draws and asks what a walk of every body does.
     #[test]
-    fn riding_a_piece_walks_it_alone_while_the_others_still_ask() {
-        let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+    fn the_cameras_body_walks_alone_while_the_others_still_ask() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for b in added.clone() {
-            s.add_body(&w, b);
-        }
-        let rode = added.start;
-        let f = &w.bodies[rode];
+        let f = &w.bodies[1];
         let cam = f.centre + DVec3::Z * (f.height(DVec3::Z) + 300.0);
         assert!(s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3).is_empty());
         settle(&mut s, &w, cam);
@@ -2587,18 +1989,17 @@ mod tests {
             v.dedup();
             v
         };
-        // another piece's drawn chunk changed and waits for its job
-        let other = s.walk.as_ref().unwrap().draws.iter().map(|d| d.0.key).find(|k| k.body as usize != rode && k.body as usize >= added.start).unwrap();
+        // a drawn chunk of Terra changed and waits for its job
+        let other = s.walk.as_ref().unwrap().draws.iter().map(|d| d.0.key).find(|k| k.body == 0).unwrap();
         s.slots.get_mut(&other).unwrap().want_v += 1;
         s.touched.push(other); // as `touch_block` does
-        // (the pieces held still: their moves are `moving_pieces_walk_alone_and_draw_as_a_full_walk`'s)
         // a look that turned, without culling anything differently: the last plane still holds every point
         let mut planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         planes[0].w = 1e6;
         for _ in 0..3 {
             let view = View::new(cam, planes, &w);
-            // the ridden piece's mesh landed, the look turned
-            (s.dirty_on[rode], s.look_dirty) = (true, true);
+            // a mesh of Luna's landed, the look turned
+            (s.dirty_on[1], s.look_dirty) = (true, true);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
             no_raise(&mut s);
@@ -2610,29 +2011,22 @@ mod tests {
             no_raise(&mut s);
             s.select(&w, &view, true, 1.0, &mut full, &mut reqs2, &mut st2);
             let all = s.visits - v0;
-            assert!(part > 0 && part * 2 < all, "the ridden piece walked alone: {part} visits against {all}");
+            assert!(part > 0 && part < all, "Luna walked alone: {part} visits against {all}");
             assert_eq!(keys(&out), keys(&full), "the same chunks drawn");
-            assert!(asks(&reqs).contains(&other), "the other piece's ask carried");
+            assert!(asks(&reqs).contains(&other), "Terra's ask carried");
             assert_eq!(asks(&reqs), asks(&reqs2), "the same chunks asked");
             assert_eq!((st.missing, st.holes), (st2.missing, st2.holes));
         }
     }
 
-    /// The look-ahead over a break's pieces (bugs/2026-12-03_17-28-50: riding one, or flying, it walked all 170 bodies
-    /// every fourth frame): it passes over the bodies too far for its camera to split a root, whose roots the drawn
-    /// walk asks for already. The camera stands on the home's far side, so the break's pieces lie beyond their own
-    /// split distance (the home's roots are larger and stay walked).
+    /// The look-ahead passes over the bodies too far for its camera to split a root (Luna, from Terra), whose roots the
+    /// drawn walk asks for already.
     #[test]
-    fn the_look_ahead_passes_over_far_pieces() {
-        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
+    fn the_look_ahead_passes_over_far_bodies() {
+        let w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
-        let added = w.shatter(&p).unwrap();
-        for b in added.clone() {
-            s.add_body(&w, b);
-        }
         let cam = w.bodies[0].centre + DVec3::X * (r + 300.0);
         let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         let view = View::new(cam, planes, &w);
@@ -2656,61 +2050,21 @@ mod tests {
         let (looked, got) = look(&mut s);
         // (what it leaves out, the far bodies' roots, the drawn walk asks)
         assert!(got.iter().all(|k| want.contains(k)), "an ask the walk of every body does not make");
-        let far: Vec<usize> = added.clone().filter(|&b| {
-            s.roots.iter().filter(|k| k.body as usize == b && s.in_band(&w, **k)).all(|k| {
-                let bd = w.bodies[b].bounds(*k);
-                (bd.c - ahead.cam_in(k.body)).length() - bd.rad >= opts.k * 1.1 * edge(&w, k)
-            })
-        }).collect();
-        assert!(!far.is_empty(), "no piece is beyond the look-ahead's split distance");
-        // it visits no chunk of theirs, and the drawn walk asks every root of them, so nothing goes unasked
-        let visited: Vec<Key> = s.slots.iter().filter(|(k, sl)| sl.last_seen == s.frame && far.contains(&(k.body as usize))).map(|(k, _)| *k).collect();
-        assert!(visited.is_empty(), "the look-ahead visited {} chunks of far pieces, as {:?}", visited.len(), visited[0]);
+        assert!(s.roots.iter().filter(|k| k.body == 1).all(|k| {
+            let bd = w.bodies[1].bounds(*k);
+            (bd.c - ahead.cam_in(1)).length() - bd.rad >= opts.k * 1.1 * k.edge()
+        }), "Luna is within the look-ahead's split distance");
+        // it visits no chunk of hers, and the drawn walk asks every root of her, so nothing goes unasked
+        let visited: Vec<Key> = s.slots.iter().filter(|(k, sl)| sl.last_seen == s.frame && k.body == 1).map(|(k, _)| *k).collect();
+        assert!(visited.is_empty(), "the look-ahead visited {} chunks of Luna, as {:?}", visited.len(), visited[0]);
         assert!(looked < all, "the look-ahead walked {looked} chunks of {all}");
         let asked: std::collections::HashSet<Key> = reqs.iter().map(|r| r.1).collect();
-        let roots: Vec<&Key> = s.roots.iter().filter(|k| far.contains(&(k.body as usize)) && s.in_band(&w, **k)).collect();
-        assert!(roots.len() >= far.len(), "{} roots of {} far pieces", roots.len(), far.len());
+        let roots: Vec<&Key> = s.roots.iter().filter(|k| k.body == 1 && s.in_band(&w, **k)).collect();
+        assert!(!roots.is_empty());
         let unasked = roots.iter().filter(|k| !asked.contains(k)).count();
-        assert_eq!(unasked, 0, "of {} roots of far pieces the drawn walk does not ask", roots.len());
+        assert_eq!(unasked, 0, "of {} roots of Luna the drawn walk does not ask", roots.len());
         let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !asked.contains(k)).collect();
         assert!(missed.is_empty(), "asked by neither walk: {:?}", &missed[..missed.len().min(4)]);
-    }
-
-    /// What a walk costs over a broken planet's pieces as they fly (`--ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn a_walk_over_a_breaks_pieces_cost() {
-        let mut w = World::with_grid(1536, 256, 7, None, None, 0.0, 0);
-        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
-        let mut s = Streamer::new(&w, 1 << 22, opts);
-        let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
-        let t = std::time::Instant::now();
-        let added = w.shatter(&p).unwrap();
-        eprintln!("{} pieces: shatter {:.1} ms", added.len(), t.elapsed().as_secs_f64() * 1e3);
-        for b in added.clone() {
-            s.add_body(&w, b);
-        }
-        eprintln!("{} roots", s.roots.len());
-        let cam = w.bodies[0].centre + DVec3::X * (r + 300.0);
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        s.seen(&w, &view, 1e-3);
-        settle(&mut s, &w, cam);
-        for k in 0..10 {
-            w.time += 1.0 / 60.0;
-            w.free_to(w.time);
-            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-            let (t, v0) = (std::time::Instant::now(), s.visits);
-            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-            eprintln!("frame {k}: select {:.2} ms, {} visits, {} drawn, {} asked, {} slots", t.elapsed().as_secs_f64() * 1e3, s.visits - v0, out.len(), reqs.len(), s.slots.slab.len());
-        }
-        s.dirty = true;
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
-        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
-        let (t, v0) = (std::time::Instant::now(), s.visits);
-        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
-        eprintln!("a full walk: {:.2} ms, {} visits", t.elapsed().as_secs_f64() * 1e3, s.visits - v0);
     }
 
     /// A player in a cave deep under the ground (W4): the chunks around it are fine ones, meshed with the
@@ -3011,7 +2365,7 @@ mod tests {
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
             let splits = |k: &Key| {
                 let bd = w.bodies[k.body as usize].bounds(*k);
-                (bd.c - view.cam_in(k.body)).length() - bd.rad < opts.k * 1.1 * edge(&w, k)
+                (bd.c - view.cam_in(k.body)).length() - bd.rad < opts.k * 1.1 * k.edge()
             };
             let far: Vec<bool> = (0..w.bodies.len()).map(|b| !s.roots.iter().any(|k| k.body as usize == b && splits(k))).collect();
             assert!(!far[0] && far.iter().any(|f| *f), "the home near, another body far");
@@ -3023,7 +2377,7 @@ mod tests {
                 no_raise(s);
                 s.select(&w, &view, draw, 1.0, &mut out, &mut reqs, &mut st);
                 let key = |k: &Key| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z);
-                // (the look-ahead passes over the bodies too far to split a root, `the_look_ahead_passes_over_far_pieces`:
+                // (the look-ahead passes over the bodies too far to split a root, `the_look_ahead_passes_over_far_bodies`:
                 // its slow walk asks for their roots alone, which are left out here)
                 let far = |k: &Key| !draw && far[k.body as usize];
                 let mut o: Vec<_> = out.iter().map(|d| (key(&d.key), d.off, d.len, d.hidden, d.dist.to_bits())).collect();

@@ -31,7 +31,6 @@ struct Post {
     /// The scattered air (ADR 0342, post.wgsl `atmo`): the sea radius (0: off) and the overcast's share; the sun
     /// above the air.
     atmo: [[f32; 4]; 2],
-    holes: [[f32; 4]; HOLES],
     /// The clouds' last picture (post.wgsl `cl_vp`, `cl_move`).
     cl_vp: [[f32; 4]; 4],
     cl_move: [f32; 4],
@@ -83,39 +82,6 @@ impl CloudView {
         let turned = |p: f32, q: f32| (p - q).abs().min(64.0 - (p - q).abs()) * a[7][1];
         let step = (self.cam - old.cam).as_vec3();
         (self.cf == 0 && old.cf == 0 && step.length() < 20.0 && near(4, 2e-3) && near(5, 1e-3) && near(6, 1e-3) && turned(a[7][0], b[7][0]) < 1.0 && a[7][1..] == b[7][1..]).then_some(step)
-    }
-}
-
-/// The most holes in the planet the clouds keep out of (post.wgsl `holes`).
-pub(crate) const HOLES: usize = 8;
-
-/// The cones over the cells taken out of the planet, for the clouds: no cloud over a hole (`Cell::footprint` at
-/// its radius, each worked out once).
-#[derive(Default)]
-pub(crate) struct Holes {
-    seen: Vec<Option<(glam::DVec3, f64)>>,
-    /// As post.wgsl's `holes`: the widest first, the unused a cone no direction is in (w 2); empty before the first.
-    pub(crate) cones: Option<[[f32; 4]; HOLES]>,
-}
-
-impl Holes {
-    /// Catches up with the body's removed cells, `PER_FRAME` at most a call (a cell of many planes takes 4096
-    /// samples: a break of hundreds must not stall the frame thread); the cones to draw.
-    pub(crate) fn update(&mut self, body: &engine::world::Body) -> [[f32; 4]; HOLES] {
-        const PER_FRAME: usize = 2;
-        if self.seen.len() < body.removed_count() || self.cones.is_none() {
-            let cells = body.removed();
-            let new = &cells[self.seen.len().min(cells.len())..];
-            self.seen.extend(new.iter().take(PER_FRAME).map(|c| c.footprint(body.radius)));
-            let mut v: Vec<_> = self.seen.iter().flatten().collect();
-            v.sort_by(|a, b| a.1.total_cmp(&b.1));
-            let mut out = [[0.0, 1.0, 0.0, 2.0]; HOLES];
-            for (o, (d, c)) in out.iter_mut().zip(v) {
-                *o = [d.x as f32, d.y as f32, d.z as f32, *c as f32];
-            }
-            self.cones = Some(out);
-        }
-        self.cones.unwrap()
     }
 }
 
@@ -746,7 +712,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], holes: [[f32; 4]; HOLES], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -781,7 +747,6 @@ impl Gi {
                 amb: tune.3,
                 clouds,
                 atmo,
-                holes,
                 cl_vp: cl_vp.to_cols_array_2d(),
                 cl_move,
             };
@@ -1111,13 +1076,14 @@ mod tests {
             [far, v(0.0, 20000.0, rg + 1300.0, 0.0), sun(20.0)], // 7 high over it
             [far, v(0.0, 20000.0, rg + 3000.0, 0.0), sun(20.0)], // 8 past the air
             [eye, v(1.0, 0.0, 0.02, 0.0), sun(-89.99)],        // 9 midnight, the sun at the nadir
-            [v(0.0, 0.0, rg - 30.0, 1e9), v(0.3, 0.0, -1.0, 0.0), sun(70.0)], // 10 a dry crater under the sea level, looking down
+            [v(0.0, 0.0, rg - 200.0, 1500.0), v(0.0, 1.0, 0.002, 0.0), sun(70.0)], // 10 a dried sea's floor, land just over the level
             [v(0.0, 0.0, rg + 40.0, 1e9), v(0.0, 1.0, 0.0, 0.0), sun(70.0)], // 11 the sky the way case 3's ground lies
             ground(300.0),                                     // 12 ground 300 m away
             [v(0.0, 0.0, rg + 2.0, 1450.0), v(0.0, 0.0, 1.0, 0.0), sun(70.0)], // 13 a cloud overhead, just under the air's top
             // 14, 15 land 400 m off from 150 m up, a ray just over the sea's horizon (16 degrees down there) and one just under
             [v(0.0, 0.0, rg + 150.0, 400.0), v(0.0, 15.5f32.to_radians().cos(), -15.5f32.to_radians().sin(), 0.0), sun(70.0)],
             [v(0.0, 0.0, rg + 150.0, 400.0), v(0.0, 16.3f32.to_radians().cos(), -16.3f32.to_radians().sin(), 0.0), sun(70.0)],
+            [v(0.0, 0.0, rg - 200.0, 1500.0), v(0.0, 1.0, -0.002, 0.0), sun(70.0)], // 16 land just under case 10's
         ];
         let Some(o) = atmo_on_gpu(&cases) else { return };
         let (l, t) = (|i: usize| glam::Vec3::from_slice(&o[i][0][..3]), |i: usize| glam::Vec3::from_slice(&o[i][1][..3]));
@@ -1132,7 +1098,8 @@ mod tests {
         assert!(l(6).element_sum() > 2.0 * l(7).element_sum() && l(7).element_sum() > 0.01, "a rim thinning upwards: {} {}", l(6), l(7));
         assert!(l(8) == glam::Vec3::ZERO && t(8) == glam::Vec3::ONE, "nothing past the air: {} {}", l(8), t(8));
         assert!(l(9).is_finite() && t(9).is_finite() && l(9).max_element() < 0.05, "a dark finite sky at midnight: {} {}", l(9), t(9));
-        assert!(l(10) == glam::Vec3::ZERO, "no air down into the planet: {}", l(10));
+        // (it had no air under the level: the haze ended in a line across a dried sea's floor, 2026-12-09)
+        assert!(l(10).min_element() > 0.0 && (l(10) - l(16)).abs().max_element() < 0.02 * l(10).max_element(), "no line at the eye's level under the sea's: {} {}", l(10), l(16));
         // the air before land is the light the unbroken ray would give, as much of it as is gathered by the land:
         // the sky's colour that way, dimmer. By the sky's gain on the short path alone 300 m of air was half as
         // much again in blue as in red, a blue wash over all that is seen from a hill (the developer, 2026-12-02:

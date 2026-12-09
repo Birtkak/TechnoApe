@@ -647,7 +647,8 @@ colour = [0.95, 0.96, 1.0]
 name = "meteor fireball"
 # (bugs/2026-12-05_04-29-10: a flat white square) round billows, a white-hot core in an orange sheath
 count = 6
-start = "point"
+start = "box"
+box = [1.8, 1.8, 1.8]
 speed = [0.0, 3.0]
 gravity = 0.0
 drag = 3.0
@@ -674,7 +675,8 @@ glow = 8.0
 [[effect]]
 name = "meteor smoke"
 count = 1
-start = "point"
+start = "box"
+box = [1.2, 1.2, 1.2]
 speed = [0.0, 1.0]
 gravity = 0.0
 rise = 0.2
@@ -795,31 +797,69 @@ gravity = 1.0
 drag = 0.02
 ground = "die"
 life = [4.0, 12.0]
-size = [3.0, 9.0]
+size = [1.2, 4.0]
 look = "square"
 gradient = [[0.0, "lamp"], [0.15, "stone dark"], [1.0, "dirt"]]
 glow = 2.0
 spin = 3.0
 
+# the ground it throws, as blocks (fx.rs `throw_blocks`: more and faster the larger the crater)
+[[effect]]
+name = "impact blocks"
+count = 60
+start = "cone"
+angle = 62
+speed = [9.0, 32.0]
+gravity = 1.0
+drag = 0.02
+ground = "die"
+life = [5.0, 14.0]
+size = [0.7, 1.4]
+look = "debris"
+spin = 4.0
+
 [[effect]]
 name = "impact cloud column"
+count = 40
 rate = 4
 start = "box"
-box = [220.0, 10.0, 220.0]
-speed = [5.0, 30.0]
-up = 60.0
+box = [110.0, 60.0, 110.0]
+speed = [2.0, 12.0]
+up = 45.0
 gravity = 0.0
 rise = 3.0
 spread = 1.5
 drag = 0.15
 life = [20.0, 30.0]
-size = [50.0, 110.0]
+size = [20.0, 45.0]
 size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 2.2]]
 shrink = 0.3
 look = "square"
 face = "puff"
 gradient = [[0.0, "stone dark"], [0.3, "stone"], [1.0, "stone light"]]
 noise = { strength = 8.0, scale = 120.0, speed = 0.3 }
+
+# the front of a strike that melts a whole world, running round it: a wall of fire and the soot over it, a few billows a
+# frame along it
+[[effect]]
+name = "fire front"
+count = 1
+start = "box"
+box = [60.0, 20.0, 60.0]
+speed = [10.0, 60.0]
+up = 60.0
+gravity = 0.0
+rise = 8.0
+spread = 1.0
+drag = 0.4
+life = [2.0, 4.5]
+size = [60.0, 130.0]
+size_curve = [[0.0, 0.5], [0.2, 1.0], [1.0, 1.7]]
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp"], [0.15, "copper"], [0.4, "copper dark"], [0.7, "basalt dark"], [1.0, "stone dark"]]
+glow = 1.2
+noise = { strength = 6.0, scale = 80.0, speed = 0.3 }
 
 [[group]]
 name = "impact fireball"

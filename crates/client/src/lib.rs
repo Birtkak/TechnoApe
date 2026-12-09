@@ -10,7 +10,6 @@ mod book;
 mod clip;
 mod console;
 mod devtools;
-mod far_piece;
 mod boot;
 pub mod frame;
 pub mod fx;
@@ -648,7 +647,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             first = link.rx.recv_timeout(Duration::from_secs(10));
         }
         let (my_id, mut world, seed) = match first {
-            Ok(ToClient::Welcome { version, id, seed, mut bodies, blocks, items, gen, fragments }) => {
+            Ok(ToClient::Welcome { version, id, seed, bodies, blocks, items, gen }) => {
                 // a server of another wire version: the reason, before anything else of its Welcome is read
                 if let Some(why) = engine::net::other_version(version, engine::net::PROTOCOL) {
                     if to_title(&run, &args) {
@@ -657,9 +656,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     panic!("{why}");
                 }
                 let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-                engine::bodies::known_bodies(bodies.len(), gen, fragments.len()).unwrap_or_else(|e| panic!("{e}"));
-                // (the fragments, ADR 0357, the last bodies: added once the rows' bodies are built)
-                bodies.truncate(bodies.len() - fragments.len());
+                engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
                     if to_title(&run, &args) {
@@ -672,8 +669,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
                 let local = !args.0.contains_key("connect");
                 let rows = engine::bodies::of(gen);
-                // (fragments are rare; a world with them is built again so the welcome's list is added once)
-                let mut world = match shared.take().filter(|_| fragments.is_empty()) {
+                let world = match shared.take() {
                     Some(w) => w,
                     None => {
                         let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
@@ -705,11 +701,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                                 h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
                             })
                             .collect();
-                        let mut w = World::of_sources(rows, list, seed, 0.0, gen);
-                        for f in fragments {
-                            w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
-                        }
-                        w
+                        World::of_sources(rows, list, seed, 0.0, gen)
                     }
                 };
                 (id, world, seed)
@@ -956,7 +948,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         animal_hits: Default::default(),
         corpses: Vec::new(),
         aim_animal: None,
-        holes: Default::default(),
         streamer,
         run,
         start: Instant::now(),
@@ -1011,12 +1002,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         strode: 0.0,
         worn: Default::default(),
         sight_pitch: None,
+        front_n: 0,
+        melted: Vec::new(),
         meteors: Vec::new(),
         looks: Default::default(),
         fx,
         models,
         fx_n: 0,
-        pieces: Default::default(),
         shade_n: 0,
         gas_fx_n: 0,
         dip: fx::Track { tween: fx::Tween::new(-10.0, 0.18, fx::Curve::Pulse), from: [0.0; 2], to: [0.0; 2] },
@@ -1136,6 +1128,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tip: None,
         clock: None,
         f3: false,
+        f3_all: false,
         recent: VecDeque::new(),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),

@@ -548,3 +548,113 @@ fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
         assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
     }
 }
+
+/// A scar told again is the same scar: a singleplayer client's world is its server's own bodies, so each was added twice,
+/// and its save's again at every load (one save held one crater four times, 2026-12-09).
+#[test]
+fn a_scar_told_twice_is_one() {
+    let w = World::new(256, 64, 3);
+    let (b, s) = (&w.bodies[0], crate::impact::scar(w.bodies[0].spawn, 60.0));
+    b.add_scar(s);
+    let h = b.height(s.dir);
+    b.add_scar(s);
+    assert_eq!((b.scars(), b.height(s.dir)), (vec![s], h));
+}
+
+/// A melt's step drops what was kept of the ring it ran over and nothing else, and a step told late (a singleplayer client
+/// hears of it after the server's next) does not set it back.
+#[test]
+fn a_melts_step_drops_only_its_ring() {
+    let w = World::new(256, 64, 3);
+    let b = &w.bodies[0];
+    let (dir, far) = (b.spawn, b.radius * std::f64::consts::PI);
+    let m = |reach: f64| crate::world::Melt { reach, ..crate::world::Melt::whole(dir, b.radius, 10.0, 0.0) };
+    let (f, i, j) = b.locate(-dir);
+    let kept = || b.tiles.map.lock().unwrap().len();
+    b.set_melt(m(far * 0.2));
+    b.tile(f as u8, 0, i as i32 / CS, j as i32 / CS);
+    let n = kept();
+    assert!(n > 0);
+    b.set_melt(m(far * 0.3));
+    assert_eq!(kept(), n, "the far side's heights are kept");
+    b.set_melt(m(far * 0.2));
+    assert_eq!(b.melts(), vec![m(far * 0.3)], "a step told late");
+    b.set_melt(m(far * 1.1));
+    assert_eq!(kept(), 0, "the ring's heights are dropped");
+}
+
+/// A whole melt that cools takes only the older ones with it: a younger crater's floor stays molten in it. With the clock
+/// set back to long before it, it is over: it does not stand half run until its hour comes again.
+#[test]
+fn a_cooling_world_keeps_its_younger_melts() {
+    use crate::world::{Melt, CRUSTS_S, FRONT_S};
+    let w = World::new(256, 64, 3);
+    let b = &w.bodies[0];
+    let (dir, born) = (b.spawn, 5000.0);
+    let old = Melt::sheet(dir, 20.0, 10.0);
+    b.set_melt(old);
+    let whole = Melt::whole(dir, b.radius, 30.0, born);
+    b.set_melt(whole.at(born + FRONT_S, b.radius));
+    assert_eq!(b.melts().len(), 1, "the older sheet went");
+    let young = Melt::sheet(-dir, 20.0, born + 800.0);
+    b.set_melt(young);
+    b.set_melt(whole.at(born + CRUSTS_S, b.radius));
+    assert_eq!((b.melts().len(), b.melt_stage(-dir), b.melt_stage(dir)), (2, Some(0), Some(1)));
+    // (singleplayer's client may hear of the old sheet after the server's whole melt took it)
+    b.set_melt(old);
+    assert_eq!((b.melts().len(), b.melt_stage(dir)), (2, Some(1)), "an old melt told late");
+    let back = whole.at(0.0, b.radius);
+    assert_eq!((back.reach, back.stage), (back.end, 2), "the clock set back");
+}
+
+/// Ground an impact melted (`Melt`): a whole body's has magma on top, no sea, plants or ice and its own biome, crusts over
+/// and goes cold by the clock; a sheet's leaves the ground beyond it as it was.
+#[test]
+fn melted_ground_glows_and_cools_to_rock() {
+    use crate::world::{Melt, COLD_S, CRUSTS_S, FRONT_S};
+    let mut w = World::baked(256, 64, 3);
+    let up = w.bodies[0].spawn;
+    let tops = |w: &World| -> Vec<u16> {
+        (0..400).map(|k| {
+            let (z, a) = (1.0 - (k as f64 + 0.5) / 200.0, k as f64 * 2.399963);
+            let r = (1.0 - z * z).sqrt();
+            let c = w.air_over_ground(0, DVec3::new(r * a.cos(), r * a.sin(), z));
+            w.block(Block { pos: c.pos - glam::IVec3::Z, ..c })
+        }).collect()
+    };
+    let was = tops(&w);
+    let [magma, glowing, rock] = ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n));
+    let b = w.bodies[0].clone();
+    let sheet = Melt::sheet(up, 20.0, 0.0);
+    w.set_melt(0, sheet);
+    let part = tops(&w);
+    assert!(was.iter().zip(&part).filter(|(a, b)| a != b).count() < 20, "the ground beyond a sheet as it was");
+    let whole = Melt::whole(up, b.radius, 30.0, 0.0);
+    w.set_melt(0, whole);
+    w.set_melt(0, whole.at(FRONT_S / 2.0, b.radius));
+    let half = tops(&w).iter().filter(|m| **m == magma || **m == glowing).count();
+    assert!((120..280).contains(&half), "its front half way round: {half} of 400");
+    w.set_melt(0, whole.at(FRONT_S, b.radius));
+    assert_eq!(w.bodies[0].melts().len(), 1, "a whole melt takes the sheets with it");
+    let hot = tops(&w);
+    // (an ore body's outcrop stands out of it)
+    let odd: std::collections::BTreeSet<&str> = hot.iter().zip(&was).filter(|(m, was)| ![magma, glowing, rock].contains(m) && m != was).map(|(m, _)| m).map(|m| BLOCKS.get(*m).map_or("air", |d| d.name.as_str())).collect();
+    assert!(odd.is_empty(), "only melt and its crust on top: {odd:?}");
+    assert!(hot.contains(&magma));
+    for k in 0..400 {
+        let d = DVec3::new((k as f64).cos(), (k as f64 * 1.7).sin(), (k as f64 * 0.3).cos()).normalize();
+        let c = w.air_over_ground(0, d);
+        assert_eq!(w.bodies[0].biome_at(c.face as usize, c.pos.x as f64 + 0.5, c.pos.y as f64 + 0.5, d), Some(crate::bake::life::MOLTEN));
+        assert_eq!(w.bodies[0].water_at(c.face, c.pos.x, c.pos.y), None, "no sea, river or lake");
+    }
+    let mut left = usize::MAX;
+    for t in [0.0, CRUSTS_S, COLD_S] {
+        let m = w.bodies[0].melts()[0];
+        w.set_melt(0, Melt { stage: m.stage_at(t), ..m });
+        assert_eq!(w.bodies[0].melts().len(), 1, "the same melt, cooler");
+        let n = tops(&w).iter().filter(|m| **m == magma || **m == glowing).count();
+        assert!(n < left, "less of it glows at {t} s: {n} of {left}");
+        left = n;
+    }
+    assert_eq!(left, 0, "cold rock");
+}

@@ -318,8 +318,8 @@ pub(crate) fn ago(secs: u64) -> String {
 /// cannot read says so, and is still listed.
 /// shortcut: reads the whole save for two numbers, on the frame thread, when the page opens; a header of
 /// its own in the save format when saves grow past a few megabytes.
-/// What the list says of a save this build cannot read (one of 0.5 m blocks, ADR 0033); a click on it
-/// starts nothing.
+/// What the list says of a save this build cannot read (one of 0.5 m blocks, ADR 0033, or of a broken
+/// planet); a click on it says why and starts nothing.
 pub(crate) const OLD_WORLD: &str = "an older world, cannot be played";
 
 pub(crate) fn world_note(path: &str) -> String {
@@ -835,7 +835,11 @@ impl App {
                 self.set_menu(Some(Menu::Worlds));
             }
             (Some(Menu::Remove(_)), _) => self.set_menu(Some(Menu::Worlds)),
-            (Some(Menu::Worlds), k) if self.world_notes.get(k).is_some_and(|n| n.starts_with(OLD_WORLD)) => {}
+            (Some(Menu::Worlds), k) if self.world_notes.get(k).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
+                if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[k])) {
+                    self.note(e);
+                }
+            }
             (Some(Menu::Worlds), k) if k < self.worlds.len() => self.start_again(vec![format!("save={}", self.worlds[k])]),
             (Some(Menu::Worlds), k) if k == self.worlds.len() => {
                 if self.new_world.name.is_empty() {

@@ -1,23 +1,10 @@
 //! Body: construction, the baked map's lookups, ground, plants' feet, caves and ores.
 use super::*;
 
-thread_local! {
-    /// How many of a body's scars its ground has on this thread (`with_scars`): all but while a piece reads its parent.
-    static SCARS_SEEN: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
-}
 #[cfg(test)]
 thread_local! {
     /// Columns' heat parts made on this thread (`Body::heat_part_made`): what a test bounds.
     pub(crate) static PARTS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// `f` with only the first `n` scars of every body on its ground: a piece reads its parent as it was at its break
-/// (`Cut::scars`), so a crater dug by the hole later does not move a piece's ground, and a reload builds the same.
-pub(super) fn with_scars<R>(n: usize, f: impl FnOnce() -> R) -> R {
-    let old = SCARS_SEEN.replace(n);
-    let r = f();
-    SCARS_SEEN.set(old);
-    r
 }
 
 impl Body {
@@ -39,7 +26,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), removed: Default::default(), removed_n: Default::default(), piece: None, baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -57,9 +44,7 @@ impl Body {
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
             scars: Default::default(),
-            removed: Default::default(),
-            removed_n: Default::default(),
-            piece: None,
+            melts: Default::default(),
             baked: None,
             land: None,
             ..*self
@@ -304,12 +289,8 @@ impl Body {
     /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
     /// river's last columns under the high sea are the sea's.
     pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        self.water_with(face, i, j, tide, true)
-    }
-    /// `water_tide`; `cut`: without the cells taken out of it counted (the land before its break, which a fragment carries).
-    pub(super) fn water_with(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>, cut: bool) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let sea = self.sea_tide_with(face, i, j, tide, cut).map(|s| (s, crate::liquid::SEA, None));
-        match if cut { self.land_water(face, i, j) } else { self.land_water_uncut(face, i, j) } {
+        let sea = self.sea_tide(face, i, j, tide).map(|s| (s, crate::liquid::SEA, None));
+        match self.land_water(face, i, j) {
             Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
             _ => sea,
         }
@@ -317,15 +298,12 @@ impl Body {
     /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
     /// the tide moves.
     pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
-        self.sea_tide_with(face, i, j, tide, true)
-    }
-    fn sea_tide_with(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>, cut: bool) -> Option<f64> {
+        let sea = self.sea?;
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        if self.scar_dry(face, i, j) {
+        if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.melt_stage(d()).is_some()) {
             return None;
         }
-        // (none where it would stand in a cell that flew off)
-        self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d()))).filter(|&s| !cut || !self.cut_dry(face, i, j, s))
+        Some(sea + tide.map_or(0.0, |t| self.tide_layers(t, d())))
     }
     /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
     /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
@@ -340,29 +318,6 @@ impl Body {
     /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide
     /// moves (it is the sea's where the sea stands at or over its top).
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        self.land_water_uncut(face, i, j).filter(|w| !self.cut_dry(face, i, j, w.0))
-    }
-    /// Whether water standing to layer `top` over column (i, j) would have its top in a removed cell: no water there.
-    fn cut_dry(&self, face: u8, i: i32, j: i32, top: f64) -> bool {
-        self.has_removed() && self.in_removed(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(top))
-    }
-    /// The river over column (i, j) as the map has it: its flow per metre of width (m2/s, the dry weather's) and its
-    /// surface's fall; None off a river, on a lake or where a scar lowered the ground (the water wheel's read, ADR
-    /// 0374). shortcut: the rain's extra flow (`Liquids::reach_flow`) is not added.
-    pub fn river_at(&self, face: u8, i: i32, j: i32) -> Option<crate::bake::rivers::Water> {
-        let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
-        let b = self.baked.as_ref()?;
-        if self.scar_offset(self.dir(face as usize, ci, cj)) < -1.0 {
-            return None;
-        }
-        let s = b.map.m as f64 / self.n as f64;
-        let (mx, my) = self.map_xy(s, ci, cj);
-        if !b.map.maybe_wet(face as usize, mx, my) {
-            return None;
-        }
-        b.map.water(face as usize, mx, my, self.dir(face as usize, ci, cj)).filter(|w| w.q > 0.0)
-    }
-    fn land_water_uncut(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
         // (the one bit first: most columns are dry)
@@ -372,7 +327,7 @@ impl Body {
         }
         // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
         let d = self.dir(face as usize, ci, cj);
-        if self.scar_offset(d) < -1.0 {
+        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
             return None;
         }
         let w = b.map.water(face as usize, mx, my, d)?;
@@ -384,15 +339,28 @@ impl Body {
         let river = (w.q > 0.0).then(|| (w.q as f64 * q, w.fall as f64 * u, w.gain as f64 * q));
         Some((top, w.reach, river))
     }
+    /// The river over column (i, j) as the map has it: its flow per metre of width (m2/s, the dry weather's) and its
+    /// surface's fall; None off a river, on a lake or where a scar lowered the ground (the water wheel's read, ADR
+    /// 0374). shortcut: the rain's extra flow (`Liquids::reach_flow`) is not added.
+    pub fn river_at(&self, face: u8, i: i32, j: i32) -> Option<crate::bake::rivers::Water> {
+        let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+        let b = self.baked.as_ref()?;
+        let d = self.dir(face as usize, ci, cj);
+        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
+            return None;
+        }
+        let s = b.map.m as f64 / self.n as f64;
+        let (mx, my) = self.map_xy(s, ci, cj);
+        if !b.map.maybe_wet(face as usize, mx, my) {
+            return None;
+        }
+        b.map.water(face as usize, mx, my, self.dir(face as usize, ci, cj)).filter(|w| w.q > 0.0)
+    }
     /// The surface radius at face point (i, j) in columns, d its direction, for chunks of `level`: from the
     /// map's mip whose cells are about as wide as the columns, plus the detail; or the noise land.
     pub(crate) fn height_at(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
-        self.cut(self.height_uncut_at(face, i, j, d, level), d)
-    }
-    /// `height_at` without the removed cells.
-    pub(super) fn height_uncut_at(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
         if self.baked.is_none() {
-            return self.height_uncut(d);
+            return self.height(d);
         }
         let h = self.height_raw(face, i, j, d, level);
         if level == 0 && self.gen >= LAKE_SILLS && self.baked.is_some() {
@@ -454,7 +422,7 @@ impl Body {
         let m = b.map.m as i32;
         let l = &b.map.lines;
         // a map cell with no lake among its eight (not wet, `Lines::wet_cell`) has none: its nine lookups were half of
-        // every baked height's cost, a break's pieces asking 500 million of them in 25 s (bugs/2026-12-04_18-48-59)
+        // every baked height's cost
         if (0..m).contains(&cx) && (0..m).contains(&cy) && !l.wet_cell(((face as i32 * m + cy) * m + cx) as u32) {
             return None;
         }
@@ -505,32 +473,107 @@ impl Body {
     }
     /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
     /// levels made before are dropped, so whatever is built again is built on it.
+    /// One it has already changes nothing: in singleplayer the client's bodies are the server's own, and hear of it twice.
     pub fn add_scar(&self, s: Scar) {
+        if self.scars().contains(&s) {
+            return;
+        }
         // dry when the ground at its middle stood over the sea before it (`scar_dry`): looked at once, here, as the
         // ground before a scar is a map's uncached heights (per column it held the frame thread for minutes)
         let (f, i, j) = self.locate(s.dir);
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
-        self.reshaped();
+        self.reshaped(|_, _, _, _| true);
     }
-    /// Drops what was made of its heights before a scar or a removed cell: tiles, plant spots, water levels.
-    pub(super) fn reshaped(&self) {
+    /// The ground impacts melted.
+    pub fn melts(&self) -> Vec<Melt> {
+        self.melts.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// Ground melted by a strike, or the same melt cooled a stage: whatever is made from now on has it. A whole body's
+    /// melt takes the older ones with it. It only goes on, never back: in singleplayer the client's bodies are the
+    /// server's own, and it hears of each step after the server made it, or the next.
+    pub fn set_melt(&self, m: Melt) {
+        let whole = m.reach >= self.radius * std::f64::consts::PI;
+        let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
+        let mut from = 0.0;
+        let taken = v.iter().any(|o| o.born > m.born && o.stage < 2 && o.reach >= self.radius * std::f64::consts::PI);
+        match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
+            Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
+            Some(o) => {
+                if o.stage == m.stage {
+                    from = o.reach;
+                }
+                *o = m
+            }
+            // one a younger whole melt took, told late (a cold one takes none: after the clock is set back a new strike is
+            // the older by its hour)
+            None if taken => return,
+            None => v.push(m),
+        }
+        if whole {
+            // (those before it in the list: a younger one lies on it)
+            let k = v.iter().position(|o| *o == m).unwrap_or(0);
+            v.drain(..k);
+        }
+        drop(v);
+        // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
+        let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
+        self.reshaped(|face, level, x, y| {
+            let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
+            let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
+            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            far < m.reach + rad && far > from - rad
+        });
+    }
+    /// How far the melted ground at unit direction `d` has cooled (`Melt::stage`), the last strike's there; None where
+    /// none melted it.
+    pub fn melt_stage(&self, d: DVec3) -> Option<u8> {
+        if self.scar_epoch() == 0 {
+            return None;
+        }
+        let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
+        v.iter().rev().find(|m| m.over(d, self.radius)).map(|m| m.stage)
+    }
+    /// The ground (top, band) melted ground of `stage` shows at unit direction `d`: a magma sea with plates of crust
+    /// adrift, a basalt crust with glowing rivers and cracks over magma, cold basalt. The plates and rivers some hundreds
+    /// of metres apart show from orbit; the small ones only near (`far`: a cell of many of them).
+    fn melt_ground(&self, stage: u8, d: DVec3, far: bool) -> [u16; 2] {
+        let [magma, crust, basalt] = *MOLTEN;
+        let wave = |w: f64| self.baked.as_ref().map_or(0.3, |b| {
+            let p = d * (self.radius * 24.0 / w);
+            b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32).abs()
+        });
+        match stage {
+            0 => [if wave(400.0) > 0.42 || (!far && wave(40.0) > 0.5) { crust } else { magma }, magma],
+            1 if wave(400.0) < 0.05 => [magma, magma],
+            1 => [if !far && wave(30.0) < 0.1 { crust } else { basalt }, magma],
+            _ => [basalt, basalt],
+        }
+    }
+    /// Drops what was made of its heights before a scar or melt, on the tiles (face, level, x, y) `on` says: tiles, plant
+    /// spots, water levels, the rock's heat.
+    fn reshaped(&self, on: impl Fn(u8, u8, i32, i32) -> bool) {
         use std::sync::atomic::Ordering::SeqCst;
+        // (the spots and the heat are many to a tile: each tile is asked once)
+        let mut asked = FxMap::default();
+        let mut on = |k: (u8, u8, i32, i32)| *asked.entry(k).or_insert_with(|| on(k.0, k.1, k.2, k.3));
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
-        // what was cached is freed outside the locks: the frame thread's physics takes them per column)
-        // (the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
+        // the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
         // before the scar in the new epoch; a part made before it is either dropped here or not kept, `heat_part`)
-        let (tiles, heat) = {
+        // (what goes is freed after the locks: the frame thread's physics takes them per column. The heat, up to a million
+        // columns, is taken whole rather than gone through)
+        let _freed = {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
-            (std::mem::take(&mut *m), std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
+            let tiles: Vec<_> = m.extract_if(|k, _| on(*k)).collect();
+            (tiles, std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
         };
-        let (spots, levels) = match &self.baked {
-            Some(b) => (std::mem::take(&mut *b.spots.lock().unwrap_or_else(|e| e.into_inner())), std::mem::take(&mut *b.levels.lock().unwrap_or_else(|e| e.into_inner()))),
-            None => Default::default(),
-        };
-        drop((tiles, spots, levels, heat));
+        if let Some(b) = &self.baked {
+            let at = |c: i32| (c * crate::biomes::SPACING).div_euclid(CS);
+            let _spots: Vec<_> = b.spots.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on((k.0, 0, at(k.1), at(k.2)))).collect();
+            let _levels: Vec<_> = b.levels.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on(*k)).collect();
+        }
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
     pub(super) fn scar_epoch(&self) -> u64 {
@@ -547,7 +590,6 @@ impl Body {
     fn scars_offset(&self, d: DVec3, dry_only: bool) -> f64 {
         let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
         s.iter()
-            .take(SCARS_SEEN.get())
             .filter(|c| (c.1 || !dry_only) && d.dot(c.0.dir) > (3.0 * c.0.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
             .map(|c| c.0.offset(self.radius * d.dot(c.0.dir).clamp(-1.0, 1.0).acos()))
             .sum()
@@ -680,6 +722,9 @@ impl Body {
     /// The biome at face point (i, j) in columns (its direction d), None on a planet with no map.
     pub fn biome_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Option<u8> {
         let b = self.baked.as_ref()?;
+        if self.melt_stage(d).is_some() {
+            return Some(life::MOLTEN);
+        }
         let (x, y) = self.jittered(b, i, j, d);
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, x, y);
@@ -742,10 +787,6 @@ impl Body {
     /// land is reshaped (`reshaped`): a scar's lava pool asked it of every node once a second, its heights uncached,
     /// 360-585 ms (docs/perf-debt.md).
     fn heat_part(&self, face: u8, i: i32, j: i32) -> Option<(f32, f32, f64)> {
-        // (a piece reading its parent's ground under fewer scars is not kept)
-        if SCARS_SEEN.get() != usize::MAX {
-            return self.heat_part_made(face, i, j);
-        }
         let key = (face, i, j);
         if let Some(&p) = self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return p;
@@ -764,9 +805,6 @@ impl Body {
     }
     /// Column (face, i, j)'s height as `heat_part` keeps it, if it does.
     pub(super) fn kept_height(&self, face: u8, i: i32, j: i32) -> Option<f64> {
-        if SCARS_SEEN.get() != usize::MAX {
-            return None;
-        }
         self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).get(&(face, i, j)).copied().flatten().map(|p| p.2)
     }
     /// `heats` with its column's part made afresh (the reference of `heat_part`'s keeping).
@@ -854,7 +892,10 @@ impl Body {
     }
     /// `ground_at` and the biome it is of (0 on a planet with no map).
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
-        let Some(b) = &self.baked else { return (self.ground, 0) };
+        let Some(b) = &self.baked else {
+            let g = self.ground;
+            return (self.melt_stage(d).map_or(g, |s| { let [top, band] = self.melt_ground(s, d, false); [top, band, g[2]] }), 0);
+        };
         self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true, false)
     }
     /// The jittered point of face point (i, j) in columns and in the map's cells: what the ground's and the
@@ -870,6 +911,10 @@ impl Body {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool, area: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
+        if let Some(s) = self.melt_stage(d) {
+            let [top, band] = self.melt_ground(s, d, area);
+            return ([top, band, ROWS.biomes[biome as usize].ground[2]], life::MOLTEN);
+        }
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {
             return ([*super::volcano::BASALT; 3], biome);
@@ -963,16 +1008,15 @@ impl Body {
     /// The plant at candidate spot (cx, cy) of a face (one each `SPACING` x `SPACING` columns), if one grows
     /// there: on a baked planet, over the sea, its foot inside the face (its crown may reach over the seam, ADR 0100).
     pub fn candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, false, false, |_| true)
+        self.candidate_of(face, cx, cy, false, |_| true)
     }
     /// `candidate` of the trees alone (`candidate(..).filter(trunk)`, to the bit): a spot that grows no tree is
     /// turned down before its ground is looked at (the far tiles' canopy, ADR 0100, 0102).
     pub fn tree_candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, true, false, |_| true)
+        self.candidate_of(face, cx, cy, true, |_| true)
     }
-    /// `candidate`; `uncut`: of the land before its break (the removed cells not counted), what a fragment carries.
-    /// `want`: asked with the plant (its layer not known yet) before its ground is looked at, the dear part; false: None.
-    pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, uncut: bool, want: impl FnOnce(&Foot) -> bool) -> Option<Foot> {
+    /// `candidate` (`trees`: `tree_candidate`). `want`: asked with the plant (its layer not known yet) before its ground is looked at, the dear part; false: None.
+    pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, want: impl FnOnce(&Foot) -> bool) -> Option<Foot> {
         let b = self.baked.as_ref()?;
         let r = mix(b.seed.wrapping_mul(0x2545f4914f6cdd1d) ^ (face as u64) << 58 ^ (cx as u32 as u64) << 29 ^ cy as u32 as u64);
         let (i, j) = (cx * SPACING + (r % SPACING as u64) as i32, cy * SPACING + ((r >> 8) % SPACING as u64) as i32);
@@ -999,11 +1043,7 @@ impl Body {
         if !want(&foot) {
             return None;
         }
-        let h = if uncut { self.height_uncut_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) } else { self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) };
-        // nor on a removed cell's face: the planet's broken inside
-        if !uncut && self.on_cut(d, h) {
-            return None;
-        }
+        let h = self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0);
         let z = self.first_air(h);
         if z as f64 <= self.sea? {
             return None;
@@ -1014,7 +1054,7 @@ impl Body {
         }
         // nor in a river or a lake (W5)
         // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-        if self.water_with(face as u8, i, j, None, !uncut).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
+        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps
@@ -1047,7 +1087,7 @@ impl Body {
         if p.trunk != 0 && p.radius >= 2 {
             let over = |di: i32, dj: i32| {
                 let (g, a, c) = fold(face, i + di, j + dj, self.n);
-                self.water_with(g as u8, a, c, None, !uncut).is_some_and(|w| w.2.is_some())
+                self.water_at(g as u8, a, c).is_some_and(|w| w.2.is_some())
             };
             let (r, s) = (p.radius, (p.radius * 7 + 5) / 10);
             for (di, dj) in [(r, 0), (-r, 0), (0, r), (0, -r), (s, s), (s, -s), (-s, s), (-s, -s)] {

@@ -5,6 +5,7 @@ use std::sync::mpsc::channel;
 mod looks;
 mod spectator;
 mod bodies;
+mod melts;
 mod fire;
 mod farm;
 mod devtools;
@@ -3426,7 +3427,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (4, 6));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
-    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1, 0).is_ok());
+    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
     c.send(ToServer::Input(Input::default())); // walking, so the server steps the fall
     for _ in 0..120 {
@@ -3544,7 +3545,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (5, 7));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7, 0).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -3579,38 +3580,6 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies.len(), gen)) } else { None }).unwrap();
     assert_eq!(welcome, (4, 6));
     assert_eq!(engine::bodies::find("callisto"), Some(4));
-}
-
-/// A load of Mars on its way when a break took Mars in (`load_now`) changes nothing when it lands: the ledger's
-/// opening spliced once, the body the break cut from kept (the review of T2: `put_body` ignores a body in).
-#[test]
-fn a_late_load_of_a_body_a_break_took_in_changes_nothing() {
-    let (_tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
-    assert!(!s.world.loaded(2), "Mars is a stub");
-    let late = s.world.loader(2).unwrap()().unwrap();
-    s.load_now(2);
-    assert!(s.world.loaded(2), "in for the break");
-    let (open, body) = (s.ore_open.clone(), s.world.bodies[2].clone());
-    assert!(!s.put_body(2, late), "a body in already is not put in again");
-    assert_eq!(s.ore_open, open, "the ledger's opening spliced once");
-    assert!(std::sync::Arc::ptr_eq(&s.world.bodies[2], &body), "the body the break cut from kept");
-}
-
-/// A stub whose map cannot come in (this build bakes another than its hash) is not broken on its noise land: the
-/// strike digs its crater (the review of tfix2: the server simulated noise-land pieces its clients cut from the map).
-#[test]
-fn a_stub_whose_map_cannot_load_is_not_broken_on_its_noise_land() {
-    let (_tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
-    s.world.lazy[2].as_mut().unwrap().hash ^= 1;
-    let (centre, top, r) = (s.world.bodies[2].centre, s.world.bodies[2].top(glam::DVec3::Y), s.world.bodies[2].radius);
-    let hit = s.world.block_at(centre + glam::DVec3::Y * (top - 0.5));
-    let strike = engine::impact::destroyer(r);
-    let site = s.world.block_centre(hit) - centre;
-    assert!(s.world.break_job(2, site, &strike, -glam::DVec3::Y, 1, engine::world::PER_BREAK, 0.0).is_some(), "a test of a strike that breaks Mars");
-    assert!(!s.meteor_break(hit, -glam::DVec3::Y, &strike, 100.0, None), "no break of a stub whose map cannot load");
-    assert!(s.breaking.is_none() && !s.world.loaded(2));
 }
 
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
@@ -5979,11 +5948,11 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
 #[test]
 #[should_panic(expected = "this world has 0 bodies")]
 fn a_save_without_bodies_says_so() {
-    Server::on_map(&[], &[], 3, engine::world::GENERATION, channel().1);
+    Server::on_map(&[], 3, engine::world::GENERATION, channel().1);
 }
 
-/// The bug hunt of 2026-12-02 (S2): `/time set` or `/time add` past any world's clock is held short of `T_MAX`, so
-/// every free state stays in reach: the save loads again and the clients take them. 1e12 itself was let through.
+/// The bug hunt of 2026-12-02 (S2): `/time set` or `/time add` past any world's clock is held short of `T_MAX`,
+/// and its save loads again. 1e12 itself was let through.
 #[test]
 fn the_clock_set_far_ahead_keeps_the_world_loadable() {
     let (mut s, links) = server_with(1);
@@ -5993,8 +5962,6 @@ fn the_clock_set_far_ahead_keeps_the_world_loadable() {
         links[0].send(ToServer::Chat(cmd.into()));
         s.tick();
         assert!(s.world.time < engine::bodies::T_MAX, "{cmd}: {}", s.world.time);
-        let free = s.world.free_states();
-        assert!(engine::bodies::free_states_ok(s.world.bodies.len(), &free), "{cmd}: {free:?}");
         assert!(Save::from_bytes(&s.snapshot().to_bytes()).is_ok(), "{cmd}: the save loads");
     }
 }
@@ -6966,7 +6933,7 @@ fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
     c.send(ToServer::hello("a".into()));
     c.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     c.send(ToServer::Chat("/playmode creative".into()));
-    c.send(ToServer::Chat("/meteor ahead 6 3000 60".into()));
+    c.send(ToServer::Chat("/meteor ahead 6 1400 60".into()));
     s.tick();
     assert_eq!((s.digs.len(), s.meteors.len()), (1, 1), "dug on a worker: {:?}", drain(&c));
     while !s.meteors.is_empty() {
@@ -8010,29 +7977,20 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     let lava0 = s.world.water.erupted;
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
-    // its melt poured a few hundred columns a tick, the middle first
-    assert!(!s.pouring.is_empty(), "its melt pouring");
-    for _ in 0..1000 {
-        s.pour_scars();
-    }
-    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
+    // its melt is its floor, a record too: no live lava (`world::Melt`)
+    let melts = s.world.bodies[0].melts();
+    assert!(melts.len() == 1 && melts[0].reach > 50.0 && melts[0].reach < full / 2.0, "{melts:?}");
+    let floor = s.world.air_over_ground(0, d);
+    assert!(BLOCKS.get(s.world.block(Block { pos: floor.pos - glam::IVec3::Z, ..floor })).unwrap().radiates > 0.0, "its floor glows");
+    assert!(s.pouring.is_empty() && s.world.water.erupted == lava0);
     // (at 20 km/s its iron is vaporised: none laid in the floor)
     assert!(s.forming.is_empty() && changed.is_empty(), "nothing dug in blocks");
-    assert!(s.world.water.erupted > lava0, "its melt poured as lava");
     let h1 = s.world.bodies[0].height(d);
     assert!(h1 < h0 - 50.0, "the middle lowered: {h0:.0} -> {h1:.0}");
     assert!(!s.flying.is_empty(), "its ground thrown, flying");
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)), "told");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.world.bodies[0].scars(), s.world.bodies[0].scars(), "kept by a save");
-    // (an empty gap's fluid is no one's: 0 lava loads as 0 water)
-    let lies = |s: &Server| -> Vec<engine::liquid::ColWater> {
-        let held = |v: i64| if engine::liquid::unpack(v).1 == 0 { 0 } else { v };
-        s.snapshot().water.into_iter().map(|(c, gaps)| (c, gaps.into_iter().map(|(f, t, v)| (f, t, held(v))).collect())).collect()
-    };
-    let (was, now) = (lies(&s), lies(&back));
-    assert!(was.iter().any(|c| c.1.iter().any(|g| g.2 != 0)), "its bowl holds its melt");
-    assert!(was == now, "what lies in its bowl loads as it lay: {} of {} columns differ", was.iter().zip(&now).filter(|(a, b)| a != b).count(), was.len());
 }
 
 /// Sea stored before a strike reshaped its bed loads as the sea there (`Liquids::level_reshaped`), the count held: it
@@ -8146,9 +8104,9 @@ fn scar_iron_cost() {
     assert!(l.1 < 4.0 * 1000.0 / TICK_HZ, "laying its iron, a tick within four of its time: {:.1} ms mean", l.1);
 }
 
-/// ADR 0351: a slower scar's iron is left in its floor, laid over ticks, and its melt lies on it.
+/// ADR 0351: a slower scar's iron is left in its floor, laid over ticks (at most `LENS_MAX` of it).
 #[test]
-fn a_scars_iron_lies_in_its_floor_under_its_melt() {
+fn a_scars_iron_lies_in_its_floor() {
     let (tx, rx) = channel();
     let mut s = Server::new(2048, 32, 1, rx);
     let (c, sv) = local();
@@ -8160,14 +8118,10 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     let up = phys::up(&s.world, pole);
     let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
     let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 2_500.0, size: 60.0 };
-    let lava0 = s.world.water.erupted;
     let mut changed = Vec::new();
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
-    assert!(!s.pouring.is_empty(), "its melt pouring");
     assert!(!s.forming.is_empty(), "its iron forming");
-    s.pour_scars();
-    assert_eq!(s.world.water.erupted, lava0, "its melt waits for its iron to be laid");
     for _ in 0..200 {
         if s.forming.is_empty() {
             break;
@@ -8176,28 +8130,13 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     }
     let iron = BLOCKS.id(engine::impact::IMPACTOR);
     let n = changed.iter().filter(|e| e.1 == iron).count() as f64;
-    let want = std::f64::consts::PI / 6.0 * 60f64.powi(3);
+    let want = 20_000.0;
     assert!((n - want).abs() < want * 0.25, "{n} iron cells for {want:.0} m3");
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     let floor = s.world.air_over_ground(0, d);
     assert_eq!(s.world.block(Block { pos: floor.pos - glam::IVec3::Z, ..floor }), iron, "iron under its middle");
-    // then its melt poured a few hundred columns a tick, the middle first: all of it, not the 20,000 m3 it was held to
-    for _ in 0..1000 {
-        s.pour_scars();
-    }
-    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
-    assert!(s.world.water.erupted - lava0 > 20_000 * engine::liquid::U, "its melt poured as lava: {} m3", (s.world.water.erupted - lava0) / engine::liquid::U);
-    // and laid at rest whole, not only the column poured last (ADR 0390)
-    let (awake, all) = (s.world.water.awake(), s.world.water.stored());
-    assert!(awake * 4 < all, "{awake} awake of {all} columns");
-    // its bowl under the sea's level stays dry: no sea in it, so its lava stays lava (it was quenched to basalt)
+    // its bowl under the sea's level stays dry: no sea in it
     let body = &s.world.bodies[0];
     assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);
     assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
-    for _ in 0..100 {
-        s.tick();
-    }
-    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
-    let g = s.world.ground();
-    assert_eq!(s.world.water.kind_in(&g, engine::world::World::col(floor), floor.pos.z), Some(lava), "its lava still lava 5 s on");
 }

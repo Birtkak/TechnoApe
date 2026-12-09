@@ -331,6 +331,23 @@ impl Set {
     }
 }
 
+/// How a play is scaled: how far and fast its particles go, how large each is, how many there are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Scale {
+    far: f32,
+    size: f32,
+    count: f32,
+}
+
+impl Scale {
+    const ONE: Scale = Scale { far: 1.0, size: 1.0, count: 1.0 };
+    /// `k` times as large on the whole: a larger one is made of more particles, not only larger ones (the developer,
+    /// 2026-12-09: "huge insane chunks").
+    fn of(k: f32) -> Scale {
+        Scale { far: k, size: if k > 1.0 { k.powf(0.6) } else { k }, count: k.powf(0.8).clamp(1.0, 4.0) }
+    }
+}
+
 /// The settings' Particles (few, normal, many): what a row's count is multiplied by, and the pool's cap.
 pub const SCALE: [f32; 3] = [0.5, 1.0, 2.0];
 pub const CAP: [usize; 3] = [1024, 4096, 16384];
@@ -685,6 +702,11 @@ impl At {
             cell: Some(gpu_cell(world, b)),
         }
     }
+    /// For what flies far and fast: no column looked up as it goes (a planet killer's thousands crossed one each a frame, its
+    /// height made anew). It dies 100 m under the floor it left, out of sight in the ground.
+    pub fn flung(self) -> At {
+        At { col: Column::NONE, floor: self.floor - 100.0, ..self }
+    }
     /// The middle of a cell's floor, as `cell` has the cell otherwise: where a fire or a fountain stands.
     pub fn floor_of(world: &World, b: Block) -> At {
         let mut at = At::cell(world, b, 0);
@@ -918,7 +940,7 @@ pub struct Fx {
     emitters: Vec<Emitter>,
     /// The scale of each handle started scaled (`start_scaled`, `play_scaled`): its particles' sizes, spread,
     /// speeds and pushes times it; the last few kept.
-    scaled: Vec<(u32, f32)>,
+    scaled: Vec<(u32, Scale)>,
     /// This step's particles with a model look, and the lamps of the lasting effects that glow (body, world
     /// place, light).
     mout: Vec<FxModel>,
@@ -1114,6 +1136,18 @@ impl Fx {
 
     /// `play_named` `k` times as large (`scaled`): a meteorite's head by its size.
     pub fn play_scaled(&mut self, name: &str, at: &At, k: f32) -> bool {
+        self.play_by(name, at, Scale::of(k))
+    }
+
+    /// The ground an impact throws, a crater `radius` m: the larger, the more blocks and the faster (a crater's ejecta
+    /// leave as the root of its radius), each about a block, some metres from
+    /// a crater seen from kilometres off. Drawn only: the server throws some that land.
+    pub fn throw_blocks(&mut self, at: &At, radius: f32) {
+        let r = radius.max(1.0);
+        self.play_by("impact blocks", at, Scale { far: (r / 5.5).sqrt(), size: (r / 30.0).powf(0.6).clamp(0.6, 9.0), count: (r / 5.5).powf(0.6).min(30.0) });
+    }
+
+    fn play_by(&mut self, name: &str, at: &At, k: Scale) -> bool {
         let Some(rows) = self.set.rows_of(name) else { return false };
         for r in rows {
             let tag = self.tag();
@@ -1124,8 +1158,8 @@ impl Fx {
     }
 
     /// Particles of tag `tag` are `k` times as large, far and fast from now on.
-    fn scale_tag(&mut self, tag: u32, k: f32) {
-        if k != 1.0 {
+    fn scale_tag(&mut self, tag: u32, k: Scale) {
+        if k != Scale::ONE {
             self.scaled.push((tag, k));
             if self.scaled.len() > 64 {
                 // the oldest whose emitter has stopped: a lasting cloud keeps its scale while meteors' heads come and go
@@ -1140,7 +1174,7 @@ impl Fx {
     /// `start_for` `k` times as large (`scaled`): an impact's fireball and cloud by its energy (ADR 0340).
     pub fn start_scaled(&mut self, name: &str, at: &At, secs: f32, k: f32) {
         let h = self.next_tag;
-        self.scale_tag(h, k);
+        self.scale_tag(h, Scale::of(k));
         self.start_for(name, at, secs);
         if self.next_tag == h {
             // nothing started (no such row, effects off): the next play must not take its scale
@@ -1313,13 +1347,17 @@ impl Fx {
             return;
         }
         // a row of one stays one: a second grow or drop would lie on the first
-        let n = if count == 1 { 1 } else { ((count as f32 * self.scale).round() as usize).max(1) };
+        let n = if count == 1 { 1 } else { ((count as f32 * self.scale * self.scale_of(tag).count).round() as usize).max(1) };
         self.played += 1;
         let set = std::mem::take(&mut self.set);
         for _ in 0..n {
             self.spawn(&set.rows[row as usize], row, at, tag);
         }
         self.set = set;
+    }
+
+    fn scale_of(&self, tag: u32) -> Scale {
+        self.scaled.iter().rev().find(|s| s.0 == tag).map_or(Scale::ONE, |s| s.1)
     }
 
     /// One particle of row `r` (number `row`) at `at`. The random numbers are drawn in the order the rows
@@ -1351,7 +1389,7 @@ impl Fx {
                 (s * u * b[0] + up * v * b[1] + t * w * b[2]) * 0.5
             }
         };
-        let k = self.scaled.iter().rev().find(|s| s.0 == tag).map_or(1.0, |s| s.1);
+        let Scale { far: k, size: grain, .. } = self.scale_of(tag);
         let off = off * k;
         let speed = (r.speed[0] + (r.speed[1] - r.speed[0]) * self.rnd()) * k;
         let d = if r.start == Start::Cone {
@@ -1365,7 +1403,7 @@ impl Fx {
             self.dir()
         };
         let life = r.life[0] + (r.life[1] - r.life[0]) * self.rnd();
-        let size = if r.grow > 0.0 { r.size[0] } else { r.size[0] + (r.size[1] - r.size[0]) * self.rnd() } * k;
+        let size = if r.grow > 0.0 { r.size[0] } else { r.size[0] + (r.size[1] - r.size[0]) * self.rnd() } * grain;
         let spin = r.spin * (self.rnd() * 2.0 - 1.0);
         let seed = (self.rnd() * 16777216.0) as u32;
         let (a, b) = match (r.look, at.cell) {
@@ -1634,7 +1672,7 @@ impl Fx {
             if r.rate <= 0.0 {
                 continue;
             }
-            e.due += (r.rate * self.scale * dt) as f64;
+            e.due += (r.rate * self.scale * self.scale_of(e.handle).count * dt) as f64;
             // (a hair over: twelve sixtieths of a second at 5 a second is one, not 0.9999)
             let n = (e.due + 1e-6).floor();
             e.due -= n;
@@ -2142,7 +2180,22 @@ mod tests {
         assert_eq!(fx.drawn().len(), 3);
     }
 
-    /// ADR 0340: a row played k times as large: its particles k times the size, as the same seed's at 1.
+    /// A strike throws more blocks the larger its crater, and they grow far less than it does.
+    #[test]
+    fn a_larger_crater_throws_more_blocks_not_giant_ones() {
+        let w = world();
+        let at = At::point(0, w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0, glam::DVec3::ZERO, 0.0);
+        let thrown = |r: f32| {
+            let mut fx = Fx::new(true, 4096, 1.0, 7);
+            fx.throw_blocks(&at, r);
+            (fx.pool.len(), fx.pool.iter().map(|p| p.size).fold(0.0, f32::max), fx.pool.iter().map(|p| p.v.length()).fold(0.0, f32::max))
+        };
+        let (small, large, killer) = (thrown(5.5), thrown(475.0), thrown(1470.0));
+        assert!(small.0 >= 40 && large.0 > 8 * small.0 && killer.0 > large.0, "{small:?} {large:?} {killer:?}");
+        assert!(small.2 < large.2 && large.2 < killer.2 && small.1 < 1.0 && killer.1 < 13.0, "{small:?} {large:?} {killer:?}");
+    }
+
+    /// ADR 0340: a row played k times as large reaches k times as far, with more particles rather than as much larger ones.
     #[test]
     fn a_scaled_play_is_k_times_as_large() {
         let w = world();
@@ -2150,11 +2203,12 @@ mod tests {
         let sizes = |k: f32| {
             let mut fx = Fx::new(true, 4096, 1.0, 7);
             fx.play_scaled("impact fireball", &at, k);
-            fx.pool.iter().map(|p| p.size).collect::<Vec<f32>>()
+            let most = |f: fn(&P) -> f32| fx.pool.iter().map(f).fold(0.0, f32::max);
+            (fx.pool.len(), most(|p| p.v.length()), most(|p| p.size))
         };
         let (one, four) = (sizes(1.0), sizes(4.0));
-        assert!(!one.is_empty() && one.len() == four.len());
-        assert!(one.iter().zip(&four).all(|(a, b)| (b / a - 4.0).abs() < 1e-4), "{one:?} {four:?}");
+        assert!(one.0 > 0 && four.0 > 2 * one.0, "{one:?} {four:?}");
+        assert!((3.5..4.5).contains(&(four.1 / one.1)) && (1.8..2.8).contains(&(four.2 / one.2)), "{one:?} {four:?}");
     }
 
     /// Review: a lasting scaled start keeps its scale while many scaled plays (meteors' heads) come after it, and
@@ -2169,7 +2223,7 @@ mod tests {
         for _ in 0..200 {
             fx.play_scaled("impact fireball", &at, 2.0);
         }
-        assert!(fx.scaled.iter().any(|s| s.0 == h && s.1 == 5.0));
+        assert!(fx.scaled.iter().any(|s| s.0 == h && s.1 == Scale::of(5.0)));
         let n = fx.next_tag;
         fx.start_scaled("no such row", &at, 8.0, 3.0);
         assert!(!fx.scaled.iter().any(|s| s.0 == n), "{:?}", fx.scaled.last());

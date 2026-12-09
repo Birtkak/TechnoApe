@@ -1029,7 +1029,7 @@ impl Liquids {
     }
 
     /// Fills the aquifer cache for every stored column the home has (the first `seep` otherwise asks the map for
-    /// every one of a broken world's columns at once: 2.9 s on the tick, `docs/perf-debt.md`). Call it where a wait is
+    /// every one of a big strike's columns at once: 2.9 s on the tick). Call it where a wait is
     /// a load, before the first tick; what it fills is what `seep` would, so the sim sees the same answers.
     pub fn warm_aquifers(&mut self, g: &impl Ground) {
         if !g.ground_water() {
@@ -2037,6 +2037,22 @@ impl Liquids {
         if awake {
             self.awake.retain(|a| !ids.contains(a));
         }
+    }
+
+    /// The water stored in every column `gone` says boiled away: how many units, the caller's to book as steam. Under a
+    /// roof (a cave, a cistern) only where `shallow` says so of the column and the water's floor.
+    pub fn boil_off(&mut self, gone: impl Fn(Col) -> bool, shallow: impl Fn(Col, i32) -> bool) -> i64 {
+        let mut ids: Vec<u32> = self.cols.iter().filter(|(c, _)| gone(**c)).flat_map(|(_, v)| v.iter().copied()).collect();
+        ids.sort_unstable();
+        let mut took = 0;
+        for a in ids {
+            let n = &self.nodes[a as usize];
+            if n.kind == crate::fluids::WATER && n.water > 0 && (n.ceil == OPEN || shallow(n.col, n.floor)) {
+                took += std::mem::take(&mut self.nodes[a as usize].water);
+                self.wake(a);
+            }
+        }
+        took
     }
 
     /// Drops column `c`'s nodes and their links (the neighbours' links to them too), waking the neighbours
@@ -5813,8 +5829,8 @@ mod tests {
         assert_eq!(w.aq_of.len(), w.cols.len(), "the rest in the next");
     }
 
-    /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a broken world's melt is thousands of
-    /// columns, and the first `seep` spent 2.9 s asking (perf-debt). The map gives `Cross`'s aquifer where it has one
+    /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a big strike's melt is thousands of
+    /// columns, and the first `seep` spent 2.9 s asking. The map gives `Cross`'s aquifer where it has one
     /// and none elsewhere; the home's are cached either way, as `seep` caches them.
     #[test]
     fn the_aquifers_warm_for_every_stored_column() {

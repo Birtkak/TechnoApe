@@ -44,8 +44,7 @@ fn left_by(i: u32, p: vec3f, lp: vec3f, lr: f32) -> f32 {
     let ll = length(ld);
     if (bc.w <= 0.0 || dist <= bc.w || dist - bc.w > ll) { return 1.0; }
     // a body off the line to the light by more than its radius and the light's spread covers none of it (sin of a
-    // sum under the sum of sines, so never one that would): most of a broken body's pieces, before the asins
-    // (ADR 0362's cost: 160 pieces' bits in the mask a pixel)
+    // sum under the sum of sines, so never one that would): most of them where there are many, before the asins
     let along = dot(ld, v);
     let off = length(cross(ld, v));
     if (along < -bc.w * ll || (along > 0.0 && off > (bc.w + dist * 1.1 * lr / ll) * ll)) { return 1.0; }
@@ -543,7 +542,7 @@ fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
 // the eclipse masks per receiving slot (gpu.rs `ecl_buf`): the sun's eight words in rows 0-1, the moon's in 2-3
 @group(0) @binding(24) var<storage, read> ecl_rx: array<array<vec4u, 4>>;
 // how far over its body's radius a row holds (gpu.rs `ECL_REACH`: AMP and a margin); a point farther out (a player
-// in orbit, a model on a flying piece) tests every body instead
+// or a model in orbit) tests every body instead
 const ECL_REACH: f32 = 500.0;
 
 // the slots in use in mask word w (gas2.y, as the sky's loops): the far-off test loops no empty slot. The own body's

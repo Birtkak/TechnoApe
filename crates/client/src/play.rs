@@ -32,12 +32,12 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 /// moon"; the small one 60 m ahead gone, ADR 0338): 6 m of iron, slow, watched from the side of its
 /// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
-/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (ADR 0362; `/meteor ahead
-/// destroyer`), watched from five times as far (`run=impact destroyer=1`).
-pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: breaks the body you stand on";
-/// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
-/// path, 600 m over its strike, out of its blast and its crater's blanket (some 550 m on the 4 km planet).
-const DESTROYER_FAR: f64 = 5.0;
+/// The row after it (ADR 0338): the planet destroyer, past this body's binding energy (`/meteor ahead destroyer`),
+/// its surface melted; watched from ten times as far (`run=impact destroyer=1`).
+pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: melts the world you stand on";
+/// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 3 km off its
+/// path, 1.2 km over its strike, out of its crater (1.2 km from its middle on the 8 km planet), its fire front to come.
+const DESTROYER_FAR: f64 = 10.0;
 /// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
@@ -673,6 +673,20 @@ fn q_drops_one_and_ctrl_q_the_stack() {
     assert_eq!((drops(None, false, false), drops(st, false, true)), (0, 0), "nothing in hand; free flight rolls");
 }
 
+/// F3's few numbers, out of all its `sections`.
+fn brief(sections: Vec<hud::Section>) -> hud::Section {
+    const ROWS: [(&str, &str); 8] = [("Performance", "Frame"), ("Performance", "Worst 1%"), ("Simulation", "Tick"), ("Position", "XYZ"), ("Position", "Where"), ("Position", "Looking at"), ("Ground", "Biome"), ("Sky", "Here")];
+    let rows = sections.into_iter().flat_map(|s| s.rows.into_iter().filter(move |r| ROWS.contains(&(s.title, r.0)))).collect();
+    hud::Section { title: "Shift+F3: all", rows, graph: None }
+}
+
+#[test]
+fn f3_shows_a_few_rows_of_its_many() {
+    let s = |title, rows: &[&'static str]| hud::Section { title, rows: rows.iter().map(|r| (*r, String::new(), 0)).collect(), graph: None };
+    let b = brief(vec![s("Performance", &["Frame", "GPU"]), s("World", &["Size"]), s("Sky", &["Time", "Here"])]);
+    assert_eq!(b.rows.iter().map(|r| r.0).collect::<Vec<_>>(), ["Frame", "Here"]);
+}
+
 /// What the place button puts down as a pile before the aim (bugs/2026-11-26_14-45-48: a loose stone, a stick): a
 /// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
 pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
@@ -986,6 +1000,12 @@ impl App {
             "R" if claims(self.aim_thing.is_some() && !self.aim_plant(), self.bed_target().is_some()) => {
                 self.link.send(ToServer::Use(self.bed_target().unwrap()));
             }
+            // clothes, armour, a pack or steam gear in hand: the place button puts it on, what was worn there comes into
+            // the hand (bugs/2026-12-08_21-01-40)
+            "R" if !self.hammer && self.wears_at().is_some() => {
+                let to = self.wears_at().unwrap() as u16;
+                self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ape, to), 1);
+            }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
                 self.link.send(ToServer::Eat);
@@ -1213,7 +1233,12 @@ impl App {
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
             }
-            "f3" => self.f3 = !self.f3,
+            // the few numbers; with Shift (act `f3all`) all of them (bugs/2026-12-08_21-04-32)
+            // (Shift over the few opens them all, it does not close them)
+            f @ ("f3" | "f3all") => {
+                let all = self.shift || f == "f3all";
+                (self.f3, self.f3_all) = (!self.f3 || (all && !self.f3_all), all);
+            }
             // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
             "f8" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -1676,10 +1701,6 @@ impl App {
     /// is, on its path by gravity (ADR 0343), a point a tick; gone when it has struck.
     pub(crate) fn meteor_trails(&mut self) {
         let now = Instant::now();
-        // a fireball glares far beyond its size: it is drawn no smaller than it would look from this far, on the
-        // same line of sight
-        const GLARE_M: f64 = 300.0;
-        const HEAD: f64 = 8.0;
         // the speed under which a meteor glows not at all, m/s (its air's heating, as the square of its speed, too faint)
         const GLOW_V: f64 = 300.0;
         let fx = &mut self.fx;
@@ -1702,17 +1723,41 @@ impl App {
                 continue;
             }
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
-            let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
-            let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
-            // its glowing head some 8 times the rock across (the air it heats round it; ADR 0340), the row's
-            // squares 4.5 m: as large as that would look from here, never smaller than the glare; its trail as the rock
-            let k = (HEAD * m.5 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
-            self.fx.play_scaled("meteor fireball", &seen, k);
-            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).max(1.0) as f32);
+            // (its head where it is: drawn 300 m before the eye on its line of sight, it went along with whoever moved and
+            // hung before the clouds, bugs/2026-12-08_21-04-14)
+            self.fx.play_scaled("meteor fireball", &here, head_scale(m.5, (c + p).distance(self.cam.0)));
+            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
             // its light on what it passes over, where it really is
             match m.4 {
                 Some(h) => self.fx.moved(h, &here),
                 None => m.4 = self.fx.start("meteor glow", &here),
+            }
+        }
+    }
+
+    /// The front of a strike that melts the whole body under the camera (`world::Melt`): a wall of fire along it, where it
+    /// is near enough to be seen.
+    pub(crate) fn fire_front(&mut self) {
+        const SEEN_M: f64 = 4000.0;
+        let i = self.world.frame_at(self.cam.0);
+        let Some(b) = self.world.bodies.get(i) else { return };
+        for m in b.melts().iter().filter(|m| m.end > m.reach) {
+            let eye = (self.cam.0 - b.centre).normalize();
+            let run = m.front(self.world.time, b.radius);
+            let side = m.dir.cross(eye).normalize_or(m.dir.any_orthonormal_vector());
+            if (eye.angle_between(m.dir) * b.radius - run).abs() > SEEN_M {
+                continue;
+            }
+            // the front's nearest point to the eye, and a stretch of it either way
+            let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
+            for _ in 0..4 {
+                self.front_n = self.front_n.wrapping_add(1);
+                // (golden steps fill the stretch evenly)
+                let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;
+                let round = a * SEEN_M / 2.0 / (b.radius * (run / b.radius).sin().abs().max(0.05));
+                let d = glam::DQuat::from_axis_angle(m.dir, round) * mid;
+                let ground = b.height(d);
+                self.fx.play_named("fire front", &fx::At::point(i as u16, d * (ground + 10.0), DVec3::ZERO, ground));
             }
         }
     }
@@ -2356,6 +2401,11 @@ impl App {
         !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.name == "telescope")
     }
 
+    /// The slot the thing in hand is worn in, if it is worn.
+    fn wears_at(&self) -> Option<usize> {
+        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+    }
+
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
@@ -2930,7 +2980,11 @@ impl App {
         let mut paint = hud::Paint::new(lw, lh);
         if self.f3 {
             let (l, r) = self.debug_sections();
-            hud::panels(&mut paint, &l, &r);
+            if self.f3_all {
+                hud::panels(&mut paint, &l, &r);
+            } else {
+                hud::panels(&mut paint, &[brief(l)], &[]);
+            }
         } else if !title && self.settings.on(S::ShowFps) {
             let avg = self.recent.iter().sum::<f32>() / self.recent.len().max(1) as f32;
             let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));
@@ -3439,6 +3493,13 @@ mod complete_tests {
     }
 }
 
+/// How much larger than its row (4.5 m squares) a meteor's glowing head is drawn, the rock `size` m across and `far` m
+/// away: some 8 times the rock across (the air it heats round it; ADR 0340), at most 100 m more than it, and since it glares far beyond its size,
+/// never smaller to the eye than the row is at 300 m.
+fn head_scale(size: f64, far: f64) -> f32 {
+    ((size + (7.0 * size).min(100.0)) / 4.5).max(far / 300.0).max(1.0) as f32
+}
+
 /// Where to watch a meteorite from the side (F10's big one): it strikes `t` (the ground's `up` there) coming in
 /// along `flat` at `angle` degrees up, as `/meteor` takes it, from beyond the strike as the server sends it. The
 /// eye is 300 m to the side of its path and 120 m over the strike (looking down on it, well inside Luna's horizon); the point it looks at (returned) lies 200 m back
@@ -3456,6 +3517,14 @@ pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, angle: f64, far: f64) 
 #[cfg(test)]
 mod meteor_tests {
     use super::*;
+
+    /// A meteor's head looks as large from far off as it did drawn 300 m before the eye, and is its own size near.
+    #[test]
+    fn a_meteors_head_glares_from_afar_and_is_its_own_size_near() {
+        assert!((head_scale(1.9, 6000.0) / 6000.0 - 1.0 / 300.0).abs() < 1e-6);
+        assert!((head_scale(9.0, 100.0) - 16.0).abs() < 1e-6);
+        assert!(head_scale(2900.0, 3000.0) * 4.5 < 3100.0, "a planet melter's is about the rock's size");
+    }
 
     /// bugs/2026-11-29_15-27-54: from where the big meteorite is watched, its strike and where it is 2 s before
     /// (at its speed) both lie in the view: within 33 degrees of its middle up and down (it is 70 high) and 48

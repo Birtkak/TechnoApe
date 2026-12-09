@@ -571,3 +571,10 @@ top = "regolith"
 band = "regolith"
 rock = "anorthosite"
 patches = [["fresh regolith", 0.5]]
+
+# ground an impact melted (`world::Melt`), on any body: nothing lives there; its blocks by how far it has cooled
+[[biome]]
+name = "molten plain"
+top = "basalt"
+band = "basalt"
+rock = "basalt"

@@ -298,42 +298,6 @@ fn stored_lava_lights_a_camera_over_the_seam() {
     assert!(lamps.iter().any(|l| l.1.distance(lit) < 1.0), "the lava over the seam lights the camera: {lamps:?}");
 }
 
-/// A broken Terra's pieces (ADR 0340 4b) are bodies without air: the sun reaches their ice as Luna's, finite and no
-/// more than the sun gives, some of each piece's ground lit and none of it twice, and asking for ice there is sane.
-#[test]
-fn ice_on_a_broken_terras_piece_takes_its_sun_sanely() {
-    let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-    let s = crate::impact::destroyer(w.bodies[0].radius);
-    let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &s, DVec3::NEG_Y, 99, 4).expect("the destroyer breaks it");
-    let range = w.shatter(&p).unwrap();
-    let suns = w.suns();
-    let mut g = w.ground();
-    g.suns = &suns;
-    assert!(suns[0].is_none(), "Terra keeps her air");
-    for i in range {
-        let b = &w.bodies[i];
-        let (to, flux) = suns[i].unwrap_or_else(|| panic!("piece {i} has no air: the sun reaches its ice"));
-        assert!(!b.air && flux.is_finite() && flux > 0.0 && (to.length() - 1.0).abs() < 1e-9);
-        let (mut lit, mut cells) = (0, 0);
-        for face in 0..6u8 {
-            for (ii, jj) in (0..b.n as i32).step_by(5).flat_map(|i| (0..b.n as i32).step_by(5).map(move |j| (i, j))) {
-                let h = b.col_height(face, ii, jj);
-                if !h.is_finite() {
-                    continue;
-                }
-                let top = b.layer_of(h).floor() as i32;
-                let c = Col::new(i as u16, face, ii, jj);
-                let sun = g.sun(c, top);
-                assert!(sun.is_finite() && (0.0..=flux).contains(&sun), "piece {i} face {face} ({ii}, {jj}): {sun} of {flux}");
-                let _ = g.ice(c, top);
-                lit += (sun > 0.0) as usize;
-                cells += 1;
-            }
-        }
-        assert!(lit > 0 && lit < cells, "piece {i}: {lit} of {cells} tops lit");
-    }
-}
-
 /// What `Solid::ice` costs a cell on an airless body, where it also reads the ground's band (Luna's polar ice),
 /// against a body with air, at a column's top 6 cells (`docs/perf-debt.md`'s row; `--nocapture` prints it).
 #[test]
@@ -358,40 +322,6 @@ fn solid_ice_cost_on_an_airless_body() {
     let (terra, luna) = (per(0), per(1));
     assert!(w.bodies[0].air && !w.bodies[1].air);
     println!("Solid::ice: {:.0} ns a cell with air ({} cells), {:.0} ns airless ({} cells, {} ice)", terra.0, terra.2, luna.0, luna.2, luna.1);
-}
-
-/// A broken Terra's hole (ADR 0340 4b) holds no generated sea: no sea quad lies over a column whose sea level is in
-/// the removed cap (the far view drew the whole ball back in water, the hole unseen: overnight 2026-12-03).
-#[test]
-fn a_breaks_hole_draws_no_sea() {
-    let mut w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
-    let r = w.bodies[0].radius;
-    let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
-    w.shatter(&p).unwrap();
-    let b = &w.bodies[0];
-    let sea_r = b.layer_r(b.sea.expect("Terra has a sea"));
-    let (mut drawn, mut in_hole) = (0, 0);
-    for level in [2u8, 4] {
-        let s = 1i32 << level;
-        let n = (b.n as i32 >> level) / CS;
-        for face in 0..6u8 {
-            for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
-                let cz = (b.sea.unwrap() / s as f64).floor() as i32;
-                let key = Key { body: 0, face, level, pos: IVec3::new(x, y, cz.div_euclid(CS)) };
-                let base = key.base();
-                for q in sea_quads(b, key, &[], &generate_raw(b, key, &[])) {
-                    let (qx, qy, qw, qh) = (q[0] & 63, (q[0] >> 6) & 63, ((q[0] >> 18) & 31) + 1, ((q[0] >> 23) & 31) + 1);
-                    for (u, v) in (qx..qx + qw).flat_map(|u| (qy..qy + qh).map(move |v| (u as i32, v as i32))) {
-                        let (ci, cj) = (base.x + u * s, base.y + v * s);
-                        drawn += 1;
-                        in_hole += b.in_removed(b.dir(face as usize, ci as f64 + 0.5, cj as f64 + 0.5) * sea_r) as usize;
-                    }
-                }
-            }
-        }
-    }
-    assert!(drawn > 0, "the sea is drawn elsewhere");
-    assert_eq!(in_hole, 0, "{in_hole} of {drawn} sea columns drawn in the hole");
 }
 
 /// Generation draws one water surface a column, over water: in a pool whose bed lies under the sea's level the sea was
