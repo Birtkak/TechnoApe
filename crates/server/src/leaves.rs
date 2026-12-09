@@ -46,9 +46,11 @@ impl Server {
     /// face's edge holds nothing (`round` stays on the face), so such a crown cut beside it may lose its far leaves.
     pub(super) fn note_leaves(&mut self, changed: &[(Block, u16)]) {
         let mut seen = BTreeSet::new();
-        // only a cell gone (dug, burnt, fallen) can cut leaves off: water and snow changing are no reason to look
+        // only a cell gone (dug, burnt, fallen) can cut leaves off: water and snow changing are no reason to look; a
+        // trunk burnt out is its ash, not air
+        let burnt = |m: u16| ROWS.plants.iter().any(|p| p.trunk != AIR && BLOCKS.get(p.trunk).and_then(|d| d.ash) == Some(m));
         for &(b, m) in changed {
-            if m != AIR {
+            if m != AIR && !burnt(m) {
                 continue;
             }
             for n in round(&self.world, b).collect::<Vec<_>>() {

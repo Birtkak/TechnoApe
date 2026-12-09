@@ -349,3 +349,25 @@ fn the_new_seats_are_sat_on() {
     s.tick();
     assert!(s.clients[0].seat.is_none());
 }
+
+/// A chest dug and a sign put in its cell in one tick, then written at once: the chest's things are laid down, not
+/// written over (they were gone, the ledger short).
+#[test]
+fn a_sign_written_where_a_chest_stood_this_tick_keeps_its_things() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    let mid = |di: i32| s.world.block_centre(Block { pos: under.pos + glam::IVec3::new(di, 0, 2), ..under });
+    let look = (mid(2) - mid(0)).normalize().as_vec3().to_array();
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
+    s.tick();
+    let ahead = Block { pos: under.pos + glam::IVec3::new(2, 0, 3), ..under };
+    s.world.set_block(under_of(ahead), BLOCKS.id("stone"));
+    let stick = Stack::new(ITEMS.named("stick").unwrap(), 3);
+    // (as the chest's dig and the sign's placing leave it within a tick: the chest's slots still under the sign)
+    s.world.set_block(ahead, BLOCKS.id("wooden sign 1"));
+    s.chests.insert(key(ahead), std::iter::once(Some(stick)).chain(std::iter::repeat(None)).take(engine::items::CHEST_SLOTS).collect());
+    l.send(ToServer::Chat("/sign hi".into()));
+    s.tick();
+    assert_eq!(lying(&s).into_iter().flatten().collect::<Vec<_>>(), vec![stick], "the chest's things lie there");
+}
