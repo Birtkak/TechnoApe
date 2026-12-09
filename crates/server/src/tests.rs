@@ -4474,10 +4474,19 @@ fn the_felt_rays_are_spread_over_the_ticks_and_give_the_whole_set() {
     for _ in 0..(3.0 * TICK_HZ) as u32 {
         s.tick();
     }
-    (s.clients[0].felt, s.clients[0].rays) = (None, Default::default());
-    s.tick();
+    // a set begins on the player's own tick of AIR_EVERY
+    while s.clients[0].rays.done != 0 {
+        s.tick();
+    }
+    s.clients[0].felt = None;
+    let mut ticks = 0;
+    while s.clients[0].rays.done == 0 {
+        s.tick();
+        ticks += 1;
+        assert!(ticks <= engine::net::AIR_EVERY, "a set begun within AIR_EVERY ticks");
+    }
     let done = s.clients[0].rays.done;
-    assert!(done > 0 && done < engine::world::RAYS, "a tick marches some of the rays, not all: {done}");
+    assert!(done < engine::world::RAYS, "a tick marches some of the rays, not all: {done}");
     let mut ticks = 1;
     while s.clients[0].felt.is_none() {
         let before = s.clients[0].rays.probes;
@@ -4490,6 +4499,14 @@ fn the_felt_rays_are_spread_over_the_ticks_and_give_the_whole_set() {
     let c = &s.clients[0];
     let eye = c.phys.pos + phys::up(&s.world, c.phys.pos) * phys::EYE;
     assert_eq!(c.felt, Some(s.world.felt(eye, tick::felt_live(&s.world, s.weather.as_ref(), c.phys.pos)).temp), "the set marched at once");
+    // one set every AIR_EVERY ticks, not one after another without end
+    let mut sets = 0;
+    for _ in 0..2 * engine::net::AIR_EVERY {
+        let before = s.clients[0].rays.done;
+        s.tick();
+        sets += usize::from(before > 0 && s.clients[0].rays.done == 0);
+    }
+    assert!(sets <= 2, "a set every AIR_EVERY ticks: {sets} in {}", 2 * engine::net::AIR_EVERY);
 }
 
 /// Breath through the protocol (draft breath): held under the sea, the breath goes in 30 s and then health a

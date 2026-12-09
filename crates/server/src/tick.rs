@@ -474,6 +474,8 @@ impl Server {
                             self.clients[i].breath = vitals::Breath::default();
                             self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
+                            // (a set begun where it died is not the spawn's)
+                            self.clients[i].rays = Default::default();
                             self.clients[i].dose = Default::default();
                         }
                     }
@@ -1145,13 +1147,13 @@ impl Server {
                     c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: (c.rad_rate * hour) as f32, storm });
                 }
             }
-            // the felt temperature at the eye (ADR 0296): its rays marched a few a tick from where the eye is then, as
-            // the client does (a whole set in one tick was a spike every AIR_EVERY ticks), a set worked out when its
-            // last ray is in, with the live air's temperature there on Terra
-            // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
+            // the felt temperature at the eye (ADR 0296): a set of rays begun every AIR_EVERY ticks, the players
+            // spread over them, and marched a few a tick from where the eye is then, as the client does (a whole set
+            // in one tick was a spike), worked out when its last ray is in, with the live air's temperature there on
+            // Terra (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
             if c.spectator {
                 (c.core, c.felt, c.rays) = (vitals::Core::default(), None, Default::default());
-            } else if !c.creative && c.vitals.dead.is_none() {
+            } else if !c.creative && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
                 if c.rays.done >= engine::world::RAYS {
