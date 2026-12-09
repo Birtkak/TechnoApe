@@ -5163,6 +5163,9 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     s.tick();
     assert_eq!(furnace_of(&s, at).slots[OUT], None);
     drain(&links[1]);
+    // (each log burns half an hour in the campfire under it, ADR 0414, and an open fire burns on with nothing to work)
+    burn_out(&mut s, at);
+    burn_out(&mut s, at);
     wait(&mut s, 120.0);
     let f = furnace_of(&s, at);
     assert!(!f.burning() && f.heat == engine::furnace::AIR_C, "{f:?}");
