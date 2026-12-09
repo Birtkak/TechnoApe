@@ -1530,6 +1530,21 @@ on the world's clock, so a storm slept through costs little. Deep space takes th
 Open: liquids do not shield yet (water is 1 g/cm3); per-block densities as a row value; radioactive ore and reactors
 (the second source); the dose in the save.
 
+### The real local wind moves what the world moves, and none blows where there is no air [0430, 2026-12-09]
+Flags, banners, curtains, awnings, bunting, wind chimes and the weathervane (0419) move by the air's surface wind
+where the camera stands, the one `ToClient::Air` carries every `AIR_EVERY` ticks; that is now `Option<Here>`,
+`None` off the planet (Luna and every body without an air grid), protocol 0x7A000C. Under `CALM` (0.5 m/s) and on
+any body but Terra they are asked into no state: cloth hangs in its first pose, the chimes (rung by their clip's
+events) are silent, the vane rests; above it cloth's clock runs at 0.2 a m/s (2.5 at most) and the vane swings by
+up to the wind's speed in degrees. The client breeze that stirred them in calm is gone. The wind's cells are not
+sent again: `ToClient::Sky` already sends the planet's columns quantised (0.25 m/s) and only on change (0076);
+a placed model is within 128 m of the camera, inside the column the camera's Air reads. The bug
+2026-12-09_19-42-20 ("there is no wind on the moon").
+The weather sounds (the developer, 2026-12-09: mostly too loud): the weather's share of the wind level by the square
+of its speed over 30 m/s (a 4 m/s breeze 0.02, a 25 m/s storm 0.7), the rain's by (mm/h / 20)^0.75; a Weather
+sound setting, soft (the default) or strong (half as loud again).
+Open: the recorded wind, rain, thunder and chime takes (CC0) are still to be downloaded and chosen.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

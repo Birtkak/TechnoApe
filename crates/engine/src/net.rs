@@ -257,7 +257,7 @@ pub enum ToClient {
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
     /// The live air where this player stands (W3, `weather::Weather::here`), every `AIR_EVERY` ticks on a
     /// planet whose map keeps a climate; none where the body under it has no air grid (Luna: its flags, chimes and
-    /// wind stand still there, ADR [number at merge, 2026-12-09]).
+    /// wind stand still there, ADR 0430).
     Air(Option<crate::weather::Here>),
     /// The creature kinds by index (rows of `data/creatures.toml`), once on join (ADR 0083).
     Kinds(Vec<String>),
