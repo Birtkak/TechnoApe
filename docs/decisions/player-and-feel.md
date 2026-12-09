@@ -715,6 +715,66 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Replaces: 0403's "a frame of its group's colour" and its lines in the group's colour.
 - Not done: the word on the page itself; gating anything on the main path.
 
+### The journal names one goal, on the HUD and in the book [0410, 2026-12-09]
+- The developer's call: "set this up as great as you can": goals always reachable and clear, an overview of
+  what the game has to offer, tied into the game, spacing and colours that keep engagement; "the foundation of
+  our way to show progress". What other games and the studies say: `docs/research/journal-ui.md`.
+- **The goal** (`Book::goal`): the main path's first entry to do next (not done, everything that leads to it
+  done); or the entry the ape tracks with its page's button, until that is done. None once the main path is done.
+- **On the HUD:** a card in the top right corner for a survival ape (only it is ticked): the goal's node, "GOAL"
+  ("TRACKED"), its title, "Get: <the things that tick it>", the journal's key, the main path's progress along
+  its foot. When an entry is done in play the card turns green for 5 s with a sound: "DONE", that entry, "Next:
+  <the goal>". The setting "Goal on the HUD" hides it. On a UI too narrow for the compass and the card side by
+  side it stands under the compass's rows.
+- **In the book:** J opens it on the goal (unless a page still to do was left open). The map tells three states
+  apart: done (ticked), to do next (a soft ring that breathes, the goal's wider), for later (under a veil; still
+  opened by a click, nothing is locked). A bar under each tab's words; "MAIN PATH n/m" with a bar in the title.
+  The strip names the goal in gold before "NEXT". A page starts with its goal ("GOAL: GET THIS", or "ONE OF
+  THESE": holding any one ticks it) and the button that tracks it, then its text.
+- Client only: nothing new on the wire or in a save. The tracked entry is not saved (a restart goes back to the
+  main path's next). A save's ticks at the join are told from an entry done in play by the ape standing in the
+  world and the message's size, so a join's few ticks can show once as just done.
+- Replaces: 0403's page order (the text first, "MAKE OR FIND" after it); 0407's strip naming only "NEXT".
+- Not done (the research's list): counted steps, a mark in the world, milestones.
+- The review found the card, placed in the corner itself, over the ground's name, a first-hour hint and the
+  looked-at panel: it stands at the right edge under those rows (124 down) at every width.
+- The card says what the goal takes (the developer, the same day: "free rein to make it as good as you can"): under
+  "Make: <thing>" each thing of its recipe (grid, or a furnace's work with its mould) with how many are held of
+  how many, green and "Ready" once all are; "Find: <thing>" for a thing with no recipe.
+
+### The journal covers everything made, in three ages [0411, 2026-12-09]
+- The developer's call: "an overview of what the game has to offer"; free rein on how. The journal had 26
+  entries for 168 made things.
+- **The ages** are progression.md's three: `age` is `steam`, `electric` or `space` (was a list of seven from
+  before 2026-11-30, of which only `steam` was used). A tab an age, then the recipes; the tabs' words shorten
+  when they do not fit ("STEAM  5/51", then "STEAM").
+- **36 new entries**, drafted from the data and the docs alone (recipes, items, blocks, shafts, power,
+  playing.md), a family of things an entry (holding any one ticks it): the Steam Age has 51 (torches, clothes,
+  leather, packs, armour, furniture, glass, bronze and steel tools, shafts, the shaft machines, the boilers, the
+  blast furnace, steam gear, rails), the Electric age 3 (cable, lamp, flywheel), the Space age 8 (the suit, the
+  electrolyser and tanks, silicon, the solar panel, propellant and Luna's minerals: they are made from what Luna
+  holds). Three groups more: gear, machines, space. Their words are drafts, as the file's first 26.
+- **The main path** (replaces 0408's pick; Claude's, to be corrected by the developer), 39 entries: flint, plant
+  fibre, workbench, flint tools, campfire, fire making, clay, copper, crucible, clay mould, copper tools, planks,
+  charcoal, bucket, tin, bronze, bloomery, iron tools, glass, portable boiler, shafts, trip hammer, pipes and
+  gauges, wire drawer, leather, bellows, blast furnace, steel boiler, dynamo, vacuum pump, lead, circuit; copper
+  cable, electric lamp; space suit, electrolyser, silicon, solar panel, rocket propellant.
+- **The file's order is the order the goal walks** (ADR 0410): the first main entry that can be done next, so a
+  main entry stands after the entries whose things its recipe takes. The review found the wire drawer (iron
+  plates, from a trip hammer on a turning shaft) before anything that turns one: the portable boiler now comes
+  before the shafts, and the bucket, the pipes and gauges and leather joined the path because the boiler, the
+  bellows and the pumps take them.
+- **A lead is what must be had first** (an ingredient, a station, a tool, power), the review's rule: six leads that
+  were only themes were changed (the shafts hang on the boiler and the planks they are sawn from, rails on the
+  bloomery, the steam gear on steel).
+- **The maps:** the Steam Age's is 10 columns by 12 rows, as wide as the field at 1280 x 720 and scrolled down
+  by the wheel; a test holds that no line crosses a node.
+- The review also corrected four sentences against the recipes (the bed, the fibre clothes' bench, the water
+  wheel, the rails' speed, helium-3's yield). Not checked against code by anyone: the chutes' and conveyor's
+  pace, the digger's bore, the boiler's time to steam.
+- Not done: entries for things found and not made (ores, rocks, creatures); the rocket (not in the game);
+  pictures for the things that have none (the tanks, silicon: they show as plain blocks).
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
