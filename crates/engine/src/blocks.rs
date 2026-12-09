@@ -385,13 +385,13 @@ pub struct Def {
     /// Climbed (a ladder, ADR 0307): a box in its cell does not fall, rises with forward or jump
     /// and goes down with the down key (`phys::step`); placed turned to face the look (`edit::facing`).
     pub climb: bool,
-    /// The row this one is a turn of, itself for the row the file has (its `turns`, ADR 0418): placed turned to face
+    /// The row this one is a turn of, itself for the row the file has (its `turns`, ADR 0419): placed turned to face
     /// the look (`edit::facing`), the twins `<name> 1` to `<name> 3` made from the row and dropping what it drops.
     pub faces: Option<u16>,
-    /// A fence, a wall, a railing (ADR 0418): it joins sideways to another of these and to a whole solid block
+    /// A fence, a wall, a railing (ADR 0419): it joins sideways to another of these and to a whole solid block
     /// (`links::linked`), and is no ledge an animal or an ape hops onto (`phys::ledge`).
     pub fence: bool,
-    /// Building and decoration (ADR 0418): the journal has no page for it, not its recipe's either (`journal`).
+    /// Building and decoration (ADR 0419): the journal has no page for it, not its recipe's either (`journal`).
     pub decor: bool,
     /// Its swing's sounds (a gate, a hatch; `opens`): `open.<swing>` and `close.<swing>` in data/sounds.toml. None:
     /// its `place.<sound>` both ways, as the first door.
@@ -413,7 +413,7 @@ pub struct Def {
 /// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's.
 pub const WINDOWS: [&str; 3] = ["workbench", "crucible", "chest"];
 
-/// The rows with their turned twins (`turns`, ADR 0418) as rows of their own after them: `<name> k` with the id
+/// The rows with their turned twins (`turns`, ADR 0419) as rows of their own after them: `<name> k` with the id
 /// `turns[k - 1]`, turned k quarter turns, dropping what the row drops or the row itself, its pair (`opens`, `above`)
 /// the same turn of the row's pair, which therefore has as many turns.
 fn with_turns(rows: Vec<Raw>) -> Result<Vec<Raw>, String> {
@@ -738,7 +738,7 @@ pub static BLOCKS: crate::live::Live<Registry> =
 mod tests {
     use super::*;
 
-    /// ADR 0418: a row's `turns` makes its turned twins, each dropping the row and placed as it is; the twins of a
+    /// ADR 0419: a row's `turns` makes its turned twins, each dropping the row and placed as it is; the twins of a
     /// pair (a gate and its open twin) open into each other turn by turn; decoration, fences and swings are flagged.
     #[test]
     fn a_row_makes_its_turned_twins() {
@@ -938,7 +938,7 @@ holds = [\"flint\", 1.5]
     fn leaves_and_shrub_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs; and a rail, ADR 0402)
-            // (and building's open work, ADR 0418: a fence, a railing, a gate, by its own row)
+            // (and building's open work, ADR 0419: a fence, a railing, a gate, by its own row)
             let plant = d.name.ends_with("leaves") || d.climb || crate::rail::ends(d.id).is_some() || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str()) || d.decor && d.see == See::Cutout;
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);

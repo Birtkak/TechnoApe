@@ -1,4 +1,4 @@
-# A draft open wattle gate (Claude's, listed in data/drafts.txt): a block's model, ADR 0418. Painted
+# A draft open wattle gate (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
 # boxes at 32 px a metre (a double gate of sticks, bound with cord, swung open); made by tools/paint_building.py.
 colours = ["log"]
 

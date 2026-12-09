@@ -1,4 +1,4 @@
-# A draft open wooden trapdoor (Claude's, listed in data/drafts.txt): a block's model, ADR 0418. Painted
+# A draft open wooden trapdoor (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
 # boxes at 32 px a metre (a plank trapdoor, iron bands and a ring, open: hanging down its hinge side, rungs to climb); made by tools/paint_building.py.
 colours = ["log"]
 
