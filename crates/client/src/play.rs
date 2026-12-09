@@ -673,6 +673,20 @@ fn q_drops_one_and_ctrl_q_the_stack() {
     assert_eq!((drops(None, false, false), drops(st, false, true)), (0, 0), "nothing in hand; free flight rolls");
 }
 
+/// F3's few numbers, out of all its `sections`.
+fn brief(sections: Vec<hud::Section>) -> hud::Section {
+    const ROWS: [(&str, &str); 8] = [("Performance", "Frame"), ("Performance", "Worst 1%"), ("Simulation", "Tick"), ("Position", "XYZ"), ("Position", "Where"), ("Position", "Looking at"), ("Ground", "Biome"), ("Sky", "Here")];
+    let rows = sections.into_iter().flat_map(|s| s.rows.into_iter().filter(move |r| ROWS.contains(&(s.title, r.0)))).collect();
+    hud::Section { title: "Shift+F3: all", rows, graph: None }
+}
+
+#[test]
+fn f3_shows_a_few_rows_of_its_many() {
+    let s = |title, rows: &[&'static str]| hud::Section { title, rows: rows.iter().map(|r| (*r, String::new(), 0)).collect(), graph: None };
+    let b = brief(vec![s("Performance", &["Frame", "GPU"]), s("World", &["Size"]), s("Sky", &["Time", "Here"])]);
+    assert_eq!(b.rows.iter().map(|r| r.0).collect::<Vec<_>>(), ["Frame", "Here"]);
+}
+
 /// What the place button puts down as a pile before the aim (bugs/2026-11-26_14-45-48: a loose stone, a stick): a
 /// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
 pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
@@ -986,6 +1000,12 @@ impl App {
             "R" if claims(self.aim_thing.is_some() && !self.aim_plant(), self.bed_target().is_some()) => {
                 self.link.send(ToServer::Use(self.bed_target().unwrap()));
             }
+            // clothes, armour, a pack or steam gear in hand: the place button puts it on, what was worn there comes into
+            // the hand (bugs/2026-12-08_21-01-40)
+            "R" if !self.hammer && self.wears_at().is_some() => {
+                let to = self.wears_at().unwrap() as u16;
+                self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ape, to), 1);
+            }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
                 self.link.send(ToServer::Eat);
@@ -1213,7 +1233,9 @@ impl App {
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
             }
-            "f3" => self.f3 = !self.f3,
+            // the few numbers; with Shift (act `f3all`) all of them (bugs/2026-12-08_21-04-32)
+            "f3" => (self.f3, self.f3_all) = (!self.f3, self.shift),
+            "f3all" => (self.f3, self.f3_all) = (!self.f3, true),
             // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
             "f8" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -2376,6 +2398,11 @@ impl App {
         !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.name == "telescope")
     }
 
+    /// The slot the thing in hand is worn in, if it is worn.
+    fn wears_at(&self) -> Option<usize> {
+        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+    }
+
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
@@ -2950,7 +2977,11 @@ impl App {
         let mut paint = hud::Paint::new(lw, lh);
         if self.f3 {
             let (l, r) = self.debug_sections();
-            hud::panels(&mut paint, &l, &r);
+            if self.f3_all {
+                hud::panels(&mut paint, &l, &r);
+            } else {
+                hud::panels(&mut paint, &[brief(l)], &[]);
+            }
         } else if !title && self.settings.on(S::ShowFps) {
             let avg = self.recent.iter().sum::<f32>() / self.recent.len().max(1) as f32;
             let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));

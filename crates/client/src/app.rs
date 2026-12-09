@@ -442,6 +442,8 @@ pub(crate) struct App {
     /// F3: the overlay of numbers; the last frames' times, the last GPU time, RAM and VRAM now and then, and
     /// what the last frame drew.
     pub(crate) f3: bool,
+    /// F3 shows all its numbers, not the few (`play::brief`).
+    pub(crate) f3_all: bool,
     pub(crate) recent: VecDeque<f32>,
     /// The places the player marked and the file they are kept in (beside the save; none without one).
     pub(crate) waypoints: Vec<nav::Waypoint>,

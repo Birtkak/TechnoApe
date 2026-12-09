@@ -1838,7 +1838,8 @@ impl App {
         // the wind seas (ADR 0255), every body's
         self.sea.upload(&gpu.queue, &gpu.waves_tex);
         // the clouds (ADR 0076): their map blended to this moment, and where the planet and its sea are
-        let clouds_on = self.settings.at(S::Clouds) > 0 && b0.sea.is_some() && self.sky.m() > 0 && !in_lava;
+        // (none on the title: its planet is so small that they hang a planet's radius off it, bugs/2026-12-08_20-54-30)
+        let clouds_on = !title && self.settings.at(S::Clouds) > 0 && b0.sea.is_some() && self.sky.m() > 0 && !in_lava;
         if b0.sea.is_some() && self.sky.m() > 0 {
             // a shot's clock stands still, so it shows the newest map whole rather than a blend stuck where a
             // message's time left it (a forced weather= came in as a step: ADR 0073)
@@ -1869,7 +1870,7 @@ impl App {
         };
         // none of either oval in view: the clouds' pass skips its march, or is not run at all for it
         let v3 = |a: [f32; 4]| Vec3::new(a[0], a[1], a[2]);
-        if in_lava || cl[8][1] > 0.0 && !aurora_seen(&frustum_planes(vp), v3(cl[0]), [v3(cl[1]), v3(cl[2]), v3(cl[3])], sun, cl[8]) {
+        if in_lava || title || cl[8][1] > 0.0 && !aurora_seen(&frustum_planes(vp), v3(cl[0]), [v3(cl[1]), v3(cl[2]), v3(cl[3])], sun, cl[8]) {
             cl[8][1] = 0.0;
         }
         let aurora_on = cl[8][1] > 0.0;
