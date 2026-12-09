@@ -1175,7 +1175,7 @@ impl Server {
             if std::mem::take(&mut c.inv_dirty) {
                 c.link.send(ToClient::Inventory { creative: c.creative, slots: c.slots.clone(), water: c.water });
                 // the journal's ticks (ADR 0405): an entry about a thing a survival ape holds is done (a creative
-                // ape's slots are a builder's)
+                // ape's slots are a builder's; what it still holds back in survival counts, as a /give does)
                 if !c.creative && !c.spectator {
                     for s in c.slots.iter().flatten() {
                         engine::journal::JOURNAL.had(&mut c.journal, s.item);

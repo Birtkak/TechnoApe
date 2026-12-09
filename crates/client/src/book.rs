@@ -38,6 +38,8 @@ const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: play this guide";
+/// See `zoom`. 1.5 keeps the body text on whole screen pixels (2 a font pixel become 3).
+const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
 /// The colour of an entry done: its tick and the word on its page.
 const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
@@ -63,6 +65,17 @@ pub(crate) struct Layout {
     /// Characters a line of the page, and of its title.
     pub cols: usize,
     pub head_cols: usize,
+}
+
+/// How many times larger than its layout the book is drawn on a `lw` x `lh` UI (the developer, 2026-12-09: "a
+/// bit bigger and the texts even more clear"): `ZOOM` where the layout it then has is no smaller than a
+/// 1280 x 720 UI's, which shows the whole Steam Age; else 1.
+pub(crate) fn zoom(lw: f32, lh: f32) -> f32 {
+    if lw >= 1280.0 * ZOOM && lh >= 720.0 * ZOOM {
+        ZOOM
+    } else {
+        1.0
+    }
 }
 
 /// The book on a `lw` x `lh` UI: a window in the middle, as large as fits up to `MAX_W` x `MAX_H`.
@@ -504,9 +517,18 @@ impl App {
         }
     }
 
+    /// The book's layout: of the UI made `zoom` times smaller, which it is then drawn that much larger over.
     pub(crate) fn book_layout(&self) -> Layout {
         let (lw, lh) = self.ui_size();
-        layout(lw, lh)
+        let k = zoom(lw, lh);
+        layout(lw / k, lh / k)
+    }
+
+    /// A point of the UI in the book's layout (`book_layout`).
+    fn book_point(&self, p: (f32, f32)) -> (f32, f32) {
+        let (lw, lh) = self.ui_size();
+        let k = zoom(lw, lh);
+        (p.0 / k, p.1 / k)
     }
 
     /// Entry k chosen and in view (`entry:<name>` of a script, the inventory's key).
@@ -518,8 +540,8 @@ impl App {
     /// A click (`right`: the right button): a tab shown, an entry chosen, a thing's recipes (right: its uses)
     /// in the recipe window, a guide played; on the bare map it takes hold of the map.
     pub(crate) fn book_click(&mut self, right: bool) {
-        let l = self.book_layout();
-        match self.book.hit(&l, &self.guide.guides, self.pointer) {
+        let (l, at) = (self.book_layout(), self.book_point(self.pointer));
+        match self.book.hit(&l, &self.guide.guides, at) {
             Some(Target::Tab(t)) => self.book.turn(t),
             Some(Target::Entry(k)) => self.book.go(&l, k),
             Some(Target::Item(i)) => {
@@ -529,7 +551,7 @@ impl App {
                 self.recipe_view.lent = true;
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
-            None if !right && inside(l.map, self.pointer) => self.book.drag = Some(self.pointer),
+            None if !right && inside(l.map, at) => self.book.drag = Some(at),
             None => {}
         }
     }
@@ -537,17 +559,21 @@ impl App {
     pub(crate) fn book_move(&mut self, p: (f32, f32)) {
         if self.book.drag.is_some() {
             let l = self.book_layout();
-            self.book.drag_to(&l, p);
+            self.book.drag_to(&l, self.book_point(p));
         }
     }
 
     pub(crate) fn book_scroll(&mut self, d: i32) {
         let l = self.book_layout();
-        self.book.scroll(&l, &self.guide.guides, self.pointer, d);
+        self.book.scroll(&l, &self.guide.guides, self.book_point(self.pointer), d);
     }
 
     pub(crate) fn book_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
-        draw(&self.book, &self.book_layout(), p, &self.guide.guides, self.pointer, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        // drawn on a UI `zoom` times smaller: its rects are in clip space, so they come out that much larger on `p`
+        let k = zoom(p.w, p.h);
+        let mut q = hud::Paint::new(p.w / k, p.h / k);
+        draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        p.out.append(&mut q.out);
     }
 
     /// The inventory's tooltip line for an item the journal has an entry about.
@@ -595,7 +621,7 @@ fn tick(p: &mut hud::Paint, r: [f32; 4]) {
 pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
-    let dim = [0.55, 0.61, 0.70, 0.9];
+    let dim = [0.76, 0.81, 0.88, 1.0];
     let faint = |c: [f32; 4], a: f32| [c[0], c[1], c[2], a];
     // text in the middle of its row, at the size it is drawn
     let ty = |r: [f32; 4], px: f32| r[1] + ((r[3] - 8.0 * px) / 2.0).floor();
@@ -694,10 +720,10 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let (placed, total, scroll) = b.placed(l, guides);
     for (r, part) in &placed {
         match part {
-            Part::Text(t) => p.text_px(r[0], ty(*r, TEXT), t, [0.9, 0.92, 0.95, 1.0], TEXT),
+            Part::Text(t) => p.text_px(r[0], ty(*r, TEXT), t, [0.97, 0.98, 0.99, 1.0], TEXT),
             Part::Label(t) => {
                 let tw = t.len() as f32 * hud::ADV * TEXT + 8.0;
-                p.text_px(r[0], ty(*r, TEXT), t, faint(cyan, 0.7), TEXT);
+                p.text_px(r[0], ty(*r, TEXT), t, cyan, TEXT);
                 p.rect(r[0] + tw, r[1] + (r[3] / 2.0).floor(), (r[2] - tw - 6.0).max(0.0), 1.0, faint(cyan, 0.2), 0);
             }
             Part::Items(items) => {
@@ -969,6 +995,20 @@ mod tests {
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
         eprintln!("the open book: {us:.1} us a frame, {rects} rects");
         assert!(us < 2000.0, "{us} us");
+    }
+
+    /// The book is drawn half as large again where there is room (the developer, 2026-12-09): on a 1920 x 1080
+    /// UI it takes most of the screen, its text 3 screen pixels a font pixel, and still shows the whole Steam
+    /// Age; a smaller UI keeps the plain size, down to the smallest window.
+    #[test]
+    fn the_book_is_drawn_larger_where_there_is_room() {
+        assert_eq!((zoom(1920.0, 1080.0), zoom(2560.0, 1440.0)), (1.5, 1.5));
+        assert_eq!((zoom(1919.0, 1080.0), zoom(1920.0, 1000.0), zoom(1280.0, 720.0), zoom(640.0, 360.0)), (1.0, 1.0, 1.0, 1.0));
+        let (k, b) = (zoom(1920.0, 1080.0), Book::default());
+        let l = layout(1920.0 / k, 1080.0 / k);
+        assert!(l.panel[2] * k >= 1600.0 && l.panel[3] * k >= 1000.0, "{:?}", l.panel);
+        assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "the whole Steam Age");
+        assert_eq!(TEXT * k, 3.0, "whole screen pixels a font pixel");
     }
 
     /// The ticks (ADR 0405): the book ticks the entries the server names known, counts them on their age's tab
