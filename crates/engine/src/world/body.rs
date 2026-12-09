@@ -159,7 +159,9 @@ impl Body {
         // the caves are most of a body's build (and the bar's window for it, `bake::part`): they report from
         // `caves::make` as their walks end
         crate::bake::part("the caves", 0.0);
-        let mut caves = crate::caves::make_cached(&self, self.baked.as_ref().unwrap().seed);
+        // (the flat world has none, nor ores: nothing in the way, `bake::flat`)
+        let flat = map.flat;
+        let mut caves = if flat { Vec::new() } else { crate::caves::make_cached(&self, self.baked.as_ref().unwrap().seed) };
         crate::bake::part("the caves", 1.0);
         // a volcano's foot holds its own hollows alone: its lava lies in them and nowhere else
         let craters = self.craters().to_vec();
@@ -180,7 +182,7 @@ impl Body {
             eprintln!("[world]   {}: its caves: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
         }
-        let ores = crate::ore::place(&self, self.baked.as_ref().unwrap().seed);
+        let ores = if flat { Vec::new() } else { crate::ore::place(&self, self.baked.as_ref().unwrap().seed) };
         self.set_ores(ores);
         if laps {
             eprintln!("[world]   {}: its ores: {:.2} s", self.name, t.elapsed().as_secs_f64());
@@ -221,6 +223,10 @@ impl Body {
     /// The map it was baked from, if it was.
     pub fn map(&self) -> Option<&Arc<Map>> {
         self.baked.as_ref().map(|b| &b.map)
+    }
+    /// Whether it stands on the flat world's map (`bake::flat`): nothing grows or lies on it.
+    pub fn flat(&self) -> bool {
+        self.map().is_some_and(|m| m.flat)
     }
     /// Whether `rock_at` answers a province here: a map with a rock layer, or Luna's from generation 4
     /// (0165-bake-stages). Without one no ore body or cave by rock is made.
@@ -1017,7 +1023,7 @@ impl Body {
     }
     /// `candidate` (`trees`: `tree_candidate`). `want`: asked with the plant (its layer not known yet) before its ground is looked at, the dear part; false: None.
     pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, want: impl FnOnce(&Foot) -> bool) -> Option<Foot> {
-        let b = self.baked.as_ref()?;
+        let b = self.baked.as_ref().filter(|b| !b.map.flat)?;
         let r = mix(b.seed.wrapping_mul(0x2545f4914f6cdd1d) ^ (face as u64) << 58 ^ (cx as u32 as u64) << 29 ^ cy as u32 as u64);
         let (i, j) = (cx * SPACING + (r % SPACING as u64) as i32, cy * SPACING + ((r >> 8) % SPACING as u64) as i32);
         if i < 0 || j < 0 || i >= self.n || j >= self.n {

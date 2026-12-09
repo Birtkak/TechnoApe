@@ -242,9 +242,16 @@ pub fn year_of(planet_n: i32, gen: u8) -> f64 {
     World::with_grid(planet_n, crate::bodies::moon_columns(planet_n), 0, None, None, 0.0, gen).sky.year
 }
 
+/// The flat world's generation (the developer, 2026-12-09: "a super smooth world creation option where everything is
+/// just smooth and in layers, no mountains and clutter getting in the way", for tests and views): Terra on
+/// `bake::flat`, one height everywhere, grass over dirt over rock, no cave, ore, plant, clutter, sea or river; every
+/// other rule as the newest generation's (a rule asks `gen >=`, and this is past them all). Not a step in the line:
+/// a flat world stays flat.
+pub const FLAT: u8 = u8::MAX;
+
 /// Refuses a world of a generation newer than this build's: it would generate other ground under the edits.
 pub fn known_generation(gen: u8) -> Result<u8, String> {
-    if gen <= GENERATION { Ok(gen) } else { Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game")) }
+    if gen <= GENERATION || gen == FLAT { Ok(gen) } else { Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game")) }
 }
 pub fn mantle_layers(n: i32, core: f64) -> i32 {
     let deep = deep_layers(n);
