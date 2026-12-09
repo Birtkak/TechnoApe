@@ -698,25 +698,41 @@ def holders():
 # --- family 4: signs and cloth. A sign's text is drawn by the game at its row's `sign` place; cloth hangs in parts
 # that swing in the clip `sway`, which the game plays at the wind's pace (the state `wind`). ---
 
-def cloth(seed, band=None):
-    """Undyed linen: a fine weave, lit from above; `band`: (from, to) rows down a side face dyed red."""
+def cloth(seed, band=None, ramp="hare pale", dye="red petal", hem="", pleat=0, stripes=0):
+    """Woven cloth: a fine over-and-under weave, lit from above; `band`: (from, to) rows down a side dyed; `hem`:
+    the edges ("l", "r", "t", "b") a running stitch follows one pixel in; `pleat`: folds that many pixels apart,
+    lit and shaded; `stripes`: dyed stripes that many pixels wide across x, the top faces too (an awning)."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.8 - 0.5 * ((x + y) % 2)
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.5 - 0.35 * ((x + y) % 2)
+        striped = stripes and (x // stripes) % 2 == 0
         if face in ("top", "bottom"):
-            return pc.R("hare pale", 5.0 + n)
-        t = 5.4 - 1.4 * y / max(1, h - 1) + n
-        if band and band[0] <= y < band[1]:
-            return pc.R("red petal", t - 1.2)
-        return pc.R("hare pale", t + 0.6)
+            return pc.R(dye if striped else ramp, (5.0 if face == "top" else 3.2) + n)
+        t = 5.4 - 1.3 * y / max(1, h - 1) + n
+        if pleat:
+            t += 0.9 * math.sin(2 * math.pi * (x + 0.5) / pleat)
+        stitch = (("l" in hem and x == 1) or ("r" in hem and x == w - 2)) and 1 <= y < h - 1 and y % 2 == 0
+        stitch = stitch or (("t" in hem and y == 1) or ("b" in hem and y == h - 2)) and 1 <= x < w - 1 and x % 2 == 0
+        if stitch:
+            return pc.R(ramp if (band and band[0] <= y < band[1]) or striped else "cord", 2.6)
+        if (band and band[0] <= y < band[1]) or striped:
+            return pc.R(dye, t - 1.0)
+        return pc.R(ramp, t + 0.5)
     return p
 
 
 def board(seed):
-    """A sign's board: pale birch, a darker rim, so the ink the game writes on it reads."""
+    """A sign's board: two boards of pale birch edge to edge, the grain faint, a darker bevelled rim and a nail at
+    each corner, so the ink the game writes on it reads."""
     def p(face, x, y, w, h):
-        n = (pc.rnd(seed, face, x // 3, y) - 0.5) * 0.9
-        rim = min(x, w - 1 - x, y, h - 1 - y) == 0
-        return pc.R("deer pale", (2.5 if rim else 5.6 - 0.8 * y / max(1, h - 1)) + n)
+        n = (pc.rnd(seed, face, x // 3, y) - 0.5) * 0.7 + (pc.rnd(seed, face, x, y) - 0.5) * 0.3
+        ring = min(x, w - 1 - x, y, h - 1 - y)
+        if face == "side" and ring == 1 and (x in (1, w - 2)) and (y in (1, h - 2)):
+            return pc.R("wrought iron", 1.5)
+        if ring == 0:
+            return pc.R("deer pale", (3.2 if y == 0 else 2.0) + n)
+        if face == "side" and h > 8 and y == h // 2:
+            return pc.R("deer pale", 3.6 + n * 0.5)
+        return pc.R("deer pale", 5.6 - 0.8 * y / max(1, h - 1) + n + (0.3 if y < h // 2 else -0.2))
     return p
 
 
@@ -743,79 +759,107 @@ class Cloth(Built):
 
 
 def signs_and_cloth():
-    wood, cord = pc.wood, (lambda seed: pc.rock("cord", seed))
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
     written = []
     m = Built("wooden sign")
-    m.box((14.5, 0, 14.5), (3, 15, 3), wood("sign post"))
+    m.box((14.5, 0.5, 14.5), (3, 15, 3), wood("sign post"))
+    m.box((13.5, 0, 13.5), (5, 2, 5), stone("sign post foot"))
     m.box((2, 15, 15), (28, 14, 2), board("sign board"))
-    written += m.write("log", "a board on a post, written on both faces (the game draws its text)")
+    m.box((1.5, 29, 14.5), (29, 1, 3), wood("sign cap"))
+    written += m.write("log", "a board of two birch planks on a post, a cap over it, written on both faces (the game draws its text)")
     m = Built("wall sign")
     m.box((2, 9, 30), (28, 14, 2), board("wall sign board"))
-    written += m.write("log", "a board against the wall it was placed facing (the game draws its text)")
+    for x in (4, 27):
+        m.box((x, 22.5, 30.5), (1, 2, 1), iron(("wall sign hook", x)))
+    written += m.write("log", "a board of two birch planks against the wall it was placed facing (the game draws its text)")
     m = Built("hanging sign")
     m.box((2, 6, 15), (28, 14, 2), board("hanging sign board"))
     for k, x in enumerate((6, 25)):
-        m.box((x, 20, 15.5), (1, 12, 1), cord(("sign cord", k)))
-    written += m.write("log", "a board hung from the block above on two cords, written on both faces")
-    # a banner: a bar on two brackets off the wall, the cloth in three lengths down from it
+        m.box((x - 0.5, 19.5, 14.5), (2, 2, 3), iron(("sign eye", k)))
+        m.box((x, 21.5, 15.5), (1, 10, 1), rope(("sign cord", k)))
+    written += m.write("log", "a board hung from the block above on two cords through iron eyes, written on both faces")
+    # a banner: a bar with turned ends on two brackets off the wall, the cloth in three lengths down from it, hemmed,
+    # a band and a fringe of tassels
     m = Cloth("banner")
     m.box((4, 29, 23), (24, 2, 2), wood("banner bar"))
+    for k, x in enumerate((2, 28)):
+        m.box((x, 28.5, 22.5), (2, 3, 3), wood(("banner knob", k)))
     for k, x in enumerate((6, 24)):
         m.box((x, 29, 25), (2, 2, 7), wood(("banner bracket", k)))
     swings = []
     for k, y in enumerate((20, 11, 2)):
         m.part(f"cloth {k}", [4, (y + 9) / 4, 6], parent=f"cloth {k - 1}" if k else "body")
-        m.box((6, y, 23.5), (20, 9, 1), cloth(("banner", k), (3, 7) if k == 1 else None))
+        m.box((6, y, 23.5), (20, 9, 1), cloth(("banner", k), (3, 7) if k == 1 else None, hem="lr" + ("t" if k == 0 else "b" if k == 2 else "")))
+        if k == 2:
+            for j, x in enumerate((7, 11, 15, 19, 23)):
+                m.box((x + 0.5, 0, 23.25), (1, 2, 1), rope(("banner tassel", j), "red petal"))
         swings.append((f"cloth {k}", 0, 4 + 2 * k, 0.12 * k))
-    written += m.write("sand", "a linen banner with a red band, hung from a bar on the wall it was placed facing", swings)
-    # a flag: a pole nearly two blocks tall, the cloth in three lengths out from its top
+    written += m.write("sand", "a linen banner, hemmed, a red band and a red fringe, hung from a bar on the wall it was placed facing", swings)
+    # a flag: a pole nearly two blocks tall with a ball on top, the cloth in three lengths out from its top
     m = Cloth("flag")
-    m.box((14.5, 0, 14.5), (3, 60, 3), wood("flag pole"))
-    m.box((14, 60, 14), (4, 2, 4), wood("flag knob"))
+    m.box((14.5, 0.5, 14.5), (3, 60, 3), wood("flag pole"))
+    m.box((13.5, 0, 13.5), (5, 2, 5), stone("flag foot"))
+    m.box((14, 60, 14), (4, 3, 4), metal("flag ball", None, "gold nugget"))
+    m.box((17.5, 57, 15.5), (1, 1, 1), rope("flag halyard"))
     swings = []
     for k in range(3):
         x = 17.5 + 8 * k
         m.part(f"cloth {k}", [x / 4, 13, 4], parent=f"cloth {k - 1}" if k else "body")
-        m.box((x, 44, 15.5), (8, 14, 1), cloth(("flag", k), (5, 9)))
+        m.box((x, 44, 15.5), (8, 14, 1), cloth(("flag", k), (5, 9), hem="tb" + ("r" if k == 2 else "")))
         swings.append((f"cloth {k}", 1, 9 + 5 * k, 0.15 * k))
-    written += m.write("sand", "a pole nearly two blocks tall with a linen flag, a red band across it", swings)
-    # a curtain: four lengths from a rod; open, two bunches at the sides
+    written += m.write("sand", "a pole nearly two blocks tall with a gilt ball, a hemmed linen flag, a red band across it", swings)
+    # a curtain: four pleated lengths from a rod on rings; open, two bunches at the sides, tied
     m = Cloth("curtain")
     m.box((0, 29, 15), (32, 2, 2), wood("curtain rod"))
     swings = []
     for k in range(4):
         m.part(f"cloth {k}", [2 + 2 * k, 7.25, 4])
-        m.box((8 * k, 0.5, 15.5), (8, 28, 1), cloth(("curtain", k)))
+        m.box((8 * k, 0.5, 15.5), (8, 28, 1), cloth(("curtain", k), (24, 26), hem="b", pleat=4))
+        m.box((8 * k + 3, 28.5, 14.5), (2, 3, 3), metal(("curtain ring", k), None, "bronze"))
         swings.append((f"cloth {k}", 0, 2.5, 0.2 * k))
-    written += m.write("sand", "a linen curtain on a rod, across the cell", swings)
+    written += m.write("sand", "a pleated linen curtain on bronze rings on a rod, across the cell, a red band near its hem", swings)
     m = Cloth("open curtain")
     m.box((0, 29, 15), (32, 2, 2), wood("curtain rod open"))
     swings = []
     for k, x in enumerate((0, 27)):
         m.part(f"cloth {k}", [(x + 2.5) / 4, 7.25, 4])
-        m.box((x, 0.5, 14.5), (5, 28, 3), cloth(("curtain bunch", k), (14, 16)))
+        m.box((x, 0.5, 14.5), (5, 28, 3), cloth(("curtain bunch", k), (14, 16), pleat=2))
+        m.box((x + 1.5, 28.5, 14), (2, 3, 4), metal(("curtain ring open", k), None, "bronze"))
         swings.append((f"cloth {k}", 0, 1.5, 0.5 * k))
-    written += m.write("sand", "the curtain drawn open: a bunch at each side, tied", swings)
-    # an awning: cloth stepping down from the wall, a fringe at its front
+    written += m.write("sand", "the curtain drawn open: a pleated bunch at each side, tied", swings)
+    # an awning: striped cloth stepping down from the wall on a frame, a scalloped fringe at its front
     m = Cloth("awning")
     for k in range(4):
-        m.box((0, 27 - 2 * k, 24 - 8 * k), (32, 2, 8), cloth(("awning", k), None))
+        m.box((0, 27 - 2 * k, 24 - 8 * k), (32, 2, 8), cloth(("awning", k), None, stripes=4))
     for k, x in enumerate((0, 30)):
         m.box((x, 18, 0), (2, 3, 2), wood(("awning stay", k)))
+        m.box((x + 0.5, 20, 2), (1, 1, 30), metal(("awning arm", k), None, "wrought iron"), (-14, 0, 0))
     m.part("fringe", [4, 4.5, 0.25])
-    m.box((2, 13, 0.25), (28, 5, 1), cloth("awning fringe", (2, 5)))
-    written += m.write("sand", "a linen awning stepping down from the wall it was placed facing, a red-edged fringe at its front", [("fringe", 0, 9, 0.0)])
-    # bunting: a cord across the cell, five pennants on it, red and plain by turns
+    m.box((2, 13, 0.25), (28, 5, 1), scallop("awning fringe"))
+    written += m.write("sand", "a striped awning, red and linen, stepping down from the wall it was placed facing on iron arms, a scalloped fringe at its front", [("fringe", 0, 9, 0.0)])
+    # bunting: a cord across the cell, five pennants on it in four dyes by turns
     m = Cloth("bunting")
-    m.box((0, 29, 15.5), (32, 1, 1), cord("bunting cord"))
+    m.box((0, 29, 15.5), (32, 1, 1), rope("bunting cord"))
     swings = []
+    dyes = ("red petal", "yellow petal", "indigo", "hare pale", "red petal")
     for k, x in enumerate((1, 7.5, 14, 20.5, 27)):
         m.part(f"cloth {k}", [(x + 2) / 4, 7.25, 4])
-        m.box((x, 24, 15.75), (4, 5, 1), cloth(("pennant", k), (0, 5) if k % 2 == 0 else None))
-        m.box((x + 1, 21, 15.75), (2, 3, 1), cloth(("pennant tip", k), (0, 3) if k % 2 == 0 else None))
+        m.box((x, 24, 15.75), (4, 5, 1), cloth(("pennant", k), (0, 5), dye=dyes[k], hem="t"))
+        m.box((x + 1, 21, 15.75), (2, 3, 1), cloth(("pennant tip", k), (0, 3), dye=dyes[k]))
         swings.append((f"cloth {k}", 0, 12, 0.17 * k))
-    written += m.write("sand", "a cord across the cell with five linen pennants, red and plain by turns", swings)
+    written += m.write("sand", "a cord across the cell with five pennants in red, yellow, indigo and linen", swings)
     return written
+
+
+def scallop(seed):
+    """An awning's fringe: the stripes of its cloth, the foot cut into scallops."""
+    inner = cloth(seed, None, stripes=4)
+
+    def p(face, x, y, w, h):
+        if face == "side" and y >= h - 2 and (x % 4 in (0, 3) if y == h - 1 else x % 4 == 0):
+            return None
+        return inner(face, x, y, w, h)
+    return p
 
 
 # --- family 5: light and furniture. A flame is the torch's small fire at a point, played while placed. ---

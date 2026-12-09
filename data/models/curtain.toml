@@ -1,5 +1,5 @@
 # A draft curtain (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a linen curtain on a rod, across the cell); made by tools/paint_building.py.
+# boxes at 32 px a metre (a pleated linen curtain on bronze rings on a rod, across the cell, a red band near its hem); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]
@@ -25,6 +25,11 @@ at = [0.0, 0.5, 15.5]
 size = [8, 28, 1]
 uv = [68, 0]
 
+[[part.boxes]]
+at = [3.0, 28.5, 14.5]
+size = [2, 3, 3]
+uv = [86, 0]
+
 [[part]]
 name = "cloth 1"
 parent = "body"
@@ -36,7 +41,12 @@ voxels = "."
 [[part.boxes]]
 at = [8.0, 0.5, 15.5]
 size = [8, 28, 1]
-uv = [86, 0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [11.0, 28.5, 14.5]
+size = [2, 3, 3]
+uv = [114, 0]
 
 [[part]]
 name = "cloth 2"
@@ -49,7 +59,12 @@ voxels = "."
 [[part.boxes]]
 at = [16.0, 0.5, 15.5]
 size = [8, 28, 1]
-uv = [104, 0]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [19.0, 28.5, 14.5]
+size = [2, 3, 3]
+uv = [18, 29]
 
 [[part]]
 name = "cloth 3"
@@ -62,7 +77,12 @@ voxels = "."
 [[part.boxes]]
 at = [24.0, 0.5, 15.5]
 size = [8, 28, 1]
-uv = [0, 29]
+uv = [28, 29]
+
+[[part.boxes]]
+at = [27.0, 28.5, 14.5]
+size = [2, 3, 3]
+uv = [46, 29]
 
 # cloth: it swings at the wind's pace (ADR 0419, family 4)
 [[clip]]

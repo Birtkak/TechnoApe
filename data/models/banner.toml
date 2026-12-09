@@ -1,5 +1,5 @@
 # A draft banner (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a linen banner with a red band, hung from a bar on the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a linen banner, hemmed, a red band and a red fringe, hung from a bar on the wall it was placed facing); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]
@@ -13,14 +13,24 @@ size = [24, 2, 2]
 uv = [0, 0]
 
 [[part.boxes]]
+at = [2.0, 28.5, 22.5]
+size = [2, 3, 3]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [28.0, 28.5, 22.5]
+size = [2, 3, 3]
+uv = [62, 0]
+
+[[part.boxes]]
 at = [6.0, 29.0, 25.0]
 size = [2, 2, 7]
-uv = [52, 0]
+uv = [72, 0]
 
 [[part.boxes]]
 at = [24.0, 29.0, 25.0]
 size = [2, 2, 7]
-uv = [70, 0]
+uv = [90, 0]
 
 [[part]]
 name = "cloth 0"
@@ -60,6 +70,31 @@ voxels = "."
 at = [6.0, 2.0, 23.5]
 size = [20, 9, 1]
 uv = [84, 9]
+
+[[part.boxes]]
+at = [7.5, 0.0, 23.25]
+size = [1, 2, 1]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [11.5, 0.0, 23.25]
+size = [1, 2, 1]
+uv = [4, 19]
+
+[[part.boxes]]
+at = [15.5, 0.0, 23.25]
+size = [1, 2, 1]
+uv = [8, 19]
+
+[[part.boxes]]
+at = [19.5, 0.0, 23.25]
+size = [1, 2, 1]
+uv = [12, 19]
+
+[[part.boxes]]
+at = [23.5, 0.0, 23.25]
+size = [1, 2, 1]
+uv = [16, 19]
 
 # cloth: it swings at the wind's pace (ADR 0419, family 4)
 [[clip]]

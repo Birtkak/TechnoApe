@@ -1,5 +1,5 @@
 # A draft bunting (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a cord across the cell with five linen pennants, red and plain by turns); made by tools/paint_building.py.
+# boxes at 32 px a metre (a cord across the cell with five pennants in red, yellow, indigo and linen); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]
