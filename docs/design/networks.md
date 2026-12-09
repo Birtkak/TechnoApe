@@ -60,13 +60,14 @@ The developer, 2026-11-30: electricity is **one logic**, with no voltage tiers a
 them. The earlier design here (a voltage per node, tiers, burn-out by the wrong voltage) no longer holds.
 - What the player must be able to feel: too little supply and machines slow; too much through a cable and it
   heats until it melts; a long thin line loses part of its power. Better cables carry more and lose less.
-- That needs a flow per edge. Two ways to get it, **to be decided by a spike**:
-  1. **Trees only, solved exactly.** A network without loops has one path from each source to each load:
-     flows are sums along the tree, in one pass. Loops are not allowed, or a loop's last cable carries nothing.
-  2. **Any shape, relaxed.** Each tick a few sweeps nudge every node toward what its neighbours imply,
-     starting from last tick's answer. Loops and rings work; the answer settles over a few ticks, which reads
-     as the grid reacting.
-  *Proposal:* the first until play asks for loops; it is the smaller solver.
+- **Decided (ADR 0414, 2026-12-09; research in `docs/research/multiblocks-and-electricity.md`):** a flow per edge
+  at one voltage, shown to the player in watts only. A cable loses by copper's real resistance and is limited by
+  its thickness; three cables (thin 3.6 kW, thick 18 kW, bus bar 72 kW). Over its limit a cable heats, melts and
+  can start a fire. Short supply is one share a network: every machine slows alike and lamps dim. **Rings are
+  solved**, not forbidden and not left idle.
+- The solver, measured in `prototypes/wire-tree` on 10,000 nodes: flows summed along a tree in one pass take under
+  50 us; a relaxed voltage a node takes 170 to 300 ms from cold. So the plan is the tree's pass plus one unknown
+  a ring (the current round it, a small dense solve), spiked against relaxation before it is built.
 - Integer units. A network re-solves only when a source or load changed.
 - Conserves: power generated = power used + cable loss + charge into storage.
 

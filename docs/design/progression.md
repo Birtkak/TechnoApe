@@ -134,7 +134,7 @@ benchmark when built):
   power plant.
 - **No voltage tiers.** One kind of electricity from the first dynamo to the reactor: no LV to IV, no
   transformers between tiers, no machine burnt out by the wrong voltage. Better cables carry more and lose less.
-- **Two ways to get it wrong** (*proposal*): too little supply and machines slow down; too much through a
+- **Two ways to get it wrong** (decided, ADR 0414; the list is `docs/plans/power.md`): too little supply and machines slow down; too much through a
   cable and it heats, melts and can start a fire. A long thin line loses power on the way.
 - **In space,** waste heat only leaves through radiators: a power plant on Luna is limited by how fast it
   sheds heat, not by how much sun it gets.

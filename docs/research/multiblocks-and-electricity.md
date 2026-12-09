@@ -1,7 +1,9 @@
 # Multiblocks and electricity: research
 
-- **Status:** research, 2026-12-09. Nothing here is decided and no engine code was written. The calls are the
-  developer's; they are listed under "Not decided".
+- **Status:** research, 2026-12-09. No engine code was written. The developer made the calls of section 7 the same
+  day: they are ADR 0414 (`docs/decisions/items-and-crafting.md`) and the list to build is `docs/plans/power.md`.
+  Four calls went past this note's recommendation: the boiler's water comes by pipe and the full pipes are built
+  first, an overloaded cable can start a fire, all three cables come at once, and rings of cable are solved.
 - **The ask** (the developer, 2026-12-09): make the steel boiler a multiblock structure that draws in its own water
   and burns realistic fuel, give it a wire output to the machines, and work out an electricity system that mixes
   realism and gameplay.
@@ -298,9 +300,18 @@ cable; since ADR 0412 the recipe also takes a rubber.
 Documents: `networks.md` (the wires' spike is answered), `progression.md` ("Power, quite real"), ADR 0402's steel
 boiler and pump, the comments in `data/power.toml` and `data/shafts.toml`.
 
-## 7. Not decided
+## 7. The calls
 
-Taste and scope calls for the developer. The first choice of each is this note's recommendation.
+These were the note's "Not decided" list. The first choice of each is this note's recommendation.
+
+**Answered by the developer, 2026-12-09 (ADR 0414):** 1 a fixed pattern in data with ports. 2 move the shape to
+data now. 3 by pipe, and the full pipes of `networks.md` are built first (the note offered an intake piece).
+4 by energy in every furnace. 5 by the fire's real heat. 6 a generator piece in the axle port. 7 1 %, 3 kW.
+8 the flow in each cable. 9 yes, by real resistance. 10 it melts and may start a fire. 11 every machine slows
+alike and lamps dim. 12 all three cables at once. 13 rings are solved. 14 watts only are shown.
+
+Still open after the calls: the ring solver (a spike), the voltage behind the watts (240 V, never shown), how
+fast a cable heats and what its fire catches, and whether the portable boiler's bucket follows its fire's heat.
 
 1. **How is a multiblock made?** A fixed pattern in data with ports (M2) / placed whole as one big model (M1) /
    any size of shell (M3).

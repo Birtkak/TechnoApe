@@ -141,7 +141,8 @@ The order of 2026-11-30 (the developer; ADR 0301):
 4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
    `core-drill.md`).
 5. **An optimisation batch** down `docs/perf-debt.md` (the game ran at 12.2 ms p99 against 8.3 in play).
-6. **The Electric age's start:** a generator, wires (one logic, ADR 0303), the first electric machines.
+6. **The Electric age's start:** a generator, wires (one logic, ADR 0303), the first electric machines. Its first part, decided
+   on 2026-12-09 (ADR 0414), is the list `power.md`: fuel by energy, pipes, multiblocks in data, the steel boiler, wires.
 7. **Space:** the jetpack and the climb to orbit with the attitude ball (`navigation.md` part 4), then Luna.
 
 Beside these, where no area is shared: **the reactive world's stages** (`reactive-world.md`: the sea rises
