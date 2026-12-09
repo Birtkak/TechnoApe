@@ -279,13 +279,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   over a door again, and take out a water bucket left in it. Steam it makes and you do not use raises its pressure: under about a fifth
   used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) in
   place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
+  A `generator` (a casing, 2 dynamos, 2 copper wire; ADR 0XXX) in place of the casing at an end of its shaft (either or both) gives
+  2500 W by wire there instead of a shaft end: lay cable from its outer face. As a dynamo, it loads the boiler only while its wires ask;
+  with a full fire and full water it gives all 2500 W, half fed nothing (it cannot start). Looking at it tells its own power.
   A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
   layer by layer (a guide drawn from the row). With a piece in hand (a casing, a firebox, a valve), looking at a firebox not yet
   formed, or at a block within its 3 x 3 x 3, outlines in pale blue the cells it still wants.
 - The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a portable boiler, on a shaft (the end of the boiler's own will do), with water beside it
   or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
   Beside a steel boiler it fills only a pipe on it, which carries the water to an intake (ADR 0430).
-  `/give boiler casing 26`, `/give boiler intake 2`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
+  `/give boiler casing 26`, `/give boiler intake 2`, `/give generator 1`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
 - The `copper pipe` is a block (3 from 3 copper plates; ADR 0418): pipes joined face to face carry counted water. A pump with no
   thirsty boiler beside it pushes what it lifts into a pipe on any of its faces, up to 10 blocks of head over the pump: water
   climbs a pipe about 9 blocks above the pump and no higher. A boiler beside any pipe drinks from it. A pipe dug pours its water out

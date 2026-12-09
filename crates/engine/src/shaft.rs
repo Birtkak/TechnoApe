@@ -183,7 +183,9 @@ pub fn joins(id: u16, d: IVec3) -> bool {
 /// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
 /// nothing). The networks' rule, and `links::linked`'s for shafts.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    joins(a, d) && joins(b, -d)
+    // (a load formed in a multiblock, the steel boiler's generator, is joined to the heart only: no shaft runs on out of it, ADR 0XXX)
+    let inner = |x: u16, y: u16| !(SHAFTS.of(x).is_some_and(Part::load) && crate::multiblocks::formed(x).is_some()) || crate::multiblocks::heart(y).is_some();
+    joins(a, d) && joins(b, -d) && inner(a, b) && inner(b, a)
 }
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
@@ -477,6 +479,20 @@ mod tests {
         let nets = networks(&cells);
         assert_eq!(nets[0], [0, 1, 2, 3, 5].map(|k| (k, 1.0)), "{nets:?}");
         assert_eq!(nets.len(), 4, "{nets:?}");
+    }
+
+    /// ADR 0XXX: the steel boiler's generator is a load joined to the boiler's heart only: its shaft does not run on out of the boiler,
+    /// to a shaft in line past it or beside it; a dynamo, no multiblock's piece, still takes a shaft on any of its four sides.
+    #[test]
+    fn the_boilers_generator_is_joined_to_its_heart_only() {
+        let id = |n: &str| BLOCKS.id(n);
+        let a = axis(id("steel boiler")).unwrap();
+        let shaft = if axis(id("wooden shaft")) == Some(a) { "wooden shaft" } else { "wooden shaft 1" };
+        let g = id("boiler generator");
+        assert!(part("boiler generator").load());
+        assert!(linked(g, id("steel boiler"), -a) && linked(id("steel boiler"), g, a), "the heart's axle");
+        assert!(!linked(g, id(shaft), a) && !linked(id(shaft), g, -a), "no shaft past it");
+        assert!(linked(id("dynamo"), id(shaft), a));
     }
 
     /// A gearbox joins a shaft's end on each of its four sides, so a line goes round a corner and branches: what is

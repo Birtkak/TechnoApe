@@ -3055,6 +3055,34 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
+# A generator (ADR 0XXX): a casing with a dynamo's housing on it, in one of the steel boiler's axle ports. Formed, the boiler
+# generator is a load on the boiler's shaft and a dynamo of its wires (data/shafts.toml, data/power.toml); a load, it lies
+# along the way it is joined, so it needs no turned twin.
+[[block]]
+id = 800
+name = "generator"
+model = "generator"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 801
+name = "boiler generator"
+model = "boiler generator"
+drops = "generator"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
 # The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
 
 [[block]]

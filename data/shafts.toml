@@ -125,6 +125,17 @@ friction = 20.0
 torque = 8000.0
 speed = 1.5
 
+# The steel boiler's generator (ADR 0XXX): a load on the boiler's own shaft, sized to hold a full boiler at its best point. With
+# the boiler's friction (20) and its own, and the other axle end's (1), 3985 N m holds it at 0.753 rad/s, just past `speed`, so
+# the generator runs at its full rate: 3000 W of shaft, 2500 W by wire (data/power.toml). Under about half its steam it cannot start.
+[[part]]
+block = "boiler generator"
+kind = "load"
+inertia = 40.0
+friction = 4.0
+torque = 3960.0
+speed = 0.75
+
 # The pump (ADR 0402): while it fills a boiler. 75 W lifts far more than it does; most is lost, as in the first ones.
 [[part]]
 block = "pump"

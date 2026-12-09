@@ -1576,6 +1576,24 @@ The first three lines of part 4 of `docs/plans/power.md`.
   pressure never bursts and hides no pipe that does.
 - Not yet: the portable boiler's bucket following its fire's heat (power.md's Open); the steam taken costing the boiler heat.
 
+### The steel boiler's generator piece gives 2500 W by wire [0XXX, 2026-12-09]
+The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wire without a dynamo line beside it.
+- A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a second piece of the boiler's
+  axle ports (`A`): either end, or both, may hold one. Formed it is the `boiler generator`, which drops the generator; parted, the
+  generator is a piece again and nothing more.
+- Formed it is no new kind: a `load` on the boiler's shaft (`data/shafts.toml`) and a `dynamo` of the wires (`data/power.toml`,
+  2500 W: the boiler's 3000 W of shaft less a sixth, as the dynamo's 240 W gives 200 W). Like the dynamo, it loads its shaft only
+  while its network asks, and cable joins it on any face.
+- Its load is sized to the boiler: 3960 N m at 0.75 rad/s, with the boiler's friction and its own (20 + 4, and 1 for the other
+  axle end) 3985 N m, which holds a full boiler at 0.753 rad/s, its engine's best point, so it runs at full rate and gives 2500 W.
+  Asked, it is all or nothing, as the dynamo's load is: under about half its steam the boiler cannot start it, so half fed it gives
+  nothing. Two generators on one boiler, both asked, stall it the same way; one generator and a shaft line on the other end share
+  the shaft.
+- A load formed in a multiblock is joined to that multiblock's heart only (`shaft::linked`): its shaft does not run on out of the
+  boiler. A load lies along the way it is joined (`links::turn`), so the generator has no turned twins.
+- The look-at panel of a generator cell tells its own power ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's.
+- Old saves: nothing to change; a formed boiler's axle ends stay axles.
+
 ## No longer holds
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
   filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
