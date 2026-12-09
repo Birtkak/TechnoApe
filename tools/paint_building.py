@@ -440,21 +440,95 @@ def leaves(name, frame, leaf, hinge, colours, note, sides=("", "open ")):
     return written
 
 
+def boards(seed, every=8, ramp="bench wood"):
+    """Upright boards: a dark seam every `every` pixels across, each board its own tone, the grain running up."""
+    inner = grain(seed, ramp=ramp)
+
+    def p(face, x, y, w, h):
+        if face in ("top", "bottom") or w < every:
+            return inner(face, x, y, w, h)
+        c = inner(face, y, x, h, w)  # the grain turned upright
+        if x % every == every - 1:
+            return pc.R(ramp, 1.4)
+        return shade(c, round((pc.rnd(seed, face, "board", x // every) - 0.5) * 1.6))
+    return p
+
+
+def swap(at, size):
+    """A shut door's box swung open a quarter about its -x edge: x and z trade places."""
+    (x, y, z), (sx, sy, sz) = at, size
+    return (z, y, x), (sz, sy, sx)
+
+
 def iron_door():
-    iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
-    steel = lambda seed: pc.metal(seed, "y+", "steel")  # noqa: E731
-    low = [((0, 0, 0), (32, 32, 3), iron("door plate")), ((1, 5, 3), (30, 2, 1), steel("door band 0")), ((1, 25, 3), (30, 2, 1), steel("door band 1")), ((25, 28, 3), (3, 3, 2), steel("door handle"))]
-    top = [((0, 0, 0), (9, 32, 3), iron("door left")), ((23, 0, 0), (9, 32, 3), iron("door right")), ((9, 0, 0), (14, 10, 3), iron("door sill")), ((9, 24, 0), (14, 8, 3), iron("door head")),
-           ((1, 4, 3), (30, 2, 1), steel("door band 2")), ((1, 27, 3), (30, 2, 1), steel("door band 3"))] + [((11 + 4 * k, 10, 1), (1, 14, 1), steel(("door bar", k))) for k in range(3)]
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    steel = lambda seed: metal(seed, "y+", "steel")  # noqa: E731
+
+    def banded(boxes, ys, hinges):
+        for k, y in enumerate(ys):  # a band on each face, riveted on the outer one
+            boxes.append(((1, y, 0), (30, 2, 1), steel(("door band out", y))))
+            boxes.append(((1, y, 3), (30, 2, 1), steel(("door band in", y))))
+            boxes += [((x, y + 0.5, -0.8), (1, 1, 1), None) for x in (3, 9, 15, 21, 27)]
+        boxes += [((-1, y, 0.5), (2, 4, 3), steel(("door hinge", y))) for y in hinges]
+        return boxes
+    low = banded([((0, 0, 1), (32, 32, 2), iron("door plate")), ((23, 13, -0.6), (5, 6, 1), steel("door pull plate")), ((24, 14, -1.4), (3, 1, 1), steel("door pull")),
+                  ((24, 14, 3.6), (4, 4, 1), steel("door handle"))], (5, 25), (4, 24))
+    top = banded([((0, 0, 1), (9, 32, 2), iron("door left")), ((23, 0, 1), (9, 32, 2), iron("door right")), ((9, 0, 1), (14, 10, 2), iron("door sill")), ((9, 24, 1), (14, 8, 2), iron("door head"))]
+                 + [((11 + 4 * k, 10, 1.5), (1, 14, 1), steel(("door bar", k))) for k in range(3)], (4, 27), (20,))
     written = []
     for half, boxes in (("", low), (" top", top)):
         for swung in (False, True):
             m = Built(("open " if swung else "") + "iron door" + half)
             for at, size, paint in boxes:
-                (x, y, z), (sx, sy, sz) = at, size
-                m.box((z, y, x) if swung else at, (sz, sy, sx) if swung else size, paint)
-            written += m.write("hematite", "an iron door, banded in steel" + (", its top half: a barred window" if half else "") + (", swung open" if swung else ""))
+                if swung:
+                    at, size = swap(at, size)
+                if paint is None:
+                    nail(m, at, size)
+                else:
+                    m.box(at, size, paint)
+            written += m.write("hematite", "an iron door, banded in steel on both faces, riveted, on two hinges" + (", its top half: a barred window" if half else "") + (", swung open" if swung else ""))
     return written
+
+
+def door():
+    """The planks' door (ADR 0213, drawn here since 2026-12-09): upright boards, two battens and a brace on the room
+    side (+z), nailed; two iron strap hinges on the outer face; a copper knob on each side."""
+    rise = math.degrees(math.atan2(19, 28))
+    iron = lambda seed: metal(seed, None, "wrought iron")  # noqa: E731
+    boxes = [((0, 0, 0), (32, 32, 4), boards("door panel"), (0, 0, 0))]
+    for k, y in enumerate((4, 26)):
+        boxes.append(((1, y, 4), (30, 3, 1), wood(("door batten", k)), (0, 0, 0)))
+        boxes += [((x, y + 1, 4.6), (1, 1, 1), None, (0, 0, 0)) for x in (3, 10, 21, 28)]
+        boxes.append(((-0.5, y, -0.6), (15, 3, 1), iron(("door strap", k)), (0, 0, 0)))
+        boxes.append(((-1, y - 0.5, -0.4), (2, 4, 3), iron(("door knuckle", k)), (0, 0, 0)))
+    boxes.append(((-1, 15, 4.2), (34, 3, 1), wood("door brace"), (0, 0, rise)))
+    boxes.append(((26, 15, 4.4), (2, 2, 2), metal("door knob in"), (0, 0, 0)))
+    boxes.append(((26, 15, -1.6), (2, 2, 2), metal("door knob out"), (0, 0, 0)))
+    written = []
+    for name in ("door", "open door"):
+        m = Built(name)
+        for at, size, paint, turn in boxes:
+            if name == "open door":
+                at, size = swap(at, size)
+                turn = (-turn[2], 0, 0)
+            if paint is None:
+                nail(m, at, size)
+            else:
+                m.box(at, size, paint, turn)
+        written += m.write("log", "a plank door of upright boards, battened and braced, nailed, on iron straps, a copper knob each side" + (", swung open" if name == "open door" else ""))
+    for f in written[::2]:
+        path = pc.ROOT / f
+        path.write_text(path.read_text(encoding="utf-8").replace("ADR 0419", "ADR 0213, reshaped by ADR 0419's look pass"), encoding="utf-8")
+    return written
+
+
+def paper(seed):
+    """Washi in a screen: warm and pale, soft fibres running through it, a little darker near its foot."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.4
+        fibre = pc.rnd(seed, face, y, x // 5) > 0.93
+        return pc.R("tusk", 5.9 - 0.7 * y / max(1, h - 1) + n + (0.6 if fibre else 0))
+    return p
 
 
 def sliding_door():
@@ -465,35 +539,50 @@ def sliding_door():
             m = Built(("open " if slid else "") + "sliding door" + half)
             for k, z in enumerate((14, 17)):
                 x = 0 if slid or k == 0 else 16
-                m.box((x + 0.5, 0.5, z + 0.25), (15, 31, 1), pc.rock("tusk", ("screen", k), 1.0))
+                m.box((x + 0.5, 0.5, z + 0.25), (15, 31, 1), paper(("screen", k)))
                 for j, dx in enumerate((0, 15)):
-                    m.box((x + dx, 0, z), (1, 32, 1), pc.wood(("screen stile", k, j)))
+                    m.box((x + dx, 0, z), (1, 32, 1), wood(("screen stile", k, j)))
                 for j, y in enumerate((0, 10, 21, 31)):
-                    m.box((x + 1, y, z), (14, 1, 1), pc.wood(("screen rail", k, j)))
-                m.box((x + 7.5, 1, z - 0.1), (1, 30, 1), pc.wood(("screen bar", k)))
-            written += m.write("log", "a sliding door: two paper screens in a lattice of sticks" + (", slid open" if slid else ""))
+                    m.box((x + 1, y, z), (14, 1, 1), wood(("screen rail", k, j)))
+                m.box((x + 7.5, 1, z - 0.1), (1, 30, 1), wood(("screen bar", k)))
+                if not half:
+                    m.box((x + 11, 13, z - 0.3), (2, 4, 1), metal(("screen pull", k), None, "bronze"))
+            written += m.write("log", "a sliding door: two paper screens in a lattice of sticks, a bronze pull" + (", slid open" if slid else ""))
     return written
+
+
+def leaded(seed):
+    """Glass in lead cames: small diamond quarries, clear, a rare glint in one."""
+    def p(face, x, y, w, h):
+        if face != "side" or min(x, y, w - 1 - x, h - 1 - y) == 0:
+            return pc.R("lead pebble", 3)
+        if (x + y) % 8 == 0 or (x - y) % 8 == 0:
+            return pc.R("lead pebble", 2.4 + (pc.rnd(seed, x, y) - 0.5))
+        q = (x + y) // 8, (x - y) // 8
+        return pc.R("glint", 7) if pc.rnd(seed, q) > 0.8 and (x + 2 * y) % 5 == 0 else None
+    return p
 
 
 def glass_pane():
     m = Built("glass pane")
-    m.box((0, 0, 15.5), (32, 32, 1), glass("pane"))
-    return m.write("sand", "a pane of glass across its cell, clear but for its rim and a glint")
+    m.box((0, 0, 15.5), (32, 32, 1), leaded("pane"))
+    return m.write("sand", "a pane of leaded glass across its cell: clear diamond quarries in lead")
 
 
 def wooden_window():
-    wood = pc.wood
-    frame = [((0, 0, 14), (3, 32, 4), wood("window stile 0")), ((29, 0, 14), (3, 32, 4), wood("window stile 1")), ((3, 0, 14), (26, 3, 4), wood("window sill")), ((3, 29, 14), (26, 3, 4), wood("window head"))]
+    frame = [((0, 0, 14), (3, 32, 4), wood("window stile 0")), ((29, 0, 14), (3, 32, 4), wood("window stile 1")), ((3, 0, 14), (26, 3, 4), wood("window sill")), ((3, 29, 14), (26, 3, 4), wood("window head")),
+             ((-1, 0.5, 11.5), (34, 2, 9), wood("window ledge")), ((-1, 31, 13), (34, 2, 6), wood("window lintel"))]
     leaf = [((3, 3, 15), (13, 2, 2), wood("casement foot")), ((3, 27, 15), (13, 2, 2), wood("casement head")), ((14, 5, 15), (2, 22, 2), wood("casement stile")),
-            ((3.5, 15, 15.25), (10, 1, 1), wood("casement bar")), ((3, 5, 15.6), (11, 22, 1), glass("casement"))]
-    return leaves("wooden window", frame, leaf, (3, 18), "log", "a window: two glazed casements in a plank frame")
+            ((3.5, 15, 15.25), (10, 1, 1), wood("casement bar")), ((3, 5, 15.6), (11, 22, 1), glass("casement")), ((12.2, 14, 14.4), (1, 3, 1), metal("casement latch", None, "bronze"))]
+    return leaves("wooden window", frame, leaf, (3, 18), "log", "a window: two glazed casements in a plank frame, a ledge under it")
 
 
 def wooden_shutter():
-    wood = pc.wood
     frame = [((0, 0, 14.5), (2, 32, 3), wood("shutter post 0")), ((30, 0, 14.5), (2, 32, 3), wood("shutter post 1"))]
+    frame += [((x, y, 14), (2, 3, 4), metal(("shutter knuckle", x, y), None, "wrought iron")) for x in (1, 29) for y in (4, 24)]
     leaf = [((2, 1, 15.5), (14, 30, 1), wood("shutter board", 5))] + [((2.5, y, 15), (13, 2, 2), wood(("shutter slat", y))) for y in (3, 8, 13, 18, 23, 28)]
-    return leaves("wooden shutter", frame, leaf, (2, 17.5), "log", "a pair of slatted shutters between two posts")
+    leaf += [((2.2, y, 14.4), (9, 1, 1), metal(("shutter strap", y), None, "wrought iron")) for y in (5.5, 25.5)]
+    return leaves("wooden shutter", frame, leaf, (2, 17.5), "log", "a pair of slatted shutters between two posts, on iron straps")
 
 
 def iron_bars():
@@ -1034,7 +1123,7 @@ def family_1():
     return written + iron_ladder()
 
 
-FAMILIES = {"1": family_1, "2": lambda: iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars(),
+FAMILIES = {"1": family_1, "2": lambda: iron_door() + door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars(),
             "3": lambda: holders(), "4": lambda: signs_and_cloth(), "5": lambda: light_and_furniture(), "6": lambda: world_moved()}
 
 

@@ -1,5 +1,5 @@
 # A draft iron door (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron door, banded in steel); made by tools/paint_building.py.
+# boxes at 32 px a metre (an iron door, banded in steel on both faces, riveted, on two hinges); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,21 +8,101 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [32, 32, 3]
+at = [0.0, 0.0, 1.0]
+size = [32, 32, 2]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [23.0, 13.0, -0.6]
+size = [5, 6, 1]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [24.0, 14.0, -1.4]
+size = [3, 1, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [24.0, 14.0, 3.6]
+size = [4, 4, 1]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [1.0, 5.0, 0.0]
+size = [30, 2, 1]
+uv = [0, 34]
 
 [[part.boxes]]
 at = [1.0, 5.0, 3.0]
 size = [30, 2, 1]
-uv = [0, 35]
+uv = [62, 34]
+
+[[part.boxes]]
+at = [3.0, 5.5, -0.8]
+size = [1, 1, 1]
+uv = [124, 34]
+
+[[part.boxes]]
+at = [9.0, 5.5, -0.8]
+size = [1, 1, 1]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [15.0, 5.5, -0.8]
+size = [1, 1, 1]
+uv = [4, 37]
+
+[[part.boxes]]
+at = [21.0, 5.5, -0.8]
+size = [1, 1, 1]
+uv = [8, 37]
+
+[[part.boxes]]
+at = [27.0, 5.5, -0.8]
+size = [1, 1, 1]
+uv = [12, 37]
+
+[[part.boxes]]
+at = [1.0, 25.0, 0.0]
+size = [30, 2, 1]
+uv = [16, 37]
 
 [[part.boxes]]
 at = [1.0, 25.0, 3.0]
 size = [30, 2, 1]
-uv = [62, 35]
+uv = [0, 40]
 
 [[part.boxes]]
-at = [25.0, 28.0, 3.0]
-size = [3, 3, 2]
-uv = [0, 38]
+at = [3.0, 25.5, -0.8]
+size = [1, 1, 1]
+uv = [62, 40]
+
+[[part.boxes]]
+at = [9.0, 25.5, -0.8]
+size = [1, 1, 1]
+uv = [66, 40]
+
+[[part.boxes]]
+at = [15.0, 25.5, -0.8]
+size = [1, 1, 1]
+uv = [70, 40]
+
+[[part.boxes]]
+at = [21.0, 25.5, -0.8]
+size = [1, 1, 1]
+uv = [74, 40]
+
+[[part.boxes]]
+at = [27.0, 25.5, -0.8]
+size = [1, 1, 1]
+uv = [78, 40]
+
+[[part.boxes]]
+at = [-1.0, 4.0, 0.5]
+size = [2, 4, 3]
+uv = [82, 40]
+
+[[part.boxes]]
+at = [-1.0, 24.0, 0.5]
+size = [2, 4, 3]
+uv = [92, 40]

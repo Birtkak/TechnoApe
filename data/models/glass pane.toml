@@ -1,5 +1,5 @@
 # A draft glass pane (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pane of glass across its cell, clear but for its rim and a glint); made by tools/paint_building.py.
+# boxes at 32 px a metre (a pane of leaded glass across its cell: clear diamond quarries in lead); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]

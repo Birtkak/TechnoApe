@@ -1,5 +1,5 @@
-# A draft door (Claude's, listed in data/drafts.txt): a block's model, ADR 0213. Painted
-# boxes at 32 px a metre (a plank door, battened, a copper knob); made by tools/paint_clutter.py.
+# A draft door (Claude's, listed in data/drafts.txt): a block's model, ADR 0213, reshaped by ADR 0419's look pass. Painted
+# boxes at 32 px a metre (a plank door of upright boards, battened and braced, nailed, on iron straps, a copper knob each side); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -18,11 +18,82 @@ size = [30, 3, 1]
 uv = [0, 36]
 
 [[part.boxes]]
-at = [1.0, 26.0, 4.0]
-size = [30, 3, 1]
+at = [3.0, 5.0, 4.6]
+size = [1, 1, 1]
 uv = [62, 36]
 
 [[part.boxes]]
-at = [26.0, 15.0, 4.0]
+at = [10.0, 5.0, 4.6]
+size = [1, 1, 1]
+uv = [66, 36]
+
+[[part.boxes]]
+at = [21.0, 5.0, 4.6]
+size = [1, 1, 1]
+uv = [70, 36]
+
+[[part.boxes]]
+at = [28.0, 5.0, 4.6]
+size = [1, 1, 1]
+uv = [74, 36]
+
+[[part.boxes]]
+at = [-0.5, 4.0, -0.6]
+size = [15, 3, 1]
+uv = [78, 36]
+
+[[part.boxes]]
+at = [-1.0, 3.5, -0.4]
+size = [2, 4, 3]
+uv = [110, 36]
+
+[[part.boxes]]
+at = [1.0, 26.0, 4.0]
+size = [30, 3, 1]
+uv = [0, 43]
+
+[[part.boxes]]
+at = [3.0, 27.0, 4.6]
+size = [1, 1, 1]
+uv = [62, 43]
+
+[[part.boxes]]
+at = [10.0, 27.0, 4.6]
+size = [1, 1, 1]
+uv = [66, 43]
+
+[[part.boxes]]
+at = [21.0, 27.0, 4.6]
+size = [1, 1, 1]
+uv = [70, 43]
+
+[[part.boxes]]
+at = [28.0, 27.0, 4.6]
+size = [1, 1, 1]
+uv = [74, 43]
+
+[[part.boxes]]
+at = [-0.5, 26.0, -0.6]
+size = [15, 3, 1]
+uv = [78, 43]
+
+[[part.boxes]]
+at = [-1.0, 25.5, -0.4]
+size = [2, 4, 3]
+uv = [110, 43]
+
+[[part.boxes]]
+at = [-1.0, 15.0, 4.2]
+size = [34, 3, 1]
+turn = [0.0, 0.0, 34.16]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [26.0, 15.0, 4.4]
 size = [2, 2, 2]
-uv = [0, 40]
+uv = [70, 50]
+
+[[part.boxes]]
+at = [26.0, 15.0, -1.6]
+size = [2, 2, 2]
+uv = [78, 50]
