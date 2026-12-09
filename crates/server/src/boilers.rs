@@ -1,7 +1,7 @@
-//! Server: the steel boiler (ADR 0402; `engine::boiler`): its pieces formed and parted as the edits come, its pressure and its
-//! burst, and the pumps that keep a boiler's water up.
+//! Server: the multiblocks (ADR 0402, 0XXX; `engine::multiblocks`, the rows of data/multiblocks.toml) formed and parted as the edits
+//! come; the steel boiler's pressure and its burst (`engine::boiler`), and the pumps that keep a boiler's water up.
 use super::*;
-use engine::boiler;
+use engine::{boiler, multiblocks};
 use engine::furnace::{Furnace, IN, IN2, OUT};
 use engine::liquid::U;
 use engine::recipes::FurnaceDef;
@@ -17,7 +17,7 @@ const LIFT: i32 = 8;
 
 #[derive(Default)]
 pub(super) struct Boilers {
-    /// Every firebox and formed boiler, by its cell, found as the crops are.
+    /// Every multiblock's heart, placed or formed, by its cell, found as the crops are.
     hearts: BTreeSet<PileKey>,
     /// Those whose pressure burst them in the last step: broken at the next tick's edits.
     burst: Vec<Block>,
@@ -36,26 +36,26 @@ impl Server {
         }
     }
 
-    /// Every boiler an edit of this tick (`changed`) touched made or parted (`boiler::settle`), its blocks edits of this tick too.
+    /// Every multiblock an edit of this tick (`changed`) touched made or parted (`multiblocks::settle`), its blocks edits of this tick too.
     pub(super) fn boilers(&mut self, changed: &mut Vec<(Block, u16)>) {
         let hearts = &mut self.boilers.hearts;
-        hearts.extend(changed.iter().filter(|c| boiler::heart(c.1)).map(|c| key(c.0)));
+        hearts.extend(changed.iter().filter(|c| multiblocks::heart(c.1).is_some()).map(|c| key(c.0)));
         if hearts.is_empty() {
             return;
         }
-        // (a crater's thousands of edits: every boiler looked at is fewer)
+        // (a crater's thousands of edits: every heart looked at is fewer)
         let touched: BTreeSet<PileKey> = if changed.len() > hearts.len() {
             hearts.clone()
         } else {
-            changed.iter().flat_map(|&(b, _)| boiler::cells().map(move |d| key(Block { pos: b.pos - d, ..b }))).filter(|k| hearts.contains(k)).collect()
+            changed.iter().flat_map(|&(b, _)| multiblocks::reach().iter().map(move |d| key(Block { pos: b.pos - *d, ..b }))).filter(|k| hearts.contains(k)).collect()
         };
         for k in touched {
             let b = unkey(k);
-            for (c, to) in boiler::settle(&self.world, b) {
+            for (c, to) in multiblocks::settle(&self.world, b) {
                 self.world.set_block(c, to);
                 changed.push((c, to));
             }
-            if !self.world.edit(b).is_some_and(boiler::heart) {
+            if self.world.edit(b).and_then(multiblocks::heart).is_none() {
                 self.boilers.hearts.remove(&k);
             }
         }
@@ -67,7 +67,7 @@ impl Server {
         if !self.world.edit(b).is_some_and(boiler::formed) {
             return;
         }
-        let gone: Vec<(Block, u16)> = boiler::cells().map(|d| Block { pos: b.pos + d, ..b }).map(|c| (c, self.world.block(c))).filter(|c| c.1 != AIR).collect();
+        let gone: Vec<(Block, u16)> = multiblocks::cells_of(&self.world, b).into_iter().map(|c| (c, self.world.block(c))).filter(|c| c.1 != AIR).collect();
         for &(c, _) in &gone {
             self.world.set_block(c, AIR);
             changed.push((c, AIR));
@@ -138,7 +138,7 @@ impl Server {
 
     /// The boiler at `n` (its own cell, or the heart of the formed steel boiler `n` is a wall of) that is a shaft's engine.
     pub(super) fn engine_at(&self, n: Block) -> Option<Block> {
-        let at = boiler::of(&self.world, n).unwrap_or(n);
+        let at = multiblocks::of(&self.world, n).unwrap_or(n);
         SHAFTS.of(self.world.edit(at)?).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })).then_some(at)
     }
 

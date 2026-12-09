@@ -250,8 +250,8 @@ impl Server {
         s.note_pipes(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
-        // a boiler that forms as it loads is a part and a furnace as one formed in play is
-        let mut formed = save.edits.iter().filter(|e| engine::boiler::heart(e.1)).copied().collect();
+        // a multiblock that forms as it loads is a part and a furnace as one formed in play is
+        let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);
         s.note_crops(&formed);
         s.note_shafts(&formed);

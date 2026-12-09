@@ -66,7 +66,7 @@ impl Server {
             b.pos -= glam::IVec3::Z;
         }
         // (any cell of a steel boiler is the boiler)
-        engine::boiler::of(&self.world, b).unwrap_or(b)
+        engine::multiblocks::of(&self.world, b).unwrap_or(b)
     }
 
     /// As many of stack `s` as fit into the holder at `to` put in, one by one; how many are left.
@@ -166,7 +166,7 @@ impl Server {
             (r.asleep, r.idle) = (false, 0.0);
         }
         for (b, d) in belts {
-            let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::boiler::of(&self.world, c).unwrap_or(c));
+            let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::multiblocks::of(&self.world, c).unwrap_or(c));
             if from.iter().all(|c| self.holds(*c).is_none()) {
                 continue;
             }
@@ -220,7 +220,7 @@ impl Server {
     /// One item from the holder at `from` into the holder at `to`, the first that fits; whether one went.
     fn pass(&mut self, from: Block, to: Block) -> bool {
         // (any cell of a steel boiler is the boiler)
-        let [from, to] = [from, to].map(|b| engine::boiler::of(&self.world, b).unwrap_or(b));
+        let [from, to] = [from, to].map(|b| engine::multiblocks::of(&self.world, b).unwrap_or(b));
         let (Some(a), Some(z)) = (self.holds(from), self.holds(to)) else { return false };
         let (fk, tk) = (key(from), key(to));
         let src: Vec<Slot> = match a {

@@ -148,7 +148,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     match look {
         edit::Look::Block(b) => {
             // (any cell of a steel boiler is the boiler)
-            let b = engine::boiler::of(w, b).unwrap_or(b);
+            let b = engine::multiblocks::of(w, b).unwrap_or(b);
             let m = w.block(b);
             let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
@@ -2480,7 +2480,7 @@ impl App {
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
-        let hit = engine::boiler::of(&self.world, hit).unwrap_or(hit);
+        let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;

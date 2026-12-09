@@ -532,7 +532,7 @@ impl Server {
             return;
         }
         // (any cell of a steel boiler opens the boiler's window)
-        let at = engine::boiler::of(&self.world, at).unwrap_or(at);
+        let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);

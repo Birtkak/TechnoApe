@@ -772,7 +772,7 @@ impl App {
                             self.world.told_heat.remove(&b);
                         }
                         // a steel boiler near its valve's pressure blows off, or whistles with no valve (ADR 0402)
-                        let over = Block { pos: b.pos + engine::boiler::TOP, ..b };
+                        let over = engine::boiler::valve_cell(&self.world, b).unwrap_or(b);
                         if h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed) {
                             self.blowing.insert(b);
                             self.models.set_state(over, Some("working"));

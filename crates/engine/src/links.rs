@@ -19,7 +19,7 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     // (a pipe reaches out to a pipe, a pressure tank, a pump and a boiler on any side, ADR 0418; they show nothing for it)
     let named = |id: u16, n: &str| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == n);
     let boiler = |id: u16| {
-        crate::boiler::formed(id) || crate::boiler::formed_piece(id) || crate::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, crate::shaft::Kind::Engine { .. })) && crate::recipes::RECIPES.furnace(id).is_some()
+        crate::boiler::part(id) || crate::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, crate::shaft::Kind::Engine { .. })) && crate::recipes::RECIPES.furnace(id).is_some()
     };
     let pipe = named(a, "copper pipe") && (named(b, "copper pipe") || named(b, "pressure tank") || named(b, "pump") || boiler(b));
     crate::shaft::linked(a, b, d) || fence || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)

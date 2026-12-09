@@ -1,0 +1,25 @@
+# Multiblocks (ADR 0402, 0XXX; schema and checks in crates/engine/src/multiblocks.rs): machines built of many blocks.
+# Every cell holding its placed piece, the pieces turn into the formed blocks in the same tick; one piece gone, the rest
+# turn back into what was placed. The blocks are the state: nothing about a multiblock is saved.
+#
+# `layers`: one string a layer, the bottom layer first; in a layer the rows are split by spaces, the first row the
+# lowest j, a row's letters along +i (as data/structures/ writes its rows and letters). Every layer has as many rows
+# and every row as many letters. Written for turn 0: the pattern is turned with its heart, whose block's turned
+# twins (`<name> 1`, ...) are its turns; a piece with twins is set as the twin of the heart's turn (of as many turns
+# as it has), so an axle stays along the heart's.
+# `heart`: the letter of the one cell that carries the machine (its furnace, its shaft, its window), not a port.
+# `key`: a letter is `{ placed = "...", formed = "..." }`, or a port, a list of those: the cell takes any one of them.
+# Every formed block drops its placed piece, and no formed block is in two patterns or is any pattern's placed piece.
+
+# The steel boiler (ADR 0402): 26 casings round a steel firebox in the middle of the bottom layer; the two casings along
+# the firebox's axle become the shaft's ends, the casing on top of the middle may be a safety valve.
+[[multiblock]]
+name = "steel boiler"
+heart = "H"
+layers = ["CCC AHA CCC", "CCC CCC CCC", "CCC CVC CCC"]
+
+[multiblock.key]
+H = { placed = "steel firebox", formed = "steel boiler" }
+C = { placed = "boiler casing", formed = "boiler wall" }
+A = { placed = "boiler casing", formed = "boiler axle" }
+V = [{ placed = "boiler casing", formed = "boiler wall" }, { placed = "safety valve", formed = "boiler valve" }]

@@ -402,12 +402,9 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
 
 /// The steel boiler's 27 pieces placed by edits round `heart`, the last one by the server's own tick; a safety valve with `valve`.
 fn steel_boiler(s: &mut Server, heart: Block, valve: bool) {
-    let place: Vec<(Block, u16)> = engine::boiler::cells()
-        .map(|d| {
-            let n = if d == glam::IVec3::ZERO { "steel firebox" } else if d == engine::boiler::TOP && valve { "safety valve" } else { "boiler casing" };
-            (Block { pos: heart.pos + d, ..heart }, BLOCKS.id(n))
-        })
-        .collect();
+    // (its row's port takes a casing first, a safety valve second)
+    let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+    let place: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if valve { ps.len() - 1 } else { 0 }].placed(0))).collect();
     let mut changed = place.clone();
     for (b, m) in place {
         s.world.set_block(b, m);
@@ -467,7 +464,7 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
             continue;
         }
         assert_ne!(s.world.block(sand), BLOCKS.id("sand"), "what lay on it falls");
-        assert!(told && engine::boiler::cells().filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
+        assert!(told && engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap().cells(0).map(|c| c.0).filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
         assert!(s.clients[0].vitals.health < vitals::MAX || s.clients[0].vitals.dead.is_some(), "hurt");
         assert!(!s.furnaces.contains_key(&key(heart)));
         assert_eq!(s.shaft_speed(crusher), 0.0);
