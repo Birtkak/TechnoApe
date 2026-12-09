@@ -425,3 +425,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0415 | The crusher takes 3 rubble and gives 4 crushed ore (was 1 and 2): a third more metal than by hand | [items-and-crafting.md](items-and-crafting.md) - The crusher takes three rubble | in force |
 | 0416 | Saplings: one block a tree (422 to 432); a decaying leaf drops its tree's one time in 20; on dirt, grass or farmland it grows into its tree in about 40 minutes | [plants-and-creatures.md](plants-and-creatures.md) - Saplings | in force |
 | 0417 | The flat world (generation 255, `flat=1`, the new world page's Land): Terra one height in layers, no cave, ore, plant or clutter; and `/grow [tree]` | [bake-and-landforms.md](bake-and-landforms.md) - The flat world | in force |
+| 0418 | The copper pipe is a block that carries counted water on the water's own scheme; the pump fills it to 10 blocks of head, a boiler drinks from it | items-and-crafting | in force |

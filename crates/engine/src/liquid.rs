@@ -20,13 +20,13 @@ pub const U: i64 = 1 << 12;
 /// A gap open to the sky.
 pub const OPEN: i32 = i32::MAX;
 /// log2 of U.
-const UB: u32 = 12;
+pub(crate) const UB: u32 = 12;
 /// Velocity is stored in 1/2^VF blocks per step.
-const VF: u32 = 20;
+pub(crate) const VF: u32 = 20;
 /// g dt^2 / dx in 1/2^VF blocks per step per block of head, for dt = 1/60 s, at the pull every world before real
 /// gravity flowed by (9.81 m/s^2, whatever its body's). Under real gravity each body's own (`Ground::g`, `cg`);
 /// this stays what `moves` reckons a head with, so its dead band is a head (1.6 mm) on every body.
-const CG: i64 = cg(EARTH_G);
+pub(crate) const CG: i64 = cg(EARTH_G);
 /// The pull water flowed by before real gravity (`world::REAL`), m/s^2.
 pub const EARTH_G: f64 = 9.81;
 /// `CG` under a pull of `g` m/s^2.
@@ -34,7 +34,7 @@ const fn cg(g: f64) -> i64 {
     (g / 3600.0 / crate::world::BLOCK * (1u64 << VF) as f64) as i64
 }
 /// Fastest flow: half a block per step (30 m/s).
-const VMAX: i64 = 1 << (VF - 1);
+pub(crate) const VMAX: i64 = 1 << (VF - 1);
 /// The deepest water that still speeds a link up; deeper water flows as if it were this deep. It keeps a
 /// step of 1/60 s stable in deep water (waves there run at sqrt(g 16 m) instead of sqrt(g depth)).
 const ACAP: i64 = 16 * U;
@@ -50,7 +50,7 @@ const THIN: i64 = 128;
 /// A link slower than this (0.2 mm/s) stops, and a height difference too small to speed a link past it
 /// (1.6 mm) moves nothing and keeps nothing awake. Small, because a slow fill leaves its slope behind: a
 /// lake filled from one end ends tilted by up to this per column.
-const VSTOP: i64 = 1 << 2;
+pub(crate) const VSTOP: i64 = 1 << 2;
 /// Flow slower than this (12 cm/s) is calm (`settle`).
 const VSLOW: i64 = 1 << 11;
 /// Every SETTLE_EVERY steps, a body of water whose flow is all slower than VSLOW and whose level varies by

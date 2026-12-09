@@ -1055,13 +1055,10 @@ def round_(m, y, wide, high, key, paint):
 
 
 def parts():
-    """The parts machines and steam gear share (ADR 0402): a pipe, a cog, a blown bulb, a gauge and a steel tank."""
+    """The parts machines and steam gear share (ADR 0402): a cog, a blown bulb, a gauge and a steel tank (the copper pipe is a block now,
+    `paint_machines.copper_pipe`, ADR 0418)."""
     copper, bronze, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "bronze", "steel"))
-    m = Model("copper pipe")
-    m.box((4, 1, 13.5), (24, 5, 5), copper("pipe"))
-    for k, x in enumerate([3, 14.5, 26]):
-        m.box((x, 0.25, 12.75), (3, 6, 6), copper(("flange", k)))
-    written = m.write("copper", "a length of pipe, a flange at each end", item=0.5)
+    written = []
     m = Model("bronze cog")
     for k in range(4):
         m.box((5, 0.5 + 0.05 * k, 14), (22, 3, 4), bronze(("teeth", k)), (0, 45 * k, 0))

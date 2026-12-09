@@ -1288,7 +1288,33 @@ rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an
 hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
 weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
 
+### The copper pipe is a block that carries counted water [0418, 2026-12-09]
+The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after the spike `prototypes/pipe-links`.
+- **The pipe is a block** (`copper pipe`, 433), no longer an item: a block and an item may not share a name, as with
+  the cable. Recipes and the journal name it as before. A save that holds copper pipe items loads them as the block
+  (`save.rs`: a saved item name that is now a block's maps to the block).
+- **Its water is the world's water** (`engine::pipes`): the units of `liquid.rs`, on its scheme, every pipe block a
+  node joined to the pipes on its six faces. A pipe holds a sixteenth of a block (256 units) full; its head is its
+  height and its fill, and rises steeply over full at the water's stiffness. Integers only, the cells sorted.
+- **Its own drag.** A link loses a sixteenth of its speed a step (`DRAG`), where open water loses 1/512: at the
+  water's own a column fed at 10 blocks of head rang up past 11 and stayed there. The price, summed by hand and not measured: a level
+  line of 100 blocks at 10 blocks of head carries about 66 units a second, half of what one pump lifts. A taste number.
+- **The pump** fills a thirsty boiler beside it first, as before; with none it pushes what it lifts into a pipe on any
+  face, up to 10 blocks of head over itself (`PUMP_HEAD`, a taste default). **A boiler** beside any pipe drinks from it
+  once a second.
+- **Nothing is lost.** The pipes' units are in the water ledger and in the save (a tail under `PIPES_BIT`; an older
+  save loads with dry pipes); a pipe dug pours its water out where it lay, or books it removed where the water there
+  takes none.
+- **Seen:** looking at a pipe tells its fill and its pressure over the air's. On the wire `ToClient::Pipes`, the last
+  variant, sent to everyone once a second for the pipes that changed and in full on join.
+- Accepted (the review): a link's speed is not saved, and the network is built again after any pipe edit, so every
+  flow starts from rest then and after a load; no unit is in it, and a flow is back within a second at this drag. A
+  pipe taken away by something that is no edit would stay in the network with its water still counted, as a cable does.
+- Not yet: tanks, valves, heat, steam and bursting (the next lines of part 2); a pipe's open face does not leak.
+
 ## No longer holds
+- The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
+  carries the pump's water (0418).
 
 - The fuels' seconds an item, one time in every fire (a log 40 s, a coal lump 80 s, charcoal 30 s, a stick 8 s): a fuel is an
   energy burned at its fire's power (0414).

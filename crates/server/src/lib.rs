@@ -39,6 +39,7 @@ mod furnaces;
 mod power;
 mod shafts;
 mod boilers;
+mod pipes;
 mod carts;
 mod diggers;
 mod chutes;
@@ -597,6 +598,8 @@ pub struct Server {
     chutes: BTreeSet<PileKey>,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
+    /// The copper pipes and their water (`pipes::Pipes`, ADR 0418).
+    pipes: pipes::Pipes,
     /// What each steam digger is at (`diggers`, ADR 0402).
     diggers: BTreeMap<PileKey, diggers::Bore>,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
