@@ -2607,15 +2607,15 @@ impl App {
         engine::cut::PRESETS.iter().filter_map(|n| Some((n.to_string(), engine::cut::Shape::preset(n)?))).chain(self.designs.iter().cloned()).collect()
     }
 
-    /// The small cube under the pointer in the cutter's view.
-    fn cutter_hover(&self, l: &Layout) -> Option<[usize; 3]> {
+    /// What a click in the cutter's view would take: the cube under the pointer, with shift held its layer.
+    fn cutter_hover(&self, l: &Layout) -> Option<crate::cutter::Hover> {
         let c = self.cutter.as_ref()?;
         let (x, y) = self.inv_pointer(l);
         let v = l.cut_view;
         if !inside(v, (x, y)) || c.drag.is_some_and(|d| crate::cutter::moved(d)) {
             return None;
         }
-        crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| h.0)
+        crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| crate::cutter::reach(h.0, h.1, self.shift))
     }
 
     /// The cutter's window (ADR 0420): the block put in, the presets and designs each with its picture, the shape
@@ -2664,7 +2664,9 @@ impl App {
         s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), v[0], v[1], v[2]);
         p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK", dim, small);
         p.text_px(v[0] + 6.0, v[1] + 8.0 + 8.0 * small, "CLICK: CUT", dim, small);
-        let n = format!("{} / 4096", c.ed.shape.count());
+        p.text_px(v[0] + 6.0, v[1] + 10.0 + 16.0 * small, "SHIFT: LAYER", dim, small);
+        let g = crate::cutter::GRAIN.pow(3) as u32;
+        let n = format!("{} / {}", c.ed.shape.count().div_ceil(g), 4096 / g);
         p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
         // the buttons: the history, the shape's turns and flips (in the shape's colour), Save, Craft
         for (k, (b, name)) in l.cut_btns.iter().zip(crate::cutter::BUTTONS).enumerate() {
@@ -2746,8 +2748,8 @@ impl App {
         let Some(d) = self.cutter.as_mut().and_then(|c| c.drag.take()) else { return false };
         if !crate::cutter::moved(d) {
             let l = self.inv_layout();
-            if let Some(at) = self.cutter_hover(&l) {
-                self.cutter.as_mut().unwrap().ed.delete(at[0], at[1], at[2]);
+            if let Some((lo, hi)) = self.cutter_hover(&l) {
+                self.cutter.as_mut().unwrap().ed.delete(lo, hi);
                 self.audio.play("ui.tick", None, 1.0, 1.1, false);
             }
         }

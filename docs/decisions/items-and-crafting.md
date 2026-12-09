@@ -1386,12 +1386,14 @@ gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
 ### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
   (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in
-  shows as a turnable model of 16 x 16 x 16 small cubes in its own painting; a click takes a cube away, Undo and Redo
+  shows as a turnable model of 8 x 8 x 8 cubes in its own painting (the shape is kept at 16 a side, each cube 2 x 2 x 2
+  of it: 16 a side was too fine to aim at, the developer, 2026-12-09); a click takes a cube away, shift-click its whole
+  layer across the side clicked, Undo and Redo
   step through the history; the shape is turned a quarter about x, y or z and mirrored along each (the developer:
   "Add rotating and flipping inside the screen"), each one step of the same history; Save keeps a design by name;
   Craft uses the block up and gives the piece. The view turns by dragging, the shape by its own buttons in their
   own colour, so the two are not confused.
-- Block `blockcutter` (423, window `cutter`, its model from `tools/paint_clutter.py`): a copper saw blade over three
+- Block `blockcutter` (701, window `cutter`, its model from `tools/paint_clutter.py`): a copper saw blade over three
   loose stone at a workbench, so the copper age. Its input is the crafting grid's first cell (`items::CRAFT_AT`): what
   is in it goes back to the pack when the window closes, as at a workbench.
 - A piece is a cell id from `cut::BASE` (4096, past the block rows) up to the items' (0x8000): an entry of the world's
