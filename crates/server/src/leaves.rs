@@ -27,22 +27,25 @@ fn is_leaves(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name.ends_with(" leaves"))
 }
 
+/// A tree's trunk (planks, a chest or a door hold no leaves; a shrub's trunk is air).
 fn is_wood(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.wood)
+    m != AIR && engine::biomes::ROWS.plants.iter().any(|p| p.trunk == m)
 }
 
 impl Server {
     /// Leaves beside this tick's changes that no wood holds now (none within `REACH` steps through leaves) wait to
     /// fall, each its own share of `WAIT_S`. shortcut: the wait is not saved (a load leaves them hanging until the
-    /// next change beside them); and placed leaves fall as grown ones do (Minecraft keeps placed leaves).
+    /// next change beside them); placed leaves fall as grown ones do (Minecraft keeps placed leaves); wood across a
+    /// face's edge holds nothing (`round` stays on the face), so such a crown cut beside it may lose its far leaves.
     pub(super) fn note_leaves(&mut self, changed: &[(Block, u16)]) {
         let mut seen = BTreeSet::new();
+        // only a cell gone (dug, burnt, fallen) can cut leaves off: water and snow changing are no reason to look
         for &(b, m) in changed {
-            if is_leaves(m) || is_wood(m) {
+            if m != AIR {
                 continue;
             }
             for n in round(&self.world, b).collect::<Vec<_>>() {
-                if !seen.contains(&key(n)) && is_leaves(self.world.block(n)) {
+                if !seen.contains(&key(n)) && !self.decaying.contains(&key(n)) && is_leaves(self.world.block(n)) {
                     self.cut_off(n, &mut seen);
                 }
             }
@@ -87,7 +90,9 @@ impl Server {
         let wait = (WAIT_S * TICK_HZ) as u64;
         for b in all.into_iter().filter(|b| !near.contains_key(&key(*b))) {
             let due = self.tick + 1 + cell_hash(b, self.tick) % wait.max(1);
-            self.decay.insert((due, key(b)));
+            if self.decaying.insert(key(b)) {
+                self.decay.insert((due, key(b)));
+            }
         }
     }
 
@@ -101,6 +106,7 @@ impl Server {
                 break;
             }
             self.decay.pop_first();
+            self.decaying.remove(&k);
             let b = unkey(k);
             let m = self.world.block(b);
             if !is_leaves(m) || self.held(b) {

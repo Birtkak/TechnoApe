@@ -144,6 +144,7 @@ impl Server {
             chests: BTreeMap::new(),
             crops: BTreeSet::new(),
             decay: BTreeSet::new(),
+            decaying: BTreeSet::new(),
             elec: Default::default(),
             shafts: Default::default(),
             chutes: BTreeSet::new(),
