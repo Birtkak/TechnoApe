@@ -804,8 +804,6 @@ fn tl_request(lp: LitPt) {
             }
             return;
         }
-        // (a weak exchange may fail with the slot still empty: try it again)
-        if (was.old_value == 0u) { j -= 1u; continue; }
         // there already (or another texel of the same hash, which `tl_find` tells apart)
         if (was.old_value == h) { return; }
     }
@@ -831,7 +829,7 @@ fn tl_find(key: vec4u, l: ptr<function, Light>) -> bool {
 // whether a pixel's texel goes through the table: lit at the texel's middle, and the light texel two pixels or
 // more across (smaller ones gain little from it and would fill it; the far land, drawn without a depth prepass,
 // never asks, so it does not look either)
-fn tl_worth(lp: LitPt, fpx: f32) -> bool { return lp.ok && lp.k * fpx < 0.5; }
+fn tl_worth(lp: LitPt, fpx: f32) -> bool { return lp.ok && lp.k > 0.0 && lp.k * fpx < 0.5; }
 // a land pixel asks for its texel; after the depth prepass, so only what is seen asks
 @fragment
 @early_depth_test(force)

@@ -550,6 +550,21 @@ own, ten across, and twenty billows over one another were a blur.
 - The shadows fall by the same cubes.
 Replaces: 0395's grid of 10 x 10 x 10 a billow, and 0397's way through every cube of it.
 
+## The light texels' table: a land texel lit once a frame [0430, 2026-12-10]
+Every pixel of a light texel works out the same light from the texel's middle (0108), and near the ground at 1440p a
+texel covers tens to hundreds of pixels, each tracing the same sun and lamp shadow rays (three torches in view cost about
+9 ms of a 20 ms GPU frame). So, after the land's depth prepass, its seen pixels whose light texel is two pixels or more
+across ask for it in a GPU hash table (`fs_land_request`, early depth test where the GPU has it; 1M slots of a 32-bit
+hash, linear probing up to 8, 256K texels, 29 MB); a compute pass (`tl_light`) lights each asked texel once, and `fs`
+takes the light from the table, the full key compared. Anything not in it (full, a probe too long, a hash shared by two
+keys, a slope or still lit where it is, the far land drawn without a prepass) lights itself as before: the picture is
+the same, to the rounding of the point the first asker gave. The G-buffer pass is split in two around the compute pass.
+`tl=0` keeps the old path. The models draw their depth first too, their light with an Equal test.
+Alternatives rejected: a subgroup vote that let one lane of each texel trace (measured 0.75 ms of 10: a warp still
+waits for its slowest lane, so only fewer warps tracing helps); dropping lamp rays where their light is faint (changes
+the picture).
+Open: the lamps' rays in the bounce's hits and on the water (about 3.4 ms of the same view) are still traced a pixel.
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
