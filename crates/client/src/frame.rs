@@ -1836,6 +1836,9 @@ impl App {
             }
         }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
+        if measuring {
+            self.samples.model_quads += self.models.draws.iter().map(|d| d.quads as u64 * d.count as u64).sum::<u64>();
+        }
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
         if self.lamps_at.1 != ec || self.streamer.frame >= self.lamps_at.0 + 10 {
@@ -2155,9 +2158,13 @@ impl App {
             }
             // the models (ADR 0047): one draw per part, one instance per piece
             if !self.models.draws.is_empty() {
-                rp.set_pipeline(&gpu.model_pipeline);
-                for d in &self.models.draws {
-                    rp.draw(0..d.quads * 6, d.first..d.first + d.count);
+                // (`prepass=0`: the old single pass, every covered face lit)
+                let (both, one) = ([&gpu.model_depth_pipeline, &gpu.model_pipeline], [&gpu.model_pipeline_one]);
+                for pl in if prepass { &both[..] } else { &one[..] } {
+                    rp.set_pipeline(pl);
+                    for d in &self.models.draws {
+                        rp.draw(0..d.quads * 6, d.first..d.first + d.count);
+                    }
                 }
             }
             drop(rp);

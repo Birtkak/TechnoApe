@@ -1352,7 +1352,10 @@ pub(crate) struct Gpu {
     pub still: std::sync::Arc<engine::clutter::Still>,
     pub(crate) still_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) still_pipeline: wgpu::RenderPipeline,
+    pub(crate) model_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) model_pipeline: wgpu::RenderPipeline,
+    /// the models in one pass, as before the depth pass (`prepass=0`, to measure against)
+    pub(crate) model_pipeline_one: wgpu::RenderPipeline,
     pub(crate) bind: wgpu::BindGroup,
     /// `bind`'s layout, for a new TLAS (`rebind`)
     pub(crate) bgl: wgpu::BindGroupLayout,
@@ -2282,8 +2285,11 @@ impl Gpu {
         // still models: either way round (`fs_still` drops the face turned away); depth first, then lit where it is
         let still_depth_pipeline = gbuffer_pass("vs_still", "fs_still_depth", None, false, wgpu::CompareFunction::Greater);
         let still_pipeline = gbuffer_pass("vs_still", "fs_still", None, true, wgpu::CompareFunction::Equal);
-        // the models (ADR 0047): into the G-buffer with the terrain
-        let model_pipeline = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
+        // the models (ADR 0047): into the G-buffer with the terrain; depth first, so `fs_model`'s light runs once a
+        // pixel and not once a covered face (a machine's many boxes stack deep)
+        let model_depth_pipeline = gbuffer_pass("vs_model", "fs_model_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let model_pipeline = gbuffer_pass("vs_model", "fs_model", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let model_pipeline_one = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
         // water: blended over the terrain, tested against its depth but not writing it, seen from both sides; `depth`
         // writes the depth alone
         let liquid = |vs, fs, cull, depth: bool, compare| {
@@ -2505,7 +2511,9 @@ impl Gpu {
             still,
             still_depth_pipeline,
             still_pipeline,
+            model_depth_pipeline,
             model_pipeline,
+            model_pipeline_one,
             ghost_pipeline,
             ghost_buf,
             gas_pipeline,
