@@ -462,20 +462,18 @@ impl Server {
         BLOCKS.get(self.world.block(b)).filter(|d| d.sign.is_some()).map(|_| engine::signs::read(self.chests.get(&key(b)).map_or(&[], |s| s)))
     }
 
-    /// `/sign <text>` of client i: the sign nearest its look, within a bench's reach, takes the text (lines split at
-    /// `|`, cleaned by `signs::lines`); an empty text wipes it. What it answers.
-    /// shortcut: the sign most along the look within reach, not a ray through the blocks between; a ray when signs
-    /// behind walls get written by mistake.
+    /// `/sign <text>` of client i: the sign its look falls on, within a bench's reach, takes the text (lines split
+    /// at `|`, cleaned by `signs::lines`); a text of no characters wipes it. What it answers.
     pub(super) fn write_sign(&mut self, i: usize, text: &str) -> String {
         let c = &self.clients[i];
         if c.vitals.dead.is_some() {
             return "the dead write nothing".into();
         }
-        let (eye, fwd, feet) = (c.phys.pos + c.phys.up * engine::phys::EYE, c.phys.fwd, self.world.block_at(c.phys.pos));
-        let r = items::BENCH_REACH.ceil() as i32 + 1;
-        let near = (-r..=r).flat_map(|x| (-r..=r).flat_map(move |y| (-r..=r).map(move |z| glam::IVec3::new(x, y, z)))).map(|d| Block { pos: feet.pos + d, ..feet });
-        let aim = |b: &Block| (self.world.block_centre(*b) - eye).normalize().dot(fwd);
-        let Some(at) = near.filter(|b| self.exists(*b) && self.sign(*b).is_some() && self.world.block_centre(*b).distance(c.phys.pos) <= items::BENCH_REACH && aim(b) > 0.5).max_by(|a, b| aim(a).total_cmp(&aim(b))) else {
+        // the look as `/meteor` takes it: the heading square to up, lifted by the pitch
+        let up = engine::phys::up(&self.world, c.phys.pos);
+        let (flat, pitch) = (engine::phys::tangent(c.phys.fwd, up, c.phys.fwd), c.player.pitch as f64);
+        let hit = engine::edit::aim(&self.world, c.phys.pos + up * engine::phys::EYE, flat * pitch.cos() + up * pitch.sin(), items::BENCH_REACH);
+        let Some(at) = hit.map(|h| h.0).filter(|b| self.sign(*b).is_some()) else {
             return "look at a sign within reach: /sign line one|line two (four lines of sixteen)".into();
         };
         let slots = engine::signs::slots(self.world.block(at), &engine::signs::lines(text));
@@ -485,7 +483,7 @@ impl Server {
             self.chests.insert(key(at), slots.into_iter().chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
         }
         self.piles_changed.push(at);
-        if text.trim().is_empty() { "the sign is wiped".into() } else { "written".into() }
+        if self.chests.contains_key(&key(at)) { "written".into() } else { "the sign is wiped".into() }
     }
 
     /// Every holder that shows something, as the piles are told (`ToClient::Piles`): to one who joins.

@@ -226,16 +226,18 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     let l = &links[0];
     let id = |n: &str| BLOCKS.id(n);
     let (pole, under) = on_land(&s);
-    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    // (the look along the grid's i, at the cell two ahead)
+    let mid = |di: i32| s.world.block_centre(Block { pos: under.pos + glam::IVec3::new(di, 0, 2), ..under });
+    let look = (mid(2) - mid(0)).normalize().as_vec3().to_array();
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
     l.send(ToServer::Chat("/playmode survival".into()));
     s.tick();
     empty_hands(&mut s, 0);
-    let at = |di: i32, dj: i32| Block { pos: under.pos + glam::IVec3::new(di, dj, 1), ..under };
+    // (at the eye's height: the look is a ray, the review of family 4)
+    let at = |di: i32, dj: i32| Block { pos: under.pos + glam::IVec3::new(di, dj, 3), ..under };
     // two signs in reach: the one the look goes to is the one written
-    let fwd = s.clients[0].phys.fwd;
-    let c = s.world.block_centre(at(0, 0));
-    let ahead = [at(2, 0), at(-2, 0), at(0, 2), at(0, -2)].into_iter().max_by(|a, b| (s.world.block_centre(*a) - c).dot(fwd).total_cmp(&(s.world.block_centre(*b) - c).dot(fwd))).unwrap();
-    let behind = Block { pos: under.pos * 2 - ahead.pos + glam::IVec3::new(0, 0, 2), ..under };
+    let ahead = at(2, 0);
+    let behind = Block { pos: under.pos * 2 - ahead.pos + glam::IVec3::new(0, 0, 6), ..under };
     for b in [ahead, behind] {
         s.world.set_block(under_of(b), id("stone"));
         s.world.set_block(b, id("wooden sign 1"));
@@ -258,6 +260,27 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     l.send(ToServer::Use(ahead));
     s.tick();
     assert_eq!(s.sign(ahead), Some(want.clone()));
+    // the look's pitch chooses between two in one heading (the review): the one over it, looked up at
+    let over = Block { pos: ahead.pos + glam::IVec3::Z, ..ahead };
+    s.world.set_block(over, id("wooden sign 1"));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.5 });
+    s.tick();
+    l.send(ToServer::Chat("/sign up".into()));
+    s.tick();
+    assert_eq!((s.sign(over).unwrap()[0].as_str(), s.sign(ahead)), ("up", Some(want.clone())));
+    s.world.set_block(over, AIR);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
+    s.tick();
+    // anyone writes a sign, not only an operator (the review); a text of nothing but bars wipes and says so
+    s.admin_all = false;
+    drain(l);
+    l.send(ToServer::Chat("/sign |".into()));
+    s.tick();
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t == "the sign is wiped")));
+    assert_eq!(s.sign(ahead), Some(Default::default()));
+    l.send(ToServer::Chat("/sign Mine".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "Mine");
     // wiped by an empty text; told so
     l.send(ToServer::Chat("/sign".into()));
     s.tick();
@@ -266,7 +289,7 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     l.send(ToServer::Chat("/sign again".into()));
     s.tick();
     assert_eq!(s.sign(ahead).unwrap()[0], "again");
-    l.send(ToServer::Move { pos: (pole + (pole - s.world.bodies[0].centre).normalize().any_orthonormal_vector() * 30.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Move { pos: (pole + (pole - s.world.bodies[0].centre).normalize().any_orthonormal_vector() * 30.0).to_array(), fwd: look, pitch: 0.0 });
     s.tick();
     l.send(ToServer::Chat("/sign far".into()));
     s.tick();
@@ -278,4 +301,29 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     assert_eq!((s.sign(ahead), told(l, ahead)), (None, Some(Vec::new())));
     assert!(lying(&s).iter().flatten().all(|x| BLOCKS.get(x.item).is_none_or(|d| d.sign.is_none())), "{:?}", lying(&s));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// The review of family 4: a cell that changes kind within a tick never turns a sign's text into things, nor
+/// things into text: a chest where a sign stood is empty; a sign where a chest stood lays the chest's things down.
+#[test]
+fn a_signs_text_never_turns_into_things() {
+    let (mut s, _links) = server_with(1);
+    let id = |n: &str| BLOCKS.id(n);
+    let (_, under) = on_land(&s);
+    let at = |di: i32| Block { pos: under.pos + glam::IVec3::new(di, 0, 1), ..under };
+    let full = |v: Vec<Slot>| v.into_iter().chain(std::iter::repeat(None)).take(engine::items::CHEST_SLOTS).collect::<Vec<Slot>>();
+    let stick = Stack::new(ITEMS.named("stick").unwrap(), 3);
+    s.world.set_block(at(2), id("wooden sign"));
+    s.chests.insert(key(at(2)), full(engine::signs::slots(id("wooden sign"), &engine::signs::lines("no|thing"))));
+    s.world.set_block(at(3), id("chest"));
+    s.chests.insert(key(at(3)), full(vec![Some(stick)]));
+    s.tick();
+    assert_eq!(s.sign(at(2)).unwrap()[0], "no");
+    // swapped between two ticks' checks
+    s.world.set_block(at(2), id("chest"));
+    s.world.set_block(at(3), id("wooden sign"));
+    s.tick();
+    assert!(s.chests.get(&key(at(2))).is_none_or(|v| v.iter().all(Option::is_none)), "{:?}", s.chests.get(&key(at(2))));
+    assert_eq!(s.sign(at(3)), Some(Default::default()));
+    assert_eq!(lying(&s).into_iter().flatten().collect::<Vec<_>>(), vec![stick]);
 }

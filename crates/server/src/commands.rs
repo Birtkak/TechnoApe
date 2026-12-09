@@ -719,7 +719,7 @@ impl Server {
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
-        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "grow")) {
+        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "grow" | "sign")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();
         }
         match verb.as_deref() {

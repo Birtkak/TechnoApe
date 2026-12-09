@@ -1354,7 +1354,7 @@ key; a cell's shape less than a block comes with the block cutter's shaped cells
 
 Family 4, signs and cloth (2026-12-09, ids 713 to 746). Signs: a sixth row key, `sign = [x, y, z, width, thick]`,
 the middle of the board's face toward the one who placed it, the text's width in metres and the board's thickness
-when its back is written too. `/sign a|b` writes the sign most along the look within a bench's reach: four lines
+when its back is written too. `/sign a|b` (anyone's, no spectator's) writes the sign the look falls on within a bench's reach: four lines
 of sixteen characters, printable ASCII only, cut and cleaned by the server (`engine::signs`). No new format: the
 text is kept and told as a holder's things are, eight bytes a slot in the payload of a stack of the sign's own
 block; such a stack is no thing (`signs::is_text`: not counted, not laid down when the sign is dug). The client

@@ -1541,7 +1541,7 @@ impl Models {
         // cloth (family 4): a placed model with a state `wind` plays it while near, on the wind's clock
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
-            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == WIND)) else { continue };
+            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == WIND) && !self.list[*m].0.life.states.iter().any(|s| s.name == PLACED)) else { continue };
             if (world.block_centre(*b) - cams[b.body as usize].0).length() < NEAR_M {
                 // (each a little out of step with its neighbour, by its cell)
                 asked.push((*b, m, WIND, self.blown + (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11));
