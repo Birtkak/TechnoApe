@@ -171,7 +171,9 @@ pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::B
     let gen = server::gen_arg(num("mantle").unwrap_or(1), num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
     let rows = engine::bodies::of(gen);
     let sizes = engine::bodies::sizes(rows, n, num("moon").unwrap_or(engine::bodies::moon_columns(n)));
-    Some((gen, sizes.into_iter().zip(rows).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect()))
+    // (the flat world's Terra is made on the spot, `bake::flat`: nothing to bake or wait for)
+    let flat = gen == engine::world::FLAT;
+    Some((gen, sizes.into_iter().zip(rows).enumerate().filter(|(i, _)| !(flat && *i == 0)).filter_map(|(_, (k, r))| r.bake.clone().map(|b| (b, seed, k))).collect()))
 }
 
 /// Only the bodies of the world's generation are baked: a generation 4 world bakes no Mars.
@@ -197,7 +199,9 @@ fn a_new_world_starts_as_its_page_says() {
     // the flat world: its generation, and Terra's map made on the spot (`bake::flat`)
     let flat = new_world_args(&NewWorld { flat: true, ..NewWorld::default() }, 99, |_| false);
     assert_eq!(flat.last().map(String::as_str), Some("flat=1"));
-    assert_eq!(world_bakes(&flat).unwrap().0, engine::world::FLAT);
+    let (gen, bakes) = world_bakes(&flat).unwrap();
+    assert_eq!(gen, engine::world::FLAT);
+    assert!(bakes.iter().all(|b| b.2 != 12288), "no Terra to bake: {:?}", bakes.iter().map(|b| b.2).collect::<Vec<_>>());
     assert!(SIZES.iter().all(|(n, _)| n % 768 == 0 && (n / 768).count_ones() == 1), "3 * 2^k columns");
 }
 

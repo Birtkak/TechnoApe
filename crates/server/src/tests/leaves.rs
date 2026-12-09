@@ -124,4 +124,9 @@ fn grow_stands_a_tree_ahead_and_grows_the_saplings_near() {
     l.send(ToServer::Chat("/grow".into()));
     s.tick();
     assert_eq!(s.world.block(b), BLOCKS.id("birch log"), "{:?}", chats(&drain(l)));
+    // a spectator grows nothing (the review)
+    l.send(ToServer::Chat("/playmode spectator".into()));
+    l.send(ToServer::Chat("/grow oak".into()));
+    s.tick();
+    assert!(chats(&drain(l)).iter().any(|t| t.contains("spectator changes nothing")));
 }
