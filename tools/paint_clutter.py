@@ -1069,8 +1069,8 @@ def round_(m, y, wide, high, key, paint):
 
 
 def parts():
-    """The parts machines and steam gear share (ADR 0402): a cog, a blown bulb, a gauge and a steel tank (the copper pipe is a block now,
-    `paint_machines.copper_pipe`, ADR 0418)."""
+    """The parts machines and steam gear share (ADR 0402): a cog, a blown bulb and a gauge (the copper pipe and the pressure tank are
+    blocks now, `paint_machines.copper_pipe` and `pressure_tank`, ADR 0418)."""
     copper, bronze, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "bronze", "steel"))
     written = []
     m = Model("bronze cog")
@@ -1104,15 +1104,6 @@ def parts():
     m.box((11, 5.75, 13.4), (10, 16, 4), bronze("case tall"))
     m.box((10, 8, 17.5), (12, 12, 1), bronze("rim"), sides={"+z": dial})
     written += m.write("copper", "a round dial, its needle up, on a threaded stem", item=0.4)
-    m = Model("pressure tank", 128)
-    round_(m, 2, 17, 22, "drum", steel)
-    round_(m, 0.5, 12, 25, "ends", steel)
-    for n, y in enumerate([5, 19]):
-        round_(m, y, 19, 2, ("band", n), bronze)
-    m.box((14.5, 25, 14.5), (3, 4, 3), copper("outlet"))
-    m.box((12.5, 27.5, 15), (7, 2, 2), metal("tap", None, "wrought iron"))
-    written += m.write("hematite", "a steel drum, two bronze bands, a tap on top", item=0.6)
-
     # steam on your back: one drum upright on leather straps, and the jetpack's two over their nozzles
     def drum(m, x, n, y=5):
         m.box((x - 4, y, 13), (8, 18, 8), steel((n, "drum")))

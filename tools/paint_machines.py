@@ -1598,6 +1598,20 @@ def copper_pipe():
     return m.write("copper", "a copper pipe, a flange where it meets the next")
 
 
+def pressure_tank():
+    """A steel drum on end that fills most of its cell ([number at merge]), two bronze bands, a short flange on top. Pipes join
+    it on any face; it grows no arms of its own."""
+    m = Parts("pressure tank")
+    steel = lambda key: pc.metal(("tank", key), ramp="steel")
+    bronze = lambda key: pc.metal(("tank", key), ramp="bronze")
+    pc.round_(m, 1, 28, 28, "drum", steel)
+    pc.round_(m, 0, 22, 30, "ends", steel)
+    for n, y in enumerate([6, 21]):
+        pc.round_(m, y, 30, 2, ("band", n), bronze)
+    m.box((13, 30, 13), (6, 2, 6), pc.metal(("tank", "flange"), ramp="copper nugget"))
+    return m.write("hematite", "a steel drum on end, two bronze bands, a flange on top")
+
+
 def electric_lamp(lit):
     """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`)."""
     m = Parts("electric lamp lit" if lit else "electric lamp")
@@ -1727,7 +1741,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

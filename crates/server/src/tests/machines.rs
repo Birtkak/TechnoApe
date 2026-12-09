@@ -593,6 +593,75 @@ fn a_save_keeps_the_water_in_the_pipes() {
     assert_eq!(back.water_ledger(), s.water_ledger());
 }
 
+/// A pressure tank set at `b` and noted, holding a full block of water (ADR 0421).
+fn full_tank(s: &mut Server, b: Block) {
+    let tank = [(b, BLOCKS.id("pressure tank"))];
+    s.world.set_block(b, tank[0].1);
+    s.note_pipes(&tank);
+    s.pipe_net();
+    assert!(s.pipes.net.add(b, engine::pipes::TANK), "the tank is on the network");
+}
+
+/// ADR 0421: a full pressure tank, a pipe, a portable boiler past it: the boiler's bucket fills from the tank, which
+/// goes down by what the bucket took, and no unit is made or lost.
+#[test]
+fn a_tank_fills_a_boiler_through_a_pipe() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    let (tank, boiler) = (at(0), at(2));
+    s.world.set_block(boiler, BLOCKS.id("portable boiler"));
+    let pipe = lay_pipes(&mut s, at, 1)[0];
+    full_tank(&mut s, tank);
+    let u = engine::liquid::U;
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack { payload: (u / 2) as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    s.furnaces.insert(key(boiler), f);
+    let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+    let ledger = s.water_ledger();
+    for _ in 0..30 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    let (now, held) = (s.pipes.net.units(tank).unwrap(), s.pipes.net.units(pipe).unwrap());
+    assert!(left(&s) > u * 9 / 10, "{} of {u} in the boiler, the tank {now}, the pipe {held}", left(&s));
+    assert_eq!(engine::pipes::TANK - now - held, left(&s) - u / 2, "the tank went down by what the bucket took");
+}
+
+/// ADR 0421: a pressure tank dug while full pours its block of water out where it lay; the ledger stays exact.
+#[test]
+fn a_tank_dug_gives_its_water_back() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    lay_pipes(&mut s, at, 2);
+    let tank = at(0);
+    full_tank(&mut s, tank);
+    let ledger = s.water_ledger();
+    s.world.set_block(tank, engine::blocks::AIR);
+    s.note_pipes(&[(tank, engine::blocks::AIR)]);
+    assert_eq!(s.water_ledger(), ledger, "the water lies where the tank was, or is booked removed");
+    wait(&mut s, 2.0);
+    assert_eq!(s.water_ledger(), ledger);
+    assert_eq!(s.pipes.net.units(tank), None);
+}
+
+/// ADR 0421: a save keeps a tank's block of water, more than a pipe holds, and the ledger with it.
+#[test]
+fn a_save_keeps_the_water_in_a_tank() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    lay_pipes(&mut s, at, 2);
+    full_tank(&mut s, at(0));
+    wait(&mut s, 0.5);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let water = |s: &Server| s.pipes.net.cells().collect::<Vec<_>>();
+    assert!(back.pipes.net.units(at(0)).unwrap() > engine::pipes::FULL, "{:?}", water(&back));
+    assert_eq!(water(&back), water(&s));
+    assert_eq!(back.water_ledger(), s.water_ledger());
+}
+
 /// ADR 0402: a clutch opened by hand parts the line: the crusher past it stands while the boiler turns on; shut again it turns, the spin
 /// shared out and the work balanced. Past a step gear the crusher turns twice as fast as the boiler, and everyone is told its pace.
 #[test]
