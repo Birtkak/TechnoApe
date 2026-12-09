@@ -866,6 +866,9 @@ pub struct World {
     pub lights_rev: u64,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
+    /// The BlockCutter's pieces (ADR 0415): what each piece's id in a cell is. The server's makes them; a client's is
+    /// as the server told it (`net::ToClient::Cuts`).
+    pub cuts: crate::cut::Cuts,
     /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
     /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
     /// open one's flame, and a burning cell's, is what the felt temperature's rays see.

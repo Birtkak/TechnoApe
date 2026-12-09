@@ -3576,3 +3576,34 @@ soft = true
 sound = "plant"
 colour = [0.12, 0.34, 0.12]
 pattern = "leaves"
+
+# A BlockCutter's piece (ADR 0415): a block cut into a shape on a 16 x 16 x 16 grid. Every piece's id (4096 up) reads
+# as this row; the block it was cut from, its shape and its turn are the world's table (crates/engine/src/cut.rs),
+# which draws it (in that block's painting) and collides it by its shape. data/models/cut.toml is only what an id
+# with no entry yet shows.
+[[block]]
+id = 422
+name = "cut block"
+model = "cut"
+hardness = 1.0
+loose = true
+sound = "stone"
+tip = ["A block cut at a BlockCutter"]
+colour = [0.50, 0.50, 0.52]
+pattern = "stone"
+
+# The BlockCutter (ADR 0415): a stone bench with a copper saw. Its window cuts the block put in it into a slab, stairs,
+# a vertical slab or any shape of 16 x 16 x 16 small cubes, and keeps the player's own designs. Drawn with its own
+# model (data/models/blockcutter.toml, tools/paint_clutter.py); collides as a whole block.
+[[block]]
+id = 423
+name = "blockcutter"
+window = "cutter"
+model = "blockcutter"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "stone"
+tip = ["Cuts a block into slabs, stairs or any shape you design"]
+colour = [0.50, 0.50, 0.52]
+pattern = "stone"

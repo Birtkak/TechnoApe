@@ -388,8 +388,9 @@ pub struct Def {
 
 /// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
 /// four slots in the world and its heat, ADR 0141; its numbers are a `furnace` row of data/recipes.toml).
-/// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's.
-pub const WINDOWS: [&str; 3] = ["workbench", "crucible", "chest"];
+/// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's. The BlockCutter's (ADR 0415): its input
+/// slot (the grid's first cell, `items::CRAFT_AT`), the designs and the shape being cut.
+pub const WINDOWS: [&str; 4] = ["workbench", "crucible", "chest", "cutter"];
 
 impl Def {
     /// The block whose shaft part and furnace this one is: a turned twin's, the one it is `alike` or drops; else itself.
@@ -423,6 +424,8 @@ pub const IDS: usize = 4096;
 pub struct Registry {
     defs: Vec<Option<Def>>,
     pub hash: u64,
+    /// The `cut::ROW` row's id, which every piece's id reads as (ADR 0415); 0 where there is none (a test's rows).
+    cut: u16,
 }
 
 impl Registry {
@@ -626,10 +629,13 @@ impl Registry {
             Some(d) if d.name == "air" && !d.solid => {}
             _ => return Err("block 0 must be a non-solid 'air'".into()),
         }
-        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text) })
+        let cut = defs.iter().flatten().find(|d| d.name == crate::cut::ROW).map_or(0, |d| d.id);
+        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text), cut })
     }
 
+    /// Block `id`'s row; a piece's (`cut::is`) is the `cut::ROW` row's (ADR 0415).
     pub fn get(&self, id: u16) -> Option<&Def> {
+        let id = if crate::cut::is(id) && self.cut != 0 { self.cut } else { id };
         self.defs.get(id as usize)?.as_ref()
     }
 

@@ -713,6 +713,20 @@ def chest():
     return files
 
 
+def blockcutter():
+    """The BlockCutter (ADR 0415): a bench of dry-laid stone under a pebble slab, a copper saw blade standing up through
+    a slot in the slab, its hub, and a wooden guide rail along the far edge."""
+    m = Model("blockcutter", w=128)
+    m.box((2, 0, 2), (28, 17, 28), stones("cutter base"))
+    m.box((0, 17, 0), (32, 4, 32), rock("pebble", "cutter top", 0.6))
+    m.box((6, 18, 15.5), (20, 10, 1), metal("cutter blade", edge="y+"))
+    m.box((14, 19, 14.5), (4, 6, 3), metal("cutter hub"))
+    m.box((2, 21, 26), (28, 3, 3), wood("cutter rail"))
+    files = m.write("stone", "a stone bench, a copper saw blade through its slab, a wooden rail")
+    block_model("blockcutter", "", "0415")
+    return files
+
+
 def block_model(name, note, adr="0213"):
     """A block's model (not clutter): the note says so."""
     path = OUT / f"{name}.toml"

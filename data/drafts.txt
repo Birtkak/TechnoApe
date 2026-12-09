@@ -726,3 +726,5 @@ data/models/electric lamp lit.toml
 data/models/electric lamp lit.png
 data/models/fibre bedroll.toml
 data/models/fibre bedroll.png
+data/models/blockcutter.toml
+data/models/blockcutter.png
