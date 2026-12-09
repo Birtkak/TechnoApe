@@ -621,9 +621,9 @@ impl App {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
                             // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
-                            // a 2 km cloud
+                            // a 2 km cloud; at most 5 and 1.2 times that: a planet melter's were flat grey cubes over half the sky
                             let j = *joules as f64;
-                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0) as f32, (engine::impact::cloud_m(j) / 2000.0) as f32);
+                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
                             let here = fx::At::cell(&self.world, *at, 0);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
@@ -762,9 +762,12 @@ impl App {
                 Recv::Msg(ToClient::Melts(v)) => {
                     for (b, m) in v {
                         if (b as usize) < self.world.bodies.len() {
-                            // (only the ring its front ran over since, else all of it)
-                            let was = self.world.bodies[b as usize].melts().into_iter().find(|o| o.dir == m.dir && o.born == m.born);
+                            // only the ring its front ran over since the last told, else all of it (by this list: a
+                            // singleplayer server has changed the body itself, which is this one, already)
+                            let was = self.melted.iter().find(|o| o.0 == b && o.1.dir == m.dir && o.1.born == m.born).map(|o| o.1);
                             let from = was.filter(|o| o.stage == m.stage).map_or(0.0, |o| o.reach);
+                            self.melted.retain(|o| Some(o.1) != was);
+                            self.melted.push((b, m));
                             self.world.set_melt(b as usize, m);
                             self.streamer.touch_ring(&self.world, b, m.dir, from, m.reach + 64.0);
                             let body = &self.world.bodies[b as usize];
@@ -1576,7 +1579,7 @@ impl App {
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
-        let atmo = [
+        let mut atmo = [
             // (the sea radius as `sky_colour` and the air's table take it, the tide's base in it: the composite reads
             // the same table, and a radius of its own put its horizon a row or two off and its near haze out on a beach)
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
@@ -1870,6 +1873,8 @@ impl App {
             cl[8][1] = 0.0;
         }
         let aurora_on = cl[8][1] > 0.0;
+        let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) };
+        atmo[0][2] = ring;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
         let clouds_seen = clouds_on && cl[7][3] > 0.0 && v3(cl[0]).length() >= cl[0][3];
         // the volumetric fog (ADR 0275): the setting or `vfog=off|low|high`; none under water or in lava
@@ -2236,7 +2241,7 @@ impl App {
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
             let sky = |rp: &mut wgpu::RenderPass<'_>| {
-                if clouds_seen || aurora_on {
+                if clouds_seen || aurora_on || ring > 0.0 {
                     gi.clouds(rp, clouds_seen && clouds_half);
                     // what comes after it draws with the globals at group 0 again
                     rp.set_bind_group(0, &gpu.bind, &[]);
@@ -2711,6 +2716,13 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
 
 pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
     if world.lava_at(eye) { -LAVA_FOG } else if world.water_surface(eye).is_some() { WATER_FOG } else { 0.0 }
+}
+
+/// How much of the home planet's debris ring is drawn (post.wgsl `ring`), 0 to 1: thrown up by the strike that melted
+/// all of it (`Melt::whole`), spread into a ring over its first 5 minutes. Only drawn: nothing of it is simulated.
+fn ring_post(world: &World, t: f64) -> f32 {
+    let b = &world.bodies[0];
+    b.melts().iter().filter(|m| m.end > b.radius * std::f64::consts::PI).map(|m| ((t - m.born) / 300.0).clamp(0.0, 1.0) as f32).fold(0.0, f32::max)
 }
 
 pub(crate) fn aurora_post(world: &World, scale: f64, day: f32, clock: f64) -> [f32; 4] {

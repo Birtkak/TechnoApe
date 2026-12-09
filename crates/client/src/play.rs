@@ -1694,7 +1694,7 @@ impl App {
             // (its head where it is: drawn 300 m before the eye on its line of sight, it went along with whoever moved and
             // hung before the clouds, bugs/2026-12-08_21-04-14)
             self.fx.play_scaled("meteor fireball", &here, head_scale(m.5, (c + p).distance(self.cam.0)));
-            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).max(1.0) as f32);
+            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
             // its light on what it passes over, where it really is
             match m.4 {
                 Some(h) => self.fx.moved(h, &here),
@@ -3453,10 +3453,10 @@ mod complete_tests {
 }
 
 /// How much larger than its row (4.5 m squares) a meteor's glowing head is drawn, the rock `size` m across and `far` m
-/// away: some 8 times the rock across (the air it heats round it; ADR 0340), and since it glares far beyond its size,
+/// away: some 8 times the rock across (the air it heats round it; ADR 0340), at most 100 m more than it, and since it glares far beyond its size,
 /// never smaller to the eye than the row is at 300 m.
 fn head_scale(size: f64, far: f64) -> f32 {
-    (8.0 * size / 4.5).max(far / 300.0).max(1.0) as f32
+    ((size + (7.0 * size).min(100.0)) / 4.5).max(far / 300.0).max(1.0) as f32
 }
 
 /// Where to watch a meteorite from the side (F10's big one): it strikes `t` (the ground's `up` there) coming in
@@ -3482,6 +3482,7 @@ mod meteor_tests {
     fn a_meteors_head_glares_from_afar_and_is_its_own_size_near() {
         assert!((head_scale(1.9, 6000.0) / 6000.0 - 1.0 / 300.0).abs() < 1e-6);
         assert!((head_scale(9.0, 100.0) - 16.0).abs() < 1e-6);
+        assert!(head_scale(2900.0, 3000.0) * 4.5 < 3100.0, "a planet melter's is about the rock's size");
     }
 
     /// bugs/2026-11-29_15-27-54: from where the big meteorite is watched, its strike and where it is 2 s before

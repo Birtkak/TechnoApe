@@ -203,7 +203,7 @@ impl Server {
         let whole = block.is_none() && self.melts_world(hit.body as usize, s);
         let diameter = if whole { diameter.min(0.3 * self.world.bodies[hit.body as usize].radius) } else { diameter };
         let up = (self.world.block_centre(hit) - self.world.bodies[hit.body as usize].centre).normalize();
-        self.meteor_crater(hit, dir, s, diameter, block);
+        self.meteor_crater(hit, dir, s, diameter, block, whole);
         if whole {
             self.melt_world(hit, up, diameter / 2.0);
         }
@@ -231,7 +231,7 @@ impl Server {
     /// its rock gives off goes into the air, and the impactor's iron lies in its floor, laid over ticks as a crater's
     /// edits are (`impact::scar_heat`). What was built in its bowl goes
     /// with its ground. shortcut: stored water there stays; the sea's rule fills the bowl again.
-    fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
+    fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>, whole: bool) {
         let t0 = Instant::now();
         let body = hit.body as usize;
         let mid = self.world.block_centre(hit);
@@ -254,7 +254,8 @@ impl Server {
             self.world.rigid.remove(id);
         }
         let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
-        let thrown = engine::impact::scar_ejecta(&self.world, hit, s, dir, radius, seed);
+        // (none where all the ground melts (`whole`): they would only land in magma, and held the tick 20 ms and more)
+        let thrown = if whole { Vec::new() } else { engine::impact::scar_ejecta(&self.world, hit, s, dir, radius, seed) };
         let scar = engine::impact::scar(up, diameter);
         let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);

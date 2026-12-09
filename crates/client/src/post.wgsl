@@ -32,7 +32,7 @@ struct Post {
     // y its brightness (0: none), z the planet's sea radius, w the sky's clock in its hour, s
     aurora: vec4f,
     // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
-    // y the overcast's share (that flat fade's under cloud); atmo_sun the sun's light above the air
+    // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`); atmo_sun the sun's light above the air
     atmo: vec4f,
     atmo_sun: vec4f,
     // the clouds' last half-resolution picture: the view it was drawn by, the camera's move since (w 1: there is none to use)
@@ -407,17 +407,50 @@ fn fs_clouds(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let dist = gload(gbuf, px).w;
     var an: f32;
     let cl = clouds(px, dir, dist, 0.0, &an);
-    return clouds_over(cl, aurora(px, dir, dist));
+    return clouds_over(cl, aurora(px, dir, dist), ring(dir, dist));
 }
 
-// the clouds `cl` (premultiplied) and the aurora's light onto the screen: the aurora is far over the clouds, they hide it
-fn clouds_over(cl: vec4f, au: vec3f) -> vec4f {
-    if (cl.a <= 0.0 && au.r + au.g + au.b <= 0.0) { discard; }
+// the clouds `cl` (premultiplied), the aurora's light and the ring `rg` (its colour and share) onto the screen: the aurora
+// and the ring are far over the clouds, which hide them from under; from over them the ring hides the clouds
+fn clouds_over(cl: vec4f, au: vec3f, rg: vec4f) -> vec4f {
+    if (cl.a <= 0.0 && au.r + au.g + au.b <= 0.0 && rg.a <= 0.0) { discard; }
     var c = vec3f(0.0);
     if (cl.a > 0.0) { c = shoulder(cl.rgb / cl.a); }
     var a = shoulder(au);
     if (u.tune.w != 1.0) { c = pow(c, vec3f(1.0 / u.tune.w)); a = pow(a, vec3f(1.0 / u.tune.w)); }
-    return vec4f(c * cl.a + a * (1.0 - cl.a), cl.a);
+    let under = vec4f(c * cl.a + a * (1.0 - cl.a), cl.a);
+    if (rg.a <= 0.0) { return under; }
+    var r = shoulder(rg.rgb);
+    if (u.tune.w != 1.0) { r = pow(r, vec3f(1.0 / u.tune.w)); }
+    let o = vec4f(r, 1.0) * rg.a;
+    return select(under + o * (1.0 - under.a), o + under * (1.0 - o.a), length(u.ctr.xyz) > u.aurora.z * 1.2);
+}
+
+// the ring of debris a planet melter threw up (frame.rs `ring_post`), in the plane of the planet's equator: blocks in
+// lanes, some lanes near empty, in the sun or in the planet's shadow. Its colour, and the share of what is behind it hidden.
+fn ring(dir: vec3f, dist: f32) -> vec4f {
+    let sea = u.aurora.z;
+    if (u.atmo.z <= 0.0 || sea <= 0.0) { return vec4f(0.0); }
+    let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
+    let o = (-u.ctr.xyz) * m;
+    let d = dir * m;
+    let t = -o.z / select(d.z, 1e-6, abs(d.z) < 1e-6);
+    if (t <= 0.0 || (dist > 0.0 && t > dist)) { return vec4f(0.0); }
+    let q = o + d * t;
+    let r = length(q.xy) / sea;
+    let k = smoothstep(1.4, 1.5, r) * (1.0 - smoothstep(2.0, 2.3, r));
+    if (k <= 0.0) { return vec4f(0.0); }
+    // (a lane is 1/160 of the radius wide, a block of it as long; the whole goes round once an hour)
+    let lane = floor(r * 160.0);
+    let n = floor(AU_TAU * lane);
+    let turn = fract(atan2(q.y, q.x) / AU_TAU + u.aurora.w / 3600.0);
+    let h = au_hash(u32(lane) * 8191u + u32(turn * n));
+    let gap = 0.5 + 0.5 * sin(r * 47.0) * sin(r * 19.0 + 1.0);
+    let a = k * u.atmo.z * (0.15 + 0.85 * gap) * (0.35 + 0.55 * h);
+    let s = normalize(u.sun.xyz * m);
+    let along = dot(q, s);
+    let lit = select(1.0, smoothstep(0.97, 1.03, length(q - s * along) / sea), along < 0.0);
+    return vec4f(mix(vec3f(0.46, 0.38, 0.32), vec3f(0.72, 0.66, 0.6), h) * (0.04 + 0.96 * lit), a);
 }
 
 // ---- the clouds at half resolution (ADR 0206) ----
@@ -614,7 +647,8 @@ fn fs_clouds_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
             cl /= max(ws, 1e-6);
         }
     }
-    return clouds_over(cl, aurora(px, normalize(point_at(px, 1.0)), dist));
+    let dir = normalize(point_at(px, 1.0));
+    return clouds_over(cl, aurora(px, dir, dist), ring(dir, dist));
 }
 
 // ---- the aurora (0164-magnetic-field) ----

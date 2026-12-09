@@ -250,6 +250,8 @@ pub(crate) struct App {
     /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
     /// within `play::SIGHT_S`, else dropped.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// The melted ground by body as last told, so what is meshed again (`ToClient::Melts`).
+    pub(crate) melted: Vec<(u16, engine::world::Melt)>,
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
     pub(crate) front_n: u32,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed

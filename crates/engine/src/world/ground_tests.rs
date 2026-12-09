@@ -549,6 +549,40 @@ fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
     }
 }
 
+/// A scar told again is the same scar: a singleplayer client's world is its server's own bodies, so each was added twice,
+/// and its save's again at every load (one save held one crater four times, 2026-12-09).
+#[test]
+fn a_scar_told_twice_is_one() {
+    let w = World::new(256, 64, 3);
+    let (b, s) = (&w.bodies[0], crate::impact::scar(w.bodies[0].spawn, 60.0));
+    b.add_scar(s);
+    let h = b.height(s.dir);
+    b.add_scar(s);
+    assert_eq!((b.scars(), b.height(s.dir)), (vec![s], h));
+}
+
+/// A melt's step drops what was kept of the ring it ran over and nothing else, and a step told late (a singleplayer client
+/// hears of it after the server's next) does not set it back.
+#[test]
+fn a_melts_step_drops_only_its_ring() {
+    let w = World::new(256, 64, 3);
+    let b = &w.bodies[0];
+    let (dir, far) = (b.spawn, b.radius * std::f64::consts::PI);
+    let m = |reach: f64| crate::world::Melt { reach, ..crate::world::Melt::whole(dir, b.radius, 10.0, 0.0) };
+    let (f, i, j) = b.locate(-dir);
+    let kept = || b.tiles.map.lock().unwrap().len();
+    b.set_melt(m(far * 0.2));
+    b.tile(f as u8, 0, i as i32 / CS, j as i32 / CS);
+    let n = kept();
+    assert!(n > 0);
+    b.set_melt(m(far * 0.3));
+    assert_eq!(kept(), n, "the far side's heights are kept");
+    b.set_melt(m(far * 0.2));
+    assert_eq!(b.melts(), vec![m(far * 0.3)], "a step told late");
+    b.set_melt(m(far * 1.1));
+    assert_eq!(kept(), 0, "the ring's heights are dropped");
+}
+
 /// Ground an impact melted (`Melt`): a whole body's has magma on top, no sea, plants or ice and its own biome, crusts over
 /// and goes cold by the clock; a sheet's leaves the ground beyond it as it was.
 #[test]

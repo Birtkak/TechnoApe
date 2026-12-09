@@ -472,33 +472,52 @@ impl Body {
     }
     /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
     /// levels made before are dropped, so whatever is built again is built on it.
+    /// One it has already changes nothing: in singleplayer the client's bodies are the server's own, and hear of it twice.
     pub fn add_scar(&self, s: Scar) {
+        if self.scars().contains(&s) {
+            return;
+        }
         // dry when the ground at its middle stood over the sea before it (`scar_dry`): looked at once, here, as the
         // ground before a scar is a map's uncached heights (per column it held the frame thread for minutes)
         let (f, i, j) = self.locate(s.dir);
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
-        self.reshaped();
+        self.reshaped(|_, _, _, _| true);
     }
     /// The ground impacts melted.
     pub fn melts(&self) -> Vec<Melt> {
         self.melts.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
     /// Ground melted by a strike, or the same melt cooled a stage: whatever is made from now on has it. A whole body's
-    /// melt takes the older ones with it.
+    /// melt takes the older ones with it. It only goes on, never back: in singleplayer the client's bodies are the
+    /// server's own, and it hears of each step after the server made it, or the next.
     pub fn set_melt(&self, m: Melt) {
         let whole = m.reach >= self.radius * std::f64::consts::PI;
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
+        let mut from = 0.0;
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
-            Some(o) => *o = m,
+            Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
+            Some(o) => {
+                if o.stage == m.stage {
+                    from = o.reach;
+                }
+                *o = m
+            }
             None => v.push(m),
         }
         if whole {
             v.retain(|o| *o == m);
         }
         drop(v);
-        self.reshaped();
+        // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
+        let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
+        self.reshaped(|face, level, x, y| {
+            let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
+            let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
+            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            far < m.reach + rad && far > from - rad
+        });
     }
     /// How far the melted ground at unit direction `d` has cooled (`Melt::stage`), the last strike's there; None where
     /// none melted it.
@@ -525,23 +544,27 @@ impl Body {
             _ => [basalt, basalt],
         }
     }
-    /// Drops what was made of its heights before a scar: tiles, plant spots, water levels.
-    fn reshaped(&self) {
+    /// Drops what was made of its heights before a scar or melt, on the tiles (face, level, x, y) `on` says: tiles, plant
+    /// spots, water levels, the rock's heat.
+    fn reshaped(&self, on: impl Fn(u8, u8, i32, i32) -> bool) {
         use std::sync::atomic::Ordering::SeqCst;
+        // (the spots and the heat are many to a tile: each tile is asked once)
+        let mut asked = FxMap::default();
+        let mut on = |k: (u8, u8, i32, i32)| *asked.entry(k).or_insert_with(|| on(k.0, k.1, k.2, k.3));
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
-        // what was cached is freed outside the locks: the frame thread's physics takes them per column)
-        // (the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
+        // the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
         // before the scar in the new epoch; a part made before it is either dropped here or not kept, `heat_part`)
-        let (tiles, heat) = {
+        {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
-            (std::mem::take(&mut *m), std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
-        };
-        let (spots, levels) = match &self.baked {
-            Some(b) => (std::mem::take(&mut *b.spots.lock().unwrap_or_else(|e| e.into_inner())), std::mem::take(&mut *b.levels.lock().unwrap_or_else(|e| e.into_inner()))),
-            None => Default::default(),
-        };
-        drop((tiles, spots, levels, heat));
+            m.retain(|k, _| !on(*k));
+            self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on((k.0, 0, k.1.div_euclid(CS), k.2.div_euclid(CS))));
+        }
+        if let Some(b) = &self.baked {
+            let at = |c: i32| (c * crate::biomes::SPACING).div_euclid(CS);
+            b.spots.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on((k.0, 0, at(k.1), at(k.2))));
+            b.levels.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on(*k));
+        }
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
     pub(super) fn scar_epoch(&self) -> u64 {
