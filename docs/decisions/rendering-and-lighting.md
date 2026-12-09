@@ -457,32 +457,6 @@ the G-buffer's normal are untouched. Off by default for its cost: G-buffer +0.7 
 darkens them; relief on the bounce light is left open. Skipped under flat colours. Alternatives rejected: k = 6 (sparkles at a distance); height from a separate painted map
 (every texture would need a second painting).
 
-## A broken body's small pieces are one mesh each [0368, 2026-12-03]
-After a break (0362) some 150 pieces each drew at least their 12 root chunks whatever their size on screen. Now a
-fragment under 90 px across is drawn as one small mesh (`far_piece.rs`), and as its chunks again over 110 px once they
-are ready (the hysteresis; a piece whose chunks are not ready stays small): a cube-sphere grid of 16 x 16 quads a face
-(1,536 quads), every vertex on the piece's ground along its direction (`Body::height`, the outermost ground in its
-cell), its normal averaged over the triangles round it, coloured by the block just under it (`row_seen`: the
-painting's mean). Made once on a thread of its own (some 60 ms a piece on the 4 km planet, all of a break's in about
-10 s; the chunks draw meanwhile), in a vertex buffer at the body's index, one index list for all, drawn into the
-G-buffer by `vs_piece`/`fs_piece` with the body's slot as its instance, lit by `light()` as the terrain from a point
-lifted 2 m + 4 % of its radius off the mesh (its flat triangles lie under the chunks' ground, which stays streamed and
-traced: shadows and eclipses as before). The sky's point hands over to it as to a body that is not held.
-`pieces=0` draws the chunks at every size, to compare.
-- **The eclipse loop's early out** (shader_light.wgsl `left_by`): a body off the line to the light by more than its
-  radius and the light's spread is skipped before its asins. 160 pieces near Terra set 160 bits of the eclipse mask,
-  every lit pixel looped them all: most of the G-buffer's cost after a break (11.4 ms with the masks, 4.0 without).
-- Cost (docs/perf-debt.md, 0362's row): the destroyer's run, `pieces=0` against `pieces=1`: frame p99 20.7 -> 13.4 ms,
-  G-buffer 10.8 -> 7.5 ms, 2.38 -> 1.15 million quads.
-- Seen: `out/break-near-near1.gif` (standing on Terra fragment 2, its neighbours from some 400 m to some km: the
-  small ones smooth grey-brown stones, the near ones their blocks), `out/break-pieces-after.gif` from 20 km over Terra.
-- Alternatives rejected: an impostor (a picture per piece and view: more code, and it would not take the light as
-  the terrain does); the far points of 0359 (they are for pieces under a few pixels, which they already are); a
-  coarser chunk of the piece's root (its lattice of 2 cells keeps quads small, so few would be saved).
-- Shortcuts: the mesh is smooth where the chunks are blocky, and its colours are the blocks' means, so a piece
-  changes a little at 90-110 px; a notch a ray from the middle misses is bridged; the eclipse mask is still one for
-  every receiver (a mask per receiving body would loop only the pieces between it and the sun).
-
 ## Air read-out [0072]
 
 (also sky-weather-and-water)
@@ -585,8 +559,14 @@ Replaces: 0395's grid of 10 x 10 x 10 a billow, and 0397's way through every cub
 - Other players' held light and shadows step at 1 Hz until players are drawn moving [0117, 0119].
 - The cubes (hotbar and others) show summer paint only [0098].
 
+## The eclipse loop's early out [0368, 2026-12-03]
+- **The eclipse loop's early out** (shader_light.wgsl `left_by`): a body off the line to the light by more than its
+  radius and the light's spread is skipped before its asins. 160 pieces near Terra set 160 bits of the eclipse mask,
+  every lit pixel looped them all: most of the G-buffer's cost after a break (11.4 ms with the masks, 4.0 without).
+
 ## No longer holds
 
+- A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.
 - 0389's cloud cells (a column of one 16 m cell with a tone and four light layers, `cl_sample`, `cl_vol`, `cl_wind`):
   replaced by the decks of cubes above (2026-12-07).
 - The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn [0233, 2026-11-26].

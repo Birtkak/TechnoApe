@@ -873,7 +873,7 @@ lava where it stood (`pour_melt`); ice and snow at water ice's latent heat into 
 `U` units, snow 0.3 of that, booked out of `froze` as a thaw is); a block that burns set alight at 300 C; with nothing in reach the near gas 3 m
 ahead warmed (`Gas::heat`), to 1500 K at most. All beams together make at most 500 edits a tick (10,000 a second),
 joined to the tick's edits as a dig's are (regapped, falls woken); never a closed floor nor a gas body's cell, which
-the world refuses. The heat kept by cell is forgotten when a body, a fragment or a removed cell is added (ADR 0360).
+the world refuses. The heat kept by cell is forgotten when a body is added.
 Shortcuts: the ball stays on the hit cell's face; water boils whole units without warming first.
 
 Amended [2026-12-02] (three limits lifted):
@@ -906,7 +906,7 @@ reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of
 Amended again [2026-12-02] (four more limits lifted):
 - **The heat map is saved**: save version 25 keeps `dev_heat` after `gen`, the held cells sorted with their joules
   and the fluid the melts still owe by kind (below); a 24 lies on disk as `Save<_, _, ()>` and loads with none. A
-  loaded map is kept under the world as loaded (its bodies', fragments' and removed cells' counts).
+  loaded map is kept under the world as loaded (its bodies' count).
 - **Each material holds and passes heat as it does**: `data/thermal.toml` (`engine::thermal`) gives classes of a
   conductivity, W/(m K), and a capacity, J/(m3 K), with the blocks of each; the first class (rock: 2.0, 2.4e6,
   Turcotte and Schubert table 4.1, basalt 2900 kg/m3 x 840 J/(kg K)) is every block no class names, and the class

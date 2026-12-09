@@ -104,6 +104,8 @@ fn molten_ground_burns_the_feet_until_it_is_cold() {
         }
         was - s.clients[0].vitals.health
     };
-    assert_eq!(hurt(&mut s, 2), 0, "cold rock");
     assert!(hurt(&mut s, 0) > 0, "molten ground");
+    // (it only cools, `Body::set_melt`)
+    s.clients[0].vitals = Default::default();
+    assert_eq!(hurt(&mut s, 2), 0, "cold rock");
 }
