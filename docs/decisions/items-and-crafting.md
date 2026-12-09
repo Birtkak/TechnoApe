@@ -1456,7 +1456,7 @@ fan, trembles the gauge's needle and swings the clock, which ticks. (The sundial
 - Replaces: 0419's eight lights (now seven) and its sundial.
 Open: a sundial needs a placed model's small shadows on itself (the trace's near skip), renderer work.
 
-### Steam in the pipes: counted, cooling to water that must drain [0423, 2026-12-09]
+### Steam in the pipes: counted, cooling to water that must drain [0425, 2026-12-09]
 The third line of the power plan's pipes (`docs/plans/power.md` part 2).
 - The developer's calls (2026-12-09): **physics only for now**, nothing uses piped steam yet (its users come with the
   steel boiler, part 4, and after); cooling is **mild**: a level line of about 30 blocks works with no care, a longer

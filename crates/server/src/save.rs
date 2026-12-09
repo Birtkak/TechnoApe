@@ -56,7 +56,7 @@ const CARTS_BIT: u32 = 1 << 29;
 const MELTS_BIT: u32 = 1 << 28;
 /// `next`'s bit that says the pipes' water (ADR 0418) follows the melted ground.
 const PIPES_BIT: u32 = 1 << 27;
-/// `next`'s bit that says the pipes' steam (ADR 0423) follows their water.
+/// `next`'s bit that says the pipes' steam (ADR 0425) follows their water.
 const STEAM_BIT: u32 = 1 << 26;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
@@ -153,7 +153,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// The water in the pipes (ADR 0418), units by cell, after the melted ground, flagged by `PIPES_BIT`.
     #[serde(skip)]
     pub pipes: Vec<(Block, i64)>,
-    /// The steam and dew in the pipes (ADR 0423), grains by cell, and the pipes' `loose` grains, after their water,
+    /// The steam and dew in the pipes (ADR 0425), grains by cell, and the pipes' `loose` grains, after their water,
     /// flagged by `STEAM_BIT`; written only when there is any.
     #[serde(skip)]
     pub steam: (Vec<(Block, i64)>, i64),
@@ -698,7 +698,7 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the pipes' steam (ADR 0423), flagged in `next`
+                                                                                                                                        // the pipes' steam (ADR 0425), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & STEAM_BIT != 0 {
                                                                                                                                             s.rigid.next &= !STEAM_BIT;
                                                                                                                                             match postcard::take_from_bytes::<(Vec<(Block, i64)>, i64)>(land) {
