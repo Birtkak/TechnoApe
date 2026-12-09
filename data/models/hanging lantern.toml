@@ -1,0 +1,33 @@
+# A draft hanging lantern (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (an iron lantern hung from the block above on a chain); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 13.0, 11.0]
+size = [10, 2, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 15.0, 12.0]
+size = [8, 9, 8]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [11.0, 24.0, 11.0]
+size = [10, 2, 10]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [14.0, 26.0, 14.0]
+size = [4, 1, 4]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [15.5, 27.0, 15.5]
+size = [1, 5, 1]
+uv = [0, 17]

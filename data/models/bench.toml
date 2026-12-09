@@ -1,0 +1,23 @@
+# A draft bench (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a plank bench across the cell); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 12.0, 9.0]
+size = [30, 3, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 10.0]
+size = [3, 12, 12]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [26.0, 0.0, 10.0]
+size = [3, 12, 12]
+uv = [0, 24]

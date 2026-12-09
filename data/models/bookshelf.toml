@@ -1,0 +1,178 @@
+# A draft bookshelf (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a plank case of three shelves of books, its back to the wall it was placed facing); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 4.0]
+size = [2, 32, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [30.0, 0.0, 4.0]
+size = [2, 32, 24]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 26.0]
+size = [28, 32, 2]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [2.0, 0.0, 4.0]
+size = [28, 2, 22]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [2.0, 10.0, 4.0]
+size = [28, 1, 22]
+uv = [0, 114]
+
+[[part.boxes]]
+at = [2.0, 20.0, 4.0]
+size = [28, 1, 22]
+uv = [0, 137]
+
+[[part.boxes]]
+at = [2.0, 30.0, 4.0]
+size = [28, 2, 22]
+uv = [0, 160]
+
+[[part.boxes]]
+at = [3.0, 2.0, 8.0]
+size = [2, 7, 14]
+uv = [0, 184]
+
+[[part.boxes]]
+at = [5.0, 2.0, 8.0]
+size = [4, 7, 14]
+uv = [32, 184]
+
+[[part.boxes]]
+at = [9.0, 2.0, 8.0]
+size = [4, 8, 14]
+uv = [68, 184]
+
+[[part.boxes]]
+at = [13.0, 2.0, 8.0]
+size = [2, 8, 14]
+uv = [0, 206]
+
+[[part.boxes]]
+at = [15.0, 2.0, 8.0]
+size = [2, 6, 14]
+uv = [32, 206]
+
+[[part.boxes]]
+at = [17.0, 2.0, 8.0]
+size = [2, 7, 14]
+uv = [64, 206]
+
+[[part.boxes]]
+at = [19.0, 2.0, 8.0]
+size = [3, 8, 14]
+uv = [0, 228]
+
+[[part.boxes]]
+at = [22.0, 2.0, 8.0]
+size = [4, 7, 14]
+uv = [34, 228]
+
+[[part.boxes]]
+at = [26.0, 2.0, 8.0]
+size = [2, 7, 14]
+uv = [70, 228]
+
+[[part.boxes]]
+at = [3.0, 11.0, 8.0]
+size = [2, 6, 14]
+uv = [0, 250]
+
+[[part.boxes]]
+at = [5.0, 11.0, 8.0]
+size = [3, 8, 14]
+uv = [32, 250]
+
+[[part.boxes]]
+at = [8.0, 11.0, 8.0]
+size = [2, 7, 14]
+uv = [66, 250]
+
+[[part.boxes]]
+at = [10.0, 11.0, 8.0]
+size = [3, 7, 14]
+uv = [0, 272]
+
+[[part.boxes]]
+at = [13.0, 11.0, 8.0]
+size = [4, 6, 14]
+uv = [34, 272]
+
+[[part.boxes]]
+at = [17.0, 11.0, 8.0]
+size = [2, 7, 14]
+uv = [70, 272]
+
+[[part.boxes]]
+at = [19.0, 11.0, 8.0]
+size = [3, 8, 14]
+uv = [0, 293]
+
+[[part.boxes]]
+at = [22.0, 11.0, 8.0]
+size = [3, 8, 14]
+uv = [34, 293]
+
+[[part.boxes]]
+at = [25.0, 11.0, 8.0]
+size = [2, 7, 14]
+uv = [68, 293]
+
+[[part.boxes]]
+at = [3.0, 21.0, 8.0]
+size = [4, 6, 14]
+uv = [0, 315]
+
+[[part.boxes]]
+at = [7.0, 21.0, 8.0]
+size = [2, 7, 14]
+uv = [36, 315]
+
+[[part.boxes]]
+at = [9.0, 21.0, 8.0]
+size = [3, 7, 14]
+uv = [68, 315]
+
+[[part.boxes]]
+at = [12.0, 21.0, 8.0]
+size = [3, 6, 14]
+uv = [0, 336]
+
+[[part.boxes]]
+at = [15.0, 21.0, 8.0]
+size = [3, 6, 14]
+uv = [34, 336]
+
+[[part.boxes]]
+at = [18.0, 21.0, 8.0]
+size = [3, 6, 14]
+uv = [68, 336]
+
+[[part.boxes]]
+at = [21.0, 21.0, 8.0]
+size = [2, 6, 14]
+uv = [0, 356]
+
+[[part.boxes]]
+at = [23.0, 21.0, 8.0]
+size = [3, 8, 14]
+uv = [32, 356]
+
+[[part.boxes]]
+at = [26.0, 21.0, 8.0]
+size = [3, 7, 14]
+uv = [66, 356]

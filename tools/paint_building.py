@@ -443,6 +443,163 @@ def signs_and_cloth():
     return written
 
 
+# --- family 5: light and furniture. A flame is the torch's small fire at a point, played while placed. ---
+
+class Lit(Built):
+    def write(self, colours, note, flames=()):
+        files = super().write(colours, note)
+        if flames:
+            path = pc.OUT / f"{self.name}.toml"
+            lines = ["", "# its flames (ADR 0050): the torch's small fire at each, while it stands placed"]
+            for k, (x, y, z) in enumerate(flames):
+                lines += ["[[point]]", f'name = "flame {k}"', 'part = "body"', f"at = [{x / 4}, {y / 4}, {z / 4}]", ""]
+            effects = ", ".join('{ effect = "torch flame", point = "flame %d" }' % k for k in range(len(flames)))
+            lines += ["[[state]]", 'name = "placed"', f"effects = [{effects}]", ""]
+            path.write_text(path.read_text(encoding="utf-8") + "\n".join(lines), encoding="utf-8")
+        return files
+
+
+def plain(ramp, seed, tone=4.5):
+    """One ramp, lit from above, a little noise."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.9
+        return pc.R(ramp, {"top": tone + 1, "bottom": tone - 2}.get(face, tone - 1.2 * y / max(1, h - 1)) + n)
+    return p
+
+
+def glow(seed):
+    """A lantern's lit panes: bright at the middle, an iron bar down each edge."""
+    def p(face, x, y, w, h):
+        if face in ("top", "bottom"):
+            return pc.R("steel", 2)
+        edge = min(x, w - 1 - x)
+        return pc.R("steel", 2) if edge == 0 else pc.R("ember", 7 - 0.5 * edge % 2 - 2.0 * abs(y - h / 2) / h + (pc.rnd(seed, face, x, y) - 0.5))
+    return p
+
+
+def lantern_body(m, y, glass):
+    iron = lambda seed: pc.metal(seed, None, "steel")
+    m.box((11, y, 11), (10, 2, 10), iron(("lantern base", m.name)))
+    m.box((12, y + 2, 12), (8, 9, 8), glass)
+    m.box((11, y + 11, 11), (10, 2, 10), iron(("lantern cap", m.name)))
+    m.box((14, y + 13, 14), (4, 1, 4), iron(("lantern top", m.name)))
+
+
+def rug_paint(seed):
+    """A woven rug: a red field, a pale border two pixels in, a pale diamond at its middle."""
+    def p(face, x, y, w, h):
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.8 - 0.4 * ((x + y) % 2)
+        if face != "top":
+            return pc.R("red petal", 2.5 + n)
+        ring = min(x, w - 1 - x, y, h - 1 - y)
+        diamond = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2)
+        if ring in (2, 3) or 5 <= diamond < 7 or ring == 0 and (x + y) % 3 == 0:
+            return pc.R("hare pale", 5 + n)
+        return pc.R("red petal", (3.2 if diamond < 5 else 4.2) + n)
+    return p
+
+
+def light_and_furniture():
+    wood = pc.wood
+    iron = lambda seed: pc.metal(seed, None, "steel")
+    written = []
+    m = Lit("candle")
+    m.box((12, 0, 12), (8, 1, 8), plain("fired clay", "candle dish"))
+    m.box((14.5, 1, 14.5), (3, 7, 3), plain("tusk", "candle wax", 5.5))
+    written += m.write("sand", "a tallow candle on a clay dish", [(16, 9, 16)])
+    m = Built("lantern")
+    lantern_body(m, 0, glow("lantern"))
+    m.box((15, 14, 15), (2, 2, 2), iron("lantern ring"))
+    written += m.write("hematite", "an iron lantern, its panes lit")
+    m = Built("hanging lantern")
+    lantern_body(m, 13, glow("hanging lantern"))
+    m.box((15.5, 27, 15.5), (1, 5, 1), iron("lantern chain"))
+    written += m.write("hematite", "an iron lantern hung from the block above on a chain")
+    m = Lit("wall sconce")
+    m.box((13, 9, 30), (6, 10, 2), iron("sconce plate"))
+    m.box((15, 12, 23), (2, 2, 7), iron("sconce arm"))
+    m.box((13.5, 14, 19.5), (5, 2, 5), iron("sconce cup"))
+    m.box((15, 16, 21), (2, 7, 2), wood("sconce stick"))
+    m.box((14.5, 23, 20.5), (3, 3, 3), plain("coal lump", "sconce head", 3))
+    written += m.write("hematite", "a torch in an iron bracket on the wall it was placed facing", [(16, 27, 22)])
+    m = Lit("brazier")
+    for k, (x, z) in enumerate(((9, 9), (21, 9), (15, 21))):
+        m.box((x, 0, z), (2, 10, 2), iron(("brazier leg", k)))
+    m.box((8, 10, 8), (16, 2, 16), iron("brazier bowl"))
+    for k, (at, size) in enumerate((((8, 12, 8), (16, 4, 2)), ((8, 12, 22), (16, 4, 2)), ((8, 12, 10), (2, 4, 12)), ((22, 12, 10), (2, 4, 12)))):
+        m.box(at, size, iron(("brazier rim", k)))
+    m.box((10, 12, 10), (12, 3, 12), plain("ember", "brazier coals", 5))
+    written += m.write("hematite", "an iron bowl of burning coals on three legs", [(13, 16, 13), (19, 16, 19), (16, 16.5, 15)])
+    m = Lit("chandelier")
+    m.box((15.5, 24, 15.5), (1, 8, 1), iron("chandelier chain"))
+    m.box((14, 20, 14), (4, 4, 4), iron("chandelier hub"))
+    m.box((3, 21.5, 15), (26, 2, 2), iron("chandelier bar x"))
+    m.box((15, 21.25, 3), (2, 2, 26), iron("chandelier bar z"))
+    flames = []
+    for k, (x, y, z) in enumerate(((3, 23.5, 14.5), (26, 23.5, 14.5), (14.5, 23.25, 3), (14.5, 23.25, 26))):
+        m.box((x, y, z), (3, 4, 3), plain("tusk", ("chandelier candle", k), 5.5))
+        flames.append((x + 1.5, y + 5, z + 1.5))
+    written += m.write("hematite", "an iron cross of four candles hung from the block above", flames)
+    m = Built("lamp post")
+    m.box((12, 0, 12), (8, 3, 8), pc.stone("lamp post foot"))
+    m.box((14.5, 3, 14.5), (3, 43, 3), wood("lamp post"))
+    lantern_body(m, 46, glow("lamp post"))
+    written += m.write("log", "a post nearly two blocks tall with a lit lantern on it")
+    m = Lit("fireplace")
+    for k, x in enumerate((2, 24)):
+        m.box((x, 0, 8), (6, 22, 18), pc.stones(("fireplace pier", k)))
+    m.box((8, 0, 22), (16, 22, 4), plain("coal lump", "fireplace back", 2))
+    m.box((0, 22, 6), (32, 5, 20), pc.stones("fireplace mantel"))
+    m.box((6, 27, 12), (20, 5, 14), pc.stones("fireplace breast"))
+    m.box((8, 0, 8), (16, 1, 14), plain("coal lump", "fireplace floor", 2.5))
+    m.box((10, 1, 12), (12, 3, 3), wood("fireplace log 0"))
+    m.box((11, 1, 16.5), (10, 3, 3), plain("ember", "fireplace log 1", 4))
+    written += m.write("stone", "a fieldstone hearth with a fire in it, its mouth toward the one who placed it", [(13, 5, 14), (19, 5, 15), (16, 5.5, 17)])
+    m = Built("stool")
+    m.box((8, 11, 8), (16, 3, 16), wood("stool seat", 6))
+    for k, (x, z) in enumerate(((9, 9), (20, 9), (14.5, 20))):
+        m.box((x, 0, z), (3, 11, 3), wood(("stool leg", k)))
+    written += m.write("log", "a three-legged stool")
+    m = Built("bench")
+    m.box((1, 12, 9), (30, 3, 14), wood("bench seat", 7))
+    for k, x in enumerate((3, 26)):
+        m.box((x, 0, 10), (3, 12, 12), wood(("bench leg", k)))
+    written += m.write("log", "a plank bench across the cell")
+    m = Built("armchair")
+    for k, (x, z) in enumerate(((5, 5), (24, 5), (5, 22), (24, 22))):
+        m.box((x, 0, z), (3, 10, 3), wood(("armchair leg", k)))
+    m.box((5, 10, 5), (22, 5, 20), plain("leather", "armchair seat", 4.5))
+    m.box((5, 15, 24), (22, 15, 3), plain("leather", "armchair back", 4))
+    for k, x in enumerate((3, 26)):
+        m.box((x, 15, 5), (3, 6, 19), wood(("armchair arm", k)))
+    written += m.write("log", "a leather armchair, its back to the wall it was placed facing")
+    m = Built("bookshelf")
+    for k, x in enumerate((0, 30)):
+        m.box((x, 0, 4), (2, 32, 24), wood(("bookshelf side", k)))
+    m.box((2, 0, 26), (28, 32, 2), wood("bookshelf back"))
+    for k, (y, h) in enumerate(((0, 2), (10, 1), (20, 1), (30, 2))):
+        m.box((2, y, 4), (28, h, 22), wood(("bookshelf shelf", k), 7))
+    spines = ("red petal", "meadow green", "mandrill blue", "leather", "tusk")
+    for row, y in enumerate((2, 11, 21)):
+        x = 3
+        while x < 27:
+            w = 2 + int(pc.rnd("book w", row, x) * 3)
+            w = min(w, 29 - x)
+            h = 6 + int(pc.rnd("book h", row, x) * 3)
+            m.box((x, y, 8), (w, h, 14), plain(spines[int(pc.rnd("book c", row, x) * len(spines))], ("book", row, x), 4))
+            x += w
+    written += m.write("log", "a plank case of three shelves of books, its back to the wall it was placed facing")
+    m = Built("rug")
+    m.box((1, 0, 1), (30, 1, 30), rug_paint("rug"))
+    written += m.write("hematite", "a woven rug: a red field, a pale border and diamond")
+    m = Built("side table")
+    m.box((6, 13, 6), (20, 2, 20), wood("side table top", 6))
+    for k, (x, z) in enumerate(((7, 7), (23, 7), (7, 23), (23, 23))):
+        m.box((x, 0, z), (2, 13, 2), wood(("side table leg", k)))
+    written += m.write("log", "a low small table")
+    return written
+
+
 def make():
     wood, twig = pc.wood, lambda seed: pc.rock("twig", seed)  # noqa: E731
     iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
@@ -453,7 +610,7 @@ def make():
     written += hatch("wooden trapdoor", lambda seed: wood(seed, 8), lambda seed: pc.metal(seed, None, "wrought iron"), "log", "a plank trapdoor, iron bands and a ring")
     written += hatch("iron hatch", iron, lambda seed: pc.metal(seed, "y+", "steel"), "hematite", "an iron hatch, steel ribs and a ring")
     written += iron_ladder()
-    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars() + holders() + signs_and_cloth()
+    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars() + holders() + signs_and_cloth() + light_and_furniture()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,28 @@
+# A draft stool (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a three-legged stool); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 11.0, 8.0]
+size = [16, 3, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [3, 11, 3]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [20.0, 0.0, 9.0]
+size = [3, 11, 3]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [14.5, 0.0, 20.0]
+size = [3, 11, 3]
+uv = [88, 0]
