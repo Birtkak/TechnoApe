@@ -1,5 +1,5 @@
 # A draft stool (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a three-legged stool); made by tools/paint_building.py.
+# boxes at 32 px a metre (a three-legged stool, its seat's corners cut, its legs tapering, a rung); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -8,21 +8,61 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 11.0, 8.0]
-size = [16, 3, 16]
+at = [9.0, 11.0, 8.0]
+size = [14, 3, 16]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 0.0, 9.0]
-size = [3, 11, 3]
-uv = [64, 0]
+at = [8.0, 11.1, 9.0]
+size = [16, 3, 14]
+uv = [60, 0]
 
 [[part.boxes]]
-at = [20.0, 0.0, 9.0]
-size = [3, 11, 3]
-uv = [76, 0]
+at = [9.0, 6.0, 9.0]
+size = [3, 5, 3]
+uv = [0, 19]
 
 [[part.boxes]]
-at = [14.5, 0.0, 20.0]
-size = [3, 11, 3]
-uv = [88, 0]
+at = [9.5, 0.5, 9.5]
+size = [2, 5, 2]
+uv = [12, 19]
+
+[[part.boxes]]
+at = [9.25, 0.0, 9.25]
+size = [2, 1, 2]
+uv = [20, 19]
+
+[[part.boxes]]
+at = [20.0, 6.0, 9.0]
+size = [3, 5, 3]
+uv = [28, 19]
+
+[[part.boxes]]
+at = [20.5, 0.5, 9.5]
+size = [2, 5, 2]
+uv = [40, 19]
+
+[[part.boxes]]
+at = [20.25, 0.0, 9.25]
+size = [2, 1, 2]
+uv = [48, 19]
+
+[[part.boxes]]
+at = [14.5, 6.0, 20.0]
+size = [3, 5, 3]
+uv = [56, 19]
+
+[[part.boxes]]
+at = [15.0, 0.5, 20.5]
+size = [2, 5, 2]
+uv = [68, 19]
+
+[[part.boxes]]
+at = [14.75, 0.0, 20.25]
+size = [2, 1, 2]
+uv = [76, 19]
+
+[[part.boxes]]
+at = [11.0, 4.0, 10.0]
+size = [10, 1, 1]
+uv = [84, 19]

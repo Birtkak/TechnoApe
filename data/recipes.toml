@@ -1924,12 +1924,6 @@ key = { I = "iron ingot", T = "torch" }
 out = ["wall sconce", 2]
 
 [[recipe]]
-name = "brazier"
-grid = ["ICI", " I "]
-key = { I = "iron ingot", C = "coal" }
-out = ["brazier", 1]
-
-[[recipe]]
 name = "chandelier"
 grid = ["TIT", " I ", "TIT"]
 key = { I = "iron ingot", T = "torch" }
@@ -1995,12 +1989,6 @@ name = "wind chimes"
 grid = ["S", "F", "C"]
 key = { S = "stick", F = "plant fibre", C = "copper ingot" }
 out = ["wind chimes", 1]
-
-[[recipe]]
-name = "sundial"
-grid = [" C ", "RRR"]
-key = { C = "copper ingot", R = "loose stone" }
-out = ["sundial", 1]
 
 [[recipe]]
 name = "chimney"

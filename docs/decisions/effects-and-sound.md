@@ -259,7 +259,7 @@ the three weather loops. Replaces the sound design of 0032's "wind that grows wi
 crossfade, wind under a roof (its dullness is still only the underwater one), and recordings where the
 developer drops them in.
 
-### A breeze most of the time, the recorded wind in high wind [0422, 2026-12-09]
+### A breeze most of the time, the recorded wind in high wind [0423, 2026-12-09]
 The developer, on hearing the recorded wind (`data/sounds/wind*.wav`, CC0, kyles' Swiss Alps): fine, but too
 intense for every moment. `audio::wind_mix` splits the wind's level (`audio::wind`: height, speed, the
 weather's wind, gusts, shelter) between two held rows: `breeze`, the code-made air of 0380 (the old `wind`

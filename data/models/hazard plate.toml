@@ -1,5 +1,5 @@
 # A draft hazard plate (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plate of yellow and black stripes on the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a bolted plate of yellow and black stripes, chipped, on the wall it was placed facing); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -11,3 +11,23 @@ voxels = "."
 at = [4.0, 8.0, 31.0]
 size = [24, 16, 1]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 9.0, 30.4]
+size = [1, 1, 1]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [26.0, 9.0, 30.4]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [5.0, 22.0, 30.4]
+size = [1, 1, 1]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [26.0, 22.0, 30.4]
+size = [1, 1, 1]
+uv = [62, 0]

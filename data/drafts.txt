@@ -846,8 +846,6 @@ data/models/hanging lantern.toml
 data/models/hanging lantern.png
 data/models/wall sconce.toml
 data/models/wall sconce.png
-data/models/brazier.toml
-data/models/brazier.png
 data/models/chandelier.toml
 data/models/chandelier.png
 data/models/lamp post.toml
@@ -870,8 +868,6 @@ data/models/weathervane.toml
 data/models/weathervane.png
 data/models/wind chimes.toml
 data/models/wind chimes.png
-data/models/sundial.toml
-data/models/sundial.png
 data/models/chimney.toml
 data/models/chimney.png
 data/models/chimney cap.toml

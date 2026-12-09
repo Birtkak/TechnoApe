@@ -1320,6 +1320,17 @@ pub fn stand_args(args: &Args, data: &str) -> Result<(Vec<(IVec3, u16)>, Vec<(f6
 mod tests {
     use super::*;
 
+    /// A slot draws its flickering flame over a torch, whose model has none; a decoration's light has its flame
+    /// painted on its model (ADR 0419's look pass), and one drawn over the slot's top would float above it.
+    #[test]
+    fn a_slot_flames_over_a_torch_not_over_a_lights_painted_fire() {
+        let d = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
+        assert!(inventory::flame_in_slot(d("torch")) && inventory::flame_in_slot(d("coal torch")));
+        for n in ["chandelier", "fireplace", "candle", "wall sconce"] {
+            assert!(d(n).flame && !inventory::flame_in_slot(d(n)), "{n}");
+        }
+    }
+
     /// A server of another build is refused in words, and a player's run goes back to the title with them
     /// (bugs/2026-11-30_18-48-24-crash: it was a panic that closed the game).
     #[test]
