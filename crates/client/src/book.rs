@@ -1331,7 +1331,10 @@ mod tests {
         }
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
         eprintln!("the open book: {us:.1} us a frame, {rects} rects");
-        assert!(us < 2000.0, "{us} us");
+        // 120 us in the play build and 1.3 to 1.7 ms in a debug one alone (2026-12-09, the Steam Age's 51 entries,
+        // 1442 rects); a debug build beside the whole workspace's tests was seen at 2.7 ms, so its bound is loose
+        let limit = if cfg!(debug_assertions) { 6000.0 } else { 500.0 };
+        assert!(us < limit, "{us} us");
     }
 
     /// The book is drawn larger where there is room (the developer, 2026-12-09), whatever the interface scale: on
