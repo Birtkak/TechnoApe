@@ -1,5 +1,5 @@
 # A draft wall shelf (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank shelf on two brackets, against the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a plank shelf with a lip, on two braced brackets against the wall it was placed facing); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -13,21 +13,48 @@ size = [32, 2, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [4.0, 8.0, 26.0]
-size = [2, 6, 6]
-uv = [88, 0]
-
-[[part.boxes]]
-at = [4.0, 12.0, 21.0]
-size = [2, 2, 5]
-uv = [104, 0]
-
-[[part.boxes]]
-at = [26.0, 8.0, 26.0]
-size = [2, 6, 6]
+at = [0.5, 16.0, 20.5]
+size = [31, 1, 1]
 uv = [0, 14]
 
 [[part.boxes]]
-at = [26.0, 12.0, 21.0]
-size = [2, 2, 5]
-uv = [16, 14]
+at = [3.7, 4.0, 29.5]
+size = [2, 10, 2]
+uv = [64, 14]
+
+[[part.boxes]]
+at = [4.0, 12.2, 21.0]
+size = [2, 2, 9]
+uv = [72, 14]
+
+[[part.boxes]]
+at = [4.0, 8.5, 22.0]
+size = [2, 2, 9]
+turn = [45.0, 0.0, 0.0]
+uv = [94, 14]
+
+[[part.boxes]]
+at = [4.5, 11.0, 29.0]
+size = [1, 1, 1]
+uv = [116, 14]
+
+[[part.boxes]]
+at = [25.7, 4.0, 29.5]
+size = [2, 10, 2]
+uv = [120, 14]
+
+[[part.boxes]]
+at = [26.0, 12.2, 21.0]
+size = [2, 2, 9]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [26.0, 8.5, 22.0]
+size = [2, 2, 9]
+turn = [45.0, 0.0, 0.0]
+uv = [22, 26]
+
+[[part.boxes]]
+at = [26.5, 11.0, 29.0]
+size = [1, 1, 1]
+uv = [44, 26]

@@ -1,5 +1,5 @@
 # A draft planter (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank trough of soil for three plants); made by tools/paint_building.py.
+# boxes at 32 px a metre (a plank trough of soil for three plants, capped ends, iron corners); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -18,11 +18,56 @@ size = [2, 10, 16]
 uv = [84, 0]
 
 [[part.boxes]]
+at = [0.5, 10.0, 7.5]
+size = [3, 1, 17]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [0.7, 1.5, 8.5]
+size = [2, 7, 2]
+uv = [40, 26]
+
+[[part.boxes]]
+at = [0.7, 1.5, 21.5]
+size = [2, 7, 2]
+uv = [48, 26]
+
+[[part.boxes]]
 at = [29.0, 0.0, 8.0]
 size = [2, 10, 16]
-uv = [0, 26]
+uv = [56, 26]
+
+[[part.boxes]]
+at = [28.5, 10.0, 7.5]
+size = [3, 1, 17]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [29.3, 1.5, 8.5]
+size = [2, 7, 2]
+uv = [40, 52]
+
+[[part.boxes]]
+at = [29.3, 1.5, 21.5]
+size = [2, 7, 2]
+uv = [48, 52]
 
 [[part.boxes]]
 at = [3.0, 8.75, 10.0]
 size = [26, 1, 12]
-uv = [36, 26]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [8.0, 6.0, 8.6]
+size = [1, 1, 1]
+uv = [76, 70]
+
+[[part.boxes]]
+at = [16.0, 6.0, 8.6]
+size = [1, 1, 1]
+uv = [80, 70]
+
+[[part.boxes]]
+at = [24.0, 6.0, 8.6]
+size = [1, 1, 1]
+uv = [84, 70]

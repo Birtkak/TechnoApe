@@ -1,5 +1,5 @@
 # A draft open crate (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank crate without a lid: four things lie in it); made by tools/paint_building.py.
+# boxes at 32 px a metre (a crate of boards without a lid, corner posts, nailed: four things lie in it); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -31,3 +31,68 @@ uv = [0, 46]
 at = [28.0, 2.0, 4.0]
 size = [2, 14, 24]
 uv = [52, 46]
+
+[[part.boxes]]
+at = [1.5, 0.5, 1.5]
+size = [3, 16, 3]
+uv = [104, 46]
+
+[[part.boxes]]
+at = [27.5, 0.5, 1.5]
+size = [3, 16, 3]
+uv = [116, 46]
+
+[[part.boxes]]
+at = [1.5, 0.5, 27.5]
+size = [3, 16, 3]
+uv = [0, 84]
+
+[[part.boxes]]
+at = [27.5, 0.5, 27.5]
+size = [3, 16, 3]
+uv = [12, 84]
+
+[[part.boxes]]
+at = [6.0, 4.0, 1.4]
+size = [1, 1, 1]
+uv = [24, 84]
+
+[[part.boxes]]
+at = [6.0, 9.0, 1.4]
+size = [1, 1, 1]
+uv = [28, 84]
+
+[[part.boxes]]
+at = [6.0, 14.0, 1.4]
+size = [1, 1, 1]
+uv = [32, 84]
+
+[[part.boxes]]
+at = [16.0, 4.0, 1.4]
+size = [1, 1, 1]
+uv = [36, 84]
+
+[[part.boxes]]
+at = [16.0, 9.0, 1.4]
+size = [1, 1, 1]
+uv = [40, 84]
+
+[[part.boxes]]
+at = [16.0, 14.0, 1.4]
+size = [1, 1, 1]
+uv = [44, 84]
+
+[[part.boxes]]
+at = [26.0, 4.0, 1.4]
+size = [1, 1, 1]
+uv = [48, 84]
+
+[[part.boxes]]
+at = [26.0, 9.0, 1.4]
+size = [1, 1, 1]
+uv = [52, 84]
+
+[[part.boxes]]
+at = [26.0, 14.0, 1.4]
+size = [1, 1, 1]
+uv = [56, 84]
