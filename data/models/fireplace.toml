@@ -1,0 +1,68 @@
+# A draft fireplace (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a fieldstone hearth with a fire in it, its mouth toward the one who placed it); made by tools/paint_building.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 8.0]
+size = [6, 22, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [24.0, 0.0, 8.0]
+size = [6, 22, 18]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [8.0, 0.0, 22.0]
+size = [16, 22, 4]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [0.0, 22.0, 6.0]
+size = [32, 5, 20]
+uv = [0, 66]
+
+[[part.boxes]]
+at = [6.0, 27.0, 12.0]
+size = [20, 5, 14]
+uv = [0, 91]
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 1, 14]
+uv = [68, 91]
+
+[[part.boxes]]
+at = [10.0, 1.0, 12.0]
+size = [12, 3, 3]
+uv = [0, 110]
+
+[[part.boxes]]
+at = [11.0, 1.0, 16.5]
+size = [10, 3, 3]
+uv = [30, 110]
+
+# its flames (ADR 0050): the torch's small fire at each, while it stands placed
+[[point]]
+name = "flame 0"
+part = "body"
+at = [3.25, 1.25, 3.5]
+
+[[point]]
+name = "flame 1"
+part = "body"
+at = [4.75, 1.25, 3.75]
+
+[[point]]
+name = "flame 2"
+part = "body"
+at = [4.0, 1.375, 4.25]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "torch flame", point = "flame 0" }, { effect = "torch flame", point = "flame 1" }, { effect = "torch flame", point = "flame 2" }]

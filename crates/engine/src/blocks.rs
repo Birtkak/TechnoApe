@@ -778,6 +778,13 @@ mod tests {
         // a holder (family 3) shows what it holds at its row's places, its twins at the same ones
         assert_eq!((get("flower pot").shows.len(), get("wall shelf").shows.len(), get("wall shelf 2").shows.len(), get("planks").shows.len()), (1, 3, 3, 0));
         assert!(get("wall shelf").decor && get("wall shelf").window.is_none());
+        // light and furniture (family 5): a light's twins give its light and are flames; seats seat, turned too; a rug
+        // and a candle stop no one; none is in the journal
+        let lit = |n: &str| get(n).light.iter().sum::<f32>();
+        assert!(lit("wall sconce 2") > 0.3 && lit("wall sconce 2") == lit("wall sconce") && get("wall sconce 3").flame && lit("candle") < lit("lantern") && lit("lantern") < lit("chandelier"));
+        assert!(!get("hanging lantern").flame && get("brazier").flame && get("fireplace 1").flame && lit("lamp post") > 0.5 && !get("candle").solid && get("candle").hangs);
+        assert!(get("stool").seat && get("bench 1").seat && get("armchair 3").seat && !get("bookshelf").seat && !get("rug").solid && get("side table").solid);
+        assert!(["candle", "lantern", "hanging lantern", "wall sconce", "brazier", "chandelier", "lamp post", "fireplace", "stool", "bench", "armchair", "bookshelf", "rug", "side table"].iter().all(|n| get(n).decor && get(n).model.as_deref() == Some(*n)));
         // a sign (family 4) and its twins take a text; no holder does
         assert!(get("wooden sign").sign.is_some() && get("wooden sign 3").sign == get("wooden sign").sign && get("hanging sign 1").sign.is_some() && get("wall shelf").sign.is_none() && get("wooden sign").shows.is_empty());
         // refused: two twins, twins of a turned row or of a rock with rubble, an id that is taken

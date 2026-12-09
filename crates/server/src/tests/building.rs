@@ -327,3 +327,25 @@ fn a_signs_text_never_turns_into_things() {
     assert_eq!(s.sign(at(3)), Some(Default::default()));
     assert_eq!(lying(&s).into_iter().flatten().collect::<Vec<_>>(), vec![stick]);
 }
+
+/// Family 5: the place button seats a player on a stool, a bench and an armchair, turned ones too.
+#[test]
+fn the_new_seats_are_sat_on() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let seat = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    for name in ["stool", "bench", "bench 1", "armchair", "armchair 2"] {
+        s.world.set_block(seat, BLOCKS.id(name));
+        l.send(ToServer::Use(seat));
+        s.tick();
+        assert!(s.clients[0].seat.is_some(), "{name}");
+        s.clients[0].seat = None;
+    }
+    s.world.set_block(seat, BLOCKS.id("bookshelf"));
+    l.send(ToServer::Use(seat));
+    s.tick();
+    assert!(s.clients[0].seat.is_none());
+}

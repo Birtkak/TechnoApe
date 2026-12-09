@@ -1,0 +1,43 @@
+# A draft wall sconce (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a torch in an iron bracket on the wall it was placed facing); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 9.0, 30.0]
+size = [6, 10, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 12.0, 23.0]
+size = [2, 2, 7]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [13.5, 14.0, 19.5]
+size = [5, 2, 5]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [15.0, 16.0, 21.0]
+size = [2, 7, 2]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [14.5, 23.0, 20.5]
+size = [3, 3, 3]
+uv = [62, 0]
+
+# its flames (ADR 0050): the torch's small fire at each, while it stands placed
+[[point]]
+name = "flame 0"
+part = "body"
+at = [4.0, 6.75, 5.5]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "torch flame", point = "flame 0" }]

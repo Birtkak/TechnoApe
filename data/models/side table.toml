@@ -1,0 +1,33 @@
+# A draft side table (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a low small table); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 13.0, 6.0]
+size = [20, 2, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 0.0, 7.0]
+size = [2, 13, 2]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 7.0]
+size = [2, 13, 2]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [7.0, 0.0, 23.0]
+size = [2, 13, 2]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 23.0]
+size = [2, 13, 2]
+uv = [104, 0]

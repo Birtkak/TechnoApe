@@ -1,0 +1,28 @@
+# A draft candle (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a tallow candle on a clay dish); made by tools/paint_building.py.
+colours = ["sand"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 0.0, 12.0]
+size = [8, 1, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.5, 1.0, 14.5]
+size = [3, 7, 3]
+uv = [32, 0]
+
+# its flames (ADR 0050): the torch's small fire at each, while it stands placed
+[[point]]
+name = "flame 0"
+part = "body"
+at = [4.0, 2.25, 4.0]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "torch flame", point = "flame 0" }]

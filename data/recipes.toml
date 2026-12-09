@@ -1897,3 +1897,88 @@ name = "bunting"
 grid = ["F F", " F ", "F F"]
 key = { F = "plant fibre" }
 out = ["bunting", 4]
+
+# Family 5, light and furniture (ADR 0419).
+[[recipe]]
+name = "candle"
+grid = ["F", "C"]
+key = { F = "plant fibre", C = "clay" }
+out = ["candle", 2]
+
+[[recipe]]
+name = "lantern"
+grid = ["I", "T", "I"]
+key = { I = "iron ingot", T = "torch" }
+out = ["lantern", 1]
+
+[[recipe]]
+name = "hanging lantern"
+grid = ["F", "I", "T"]
+key = { F = "plant fibre", I = "iron ingot", T = "torch" }
+out = ["hanging lantern", 1]
+
+[[recipe]]
+name = "wall sconce"
+grid = ["IT"]
+key = { I = "iron ingot", T = "torch" }
+out = ["wall sconce", 2]
+
+[[recipe]]
+name = "brazier"
+grid = ["ICI", " I "]
+key = { I = "iron ingot", C = "coal" }
+out = ["brazier", 1]
+
+[[recipe]]
+name = "chandelier"
+grid = ["TIT", " I ", "TIT"]
+key = { I = "iron ingot", T = "torch" }
+out = ["chandelier", 1]
+
+[[recipe]]
+name = "lamp post"
+grid = ["T", "S", "S"]
+key = { T = "torch", S = "stick" }
+out = ["lamp post", 1]
+
+[[recipe]]
+name = "fireplace"
+grid = ["RRR", "RTR", "RRR"]
+key = { R = "loose stone", T = "torch" }
+out = ["fireplace", 1]
+
+[[recipe]]
+name = "stool"
+grid = ["P", "S"]
+key = { P = "planks", S = "stick" }
+out = ["stool", 1]
+
+[[recipe]]
+name = "bench"
+grid = ["PPP", "S S", "S S"]
+key = { P = "planks", S = "stick" }
+out = ["bench", 1]
+
+[[recipe]]
+name = "armchair"
+grid = ["P  ", "PLP", "S S"]
+key = { P = "planks", L = "leather", S = "stick" }
+out = ["armchair", 1]
+
+[[recipe]]
+name = "bookshelf"
+grid = ["PPP", "LLL", "PPP"]
+key = { P = "planks", L = "leather" }
+out = ["bookshelf", 1]
+
+[[recipe]]
+name = "rug"
+grid = ["FF", "FF", "FF"]
+key = { F = "plant fibre" }
+out = ["rug", 2]
+
+[[recipe]]
+name = "side table"
+grid = ["PP", "SS"]
+key = { P = "planks", S = "stick" }
+out = ["side table", 1]

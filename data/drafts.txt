@@ -838,3 +838,31 @@ data/models/awning.toml
 data/models/awning.png
 data/models/bunting.toml
 data/models/bunting.png
+data/models/candle.toml
+data/models/candle.png
+data/models/lantern.toml
+data/models/lantern.png
+data/models/hanging lantern.toml
+data/models/hanging lantern.png
+data/models/wall sconce.toml
+data/models/wall sconce.png
+data/models/brazier.toml
+data/models/brazier.png
+data/models/chandelier.toml
+data/models/chandelier.png
+data/models/lamp post.toml
+data/models/lamp post.png
+data/models/fireplace.toml
+data/models/fireplace.png
+data/models/stool.toml
+data/models/stool.png
+data/models/bench.toml
+data/models/bench.png
+data/models/armchair.toml
+data/models/armchair.png
+data/models/bookshelf.toml
+data/models/bookshelf.png
+data/models/rug.toml
+data/models/rug.png
+data/models/side table.toml
+data/models/side table.png

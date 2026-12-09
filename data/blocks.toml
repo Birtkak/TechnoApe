@@ -4604,3 +4604,231 @@ loose = true
 sound = "grass"
 colour = [0.85, 0.78, 0.60]
 pattern = "plain"
+
+# --- Family 5, light and furniture (ADR 0419). Lights give `light`; a `flame` is out under water; seats seat. ---
+
+[[block]]
+id = 747
+name = "candle"
+decor = true
+model = "candle"
+see = "cutout"
+solid = false
+hangs = true
+flame = true
+light = [0.20, 0.13, 0.06]
+hardness = 0.3
+loose = true
+sound = "stone"
+colour = [0.52, 0.50, 0.47]
+pattern = "plain"
+
+[[block]]
+id = 748
+name = "lantern"
+decor = true
+model = "lantern"
+see = "cutout"
+solid = false
+hangs = true
+light = [0.45, 0.31, 0.16]
+hardness = 0.6
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 749
+name = "hanging lantern"
+decor = true
+model = "hanging lantern"
+see = "cutout"
+solid = false
+light = [0.45, 0.31, 0.16]
+hardness = 0.6
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 750
+name = "wall sconce"
+decor = true
+model = "wall sconce"
+see = "cutout"
+solid = false
+flame = true
+light = [0.36, 0.21, 0.08]
+turns = [751, 752, 753]
+hardness = 0.6
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 754
+name = "brazier"
+decor = true
+model = "brazier"
+see = "cutout"
+flame = true
+light = [0.55, 0.33, 0.14]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 755
+name = "chandelier"
+decor = true
+model = "chandelier"
+see = "cutout"
+solid = false
+flame = true
+light = [0.60, 0.45, 0.27]
+hardness = 0.8
+loose = true
+sound = "stone"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 756
+name = "lamp post"
+decor = true
+model = "lamp post"
+see = "cutout"
+light = [0.50, 0.34, 0.18]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 757
+name = "fireplace"
+decor = true
+model = "fireplace"
+see = "cutout"
+flame = true
+light = [0.50, 0.28, 0.11]
+turns = [758, 759, 760]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.52, 0.50, 0.47]
+pattern = "plain"
+
+[[block]]
+id = 761
+name = "stool"
+decor = true
+model = "stool"
+see = "cutout"
+seat = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 762
+name = "bench"
+decor = true
+model = "bench"
+see = "cutout"
+seat = true
+turns = [763]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 764
+name = "armchair"
+decor = true
+model = "armchair"
+see = "cutout"
+seat = true
+turns = [765, 766, 767]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 768
+name = "bookshelf"
+decor = true
+model = "bookshelf"
+see = "cutout"
+turns = [769, 770, 771]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 772
+name = "rug"
+decor = true
+model = "rug"
+see = "cutout"
+solid = false
+burns = 20.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.62, 0.20, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 773
+name = "side table"
+decor = true
+model = "side table"
+see = "cutout"
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

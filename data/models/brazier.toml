@@ -1,0 +1,73 @@
+# A draft brazier (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (an iron bowl of burning coals on three legs); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [2, 10, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [21.0, 0.0, 9.0]
+size = [2, 10, 2]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [15.0, 0.0, 21.0]
+size = [2, 10, 2]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [8.0, 10.0, 8.0]
+size = [16, 2, 16]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [8.0, 12.0, 8.0]
+size = [16, 4, 2]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [8.0, 12.0, 22.0]
+size = [16, 4, 2]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [8.0, 12.0, 10.0]
+size = [2, 4, 12]
+uv = [36, 18]
+
+[[part.boxes]]
+at = [22.0, 12.0, 10.0]
+size = [2, 4, 12]
+uv = [64, 18]
+
+[[part.boxes]]
+at = [10.0, 12.0, 10.0]
+size = [12, 3, 12]
+uv = [0, 34]
+
+# its flames (ADR 0050): the torch's small fire at each, while it stands placed
+[[point]]
+name = "flame 0"
+part = "body"
+at = [3.25, 4.0, 3.25]
+
+[[point]]
+name = "flame 1"
+part = "body"
+at = [4.75, 4.0, 4.75]
+
+[[point]]
+name = "flame 2"
+part = "body"
+at = [4.0, 4.125, 3.75]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "torch flame", point = "flame 0" }, { effect = "torch flame", point = "flame 1" }, { effect = "torch flame", point = "flame 2" }]

@@ -1366,6 +1366,14 @@ wind's direction turns nothing: a flag flies the way it was placed. A curtain is
 it is solid. Defaults taken, the developer's to overrule: one ink, undyed linen with a red band, any player may
 rewrite any sign.
 
+Family 5, light and furniture (2026-12-09, ids 747 to 773): rows and models only, on keys that were there
+(`light`, `flame`, `hangs`, `seat`). Eight lights (candle, lantern, hanging lantern, wall sconce, brazier,
+chandelier, lamp post, fireplace), those with an open fire playing the torch's flame at their model's points and
+out under water; six pieces of furniture (stool, bench, armchair: seats; bookshelf, rug, side table). The lights
+are weaker than the lamp block on purpose (0.2 to 0.6 of it): several stand in one room and their light adds up.
+Decoration gives nothing but its look and its light; a candle or lantern stands on the floor or a full block, not
+on a table's top (a table's cell is taller than the table).
+
 ### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
   (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in
