@@ -963,6 +963,19 @@ touches a lake or the sea, nor a river as far as it cuts its banks. A pool has n
 cycle (`hydro::Land`) and what runs down to it goes on to its river: in the cycle one rose 1.2 m in a year. Bogs, mangroves and salt marshes are unchanged. Map version 21, generation 30: new
 worlds only, an older save keeps its map.
 
+### The flat world, and /grow [0417, 2026-12-09]
+The developer: "add a super smooth world creation option where everything is just smooth and in layers, no mountains
+and clutter getting in the way so its super easy to setup tests and views. Also add a /grow command".
+The flat world is its own generation, `world::FLAT` (255): a save and the welcome carry it as any generation, so no
+new field on disk or the wire; every rule asked `gen >=` holds for it as for the newest. Terra stands on
+`bake::flat`, a map made in memory in a moment (never kept on disk): every cell 24 m over the sea, grassland on basin
+rock, no rivers, lakes, volcanoes, water table or climate, its detail zero; `Map::flat` (not in its bytes) turns off
+its caves and ores (`Body::with_map`), its plants (`candidate_of`) and its clutter (`clutter::quads`, `any_season`).
+`flat=1` on the game and server, and the new world page's Land row. `/grow <tree>` grows that tree, at once, on the
+ground five blocks ahead; `/grow` alone grows every sapling within 32 m (an operator's, as every world-changing command).
+Shortcuts: no climate, so the flat world's air is the plain one of worlds before the climate; animals still roam its
+grassland; Luna, Mars and the giant are a new world's, baked as usual.
+
 ## No longer holds
 
 - 0292's (and 0293's) 24 fine erosion steps on the 8 km planet: replaced by 0320's 48, as on every smaller planet (24 left
