@@ -1,0 +1,23 @@
+# A draft bedroll head (Claude's, listed in data/drafts.txt): a block's model, ADR 2026-12-09 bug reports. Painted
+# boxes at 32 px a metre (a fibre bedroll's head half: a thin woven mat, a rolled pillow); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 0.0]
+size = [28, 4, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 4.0, 21.0]
+size = [22, 4, 8]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [1.5, 0.02, 10.0]
+size = [29, 4, 2]
+uv = [60, 34]

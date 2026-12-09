@@ -779,7 +779,7 @@ def woodwork():
         m.box((1.5, 0.02, z), (29, 15, 2), rock("twig", ("bedroll tie", k)))  # off the pallet's bottom face
     written += m.write("log", "a fibre bedroll: a thick woven pallet on the ground, a rolled pillow")
     block_model("fibre bedroll", "", "2026-12-09 recipe calls")
-    return written + bed_halves()
+    return written + bed_halves() + bedroll_halves()
 
 
 def bed_halves():
@@ -805,6 +805,26 @@ def bed_halves():
     m.box((0, 10, 29), (32, 14, 3), wood("bed headboard"))
     written += m.write("log", "a bed's head half: a low plank frame, a woven mattress, a pillow, a headboard")
     block_model("bed head", "", "0287")
+    return written
+
+
+def bedroll_halves():
+    """The fibre bedroll two cells long (the developer, 2026-12-09: "2 block long and less chunky"): a thin woven mat
+    on the ground, its top the bedroll's `seat_h` (0.125 m: 4 px), laid end to end as the bed's halves (head at +z),
+    two twine ties across the foot and a rolled fibre pillow at the head."""
+    written = []
+    m = Model("bedroll foot", w=128)
+    m.box((2, 0, 0), (28, 4, 32), weave("bedroll foot mat", "reed"))
+    for k, z in enumerate([6, 22]):
+        m.box((1.5, 0.02, z), (29, 4, 2), rock("twig", ("bedroll foot tie", k)))
+    written += m.write("log", "a fibre bedroll's foot half: a thin woven mat, two ties")
+    block_model("bedroll foot", "", "2026-12-09 bug reports")
+    m = Model("bedroll head", w=128)
+    m.box((2, 0, 0), (28, 4, 30), weave("bedroll head mat", "reed"))
+    m.box((5, 4, 21), (22, 4, 8), weave("bedroll head pillow", "reed"))
+    m.box((1.5, 0.02, 10), (29, 4, 2), rock("twig", ("bedroll head tie", 0)))
+    written += m.write("log", "a fibre bedroll's head half: a thin woven mat, a rolled pillow")
+    block_model("bedroll head", "", "2026-12-09 bug reports")
     return written
 
 

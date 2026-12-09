@@ -4980,3 +4980,161 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# The fibre bedroll two cells long (the developer, 2026-12-09: "make bedroll 2 block long and less chunky"): a foot
+# and a head half as the bed's (ADR 0287), a thin woven mat lain on low (`seat_h`); the item places the foot.
+[[block]]
+id = 820
+name = "bedroll foot"
+model = "bedroll foot"
+turn = 0
+head = "bedroll head"
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 821
+name = "bedroll head"
+model = "bedroll head"
+turn = 0
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 822
+name = "bedroll foot 1"
+model = "bedroll foot"
+turn = 1
+head = "bedroll head 1"
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 823
+name = "bedroll head 1"
+model = "bedroll head"
+turn = 1
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 824
+name = "bedroll foot 2"
+model = "bedroll foot"
+turn = 2
+head = "bedroll head 2"
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 825
+name = "bedroll head 2"
+model = "bedroll head"
+turn = 2
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 826
+name = "bedroll foot 3"
+model = "bedroll foot"
+turn = 3
+head = "bedroll head 3"
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
+
+[[block]]
+id = 827
+name = "bedroll head 3"
+model = "bedroll head"
+turn = 3
+drops = "fibre bedroll"
+seat = true
+lie = true
+seat_h = 0.125
+burns = 30.0
+catches = 0.15
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.70, 0.66, 0.42]
+colour2 = [0.52, 0.48, 0.28]
+pattern = "planks"
