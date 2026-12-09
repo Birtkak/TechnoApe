@@ -32,8 +32,8 @@ const NODE: f32 = 44.0;
 const SLOT: f32 = 40.0;
 const BIG_NODE: f32 = 56.0;
 const HEAD_H: f32 = 66.0;
-/// The legend's strip at the map's foot; the page's least width (24 characters a line).
-const LEGEND_H: f32 = 24.0;
+/// The strip at the map's foot (what to do next); the page's least width (24 characters a line).
+const STRIP_H: f32 = 24.0;
 const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
@@ -53,11 +53,11 @@ pub(crate) struct Layout {
     /// The title row's text; the tabs' row under it (a tab an age).
     pub title: [f32; 4],
     pub tabs: [f32; 4],
-    /// The map (left): the field its nodes lie in over the legend's strip. The chosen entry's page (right): its
+    /// The map (left): the field its nodes lie in over the strip that names what comes next. The chosen entry's page (right): its
     /// head (icon and title) over its parts (`body`). The hint under both.
     pub map: [f32; 4],
     pub field: [f32; 4],
-    pub legend: [f32; 4],
+    pub strip: [f32; 4],
     pub page: [f32; 4],
     pub head: [f32; 4],
     pub body: [f32; 4],
@@ -93,8 +93,8 @@ pub(crate) fn layout(lw: f32, lh: f32) -> Layout {
         title: [x + PAD, y + 13.0, w - 2.0 * PAD, 24.0],
         tabs: [x + PAD, y + TITLE_H, w - 2.0 * PAD, TABS_H - 8.0],
         map,
-        field: [map[0], map[1], map[2], ih - LEGEND_H],
-        legend: [map[0], map[1] + ih - LEGEND_H, map[2], LEGEND_H],
+        field: [map[0], map[1], map[2], ih - STRIP_H],
+        strip: [map[0], map[1] + ih - STRIP_H, map[2], STRIP_H],
         page,
         head: [page[0], page[1], page[2], HEAD_H],
         body: [page[0], page[1] + HEAD_H, page[2], ih - HEAD_H],
@@ -318,6 +318,17 @@ impl Book {
     /// The server's word on what this ape has done (`ToClient::Journal`): each entry it names known is ticked.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) {
         self.done.extend(v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)));
+    }
+
+    /// What the strip under the map names (ADR 0407; the developer, 2026-12-09: no legend of the groups there,
+    /// "actual useful info"): the entries of the tab shown to do next, in the journal's order: not done, and every entry
+    /// that leads to them done. None on a tab without leads (the recipes).
+    pub fn next(&self) -> Vec<usize> {
+        let es = &JOURNAL.entries;
+        let shown: Vec<usize> = self.shown().collect();
+        let leads = shown.iter().any(|&f| !es[f].points_at.is_empty());
+        let ready = |k: usize| shown.iter().filter(|&&f| es[f].points_at.contains(&k)).all(|f| self.done.contains(f));
+        shown.iter().copied().filter(|&k| leads && !self.done.contains(&k) && ready(k)).collect()
     }
 
     /// A tab's words: its age's heading and how many of its entries are done.
@@ -617,7 +628,7 @@ fn tick(p: &mut hud::Paint, r: [f32; 4]) {
 }
 
 /// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
-/// the legend of the groups on it, the page, the hint for what is under the pointer and that thing's name.
+/// the strip naming what to do next, the page, the hint for what is under the pointer and that thing's name.
 pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
@@ -687,17 +698,15 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     if ex.0 > f[2] {
         p.rect(f[0] + f[2] * pan.0 / ex.0, f[1] + f[3] - 3.0, f[2] * f[2] / ex.0, 3.0, faint(cyan, 0.5), 0);
     }
-    // the legend: the groups on this map, each its colour and its title, as many as fit
-    let mut lx = l.legend[0] + 8.0;
-    for (_, group) in JOURNAL.groups.iter().enumerate().filter(|(g, _)| b.shown().any(|k| es[k].group == Some(*g))) {
-        let gw = 16.0 + group.title.chars().count() as f32 * hud::ADV * TEXT + 18.0;
-        if lx + gw > l.legend[0] + l.legend[2] {
-            break;
-        }
-        let c = group.colour.map(|v| v as f32 / 255.0);
-        p.rect(lx, l.legend[1] + (LEGEND_H - 10.0) / 2.0, 10.0, 10.0, [c[0], c[1], c[2], 1.0], 0);
-        p.text_px(lx + 16.0, ty(l.legend, TEXT), &group.title, dim, TEXT);
-        lx += gw;
+    // the strip: what to do next on this map, as many titles as fit (a group's name stands on its entries' pages)
+    let next = b.next();
+    let cols = ((l.strip[2] - 16.0) / (hud::ADV * TEXT)).floor() as usize;
+    if !next.is_empty() && cols > 12 {
+        let titles = next.iter().map(|&k| es[k].title.as_str()).collect::<Vec<_>>().join(", ");
+        p.text_px(l.strip[0] + 8.0, ty(l.strip, TEXT), "NEXT", cyan, TEXT);
+        p.text_px(l.strip[0] + 8.0 + 6.0 * hud::ADV * TEXT, ty(l.strip, TEXT), &fit(&titles, cols - 6), [0.97, 0.98, 0.99, 1.0], TEXT);
+    } else if next.is_empty() && cols > 12 && b.shown().all(|k| b.done.contains(&k)) {
+        p.text_px(l.strip[0] + 8.0, ty(l.strip, TEXT), "ALL DONE", DONE, TEXT);
     }
 
     // the page: the chosen entry large in its frame, its title and its group's name in its colour
@@ -807,7 +816,7 @@ mod tests {
                 assert!(within(r, l.panel), "{lw}: {name} {r:?} in {:?}", l.panel);
             }
             assert!(within(l.head, l.page) && within(l.body, l.page) && l.head[1] + l.head[3] <= l.body[1], "{lw}: the page's head over its parts");
-            assert!(within(l.field, l.map) && within(l.legend, l.map) && l.field[1] + l.field[3] <= l.legend[1], "{lw}: the field over the legend");
+            assert!(within(l.field, l.map) && within(l.strip, l.map) && l.field[1] + l.field[3] <= l.strip[1], "{lw}: the field over the strip");
             assert!(l.map[0] + l.map[2] < l.page[0], "{lw}: the map left of the page");
             assert!(l.title[1] + l.title[3] <= l.tabs[1] && l.tabs[1] + l.tabs[3] <= l.map[1] && l.map[1] + l.map[3] <= l.hint[1], "{lw}: title, tabs, map and page, hint");
             assert!(l.field[2] >= 2.0 * PITCH && l.field[3] >= 2.0 * PITCH && l.body[3] >= 5.0 * LINE_H && l.cols >= 24, "{lw}: room: field {:?}, body {:?}, {} columns", l.field, l.body, l.cols);
@@ -1009,6 +1018,25 @@ mod tests {
         assert!(l.panel[2] * k >= 1600.0 && l.panel[3] * k >= 1000.0, "{:?}", l.panel);
         assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "the whole Steam Age");
         assert_eq!(TEXT * k, 3.0, "whole screen pixels a font pixel");
+    }
+
+    /// The strip under the map names what to do next: at first the entries nothing leads to; an entry two lead
+    /// to only when both are done; never a done one; nothing on the recipes' tab, which has no leads.
+    #[test]
+    fn the_strip_under_the_map_names_what_comes_next() {
+        let es = &JOURNAL.entries;
+        let from = |k: usize| (0..es.len()).filter(|&f| es[f].points_at.contains(&k)).count();
+        let mut b = Book::default();
+        let first = b.next();
+        assert!(first.contains(&k("flint")) && first.iter().all(|&k| from(k) == 0), "{first:?}");
+        let tools = k("flint-tools");
+        assert_eq!(from(tools), 2, "the workbench and plant fibre lead to flint tools");
+        b.done.insert(k("workbench"));
+        assert!(!b.next().contains(&tools) && !b.next().contains(&k("workbench")));
+        b.done.insert(k("plant-fibre"));
+        assert!(b.next().contains(&tools));
+        b.turn(1);
+        assert!(b.next().is_empty(), "the recipes have no leads");
     }
 
     /// The ticks (ADR 0405): the book ticks the entries the server names known, counts them on their age's tab

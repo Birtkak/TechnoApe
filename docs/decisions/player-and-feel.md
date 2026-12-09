@@ -686,6 +686,16 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - The UI scale setting still scales the whole HUD, the book with it.
 - Not done: a setting for the book's size alone.
 
+### The strip under the journal's map names what to do next [0407, 2026-12-09]
+- The developer's call: "I really dont think we need a legend for things like wood etc... maybe use that for
+  actual useful info".
+- The groups' legend is gone (a page still names its entry's group in its colour). In its strip: "NEXT" and the
+  titles of the tab's entries to do next, in the journal's order, as many as fit: not done, and every entry of
+  the tab that leads to them (`points_at`) done (`Book::next`). At first those are the entries nothing leads to.
+  "ALL DONE" when every entry of the tab is; nothing on a tab without leads (the recipes).
+- Replaces: 0403's "the groups' legend under it".
+- Not done: a click on a title to go to its entry.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]

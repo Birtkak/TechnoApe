@@ -64,7 +64,7 @@ points_at = ["crucible"]
 - J opens it in the HUD's glass (ADR 0151), a quest book since ADR 0403 (the developer, 2026-12-08: as a
   modpack's quest book, colour coded, tied to the recipe window and the guides, the things' own textures and
   models on the nodes): a tab an age, then the recipes; the tab's map of nodes, each the entry's item as the
-  inventory draws it in a frame of its group's colour, a line to each entry it points at, a legend of the groups.
+  inventory draws it in a frame of its group's colour, a line to each entry it points at, and under the map a line "NEXT" naming the entries to do next (not done, every entry that leads to them done; ADR 0407; the groups' legend stood there until then).
   The chosen entry's page: icon, title and group; its text; the things `known_by` names ("MAKE OR FIND") and
   `noticed_by` names ("LOOK FOR") as slots that open the recipe window on them (Esc there comes back); a
   "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
