@@ -149,7 +149,7 @@ impl Server {
 
     /// Once a second each pump lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
     /// `LIFT` blocks under it, through whatever is between, into the bucket of the boiler beside it (the empty one it gave back, if it ran dry),
-    /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0417).
+    /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0418).
     /// shortcut: sea water will do.
     pub(super) fn pumps(&mut self) {
         if self.tick % TICK_HZ as u64 != 0 {

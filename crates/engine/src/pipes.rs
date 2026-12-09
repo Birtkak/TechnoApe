@@ -1,4 +1,4 @@
-//! Pipes (ADR 0417; `docs/design/networks.md` "Pipes"): counted water in pipe blocks on the water's own scheme
+//! Pipes (ADR 0418; `docs/design/networks.md` "Pipes"): counted water in pipe blocks on the water's own scheme
 //! (`liquid.rs`, ADR 0020), every pipe block a node (`prototypes/pipe-links`, the cells way). A node holds units of
 //! water; its head is its height and its fill, rising steeply once it is over full (the water's stiffness `K`). Each
 //! half-link to a pipe on a face holds a speed that is never negative; every flow is taken from the old state and

@@ -349,7 +349,7 @@ pub enum ToClient {
     Turning(Vec<(Block, u8)>),
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
-    /// The copper pipes whose water changed (ADR 0417), once a second to everyone, and all of them to a joining client:
+    /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
     /// each its fill, percent, and its pressure over the air's, hundredths of a bar; (0, 0) an empty pipe or one gone.
     /// Last of the variants, so the others keep their numbers.
     Pipes(Vec<(Block, u8, u16)>),

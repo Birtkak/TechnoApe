@@ -598,7 +598,7 @@ pub struct Server {
     chutes: BTreeSet<PileKey>,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
-    /// The copper pipes and their water (`pipes::Pipes`, ADR 0417).
+    /// The copper pipes and their water (`pipes::Pipes`, ADR 0418).
     pipes: pipes::Pipes,
     /// What each steam digger is at (`diggers`, ADR 0402).
     diggers: BTreeMap<PileKey, diggers::Bore>,

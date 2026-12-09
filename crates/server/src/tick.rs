@@ -1006,7 +1006,7 @@ impl Server {
         lap.mark("changed");
         // the shafts turn (the first machines): each crusher's drive for its furnace step
         self.pumps();
-        // the pipes' water, stepped as often as the water's (ADR 0417)
+        // the pipes' water, stepped as often as the water's (ADR 0418)
         self.pipes(steps);
         self.shafts();
         self.furnaces();

@@ -1288,7 +1288,7 @@ rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an
 hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
 weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
 
-### The copper pipe is a block that carries counted water [0417, 2026-12-09]
+### The copper pipe is a block that carries counted water [0418, 2026-12-09]
 The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after the spike `prototypes/pipe-links`.
 - **The pipe is a block** (`copper pipe`, 433), no longer an item: a block and an item may not share a name, as with
   the cable. Recipes and the journal name it as before. A save that holds copper pipe items loads them as the block
@@ -1314,7 +1314,7 @@ The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after 
 
 ## No longer holds
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
-  carries the pump's water (0417).
+  carries the pump's water (0418).
 
 - The fuels' seconds an item, one time in every fire (a log 40 s, a coal lump 80 s, charcoal 30 s, a stick 8 s): a fuel is an
   energy burned at its fire's power (0414).

@@ -522,7 +522,7 @@ fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
     pipes.into_iter().map(|p| p.0).collect()
 }
 
-/// ADR 0417: a pump on a water wheel's shaft lifts the water under it into three copper pipes, and a portable boiler past
+/// ADR 0418: a pump on a water wheel's shaft lifts the water under it into three copper pipes, and a portable boiler past
 /// their far end drinks from them; no unit of water is made or lost on the way.
 #[test]
 fn a_pump_fills_a_boiler_through_pipes() {
@@ -560,7 +560,7 @@ fn a_pump_fills_a_boiler_through_pipes() {
     assert!(left(&s) > u * 3 / 4, "{} of {u} in the boiler, the pipes {:?}", left(&s), pipes.iter().map(|p| s.pipes.net.units(*p)).collect::<Vec<_>>());
 }
 
-/// ADR 0417: a pipe dug while it holds water pours it out where it lay: nothing booked as removed, the ledger exact.
+/// ADR 0418: a pipe dug while it holds water pours it out where it lay: nothing booked as removed, the ledger exact.
 #[test]
 fn a_pipe_dug_gives_its_water_back() {
     let (mut s, _l) = server_with(0);
@@ -578,7 +578,7 @@ fn a_pipe_dug_gives_its_water_back() {
     assert_eq!(s.pipes.net.units(pipes[1]), None);
 }
 
-/// ADR 0417: a save keeps each pipe's water, and the ledger with it.
+/// ADR 0418: a save keeps each pipe's water, and the ledger with it.
 #[test]
 fn a_save_keeps_the_water_in_the_pipes() {
     let (mut s, _l) = server_with(0);

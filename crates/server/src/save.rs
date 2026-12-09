@@ -54,7 +54,7 @@ const SCARS_BIT: u32 = 1 << 30;
 const CARTS_BIT: u32 = 1 << 29;
 /// `next`'s bit that says the melted ground follows the carts.
 const MELTS_BIT: u32 = 1 << 28;
-/// `next`'s bit that says the pipes' water (ADR 0417) follows the melted ground.
+/// `next`'s bit that says the pipes' water (ADR 0418) follows the melted ground.
 const PIPES_BIT: u32 = 1 << 27;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
@@ -148,7 +148,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// The ground impacts melted, after the carts, flagged by `MELTS_BIT`.
     #[serde(skip)]
     pub melts: Vec<(u16, engine::world::Melt)>,
-    /// The water in the pipes (ADR 0417), units by cell, after the melted ground, flagged by `PIPES_BIT`.
+    /// The water in the pipes (ADR 0418), units by cell, after the melted ground, flagged by `PIPES_BIT`.
     #[serde(skip)]
     pub pipes: Vec<(Block, i64)>,
 }
@@ -669,7 +669,7 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the pipes' water (ADR 0417), flagged in `next`
+                                                                                                                                        // the pipes' water (ADR 0418), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & PIPES_BIT != 0 {
                                                                                                                                             s.rigid.next &= !PIPES_BIT;
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
@@ -783,7 +783,7 @@ impl Save {
         s.edits.iter_mut().filter(|e| deleted(e.1)).for_each(|e| e.1 = AIR);
         // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
         // deleted item's (`items::DELETED`) none, its stacks empty slots; an item that is a block now (the copper pipe, ADR
-        // 0417) that block
+        // 0418) that block
         let ids: Vec<(u16, Option<u16>)> = s
             .held
             .items

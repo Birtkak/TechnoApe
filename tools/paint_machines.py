@@ -1585,7 +1585,7 @@ def copper_cable():
 
 
 def copper_pipe():
-    """A copper pipe through the middle of its cell (ADR 0417), an arm to every pipe, pump and boiler it touches, a flange where they meet."""
+    """A copper pipe through the middle of its cell (ADR 0418), an arm to every pipe, pump and boiler it touches, a flange where they meet."""
     m = Parts("copper pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
     m.box((12, 12, 12), (8, 8, 8), copper("joint"))

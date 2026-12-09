@@ -13,7 +13,7 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     // (a cable reaches out to every electric machine it touches, ADR 0402; they show nothing for it)
     let electric = |id: u16| crate::power::MACHINES.of(id).map(|m| m.kind);
     let cable = electric(a) == Some(crate::power::Kind::Wire) && electric(b).is_some();
-    // (a pipe reaches out to a pipe, a pump and a boiler on any side, ADR 0417; they show nothing for it)
+    // (a pipe reaches out to a pipe, a pump and a boiler on any side, ADR 0418; they show nothing for it)
     let named = |id: u16, n: &str| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == n);
     let boiler = |id: u16| {
         crate::boiler::formed(id) || crate::boiler::formed_piece(id) || crate::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, crate::shaft::Kind::Engine { .. })) && crate::recipes::RECIPES.furnace(id).is_some()
@@ -98,7 +98,7 @@ mod tests {
         }
     }
 
-    /// A pipe reaches out to a pipe, a pump and a boiler on any side (ADR 0417), to no stone, shaft or cable.
+    /// A pipe reaches out to a pipe, a pump and a boiler on any side (ADR 0418), to no stone, shaft or cable.
     #[test]
     fn a_pipe_links_to_pipes_pumps_and_boilers() {
         let id = |n: &str| BLOCKS.id(n);

@@ -7796,7 +7796,7 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }
 
-/// ADR 0417: the copper pipe was an item and is a block now. A save whose slots hold copper pipe items loads them as
+/// ADR 0418: the copper pipe was an item and is a block now. A save whose slots hold copper pipe items loads them as
 /// the block.
 #[test]
 fn a_save_holding_an_item_that_became_a_block_loads_it_as_the_block() {

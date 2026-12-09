@@ -2363,7 +2363,7 @@ colour2 = [0.85, 0.50, 0.30]
 pattern = "frame"
 metal = 0.3
 
-# Copper pipe (ADR 0417): carries counted water from a pump to a boiler. It was an item before, a part of machines;
+# Copper pipe (ADR 0418): carries counted water from a pump to a boiler. It was an item before, a part of machines;
 # a save's copper pipe items load as this block.
 
 [[block]]

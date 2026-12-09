@@ -1056,7 +1056,7 @@ def round_(m, y, wide, high, key, paint):
 
 def parts():
     """The parts machines and steam gear share (ADR 0402): a cog, a blown bulb, a gauge and a steel tank (the copper pipe is a block now,
-    `paint_machines.copper_pipe`, ADR 0417)."""
+    `paint_machines.copper_pipe`, ADR 0418)."""
     copper, bronze, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "bronze", "steel"))
     written = []
     m = Model("bronze cog")

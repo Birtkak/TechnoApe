@@ -1,4 +1,4 @@
-//! Server: the copper pipes and the counted water in them (ADR 0417; `engine::pipes`): the pipes found again from the
+//! Server: the copper pipes and the counted water in them (ADR 0418; `engine::pipes`): the pipes found again from the
 //! edits as the machines are (`note_power`), their network built again only when an edit made it stale, each pipe's
 //! units carried across, stepped as often as the water. A pump puts what it lifts into a pipe on its faces (`pumps`), a
 //! boiler beside a pipe drinks from it once a second, a pipe dug pours its water out where it lay; everyone is told how
