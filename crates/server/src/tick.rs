@@ -1092,10 +1092,11 @@ impl Server {
         lap.mark("sends");
         self.build_far();
         lap.mark("build_far");
-        if self.tick % WAVE_TICKS == 0 {
+        // a still view holds its sea too: the rest state's spin-up lands after as many ticks as a load took
+        if self.tick % WAVE_TICKS == 0 && !self.still_water {
             self.step_waves();
         }
-        if self.tick % FAR_TICKS == FAR_TICKS / 2 {
+        if self.tick % FAR_TICKS == FAR_TICKS / 2 && !self.still_water {
             self.send_waves();
         }
         if self.tick % FAR_TICKS == 0 {

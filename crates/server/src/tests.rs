@@ -6208,6 +6208,21 @@ fn still_water_lies_as_it_was() {
     assert!(s.world.water.all() != before, "the water stayed with still_water off");
 }
 
+/// A still view sends no wind sea either: the sea's rest state was laid on a worker over a few ticks, so a view's
+/// sea showed waves or none by how long its load took (the coast view, 11.6 % of its pixels from run to run).
+#[test]
+fn still_water_sends_no_wind_sea() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 128, 5, 0.0, engine::world::WATER_CYCLE, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.still_water = true;
+    for _ in 0..=2 * FAR_TICKS + FAR_TICKS / 2 {
+        s.tick();
+    }
+    assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Waves { .. })), "a wind sea was sent under still_water");
+}
+
 /// Pours a fresh U into each land column of a square `r` columns round the first land off the spawn.
 fn flood(s: &mut Server, r: i32) {
     let (_, k) = on_land(s);
