@@ -103,9 +103,12 @@ pub enum Ev {
     Atmos(Vec<u8>),
 }
 
-/// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
-/// `mantle=0` (the 192 m floor of the worlds before ADR 0152).
-pub fn gen_arg(mantle: i32, gen: i32) -> u8 {
+/// A new world's generation from the arguments: `flat=1` the flat world (`world::FLAT`), else `gen=` when given (-1:
+/// not), else the newest, or 0 with `mantle=0` (the 192 m floor of the worlds before ADR 0152).
+pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
+    if flat != 0 {
+        return engine::world::FLAT;
+    }
     let g = if gen >= 0 { gen } else if mantle != 0 { engine::world::GENERATION as i32 } else { 0 };
     if gen > 0 && mantle == 0 {
         eprintln!("[technoape] gen={gen} and mantle=0 disagree: gen={gen} wins");

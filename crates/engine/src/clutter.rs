@@ -211,6 +211,9 @@ pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground:
 /// `pick` whatever the season: the one row the column holds over the year.
 #[allow(clippy::too_many_arguments)]
 fn any_season(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, trees: &[(i32, i32)]) -> Option<Thing> {
+    if body.flat() {
+        return None;
+    }
     let h = roll(seed, face, i, j);
     // a sample over an ore body first: it lies on any ground (ADR 0138)
     if let Some(t) = sample(body, seed, face, i, j) {
@@ -913,6 +916,10 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
 /// client leaves them off the end.
 #[allow(clippy::too_many_arguments)]
 pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16)], still: &Still, t: f64, vegetation: f32, taken: &[(IVec3, u32)]) -> Vec<[u32; 2]> {
+    // the flat world lays no clutter (`bake::flat`)
+    if body.flat() {
+        return Vec::new();
+    }
     let (mut out, mut low) = (Vec::new(), Vec::new());
     let Some(seed) = body.baked_seed() else { return out };
     if key.level != 0 || still.faces.is_empty() {

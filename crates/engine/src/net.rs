@@ -802,6 +802,8 @@ pub const HELP: &[&str] = &[
     "  /give <block> [n]    n blocks, 64 if left out",
     "  /place <block>       one under your feet; or at",
     "    [face i j layer]   that block of the body you are on (F3)",
+    "  /grow [tree]         that tree grown five blocks ahead;",
+    "                       alone: the saplings within 32 m",
     "  /structure <name>    a file of data/structures stood five",
     "    [seed]             blocks ahead (a grown one: that seed)",
     "  /spawn <creature>    a row of data/creatures.toml ahead",
@@ -1263,11 +1265,11 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
-        assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
+        assert_eq!(c("/g"), (1, vec!["give".to_string(), "grow".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));
         assert_eq!(c("/sleep "), (7, vec!["yes".to_string(), "8".to_string()]));
         assert_eq!(c("/time set N"), (10, vec!["noon".to_string(), "night".to_string()]));
