@@ -811,6 +811,67 @@ fn the_bucket_scoops_on_right_click_and_pours_only_with_shift() {
     assert_eq!(bucket_press(true, true, 0), None, "nothing to pour");
 }
 
+/// Where a place goes when the aim is on a shaft or a rail (the developer, 2026-12-09): thin models whose cell the look
+/// mostly enters from the top, so `edit::aim`'s cell before is the one over it (a rail there, held by nothing, the server
+/// refused after the client had shown it). A place aimed in through its top goes in the cell beside it on the side the
+/// look comes from instead, as one aimed at its side does; any other aim is `before` as ever.
+pub(crate) fn beside_line(world: &World, hit: Block, before: Block, fwd: DVec3) -> Block {
+    let id = world.block(hit);
+    let line = engine::shaft::SHAFTS.of(id).is_some() || engine::rail::ends(id).is_some();
+    if !line || before.pos != hit.pos + glam::IVec3::Z || before.face != hit.face {
+        return before;
+    }
+    let c = world.block_centre(hit);
+    let side = |v: glam::IVec3| Block { pos: hit.pos + v, ..hit };
+    // (the neighbour whose way from the cell points most back along the look)
+    [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y]
+        .map(side)
+        .into_iter()
+        .max_by(|a, b| (world.block_centre(*a) - c).dot(-fwd).total_cmp(&(world.block_centre(*b) - c).dot(-fwd)))
+        .unwrap_or(before)
+}
+
+#[test]
+fn a_place_aimed_at_a_shaft_or_rail_from_above_goes_beside_it() {
+    let mut w = World::new(768, 256, 1);
+    let b = w.air_over_ground(0, w.bodies[0].spawn);
+    let c = w.block_centre(b);
+    let at = |v: glam::IVec3| Block { pos: b.pos + v, ..b };
+    let over = at(glam::IVec3::Z);
+    for name in ["wooden shaft", "rail"] {
+        w.set_block(b, BLOCKS.id(name));
+        // looking along the grid's +i from the cell before it (and down onto it): the piece goes in that cell, -i
+        let fwd = (c - w.block_centre(at(-glam::IVec3::X))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+        assert_eq!(beside_line(&w, b, over, fwd.normalize()), at(-glam::IVec3::X), "{name}");
+        let fwd = (c - w.block_centre(at(glam::IVec3::Y))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+        assert_eq!(beside_line(&w, b, over, fwd.normalize()), at(glam::IVec3::Y), "{name}");
+        // aimed at its side, the cell before stays
+        assert_eq!(beside_line(&w, b, at(glam::IVec3::X), fwd.normalize()), at(glam::IVec3::X), "{name}");
+    }
+    // another block: as ever
+    w.set_block(b, BLOCKS.id("stone"));
+    assert_eq!(beside_line(&w, b, over, DVec3::X), over);
+}
+
+/// Whether a place of block `m` over shape `s` is one the server takes as far as this client can tell (`engine::fall::hangs_unheld`:
+/// a hanging block where nothing holds it, or in water): one it would refuse is not shown, so it never flashes in and out
+/// (the developer, 2026-12-09: a rail over a rail).
+pub(crate) fn place_holds(world: &World, s: &Shape, m: u16) -> bool {
+    !s.cells().any(|b| world.block(b) == AIR && engine::fall::hangs_unheld(world, b, m))
+}
+
+#[test]
+fn a_rail_where_nothing_holds_it_is_not_shown() {
+    let mut w = World::new(768, 256, 1);
+    let b = w.air_over_ground(0, w.bodies[0].spawn);
+    let rail = BLOCKS.id("rail");
+    assert!(place_holds(&w, &Shape::one(b), rail), "on the ground");
+    w.set_block(b, rail);
+    let over = Block { pos: b.pos + glam::IVec3::Z, ..b };
+    assert!(!place_holds(&w, &Shape::one(over), rail), "over a rail, held by nothing");
+    assert!(place_holds(&w, &Shape::one(over), BLOCKS.id("wooden shaft")), "a shaft needs no hold");
+}
+
 /// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
 /// no pick-up takes the press, so a thing lying on a bed before leaves keeps its button.
 pub(crate) fn claims(thing_aimed: bool, bed: bool) -> bool {
@@ -2425,7 +2486,7 @@ impl App {
     }
 
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
-        if dig { hit } else { before }
+        if dig { hit } else { beside_line(&self.world, hit, before, self.me.fwd) }
     }
 
     /// What a press at `at` released at `end` does (ADR 0017): bare hands dig and place one block where the
@@ -2604,7 +2665,7 @@ impl App {
                 None => return,
             }
         };
-        if !s.fits(&self.world) {
+        if !s.fits(&self.world) || !dig && !place_holds(&self.world, s, m) {
             return;
         }
         if !dig && !self.creative {
