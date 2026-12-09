@@ -83,7 +83,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0072 | The light and sky bug round (2026-11-12) | [rendering-and-lighting.md](rendering-and-lighting.md) - Block light | amended by 0108 |
 | 0073 | Streaming, LOD and interface bugs: 10 km/s flight, coarse cover, one window, still outline | [streaming-and-meshing.md](streaming-and-meshing.md) - One window, loading screen | in force |
 | 0074 | Items, slots and piles | [items-and-crafting.md](items-and-crafting.md) - Items, slots and piles [0074] | amended by 0093, 0288 |
-| 0075 | The inventory screens | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | amended by 0113 |
+| 0075 | The inventory screens | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | amended by 0113, 0424 |
 | 0076 | The weather made visible: clouds, rain, wind, storms, snow | [sky-weather-and-water.md](sky-weather-and-water.md) - Clouds (`clouds.wgsl`, post.wgsl) | amended by 0105 |
 | 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | amended by 0314, 0315 |
 | 0078 | Fine cells: where they live, and the dig's chips on their lattice | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Fine cells | in force |
@@ -431,3 +431,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0421 | The pressure tank is a block (434) that holds a block of water on the pipes' network: a pump fills it, a boiler drinks from it, a pipe's bore on each face | [items-and-crafting.md](items-and-crafting.md) - The pressure tank is a block that holds a block of water on the pipes | in force |
 | 0422 | The building items' look pass (grain, bark, laid stone, worn metal, woven cloth, terracotta, red brick; flames painted on decorative lights, the slot's flame over a torch only); the brazier and the sundial taken out | [items-and-crafting.md](items-and-crafting.md) - The building items' look pass; the brazier and the sundial taken out | in force |
 | 0423 | A breeze most of the time, the recorded wind only in high wind (`audio::wind_mix`) | [effects-and-sound.md](effects-and-sound.md) - Weather sounds | in force |
+| 0424 | Creative: nine tabs listed in `data/items.toml`'s `[tabs]` (nature, plants, rocks, ores, building, decoration, lights, machines, items), an icon each, and the ape's column with the clothes, Pack and offhand | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | in force |
