@@ -1137,3 +1137,77 @@ variants = 3
 pitch = 0.06
 from = [{ base = "base.ring", gain = 0.5 }, { base = "base.thud", gain = 0.9 }, { base = "base.click", gain = 0.6 }]
 chain = [{ pitch = -8 }, { trim = 0.0, end = 0.9 }, { fade = 0.0, out = 0.3 }]
+
+# --- family 2: a door in its material's sound (wood, a sliding screen, a shutter, a window; iron is above) ---
+
+[[sound]]
+name = "open.door"
+bus = "world"
+gain = 0.6
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.8 }, { base = "base.scrape", gain = 0.45, delay = 0.03 }]
+chain = [{ pitch = -12 }, { lowpass = 1800 }, { trim = 0.0, end = 0.55 }, { fade = 0.0, out = 0.15 }]
+
+[[sound]]
+name = "close.door"
+bus = "world"
+gain = 0.7
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.35 }, { base = "base.thud", gain = 1.0, delay = 0.22 }, { base = "base.click", gain = 0.5, delay = 0.24 }]
+chain = [{ pitch = -12 }, { lowpass = 1600 }, { trim = 0.0, end = 0.6 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "open.slide"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.8 }, { base = "base.whoosh", gain = 0.2 }]
+chain = [{ pitch = 3 }, { highpass = 500 }, { lowpass = 5000 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.2 }]
+
+[[sound]]
+name = "close.slide"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.8 }, { base = "base.click", gain = 0.5, delay = 0.5 }]
+chain = [{ pitch = 2 }, { highpass = 500 }, { lowpass = 5000 }, { trim = 0.0, end = 0.75 }, { fade = 0.0, out = 0.1 }]
+
+[[sound]]
+name = "open.shutter"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.7 }, { base = "base.click", gain = 0.6, delay = 0.18 }, { base = "base.scrape", gain = 0.3 }]
+chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]
+
+[[sound]]
+name = "close.shutter"
+bus = "world"
+gain = 0.55
+variants = 3
+pitch = 0.08
+from = [{ base = "base.scrape", gain = 0.3 }, { base = "base.click", gain = 0.8, delay = 0.15 }, { base = "base.click", gain = 0.7, delay = 0.22 }]
+chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]
+
+[[sound]]
+name = "open.window"
+bus = "world"
+gain = 0.45
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.7 }, { base = "base.ring", gain = 0.12, delay = 0.02 }]
+chain = [{ pitch = 5 }, { highpass = 400 }, { trim = 0.0, end = 0.4 }, { fade = 0.0, out = 0.15 }]
+
+[[sound]]
+name = "close.window"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.8 }, { base = "base.thud", gain = 0.4 }, { base = "base.ring", gain = 0.18, delay = 0.01 }]
+chain = [{ pitch = 4 }, { highpass = 300 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.2 }]

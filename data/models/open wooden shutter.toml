@@ -1,0 +1,88 @@
+# A draft open wooden shutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a pair of slatted shutters between two posts, swung open); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 14.5]
+size = [2, 32, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [30.0, 0.0, 14.5]
+size = [2, 32, 3]
+uv = [10, 0]
+
+[[part.boxes]]
+at = [3.0, 1.0, 17.5]
+size = [1, 30, 14]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [28.0, 1.0, 17.5]
+size = [1, 30, 14]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [2.5, 3.0, 18.0]
+size = [2, 2, 13]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [27.5, 3.0, 18.0]
+size = [2, 2, 13]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [2.5, 8.0, 18.0]
+size = [2, 2, 13]
+uv = [30, 44]
+
+[[part.boxes]]
+at = [27.5, 8.0, 18.0]
+size = [2, 2, 13]
+uv = [60, 44]
+
+[[part.boxes]]
+at = [2.5, 13.0, 18.0]
+size = [2, 2, 13]
+uv = [90, 44]
+
+[[part.boxes]]
+at = [27.5, 13.0, 18.0]
+size = [2, 2, 13]
+uv = [0, 59]
+
+[[part.boxes]]
+at = [2.5, 18.0, 18.0]
+size = [2, 2, 13]
+uv = [30, 59]
+
+[[part.boxes]]
+at = [27.5, 18.0, 18.0]
+size = [2, 2, 13]
+uv = [60, 59]
+
+[[part.boxes]]
+at = [2.5, 23.0, 18.0]
+size = [2, 2, 13]
+uv = [90, 59]
+
+[[part.boxes]]
+at = [27.5, 23.0, 18.0]
+size = [2, 2, 13]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [2.5, 28.0, 18.0]
+size = [2, 2, 13]
+uv = [30, 74]
+
+[[part.boxes]]
+at = [27.5, 28.0, 18.0]
+size = [2, 2, 13]
+uv = [60, 74]

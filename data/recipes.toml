@@ -1774,3 +1774,40 @@ name = "iron ladder"
 grid = ["I I", "III", "I I"]
 key = { I = "iron ingot" }
 out = ["iron ladder", 6]
+
+# Family 2, doors and windows (ADR 0419).
+[[recipe]]
+name = "iron door"
+grid = ["II", "II", "II"]
+key = { I = "iron plate" }
+out = ["iron door", 1]
+
+[[recipe]]
+name = "sliding door"
+grid = ["SFS", "SFS", "SFS"]
+key = { S = "stick", F = "plant fibre" }
+out = ["sliding door", 1]
+
+[[recipe]]
+name = "glass pane"
+grid = ["GG", "GG"]
+key = { G = "glass" }
+out = ["glass pane", 8]
+
+[[recipe]]
+name = "wooden window"
+grid = ["SGS", "SGS"]
+key = { S = "stick", G = "glass" }
+out = ["wooden window", 2]
+
+[[recipe]]
+name = "wooden shutter"
+grid = ["PSP", "PSP", "PSP"]
+key = { P = "planks", S = "stick" }
+out = ["wooden shutter", 2]
+
+[[recipe]]
+name = "iron bars"
+grid = ["I I", "I I", "I I"]
+key = { I = "iron ingot" }
+out = ["iron bars", 8]

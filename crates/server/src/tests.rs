@@ -1292,8 +1292,8 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     s.world.set_block(under_of(low), BLOCKS.id("stone"));
     l.send(ToServer::Chat("/give wooden_door 2".into()));
     s.tick();
-    // placed: two high, one door taken
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door, put: None });
+    // placed: two high, one door taken (as the client drew it; by the look alone it faces that, tests/building.rs)
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door, put: Some(door) });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
     assert_eq!(items::count(&s.clients[0].slots, door), 1);
