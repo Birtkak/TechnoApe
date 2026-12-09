@@ -155,6 +155,8 @@ struct Raw {
     decor: bool,
     swing: Option<String>,
     #[serde(default)]
+    shows: Vec<[f32; 4]>,
+    #[serde(default)]
     burns: f32,
     #[serde(default)]
     catches: f32,
@@ -396,6 +398,11 @@ pub struct Def {
     /// Its swing's sounds (a gate, a hatch; `opens`): `open.<swing>` and `close.<swing>` in data/sounds.toml. None:
     /// its `place.<sound>` both ways, as the first door.
     pub swing: Option<String>,
+    /// A holder (ADR 0419, family 3: a pot, a shelf, a rack): the places it shows what it holds, one a slot, at most
+    /// four: x, y, z in its model's cell (0 to 1, y up from the floor; turned with the row) and the scale it is drawn
+    /// at. The place button puts one of what is in hand on it or takes one back; the server keeps the slots under its
+    /// cell as a chest's and tells them as a pile's. Empty for every other block.
+    pub shows: Vec<[f32; 4]>,
     /// The tooltip's lines under its name, each plain or `colour: text` (`items::tip_line`).
     pub tip: Vec<String>,
     /// Seconds a cell of it burns once alight (fire that spreads, `fire`), 0: it does not burn.
@@ -593,6 +600,9 @@ impl Registry {
             if r.hangs && (r.solid || r.falls) {
                 return Err(format!("block '{}': hangs is for a block that is not solid and does not fall", r.name));
             }
+            if r.shows.len() > 4 || r.shows.iter().any(|s| s[..3].iter().any(|v| !(0.0..=1.0).contains(v)) || !(s[3] > 0.0 && s[3] <= 4.0)) || !r.shows.is_empty() && (r.window.is_some() || r.opens.is_some()) {
+                return Err(format!("block '{}': shows is at most four places [x, y, z, scale], each of x, y, z from 0 to 1 and the scale over 0, on a block without a window that does not swing", r.name));
+            }
             if r.holds.as_ref().is_some_and(|h| !(h.1 > 0.0 && h.1 <= 1.0) || !r.loose) {
                 return Err(format!("block '{}': holds is for a loose block, with a chance over 0 and at most 1", r.name));
             }
@@ -600,7 +610,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -757,11 +767,14 @@ mod tests {
         let hatch: Vec<u8> = (1..4).map(|k| get(&format!("open wooden trapdoor {k}")).turn).collect();
         assert_eq!(hatch, [1, 2, 3]);
         assert!(get("wooden fence").faces.is_none() && get("ladder").faces.is_none() && !get("ladder").decor && !get("planks").fence);
+        // a holder (family 3) shows what it holds at its row's places, its twins at the same ones
+        assert_eq!((get("flower pot").shows.len(), get("wall shelf").shows.len(), get("wall shelf 2").shows.len(), get("planks").shows.len()), (1, 3, 3, 0));
+        assert!(get("wall shelf").decor && get("wall shelf").window.is_none());
         // refused: two twins, twins of a turned row or of a rock with rubble, an id that is taken
         let file = |more: &str| format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"a\"\nhardness = 1\n{more}");
         let made = Registry::parse(&file("turns = [2]")).unwrap();
         assert_eq!(made.get(2).map(|d| (d.name.as_str(), d.turn, d.drops)), Some(("a 1", 1, Some(1))));
-        for bad in ["turns = [2, 3]", "turns = [2]\nturn = 1", "turns = [1]", "turns = [2]\nrubble = 3"] {
+        for bad in ["turns = [2, 3]", "turns = [2]\nturn = 1", "turns = [1]", "turns = [2]\nrubble = 3", "shows = [[0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0]]", "shows = [[0.5, 1.5, 0.5, 1.0]]", "shows = [[0.5, 0.5, 0.5, 1.0]]\nwindow = \"chest\""] {
             assert!(Registry::parse(&file(bad)).is_err(), "{bad}");
         }
     }

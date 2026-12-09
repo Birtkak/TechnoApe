@@ -1,0 +1,28 @@
+# A draft planter (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a plank trough of soil for three plants); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.5, 9.0]
+size = [28, 9, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 0.0, 8.0]
+size = [2, 10, 16]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [29.0, 0.0, 8.0]
+size = [2, 10, 16]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [3.0, 8.75, 10.0]
+size = [26, 1, 12]
+uv = [36, 26]

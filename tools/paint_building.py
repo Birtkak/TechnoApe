@@ -273,6 +273,53 @@ def iron_bars():
     return m.write("hematite", "iron bars for a window or a cell: an upright, and two rails with two bars to each side joined")
 
 
+# --- family 3: things that hold things. What one holds is drawn by the game at its row's `shows` places. ---
+
+def holders():
+    wood, clay, soil = pc.wood, (lambda seed: pc.rock("fired clay", seed)), (lambda seed: pc.rock("broadleaf bark", seed))
+    stone = pc.stone
+    written = []
+    m = Built("flower pot")
+    m.box((11, 0, 11), (10, 3, 10), clay("pot foot"))
+    m.box((10, 3, 10), (12, 7, 12), clay("pot belly"))
+    m.box((9, 10, 9), (14, 2, 14), clay("pot rim"))
+    m.box((10.5, 11.25, 10.5), (11, 1, 11), soil("pot soil"))
+    written += m.write("stone", "a pot of fired clay, soil in it")
+    m = Built("planter")
+    m.box((2, 0.5, 9), (28, 9, 14), wood("planter box"))
+    for k, x in enumerate((1, 29)):
+        m.box((x, 0, 8), (2, 10, 16), wood(("planter end", k)))
+    m.box((3, 8.75, 10), (26, 1, 12), soil("planter soil"))
+    written += m.write("log", "a plank trough of soil for three plants")
+    m = Built("wall shelf")
+    m.box((0, 14, 20), (32, 2, 12), wood("shelf board", 6))
+    for k, x in enumerate((4, 26)):
+        m.box((x, 8, 26), (2, 6, 6), wood(("shelf bracket", k)))
+        m.box((x, 12, 21), (2, 2, 5), wood(("shelf arm", k)))
+    written += m.write("log", "a plank shelf on two brackets, against the wall it was placed facing")
+    m = Built("display stand")
+    m.box((8, 0, 8), (16, 3, 16), stone("stand foot"))
+    m.box((11, 3, 11), (10, 12, 10), stone("stand shaft"))
+    m.box((9, 15, 9), (14, 3, 14), stone("stand top"))
+    written += m.write("stone", "a stone pedestal to show one thing on")
+    m = Built("tool rack")
+    for k, x in enumerate((2, 27)):
+        for j, z in enumerate((5, 24)):
+            m.box((x, 0, z), (3, 13, 3), wood(("rack leg", k, j)))
+    m.box((1, 13, 4.5), (30, 2, 23), wood("rack board", 6))
+    for j, z in enumerate((4.75, 25.25)):
+        m.box((1.5, 15, z), (29, 1, 2), wood(("rack lip", j)))
+    written += m.write("log", "a low rack: a board with a lip on four legs, tools lie on it")
+    m = Built("open crate")
+    m.box((2, 0, 2), (28, 2, 28), wood("crate floor", 7))
+    for k, z in enumerate((2, 28)):
+        m.box((2, 2, z), (28, 14, 2), wood(("crate side", k), 5))
+    for k, x in enumerate((2, 28)):
+        m.box((x, 2, 4), (2, 14, 24), wood(("crate end", k), 5))
+    written += m.write("log", "a plank crate without a lid: four things lie in it")
+    return written
+
+
 def make():
     wood, twig = pc.wood, lambda seed: pc.rock("twig", seed)  # noqa: E731
     iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
@@ -283,7 +330,7 @@ def make():
     written += hatch("wooden trapdoor", lambda seed: wood(seed, 8), lambda seed: pc.metal(seed, None, "wrought iron"), "log", "a plank trapdoor, iron bands and a ring")
     written += hatch("iron hatch", iron, lambda seed: pc.metal(seed, "y+", "steel"), "hematite", "an iron hatch, steel ribs and a ring")
     written += iron_ladder()
-    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars()
+    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars() + holders()
 
 
 if __name__ == "__main__":

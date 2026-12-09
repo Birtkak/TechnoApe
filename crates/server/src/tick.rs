@@ -152,7 +152,8 @@ impl Server {
             if !self.world.rigid.list.is_empty() {
                 link.send(ToClient::Rigid { full: self.world.rigid.list.clone(), poses: Vec::new(), gone: Vec::new(), loose: self.world.rigid.loose() });
             }
-            let piles: Vec<(Block, Vec<Slot>)> = self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect();
+            // (and what the holders show, family 3 of ADR 0419: told as piles under their own cells)
+            let piles: Vec<(Block, Vec<Slot>)> = self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.all_shown()).collect();
             for part in piles.chunks(EDITS_PART) {
                 link.send(ToClient::Piles(part.to_vec()));
             }
@@ -1110,7 +1111,7 @@ impl Server {
             let mut cells = std::mem::take(&mut self.piles_changed);
             cells.sort_unstable_by_key(|b| key(*b));
             cells.dedup();
-            let piles: Vec<(Block, Vec<Slot>)> = cells.into_iter().map(|b| (b, self.piles.get(&key(b)).map_or(Vec::new(), |p| p.slots.clone()))).collect();
+            let piles: Vec<(Block, Vec<Slot>)> = cells.into_iter().map(|b| (b, self.piles.get(&key(b)).map(|p| p.slots.clone()).or_else(|| self.shown(b).filter(|s| s.iter().any(Option::is_some))).unwrap_or_default())).collect();
             for c in &self.clients {
                 c.link.send(ToClient::Piles(piles.clone()));
             }

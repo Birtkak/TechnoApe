@@ -11,9 +11,11 @@ impl Server {
     /// an open window is told its slots each tick they changed; one walked away from (or gone) closes.
     pub(super) fn chests(&mut self) {
         // (a body not loaded yet reads as air: its chests wait for it, not spilled at the spawn)
-        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| !self.chest_at(unkey(*k))).collect();
+        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| !self.chest_at(unkey(*k)) && self.shows(unkey(*k)) == 0).collect();
         for k in gone {
             let slots = self.chests.remove(&k).unwrap();
+            // (a holder's cell shows nothing more: told with the piles)
+            self.piles_changed.push(unkey(k));
             self.lay(unkey(k), slots.into_iter().flatten().collect(), (0, 0));
         }
         for i in 0..self.clients.len() {

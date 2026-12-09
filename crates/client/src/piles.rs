@@ -41,6 +41,27 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             continue;
         }
         let at = fx::At::floor_of(world, *b);
+        // a holder's (ADR 0419, family 3): each stack at its row's place, turned with the block, no pile's shadow
+        if let Some(d) = engine::blocks::BLOCKS.get(world.block(*b)).filter(|d| !d.shows.is_empty()) {
+            for (k, s) in slots.iter().enumerate().filter_map(|(k, s)| Some((k, (*s)?))).filter(|(k, _)| *k < d.shows.len()) {
+                let [x, y, z, scale] = d.shows[k];
+                // (the model's z is the grid's i, its x the grid's j)
+                let q = crate::models::turned(d.turn).transform_point3(Vec3::new(x, y, z));
+                let name = crate::models::stack_name(s);
+                let tool = engine::items::tool(Some(s)).is_some();
+                if footprint(&name, s.item >= ITEM_BASE, tool).is_some() {
+                    let p = at.p + at.axes[0] * q.y * 2.0 * at.half.x + at.axes[1] * (q.z - 0.5) * 2.0 * at.half.y + at.axes[2] * (q.x - 0.5) * 2.0 * at.half.z;
+                    let turn = (d.turn as f32 + k as f32 * 0.08) * std::f32::consts::FRAC_PI_2;
+                    models.push(Lying { name: name.to_string(), item: s.item >= ITEM_BASE, tool, body: b.body, p, axes: at.axes, turn, fit: scale });
+                } else {
+                    let info = fx::block_bits(ITEMS.look(s.item)) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
+                    let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
+                    let size = BLOCK_M * scale;
+                    still.push(FxGpu { p: [q.z - 0.5, q.x - 0.5, q.y - 0.5 + size / 2.0], size, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
+                }
+            }
+            continue;
+        }
         // no shadow over air (dug out from under it), on a see-through floor (glass, leaves) or under water
         let below = world.block(Block { pos: b.pos - glam::IVec3::Z, ..*b });
         let solid = engine::blocks::BLOCKS.opaque(below) && engine::blocks::BLOCKS.solid(below);
@@ -87,6 +108,13 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
         }
     }
     (models, still, shades)
+}
+
+/// The nearest pile within `reach` of `me`: one lying on the ground, never what a holder shows under its own cell
+/// (ADR 0419, family 3: that is told as a pile's slots, and is no pile to open).
+pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Vec<Slot>>, me: DVec3, reach: f64) -> Option<Block> {
+    let lying = |b: &&Block| engine::blocks::BLOCKS.get(world.block(**b)).is_none_or(|d| d.shows.is_empty());
+    piles.keys().filter(lying).map(|b| (world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
 }
 
 /// The ground's texels a metre: a contact shadow steps in them, as the shadows do (ADR 0108).
@@ -284,5 +312,52 @@ mod tests {
         let floor = cubes[1].size / 2.0 - 0.5;
         assert!((cubes[1].p[2] - floor).abs() < 1e-6, "iron on the floor: {:?}", cubes[1].p);
         assert!((cubes[0].p[2] - floor - 0.5).abs() < 0.05, "the log half a cell up, at the surface: {:?}", cubes[0].p);
+    }
+
+    /// The review of family 3: the pile panel is the nearest lying pile's, not a nearer holder's.
+    #[test]
+    fn a_holder_is_no_pile_to_open() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let far = Block { pos: b.pos + glam::IVec3::new(2, 0, 0), ..b };
+        let stick = Some(Stack::new(ITEMS.named("stick").unwrap(), 1));
+        let piles: std::collections::HashMap<Block, Vec<Slot>> = [(b, vec![stick]), (far, vec![stick])].into_iter().collect();
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 4.0), Some(b));
+        w.set_block(b, engine::blocks::BLOCKS.id("wall shelf"));
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 4.0), Some(far));
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 0.5), None);
+    }
+
+    /// Family 3: what a holder holds is drawn at its row's places, turned with it, not in a pile's corners on the
+    /// floor, and casts no pile's shadow.
+    #[test]
+    fn a_holders_stacks_are_drawn_at_its_places() {
+        use engine::blocks::BLOCKS;
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let stick = ITEMS.named("stick").unwrap();
+        let piles: std::collections::HashMap<Block, Vec<Slot>> = [(b, vec![Some(Stack::new(stick, 1)), None, Some(Stack::new(stick, 1))])].into_iter().collect();
+        let at = fx::At::floor_of(&w, b);
+        let place = |w: &World| {
+            let (m, _, shades) = lay(w, &piles, w.block_centre(b), &|_, _, _| Some(0.1));
+            assert!(shades.is_empty() || BLOCKS.get(w.block(b)).is_none_or(|d| d.shows.is_empty()));
+            m.iter().map(|l| ((l.p - at.p).dot(at.axes[0]), (l.p - at.p).dot(at.axes[1]), (l.p - at.p).dot(at.axes[2]))).collect::<Vec<_>>()
+        };
+        let lying = place(&w);
+        assert!(lying.iter().all(|p| p.0.abs() < 1e-3), "a pile lies on the floor: {lying:?}");
+        for turn in ["wall shelf", "wall shelf 1"] {
+            let d = BLOCKS.get(BLOCKS.id(turn)).unwrap();
+            w.set_block(b, d.id);
+            let got = place(&w);
+            assert_eq!(got.len(), 2, "{turn}");
+            for (k, p) in [0usize, 2].into_iter().zip(&got) {
+                // (the model's z is the grid's i, its x the grid's j; turned as the model is)
+                let [x, y, z, _] = d.shows[k];
+                let q = crate::models::turned(d.turn).transform_point3(Vec3::new(x, y, z));
+                assert!(d.turn != 0 || q.distance(Vec3::new(x, y, z)) < 1e-5);
+                let want = (q.y * 2.0 * at.half.x, (q.z - 0.5) * 2.0 * at.half.y, (q.x - 0.5) * 2.0 * at.half.z);
+                assert!((p.0 - want.0).abs() < 1e-3 && (p.1 - want.1).abs() < 1e-3 && (p.2 - want.2).abs() < 1e-3, "{turn} slot {k}: {p:?} not {want:?}");
+            }
+        }
     }
 }

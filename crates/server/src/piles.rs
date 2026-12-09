@@ -444,6 +444,55 @@ impl Server {
 
     /// Client i uses block `at` (`ToServer::Use`): alive, within `BENCH_REACH`, a block with a window. A workbench
     /// opens its 3 x 3; a furnace its window (ADR 0141), sent as it is at once and while it changes.
+    /// How many slots the block in cell `b` shows (`Def::shows`): 0 unless it is a holder.
+    pub(super) fn shows(&self, b: Block) -> usize {
+        BLOCKS.get(self.world.block(b)).map_or(0, |d| d.shows.len())
+    }
+
+    /// What the holder in cell `b` shows, a slot a place; None where no holder stands. Kept under its cell among the
+    /// chests' slots (so a save holds it as a chest's, and it lies there when the holder is gone: `chests`).
+    pub fn shown(&self, b: Block) -> Option<Vec<Slot>> {
+        let n = self.shows(b);
+        (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].to_vec()))
+    }
+
+    /// Every holder that shows something, as the piles are told (`ToClient::Piles`): to one who joins.
+    pub fn all_shown(&self) -> Vec<(Block, Vec<Slot>)> {
+        self.chests.keys().map(|k| unkey(*k)).filter_map(|b| Some((b, self.shown(b)?))).filter(|p| p.1.iter().any(Option::is_some)).collect()
+    }
+
+    /// Client i's place button on the holder in `at`: one of the stack in hand goes into its first free slot; with
+    /// the hand empty or no slot free, the last one it holds comes back to the pack (at the feet when that is full).
+    fn hold(&mut self, i: usize, at: Block) {
+        let n = self.shows(at);
+        let mut slots = self.chests.get(&key(at)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]);
+        let c = &mut self.clients[i];
+        let k = c.hand as usize;
+        match (c.slots[k], (0..n).find(|j| slots[*j].is_none())) {
+            (Some(st), Some(j)) => {
+                slots[j] = Some(Stack { n: 1, ..st });
+                c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+            }
+            _ => {
+                let Some(j) = (0..n).rev().find(|j| slots[*j].is_some()) else { return };
+                let st = slots[j].take().unwrap();
+                let over = items::give(&mut c.slots, st);
+                if over > 0 {
+                    let feet = c.phys.pos;
+                    let b = self.world.block_at(feet + phys::up(&self.world, feet) * 0.3);
+                    self.lay(b, vec![Stack { n: over, ..st }], (0, 0));
+                }
+            }
+        }
+        self.clients[i].inv_dirty = true;
+        if slots.iter().all(Option::is_none) {
+            self.chests.remove(&key(at));
+        } else {
+            self.chests.insert(key(at), slots);
+        }
+        self.piles_changed.push(at);
+    }
+
     pub(super) fn use_block(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         if !self.exists(at) {
             return;
@@ -469,6 +518,14 @@ impl Server {
                     let line = if home { "you will wake here: /sleep <hours> to sleep (1 to 24)" } else { "lying down: /sleep <hours> to sleep (1 to 24); no room to stand on it, so not Home" };
                     c.link.send(ToClient::Chat(line.into()));
                 }
+            }
+            return;
+        }
+        // a holder (ADR 0419, family 3): one of what is in hand put on it, or one taken back
+        if self.shows(at) > 0 {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                self.hold(i, at);
             }
             return;
         }

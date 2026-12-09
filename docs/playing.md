@@ -58,6 +58,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   fibre). `glass pane` (four glass, 8), `wooden window` (`SGS / SGS`: sticks and glass, 2) and `wooden shutter`
   (`PSP` three times: planks and sticks, 2) swing open and are then climbed through; `iron bars` (`I I` three times:
   iron ingots, 8) join as a fence.
+  Things that hold things: right click one with a stack in hand to put one of it there, with the hand empty (or
+  the holder full) to take the last one back; dug, what it held drops. `flower pot` (three clay, `C C / _C_`; holds
+  1), `planter` (`P P / PPP` planks; 3), `wall shelf` (`PPP / S S` planks over sticks, 2; holds 3, against the wall
+  you face), `display stand` (`_R_ / _R_ / RRR` loose stones; 1), `tool rack` (`S S / PPP / S S`; 3), `open crate`
+  (`P P / P P / PPP` planks; 4). Anything can go on them: a sapling in a pot, tools on the rack.
 - Bots (`technoape-bot`): `look dx dy dz` looks at the middle of the block there until the next walk; `report` carries `"journal":{"flint":"known",..}` (the entries it has done, the book's ticks: ADR 0405). `eat` eats one of the food in hand (ADR 0210); `hit` hits the nearest animal it knows (ADR 0211); `report` carries
   `"vitals":[health,hunger,breath]`, `"death"` and `"home"` the centres of its death pile's cell and its sleeping place (null without); `use dx dy dz` on a bed claims it. `prospect dx dy dz` strikes the prospecting tool in hand on that block and prints the answer
   as one JSON line, `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}` (empty: nothing in range; `"way":null` at traces); `hold k` first.

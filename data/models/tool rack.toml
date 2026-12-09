@@ -1,0 +1,43 @@
+# A draft tool rack (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a low rack: a board with a lip on four legs, tools lie on it); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 5.0]
+size = [3, 13, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 24.0]
+size = [3, 13, 3]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [27.0, 0.0, 5.0]
+size = [3, 13, 3]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [27.0, 0.0, 24.0]
+size = [3, 13, 3]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [1.0, 13.0, 4.5]
+size = [30, 2, 23]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [1.5, 15.0, 4.75]
+size = [29, 1, 2]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [1.5, 15.0, 25.25]
+size = [29, 1, 2]
+uv = [62, 41]
