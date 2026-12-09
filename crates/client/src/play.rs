@@ -2732,9 +2732,9 @@ impl App {
     /// A cell's delta heard (docs/design/sound.md): a dig in the sound of what was there, a place in the new
     /// block's; whether it played.
     pub(crate) fn heard(&mut self, b: Block, was: u16, now: u16, touch: bool) -> bool {
-        // a door's swing plays its place sound, not a dig (ADR 0213)
+        // a door's swing plays its place sound, not a dig (ADR 0213); a gate's or a hatch's its own (ADR 0419)
         if engine::edit::swings(was, now) {
-            return BLOCKS.get(now).is_some_and(|d| self.audio.play(&format!("place.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch));
+            return engine::edit::swing_sound(now).is_some_and(|row| self.audio.play(&row, Some(self.world.block_centre(b)), 1.0, 1.0, touch));
         }
         let (what, id) = if now == AIR || engine::edit::breaks(was, now) { ("dig", was) } else { ("place", now) };
         match BLOCKS.get(id).filter(|_| was != now) {

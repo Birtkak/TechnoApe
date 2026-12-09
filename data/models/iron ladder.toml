@@ -1,0 +1,63 @@
+# A draft iron ladder (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (an iron ladder against the wall); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 29.0]
+size = [2, 32, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 29.0]
+size = [2, 32, 2]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [7.0, 3.0, 29.5]
+size = [18, 2, 1]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [7.0, 9.5, 29.5]
+size = [18, 2, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [7.0, 16.0, 29.5]
+size = [18, 2, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [7.0, 22.5, 29.5]
+size = [18, 2, 1]
+uv = [38, 34]
+
+[[part.boxes]]
+at = [7.0, 29.0, 29.5]
+size = [18, 2, 1]
+uv = [76, 34]
+
+[[part.boxes]]
+at = [5.0, 8.0, 31.0]
+size = [2, 1, 1]
+uv = [114, 34]
+
+[[part.boxes]]
+at = [25.0, 8.0, 31.0]
+size = [2, 1, 1]
+uv = [120, 34]
+
+[[part.boxes]]
+at = [5.0, 24.0, 31.0]
+size = [2, 1, 1]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [25.0, 24.0, 31.0]
+size = [2, 1, 1]
+uv = [6, 37]

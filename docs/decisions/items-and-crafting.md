@@ -1312,6 +1312,30 @@ The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after 
   pipe taken away by something that is no edit would stay in the network with its water still counted, as a cable does.
 - Not yet: tanks, valves, heat, steam and bursting (the next lines of part 2); a pipe's open face does not leak.
 
+### Building and decorating: turned twins, fences that join, no journal page [0419, 2026-12-09]
+The developer's call (2026-12-09): "more building fun", and none of it in the journal ("it will get cluttered").
+Building things are block rows with a model, as the door (0213): their state is their block id, so a save and the
+wire carry nothing new. Four row keys in `data/blocks.toml`, each general:
+- `turns = [ids]`: the row's turned twins are made from it at load (`blocks::with_turns`): `<name> 1` to `<name> 3`
+  with those ids (one id: the row lies along i, its twin along j), turned k quarter turns, dropping what the row
+  drops or the row, their pair (`opens`, `above`) the same turn of the row's pair. Such a row is placed facing the
+  look (`edit::facing`, `Def::faces`). A twin's name and id are what a save holds: never renumber or reorder them.
+- `fence = true`: it joins sideways (`links::linked`, the models' `link+x` parts) to another fence and to a whole
+  solid block that is not seen through, among placed blocks only (generated ground joins nothing, as for shafts);
+  and it is no ledge (`phys::ledge`): no animal and no auto jump hops onto it.
+- `decor = true`: the journal makes no recipe page for it (`Journal::with_recipes`), and a test refuses a journal
+  entry about one; the recipe viewer still lists it. Every row of this work has it; rows before it do not.
+- `swing = "<family>"`: a swing plays `open.<family>` into the twin that is not solid and `close.<family>` into the
+  solid one (`edit::swing_sound`); without it the place sound, as the first door.
+Ids from 600 (the rows before end at 421; another branch was adding blocks at the same time).
+Family 1, fences and openings: wooden fence, wattle fence, palisade, stone wall, copper and iron railing (fences);
+wooden and wattle gate (two leaves, `opens`, one twin); wooden trapdoor and iron hatch (the cell's lid at its top,
+hinged on the side faced; open it hangs down that side and is `climb`ed as a ladder; three twins); iron ladder.
+Alternatives rejected: a state beside the block id (a new field in saves and deltas for what ids already say);
+one row a turn written out (the ladder's way: 26 rows more for this family alone).
+Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump
+key; a cell's shape less than a block comes with the block cutter's shaped cells, then a fence takes a shape there.
+
 ## No longer holds
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
   carries the pump's water (0418).
