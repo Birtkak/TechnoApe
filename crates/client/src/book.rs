@@ -3,7 +3,7 @@
 //! the main path and a grey one off it, ADR 0408) joined by the lines of `points_at`; the chosen entry's page at
 //! the right, the things it is about as slots that open the recipe window, a button for each guide. Every entry
 //! is readable from the start (ADR 0302): nothing is locked; a done one is ticked (ADR 0405) and the strip under
-//! the map names what to do next (ADR 0407). One entry is the goal (ADR 0409, docs/research/journal-ui.md): the
+//! the map names what to do next (ADR 0407). One entry is the goal (ADR 0410, docs/research/journal-ui.md): the
 //! main path's next or a tracked one, on the HUD as a card (`card`) and where the book opens. The layout is in named rects; the drawing and the clicks read the
 //! same placed parts (`Book::targets`).
 use crate::app::App;
@@ -294,7 +294,7 @@ pub(crate) enum Part {
     Leads(Vec<usize>),
     /// A guide (ADR 0239) of a thing of the page: a click plays it.
     Ponder { guide: String, title: String },
-    /// The button that keeps this entry on the HUD as the goal (ADR 0409).
+    /// The button that keeps this entry on the HUD as the goal (ADR 0410).
     Track(usize),
     Gap,
 }
@@ -337,7 +337,7 @@ pub(crate) enum Target {
     Track(usize),
 }
 
-/// How an entry stands on its map (ADR 0409): done; to do next (nothing that leads to it is left); for later;
+/// How an entry stands on its map (ADR 0410): done; to do next (nothing that leads to it is left); for later;
 /// or open, on a tab whose entries lead nowhere (the recipes), where nothing comes before anything.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Stage {
@@ -420,7 +420,7 @@ impl Book {
         }
     }
 
-    /// The goal (ADR 0409): the tracked entry while it is not done, else the main path's first entry to do next
+    /// The goal (ADR 0410): the tracked entry while it is not done, else the main path's first entry to do next
     /// (should the data ever leave none ready, a loop or a main entry behind an optional one, its first not done:
     /// the review; today's data has no such case, so no test reaches it); none once the main path is done.
     pub fn goal(&self) -> Option<usize> {
@@ -552,7 +552,7 @@ impl Book {
         };
         let (made, found) = things(e);
         let slots = |items: &[u16]| items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Items(c.to_vec())).collect::<Vec<_>>();
-        // the goal first (ADR 0409): what ticks the entry, any one of them, and the button that tracks it
+        // the goal first (ADR 0410): what ticks the entry, any one of them, and the button that tracks it
         let goal = e.age != "recipes" && !made.is_empty();
         let mut v: Vec<Part> = Vec::new();
         if goal {
@@ -694,7 +694,7 @@ impl App {
             None if self.home() != Menu::Title && self.dead.is_none() => {
                 self.book.drag = None;
                 self.set_menu(Some(Menu::Book));
-                // the book opens on the goal (ADR 0409), unless a page still to do was left open
+                // the book opens on the goal (ADR 0410), unless a page still to do was left open
                 if let Some(g) = self.book.goal().filter(|_| self.book.sel.is_none_or(|k| self.book.done.contains(&k))) {
                     self.book_go(g);
                 }
@@ -767,7 +767,7 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// The goal's card on the HUD (ADR 0409): for an ape in survival (only it is ticked), unless switched off.
+    /// The goal's card on the HUD (ADR 0410): for an ape in survival (only it is ticked), unless switched off.
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         if self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
@@ -896,7 +896,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         }
     }
     // an entry to do next breathes (a soft ring in its frame's colour, the goal's wider and brighter), a done one is
-    // ticked, one for later lies under a veil: where to go on is seen at a glance (ADR 0409)
+    // ticked, one for later lies under a veil: where to go on is seen at a glance (ADR 0410)
     let goal = b.goal();
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
         let stage = b.stage(k);
@@ -1018,7 +1018,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             if !es[*k].main && es.iter().any(|e| e.main && e.age == es[*k].age) {
                 s += " (optional)";
             }
-            // one for later says what it waits for (ADR 0409)
+            // one for later says what it waits for (ADR 0410)
             if b.stage(*k) == Stage::Later {
                 let wait: Vec<&str> = LEADS[*k].0.iter().filter(|f| !b.done.contains(f)).map(|f| es[*f].title.as_str()).collect();
                 s += &format!(": after {}", wait.join(", "));
@@ -1037,7 +1037,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
 }
 
-/// The goal's card on the HUD (ADR 0409): at the right edge, under the rows the top of the screen holds (the
+/// The goal's card on the HUD (ADR 0410): at the right edge, under the rows the top of the screen holds (the
 /// frame rate, the compass and the ground's name beside it, a first-hour hint, the looked-at panel, which ends
 /// 116 down: the review found the card over each of them in the corner itself), the entry's node, its heading
 /// (the journal's key beside it), its title and what to make or find; under them what making it takes, each
@@ -1416,7 +1416,7 @@ mod tests {
         }
     }
 
-    /// The goal (ADR 0409): the main path's first entry to do next, moving on as entries are done; a tracked entry
+    /// The goal (ADR 0410): the main path's first entry to do next, moving on as entries are done; a tracked entry
     /// instead while it is not done (a second click on its button, or its being done, stops that); none once the
     /// main path is done.
     #[test]

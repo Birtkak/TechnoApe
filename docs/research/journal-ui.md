@@ -1,6 +1,6 @@
 # The journal as the game's progress screen: what works elsewhere
 
-Research for the journal round of 2026-12-09 (ADR 0409; the developer: "the foundation of our way to show
+Research for the journal round of 2026-12-09 (ADR 0410; the developer: "the foundation of our way to show
 progress": goals always reachable and clear, an overview of what the game has to offer, tied into the game,
 spacing and colours that keep engagement). Where a claim comes from is said: a search of that day, or what is
 known of a game from playing it (not looked up again). `ui-attention.md` holds the HUD's baseline; this builds on it.
@@ -48,7 +48,7 @@ known of a game from playing it (not looked up again). `ui-attention.md` holds t
 
 ## Not built, in the order they would help
 
-- **More of the ages to come** (ADR 0410 gave the Electric and Space ages their tabs with what is built today):
+- **More of the ages to come** (ADR 0411 gave the Electric and Space ages their tabs with what is built today):
   the overview grows with the game, an entry a thing as it is made.
 - **A step-by-step goal** ("3 of 5 sticks"): needs counts in the data (`have:stick:5`) and the server to count.
 - **The goal's place in the world** (a mark on the compass to the nearest clay): the world would have to say

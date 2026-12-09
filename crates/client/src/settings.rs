@@ -107,7 +107,7 @@ settings! {
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
-    // the journal's goal as a card on the HUD (ADR 0409)
+    // the journal's goal as a card on the HUD (ADR 0410)
     Goal "goal_shown" "Goal on the HUD" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;

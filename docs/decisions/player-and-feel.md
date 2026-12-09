@@ -715,7 +715,7 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Replaces: 0403's "a frame of its group's colour" and its lines in the group's colour.
 - Not done: the word on the page itself; gating anything on the main path.
 
-### The journal names one goal, on the HUD and in the book [0409, 2026-12-09]
+### The journal names one goal, on the HUD and in the book [0410, 2026-12-09]
 - The developer's call: "set this up as great as you can": goals always reachable and clear, an overview of
   what the game has to offer, tied into the game, spacing and colours that keep engagement; "the foundation of
   our way to show progress". What other games and the studies say: `docs/research/journal-ui.md`.
@@ -742,7 +742,7 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   "Make: <thing>" each thing of its recipe (grid, or a furnace's work with its mould) with how many are held of
   how many, green and "Ready" once all are; "Find: <thing>" for a thing with no recipe.
 
-### The journal covers everything made, in three ages [0410, 2026-12-09]
+### The journal covers everything made, in three ages [0411, 2026-12-09]
 - The developer's call: "an overview of what the game has to offer"; free rein on how. The journal had 26
   entries for 168 made things.
 - **The ages** are progression.md's three: `age` is `steam`, `electric` or `space` (was a list of seven from
@@ -759,13 +759,14 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   charcoal, bucket, tin, bronze, bloomery, iron tools, glass, portable boiler, shafts, trip hammer, pipes and
   gauges, wire drawer, leather, bellows, blast furnace, steel boiler, dynamo, vacuum pump, lead, circuit; copper
   cable, electric lamp; space suit, electrolyser, silicon, solar panel, rocket propellant.
-- **The file's order is the order the goal walks** (ADR 0409): the first main entry that can be done next, so a
+- **The file's order is the order the goal walks** (ADR 0410): the first main entry that can be done next, so a
   main entry stands after the entries whose things its recipe takes. The review found the wire drawer (iron
   plates, from a trip hammer on a turning shaft) before anything that turns one: the portable boiler now comes
   before the shafts, and the bucket, the pipes and gauges and leather joined the path because the boiler, the
   bellows and the pumps take them.
 - **A lead is what must be had first** (an ingredient, a station, a tool, power), the review's rule: six leads that
-  were only themes were changed (the shafts hang on the boiler, rails on the bloomery, the steam gear on steel).
+  were only themes were changed (the shafts hang on the boiler and the planks they are sawn from, rails on the
+  bloomery, the steam gear on steel).
 - **The maps:** the Steam Age's is 10 columns by 12 rows, as wide as the field at 1280 x 720 and scrolled down
   by the wheel; a test holds that no line crosses a node.
 - The review also corrected four sentences against the recipes (the bed, the fibre clothes' bench, the water

@@ -372,14 +372,14 @@ mod tests {
         assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
     }
 
-    /// ADR 0284: a log of any kind worked in a lit fire turns into two charcoal at 400 C, the ledger exact; charcoal
+    /// ADR 0284: a log of any kind worked in a lit fire turns into a charcoal at 400 C, the ledger exact; charcoal
     /// is a fuel hotter than coal, past a bloomery's 1400 C (a log's fire is not).
     #[test]
     fn a_log_in_a_fire_turns_to_charcoal_and_charcoal_burns_past_a_bloomerys_heat() {
         let coal = id("charcoal");
         for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
             let w = RECIPES.works.iter().find(|w| w.input.0 == id(log) && w.mould.is_none()).unwrap_or_else(|| panic!("no charcoal from {log}"));
-            assert_eq!((w.input.1, w.with, w.out, w.heat), (1, None, (coal, 2), 400.0), "{log}");
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (1, None, (coal, 1), 400.0), "{log}");
         }
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
         let mut c = holding(&[(IN, "oak log", 1), (FUEL, "stick", 4)]);
@@ -389,8 +389,8 @@ mod tests {
         for (k, d) in sparked.into_iter().chain((0..(40.0 / 0.05) as u32).flat_map(|_| c.step(f, &RECIPES, 0.05, 1.0))) {
             *led.entry(k).or_default() += d;
         }
-        assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 2))), "{c:?}");
-        assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 2)].into_iter().collect::<Ledger>());
+        assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 1))), "{c:?}");
+        assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 1)].into_iter().collect::<Ledger>());
         let (char, log, lump) = (RECIPES.fuel(coal).expect("charcoal burns"), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("coal lump")).unwrap());
         assert!(char.heat >= 1400.0 && char.heat > lump.heat && log.heat < 1400.0, "{} {} {}", char.heat, lump.heat, log.heat);
         // not in a crucible (ADR 0324: it works only the metals)
@@ -504,7 +504,7 @@ mod tests {
         }
     }
 
-    /// ADR 0284: the iron tools are made from ingots and sticks at the workbench (iron does not melt in a bloomery,
+    /// ADR 0284: the iron tools are made from ingots and sticks under a hammer at the workbench (iron does not melt in a bloomery,
     /// so it is not cast), weigh what made them, and beat bronze: grade 3, more uses, faster; an iron pick takes
     /// the grade 3 rock.
     #[test]
@@ -515,7 +515,9 @@ mod tests {
             let r = RECIPES.named(n).unwrap_or_else(|| panic!("no recipe {n}"));
             let count = |i: &str| r.cells.iter().flatten().filter(|c| c.as_slice() == [id(i)]).count();
             assert!(r.bench() && r.out == (id(n), 1) && count("iron ingot") == ingots && count("stick") > 0, "{n}");
-            assert_eq!(r.cells.iter().flatten().count(), ingots + count("stick"), "{n}: only ingots and sticks");
+            // (and a hammer that stays, the developer 2026-12-09)
+            let taken = r.cells.iter().zip(&r.kept).filter(|(c, k)| c.is_some() && !**k).count();
+            assert_eq!(taken, ingots + count("stick"), "{n}: only ingots and sticks are taken");
             let t = tool(n);
             assert!(t.grade == 3 && t.uses > bronze.uses && t.speed > bronze.speed && t.leaves == Some(id("stick")), "{n}: {t:?}");
             let m = crate::recipes::mass;

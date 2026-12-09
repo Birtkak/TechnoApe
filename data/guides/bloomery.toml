@@ -28,5 +28,5 @@ text = "It melts glass too: four sand in one input and one limestone rubble in t
 callout = [{ at = [3, 0, 2], text = "4 sand, 1 limestone: 3 glass" }]
 
 [[step]]
-text = "Iron does not melt here, so it is not cast: ingots and sticks at the workbench make the iron tools."
+text = "Iron does not melt here, so it is not cast: ingots and sticks under a hammer at the workbench make the iron tools."
 callout = [{ at = [0, 0, 2], text = "pick, axe, shovel, knife, hammer" }]

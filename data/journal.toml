@@ -6,7 +6,7 @@
 # checked (`look:block:<block>`, `have:<item>`), but gate nothing and may be left out. `points_at` lists the entries
 # the page leads to. `do:`, `see:` and `need:` stay refused.
 # `age`: the age it belongs to (docs/design/progression.md): steam, electric or space. A tab an age in the book.
-# The file's order is the order the goal walks the main path (ADR 0409): the first main entry that can be done next,
+# The file's order is the order the goal walks the main path (ADR 0410): the first main entry that can be done next,
 # so a main entry stands after the entries whose things its own recipe takes. A lead (`points_at`) is an ingredient,
 # a station, a tool or power: what must be had first.
 # The book's map (ADR 0403): `group` is one of the [[group]] rows (the colour of the entry's node and of the
@@ -201,7 +201,7 @@ question = "A saw would turn a log into boards."
 text = "The copper saw over a log cuts four planks and stays. Planks make chairs, tables, doors and chests at the workbench."
 noticed_by = ["have:copper saw"]
 known_by = ["have:planks"]
-points_at = ["chest", "furniture"]
+points_at = ["shafts", "chest", "furniture"]
 group = "wood"
 main = true
 at = [4, 6]
@@ -211,7 +211,7 @@ name = "charcoal"
 age = "steam"
 title = "Charcoal"
 question = "A log left in the embers comes out black and light."
-text = "A log in a lit fire's input chars at 400 C into two charcoal. Charcoal burns hotter than coal, to 1450 C: the heat a bloomery needs for iron."
+text = "A log in a lit fire's input chars at 400 C into a charcoal. Charcoal burns hotter than coal, to 1450 C: the heat a bloomery needs for iron."
 noticed_by = ["have:campfire", "have:crucible"]
 known_by = ["have:charcoal"]
 points_at = ["bloomery"]
@@ -274,7 +274,7 @@ name = "iron-tools"
 age = "steam"
 title = "Iron tools"
 question = "Iron will not melt in a bloomery. How is it shaped?"
-text = "Iron ingots beaten onto sticks at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
+text = "Iron ingots beaten onto sticks under a hammer at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
 known_by = ["have:iron pick", "have:iron axe", "have:iron shovel", "have:iron knife", "have:iron hammer"]
 group = "metal"
 main = true
@@ -309,7 +309,7 @@ name = "shafts"
 age = "steam"
 title = "Shafts and gears"
 question = "How does the turning reach the machine?"
-text = "Two logs squared end to end make four wooden shafts. A gearbox turns a line round a corner, up or down, or branches it. A step gear turns one end twice as fast with half the torque, a clutch parts and joins a line, and a flywheel stores spin to carry the machines on."
+text = "Two planks end to end make two wooden shafts. A gearbox turns a line round a corner, up or down, or branches it. A step gear turns one end twice as fast with half the torque, a clutch parts and joins a line, and a flywheel stores spin to carry the machines on."
 known_by = ["have:wooden shaft", "have:gearbox", "have:clutch", "have:step gear", "have:flywheel"]
 points_at = ["trip-hammer", "sawmill", "crusher", "chute-conveyor", "water-wheel"]
 group = "machines"
@@ -614,7 +614,7 @@ name = "steel-tools"
 age = "steam"
 title = "Steel tools"
 question = "Steel would outlast iron."
-text = "Steel ingots beaten onto sticks make the steel pick, axe, shovel, knife, hammer and hoe, in the same patterns as iron's. A trip hammer makes steel plates."
+text = "Steel ingots beaten onto sticks under a hammer make the steel pick, axe, shovel, knife, hammer and hoe, in the same patterns as iron's. A trip hammer makes steel plates."
 known_by = ["have:steel pick", "have:steel axe", "have:steel shovel", "have:steel knife", "have:steel hammer", "have:steel hoe"]
 points_at = ["steam-gear", "steam-digger"]
 group = "metal"

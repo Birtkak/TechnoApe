@@ -723,7 +723,7 @@ impl App {
                 // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
                 Recv::Msg(ToClient::Journal(v)) => {
                     let new = self.book.take(&v);
-                    // an entry done in play shows on the goal's card with a sound (ADR 0409); a save's ticks come
+                    // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come
                     // as one message at the join and are no news
                     // shortcut: told apart by the ape standing in the world and the message's size, so a join's
                     // few ticks can show as just done; have the server mark its first message when that is seen
