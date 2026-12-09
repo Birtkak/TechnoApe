@@ -236,32 +236,34 @@ fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
 }
 
 /// What making `item` takes, each thing with how many it takes and how many `held` says the ape has: the things
-/// of its grid recipe (a cell that takes any of several counts as the one held, else as its first; a tool that
-/// stays counts once), else its furnace work's input, what goes in with it and its mould. Nothing for a thing
-/// that is only found.
+/// of its grid recipe, else its furnace work's input, what goes in with it and its mould. A cell that takes any
+/// of several things (any log) shows as the one held, else as its first, and counts all of them held (the
+/// review: an oak log and a birch log are two logs); a tool that stays counts once. Nothing for a thing that is
+/// only found.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
-    let mut v: Vec<(u16, u32)> = Vec::new();
-    let mut add = |i: u16, n: u32, once: bool| match v.iter_mut().find(|x| x.0 == i) {
+    // what a cell takes (any one of them), and how many such cells
+    let mut v: Vec<(Vec<u16>, u32)> = Vec::new();
+    let mut add = |any: &[u16], n: u32, once: bool| match v.iter_mut().find(|x| x.0 == any) {
         Some(x) if !once => x.1 += n,
         Some(_) => {}
-        None => v.push((i, n)),
+        None => v.push((any.to_vec(), n)),
     };
     if let Some(r) = RECIPES.making(item) {
         for (c, kept) in r.cells.iter().zip(&r.kept) {
-            if let Some(i) = c.as_ref().and_then(|c| c.iter().copied().find(|i| held(*i) > 0).or(c.first().copied())) {
-                add(i, 1, *kept);
+            if let Some(c) = c.as_ref().filter(|c| !c.is_empty()) {
+                add(c, 1, *kept);
             }
         }
     } else if let Some(w) = RECIPES.work_making(item) {
-        add(w.input.0, w.input.1 as u32, false);
+        add(&[w.input.0], w.input.1 as u32, false);
         if let Some((i, n)) = w.with {
-            add(i, n as u32, false);
+            add(&[i], n as u32, false);
         }
         if let Some(m) = w.mould {
-            add(m, 1, true);
+            add(&[m], 1, true);
         }
     }
-    v.into_iter().map(|(i, n)| (i, n, held(i))).collect()
+    v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
 }
 
 /// Whether `item` is made (in the grid or a furnace) rather than found.
@@ -1059,7 +1061,8 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         p.rect(x, y, w, h, [DONE[0], DONE[1], DONE[2], 0.3 * a], 0);
     }
     p.rect(x, y, 3.0, h, accent, 0);
-    let nr = [x + 14.0, y + ((h - NODE) / 2.0).floor(), NODE, NODE];
+    // (beside the three lines, clear of the row of what it takes under them: the review)
+    let nr = [x + 14.0, y + ((CARD.1 - NODE) / 2.0).floor() - 2.0, NODE, NODE];
     node(p, nr, rim(e), colour(e), e.icon, false, false, look);
     if done {
         tick(p, nr);
@@ -1508,7 +1511,9 @@ mod tests {
         assert!(!none.is_empty() && none.iter().all(|n| n.1 >= 1 && n.2 == 0), "{none:?}");
         let cells = RECIPES.making(bench).unwrap().cells.iter().flatten().count() as u32;
         assert_eq!(none.iter().map(|n| n.1).sum::<u32>(), cells, "a thing a cell");
-        assert!(needs(bench, &|_| 7).iter().all(|n| n.2 == 7));
+        // a cell that takes any of several things counts all of them held: one of each is two
+        let alts = RECIPES.making(bench).unwrap().cells.iter().flatten().map(|c| c.len() as u32).max().unwrap();
+        assert!(needs(bench, &|_| 1).iter().map(|n| n.2).max() == Some(alts), "{:?}", needs(bench, &|_| 1));
         assert!(needs(item("flint"), &|_| 0).is_empty());
         let mut b = Book::default();
         b.track(k("workbench"));

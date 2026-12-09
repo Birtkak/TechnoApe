@@ -6,7 +6,9 @@
 # checked (`look:block:<block>`, `have:<item>`), but gate nothing and may be left out. `points_at` lists the entries
 # the page leads to. `do:`, `see:` and `need:` stay refused.
 # `age`: the age it belongs to (docs/design/progression.md): steam, electric or space. A tab an age in the book.
-# The file's order is the order the goal walks the main path (ADR 0409): the first main entry that can be done next.
+# The file's order is the order the goal walks the main path (ADR 0409): the first main entry that can be done next,
+# so a main entry stands after the entries whose things its own recipe takes. A lead (`points_at`) is an ingredient,
+# a station, a tool or power: what must be had first.
 # The book's map (ADR 0403): `group` is one of the [[group]] rows (the colour of the entry's node and of the
 # lines it sends out), `at` its cell on its age's map (column, row; left out, it stands on a shelf under the placed
 # ones), `icon` the block or item its node shows (left out, the first thing `known_by` has). A line runs from an
@@ -98,19 +100,10 @@ question = "A flint bound to a stick would reach further than a hand."
 text = "Flint tied with plant fibre onto a stick at the workbench makes a pick, an axe or a shovel; a flint on a stick is a knife."
 noticed_by = ["have:stick"]
 known_by = ["have:flint pick", "have:flint axe", "have:flint shovel", "have:flint knife"]
+points_at = ["leather"]
 group = "wood"
 main = true
 at = [2, 0]
-
-[[entry]]
-name = "torch"
-age = "steam"
-title = "Torches"
-question = "A fire you can carry and stand on a wall?"
-text = "Two plant fibre make tinder, and tinder on a stick makes four torches by hand. A lump of coal on a stick makes four coal torches, a little brighter."
-known_by = ["have:torch", "have:coal torch", "have:tinder"]
-group = "fire"
-at = [2, 1]
 
 [[entry]]
 name = "campfire"
@@ -149,7 +142,7 @@ known_by = ["have:clay"]
 points_at = ["crucible"]
 group = "fire"
 main = true
-at = [0, 5]
+at = [0, 6]
 
 [[entry]]
 name = "copper"
@@ -159,10 +152,10 @@ question = "Green stones in the stream bed. Heavy."
 text = "The green stone holds copper: heated in a crucible with charcoal it gives soft red metal."
 noticed_by = ["look:block:malachite", "look:block:copper gravel", "have:copper nugget", "have:malachite"]
 known_by = ["have:copper ingot"]
-points_at = ["crucible", "bucket", "tin"]
+points_at = ["crucible", "bucket"]
 group = "metal"
 main = true
-at = [0, 6]
+at = [0, 7]
 
 [[entry]]
 name = "crucible"
@@ -174,7 +167,7 @@ known_by = ["have:crucible"]
 points_at = ["clay-mould"]
 group = "fire"
 main = true
-at = [1, 5]
+at = [1, 6]
 
 [[entry]]
 name = "clay-mould"
@@ -186,7 +179,7 @@ known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mou
 points_at = ["copper-tools"]
 group = "fire"
 main = true
-at = [2, 5]
+at = [2, 6]
 
 [[entry]]
 name = "copper-tools"
@@ -198,7 +191,7 @@ known_by = ["have:copper pick", "have:copper axe", "have:copper shovel", "have:c
 points_at = ["planks"]
 group = "metal"
 main = true
-at = [3, 5]
+at = [3, 6]
 
 [[entry]]
 name = "planks"
@@ -208,10 +201,10 @@ question = "A saw would turn a log into boards."
 text = "The copper saw over a log cuts four planks and stays. Planks make chairs, tables, doors and chests at the workbench."
 noticed_by = ["have:copper saw"]
 known_by = ["have:planks"]
-points_at = ["chest", "shafts"]
+points_at = ["chest", "furniture"]
 group = "wood"
 main = true
-at = [4, 5]
+at = [4, 6]
 
 [[entry]]
 name = "charcoal"
@@ -227,6 +220,18 @@ main = true
 at = [2, 3]
 
 [[entry]]
+name = "bucket"
+age = "steam"
+title = "Bucket"
+question = "Water runs through the fingers."
+text = "Three copper ingots beaten into a pail at the workbench: a bucket takes up a block of water and pours it back."
+known_by = ["have:bucket", "have:water bucket"]
+points_at = ["portable-boiler"]
+group = "metal"
+main = true
+at = [1, 7]
+
+[[entry]]
 name = "tin"
 age = "steam"
 title = "Tin"
@@ -237,7 +242,7 @@ known_by = ["have:tin ingot"]
 points_at = ["bronze"]
 group = "metal"
 main = true
-at = [1, 7]
+at = [1, 8]
 
 [[entry]]
 name = "bronze"
@@ -249,7 +254,7 @@ known_by = ["have:bronze ingot"]
 points_at = ["portable-boiler", "bronze-tools"]
 group = "metal"
 main = true
-at = [2, 7]
+at = [2, 8]
 
 [[entry]]
 name = "bloomery"
@@ -259,7 +264,7 @@ question = "Red-brown stone that no log fire will give up. Hotter, then?"
 text = "A row of three clay over loose stone at the workbench makes a bloomery, a furnace to 1400 C. On charcoal, bog iron, haematite rubble or four iron pebbles come out as iron ingots."
 noticed_by = ["look:block:bog iron", "look:block:hematite", "have:iron pebble", "have:bog iron"]
 known_by = ["have:bloomery"]
-points_at = ["iron-tools", "glass"]
+points_at = ["iron-tools", "glass", "rails-carts"]
 group = "metal"
 main = true
 at = [3, 3]
@@ -271,7 +276,6 @@ title = "Iron tools"
 question = "Iron will not melt in a bloomery. How is it shaped?"
 text = "Iron ingots beaten onto sticks at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
 known_by = ["have:iron pick", "have:iron axe", "have:iron shovel", "have:iron knife", "have:iron hammer"]
-points_at = ["rails-carts"]
 group = "metal"
 main = true
 at = [4, 3]
@@ -289,6 +293,18 @@ main = true
 at = [4, 4]
 
 [[entry]]
+name = "portable-boiler"
+age = "steam"
+title = "Portable boiler"
+question = "Fire under water, and the lid lifts."
+text = "Three bronze ingots, a bucket and three stone rubble make a boiler. Put a water bucket and fuel in it and light it: in about 20 seconds it has steam up and turns a shaft, enough for one or two small machines. A full bucket lasts 10 minutes, and run dry it stops."
+known_by = ["have:portable boiler"]
+points_at = ["shafts"]
+group = "power"
+main = true
+at = [3, 8]
+
+[[entry]]
 name = "shafts"
 age = "steam"
 title = "Shafts and gears"
@@ -298,7 +314,7 @@ known_by = ["have:wooden shaft", "have:gearbox", "have:clutch", "have:step gear"
 points_at = ["trip-hammer", "sawmill", "crusher", "chute-conveyor", "water-wheel"]
 group = "machines"
 main = true
-at = [4, 6]
+at = [4, 7]
 
 [[entry]]
 name = "trip-hammer"
@@ -310,7 +326,19 @@ known_by = ["have:trip hammer", "have:copper plate", "have:bronze plate", "have:
 points_at = ["wire-drawer", "bellows", "pressure-gear"]
 group = "machines"
 main = true
-at = [5, 6]
+at = [5, 7]
+
+[[entry]]
+name = "pressure-gear"
+age = "steam"
+title = "Pipes, gauges and pumps"
+question = "Steam needs to be piped, measured and fed."
+text = "Three copper plates make three copper pipe, and four bronze plates round a hole make four bronze cogs. Blown glass, a copper plate and a pipe make a pressure gauge, seven steel plates and a pipe a pressure tank. A pump beside a boiler, on a shaft, with water within 8 blocks, keeps the boiler's bucket full."
+known_by = ["have:copper pipe", "have:bronze cog", "have:pressure gauge", "have:pressure tank", "have:pump"]
+points_at = ["bellows", "steel-boiler"]
+group = "machines"
+main = true
+at = [6, 10]
 
 [[entry]]
 name = "wire-drawer"
@@ -322,18 +350,19 @@ known_by = ["have:wire drawer", "have:copper wire"]
 points_at = ["dynamo", "copper-cable"]
 group = "machines"
 main = true
-at = [6, 6]
+at = [6, 7]
 
 [[entry]]
-name = "portable-boiler"
+name = "leather"
 age = "steam"
-title = "Portable boiler"
-question = "Fire under water, and the lid lifts."
-text = "Three bronze ingots, a bucket and three stone rubble make a boiler. Put a water bucket and fuel in it and light it: in about 20 seconds it has steam up and turns a shaft, enough for one or two small machines. A full bucket lasts 10 minutes, and run dry it stops."
-known_by = ["have:portable boiler"]
-group = "power"
+title = "Leather"
+question = "A hide is tough, and it stinks. Can it be made to last?"
+text = "A flint knife over a hide scrapes two leather and is worn a little, not used up. Leather makes a cap, a chestpiece, pants and boots, warmer than fibre: the cap by 2 C, the chestpiece by 5 C."
+known_by = ["have:leather", "have:leather cap", "have:leather chestpiece", "have:leather pants", "have:leather boots"]
+points_at = ["packs", "copper-armour"]
+group = "gear"
 main = true
-at = [3, 7]
+at = [3, 2]
 
 [[entry]]
 name = "bellows"
@@ -345,7 +374,7 @@ known_by = ["have:bellows"]
 points_at = ["blast-furnace"]
 group = "machines"
 main = true
-at = [6, 8]
+at = [6, 9]
 
 [[entry]]
 name = "blast-furnace"
@@ -357,7 +386,7 @@ known_by = ["have:blast furnace", "have:steel ingot"]
 points_at = ["steel-tools", "steel-boiler"]
 group = "metal"
 main = true
-at = [7, 8]
+at = [7, 9]
 
 [[entry]]
 name = "steel-boiler"
@@ -366,10 +395,9 @@ title = "The steel boiler"
 question = "A boiler as big as a room would give far more."
 text = "A steel firebox on a portable boiler, in the middle of the bottom layer of a 3 by 3 by 3 block of 26 boiler casings, becomes a boiler of 3000 W by shaft, a bucket in 5 minutes. Unused steam raises its pressure and it bursts at 20 bar, so a safety valve goes in a casing's place on top."
 known_by = ["have:steel firebox", "have:boiler casing", "have:safety valve", "have:steel boiler"]
-points_at = ["steam-gear", "steam-digger"]
 group = "power"
 main = true
-at = [8, 9]
+at = [8, 10]
 
 [[entry]]
 name = "dynamo"
@@ -381,7 +409,7 @@ known_by = ["have:dynamo"]
 points_at = ["vacuum-pump"]
 group = "power"
 main = true
-at = [7, 6]
+at = [7, 7]
 
 [[entry]]
 name = "vacuum-pump"
@@ -393,7 +421,7 @@ known_by = ["have:vacuum pump", "have:open tube"]
 points_at = ["circuit"]
 group = "power"
 main = true
-at = [8, 6]
+at = [8, 7]
 
 [[entry]]
 name = "lead"
@@ -406,7 +434,7 @@ known_by = ["have:lead ingot", "have:solder"]
 points_at = ["circuit"]
 group = "metal"
 main = true
-at = [9, 5]
+at = [9, 6]
 
 [[entry]]
 name = "circuit"
@@ -417,7 +445,17 @@ text = "A glass bulb with a filament and a plate, pumped empty by a vacuum pump,
 known_by = ["have:vacuum tube", "have:circuit"]
 group = "power"
 main = true
-at = [9, 6]
+at = [9, 7]
+
+[[entry]]
+name = "torch"
+age = "steam"
+title = "Torches"
+question = "A fire you can carry and stand on a wall?"
+text = "Two plant fibre make tinder, and tinder on a stick makes four torches by hand. A lump of coal on a stick makes four coal torches, a little brighter."
+known_by = ["have:torch", "have:coal torch", "have:tinder"]
+group = "fire"
+at = [2, 1]
 
 [[entry]]
 name = "food"
@@ -428,7 +466,7 @@ text = "Berries and mushrooms fill the belly a little. Held and used, they are e
 known_by = ["have:berries", "have:mushroom"]
 points_at = ["wild-crops"]
 group = "food"
-at = [0, 9]
+at = [0, 10]
 
 [[entry]]
 name = "wild-crops"
@@ -439,7 +477,7 @@ text = "Wild potatoes grow in temperate woods and grassland, wild carrots in col
 known_by = ["have:potato", "have:carrot"]
 points_at = ["farming"]
 group = "food"
-at = [1, 9]
+at = [1, 10]
 
 [[entry]]
 name = "farming"
@@ -449,29 +487,17 @@ question = "Could these be grown where they are wanted?"
 text = "A hoe turns dirt or grass into farmland; a potato or a carrot used on it is planted. Potatoes grow in spring and autumn and die in frost; carrots grow in spring and summer and stand a light frost. Ripe, a plant gives two to four."
 known_by = ["have:flint hoe", "have:copper hoe", "have:bronze hoe", "have:iron hoe", "have:steel hoe"]
 group = "food"
-at = [2, 9]
+at = [2, 10]
 
 [[entry]]
 name = "fibre-clothes"
 age = "steam"
 title = "Fibre clothes"
 question = "Woven grass would keep the cold off."
-text = "Plant fibre makes a cap, a shirt, pants and boots at the workbench or by hand. Worn, they keep you warmer: the cap by 1 C, the shirt by 2.5 C. Right click with one in hand puts it on."
+text = "Plant fibre makes a cap, a shirt, pants and boots at the workbench. Worn, they keep you warmer: the cap by 1 C, the shirt by 2.5 C. Right click with one in hand puts it on."
 known_by = ["have:fibre cap", "have:fibre shirt", "have:fibre pants", "have:fibre boots"]
-points_at = ["leather"]
 group = "gear"
 at = [2, 2]
-
-[[entry]]
-name = "leather"
-age = "steam"
-title = "Leather"
-question = "A hide is tough, and it stinks. Can it be made to last?"
-text = "A flint knife over a hide scrapes two leather and is worn a little, not used up. Leather makes a cap, a chestpiece, pants and boots, warmer than fibre: the cap by 2 C, the chestpiece by 5 C."
-known_by = ["have:leather", "have:leather cap", "have:leather chestpiece", "have:leather pants", "have:leather boots"]
-points_at = ["packs", "copper-armour"]
-group = "gear"
-at = [3, 2]
 
 [[entry]]
 name = "packs"
@@ -494,35 +520,24 @@ group = "gear"
 at = [4, 1]
 
 [[entry]]
-name = "bucket"
-age = "steam"
-title = "Bucket"
-question = "Water runs through the fingers."
-text = "Three copper ingots beaten into a pail at the workbench: a bucket takes up a block of water and pours it back."
-known_by = ["have:bucket", "have:water bucket"]
-group = "metal"
-at = [1, 6]
-
-[[entry]]
 name = "chest"
 age = "steam"
 title = "Chest"
 question = "The hands are full. Somewhere to keep things?"
 text = "Eight planks round an empty middle make a chest of 18 slots. It keeps what is put in it where it stands."
 known_by = ["have:chest"]
-points_at = ["furniture"]
 group = "wood"
-at = [5, 5]
+at = [5, 6]
 
 [[entry]]
 name = "furniture"
 age = "steam"
 title = "Furniture and doors"
 question = "Planks could be a seat, a bed, a door."
-text = "At the workbench planks make a chair, a table and a wooden door, and planks over plant fibre a bed. Seven sticks make three ladders: place one against a wall, walk into it and climb."
+text = "At the workbench planks make a chair, a table and a wooden door, and plant fibre over planks a bed. Seven sticks make three ladders: place one against a wall, walk into it and climb."
 known_by = ["have:bed", "have:chair", "have:table", "have:wooden door", "have:ladder"]
 group = "wood"
-at = [6, 5]
+at = [5, 5]
 
 [[entry]]
 name = "bronze-tools"
@@ -532,17 +547,17 @@ question = "Copper casts into heads. Would bronze?"
 text = "Cast bronze ingots into the same moulds as copper at 950 C: a pick or axe head takes 2 ingots, a shovel head or knife blade 1, a hammer head 3. A head above a stick makes the tool. Bronze prospects farther than copper, 32 metres."
 known_by = ["have:bronze pick", "have:bronze axe", "have:bronze shovel", "have:bronze knife", "have:bronze hammer"]
 group = "metal"
-at = [3, 8]
+at = [2, 9]
 
 [[entry]]
 name = "rails-carts"
 age = "steam"
 title = "Rails and carts"
 question = "Ore does not need to be carried by hand."
-text = "Six iron ingots round a stick make 16 rails. A driven rail on a turning shaft pulls a cart along at 8 m/s off one boiler. A minecart of iron plates carries you, and an ore cart, a chest over a minecart, carries 27 stacks."
+text = "Six iron ingots round a stick make 16 rails. A driven rail on a turning shaft pulls a cart along at up to 8 m/s. A minecart of iron plates carries you, and an ore cart, a chest over a minecart, carries 27 stacks."
 known_by = ["have:rail", "have:driven rail", "have:minecart", "have:ore cart"]
 group = "machines"
-at = [5, 3]
+at = [4, 5]
 
 [[entry]]
 name = "telescope"
@@ -562,7 +577,7 @@ question = "Planks by the stack, without a hand on the saw."
 text = "A plank table with a copper saw blade on a shaft. Any log put in gives four planks in 3 seconds at full rate, and no saw wears. Chutes can feed and empty it."
 known_by = ["have:sawmill"]
 group = "machines"
-at = [5, 7]
+at = [5, 8]
 
 [[entry]]
 name = "crusher"
@@ -572,7 +587,7 @@ question = "Can a stone give more metal than a fire gets out of it?"
 text = "A plank frame over a stone bed, its roller toothed with copper: on a turning shaft it crushes ore rubble into twice its weight of crushed ore, faster the faster the shaft turns. You can do without it, but with it every stone gives two ingots."
 known_by = ["have:crusher"]
 group = "machines"
-at = [5, 8]
+at = [5, 9]
 
 [[entry]]
 name = "chute-conveyor"
@@ -582,27 +597,17 @@ question = "Let the work carry itself from machine to machine."
 text = "A chute passes one item every half second from the chest or furnace over it to the one under it. A conveyor, a leather belt on rollers, runs the way you looked when placing it while a shaft turns it, about a metre a second, and carries items and whoever stands on it."
 known_by = ["have:chute", "have:conveyor"]
 group = "machines"
-at = [5, 9]
+at = [5, 10]
 
 [[entry]]
 name = "water-wheel"
 age = "steam"
 title = "Water wheel"
 question = "A river never stops pushing."
-text = "Planks round a hub of sticks make a water wheel. Set in a running river, with wooden shafts in line along its axle, it turns the shafts, faster in a brisker stream and not at all in still water."
+text = "Planks and sticks set in a ring make a water wheel. Set in a running river, with wooden shafts in line along its axle, it turns the shafts, faster in a brisker stream and not at all in still water."
 known_by = ["have:water wheel"]
 group = "machines"
-at = [5, 10]
-
-[[entry]]
-name = "pressure-gear"
-age = "steam"
-title = "Pipes, gauges and pumps"
-question = "Steam needs to be piped, measured and fed."
-text = "Three copper plates make three copper pipe, and four bronze plates round a hole make four bronze cogs. Blown glass, a copper plate and a pipe make a pressure gauge, seven steel plates and a pipe a pressure tank. A pump beside a boiler, on a shaft, with water within 8 blocks, keeps the boiler's bucket full."
-known_by = ["have:copper pipe", "have:bronze cog", "have:pressure gauge", "have:pressure tank", "have:pump"]
-group = "machines"
-at = [6, 9]
+at = [5, 11]
 
 [[entry]]
 name = "steel-tools"
@@ -611,8 +616,9 @@ title = "Steel tools"
 question = "Steel would outlast iron."
 text = "Steel ingots beaten onto sticks make the steel pick, axe, shovel, knife, hammer and hoe, in the same patterns as iron's. A trip hammer makes steel plates."
 known_by = ["have:steel pick", "have:steel axe", "have:steel shovel", "have:steel knife", "have:steel hammer", "have:steel hoe"]
+points_at = ["steam-gear", "steam-digger"]
 group = "metal"
-at = [8, 8]
+at = [8, 9]
 
 [[entry]]
 name = "steam-gear"
@@ -641,7 +647,7 @@ title = "Copper cable"
 question = "How does the power get from here to there?"
 text = "Three coils of copper wire make three copper cable. Machines that touch face to face, or through cable, form one network: power goes first to its lamps, what is left into its stores, and at night the stores give it back."
 known_by = ["have:copper cable"]
-points_at = ["electric-lamp", "electric-flywheel"]
+points_at = ["electric-lamp"]
 group = "power"
 main = true
 at = [0, 0]
@@ -653,6 +659,7 @@ title = "Electric lamp"
 question = "Light with no flame to feed."
 text = "A glass over a coil of copper wire makes an electric lamp. It draws 60 W and lights only while it has all of it."
 known_by = ["have:electric lamp"]
+points_at = ["electric-flywheel"]
 group = "power"
 main = true
 at = [1, 0]
@@ -665,7 +672,7 @@ question = "What lights the lamp at night?"
 text = "A rotor of iron plates round a copper ingot stores 9 MJ, about ten lamps through Luna's night. The network fills it by day from its panels and gives it back by night."
 known_by = ["have:electric flywheel"]
 group = "power"
-at = [1, 1]
+at = [2, 0]
 
 [[entry]]
 name = "space-suit"
@@ -749,7 +756,7 @@ name = "helium-3"
 age = "space"
 title = "Helium-3"
 question = "The solar wind left something in the dust."
-text = "Mare regolith, the high-titanium dust of Luna, heated to 700 C in a bloomery gives up its helium-3. A block gives a few milligrams. It is kept as fuel for fusion later."
+text = "Mare regolith, the high-titanium dust of Luna, heated to 700 C in a bloomery gives up its helium-3. A block gives 16 milligrams. It is kept as fuel for fusion later."
 known_by = ["have:helium-3"]
 group = "space"
 at = [1, 4]

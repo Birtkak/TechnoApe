@@ -754,15 +754,23 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   blast furnace, steam gear, rails), the Electric age 3 (cable, lamp, flywheel), the Space age 8 (the suit, the
   electrolyser and tanks, silicon, the solar panel, propellant and Luna's minerals: they are made from what Luna
   holds). Three groups more: gear, machines, space. Their words are drafts, as the file's first 26.
-- **The main path** (replaces 0408's pick; Claude's, to be corrected by the developer), 36 entries: flint, plant
+- **The main path** (replaces 0408's pick; Claude's, to be corrected by the developer), 39 entries: flint, plant
   fibre, workbench, flint tools, campfire, fire making, clay, copper, crucible, clay mould, copper tools, planks,
-  charcoal, tin, bronze, bloomery, iron tools, glass, shafts, trip hammer, wire drawer, portable boiler, bellows,
-  blast furnace, steel boiler, dynamo, vacuum pump, lead, circuit; copper cable, electric lamp; space suit,
-  electrolyser, silicon, solar panel, rocket propellant. Planks, tin and bronze joined it: the shafts and the
-  boiler need them.
-- **The file's order is the order the goal walks** (ADR 0409): the first main entry that can be done next.
-- **The maps:** the Steam Age's is 10 columns by 11 rows, as wide as the field at 1280 x 720 and scrolled down
+  charcoal, bucket, tin, bronze, bloomery, iron tools, glass, portable boiler, shafts, trip hammer, pipes and
+  gauges, wire drawer, leather, bellows, blast furnace, steel boiler, dynamo, vacuum pump, lead, circuit; copper
+  cable, electric lamp; space suit, electrolyser, silicon, solar panel, rocket propellant.
+- **The file's order is the order the goal walks** (ADR 0409): the first main entry that can be done next, so a
+  main entry stands after the entries whose things its recipe takes. The review found the wire drawer (iron
+  plates, from a trip hammer on a turning shaft) before anything that turns one: the portable boiler now comes
+  before the shafts, and the bucket, the pipes and gauges and leather joined the path because the boiler, the
+  bellows and the pumps take them.
+- **A lead is what must be had first** (an ingredient, a station, a tool, power), the review's rule: six leads that
+  were only themes were changed (the shafts hang on the boiler, rails on the bloomery, the steam gear on steel).
+- **The maps:** the Steam Age's is 10 columns by 12 rows, as wide as the field at 1280 x 720 and scrolled down
   by the wheel; a test holds that no line crosses a node.
+- The review also corrected four sentences against the recipes (the bed, the fibre clothes' bench, the water
+  wheel, the rails' speed, helium-3's yield). Not checked against code by anyone: the chutes' and conveyor's
+  pace, the digger's bore, the boiler's time to steam.
 - Not done: entries for things found and not made (ores, rocks, creatures); the rocket (not in the game);
   pictures for the things that have none (the tanks, silicon: they show as plain blocks).
 
