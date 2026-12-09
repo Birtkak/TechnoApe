@@ -619,7 +619,9 @@ impl Items {
         for (name, list) in &f.tabs {
             let t = tab(name).ok_or(format!("tabs: '{name}' is no tab of blocks ({:?})", &TABS[..TABS.len() - 1]))?;
             for n in list {
-                let id = block(n).filter(|id| listed.iter().all(|l| l.0 != *id)).ok_or(format!("tabs.{name}: no block '{n}', or it is listed twice"))?;
+                // (a block that drops another is no item to take, as below)
+                let id = BLOCKS.placeable().find(|d| d.name == *n && d.drops.is_none()).map(|d| d.id);
+                let id = id.filter(|id| listed.iter().all(|l| l.0 != *id)).ok_or(format!("tabs.{name}: no block '{n}' to take, or it is listed twice"))?;
                 listed.push((id, t));
             }
         }
@@ -1135,6 +1137,8 @@ made=['stone']", "no tab"),
             ("[tabs]
 building=['stone']
 decoration=['stone']", "twice"),
+            ("[tabs]
+building=['open wooden door']", "to take"),
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'\nhead='bone'", "material"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nlook='stone'\ntool='pick'\nhead='m'", "stacks by one"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='spoon'\nhead='m'", "tool"),
