@@ -134,10 +134,10 @@ screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a
 scrollbar, and a tooltip on an item (its name and what a click does).
 - Replaces: 0143's "creative's grid has none".
 
-### Creative: categories listed in the data, a named list beside the grid, and the ape's column [0424, draft, 2026-12-09]
+### Creative: categories listed in the data, a named list beside the grid, and the ape's column [0424, 0426, 2026-12-09]
 
 The developer's call (218 blocks stood under "nature", and the clothes slots down the grid's side were not seen;
-then, of nine bare icon tabs over the grid: "not the best", so the list and the items' split, [draft]).
+then, of nine bare icon tabs over the grid: "not the best", so the list and the items' split, 0426).
 - `items::TABS` is nature, plants, rocks, ores, building, decoration, lights, machines (`BLOCK_TABS`, the blocks'),
   then tools, food, gear, materials (the items'). `data/items.toml`'s `[tabs]` table lists blocks and items by
   category, shown in the order written, after the category's derived ones. A block not listed is derived: lights
@@ -1512,7 +1512,7 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   column (0424).
 - Creative's nine tabs as bare icons over the grid with the open one's name on a line under them, one tab for every
   item, the Pack slot and the offhand left of the hotbar (0424's first form): a named list, the items in four,
-  the two slots under the clothes ([draft]).
+  the two slots under the clothes (0426).
 - The brazier (0419, family 5) and the sundial (0419, family 6, read by its gnomon's shadow): taken out (0422).
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
