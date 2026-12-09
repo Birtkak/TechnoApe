@@ -1,5 +1,5 @@
 # A draft wooden fence (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank fence: a capped post, two rails to each side joined); made by tools/paint_building.py.
+# boxes at 32 px a metre (a plank fence: a capped post, two nailed rails to each side joined); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -9,13 +9,18 @@ voxels = "."
 
 [[part.boxes]]
 at = [13.0, 0.0, 13.0]
-size = [6, 30, 6]
+size = [6, 29, 6]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [12.0, 30.0, 12.0]
+at = [12.0, 29.0, 12.0]
 size = [8, 2, 8]
 uv = [24, 0]
+
+[[part.boxes]]
+at = [14.0, 31.0, 14.0]
+size = [4, 1, 4]
+uv = [56, 0]
 
 [[part]]
 name = "link+x"
@@ -28,12 +33,22 @@ voxels = "."
 [[part.boxes]]
 at = [19.0, 9.0, 15.0]
 size = [13, 4, 2]
-uv = [56, 0]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [20.5, 10.5, 14.4]
+size = [1, 1, 1]
+uv = [102, 0]
 
 [[part.boxes]]
 at = [19.0, 20.0, 15.0]
 size = [13, 4, 2]
-uv = [86, 0]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [20.5, 21.5, 14.4]
+size = [1, 1, 1]
+uv = [30, 35]
 
 [[part]]
 name = "link-x"
@@ -46,12 +61,22 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 9.0, 15.0]
 size = [13, 4, 2]
-uv = [0, 36]
+uv = [34, 35]
+
+[[part.boxes]]
+at = [10.5, 10.5, 14.4]
+size = [1, 1, 1]
+uv = [64, 35]
 
 [[part.boxes]]
 at = [0.0, 20.0, 15.0]
 size = [13, 4, 2]
-uv = [30, 36]
+uv = [68, 35]
+
+[[part.boxes]]
+at = [10.5, 21.5, 14.4]
+size = [1, 1, 1]
+uv = [98, 35]
 
 [[part]]
 name = "link+z"
@@ -64,12 +89,22 @@ voxels = "."
 [[part.boxes]]
 at = [15.0, 9.0, 19.0]
 size = [2, 4, 13]
-uv = [60, 36]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [14.4, 10.5, 20.5]
+size = [1, 1, 1]
+uv = [30, 41]
 
 [[part.boxes]]
 at = [15.0, 20.0, 19.0]
 size = [2, 4, 13]
-uv = [90, 36]
+uv = [34, 41]
+
+[[part.boxes]]
+at = [14.4, 21.5, 20.5]
+size = [1, 1, 1]
+uv = [64, 41]
 
 [[part]]
 name = "link-z"
@@ -82,9 +117,19 @@ voxels = "."
 [[part.boxes]]
 at = [15.0, 9.0, 0.0]
 size = [2, 4, 13]
-uv = [0, 53]
+uv = [68, 41]
+
+[[part.boxes]]
+at = [14.4, 10.5, 10.5]
+size = [1, 1, 1]
+uv = [98, 41]
 
 [[part.boxes]]
 at = [15.0, 20.0, 0.0]
 size = [2, 4, 13]
-uv = [30, 53]
+uv = [0, 58]
+
+[[part.boxes]]
+at = [14.4, 21.5, 10.5]
+size = [1, 1, 1]
+uv = [30, 58]

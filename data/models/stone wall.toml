@@ -1,5 +1,5 @@
 # A draft stone wall (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a dry stone wall: a capped pillar, a lower wall to each side joined); made by tools/paint_building.py.
+# boxes at 32 px a metre (a dry stone wall: a capped pillar, a lower coped wall to each side joined); made by tools/paint_building.py.
 colours = ["stone"]
 
 [[part]]
@@ -9,13 +9,18 @@ voxels = "."
 
 [[part.boxes]]
 at = [10.0, 0.0, 10.0]
-size = [12, 28, 12]
+size = [12, 27, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 28.0, 9.0]
+at = [9.0, 27.0, 9.0]
 size = [14, 3, 14]
 uv = [48, 0]
+
+[[part.boxes]]
+at = [11.0, 30.0, 11.0]
+size = [10, 2, 10]
+uv = [104, 0]
 
 [[part]]
 name = "link+x"
@@ -28,12 +33,17 @@ voxels = "."
 [[part.boxes]]
 at = [22.0, 0.0, 11.5]
 size = [10, 24, 9]
-uv = [104, 0]
+uv = [144, 0]
 
 [[part.boxes]]
 at = [22.0, 24.0, 10.5]
 size = [10, 2, 11]
-uv = [142, 0]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [22.0, 26.0, 12.5]
+size = [10, 1, 7]
+uv = [0, 39]
 
 [[part]]
 name = "link-x"
@@ -46,12 +56,17 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 0.0, 11.5]
 size = [10, 24, 9]
-uv = [184, 0]
+uv = [34, 39]
 
 [[part.boxes]]
 at = [0.0, 24.0, 10.5]
 size = [10, 2, 11]
-uv = [0, 40]
+uv = [72, 39]
+
+[[part.boxes]]
+at = [0.0, 26.0, 12.5]
+size = [10, 1, 7]
+uv = [114, 39]
 
 [[part]]
 name = "link+z"
@@ -64,12 +79,17 @@ voxels = "."
 [[part.boxes]]
 at = [11.5, 0.0, 22.0]
 size = [9, 24, 10]
-uv = [42, 40]
+uv = [148, 39]
 
 [[part.boxes]]
 at = [10.5, 24.0, 22.0]
 size = [11, 2, 10]
-uv = [80, 40]
+uv = [186, 39]
+
+[[part.boxes]]
+at = [12.5, 26.0, 22.0]
+size = [7, 1, 10]
+uv = [0, 73]
 
 [[part]]
 name = "link-z"
@@ -82,9 +102,14 @@ voxels = "."
 [[part.boxes]]
 at = [11.5, 0.0, 0.0]
 size = [9, 24, 10]
-uv = [122, 40]
+uv = [34, 73]
 
 [[part.boxes]]
 at = [10.5, 24.0, 0.0]
 size = [11, 2, 10]
-uv = [160, 40]
+uv = [72, 73]
+
+[[part.boxes]]
+at = [12.5, 26.0, 0.0]
+size = [7, 1, 10]
+uv = [114, 73]

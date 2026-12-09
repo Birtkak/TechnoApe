@@ -7767,3 +7767,163 @@ ramp = "rubber tree sapling rich"
 name = "rubber tree sapling r8"
 rgb = "#91bd66"
 ramp = "rubber tree sapling rich"
+
+[[colour]]
+name = "terracotta r1"
+rgb = "#2c110c"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r2"
+rgb = "#451c11"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r3"
+rgb = "#622b15"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r4"
+rgb = "#823c19"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r5"
+rgb = "#9e5221"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r6"
+rgb = "#b96b2c"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r7"
+rgb = "#cc863f"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "terracotta r8"
+rgb = "#d1a061"
+ramp = "terracotta rich"
+
+[[colour]]
+name = "walnut r1"
+rgb = "#0e0906"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r2"
+rgb = "#0e0907"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r3"
+rgb = "#22160d"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r4"
+rgb = "#3d2816"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r5"
+rgb = "#573c21"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r6"
+rgb = "#70522d"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r7"
+rgb = "#89693a"
+ramp = "walnut rich"
+
+[[colour]]
+name = "walnut r8"
+rgb = "#a28149"
+ramp = "walnut rich"
+
+[[colour]]
+name = "indigo r1"
+rgb = "#0b0713"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r2"
+rgb = "#110e29"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r3"
+rgb = "#151c44"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r4"
+rgb = "#1b3a61"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r5"
+rgb = "#25637c"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r6"
+rgb = "#309696"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r7"
+rgb = "#3daf90"
+ramp = "indigo rich"
+
+[[colour]]
+name = "indigo r8"
+rgb = "#54bf84"
+ramp = "indigo rich"
+
+[[colour]]
+name = "glaze green r1"
+rgb = "#132523"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r2"
+rgb = "#1c3a32"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r3"
+rgb = "#25523f"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r4"
+rgb = "#2f6c48"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r5"
+rgb = "#3b844e"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r6"
+rgb = "#499c52"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r7"
+rgb = "#61af5c"
+ramp = "glaze green rich"
+
+[[colour]]
+name = "glaze green r8"
+rgb = "#86b979"
+ramp = "glaze green rich"
