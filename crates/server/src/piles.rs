@@ -81,12 +81,31 @@ impl Server {
                 return false;
             }
         }
+        // a BlockCutter's piece goes down turned to the look (ADR 0415): its entry so turned, made when new
+        let turned = if engine::cut::is(m) && shape.min == shape.max {
+            let k = edit::look_turn(&self.world, Block { body: shape.body, face: shape.face, pos: shape.min }, self.clients[i].phys.fwd) as u8;
+            let Some(c) = self.world.cuts.get(m).copied() else { return false };
+            let Some(t) = self.piece(engine::cut::Cut { turn: k, ..c }) else { return false };
+            Some(t)
+        } else {
+            None
+        };
+        // the pieces a dig takes, each as it was cut (turn 0), made now while the world may be changed
+        if m == AIR {
+            for b in shape.cells() {
+                let old = self.world.block(b);
+                if let Some(c) = self.world.cuts.get(old).copied().filter(|c| c.turn != 0) {
+                    self.piece(engine::cut::Cut { turn: 0, ..c });
+                }
+            }
+        }
         // a solid block never goes where it would trap a player (a spectator is in no cell: it passes through)
         let (world, clients) = (&self.world, &self.clients);
         // a block that turns goes down as the client drew it: this player's steps may lie seconds behind what it sees
         // (bugs/2026-12-06_15-04-53: a shaft turned back a moment after it was placed); else by its look here. The
         // item is still `m`
         let put = match put.filter(|&p| edit::turns_into(m, p)) {
+            _ if turned.is_some() => turned.unwrap(),
             _ if m == AIR || shape.min != shape.max => m,
             Some(p) => p,
             None => edit::facing(world, Block { body: shape.body, face: shape.face, pos: shape.min }, m, clients[i].phys.fwd, None),
@@ -130,6 +149,9 @@ impl Server {
                     } else if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
                         // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
+                    } else if let Some(c) = self.world.cuts.get(old) {
+                        // a piece gives itself as it was cut (ADR 0415), made above
+                        drops.push(self.world.cuts.id_of(&engine::cut::Cut { turn: 0, ..*c }).unwrap_or(old));
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
                         drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
@@ -470,6 +492,8 @@ impl Server {
             c.bench = Some(at);
         } else if furnace && c.vitals.dead.is_none() {
             (c.furnace, c.sent_furnace) = (Some(at), None);
+        } else if near && c.vitals.dead.is_none() && window == Some("cutter") {
+            c.cutter = Some(at);
         } else if near && c.vitals.dead.is_none() && window == Some("chest") {
             (c.chest, c.sent_chest) = (Some(at), None);
         } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
@@ -518,7 +542,7 @@ impl Server {
     /// leave): its window closes and every cell goes into the usable slots, what does not fit at its feet.
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
-        (c.bench, c.furnace, c.chest) = (None, None, None);
+        (c.bench, c.furnace, c.chest, c.cutter) = (None, None, None, None);
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;
@@ -535,7 +559,7 @@ impl Server {
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
             let full = c.slots[items::CRAFT_AT..items::WEAR_AT].iter().any(Option::is_some);
-            if (c.vitals.dead.is_some() && (full || c.bench.is_some())) || (c.bench.is_some() && !self.at_bench(i)) {
+            if (c.vitals.dead.is_some() && (full || c.bench.is_some())) || (c.bench.is_some() && !self.at_bench(i)) || (c.cutter.is_some() && !self.at_cutter(i)) {
                 self.uncraft(i);
             }
         }

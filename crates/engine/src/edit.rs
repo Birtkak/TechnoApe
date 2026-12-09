@@ -363,13 +363,7 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
 /// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look, or upright on a gearbox or an upright
 /// shaft there; a step gear its fast end away from what it is put on; a conveyor running and a rail lying along the look; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
-    let body = &world.bodies[b.body as usize];
-    let c = b.pos.as_dvec3() + 0.5;
-    let along = |[i, j]: [i32; 2]| {
-        let (i, j) = (i as f64 * 0.5, j as f64 * 0.5);
-        (body.dir(b.face as usize, c.x + i, c.y + j) - body.dir(b.face as usize, c.x - i, c.y - j)).dot(fwd)
-    };
-    let Some(k) = (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))) else { return m };
+    let k = look_turn(world, b, fwd);
     if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
         return m;
     }
@@ -400,6 +394,17 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IV
         return BLOCKS.placeable().find(|d| turned_of(d.id) == base && d.turn as usize == t).map_or(m, |d| d.id);
     }
     BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
+}
+
+/// The quarter turn (`TURNS`) of the grid's way in cell `b` nearest a look along `fwd`: how a placed thing faces.
+pub fn look_turn(world: &World, b: Block, fwd: glam::DVec3) -> usize {
+    let body = &world.bodies[b.body as usize];
+    let c = b.pos.as_dvec3() + 0.5;
+    let along = |[i, j]: [i32; 2]| {
+        let (i, j) = (i as f64 * 0.5, j as f64 * 0.5);
+        (body.dir(b.face as usize, c.x + i, c.y + j) - body.dir(b.face as usize, c.x - i, c.y - j)).dot(fwd)
+    };
+    (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))).unwrap_or(0)
 }
 
 /// The item a turned twin is placed from (a laid log, a turned shaft, ladder or bed's foot); any other block itself.

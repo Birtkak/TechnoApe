@@ -7803,7 +7803,9 @@ fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
     let (tx, rx) = channel();
     let mut back = Server::from_save(Save::read(&path).unwrap(), rx);
     back.read_herds(&path);
-    let _ = std::fs::remove_dir_all(&dir);
+    for ext in ["sav", "cuts", "herds", "charts", "atmos"] {
+        let _ = std::fs::remove_file(path.with_extension(ext));
+    }
     let (a, b) = (local(), local());
     tx.send(a.1).unwrap();
     tx.send(b.1).unwrap();
@@ -8220,4 +8222,94 @@ fn a_scars_iron_lies_in_its_floor() {
     let body = &s.world.bodies[0];
     assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);
     assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
+}
+
+/// The BlockCutter (ADR 0415): a cut is refused away from a cutter, with an empty shape and with a block that cannot be
+/// cut; at the cutter the input's block is used up and a piece comes out, the clients told of its entry. A design is
+/// saved for its player, kept beside the save, and sent back. The piece goes down turned to the look, collides by
+/// its shape, and dug gives the same piece back; the ledger stays exact.
+#[test]
+fn the_blockcutter_cuts_a_piece_that_is_placed_and_dug_back() {
+    use engine::cut::{Cut, Shape as Form};
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let (pole, under) = on_land(&s);
+    let fwd = [1.0, 0.0, 0.0];
+    l.send(ToServer::Move { pos: pole.to_array(), fwd, pitch: 0.0 });
+    let cutter = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    s.world.set_block(cutter, BLOCKS.id("blockcutter"));
+    let granite = BLOCKS.id("granite");
+    l.send(ToServer::Chat("/give granite 2".into()));
+    l.send(ToServer::Chat("/give sand 1".into()));
+    s.tick();
+    let slot_of = |s: &Server, m: u16| (0..items::APE_SLOTS).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == m)).unwrap();
+    let k = slot_of(&s, granite);
+    shift(&mut s, &l, k, items::CRAFT_AT, 2);
+    let stairs = Form::preset("stairs").unwrap();
+    let pieces = |s: &Server| held(&s.clients[0].slots).into_iter().filter(|(m, _)| engine::cut::is(*m)).collect::<Vec<_>>();
+    l.send(ToServer::Cut { shape: stairs });
+    s.tick();
+    assert!(pieces(&s).is_empty(), "no cutter open: nothing");
+    l.send(ToServer::Use(cutter));
+    l.send(ToServer::Cut { shape: Form::default() });
+    s.tick();
+    assert!(pieces(&s).is_empty(), "an empty shape: nothing");
+    drain(&l);
+    l.send(ToServer::Cut { shape: stairs });
+    s.tick();
+    let got = pieces(&s);
+    assert_eq!(got.len(), 1, "one piece out");
+    let piece = got[0].0;
+    assert_eq!(s.world.cuts.get(piece), Some(&Cut { block: granite, turn: 0, shape: stairs }));
+    assert_eq!(s.clients[0].slots[items::CRAFT_AT], Some(Stack::new(granite, 1)), "one block used up");
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Cuts(v) if v.iter().any(|c| c.0 == piece))), "told of the entry");
+    // sand falls: no piece of it
+    let empty = (0..items::HOTBAR).find(|&k| s.clients[0].slots[k].is_none()).unwrap();
+    shift(&mut s, &l, items::CRAFT_AT, empty, 1);
+    let sand = slot_of(&s, BLOCKS.id("sand"));
+    shift(&mut s, &l, sand, items::CRAFT_AT, 1);
+    l.send(ToServer::Cut { shape: stairs });
+    s.tick();
+    assert_eq!(pieces(&s), vec![(piece, 1)], "sand is not cut");
+    // a design kept for its player
+    l.send(ToServer::Design { name: "steps".into(), shape: Some(stairs) });
+    l.send(ToServer::Design { name: "".into(), shape: Some(stairs) });
+    s.tick();
+    assert!(drain(&l).contains(&ToClient::Designs(vec![("steps".into(), stairs)])));
+    // placed in front of the cutter's side: turned by the look, colliding as stairs
+    let at = Block { pos: under.pos + glam::IVec3::new(-2, 0, 1), ..under };
+    s.world.set_block(at, AIR);
+    s.world.set_block(Block { pos: at.pos + glam::IVec3::Z, ..at }, AIR);
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: piece, put: None });
+    s.tick();
+    let put = s.world.block(at);
+    let turn = edit::look_turn(&s.world, at, s.clients[0].phys.fwd) as u8;
+    assert_eq!(s.world.cuts.get(put), Some(&Cut { block: granite, turn, shape: stairs }), "down turned to the look");
+    assert!(pieces(&s).is_empty(), "the piece paid");
+    // dug: the same piece as it was cut
+    let one = Shape::one(at);
+    l.send(ToServer::Dig(Some(one)));
+    s.tick();
+    let t = edit::dig_time(&s.world, &one);
+    wait(&mut s, t);
+    l.send(ToServer::Edit { seq: 2, shape: one, material: AIR, put: None });
+    s.tick();
+    assert_eq!(s.world.block(at), AIR);
+    assert_eq!(lying(&s), vec![Some(Stack::new(piece, 1))], "dug back as the piece that was cut, lying where it was");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // the table and the designs beside the save
+    let path = std::env::temp_dir().join(format!("technoape-cuts-{}.sav", std::process::id()));
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    for ext in ["sav", "cuts", "herds", "charts", "atmos"] {
+        let _ = std::fs::remove_file(path.with_extension(ext));
+    }
+    assert_eq!(back.world.cuts.get(put), s.world.cuts.get(put));
+    assert_eq!(back.designs.get("ape"), Some(&vec![("steps".to_string(), stairs)]));
 }

@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0009;
+pub const PROTOCOL: u32 = 0x7A_000A;
 
 impl ToServer {
     /// This build's first message.
@@ -161,6 +161,14 @@ pub enum ToServer {
     /// The dig (`take`) or the place button on cart `id` (ADR 0402), within `items::BENCH_REACH`, alive, no spectator: taken up as its item, what it
     /// carried laid there (not one ridden); or ridden (`Seat` answers), an ore cart's slots opened (`Chest`).
     Cart { id: u32, take: bool },
+    /// Cut the block in the open BlockCutter's input slot (the grid's first cell, `items::CRAFT_AT`) into `shape`
+    /// (ADR 0415): alive, a cutter opened by `Use` within `items::BENCH_REACH`, a shape not empty, a block there that
+    /// `cut::cuttable` takes. One block in, one piece out into the slots (at the feet when they are full). Answered
+    /// by `Inventory`, and `Cuts` to everyone when the piece is new.
+    Cut { shape: crate::cut::Shape },
+    /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0415): a name of 1 to
+    /// `cut::NAME` characters, at most `cut::DESIGNS` designs. Answered by `Designs`.
+    Design { name: String, shape: Option<crate::cut::Shape> },
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -349,6 +357,11 @@ pub enum ToClient {
     Turning(Vec<(Block, u8)>),
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
+    /// BlockCutter pieces' entries (ADR 0415, `cut::Cuts`): the whole table to a joining client, each new one to
+    /// everyone as it is made, before any edit that puts it in a cell.
+    Cuts(Vec<(u16, crate::cut::Cut)>),
+    /// This player's own designs, by name (ADR 0415): on join and after each `Design`.
+    Designs(Vec<(String, crate::cut::Shape)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

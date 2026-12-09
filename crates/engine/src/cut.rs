@@ -258,6 +258,11 @@ impl Cuts {
         Some((id, true))
     }
 
+    /// The id piece `c` has, if it has one.
+    pub fn id_of(&self, c: &Cut) -> Option<u16> {
+        self.index.get(c).copied()
+    }
+
     /// Sets entry `id` as the server told it (a client), or as a save kept it. Entries between are left empty.
     pub fn put(&mut self, id: u16, c: Cut) {
         let Some(k) = id.checked_sub(BASE).map(usize::from).filter(|&k| k < MAX) else { return };

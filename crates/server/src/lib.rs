@@ -33,6 +33,7 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod cutter;
 mod farm;
 mod roles;
 mod furnaces;
@@ -331,6 +332,8 @@ struct Client {
     /// (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
+    /// The BlockCutter whose window it opened (ADR 0415), while within `BENCH_REACH` (`Server::at_cutter`).
+    cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
     heard: u64,
     /// The maps sent to it (`ToServer::Map`), by hash: each goes once a connection.
@@ -648,6 +651,9 @@ pub struct Server {
     /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
     /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
     pub charts: BTreeMap<String, Vec<u8>>,
+    /// Each player's own BlockCutter designs by name (ADR 0415, `ToServer::Design`): kept beside the save with the
+    /// pieces' table as `<save>.cuts` and sent back on join.
+    pub designs: BTreeMap<String, Vec<(String, engine::cut::Shape)>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.
