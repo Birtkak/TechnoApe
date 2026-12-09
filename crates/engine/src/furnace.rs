@@ -448,7 +448,7 @@ mod tests {
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("crusher")).expect("the crusher is a furnace");
         assert!(def.driven && RECIPES.machine(def.block));
         let secs = RECIPES.works.iter().find(|w| w.name == "crush chalcopyrite").unwrap().secs;
-        let rubble = || Furnace { slots: { let mut s = vec![None; SLOTS]; s[IN] = Some(Stack::new(id("chalcopyrite rubble"), 1)); s }, ..Default::default() };
+        let rubble = || Furnace { slots: { let mut s = vec![None; SLOTS]; s[IN] = Some(Stack::new(id("chalcopyrite rubble"), 3)); s }, ..Default::default() };
         let ticks = |drive: f32| {
             let mut f = rubble();
             let mut moved = Vec::new();
@@ -457,9 +457,9 @@ mod tests {
         };
         let (full, f, moved) = ticks(1.0).expect("crushed at full drive");
         assert!((full as f32 * 0.05 - secs).abs() < 0.06, "{full} ticks for {secs} s");
-        assert_eq!(f.slots[OUT], Some(Stack::new(id("crushed chalcopyrite"), 2)));
+        assert_eq!(f.slots[OUT], Some(Stack::new(id("crushed chalcopyrite"), 4)));
         assert!(f.slots[IN].is_none() && !f.burning() && f.heat == AIR_C);
-        assert_eq!(moved, vec![(id("chalcopyrite rubble"), -1), (id("crushed chalcopyrite"), 2)]);
+        assert_eq!(moved, vec![(id("chalcopyrite rubble"), -3), (id("crushed chalcopyrite"), 4)]);
         let (half, ..) = ticks(0.5).unwrap();
         assert!((half as i32 - 2 * full as i32).abs() <= 1, "half drive {half}, full {full}");
         assert!(ticks(0.0).is_none(), "a crusher whose shaft stands crushes nothing");

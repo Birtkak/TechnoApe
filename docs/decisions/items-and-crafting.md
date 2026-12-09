@@ -1252,6 +1252,12 @@ Alternatives rejected: latex cut from a felled log at the bench (a grid keeps ma
 quarter of a 600 kg log); vulcanising (no sulphur yet: a shortcut).
 Open: leaf decay and saplings (the developer: "we will need leaf decay like mc and saplings then").
 
+### The crusher takes three rubble and gives four [0414, 2026-12-09]
+The developer: "Make the crusher intake 3 and output 4 so it doesn't break progress as much". Every crush work takes 3
+rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an ingot: a third more metal than by
+hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
+weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

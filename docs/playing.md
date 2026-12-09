@@ -185,7 +185,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
   every placed shaft part at work): the line turns (each part drawn turning), faster in a brisker stream,
   slower with more crushers on it, not at all in still water. The crusher's window has In and Out: chalcopyrite,
-  malachite, cassiterite or hematite rubble crushes into two crushed ore (6 s at full rate; the window says whether
+  malachite, cassiterite or hematite rubble crushes three at a time into four crushed ore (18 s at full rate, ADR 0414; the window says whether
   its shaft turns), each melting into an ingot where the rubble did. A chute passes one item a half second from the
   chest or furnace over it (a furnace's Out) to the chest or furnace under it (fuel to the Fuel slot, the rest to In);
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
