@@ -175,10 +175,10 @@ impl Editor {
         self.back.push(std::mem::replace(&mut self.shape, s));
         self.on.clear();
     }
-    /// A small cube taken out.
-    pub fn delete(&mut self, x: usize, y: usize, z: usize) {
+    /// The small cubes from `lo` up to (not with) `hi` taken out, one step.
+    pub fn delete(&mut self, lo: [usize; 3], hi: [usize; 3]) {
         let mut s = self.shape;
-        s.set(x, y, z, false);
+        cubes().filter(|&(x, y, z)| (0..3).all(|a| (lo[a]..hi[a]).contains(&[x, y, z][a]))).for_each(|(x, y, z)| s.set(x, y, z, false));
         self.step(s);
     }
     pub fn rotate(&mut self, a: usize) {
@@ -406,7 +406,7 @@ mod tests {
         assert!(e.redo());
         assert_eq!(e.shape, stairs.rotated(0));
         e.undo();
-        e.delete(0, 0, 0);
+        e.delete([0; 3], [1; 3]);
         e.flip(1);
         assert_eq!(e.shape.count(), stairs.count() - 1);
         assert!(!e.redo(), "the undone turn is forgotten");
