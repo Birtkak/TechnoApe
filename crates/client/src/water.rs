@@ -84,7 +84,7 @@ pub struct WaterMesh {
     far: FxMap<Col, Vec<WQuad>>,
     /// Tiles meshed (tests).
     pub(crate) meshed: usize,
-    /// The wet tiles' border columns as `edge_sig` last saw them (none: 0).
+    /// The wet tiles' two border rings of columns as `edge_sig` last saw them (none: 0).
     edges: FxMap<Col, u64>,
 }
 
@@ -107,13 +107,14 @@ impl WaterMesh {
             let stored = world.water.wet(t);
             again.push(t);
             for c in tile_cols(t) {
-                // a neighbour tile reads only t's border columns: it is meshed again when one of those changed
+                // a neighbour tile reads t's two border rings (`Near`: the second for its border columns' slope and
+                // flow, the ripples): it is meshed again when one of those changed
                 let (li, lj) = (c.i() - t.i() * TILE, c.j() - t.j() * TILE);
-                if li == 0 || lj == 0 || li == TILE - 1 || lj == TILE - 1 {
+                if li <= 1 || lj <= 1 || li >= TILE - 2 || lj >= TILE - 2 {
                     let s = edge_sig(world, c, stored);
                     let was = if s == 0 { self.edges.remove(&c) } else { self.edges.insert(c, s) };
                     if was.unwrap_or(0) != s {
-                        for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                        for (di, dj) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2), (-2, 2), (2, -2)] {
                             if c.i() + di >= 0 && c.j() + dj >= 0 {
                                 again.push(Col::new(t.body(), t.face(), c.i() + di, c.j() + dj).tile());
                             }
@@ -242,7 +243,7 @@ impl WaterMesh {
         let g = world.ground();
         let near = Near::of(self, world, t, &g, memo, now);
         // every wet column's slope and flow, a ring past the tile's too: a point's are the mean of its columns'
-        // (a neighbour's may be old until its border moves, `edges`: only the light on it)
+        // (a neighbour's from its two border rings, which `edges` watches)
         let mut lean = vec![([0.0; 2], [0.0; 2]); Near::N * Near::N];
         for (x, y) in (-1..=TILE).flat_map(|y| (-1..=TILE).map(move |x| (x, y))) {
             if near.wet(x, y, 1).is_some() && !near.level(x, y) {
@@ -1068,6 +1069,75 @@ mod tests {
             let q = m.all.iter().find(|q| q.i & 0xff_ffff == t.i() * TILE + 8 && q.j == t.j() * TILE + 8).unwrap();
             let (fi, fj) = ((q.flow[0] & 0xffff) as u16 as i16, (q.flow[0] >> 16) as u16 as i16);
             assert!((fi > 1000) == runs && fj == 0, "drop {drop}: flows {fi}, {fj}");
+        }
+    }
+
+    /// Where two tiles meet, the water is one surface whichever tile changed: after any change sent for one tile alone,
+    /// every quad of both draws what both meshed again draw (its heights, slope and flow), so no seam opens
+    /// at the tile's border and the ripples run on across it.
+    #[test]
+    fn a_change_in_one_tile_leaves_no_seam_with_its_neighbour() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (t, u, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| t.i() + 1 < n && dry(t) && dry(Col::new(0, 2, t.i() + 1, t.j()))).expect("two dry tiles");
+            let floor = g.gaps(Col::new(0, 2, t.i() * TILE + TILE - 1, t.j() * TILE + 8)).last().unwrap().0;
+            (t, Col::new(0, 2, t.i() + 1, t.j()), floor)
+        };
+        let mut seed = 7u32;
+        let mut rnd = |n: u32| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) % n
+        };
+        // a slope down +i over both, and some columns of u a little off it
+        let fill = |w: &mut World, c: Col, extra: i64| w.water.set_column(&(c, vec![(floor, OPEN, 3 * U - (c.i() - t.i() * TILE) as i64 * U / 32 + extra)]));
+        for c in tile_cols(t).chain(tile_cols(u)) {
+            fill(&mut w, c, 0);
+        }
+        // (the reference meshes both tiles at every update: the same moves under way)
+        let (mut m, mut both) = (WaterMesh::default(), WaterMesh::default());
+        m.update(&w, &[t, u], 1.0);
+        both.update(&w, &[t, u], 1.0);
+        // each top's corners by column and point (a whole top's or a quarter's: one may be split while the other moves)
+        // and each sheet by its place: what it draws now
+        let points = |m: &WaterMesh| {
+            let mut out: FxMap<(i32, i32, u32, i32, i32), ([f32; 1], [u32; 1], [u32; 1])> = FxMap::default();
+            for q in &m.all {
+                let (part, i, kind) = (q.i >> 24, q.i & 0xff_ffff, q.info >> 7 & 7);
+                if kind != 0 {
+                    for k in 0..4 {
+                        out.insert((i, q.j, kind, part, k), ([q.cur[k as usize]], [q.slope[k as usize]], [q.flow[k as usize]]));
+                    }
+                    continue;
+                }
+                let (o, k) = if part == 0 { ((0, 0), 2) } else { (((part - 1) & 1, (part - 1) >> 1), 1) };
+                for (e, (a, b)) in [(0, 0), (k, 0), (k, k), (0, k)].into_iter().enumerate() {
+                    out.insert((i, q.j, 0, o.0 + a, o.1 + b), ([q.cur[e]], [q.slope[e]], [q.flow[e]]));
+                }
+            }
+            out
+        };
+        for round in 0..20 {
+            // u's columns change, the server sends u alone
+            for _ in 0..12 {
+                let c = Col::new(0, 2, u.i() * TILE + rnd(3) as i32, u.j() * TILE + rnd(TILE as u32) as i32);
+                fill(&mut w, c, rnd(U as u32 / 4) as i64);
+            }
+            let now = 2.0 + round as f32;
+            m.update(&w, &[u], now);
+            both.update(&w, &[t, u], now);
+            let (got, want) = (points(&m), points(&both));
+            let mut met = 0;
+            for (k, v) in &got {
+                let Some(w) = want.get(k) else { continue };
+                met += 1;
+                let tile = if k.0 < u.i() * TILE { "t" } else { "u" };
+                assert_eq!(v, w, "round {round}: column {} {} kind {} point {} {} of {tile}", k.0, k.1, k.2, k.3, k.4);
+            }
+            assert!(met > 1000, "round {round}: {met} points compared");
         }
     }
 
