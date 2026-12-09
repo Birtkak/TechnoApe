@@ -826,4 +826,26 @@ place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
         }
         eprintln!("the crucible guide: {:.2} ms a step's picture of {} x {}", t0.elapsed().as_secs_f64() * 1e3 / g.steps.len() as f64, l.pic.2, l.pic.3);
     }
+
+    /// The steel boiler's guide, drawn from its row of data/multiblocks.toml (ADR 0XXX), draws each of its steps; the last, formed,
+    /// differs from the layers placed.
+    #[test]
+    fn the_steel_boiler_guide_draws_each_step() {
+        let (gs, errs) = Guides::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides"), &BLOCKS);
+        assert!(errs.is_empty());
+        let g = gs.named("steel-boiler").unwrap();
+        let looks = Looks { models: vec![], season: (0.0, 0.0) };
+        let l = layout(1280.0, 720.0, g.steps.len());
+        let cam = Cam::new(35.0, 32.0, Vec3::new(1.5, 1.5, 1.5), 20.0, l.pic.2, l.pic.3);
+        let mut last = Vec::new();
+        for k in 0..g.steps.len() {
+            let mut c = Canvas::new(l.pic.2, l.pic.3);
+            draw(&mut c, &cam, g, &g.scene(k, f32::INFINITY), &g.steps[k].highlights, 0.0, &looks);
+            assert!(c.px.iter().filter(|p| p[3] != 0).count() > 1000, "step {}", k + 1);
+            if k == g.steps.len() - 1 {
+                assert_ne!(c.px, last, "the casings became the boiler");
+            }
+            last = c.px;
+        }
+    }
 }

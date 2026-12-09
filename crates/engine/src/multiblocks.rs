@@ -252,6 +252,17 @@ pub fn missing(w: &World, b: Block) -> Vec<Block> {
     p.cells(t).filter(|(d, ps)| !ps.iter().any(|q| Some(q.placed(t)) == w.edit(at(*d)))).map(|(d, _)| at(d)).collect()
 }
 
+/// The ghost's cells (ADR 0XXX): with `held` in hand a placed piece of a pattern, and `b` that pattern's unformed heart or a cell
+/// in reach of one, that heart's `missing`; else none.
+pub fn to_place(w: &World, held: u16, b: Block) -> Vec<Block> {
+    let takes = |k: usize| MULTIBLOCKS.rows[k].cells.iter().any(|c| c.1.iter().any(|q| q.placed.contains(&held)));
+    if !(0..MULTIBLOCKS.rows.len()).any(takes) {
+        return Vec::new();
+    }
+    let heart = |h: &Block| w.edit(*h).and_then(|m| MULTIBLOCKS.hearts.get(&m)).is_some_and(|&(k, _, f)| !f && takes(k));
+    std::iter::once(IVec3::ZERO).chain(reach().iter().copied()).map(|d| Block { pos: b.pos - d, ..b }).find(heart).map_or(Vec::new(), |h| missing(w, h))
+}
+
 /// The cells of the pattern whose heart, placed or formed, is at `b`, its own first; none for any other block.
 pub fn cells_of(w: &World, b: Block) -> Vec<Block> {
     w.edit(b).and_then(heart).map_or(Vec::new(), |(p, t, _)| p.cells(t).map(|(d, _)| Block { pos: b.pos + d, ..b }).collect())
@@ -387,6 +398,52 @@ mod tests {
                 assert_eq!(BLOCKS.get(ps[0].formed(t)).unwrap().name, want, "turn {t}: {d}");
             }
         }
+    }
+
+    /// The ghost: a casing in hand by a firebox shows the cells still to place, looked at from the firebox or a casing beside it;
+    /// nothing with a block that is no piece, far off, or once it is formed.
+    #[test]
+    fn the_ghost_is_the_cells_still_missing_with_a_piece_in_hand() {
+        let (mut w, b) = small();
+        let at = |d: IVec3| Block { pos: b.pos + d, ..b };
+        let casing = BLOCKS.id("boiler casing");
+        w.set_block(b, BLOCKS.id("steel firebox"));
+        w.set_block(at(IVec3::X), casing);
+        assert_eq!(to_place(&w, casing, b).len(), 25);
+        assert_eq!(to_place(&w, casing, at(IVec3::X)), to_place(&w, casing, b), "from a casing beside it");
+        assert!(!to_place(&w, casing, b).contains(&at(IVec3::X)) && !to_place(&w, casing, b).contains(&b));
+        assert_eq!(to_place(&w, BLOCKS.id("safety valve"), at(IVec3::new(1, 1, 2))).len(), 25, "a valve is a piece too, its top corner in reach");
+        assert!(to_place(&w, BLOCKS.id("granite"), b).is_empty(), "no piece in hand");
+        assert!(to_place(&w, casing, at(IVec3::new(4, 0, 0))).is_empty(), "out of reach");
+        let p = MULTIBLOCKS.named("steel boiler").unwrap();
+        set(&mut w, &placed(p, 0, b, 0));
+        let made = settle(&w, b);
+        set(&mut w, &made);
+        assert!(to_place(&w, casing, b).is_empty(), "formed");
+    }
+
+    /// What an edit by a heart costs: `settle` on a formed whole boiler (what every edit within its reach runs) and on a firebox
+    /// one piece short, and the ghost's look-up. `cargo test -p engine --lib --release -- multiblocks::tests::cost --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn cost() {
+        let (mut w, b) = small();
+        let p = MULTIBLOCKS.named("steel boiler").unwrap();
+        let all = placed(p, 0, b, 0);
+        set(&mut w, &all[..26]);
+        let time = |w: &World, f: &dyn Fn(&World) -> usize| {
+            let t = std::time::Instant::now();
+            let n: usize = (0..10_000).map(|_| f(w)).sum();
+            (t.elapsed().as_secs_f64() * 1e2, n)
+        };
+        let short = time(&w, &|w| settle(w, b).len());
+        let ghost = time(&w, &|w| to_place(w, all[1].1, Block { pos: b.pos + IVec3::X, ..b }).len());
+        let none = time(&w, &|w| to_place(w, BLOCKS.id("granite"), b).len());
+        set(&mut w, &all[26..]);
+        let made = settle(&w, b);
+        set(&mut w, &made);
+        let whole = time(&w, &|w| settle(w, b).len());
+        eprintln!("us a call: settle whole {:.2}, settle a piece short {:.2}, ghost by a firebox {:.2}, ghost with no piece in hand {:.3}", whole.0, short.0, ghost.0, none.0);
     }
 
     /// A bad row is refused with a message that names what is wrong.

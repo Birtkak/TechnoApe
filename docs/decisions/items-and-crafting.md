@@ -1534,6 +1534,21 @@ The last line of the power plan's pipes (`docs/plans/power.md` part 2).
 - Looking at a pipe or tank that holds steam shows what it holds.
 - Two kinds, two constants; a field of the block's row when a third kind of pipe comes.
 
+### Multiblocks are rows of data/multiblocks.toml [0XXX, 2026-12-09]
+Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
+- A `[[multiblock]]` row: `name`, `heart` (one letter, one cell, no port), `layers` (bottom first; rows split by spaces, the
+  first row the lowest j, letters along +i, as `data/structures/`) and `key`: a letter is `{ placed, formed }` or a port, a list
+  of those. Written for turn 0 and turned with the heart, whose twins `<name> 1`, ... are its turns; a piece with twins is set
+  as its twin of that turn (an axle along the heart's). Checked at parse: every block exists, every formed block drops its
+  placed piece, no formed block in two patterns or placed anywhere, the heart's formed block in no other cell, at most 9 an axis.
+- `engine::multiblocks` forms and parts any row (`settle`, `of`, `missing`); `engine::boiler` keeps the pressure and the
+  burst and asks the pattern for its valve's cell. The steel boiler's row is today's shape exactly; block ids, saves and the
+  protocol are unchanged.
+- A row with no guide file of its name gets one drawn from its layers (`steel-boiler`): a step a layer, one for its ports,
+  one formed. A file of that name wins.
+- Holding a placed piece while looking at an unformed heart, or within its pattern of one, outlines its missing cells.
+Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
+
 ## No longer holds
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
