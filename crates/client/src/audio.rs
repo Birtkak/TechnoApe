@@ -1836,7 +1836,10 @@ mod tests {
             }
         }
         let gate = |n: &str| engine::edit::swing_sound(BLOCKS.id(n)).unwrap();
-        assert_eq!((gate("open wooden gate 1"), gate("wooden gate"), gate("open wooden door")), ("open.gate".to_string(), "close.gate".into(), "place.dirt".into()));
+        assert_eq!((gate("open wooden gate 1"), gate("wooden gate"), gate("open wooden door")), ("open.gate".to_string(), "close.gate".into(), "open.door".into()));
+        // each door in its own material's sound (family 2): wood, iron, a sliding screen, a shutter, a window
+        let heard: Vec<String> = ["wooden door top 2", "open iron door", "open sliding door 1", "sliding door", "open wooden shutter", "open wooden window 3"].iter().map(|n| gate(n)).collect();
+        assert_eq!(heard, ["close.door", "open.iron", "open.slide", "close.slide", "open.shutter", "open.window"]);
         for name in ["ui.hover", "ui.click", "ui.tick", "wind", "land", "hurt", "heartbeat", "music.menu"] {
             assert!(rows.iter().any(|r| r.name == name), "{name}");
         }

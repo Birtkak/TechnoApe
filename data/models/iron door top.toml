@@ -1,0 +1,53 @@
+# A draft iron door top (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (an iron door, banded in steel, its top half: a barred window); made by tools/paint_building.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [9, 32, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 0.0]
+size = [9, 32, 3]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 0.0]
+size = [14, 10, 3]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [9.0, 24.0, 0.0]
+size = [14, 8, 3]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [1.0, 4.0, 3.0]
+size = [30, 2, 1]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [1.0, 27.0, 3.0]
+size = [30, 2, 1]
+uv = [62, 35]
+
+[[part.boxes]]
+at = [11.0, 10.0, 1.0]
+size = [1, 14, 1]
+uv = [124, 35]
+
+[[part.boxes]]
+at = [15.0, 10.0, 1.0]
+size = [1, 14, 1]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [19.0, 10.0, 1.0]
+size = [1, 14, 1]
+uv = [4, 50]

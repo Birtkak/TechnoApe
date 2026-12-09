@@ -163,6 +163,116 @@ def iron_ladder():
     return m.write("hematite", "an iron ladder against the wall")
 
 
+# --- family 2: doors and windows. A door's panel stands at its cell's -z edge (the near one as it was placed) and
+# swings about its -x edge; a window, a shutter, a sliding door and a pane stand across the cell's middle. ---
+
+def glass(seed):
+    """A pane: clear, but for its rim and a few streaks of glint."""
+    def p(face, x, y, w, h):
+        if face != "side" or x in (0, w - 1) or y in (0, h - 1):
+            return pc.R("tin", 5)
+        return pc.R("glint", 7) if (x + y + int(pc.rnd("streak", seed) * 7)) % 13 == 0 and pc.rnd("pane", seed, x, y) < 0.8 else None
+    return p
+
+
+def rot(at, size, hx, hz):
+    """A box swung a quarter turn about the hinge (hx, hz), its +x going to +z."""
+    (x, y, z), (sx, sy, sz) = at, size
+    return (hx + hz - z - sz, y, hz + x - hx), (sz, sy, sx)
+
+
+def mir(at, size):
+    return (32 - at[0] - size[0], at[1], at[2]), size
+
+
+def leaves(name, frame, leaf, hinge, colours, note, sides=("", "open ")):
+    """`name` shut and open: `frame` its fixed boxes, `leaf` the left leaf's (mirrored for the right one), each swung
+    about `hinge` when open; a box is (at, size, paint)."""
+    written = []
+    for swung in (False, True):
+        m = Built(f"open {name}" if swung else name)
+        for at, size, paint in frame:
+            m.box(at, size, paint)
+        for at, size, paint in leaf:
+            if swung:
+                at, size = rot(at, size, *hinge)
+            m.box(at, size, paint)
+            m.box(*mir(at, size), paint)
+        written += m.write(colours, note + (", swung open" if swung else ""))
+    return written
+
+
+def iron_door():
+    iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
+    steel = lambda seed: pc.metal(seed, "y+", "steel")  # noqa: E731
+    low = [((0, 0, 0), (32, 32, 3), iron("door plate")), ((1, 5, 3), (30, 2, 1), steel("door band 0")), ((1, 25, 3), (30, 2, 1), steel("door band 1")), ((25, 28, 3), (3, 3, 2), steel("door handle"))]
+    top = [((0, 0, 0), (9, 32, 3), iron("door left")), ((23, 0, 0), (9, 32, 3), iron("door right")), ((9, 0, 0), (14, 10, 3), iron("door sill")), ((9, 24, 0), (14, 8, 3), iron("door head")),
+           ((1, 4, 3), (30, 2, 1), steel("door band 2")), ((1, 27, 3), (30, 2, 1), steel("door band 3"))] + [((11 + 4 * k, 10, 1), (1, 14, 1), steel(("door bar", k))) for k in range(3)]
+    written = []
+    for half, boxes in (("", low), (" top", top)):
+        for swung in (False, True):
+            m = Built(("open " if swung else "") + "iron door" + half)
+            for at, size, paint in boxes:
+                (x, y, z), (sx, sy, sz) = at, size
+                m.box((z, y, x) if swung else at, (sz, sy, sx) if swung else size, paint)
+            written += m.write("hematite", "an iron door, banded in steel" + (", its top half: a barred window" if half else "") + (", swung open" if swung else ""))
+    return written
+
+
+def sliding_door():
+    """Two screens of paper in a lattice of sticks, on two tracks across the cell's middle; open, both stand at -x."""
+    written = []
+    for half in ("", " top"):
+        for slid in (False, True):
+            m = Built(("open " if slid else "") + "sliding door" + half)
+            for k, z in enumerate((14, 17)):
+                x = 0 if slid or k == 0 else 16
+                m.box((x + 0.5, 0.5, z + 0.25), (15, 31, 1), pc.rock("tusk", ("screen", k), 1.0))
+                for j, dx in enumerate((0, 15)):
+                    m.box((x + dx, 0, z), (1, 32, 1), pc.wood(("screen stile", k, j)))
+                for j, y in enumerate((0, 10, 21, 31)):
+                    m.box((x + 1, y, z), (14, 1, 1), pc.wood(("screen rail", k, j)))
+                m.box((x + 7.5, 1, z - 0.1), (1, 30, 1), pc.wood(("screen bar", k)))
+            written += m.write("log", "a sliding door: two paper screens in a lattice of sticks" + (", slid open" if slid else ""))
+    return written
+
+
+def glass_pane():
+    m = Built("glass pane")
+    m.box((0, 0, 15.5), (32, 32, 1), glass("pane"))
+    return m.write("sand", "a pane of glass across its cell, clear but for its rim and a glint")
+
+
+def wooden_window():
+    wood = pc.wood
+    frame = [((0, 0, 14), (3, 32, 4), wood("window stile 0")), ((29, 0, 14), (3, 32, 4), wood("window stile 1")), ((3, 0, 14), (26, 3, 4), wood("window sill")), ((3, 29, 14), (26, 3, 4), wood("window head"))]
+    leaf = [((3, 3, 15), (13, 2, 2), wood("casement foot")), ((3, 27, 15), (13, 2, 2), wood("casement head")), ((14, 5, 15), (2, 22, 2), wood("casement stile")),
+            ((3.5, 15, 15.25), (10, 1, 1), wood("casement bar")), ((3, 5, 15.6), (11, 22, 1), glass("casement"))]
+    return leaves("wooden window", frame, leaf, (3, 18), "log", "a window: two glazed casements in a plank frame")
+
+
+def wooden_shutter():
+    wood = pc.wood
+    frame = [((0, 0, 14.5), (2, 32, 3), wood("shutter post 0")), ((30, 0, 14.5), (2, 32, 3), wood("shutter post 1"))]
+    leaf = [((2, 1, 15.5), (14, 30, 1), wood("shutter board", 5))] + [((2.5, y, 15), (13, 2, 2), wood(("shutter slat", y))) for y in (3, 8, 13, 18, 23, 28)]
+    return leaves("wooden shutter", frame, leaf, (2, 17.5), "log", "a pair of slatted shutters between two posts")
+
+
+def iron_bars():
+    iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
+    m = Built("iron bars")
+    m.box((15, 0, 15), (2, 32, 2), iron("bar"))
+
+    def side(s):
+        dx, dz = SIDES[s]
+        for y in (2, 28):
+            arm(m, s, y, 2, 1, iron(("bars rail", s, y)), 1)
+        for o in (6, 12):
+            m.box((15.5 + o * dx, 4, 15.5 + o * dz), (1, 24, 1), iron(("bars bar", s, o)))
+    joined(m, side)
+    return m.write("hematite", "iron bars for a window or a cell: an upright, and two rails with two bars to each side joined")
+
+
 def make():
     wood, twig = pc.wood, lambda seed: pc.rock("twig", seed)  # noqa: E731
     iron = lambda seed: pc.metal(seed, None, "wrought iron")  # noqa: E731
@@ -172,7 +282,8 @@ def make():
     written += gate("wattle gate", twig, twig, lambda seed: pc.rock("cord", seed), "a double gate of sticks, bound with cord")
     written += hatch("wooden trapdoor", lambda seed: wood(seed, 8), lambda seed: pc.metal(seed, None, "wrought iron"), "log", "a plank trapdoor, iron bands and a ring")
     written += hatch("iron hatch", iron, lambda seed: pc.metal(seed, "y+", "steel"), "hematite", "an iron hatch, steel ribs and a ring")
-    return written + iron_ladder()
+    written += iron_ladder()
+    return written + iron_door() + sliding_door() + glass_pane() + wooden_window() + wooden_shutter() + iron_bars()
 
 
 if __name__ == "__main__":

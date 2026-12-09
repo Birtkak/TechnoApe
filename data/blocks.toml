@@ -1652,8 +1652,7 @@ amount = 0.18
 # make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
 # as whole blocks. A wooden door is two blocks tall (ADR 0215): placed, its top half goes over it;
 # the place button swings both into their twins, the open door, which is walked through; the chair is a `seat`
-# (ADR 0216). shortcut: a door's panel lies along its cell's x in every cell
-# (models do not turn yet); a turned twin when doors face the way they are placed.
+# (ADR 0216). A door faces the way it is placed (ADR 0419, family 2): its panel at the near edge of its cell.
 
 [[block]]
 id = 241
@@ -1703,6 +1702,8 @@ pattern = "planks"
 [[block]]
 id = 244
 name = "wooden door"
+turns = [644, 645, 646]
+swing = "door"
 burns = 50.0
 catches = 0.08
 was = ["door"]
@@ -1721,6 +1722,8 @@ pattern = "planks"
 [[block]]
 id = 245
 name = "open wooden door"
+turns = [647, 648, 649]
+swing = "door"
 burns = 50.0
 catches = 0.08
 was = ["open door"]
@@ -1743,6 +1746,8 @@ pattern = "planks"
 [[block]]
 id = 246
 name = "wooden door top"
+turns = [650, 651, 652]
+swing = "door"
 burns = 50.0
 catches = 0.08
 model = "door"
@@ -1760,6 +1765,8 @@ pattern = "planks"
 [[block]]
 id = 247
 name = "open wooden door top"
+turns = [653, 654, 655]
+swing = "door"
 burns = 50.0
 catches = 0.08
 solid = false
@@ -4063,3 +4070,276 @@ sound = "stone"
 tip = ["Cuts a block into slabs, stairs or any shape you design"]
 colour = [0.50, 0.50, 0.52]
 pattern = "stone"
+
+# Family 2, doors and windows (ADR 0419): every door is two blocks tall as the wooden one (ADR 0215), faces the way it is
+# placed and swings in its own material's sound; a window and a shutter swing open to be climbed through; a pane and
+# bars only stand. All turned twins are made from `turns`.
+
+[[block]]
+id = 656
+name = "iron door"
+decor = true
+model = "iron door"
+opens = "open iron door"
+swing = "iron"
+above = "iron door top"
+turns = [660, 661, 662]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 657
+name = "open iron door"
+decor = true
+model = "open iron door"
+opens = "iron door"
+swing = "iron"
+above = "open iron door top"
+drops = "iron door"
+solid = false
+see = "cutout"
+turns = [663, 664, 665]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 658
+name = "iron door top"
+decor = true
+model = "iron door top"
+opens = "open iron door top"
+swing = "iron"
+drops = "iron door"
+see = "cutout"
+turns = [666, 667, 668]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 659
+name = "open iron door top"
+decor = true
+model = "open iron door top"
+opens = "iron door top"
+swing = "iron"
+drops = "iron door"
+solid = false
+see = "cutout"
+turns = [669, 670, 671]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 672
+name = "sliding door"
+decor = true
+model = "sliding door"
+opens = "open sliding door"
+swing = "slide"
+above = "sliding door top"
+turns = [676]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.86, 0.80, 0.66]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 673
+name = "open sliding door"
+decor = true
+model = "open sliding door"
+opens = "sliding door"
+swing = "slide"
+above = "open sliding door top"
+drops = "sliding door"
+solid = false
+see = "cutout"
+turns = [677]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.86, 0.80, 0.66]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 674
+name = "sliding door top"
+decor = true
+model = "sliding door top"
+opens = "open sliding door top"
+swing = "slide"
+drops = "sliding door"
+turns = [678]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.86, 0.80, 0.66]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 675
+name = "open sliding door top"
+decor = true
+model = "open sliding door top"
+opens = "sliding door top"
+swing = "slide"
+drops = "sliding door"
+solid = false
+see = "cutout"
+turns = [679]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.86, 0.80, 0.66]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 680
+name = "glass pane"
+decor = true
+model = "glass pane"
+see = "cutout"
+turns = [681]
+hardness = 0.45
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.80, 0.92, 0.95]
+contrast = 0.3
+
+[[block]]
+id = 682
+name = "wooden window"
+decor = true
+model = "wooden window"
+opens = "open wooden window"
+swing = "window"
+see = "cutout"
+turns = [684, 685, 686]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 683
+name = "open wooden window"
+decor = true
+model = "open wooden window"
+opens = "wooden window"
+drops = "wooden window"
+swing = "window"
+see = "cutout"
+solid = false
+turns = [687, 688, 689]
+burns = 50.0
+catches = 0.08
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 690
+name = "wooden shutter"
+decor = true
+model = "wooden shutter"
+opens = "open wooden shutter"
+swing = "shutter"
+see = "cutout"
+turns = [692, 693, 694]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 691
+name = "open wooden shutter"
+decor = true
+model = "open wooden shutter"
+opens = "wooden shutter"
+drops = "wooden shutter"
+swing = "shutter"
+see = "cutout"
+solid = false
+turns = [695, 696, 697]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 698
+name = "iron bars"
+decor = true
+model = "iron bars"
+fence = true
+see = "cutout"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"

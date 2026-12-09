@@ -780,3 +780,31 @@ data/models/iron ladder.toml
 data/models/iron ladder.png
 data/models/blockcutter.toml
 data/models/blockcutter.png
+data/models/iron door.toml
+data/models/iron door.png
+data/models/open iron door.toml
+data/models/open iron door.png
+data/models/iron door top.toml
+data/models/iron door top.png
+data/models/open iron door top.toml
+data/models/open iron door top.png
+data/models/sliding door.toml
+data/models/sliding door.png
+data/models/open sliding door.toml
+data/models/open sliding door.png
+data/models/sliding door top.toml
+data/models/sliding door top.png
+data/models/open sliding door top.toml
+data/models/open sliding door top.png
+data/models/glass pane.toml
+data/models/glass pane.png
+data/models/wooden window.toml
+data/models/wooden window.png
+data/models/open wooden window.toml
+data/models/open wooden window.png
+data/models/wooden shutter.toml
+data/models/wooden shutter.png
+data/models/open wooden shutter.toml
+data/models/open wooden shutter.png
+data/models/iron bars.toml
+data/models/iron bars.png

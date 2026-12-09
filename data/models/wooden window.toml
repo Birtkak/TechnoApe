@@ -1,0 +1,78 @@
+# A draft wooden window (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a window: two glazed casements in a plank frame); made by tools/paint_building.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 14.0]
+size = [3, 32, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [29.0, 0.0, 14.0]
+size = [3, 32, 4]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 14.0]
+size = [26, 3, 4]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [3.0, 29.0, 14.0]
+size = [26, 3, 4]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [3.0, 3.0, 15.0]
+size = [13, 2, 2]
+uv = [60, 36]
+
+[[part.boxes]]
+at = [16.0, 3.0, 15.0]
+size = [13, 2, 2]
+uv = [90, 36]
+
+[[part.boxes]]
+at = [3.0, 27.0, 15.0]
+size = [13, 2, 2]
+uv = [0, 43]
+
+[[part.boxes]]
+at = [16.0, 27.0, 15.0]
+size = [13, 2, 2]
+uv = [30, 43]
+
+[[part.boxes]]
+at = [14.0, 5.0, 15.0]
+size = [2, 22, 2]
+uv = [60, 43]
+
+[[part.boxes]]
+at = [16.0, 5.0, 15.0]
+size = [2, 22, 2]
+uv = [68, 43]
+
+[[part.boxes]]
+at = [3.5, 15.0, 15.25]
+size = [10, 1, 1]
+uv = [76, 43]
+
+[[part.boxes]]
+at = [18.5, 15.0, 15.25]
+size = [10, 1, 1]
+uv = [98, 43]
+
+[[part.boxes]]
+at = [3.0, 5.0, 15.6]
+size = [11, 22, 1]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [18.0, 5.0, 15.6]
+size = [11, 22, 1]
+uv = [24, 67]

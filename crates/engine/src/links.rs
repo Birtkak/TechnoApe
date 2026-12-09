@@ -139,7 +139,7 @@ mod tests {
         let id = |n: &str| BLOCKS.id(n);
         let fence = id("wooden fence");
         for d in [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y] {
-            for next in ["wooden fence", "stone wall", "iron railing", "wooden gate", "open wooden gate 1", "planks", "granite"] {
+            for next in ["wooden fence", "stone wall", "iron railing", "iron bars", "wooden gate", "open wooden gate 1", "planks", "granite"] {
                 assert!(linked(fence, id(next), d), "{next}");
             }
             for next in ["chair", "torch", "ladder", "air", "wooden trapdoor", "broadleaf leaves"] {
