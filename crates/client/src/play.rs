@@ -818,6 +818,100 @@ fn a_menu_opening_lets_go_of_a_held_pick_up() {
     }
 }
 
+/// What the place button does with a bucket in hand (ADR 0432): `Some(true)` scoops, `Some(false)`
+/// pours, None nothing. Right click scoops (held, again and again) into an empty or part full bucket; only shift and
+/// right click pours, so a full bucket is never emptied by a click meant to scoop. `units` what it holds (`liquid::U` full).
+pub(crate) fn bucket_press(shift: bool, empty: bool, units: i64) -> Option<bool> {
+    if shift {
+        (!empty && units > 0).then_some(false)
+    } else {
+        (empty || units < engine::liquid::U).then_some(true)
+    }
+}
+
+#[test]
+fn the_bucket_scoops_on_right_click_and_pours_only_with_shift() {
+    let u = engine::liquid::U;
+    assert_eq!(bucket_press(false, true, 0), Some(true), "empty: scoops");
+    assert_eq!(bucket_press(false, false, u / 3), Some(true), "part full: scoops more");
+    assert_eq!(bucket_press(false, false, u), None, "full: right click alone never pours");
+    assert_eq!(bucket_press(true, false, u), Some(false), "shift pours");
+    assert_eq!(bucket_press(true, false, u / 3), Some(false), "a part full one too");
+    assert_eq!(bucket_press(true, true, 0), None, "nothing to pour");
+}
+
+/// Where a place goes when the aim is on a shaft or a rail (the developer, 2026-12-09): thin models whose cell the look
+/// mostly enters from the top, so `edit::aim`'s cell before is the one over it (a rail there, held by nothing, the server
+/// refused after the client had shown it). A place aimed in through its top goes in the cell beside it on the side the
+/// look comes from instead, as one aimed at its side does; any other aim is `before` as ever.
+pub(crate) fn beside_line(world: &World, hit: Block, before: Block, fwd: DVec3) -> Block {
+    let id = world.block(hit);
+    // (a lying shaft or a rail only: a gearbox, an upright shaft or a machine takes a place on its top, the review)
+    let lying = engine::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Shaft)) && engine::shaft::axis(id).is_some_and(|a| a.z == 0);
+    let line = lying || engine::rail::ends(id).is_some();
+    if !line || before.pos != hit.pos + glam::IVec3::Z || before.face != hit.face {
+        return before;
+    }
+    let c = world.block_centre(hit);
+    let side = |v: glam::IVec3| Block { pos: hit.pos + v, ..hit };
+    // (the neighbour whose way from the cell points most back along the look)
+    let best = [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y]
+        .map(side)
+        .into_iter()
+        .filter(|n| Shape::one(*n).fits(world))
+        .max_by(|a, b| (world.block_centre(*a) - c).dot(-fwd).total_cmp(&(world.block_centre(*b) - c).dot(-fwd)));
+    // (looking nearly straight down no side is the look's: the cell over it, as ever; nor one that is not free)
+    best.filter(|n| (world.block_centre(*n) - c).normalize().dot(-fwd) > 0.25 && world.block(*n) == AIR).unwrap_or(before)
+}
+
+#[test]
+fn a_place_aimed_at_a_shaft_or_rail_from_above_goes_beside_it() {
+    let mut w = World::new(768, 256, 1);
+    let b = w.air_over_ground(0, w.bodies[0].spawn);
+    let c = w.block_centre(b);
+    let at = |v: glam::IVec3| Block { pos: b.pos + v, ..b };
+    let over = at(glam::IVec3::Z);
+    for name in ["wooden shaft", "rail"] {
+        w.set_block(b, BLOCKS.id(name));
+        // looking along the grid's +i from the cell before it (and down onto it): the piece goes in that cell, -i
+        let fwd = (c - w.block_centre(at(-glam::IVec3::X))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+        assert_eq!(beside_line(&w, b, over, fwd.normalize()), at(-glam::IVec3::X), "{name}");
+        let fwd = (c - w.block_centre(at(glam::IVec3::Y))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+        assert_eq!(beside_line(&w, b, over, fwd.normalize()), at(glam::IVec3::Y), "{name}");
+        // aimed at its side, the cell before stays
+        assert_eq!(beside_line(&w, b, at(glam::IVec3::X), fwd.normalize()), at(glam::IVec3::X), "{name}");
+    }
+    // straight down onto it: the cell over it, as ever
+    let down = (c - w.block_centre(over)).normalize();
+    assert_eq!(beside_line(&w, b, over, down), over, "straight down");
+    // a gearbox (or an upright shaft, a machine) takes a place on its top
+    w.set_block(b, BLOCKS.id("gearbox"));
+    let fwd = (c - w.block_centre(at(-glam::IVec3::X))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+    assert_eq!(beside_line(&w, b, over, fwd.normalize()), over, "a gearbox");
+    // another block: as ever
+    w.set_block(b, BLOCKS.id("stone"));
+    assert_eq!(beside_line(&w, b, over, DVec3::X), over);
+}
+
+/// Whether a place of block `m` over shape `s` is one the server takes as far as this client can tell (`engine::fall::hangs_unheld`:
+/// a hanging block where nothing holds it, or in water): one it would refuse is not shown, so it never flashes in and out
+/// (the developer, 2026-12-09: a rail over a rail).
+pub(crate) fn place_holds(world: &World, s: &Shape, m: u16) -> bool {
+    !s.cells().any(|b| world.block(b) == AIR && engine::fall::hangs_unheld(world, b, m))
+}
+
+#[test]
+fn a_rail_where_nothing_holds_it_is_not_shown() {
+    let mut w = World::new(768, 256, 1);
+    let b = w.air_over_ground(0, w.bodies[0].spawn);
+    let rail = BLOCKS.id("rail");
+    assert!(place_holds(&w, &Shape::one(b), rail), "on the ground");
+    w.set_block(b, rail);
+    let over = Block { pos: b.pos + glam::IVec3::Z, ..b };
+    assert!(!place_holds(&w, &Shape::one(over), rail), "over a rail, held by nothing");
+    assert!(place_holds(&w, &Shape::one(over), BLOCKS.id("wooden shaft")), "a shaft needs no hold");
+}
+
 /// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
 /// no pick-up takes the press, so a thing lying on a bed before leaves keeps its button.
 pub(crate) fn claims(thing_aimed: bool, bed: bool) -> bool {
@@ -1057,15 +1151,12 @@ impl App {
                 self.ate_at = self.start.elapsed().as_secs_f64();
                 self.audio.play("eat", None, 1.0, 1.0, false);
             }
-            // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
-            // empty one, or pours a full one out before the face aimed at; the server judges both. In creative
-            // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
+            // a bucket in hand (ADR 0217): right click scoops the fluid aimed at, again every SCOOP_S while held;
+            // shift and right click pours it out before the face aimed at (`bucket_press`); the server judges each.
+            // In creative too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
-                if let Some((_, before)) = self.aim {
-                    // a part full one aimed at a fluid takes more of it (a bucket holds a block, 1000 mB; bugs/2026-11-30_18-39-32)
-                    let part = self.inv.get(self.slot).copied().flatten().is_some_and(|s| (s.payload as i64) < engine::liquid::U);
-                    let fill = self.bucket_in_hand() == Some(true) || part && self.world.water.kind_in(&self.world.ground(), World::col(before), before.pos.z).is_some();
-                    self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+                if self.bucket_once() == Some(true) {
+                    self.scoop = Some(self.start.elapsed().as_secs_f64() + SCOOP_S);
                 }
             }
             // a prospecting tool on hard rock strikes it (ADR 0138)
@@ -1105,6 +1196,9 @@ impl App {
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
+                if a == "r" {
+                    self.scoop = None;
+                }
                 if a == "l" {
                     self.dig_again = false;
                 }
@@ -2391,6 +2485,33 @@ impl App {
         }
     }
 
+    /// One press of the place button with a bucket in hand (`bucket_press`), told to the server: what it asked
+    /// (`Some(true)` a scoop), None when there was nothing to ask.
+    fn bucket_once(&mut self) -> Option<bool> {
+        let (_, before) = self.aim?;
+        let units = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.payload as i64);
+        let fill = bucket_press(self.shift, self.bucket_in_hand()?, units)?;
+        self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+        // a pour is seen falling at its real speed, as the server lands it (`land_pours`)
+        if !fill && units > 0 {
+            self.fx.play(fx::id("pour"), &fx::At::cell(&self.world, before, AIR));
+        }
+        Some(fill)
+    }
+
+    /// Each frame: the place button held with a bucket scoops on once a SCOOP_S (`scoop`) until it is full, let go,
+    /// or put away; a menu or the chat lets go.
+    pub(crate) fn scoop_repeat(&mut self, now: f64) {
+        if self.menu.is_some() || self.texting() || self.shift || self.bucket_in_hand().is_none() {
+            self.scoop = None;
+        }
+        if let Some(at) = self.scoop.filter(|at| now >= *at) {
+            // (a late frame does not bunch the scoops up; a full bucket asks nothing and waits)
+            self.scoop = Some(at.max(now - SCOOP_S) + SCOOP_S);
+            self.bucket_once();
+        }
+    }
+
     /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
     pub(crate) fn creative_repeat(&mut self, now: f64) {
         // a menu, the chat or a change of mode or tool lets go (its release may never come)
@@ -2405,7 +2526,7 @@ impl App {
     }
 
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
-        if dig { hit } else { before }
+        if dig { hit } else { beside_line(&self.world, hit, before, self.me.fwd) }
     }
 
     /// What a press at `at` released at `end` does (ADR 0017): bare hands dig and place one block where the
@@ -2513,11 +2634,16 @@ impl App {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
-        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        let tool = engine::items::tool(self.inv.get(self.slot).copied().flatten());
+        let drill = tool.is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
-        let in_fire = self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
+        let in_fire = tool.is_some_and(|t| t.sparks()) || self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
         let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
-        (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
+        // (a furnace, or anything that burns: fire that spreads, ADR 0286)
+        let m = self.world.block(hit);
+        // (not a chest, a door or a bed the place button uses: the review)
+        let burns = engine::fire::catches(m) > 0.0 && self.use_target().is_none();
+        (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || burns)).then_some(hit)
     }
 
     /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard
@@ -2544,7 +2670,8 @@ impl App {
         self.struck_at = self.world.block_centre(hit);
         // (a till or a plant is heard as the server's edit)
         if prospect.is_none() && farm.is_none() {
-            self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);
+            let spark = kindle.is_some() && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
+            self.audio.play(if spark { "flint.strike" } else { "knap" }, Some(self.struck_at), 1.0, 1.0, false);
         }
         self.swung(now, engine::hand::Swing::Strike);
     }
@@ -2580,7 +2707,7 @@ impl App {
                 None => return,
             }
         };
-        if !s.fits(&self.world) {
+        if !s.fits(&self.world) || !dig && !place_holds(&self.world, s, m) {
             return;
         }
         if !dig && !self.creative {
@@ -2922,6 +3049,7 @@ impl App {
         self.dig_step(self.start.elapsed().as_secs_f64());
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
+        self.scoop_repeat(self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {

@@ -212,6 +212,13 @@ grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
 
+# The flint and steel (the developer, 2026-12-09): a flint beside an iron ingot, by hand.
+[[recipe]]
+name = "flint and steel"
+grid = ["FI"]
+key = { F = "flint", I = "iron ingot" }
+out = ["flint and steel", 1]
+
 # The torch (bug report 2026-11-29_08-23-23): tinder on a stick, four at a time, by hand.
 [[recipe]]
 name = "torch"

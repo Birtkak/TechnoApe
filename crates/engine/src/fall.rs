@@ -41,6 +41,12 @@ pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
     held_by(world, b, world.block(b))
 }
 
+/// Whether block `m` placed in cell `b` would be refused as hanging there unheld (ADR 0117, 0428): it hangs and nothing
+/// holds it, or it would hang in water. The server's rule, which a client asks before it shows a place.
+pub fn hangs_unheld(world: &World, b: Block, m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.hangs || d.hung) && (held_by(world, b, m).is_none() || world.water_surface(world.block_centre(b)).is_some())
+}
+
 /// `held_from` for block `m` in cell `b`, before it is there (a placement asked).
 pub fn held_by(world: &World, b: Block, m: u16) -> Option<(i32, i32, i32)> {
     if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {

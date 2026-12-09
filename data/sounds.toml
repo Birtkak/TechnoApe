@@ -995,6 +995,17 @@ pitch = 0.12
 from = [{ base = "base.click", gain = 1.0 }, { base = "base.crack", gain = 0.8, delay = 0.01 }, { base = "base.thud", gain = 0.4 }]
 chain = [{ pitch = 3 }, { highpass = 300 }]
 
+# the flint and steel struck (2026-12-09): a bright scrape of steel on flint and a click
+[[sound]]
+name = "flint.strike"
+bus = "world"
+reach = 16
+gain = 0.55
+variants = 3
+pitch = 0.15
+from = [{ base = "base.crack", gain = 1.0 }, { base = "base.click", gain = 0.6, delay = 0.02 }]
+chain = [{ pitch = 5 }, { highpass = 1500 }]
+
 [[sound]]
 name = "tool.break"
 bus = "world"
