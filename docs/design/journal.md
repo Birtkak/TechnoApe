@@ -70,8 +70,8 @@ points_at = ["crucible"]
   `noticed_by` names ("LOOK FOR") as slots that open the recipe window on them (Esc there comes back); a
   "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
   The journal's key over an item in the inventory opens the book on the entry about it.
-  On a UI of 1920 x 1080 or more the book is drawn 1.5 times larger than its layout (ADR 0406, `book::zoom`):
-  text of 3 screen pixels a font pixel, a window over most of the screen.
+  On a window of 1920 x 1080 or more the book is drawn larger than its layout (ADR 0406, `book::zoom`: 1.5 times
+  at interface scale 1 or 2, 4/3 at 1.5), its text on whole screen pixels, a window over most of the screen.
   The client draws every entry whatever the server says; nothing is locked or hidden. An entry the server
   names known is ticked (ADR 0405): a green tick on its node, "DONE" on its page, and its tab counts them
   ("THE STEAM AGE  5/25"). A server from before the ticks names every entry known, so there all are ticked.
