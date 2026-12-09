@@ -1549,7 +1549,29 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
 - Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, outlines its missing cells.
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
 
+### The steel boiler drinks by pipe and boils by its fire [0XXX, 2026-12-09]
+The first three lines of part 4 of `docs/plans/power.md`.
+- The developer's call: its water comes **by pipe**, not by an intake that lifts water itself (the research note's sketch).
+- A `boiler intake` (a boiler casing over a copper pipe at the workbench) is a port of the steel boiler's row in the two cells of the
+  middle layer across its axle (`"CWC CCC CWC"`, either or both, a casing still fits). Not the bottom layer the plan first named: the
+  formed model draws its fire doors on those two cells' outer faces; the cells over them are free but for the drum and a gauge. Formed
+  it is the `boiler inlet` (two turns), a tank cell of the pipe network (`TANK` units, the head rule, told, saved and in the ledger as
+  any tank's); a pipe on it feeds it. A boiler with no intake forms and stays dry.
+- Once a second a formed boiler whose fire burns at 100 C or more boils `hrr x 91 / 300 kW` units (91 at its 300 kW) out of its inlets
+  in their pattern's order, less when they hold less, whatever its shaft asks: pipes on its walls take steam out of that (0425's rule,
+  up to its pressure), the rest goes to the air's water (`vapour`, as heat's boiling does). Steam never enters an inlet nor a pipe from
+  an inlet's face. It is dry when it boiled nothing for want of water; its shaft has steam while it boils. Its fire burns with no work
+  in it, as an open fire does, so a dry boiler over a fire climbs to its burst unless its valve holds it.
+- Its window shows its water (per cent of its inlets' room, or "no intake") and the least of its fire (0 or 1), its water (boiled over
+  what its fire could) and its demand (0402's `4x(1-x)`), named in that order on a tie; the look-at panel the same, short. The client
+  is told the water and demand shares (`ToClient::Boilers`, protocol `0x7A_000C`); its fire it already knows.
+- Old saves: a boiler formed before has no inlet and is dry; a bucket left in it is an item to take out.
+- Not yet: the portable boiler's bucket following its fire's heat (power.md's Open); the steam taken costing the boiler heat.
+
 ## No longer holds
+- The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
+  filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0XXX).
+- 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not from a steel boiler's inlet (0XXX).
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
   column (0424).

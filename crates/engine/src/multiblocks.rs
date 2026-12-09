@@ -372,19 +372,23 @@ mod tests {
         }
     }
 
-    /// A port takes each of its pieces: the steel boiler's top middle a casing or a safety valve, each formed into its own block.
+    /// A port takes each of its pieces: the steel boiler's two cells over its fire doors a casing or an intake (ADR 0XXX), its top middle
+    /// a casing or a safety valve, each formed into its own block.
     #[test]
     fn a_port_takes_each_of_its_pieces() {
         let p = MULTIBLOCKS.named("steel boiler").unwrap();
-        let (_, ps) = p.cells(0).find(|c| c.1.len() > 1).unwrap();
-        let names: Vec<(&str, &str)> = ps.iter().map(|q| (BLOCKS.get(q.placed(0)).unwrap().name.as_str(), BLOCKS.get(q.formed(0)).unwrap().name.as_str())).collect();
-        assert_eq!(names, [("boiler casing", "boiler wall"), ("safety valve", "boiler valve")]);
-        for k in 0..ps.len() {
-            let (mut w, b) = small();
-            set(&mut w, &placed(p, 0, b, k));
-            let made = settle(&w, b);
-            let top = Block { pos: b.pos + IVec3::new(0, 0, 2), ..b };
-            assert_eq!(made.iter().find(|m| m.0 == top).map(|m| m.1), Some(ps[k].formed(0)));
+        let name = |m: u16| BLOCKS.get(m).unwrap().name.as_str();
+        let ports: Vec<(IVec3, Vec<(&str, &str)>)> = p.cells(0).filter(|c| c.1.len() > 1).map(|(d, ps)| (d, ps.iter().map(|q| (name(q.placed(0)), name(q.formed(0)))).collect())).collect();
+        let (intake, valve) = (vec![("boiler casing", "boiler wall"), ("boiler intake", "boiler inlet")], vec![("boiler casing", "boiler wall"), ("safety valve", "boiler valve")]);
+        assert_eq!(ports, [(IVec3::new(0, -1, 1), intake.clone()), (IVec3::new(0, 1, 1), intake), (IVec3::new(0, 0, 2), valve)]);
+        for (d, ps) in p.cells(0).filter(|c| c.1.len() > 1) {
+            for k in 0..ps.len() {
+                let (mut w, b) = small();
+                set(&mut w, &placed(p, 0, b, k));
+                let made = settle(&w, b);
+                let at = Block { pos: b.pos + d, ..b };
+                assert_eq!(made.iter().find(|m| m.0 == at).map(|m| m.1), Some(ps[k].formed(0)), "{d}");
+            }
         }
     }
 

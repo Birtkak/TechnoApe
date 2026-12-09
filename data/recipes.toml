@@ -1526,7 +1526,8 @@ grid = ["SCP", "WGW", " K "]
 key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
 out = ["grapple gun", 1]
 
-# The steel boiler's pieces (ADR 0402): 26 casings, the firebox, and a safety valve in one casing's place.
+# The steel boiler's pieces (ADR 0402): 26 casings, the firebox, a safety valve in one casing's place and an intake in
+# one or two others (ADR 0XXX).
 [[recipe]]
 name = "boiler casing"
 grid = ["PP", "PP"]
@@ -1544,6 +1545,12 @@ name = "safety valve"
 grid = ["W", "G", "C"]
 key = { W = "copper wire", G = "pressure gauge", C = "boiler casing" }
 out = ["safety valve", 1]
+
+[[recipe]]
+name = "boiler intake"
+grid = ["P", "C"]
+key = { P = "copper pipe", C = "boiler casing" }
+out = ["boiler intake", 1]
 
 [[recipe]]
 name = "pump"
@@ -1609,21 +1616,14 @@ key = { C = "chest", M = "minecart" }
 out = ["ore cart", 1]
 
 # Its fire, the portable boiler's grate four times over. Over 180 C (10 bar) its heat is its pressure, which the server raises while
-# its steam is not used (crates/engine/src/boiler.rs).
+# its steam is not used (crates/engine/src/boiler.rs). It has no work of its own: once a second at 100 C or more its fire boils
+# 91 units of the water its inlets hold (a block in 45 s at its 300 kW; crates/server/src/boilers.rs, ADR 0XXX).
 [[furnace]]
 block = "steel boiler"
 top = 180
 rise = 4
 fall = 2
 hrr = 300000
-
-[[melt]]
-name = "boil water for the steel boiler"
-in = ["water bucket", 1]
-out = ["bucket", 1]
-heat = 100
-seconds = 300
-machine = "steel boiler"
 
 # Lead (ADR 0402): galena's pebbles, rubble and crushed ore, as tin's; with tin, solder.
 [[melt]]

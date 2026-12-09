@@ -20,6 +20,12 @@ pub const SLOTS: usize = 6;
 /// where it stands; a cold planet's furnace would cool to its own air.
 pub const AIR_C: f32 = 20.0;
 
+/// Whether the fire of `f` burns with no work in it: an open fire for its warmth (ADR 0251), a steel boiler for the water its inlets hold
+/// (ADR 0XXX).
+fn bare(f: &FurnaceDef) -> bool {
+    f.open || crate::boiler::formed(f.block)
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Furnace {
     pub slots: Vec<Slot>,
@@ -147,7 +153,7 @@ impl Furnace {
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if f.driven || self.lit() || !(f.open || self.wants(f, r).is_some()) {
+        if f.driven || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
             return false;
         }
         self.light(f, r, moved);
@@ -181,7 +187,7 @@ impl Furnace {
         // charcoal burned for nothing when the boiler ran dry
         let next = self.slots[FUEL].and_then(|s| r.fuel(s.item)).map_or(0.0, |x| x.heat);
         let reaches = f.blast.is_none() || want.is_some_and(|w| next + blown >= w.heat);
-        let lights = !f.driven && (want.is_some() || f.open) && self.lit() && reaches;
+        let lights = !f.driven && (want.is_some() || bare(f)) && self.lit() && reaches;
         if lights {
             self.light(f, r, &mut moved);
         }
@@ -289,6 +295,7 @@ mod tests {
             });
             (lit, steps.count() as f32 * 0.05)
         };
+        // (a steel boiler has no work: it burns for its inlets' water, ADR 0XXX; a bucket in it is only an item)
         for (n, work) in [("campfire", "raw fish"), ("bloomery", "bog iron"), ("steel boiler", "water bucket")] {
             let def = fire(n);
             let (lit, burned) = burns(def, work);

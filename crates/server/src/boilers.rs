@@ -1,10 +1,11 @@
 //! Server: the multiblocks (ADR 0402, 0429; `engine::multiblocks`, the rows of data/multiblocks.toml) formed and parted as the edits
-//! come; the steel boiler's pressure and its burst (`engine::boiler`), and the pumps that keep a boiler's water up.
+//! come; the steel boiler's pressure, its burst (`engine::boiler`) and its boiling of what its inlets hold (ADR 0XXX), and the pumps
+//! that keep a portable boiler's bucket up.
 use super::*;
 use engine::{boiler, multiblocks};
 use engine::furnace::{Furnace, IN, IN2, OUT};
 use engine::liquid::U;
-use engine::recipes::FurnaceDef;
+use engine::recipes::{FurnaceDef, RECIPES};
 use engine::shaft::{Kind, SHAFTS};
 use glam::IVec3;
 
@@ -18,11 +19,15 @@ const LIFT: i32 = 8;
 #[derive(Default)]
 pub(super) struct Boilers {
     /// Every multiblock's heart, placed or formed, by its cell, found as the crops are.
-    hearts: BTreeSet<PileKey>,
+    pub(super) hearts: BTreeSet<PileKey>,
     /// Those whose pressure burst them in the last step: broken at the next tick's edits.
     burst: Vec<Block>,
     /// The pumps that had water to lift and a boiler or a pipe to fill at their last look, once a second.
     pumping: BTreeSet<PileKey>,
+    /// Each formed steel boiler's last second (ADR 0XXX): the units it boiled out of its inlets and those its fire could have.
+    pub(super) boiled: BTreeMap<PileKey, (i64, i64)>,
+    /// Each one's water and demand, percent of its full power, as everyone was last told it (`ToClient::Boilers`).
+    told: BTreeMap<PileKey, (u8, u8)>,
 }
 
 impl Server {
@@ -111,17 +116,68 @@ impl Server {
 
     /// The row the furnace at `b` steps by now: its own (None), or a formed boiler's with its heat driven by its pressure (`boiler::climbs`).
     pub(super) fn pressed(&self, b: Block, def: &FurnaceDef) -> Option<FurnaceDef> {
-        let (m, f) = (self.world.block(b), self.furnaces.get(&key(b))?);
-        if !boiler::formed(m) {
+        let f = self.furnaces.get(&key(b))?;
+        if !boiler::formed(self.world.block(b)) {
             return None;
         }
-        let Some(Kind::Engine { speed, .. }) = SHAFTS.of(m).map(|p| p.kind) else { return None };
-        // (its torque falls evenly with its speed, so of its best power it gives 4 x (1 - x))
-        let x = (self.shaft_speed(b) / speed).clamp(0.0, 1.0);
-        // (a full bucket that waits for the empty one to be taken out is water too)
-        let dry = ITEMS.named("water bucket").is_none_or(|w| water_slot(f, w).is_none());
-        let (top, rise) = boiler::climbs(f.heat, (4.0 * x * (1.0 - x)) as f32, dry, boiler::safe(&self.world, b), def.rise);
+        let used = self.used(b)?;
+        // (dry: it boiled nothing in the last second for want of water, ADR 0XXX)
+        let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could)| n == 0 && could > 0);
+        let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise);
         Some(FurnaceDef { top, rise, ..def.clone() })
+    }
+
+    /// The share of its best power the shaft of the engine at `b` takes now: its torque falls evenly with its speed `x`, so 4 x (1 - x).
+    fn used(&self, b: Block) -> Option<f32> {
+        let Some(Kind::Engine { speed, .. }) = SHAFTS.of(self.world.block(b)).map(|p| p.kind) else { return None };
+        let x = (self.shaft_speed(b) / speed).clamp(0.0, 1.0);
+        Some((4.0 * x * (1.0 - x)) as f32)
+    }
+
+    /// Once a second each formed steel boiler whose fire burns at 100 C or more boils what its fire does (`pipes::BOILS` at 300 kW) out of
+    /// its inlets in their pattern's order, less when they hold less (ADR 0XXX); everyone told its water and demand as they change.
+    /// Returns what each boiled, for the pipes beside it to take as steam (`steam_up`) and the rest the air.
+    pub(super) fn boil(&mut self) -> BTreeMap<PileKey, i64> {
+        let (mut left, mut seen, mut now) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for k in self.boilers.hearts.clone() {
+            let b = unkey(k);
+            let m = self.world.block(b);
+            if !boiler::formed(m) {
+                continue;
+            }
+            let hot = self.furnaces.get(&k).is_some_and(|f| f.burning() && f.heat >= 100.0);
+            let could = RECIPES.furnace(m).filter(|_| hot).map_or(0, |d| (d.hrr * super::pipes::BOILS as f64 / 300_000.0) as i64);
+            let mut n = 0;
+            for c in boiler::inlets(&self.world, b) {
+                let take = self.pipes.net.units(c).unwrap_or(0).clamp(0, could - n);
+                self.pipes.net.add(c, -take);
+                n += take;
+            }
+            (left.insert(k, n), seen.insert(k, (n, could)));
+            let water = if could > 0 { n * 100 / could } else { 100 } as u8;
+            now.insert(k, (water, (self.used(b).unwrap_or(0.0) * 100.0).round() as u8));
+        }
+        self.boilers.boiled = seen;
+        let mut news: Vec<(Block, u8, u8)> = now.iter().filter(|(k, s)| self.boilers.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1)).collect();
+        // (one no longer formed: as at full power, which a client forgets)
+        news.extend(self.boilers.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 100, 100)));
+        self.boilers.told = now;
+        if !news.is_empty() {
+            for c in &self.clients {
+                c.link.send(ToClient::Boilers(news.clone()));
+            }
+        }
+        left
+    }
+
+    /// Whether the steel boiler at `k` boiled water in the last second: its steam is up (ADR 0XXX).
+    pub(super) fn boils_now(&self, k: PileKey) -> bool {
+        self.boilers.boiled.get(&k).is_some_and(|r| r.0 > 0)
+    }
+
+    /// Every formed steel boiler's water and demand as everyone was last told them: for a joining client.
+    pub(super) fn boilers_told(&self) -> Vec<(Block, u8, u8)> {
+        self.boilers.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1)).collect()
     }
 
     /// The boiler at `b` as hot as `heat`: past its bursting heat it bursts at the next tick's edits.
@@ -142,10 +198,11 @@ impl Server {
         SHAFTS.of(self.world.edit(at)?).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })).then_some(at)
     }
 
-    /// The boiler's cell a step of `sides` from `b` (any wall of a steel one) with room for a bucket's hundredth or more, and that room, in units.
+    /// The boiler's cell a step of `sides` from `b` with room in its bucket for a bucket's hundredth or more, and that room, in units. Not
+    /// a steel boiler, which drinks by pipe (ADR 0XXX).
     pub(super) fn thirsty(&self, b: Block, sides: &[IVec3]) -> Option<(Block, i64)> {
         sides.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| {
-            let at = self.engine_at(n)?;
+            let at = self.engine_at(n).filter(|a| !boiler::formed(self.world.block(*a)))?;
             let (full, empty) = (ITEMS.named("water bucket")?, ITEMS.named("bucket")?);
             let f = self.furnaces.get(&key(at))?;
             let room = match water_slot(f, full) {

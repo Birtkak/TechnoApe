@@ -2842,9 +2842,15 @@ impl App {
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
         // a boiler's work is its water, the share of a full bucket left
         let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
+        // (a steel boiler's is what its inlets hold, ADR 0XXX: none with no intake)
+        let at = self.furnace.as_ref().unwrap().0;
+        let steel = engine::boiler::formed(def.block).then(|| crate::play::boiler_water(&self.world, at));
         // (a bucket `/give` made holds no units: its work's time)
-        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) });
-        let done = want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0));
+        let water = match steel {
+            Some(w) => w.map_or(0.0, |n| n as f32 / 100.0),
+            None => f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) }),
+        };
+        let done = if steel.is_some() { 1.0 - water } else { want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0)) };
         p.rect(ax, ay - 2.0, aw * done, 4.0, [1.0, 0.6, 0.25, 0.95], 0);
         for k in 0..5 {
             let k = k as f32;
@@ -2857,6 +2863,8 @@ impl App {
         // what its fire burns at by itself, the next fuel's when it is out
         let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };
         let doing = match want {
+            _ if steel == Some(None) => "No intake: no water".into(),
+            _ if steel.is_some() => format!("Water {} %", steel.flatten().unwrap_or(0)),
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
@@ -2873,6 +2881,7 @@ impl App {
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
         // working: green; too cold for the work: red
         let doing_c = match want {
+            _ if steel.is_some() => if water > 0.0 { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.55, 0.45, 1.0] },
             Some(w) if f.heat >= w.heat => [0.55, 0.9, 0.5, 1.0],
             Some(_) => [1.0, 0.55, 0.45, 1.0],
             None => dim,
@@ -2891,6 +2900,11 @@ impl App {
         p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), glow_colour(f.heat), small);
         // the heat's bar, marked at what the work needs
         let h = l.heat;
+        // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0XXX)
+        if steel.is_some() {
+            let holds = crate::play::boiler_holds(&self.world, at, false);
+            p.text_px(h[0], h[1] + h[3] + 6.0, &holds, if holds == "At full power" { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.7, 0.35, 1.0] }, small);
+        }
         p.rect(h[0], h[1], h[2], h[3], [1.0, 1.0, 1.0, 0.08], 0);
         let share = |c: f32| ((c - engine::furnace::AIR_C) / (f.top(def) - engine::furnace::AIR_C)).clamp(0.0, 1.0);
         p.rect(h[0], h[1], h[2] * share(f.heat), h[3], [1.0, 0.45 + 0.25 * share(f.heat), 0.2, 0.95], 0);

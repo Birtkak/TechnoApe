@@ -762,6 +762,16 @@ impl App {
                         }
                     }
                 }
+                // the steel boilers' water and demand (ADR 0XXX): what holds one back, in its window and the look-at panel
+                Recv::Msg(ToClient::Boilers(v)) => {
+                    for (b, water, used) in v {
+                        if (water, used) == (100, 100) {
+                            self.world.told_boilers.remove(&b);
+                        } else {
+                            self.world.told_boilers.insert(b, (water, used));
+                        }
+                    }
+                }
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {

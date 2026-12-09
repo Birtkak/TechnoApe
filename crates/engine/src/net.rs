@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_000B;
+pub const PROTOCOL: u32 = 0x7A_000C;
 
 impl ToServer {
     /// This build's first message.
@@ -366,6 +366,10 @@ pub enum ToClient {
     Cuts(Vec<(u16, crate::cut::Cut)>),
     /// This player's own designs, by name (ADR 0420): on join and after each `Design`.
     Designs(Vec<(String, crate::cut::Shape)>),
+    /// The steel boilers' last second (ADR 0XXX), by the heart's cell: what it boiled of what its fire could, and the share of its
+    /// best power its shaft takes, percent; to everyone once a second as they change and all of them to a joining client.
+    /// (100, 100): nothing of them holds it back, or it is gone. Its fire the client knows (`Fires`, `Heats`).
+    Boilers(Vec<(Block, u8, u8)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -589,6 +593,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, ..)| ok(b) && *fill <= 100),
+        ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

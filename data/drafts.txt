@@ -884,3 +884,7 @@ data/models/hazard plate.toml
 data/models/hazard plate.png
 data/models/pendulum clock.toml
 data/models/pendulum clock.png
+data/models/boiler intake.toml
+data/models/boiler intake.png
+data/models/boiler inlet.toml
+data/models/boiler inlet.png
