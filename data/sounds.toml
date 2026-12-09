@@ -1189,6 +1189,7 @@ layer = [
   { wave = "sine", freq = [2640, 2630], decay = 0.5, gain = 0.5 },
   { wave = "sine", freq = [4400, 4380], decay = 0.15, gain = 0.3 },
 ]
+chain = [{ fade = 0.0, out = 0.3 }]
 
 [[sound]]
 name = "clock.tick"
@@ -1201,6 +1202,7 @@ layer = [
   { wave = "noise", freq = [3000, 2200], q = 3.0, decay = 0.012 },
   { wave = "sine", freq = [900, 700], decay = 0.02, gain = 0.4 },
 ]
+chain = [{ fade = 0.0, out = 0.01 }]
 
 [[sound]]
 name = "open.cloth"
