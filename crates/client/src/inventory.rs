@@ -2666,7 +2666,7 @@ impl App {
         p.text_px(v[0] + 6.0, v[1] + 8.0 + 8.0 * small, "CLICK: CUT", dim, small);
         p.text_px(v[0] + 6.0, v[1] + 10.0 + 16.0 * small, "SHIFT: LAYER", dim, small);
         let g = crate::cutter::GRAIN.pow(3) as u32;
-        let n = format!("{} / {}", c.ed.shape.count() / g, 4096 / g);
+        let n = format!("{} / {}", c.ed.shape.count().div_ceil(g), 4096 / g);
         p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
         // the buttons: the history, the shape's turns and flips (in the shape's colour), Save, Craft
         for (k, (b, name)) in l.cut_btns.iter().zip(crate::cutter::BUTTONS).enumerate() {

@@ -87,6 +87,8 @@ impl crate::app::App {
     /// clicked there; a name typed in; the view's look set.
     pub(crate) fn cutter_act(&mut self, a: &str) {
         let l = self.inv_layout();
+        // a layer act holds shift for its click; the real key's state is given back after
+        let was = self.shift;
         let Some(c) = self.cutter.as_mut() else { return };
         let mid = |b: [f32; 4]| (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
         let at = if let Some(s) = a.strip_prefix("name:") {
@@ -112,7 +114,7 @@ impl crate::app::App {
         self.pointer = (at.0 * l.k, at.1 * l.k);
         self.inv_click(false, false);
         self.inv_release();
-        self.shift = false;
+        self.shift = was;
     }
 
     /// The pointer moved with the cutter's view pressed: once it is a drag, the view turns with it (not the shape).
