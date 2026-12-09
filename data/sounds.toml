@@ -1177,6 +1177,22 @@ from = [{ base = "base.scrape", gain = 0.8 }, { base = "base.click", gain = 0.5,
 chain = [{ pitch = 2 }, { highpass = 500 }, { lowpass = 5000 }, { trim = 0.0, end = 0.75 }, { fade = 0.0, out = 0.1 }]
 
 [[sound]]
+name = "open.cloth"
+bus = "world"
+gain = 0.35
+variants = 3
+pitch = 0.1
+from = [{ base = "base.whoosh", gain = 0.8 }, { base = "base.scrape", gain = 0.15 }]
+
+[[sound]]
+name = "close.cloth"
+bus = "world"
+gain = 0.35
+variants = 3
+pitch = 0.1
+from = [{ base = "base.whoosh", gain = 0.8 }, { base = "base.scrape", gain = 0.15, delay = 0.1 }]
+
+[[sound]]
 name = "open.shutter"
 bus = "world"
 gain = 0.5

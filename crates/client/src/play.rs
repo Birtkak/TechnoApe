@@ -352,6 +352,9 @@ fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     }
 }
 
+/// How far a sign's text is drawn, m (ADR 0419, family 4).
+const SIGN_FAR: f64 = 16.0;
+
 impl App {
     /// The felt temperature at the eye and the look-at target's lines (run=play, where the HUD shows them): the
     /// rays a few a frame under `FRAME_PROBES` cells, the value from the last whole set; the lines again when the
@@ -3101,6 +3104,31 @@ impl App {
                 // two players in different frames are far apart anyway
                 if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
+            // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
+            // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
+            // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
+            // glass never cover it; a texture on the board when that is seen
+            for (b, slots) in self.piles.iter().filter(|(b, _)| self.world.frame_at(self.world.block_centre(**b)) == on && self.world.block_centre(**b).distance(eye) < SIGN_FAR) {
+                let quads = crate::piles::written(&self.world, *b, slots, eye);
+                let Some(first) = quads.first() else { continue };
+                let steps = (first.1.distance(eye) / 0.4) as usize;
+                let wall = |k: usize| {
+                    let c = self.world.block_at(eye + (first.1 - eye) * (k as f64 / steps as f64));
+                    c != *b && engine::blocks::BLOCKS.opaque(self.world.block(c))
+                };
+                if (1..steps).any(wall) {
+                    continue;
+                }
+                let ink = [0.1, 0.07, 0.04, (2.0 - 2.0 * (first.1.distance(eye) / SIGN_FAR) as f32).clamp(0.0, 0.95)];
+                for (ch, a, c) in quads {
+                    let (pa, pc) = (vp * (a - eye).as_vec3().extend(1.0), vp * (c - eye).as_vec3().extend(1.0));
+                    let to = |p: glam::Vec4| ((p.x / p.w * 0.5 + 0.5) * lw, (0.5 - p.y / p.w * 0.5) * lh);
+                    let ((x0, y1), (x1, y0)) = (to(pa), to(pc));
+                    if pa.w > 0.05 && pc.w > 0.05 && x1 - x0 > 1.0 && y1 - y0 > 2.0 {
+                        paint.rect(x0, y0, x1 - x0, y1 - y0, ink, hud::glyph(ch));
+                    }
                 }
             }
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles

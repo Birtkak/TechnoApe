@@ -216,3 +216,66 @@ fn a_holder_takes_shows_and_gives_back() {
     assert_eq!((n, held(&s)), (2, 2));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
+
+/// Family 4: `/sign a|b` writes the sign ahead of the look, within reach: four lines of sixteen plain characters,
+/// cleaned by the server; every client is told, a save keeps it, one who joins is told; an empty text wipes it; dug,
+/// the sign gives one sign and its text is no thing lying about.
+#[test]
+fn a_sign_is_written_cleaned_told_and_kept() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let id = |n: &str| BLOCKS.id(n);
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let at = |di: i32, dj: i32| Block { pos: under.pos + glam::IVec3::new(di, dj, 1), ..under };
+    // two signs in reach: the one the look goes to is the one written
+    let fwd = s.clients[0].phys.fwd;
+    let c = s.world.block_centre(at(0, 0));
+    let ahead = [at(2, 0), at(-2, 0), at(0, 2), at(0, -2)].into_iter().max_by(|a, b| (s.world.block_centre(*a) - c).dot(fwd).total_cmp(&(s.world.block_centre(*b) - c).dot(fwd))).unwrap();
+    let behind = Block { pos: under.pos * 2 - ahead.pos + glam::IVec3::new(0, 0, 2), ..under };
+    for b in [ahead, behind] {
+        s.world.set_block(under_of(b), id("stone"));
+        s.world.set_block(b, id("wooden sign 1"));
+    }
+    drain(l);
+    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).last();
+    l.send(ToServer::Chat(format!("/sign Mine  shaft|keep{}out! {}|a line that is far too long|4|5", char::from(9u8), char::from_u32(0xe9).unwrap())));
+    s.tick();
+    let want = ["Mine  shaft".to_string(), "keepout!".into(), "a line that is f".into(), "4".into()];
+    assert_eq!((s.sign(ahead), s.sign(behind)), (Some(want.clone()), Some(Default::default())));
+    assert_eq!(told(l, ahead).map(|v| engine::signs::read(&v)), Some(want.clone()));
+    assert!(!s.piles.contains_key(&key(ahead)), "no pile to pick up");
+    // kept by a save, told to one who joins
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.sign(ahead), Some(want.clone()));
+    assert_eq!(back.all_shown().into_iter().map(|p| (p.0, engine::signs::read(&p.1))).collect::<Vec<_>>(), vec![(ahead, want.clone())]);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // the place button on a sign takes nothing from the hand (it is no holder)
+    l.send(ToServer::Chat("/give stick 1".into()));
+    l.send(ToServer::Use(ahead));
+    s.tick();
+    assert_eq!(s.sign(ahead), Some(want.clone()));
+    // wiped by an empty text; told so
+    l.send(ToServer::Chat("/sign".into()));
+    s.tick();
+    assert_eq!((s.sign(ahead), told(l, ahead)), (Some(Default::default()), Some(Vec::new())));
+    // out of reach: nothing is written
+    l.send(ToServer::Chat("/sign again".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "again");
+    l.send(ToServer::Move { pos: (pole + (pole - s.world.bodies[0].centre).normalize().any_orthonormal_vector() * 30.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Chat("/sign far".into()));
+    s.tick();
+    assert_eq!(s.sign(ahead).unwrap()[0], "again");
+    // gone: its text is no thing (nothing lies there), the cell told empty
+    drain(l);
+    s.world.set_block(ahead, AIR);
+    s.tick();
+    assert_eq!((s.sign(ahead), told(l, ahead)), (None, Some(Vec::new())));
+    assert!(lying(&s).iter().flatten().all(|x| BLOCKS.get(x.item).is_none_or(|d| d.sign.is_none())), "{:?}", lying(&s));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}

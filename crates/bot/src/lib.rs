@@ -205,6 +205,8 @@ pub struct Bot {
     pub pos: DVec3,
     pub players: usize,
     pub edits_applied: u64,
+    /// What it was told lies or is shown in cells (`ToClient::Piles`): piles, what holders hold, signs' text.
+    pub piles: std::collections::BTreeMap<(u16, u8, [i32; 3]), Vec<Slot>>,
     /// Edits the server refused (`Done` with ok false).
     pub refused: u64,
     /// Its slots as the server last sent them (ADR 0074).
@@ -307,7 +309,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -425,7 +427,11 @@ impl Bot {
                 Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.cuts.put(id, c)),
                 Recv::Msg(ToClient::Designs(v)) => self.designs = v,
                 Recv::Msg(ToClient::Inventory { slots, .. }) => self.slots = slots,
-                Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Piles(_) | ToClient::Taken(_)) => {}
+                Recv::Msg(ToClient::Piles(v)) => v.into_iter().for_each(|(b, s)| {
+                    let k = (b.body, b.face, b.pos.to_array());
+                    if s.iter().any(Option::is_some) { self.piles.insert(k, s); } else { self.piles.remove(&k); }
+                }),
+                Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
                 Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, .. }) => {
@@ -703,7 +709,7 @@ impl Bot {
             }
             Cmd::Report => {
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
+                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{},\"shown\":[{}]}}",
                     self.name,
                     self.start.elapsed().as_secs_f64(),
                     self.pos.x,
@@ -724,7 +730,12 @@ impl Bot {
                     self.journal.iter().map(|(n, s)| format!("{n:?}:{:?}", s.name())).collect::<Vec<_>>().join(","),
                     self.spectator,
                     self.look.as_ref().map_or("null".into(), |l| format!("{l:?}")),
-                    self.near
+                    self.near,
+                    // each cell's pile, holder or sign as it was told: a sign's lines, else the things' names
+                    self.piles.iter().map(|(k, s)| {
+                        let text = if s.iter().flatten().any(engine::signs::is_text) { engine::signs::read(s).join("|") } else { s.iter().flatten().map(|st| format!("{} {}", st.n, ITEMS.name(st.item))).collect::<Vec<_>>().join(", ") };
+                        format!("{{\"at\":{:?},\"is\":{text:?}}}", k.2)
+                    }).collect::<Vec<_>>().join(",")
                 ));
             }
             Cmd::Say(t) => {

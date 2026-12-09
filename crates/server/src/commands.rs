@@ -726,6 +726,7 @@ impl Server {
             Some("help") | None => engine::net::HELP.join("\n"),
             // a bed's sleep (the developer, 2026-11-28): asked lying on a bed, it passes once more than half the
             // players say yes (the asker's own yes counted; alone, at once)
+            Some("sign") => self.write_sign(i, cmd.trim_start().get(4..).map_or("", |t| t.strip_prefix(' ').unwrap_or(t))),
             Some("sleep") => {
                 let me = self.clients[i].player.id;
                 let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.lie));

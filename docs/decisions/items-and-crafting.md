@@ -1352,6 +1352,20 @@ one row a turn written out (the ladder's way: 26 rows more for this family alone
 Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump
 key; a cell's shape less than a block comes with the block cutter's shaped cells, then a fence takes a shape there.
 
+Family 4, signs and cloth (2026-12-09, ids 713 to 746). Signs: a sixth row key, `sign = [x, y, z, width, thick]`,
+the middle of the board's face toward the one who placed it, the text's width in metres and the board's thickness
+when its back is written too. `/sign a|b` writes the sign most along the look within a bench's reach: four lines
+of sixteen characters, printable ASCII only, cut and cleaned by the server (`engine::signs`). No new format: the
+text is kept and told as a holder's things are, eight bytes a slot in the payload of a stack of the sign's own
+block; such a stack is no thing (`signs::is_text`: not counted, not laid down when the sign is dug). The client
+draws each character as a rectangle between its square's projected corners on the 2D layer (a shortcut: no
+keystone, nothing in the world covers it but opaque blocks, tested along one ray), up to 16 m. Cloth: a model
+with a state `wind` plays its clip on one clock that runs at the wind's pace where the camera is (the air's wind
+the plants sway by; half pace in still air, two and a half times at most), each cell a little out of step. The
+wind's direction turns nothing: a flag flies the way it was placed. A curtain is a swing (`cloth` sounds), shut
+it is solid. Defaults taken, the developer's to overrule: one ink, undyed linen with a red band, any player may
+rewrite any sign.
+
 ### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
 - The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
   (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in

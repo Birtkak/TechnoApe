@@ -40,6 +40,10 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
         if world.block_centre(*b).distance(me) > PILE_DRAWN {
             continue;
         }
+        // (a sign's text, told as a pile's slots, is drawn by `written`)
+        if engine::blocks::BLOCKS.get(world.block(*b)).is_some_and(|d| d.sign.is_some()) {
+            continue;
+        }
         let at = fx::At::floor_of(world, *b);
         // a holder's (ADR 0419, family 3): each stack at its row's place, turned with the block, no pile's shadow
         if let Some(d) = engine::blocks::BLOCKS.get(world.block(*b)).filter(|d| !d.shows.is_empty()) {
@@ -113,8 +117,40 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
 /// The nearest pile within `reach` of `me`: one lying on the ground, never what a holder shows under its own cell
 /// (ADR 0419, family 3: that is told as a pile's slots, and is no pile to open).
 pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Vec<Slot>>, me: DVec3, reach: f64) -> Option<Block> {
-    let lying = |b: &&Block| engine::blocks::BLOCKS.get(world.block(**b)).is_none_or(|d| d.shows.is_empty());
+    let lying = |b: &&Block| engine::blocks::BLOCKS.get(world.block(**b)).is_none_or(|d| d.shows.is_empty() && d.sign.is_none());
     piles.keys().filter(lying).map(|b| (world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
+}
+
+/// The text of the sign in cell `b` as the eye sees it (ADR 0419, family 4): each character's square, its lower left
+/// and upper right corner (world), on the board's face that is toward `eye`; the lines centred, the four of them
+/// about the row's place. Nothing from behind a board whose back is not written, or where no sign stands.
+pub(crate) fn written(world: &World, b: Block, slots: &[Slot], eye: DVec3) -> Vec<(char, DVec3, DVec3)> {
+    let Some((d, [x, y, z, width, thick])) = engine::blocks::BLOCKS.get(world.block(b)).and_then(|d| Some((d, d.sign?))) else { return Vec::new() };
+    let c = world.block_centre(b);
+    let axis = |v: glam::IVec3| world.block_centre(Block { pos: b.pos + v, ..b }) - c;
+    let (up, ai, aj) = (axis(glam::IVec3::Z), axis(glam::IVec3::X), axis(glam::IVec3::Y));
+    // (the model's z is the grid's i, its x the grid's j; its floor's middle half a cell under the cell's)
+    let turn = crate::models::turned(d.turn);
+    let place = |q: Vec3| c + up * (q.y as f64 - 0.5) + ai * (q.z as f64 - 0.5) + aj * (q.x as f64 - 0.5);
+    let dir = |v: Vec3| (ai * v.z as f64 + aj * v.x as f64).normalize();
+    let front = (place(turn.transform_point3(Vec3::new(x, y, z))), dir(turn.transform_vector3(Vec3::NEG_Z)));
+    let back = (place(turn.transform_point3(Vec3::new(x, y, z + thick))), -front.1);
+    let Some((mid, n)) = [Some(front), (thick > 0.0).then_some(back)].into_iter().flatten().find(|(p, n)| (eye - *p).dot(*n) > 0.0) else { return Vec::new() };
+    let (up, right) = (up.normalize(), up.normalize().cross(n));
+    // a character's square and its step, a line's height: the HUD font's 8 pixels, `ADV` on, 10 a line
+    let step = width as f64 / engine::signs::WIDTH as f64;
+    let (size, line) = (step * 8.0 / crate::hud::ADV as f64, step * 10.0 / crate::hud::ADV as f64);
+    let lines = engine::signs::read(slots);
+    let mut out = Vec::new();
+    for (r, l) in lines.iter().enumerate() {
+        let top = mid + up * ((engine::signs::LINES as f64 / 2.0 - r as f64) * line - (line - size) / 2.0) + n * 0.004;
+        let left = -(l.len() as f64 * step) / 2.0;
+        out.extend(l.chars().enumerate().filter(|(_, ch)| *ch != ' ').map(|(k, ch)| {
+            let a = top + right * (left + k as f64 * step) - up * size;
+            (ch, a, a + right * size + up * size)
+        }));
+    }
+    out
 }
 
 /// The ground's texels a metre: a contact shadow steps in them, as the shadows do (ADR 0108).
@@ -326,6 +362,41 @@ mod tests {
         w.set_block(b, engine::blocks::BLOCKS.id("wall shelf"));
         assert_eq!(nearest(&w, &piles, w.block_centre(b), 4.0), Some(far));
         assert_eq!(nearest(&w, &piles, w.block_centre(b), 0.5), None);
+    }
+
+    /// Family 4: a sign's text is on its board's face toward the eye, turned with the sign, read left to right,
+    /// the lines one under the other; a wall sign has no back; a sign is no pile to draw or open.
+    #[test]
+    fn a_signs_text_is_on_the_face_toward_the_eye() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let id = |n: &str| engine::blocks::BLOCKS.id(n);
+        let slots = engine::signs::slots(id("wooden sign"), &engine::signs::lines("AB|C"));
+        let c = w.block_centre(b);
+        let axis = |v: glam::IVec3| (w.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
+        let (up, ai, aj) = (axis(glam::IVec3::Z), axis(glam::IVec3::X), axis(glam::IVec3::Y));
+        assert!(written(&w, b, &slots, c - ai * 3.0).is_empty(), "no sign there");
+        for (name, from) in [("wooden sign", -ai), ("wooden sign 1", -aj), ("wooden sign 2", ai), ("wooden sign 3", aj), ("wooden sign", ai), ("wall sign", -ai)] {
+            w.set_block(b, id(name));
+            let eye = c + from * 3.0;
+            let t = written(&w, b, &slots, eye);
+            assert_eq!(t.iter().map(|g| g.0).collect::<String>(), "ABC", "{name}");
+            // seen from the eye: right is up x (toward the eye)
+            let right = up.cross(from);
+            let (a, bb, cc) = (t[0], t[1], t[2]);
+            assert!((a.2 - a.1).dot(right) > 0.01 && (a.2 - a.1).dot(up) > 0.01, "{name}: a square, right way up");
+            assert!((bb.1 - a.1).dot(right) > 0.01 && (bb.1 - a.1).dot(up).abs() < 1e-6, "{name}: B right of A");
+            assert!((cc.1 - a.1).dot(up) < -0.01, "{name}: C under A");
+            // centred across the cell, within it, in front of the board
+            let mid = (a.1 + bb.2) / 2.0 - c;
+            assert!(mid.dot(right).abs() < 0.01 && t.iter().all(|g| (g.1 - c).dot(right).abs() < 0.5 && (g.2 - c).dot(up).abs() < 0.5), "{name}: {mid:?}");
+            assert!(mid.dot(from) > -0.5 && mid.dot(from) < 0.5, "{name}");
+        }
+        // a wall sign from behind: nothing; a sign's slots are no pile
+        assert!(written(&w, b, &slots, c + ai * 3.0).is_empty());
+        let piles: std::collections::HashMap<Block, Vec<Slot>> = [(b, slots.clone())].into_iter().collect();
+        let (m, cubes, _) = lay(&w, &piles, c, &|_, _, _| Some(0.1));
+        assert!(m.is_empty() && cubes.is_empty() && nearest(&w, &piles, c, 4.0).is_none());
     }
 
     /// Family 3: what a holder holds is drawn at its row's places, turned with it, not in a pile's corners on the

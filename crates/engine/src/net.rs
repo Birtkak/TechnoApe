@@ -815,6 +815,8 @@ pub const HELP: &[&str] = &[
     "  /sleep <hours>       lying on a bed: sleep 1 to 24 hours",
     "  /sleep yes           agree to another's sleep (more than",
     "                       half the players must)",
+    "  /sign one|two        write the sign you look at: four",
+    "                       lines of sixteen; empty wipes it",
     "  /playmode <mode>     creative, survival or spectator",
     "  /give <block> [n]    n blocks, 64 if left out",
     "  /place <block>       one under your feet; or at",

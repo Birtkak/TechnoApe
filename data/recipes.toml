@@ -1848,3 +1848,52 @@ name = "open crate"
 grid = ["P P", "P P", "PPP"]
 key = { P = "planks" }
 out = ["open crate", 1]
+
+# Family 4, signs and cloth (ADR 0419).
+[[recipe]]
+name = "wooden sign"
+grid = ["PPP", " S "]
+key = { P = "planks", S = "stick" }
+out = ["wooden sign", 2]
+
+[[recipe]]
+name = "wall sign"
+grid = ["PPP"]
+key = { P = "planks" }
+out = ["wall sign", 2]
+
+[[recipe]]
+name = "hanging sign"
+grid = ["F F", "PPP"]
+key = { P = "planks", F = "plant fibre" }
+out = ["hanging sign", 2]
+
+[[recipe]]
+name = "banner"
+grid = ["SSS", "FFF", "FFF"]
+key = { S = "stick", F = "plant fibre" }
+out = ["banner", 2]
+
+[[recipe]]
+name = "flag"
+grid = ["SFF", "SFF", "S  "]
+key = { S = "stick", F = "plant fibre" }
+out = ["flag", 1]
+
+[[recipe]]
+name = "curtain"
+grid = ["SSS", "F F", "F F"]
+key = { S = "stick", F = "plant fibre" }
+out = ["curtain", 2]
+
+[[recipe]]
+name = "awning"
+grid = ["FFF", "S S"]
+key = { S = "stick", F = "plant fibre" }
+out = ["awning", 2]
+
+[[recipe]]
+name = "bunting"
+grid = ["F F", " F ", "F F"]
+key = { F = "plant fibre" }
+out = ["bunting", 4]

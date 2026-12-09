@@ -820,3 +820,21 @@ data/models/tool rack.toml
 data/models/tool rack.png
 data/models/open crate.toml
 data/models/open crate.png
+data/models/wooden sign.toml
+data/models/wooden sign.png
+data/models/wall sign.toml
+data/models/wall sign.png
+data/models/hanging sign.toml
+data/models/hanging sign.png
+data/models/banner.toml
+data/models/banner.png
+data/models/flag.toml
+data/models/flag.png
+data/models/curtain.toml
+data/models/curtain.png
+data/models/open curtain.toml
+data/models/open curtain.png
+data/models/awning.toml
+data/models/awning.png
+data/models/bunting.toml
+data/models/bunting.png

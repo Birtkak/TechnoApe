@@ -1,0 +1,160 @@
+# A draft bunting (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a cord across the cell with five linen pennants, red and plain by turns); made by tools/paint_building.py.
+colours = ["sand"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 29.0, 15.5]
+size = [32, 1, 1]
+uv = [0, 0]
+
+[[part]]
+name = "cloth 0"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0.75, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 24.0, 15.75]
+size = [4, 5, 1]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [2.0, 21.0, 15.75]
+size = [2, 3, 1]
+uv = [76, 0]
+
+[[part]]
+name = "cloth 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [2.375, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.5, 24.0, 15.75]
+size = [4, 5, 1]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [8.5, 21.0, 15.75]
+size = [2, 3, 1]
+uv = [92, 0]
+
+[[part]]
+name = "cloth 2"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 24.0, 15.75]
+size = [4, 5, 1]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [15.0, 21.0, 15.75]
+size = [2, 3, 1]
+uv = [108, 0]
+
+[[part]]
+name = "cloth 3"
+parent = "body"
+at = [0, 0, 0]
+pivot = [5.625, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [20.5, 24.0, 15.75]
+size = [4, 5, 1]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [21.5, 21.0, 15.75]
+size = [2, 3, 1]
+uv = [0, 6]
+
+[[part]]
+name = "cloth 4"
+parent = "body"
+at = [0, 0, 0]
+pivot = [7.25, 7.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [27.0, 24.0, 15.75]
+size = [4, 5, 1]
+uv = [6, 6]
+
+[[part.boxes]]
+at = [28.0, 21.0, 15.75]
+size = [2, 3, 1]
+uv = [16, 6]
+
+# cloth: it swings at the wind's pace (ADR 0419, family 4)
+[[clip]]
+name = "sway"
+length = 3.0
+loop = true
+key = [
+  { part = "cloth 0", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.375, turn = [8.49, 0.0, 0.0] },
+  { part = "cloth 0", t = 0.750, turn = [12.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.125, turn = [8.49, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.500, turn = [0.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 1.875, turn = [-8.49, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.250, turn = [-12.0, 0.0, 0.0] },
+  { part = "cloth 0", t = 2.625, turn = [-8.49, 0.0, 0.0] },
+  { part = "cloth 0", t = 3.000, turn = [-0.0, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.000, turn = [-10.52, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.375, turn = [-3.35, 0.0, 0.0] },
+  { part = "cloth 1", t = 0.750, turn = [5.78, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.125, turn = [11.52, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.500, turn = [10.52, 0.0, 0.0] },
+  { part = "cloth 1", t = 1.875, turn = [3.35, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.250, turn = [-5.78, 0.0, 0.0] },
+  { part = "cloth 1", t = 2.625, turn = [-11.52, 0.0, 0.0] },
+  { part = "cloth 1", t = 3.000, turn = [-10.52, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.000, turn = [-10.13, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.375, turn = [-11.71, 0.0, 0.0] },
+  { part = "cloth 2", t = 0.750, turn = [-6.43, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.125, turn = [2.62, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.500, turn = [10.13, 0.0, 0.0] },
+  { part = "cloth 2", t = 1.875, turn = [11.71, 0.0, 0.0] },
+  { part = "cloth 2", t = 2.250, turn = [6.43, 0.0, 0.0] },
+  { part = "cloth 2", t = 2.625, turn = [-2.62, 0.0, 0.0] },
+  { part = "cloth 2", t = 3.000, turn = [-10.13, 0.0, 0.0] },
+  { part = "cloth 3", t = 0.000, turn = [0.75, 0.0, 0.0] },
+  { part = "cloth 3", t = 0.375, turn = [-7.94, 0.0, 0.0] },
+  { part = "cloth 3", t = 0.750, turn = [-11.98, 0.0, 0.0] },
+  { part = "cloth 3", t = 1.125, turn = [-9.0, 0.0, 0.0] },
+  { part = "cloth 3", t = 1.500, turn = [-0.75, 0.0, 0.0] },
+  { part = "cloth 3", t = 1.875, turn = [7.94, 0.0, 0.0] },
+  { part = "cloth 3", t = 2.250, turn = [11.98, 0.0, 0.0] },
+  { part = "cloth 3", t = 2.625, turn = [9.0, 0.0, 0.0] },
+  { part = "cloth 3", t = 3.000, turn = [0.75, 0.0, 0.0] },
+  { part = "cloth 4", t = 0.000, turn = [10.86, 0.0, 0.0] },
+  { part = "cloth 4", t = 0.375, turn = [4.06, 0.0, 0.0] },
+  { part = "cloth 4", t = 0.750, turn = [-5.11, 0.0, 0.0] },
+  { part = "cloth 4", t = 1.125, turn = [-11.29, 0.0, 0.0] },
+  { part = "cloth 4", t = 1.500, turn = [-10.86, 0.0, 0.0] },
+  { part = "cloth 4", t = 1.875, turn = [-4.06, 0.0, 0.0] },
+  { part = "cloth 4", t = 2.250, turn = [5.11, 0.0, 0.0] },
+  { part = "cloth 4", t = 2.625, turn = [11.29, 0.0, 0.0] },
+  { part = "cloth 4", t = 3.000, turn = [10.86, 0.0, 0.0] },
+]
+
+[[state]]
+name = "wind"
+clip = "sway"
