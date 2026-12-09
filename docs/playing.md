@@ -282,7 +282,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   where it lay. Looking at a pipe tells how full it is and its pressure over the air's. Check: `cargo test -p engine pipes::`,
   `cargo test -p server pipe`. A `pressure tank` (7 steel plates and a pipe) is a block on the line too: it holds a block of
   water, filled and drunk from like a pipe, for when the pump stops (`cargo test -p server tank`).
-  Steam in pipes (ADR 0422): a boiler with its fire burning and steam up fills a pipe beside it with steam, up to its own pressure;
+  Steam in pipes (ADR 0423): a boiler with its fire burning and steam up fills a pipe beside it with steam, up to its own pressure;
   looking at a pipe tells its steam's pressure and heat. Steam cools to water along the line, about half of its pressure left
   after 30 blocks and next to none after 90; the water runs back to the boiler, which drinks it, along a level or rising line, but a line that runs down from
   the boiler needs a pipe going down into a pressure tank to catch it. Check: `cargo test -p engine pipes::`, `cargo test -p server steam`.

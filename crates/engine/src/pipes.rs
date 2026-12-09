@@ -6,7 +6,7 @@
 //! order give the same steps, and no unit is made or lost. A pressure tank is a node too (ADR 0421): a block of
 //! water a block high, joined to its neighbours through a pipe's bore.
 //!
-//! Steam (ADR 0422) is the same water counted finer: `GRAIN` grains a unit. A cell's steam fills the room its water
+//! Steam (ADR 0423) is the same water counted finer: `GRAIN` grains a unit. A cell's steam fills the room its water
 //! leaves, its pressure the grains over that room; each step a cell gives each neighbour an eighth of what would level
 //! them, and once a second (`cool`) a cell's steam condenses a 128th, into dew and then whole units of water. Steam only
 //! ever enters in whole units (`add_steam` of n x `GRAIN`), so the grains of all the cells and `loose` stay a multiple

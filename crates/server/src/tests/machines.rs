@@ -672,7 +672,7 @@ fn boiler_burning(s: &mut Server, boiler: Block, units: i64) {
     s.furnaces.insert(key(boiler), f);
 }
 
-/// ADR 0422: a portable boiler with steam up fills the three pipes beside it with steam out of its bucket; the steam
+/// ADR 0423: a portable boiler with steam up fills the three pipes beside it with steam out of its bucket; the steam
 /// condenses, and its water runs back into the pipe beside the boiler, which drinks it: no unit made or lost.
 #[test]
 fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
@@ -703,7 +703,7 @@ fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
     assert!(back > 0, "the water came back to the boiler: {} boiled, {} in the pipes", s.pipes.boiled, s.pipes.net.held());
 }
 
-/// ADR 0422: a pipe between two burning boilers takes steam from the one that has water to give, whichever face it is on.
+/// ADR 0423: a pipe between two burning boilers takes steam from the one that has water to give, whichever face it is on.
 #[test]
 fn a_pipe_takes_steam_from_the_boiler_that_has_some() {
     let (mut s, _l) = server_with(0);
@@ -717,7 +717,7 @@ fn a_pipe_takes_steam_from_the_boiler_that_has_some() {
     assert!(s.pipes.net.steam_bar(pipe).unwrap() > 100, "steam from the boiler with water");
 }
 
-/// ADR 0422: a pipe holding steam and dew dug pours it out as water; the ledger stays exact.
+/// ADR 0423: a pipe holding steam and dew dug pours it out as water; the ledger stays exact.
 #[test]
 fn a_pipe_dug_with_steam_in_it_gives_it_back() {
     let (mut s, _l) = server_with(0);
@@ -737,7 +737,7 @@ fn a_pipe_dug_with_steam_in_it_gives_it_back() {
     assert_eq!(s.pipes.net.steam(pipes[1]), None);
 }
 
-/// ADR 0422: a save keeps the pipes' steam and loose grains, and the ledger with them.
+/// ADR 0423: a save keeps the pipes' steam and loose grains, and the ledger with them.
 #[test]
 fn a_save_keeps_the_steam_in_the_pipes() {
     let (mut s, _l) = server_with(0);

@@ -1439,7 +1439,7 @@ gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
   down, as at the pipe's (saves keep names). A boiler beside a tank takes up to its bucket's room in one drink.
 - Not yet: steam and pressure kept in it, a valve, a tank inside the steel boiler in place of the bucket (part 4).
 
-### Steam in the pipes: counted, cooling to water that must drain [0422, 2026-12-09]
+### Steam in the pipes: counted, cooling to water that must drain [0423, 2026-12-09]
 The third line of the power plan's pipes (`docs/plans/power.md` part 2).
 - The developer's calls (2026-12-09): **physics only for now**, nothing uses piped steam yet (its users come with the
   steel boiler, part 4, and after); cooling is **mild**: a level line of about 30 blocks works with no care, a longer

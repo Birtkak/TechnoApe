@@ -358,7 +358,7 @@ pub enum ToClient {
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
     /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
-    /// each its fill, percent, its pressure over the air's and its steam's (ADR 0422), hundredths of a bar; (0, 0, 0) an empty
+    /// each its fill, percent, its pressure over the air's and its steam's (ADR 0423), hundredths of a bar; (0, 0, 0) an empty
     /// pipe or one gone.
     Pipes(Vec<(Block, u8, u16, u16)>),
     /// BlockCutter pieces' entries (ADR 0420, `cut::Cuts`): the whole table to a joining client, each new one to

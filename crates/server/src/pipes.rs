@@ -103,7 +103,7 @@ impl Server {
         FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| self.pipes.net.room(n, top).filter(|&r| r > 0).map(|r| (n, r)))
     }
 
-    /// Once a second each pipe beside a boiler whose fire burns at 100 C or more takes steam out of its bucket (ADR 0422):
+    /// Once a second each pipe beside a boiler whose fire burns at 100 C or more takes steam out of its bucket (ADR 0423):
     /// whole units, up to the boiler's own pressure, at most what its fire boils in a second (`BOILS`) and never the
     /// bucket's last unit, which the boiler's own boiling ends (a bucket at none would count as one `/give` made).
     /// shortcut: the steam taken costs the boiler no heat and its shaft no power; the steel boiler's part (plan part 4) settles that.
