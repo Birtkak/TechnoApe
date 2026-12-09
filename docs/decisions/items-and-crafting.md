@@ -1403,7 +1403,7 @@ chimney cap's smoke) while a flame not under water or a cell in a working state 
 most six cells of air and models, a plain solid block ending the flue (`models::over_fire`); `placed` turns the
 fan, trembles the gauge's needle and swings the clock, which ticks. (The sundial was taken out, 0422.) The clock shows no time and the gauge no pressure: looks only.
 
-### A light on a chain hangs from the block over it [draft, 2026-12-09]
+### A light on a chain hangs from the block over it [0428, 2026-12-09]
 - A block row's `hung` (not solid, does not fall, not with `hangs`): the block hangs from the solid block over it
   alone (`fall::held_by`), is placed only under one, and drops as itself when that block goes, as a torch from its
   wall (ADR 0117). The hanging lantern and the chandelier have it: their models hang on a chain from the cell's top,
