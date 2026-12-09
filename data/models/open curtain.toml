@@ -1,5 +1,5 @@
 # A draft open curtain (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (the curtain drawn open: a bunch at each side, tied); made by tools/paint_building.py.
+# boxes at 32 px a metre (the curtain drawn open: a pleated bunch at each side, tied); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]
@@ -25,6 +25,11 @@ at = [0.0, 0.5, 14.5]
 size = [5, 28, 3]
 uv = [68, 0]
 
+[[part.boxes]]
+at = [1.5, 28.5, 14.0]
+size = [2, 3, 4]
+uv = [84, 0]
+
 [[part]]
 name = "cloth 1"
 parent = "body"
@@ -36,7 +41,12 @@ voxels = "."
 [[part.boxes]]
 at = [27.0, 0.5, 14.5]
 size = [5, 28, 3]
-uv = [84, 0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [28.5, 28.5, 14.0]
+size = [2, 3, 4]
+uv = [112, 0]
 
 # cloth: it swings at the wind's pace (ADR 0419, family 4)
 [[clip]]

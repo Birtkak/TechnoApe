@@ -1,5 +1,5 @@
 # A draft awning (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a linen awning stepping down from the wall it was placed facing, a red-edged fringe at its front); made by tools/paint_building.py.
+# boxes at 32 px a metre (a striped awning, red and linen, stepping down from the wall it was placed facing on iron arms, a scalloped fringe at its front); made by tools/paint_building.py.
 colours = ["sand"]
 
 [[part]]
@@ -33,9 +33,21 @@ size = [2, 3, 2]
 uv = [80, 30]
 
 [[part.boxes]]
+at = [0.5, 20.0, 2.0]
+size = [1, 1, 30]
+turn = [-14.0, 0.0, 0.0]
+uv = [0, 40]
+
+[[part.boxes]]
 at = [30.0, 18.0, 0.0]
 size = [2, 3, 2]
-uv = [88, 30]
+uv = [62, 40]
+
+[[part.boxes]]
+at = [30.5, 20.0, 2.0]
+size = [1, 1, 30]
+turn = [-14.0, 0.0, 0.0]
+uv = [0, 71]
 
 [[part]]
 name = "fringe"
@@ -48,7 +60,7 @@ voxels = "."
 [[part.boxes]]
 at = [2.0, 13.0, 0.25]
 size = [28, 5, 1]
-uv = [0, 40]
+uv = [62, 71]
 
 # cloth: it swings at the wind's pace (ADR 0419, family 4)
 [[clip]]
