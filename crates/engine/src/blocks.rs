@@ -410,8 +410,9 @@ pub struct Def {
 
 /// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
 /// four slots in the world and its heat, ADR 0141; its numbers are a `furnace` row of data/recipes.toml).
-/// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's.
-pub const WINDOWS: [&str; 3] = ["workbench", "crucible", "chest"];
+/// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's. The BlockCutter's (ADR 0420): its input
+/// slot (the grid's first cell, `items::CRAFT_AT`), the designs and the shape being cut.
+pub const WINDOWS: [&str; 4] = ["workbench", "crucible", "chest", "cutter"];
 
 /// The rows with their turned twins (`turns`, ADR 0419) as rows of their own after them: `<name> k` with the id
 /// `turns[k - 1]`, turned k quarter turns, dropping what the row drops or the row itself, its pair (`opens`, `above`)
@@ -470,6 +471,8 @@ pub const IDS: usize = 4096;
 pub struct Registry {
     defs: Vec<Option<Def>>,
     pub hash: u64,
+    /// The `cut::ROW` row's id, which every piece's id reads as (ADR 0420); 0 where there is none (a test's rows).
+    cut: u16,
 }
 
 impl Registry {
@@ -674,10 +677,13 @@ impl Registry {
             Some(d) if d.name == "air" && !d.solid => {}
             _ => return Err("block 0 must be a non-solid 'air'".into()),
         }
-        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text) })
+        let cut = defs.iter().flatten().find(|d| d.name == crate::cut::ROW).map_or(0, |d| d.id);
+        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text), cut })
     }
 
+    /// Block `id`'s row; a piece's (`cut::is`) is the `cut::ROW` row's (ADR 0420).
     pub fn get(&self, id: u16) -> Option<&Def> {
+        let id = if crate::cut::is(id) && self.cut != 0 { self.cut } else { id };
         self.defs.get(id as usize)?.as_ref()
     }
 
@@ -1048,7 +1054,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some() && !d.decor).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll", "spruce sapling", "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling", "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "copper pipe"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll", "spruce sapling", "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling", "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "copper pipe", "cut block", "blockcutter"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
@@ -1089,7 +1095,7 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
     #[test]
     fn the_workbench_opens_its_window_and_other_windows_are_refused() {
         let with: Vec<(&str, &str)> = BLOCKS.placeable().filter_map(|d| Some((d.name.as_str(), d.window.as_deref()?))).collect();
-        assert_eq!(with, [("workbench", "workbench"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible"), ("electrolyser", "crucible"), ("crusher", "crucible"), ("portable boiler", "crucible"), ("portable boiler 1", "crucible"), ("sawmill", "crucible"), ("trip hammer", "crucible"), ("wire drawer", "crucible"), ("blast furnace", "crucible"), ("steel boiler", "crucible"), ("steel boiler 1", "crucible"), ("vacuum pump", "crucible")]);
+        assert_eq!(with, [("workbench", "workbench"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible"), ("electrolyser", "crucible"), ("crusher", "crucible"), ("portable boiler", "crucible"), ("portable boiler 1", "crucible"), ("sawmill", "crucible"), ("trip hammer", "crucible"), ("wire drawer", "crucible"), ("blast furnace", "crucible"), ("steel boiler", "crucible"), ("steel boiler 1", "crucible"), ("vacuum pump", "crucible"), ("blockcutter", "cutter")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
         assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::hard_rock(b));
         // the crucible (ADR 0141; placed, no window since ADR 0324): loose, so hands take it back; no knapping on it

@@ -9,6 +9,7 @@ pub mod boiler;
 pub mod caves;
 pub mod clutter;
 pub mod crash;
+pub mod cut;
 pub mod crack;
 pub mod ore;
 pub mod creatures;

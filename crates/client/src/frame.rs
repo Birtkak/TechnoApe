@@ -712,6 +712,9 @@ impl App {
                         self.furnace = Some((at, f.whole()));
                     }
                 }
+                // the world's pieces (ADR 0420): every entry at the join, a new one as it is first cut or turned
+                Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
+                Recv::Msg(ToClient::Designs(v)) => self.designs = v,
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -1665,6 +1668,12 @@ impl App {
         let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
         let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
         self.models.want_held([hand_block, off_block]);
+        // the pieces in the cells (ADR 0420): each one's model, built when it is first seen
+        // shortcut: every model cell walked a frame; the near ones kept apart when a world holds many machines
+        let mut cuts: Vec<(u16, engine::cut::Cut)> = self.world.models.values().filter(|id| engine::cut::is(**id)).filter_map(|&id| Some((id, *self.world.cuts.get(id)?))).collect();
+        cuts.sort_by_key(|c| c.0);
+        cuts.dedup_by_key(|c| c.0);
+        self.models.want_cuts(cuts);
         self.models.take(&gpu.queue, &gpu.mquads);
         // the swing: its action's own curve (data/hand.toml `[place]` and the rest)
         let swing_t = self.start.elapsed().as_secs_f64();

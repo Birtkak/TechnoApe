@@ -1,0 +1,33 @@
+# A draft blockcutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0420. Painted
+# boxes at 32 px a metre (a stone bench, a copper saw blade through its slab, a wooden rail); made by tools/paint_clutter.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [28, 17, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 17.0, 0.0]
+size = [32, 4, 32]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [6.0, 18.0, 15.5]
+size = [20, 10, 1]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [14.0, 19.0, 14.5]
+size = [4, 6, 3]
+uv = [42, 81]
+
+[[part.boxes]]
+at = [2.0, 21.0, 26.0]
+size = [28, 3, 3]
+uv = [56, 81]

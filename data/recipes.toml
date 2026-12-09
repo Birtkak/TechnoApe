@@ -278,6 +278,13 @@ grid = ["PPP", "P P", "PPP"]
 key = { P = "planks" }
 out = ["chest", 1]
 
+# The BlockCutter (ADR 0420): a copper saw blade set in a bench of loose stone, at a workbench.
+[[recipe]]
+name = "blockcutter"
+grid = [" B ", "SSS"]
+key = { B = "copper saw blade", S = "loose stone" }
+out = ["blockcutter", 1]
+
 # The crucible's moulds (ADR 0323): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
 # below) it is the mould, and the mould in the mould slot of a fire with a crucible says what is cast. A cast keeps it.
 # an arch of five, the pick's curve, at a workbench

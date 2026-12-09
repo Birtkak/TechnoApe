@@ -306,6 +306,10 @@ pub(crate) struct App {
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// The BlockCutter used (ADR 0420), while its window is open: the shape being cut and its view.
+    pub(crate) cutter: Option<crate::cutter::Cutter>,
+    /// This player's saved designs as the server last told them, by name.
+    pub(crate) designs: Vec<(String, engine::cut::Shape)>,
     /// The steel boilers whose valve blows off, or that whistle without one (ADR 0402).
     pub(crate) blowing: std::collections::HashSet<Block>,
     pub(crate) recipe_view: crate::inventory::Shown,

@@ -709,6 +709,7 @@ impl App {
 
     /// The dragged slider follows the pointer along its track.
     pub(crate) fn slide(&mut self) {
+        self.cutter_slide();
         // the item viewer's grip (bugs/2026-11-26_15-02-59): its width follows the pointer
         if self.dock_drag {
             let l = self.inv_layout();
@@ -752,6 +753,12 @@ impl App {
             // the recipe window's rows under the pointer
             if let Some(fit) = self.pointer_on_win() {
                 return self.recipe_view.scroll(d as isize, fit);
+            }
+            // the cutter's presets and designs (ADR 0420)
+            let most = self.cutter_rows().len().saturating_sub(inventory::CUT_ROWS);
+            if let Some(c) = self.cutter.as_mut() {
+                c.scroll = (c.scroll as i32 + d).clamp(0, most as i32) as usize;
+                return;
             }
             // creative's viewer scrolls apart from its grid, by the pointer over it
             if !self.crafting() && self.pointer_on_dock() {
@@ -1234,6 +1241,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
+            self.cutter = None;
             self.recipe_view.close();
             self.search_on = false;
         }

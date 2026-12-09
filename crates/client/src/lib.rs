@@ -17,6 +17,7 @@ mod gi;
 mod ground;
 mod globe;
 mod carts;
+mod cutter;
 mod grapple;
 mod globe_ui;
 mod guide;
@@ -285,7 +286,7 @@ impl ApplicationHandler for App {
                 self.slide();
                 self.inv_drag_over();
             }
-            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() => self.inv_release(),
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() || self.cutter.as_ref().is_some_and(|c| c.drag.is_some()) => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -1053,6 +1054,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bench: None,
         furnace: None,
         chest: None,
+        cutter: None,
+        designs: Vec::new(),
         blowing: Default::default(),
         recipe_view: Default::default(),
         favs,

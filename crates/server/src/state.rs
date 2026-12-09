@@ -177,6 +177,7 @@ impl Server {
             loads: Default::default(),
             looks: looks_listed(std::path::Path::new("data/models")),
             charts: BTreeMap::new(),
+            designs: BTreeMap::new(),
             worn: BTreeMap::new(),
             looks_due: false,
         }
@@ -198,6 +199,18 @@ impl Server {
                 Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("charts").display()),
             }
         }
+        // the BlockCutter's pieces and designs (`<save>.cuts`, ADR 0420): the cells already name them
+        if let Ok(b) = std::fs::read(save.with_extension("cuts")) {
+            match postcard::from_bytes::<CutsFile>(&b) {
+                Ok((table, designs)) => {
+                    for (id, c) in table {
+                        self.world.cuts.put(id, c);
+                    }
+                    self.designs = designs;
+                }
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("cuts").display()),
+            }
+        }
         let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
         match self.herds.load(&b) {
             Ok(()) => self.herds_loaded = Some(b),
@@ -205,9 +218,14 @@ impl Server {
         }
     }
 
+    /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
+    pub(super) fn write_cuts((_, _, _, cuts): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+        crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))
+    }
+
     /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
-    pub(super) fn write_herds((herds, charts, atmos): &(Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_herds((herds, charts, atmos, _): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
         // the herds first: charts that cannot be written never cost them
         crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
         crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
@@ -215,8 +233,9 @@ impl Server {
     }
 
     /// What `write_herds` writes: the herds' bytes, the charts' and the bodies' air's.
-    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"))
+    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+        let cuts: CutsFile = (self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect(), self.designs.clone());
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -674,7 +693,12 @@ impl Server {
             let _ = h.join();
         }
         if let Some((path, _)) = &self.autosave {
-            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.beside(), path)) {
+            match {
+                // the pieces' table before the save whose cells name them: it only grows, so a newer one under an
+                // older save is safe, the other way round not (ADR 0420)
+                let beside = self.beside();
+                Server::write_cuts(&beside, path).and_then(|_| self.snapshot().write(path)).and_then(|_| Server::write_herds(&beside, path))
+            } {
                 Ok(()) => eprintln!("[technoape-server] saved to {}", path.display()),
                 Err(e) => eprintln!("[technoape-server] save failed: {e}"),
             }
@@ -741,3 +765,6 @@ pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {
     }
     b
 }
+
+/// What `<save>.cuts` holds (ADR 0420): the pieces' table, and each player's designs by name.
+type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);

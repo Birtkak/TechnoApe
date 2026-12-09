@@ -49,6 +49,8 @@ pub const FLY_MAX: f64 = 10_000.0;
 const CONTACT: f64 = 0.001;
 /// How far a walk lifts over a snag in the floor, metres: far under a block, so a ledge needs a jump.
 const SKIM: f64 = 0.02;
+/// How far a walk steps up onto what stops it, metres (ADR 0420): half a block and a hair, a slab's or a stair's step.
+const STEP: f64 = 0.5 * BLOCK + SKIM;
 /// The body's own orientation (ADR 0024): gravity turns its up towards the pull this fast, rad/s, at full G;
 /// with the square of the pull less higher up, so deep space leaves it as it is.
 pub const RIGHT: f64 = 3.0;
@@ -174,15 +176,8 @@ pub fn tangent(v: DVec3, up: DVec3, fallback: DVec3) -> DVec3 {
 pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     let (bi, face, g) = world.grid_at(pos);
     let b = &world.bodies[bi];
-    let (hw, ht) = (WIDTH * 0.5 / BLOCK, HEIGHT / BLOCK);
-    // on the warped grid (ADR 0131) a column can be a third of a metre: the box's half width in the columns here
-    let (hi, hj) = if b.warp == 0.0 {
-        (hw, hw)
-    } else {
-        let r = b.layer_r(g.z);
-        let wide = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).length() * r;
-        (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
-    };
+    let ht = HEIGHT / BLOCK;
+    let (hi, hj) = half_widths(b, face, g);
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
@@ -250,6 +245,36 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     .chain(over)
 }
 
+/// The player's box's half width in the columns at grid point `g` of face `face`: on the warped grid (ADR 0131) a
+/// column can be a third of a metre.
+fn half_widths(b: &crate::world::Body, face: usize, g: DVec3) -> (f64, f64) {
+    let hw = WIDTH * 0.5 / BLOCK;
+    if b.warp == 0.0 {
+        return (hw, hw);
+    }
+    let r = b.layer_r(g.z);
+    let wide = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).length() * r;
+    (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
+}
+
+/// Whether the player's box with its feet at `pos` overlaps the boxes of piece `m` in cell `b` (ADR 0420), in the
+/// grid's coordinates as `cells` meets cells. A piece with no entry, or met past the face's edge (shortcut: a piece
+/// across a seam is its whole cell there), is the whole cell.
+fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
+    let Some(boxes) = world.cuts.boxes(m) else { return BLOCKS.solid(m) };
+    let (bi, face, g) = world.grid_at(pos);
+    if bi != b.body as usize || face != b.face as usize {
+        return true;
+    }
+    let (hi, hj) = half_widths(&world.bodies[bi], face, g);
+    // the box in the cell's units, along the piece's axes: x the grid's j, y up, z its i
+    let p = b.pos.as_dvec3();
+    let lo = [g.y - hj - p.y, g.z - p.z, g.x - hi - p.x];
+    let hi = [g.y + hj - p.y, g.z + HEIGHT / BLOCK - p.z, g.x + hi - p.x];
+    let n = crate::cut::N as f64;
+    boxes.iter().any(|(at, size)| (0..3).all(|a| (at[a] as f64) / n < hi[a] && (at[a] + size[a]) as f64 / n > lo[a]))
+}
+
 /// True when the player's box with its feet at `pos` overlaps a solid block.
 pub fn blocked(world: &World, pos: DVec3) -> bool {
     // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
@@ -280,7 +305,7 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
     let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
         if let Some(m) = world.edit(b) {
-            return BLOCKS.solid(m);
+            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { BLOCKS.solid(m) };
         }
         let key = (b.body, b.face, b.pos.x, b.pos.y);
         let h = match col {
@@ -883,13 +908,20 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             let was = *pos;
             if slide(world, pos, h) {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
-                // off the grid's): the same move from SKIM higher, then back down. A ledge still stops it.
-                let mut q = was + up * SKIM;
-                if skim && !blocked(world, q) && !slide(world, &mut q, h) {
-                    slide(world, &mut q, up * -SKIM);
-                    *pos = q;
-                } else {
-                    stopped = true;
+                // off the grid's): the same move from SKIM higher, then back down; and a step of half a block (a
+                // BlockCutter's slab or stairs, ADR 0420) from STEP higher. A ledge of a whole block still stops it.
+                // (the step only onto a piece in the way, so the ground walks as it always has)
+                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(crate::cut::is));
+                let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
+                    let mut q = was + up * lift;
+                    (skim && !blocked(world, q) && !slide(world, &mut q, h)).then(|| {
+                        slide(world, &mut q, up * -lift);
+                        q
+                    })
+                });
+                match lifted {
+                    Some(q) => *pos = q,
+                    None => stopped = true,
                 }
             }
             // (wherever the part ended, by either way)
@@ -1010,6 +1042,56 @@ mod tests {
         assert!([-1, 10_000_000, i32::MIN].iter().all(|&x| hooked(&w, &p, &pull(Block { pos: glam::IVec3::new(x, 5, 100), ..feet })).is_none()), "off its face");
         p.pos = spot + up * 60.0;
         assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
+    }
+
+    /// ADR 0420: a BlockCutter's slab is stood on at half a block and its upper half is open; stairs are walked up
+    /// without a jump, onto the block behind them; a piece the table has no entry for is a whole cell.
+    #[test]
+    fn a_slab_is_stood_on_and_stairs_are_walked_up() {
+        use crate::cut::{Cut, Shape};
+        let mut w = world();
+        let spot = ground(&w);
+        let up = super::up(&w, spot);
+        let feet = w.block_at(spot + up * 0.3);
+        let at = |i: i32, l: i32| Block { pos: feet.pos + glam::IVec3::new(i, 0, l), ..feet };
+        let stone = BLOCKS.id("granite");
+        // a level floor of stone, open air over it
+        for (i, j, l) in (-3..9).flat_map(|i| (-2..3).flat_map(move |j| (-1..6).map(move |l| (i, j, l)))) {
+            w.set_block(Block { pos: feet.pos + glam::IVec3::new(i, j, l), ..feet }, if l < 0 { stone } else { crate::blocks::AIR });
+        }
+        let piece = |w: &mut World, name: &str| w.cuts.id(Cut { block: stone, turn: 0, shape: Shape::preset(name).unwrap() }).unwrap().0;
+        let slab = piece(&mut w, "slab");
+        w.set_block(at(2, 0), slab);
+        let floor = |w: &World, b: Block| w.block_centre(b) - super::up(w, w.block_centre(b)) * 0.5;
+        let (f, u) = (floor(&w, at(2, 0)), super::up(&w, floor(&w, at(2, 0))));
+        assert!(blocked(&w, f + u * 0.3), "the slab's lower half holds");
+        assert!(!blocked(&w, f + u * 0.53), "its upper half is open");
+        // stairs at 2 (the step away from a walk along +i), a whole block at 3: walked onto its top
+        let stairs = piece(&mut w, "stairs");
+        w.set_block(at(2, 0), stairs);
+        w.set_block(at(3, 0), stone);
+        // and a wall past it, which the walk stops at
+        for l in 0..4 {
+            w.set_block(at(4, l), stone);
+        }
+        let d = (w.block_centre(at(1, 0)) - w.block_centre(at(0, 0))).normalize();
+        let mut p = Player::at(floor(&w, at(0, 0)) + up * 0.05, tangent(d, up, DVec3::X));
+        let go = Input { mv: [1.0, 0.0], fwd: d.as_vec3().to_array(), ..Default::default() };
+        for _ in 0..(1.6 / DT) as usize {
+            step(&w, &mut p, &go, DT);
+        }
+        assert_eq!(w.block_at(p.pos + super::up(&w, p.pos) * 0.05), at(3, 1), "up the stairs onto the block");
+        // without the stairs the block is a ledge a whole block high: the walk stops in front of it
+        w.set_block(at(2, 0), crate::blocks::AIR);
+        let mut p = Player::at(floor(&w, at(0, 0)) + up * 0.05, tangent(d, up, DVec3::X));
+        for _ in 0..(1.6 / DT) as usize {
+            step(&w, &mut p, &go, DT);
+        }
+        assert_eq!(w.block_at(p.pos + super::up(&w, p.pos) * 0.05), at(2, 0), "a whole block is no step");
+        // a piece with no entry: the whole cell
+        let unknown = crate::cut::BASE + 900;
+        w.set_block(at(5, 0), unknown);
+        assert!(blocked(&w, floor(&w, at(5, 0)) + up * 0.8));
     }
 
     /// A box whose grid comes out in the thousands is not on it (under layer 0): it

@@ -1336,6 +1336,40 @@ one row a turn written out (the ladder's way: 26 rows more for this family alone
 Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump
 key; a cell's shape less than a block comes with the block cutter's shaped cells, then a fence takes a shape there.
 
+### The BlockCutter: any shape cut from one block [0420, 2026-12-09]
+- The developer's call (2026-12-09): a BlockCutter makes any shape from one block. Its window lists the presets
+  (slab, stairs, vertical slab) and then the player's own named designs, each with a small picture; the block put in
+  shows as a turnable model of 16 x 16 x 16 small cubes in its own painting; a click takes a cube away, Undo and Redo
+  step through the history; the shape is turned a quarter about x, y or z and mirrored along each (the developer:
+  "Add rotating and flipping inside the screen"), each one step of the same history; Save keeps a design by name;
+  Craft uses the block up and gives the piece. The view turns by dragging, the shape by its own buttons in their
+  own colour, so the two are not confused.
+- Block `blockcutter` (423, window `cutter`, its model from `tools/paint_clutter.py`): a copper saw blade over three
+  loose stone at a workbench, so the copper age. Its input is the crafting grid's first cell (`items::CRAFT_AT`): what
+  is in it goes back to the pack when the window closes, as at a workbench.
+- A piece is a cell id from `cut::BASE` (4096, past the block rows) up to the items' (0x8000): an entry of the world's
+  table `World::cuts` (`Cut { block, turn, shape }`, the shape 4096 bits). `Registry::get` maps every such id to the
+  row `cut block` (422: model `cut`, hardness 1, loose), so edits, the save, the wire, the mesher and the item code
+  carry pieces as they are. The server makes an entry the first time a piece is cut or turned and tells every client
+  (`ToClient::Cuts`, all of them at a join); entries are never removed. An item is the turn-0 entry's id.
+- Placing a piece turns it a quarter to face the placer (`edit::look_turn`, as a bed's), as its own entry; digging it
+  gives back the turn-0 piece. A piece collides as its boxes (`phys::cut_hits`): a slab is stood on half up, stairs
+  are walked up, as the walk steps up half a block onto a piece (only onto a piece; elsewhere the step is unchanged).
+- Defaults (the developer may change any): one block in gives one piece out, what was cut away is lost; only full
+  solid opaque blocks that stay put can be cut (no liquid, plant, machine, falling block or piece); the designs are
+  per player (by name, at most 64, a name at most 24 characters); a piece lets light through as any non-full block;
+  a piece is aimed at as its whole cell; water takes it as a full solid.
+- On disk: `<save>.cuts` beside the save (postcard: the table and the designs by player), as the herds' and charts'
+  files are, so the save's layout is unchanged. Wire: `PROTOCOL` 0x7A_000A; `ToServer::Cut`, `ToServer::Design`,
+  `ToClient::Cuts`, `ToClient::Designs` appended.
+- Drawing: a piece in a cell is a model of painted boxes built when it is first in view (`models::cut_model`, each
+  box's faces painted where they lie in the block, drawn at scale 2); a piece with no entry yet is the plain
+  `data/models/cut.toml` cube. The window's view and pictures are cast on the CPU (`client::cutter`).
+- Bots: `design <name> <shape>`, `cut <shape>`, `placecut dx dy dz`, `designs`; a shape is a preset or design name
+  followed by `rx ry rz fx fy fz` steps.
+- Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
+  away could come back as dust; a piece that holds water out (and light) by its shape.
+
 ## No longer holds
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
   carries the pump's water (0418).

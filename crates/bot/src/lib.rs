@@ -98,6 +98,14 @@ pub enum Cmd {
     /// A dev tool's beam (ADR draft-dev-tools) at this power, fired from the eye until `beam 0`: straight down, or at
     /// the middle of the block at this offset from the feet (`beam <power> dx dy dz`).
     Beam(f32, Option<DVec3>),
+    /// The BlockCutter (ADR 0420): keep a design by a name of one word (`design <name> <shape>`), cut the open
+    /// cutter's input into a shape (`cut <shape>`), place the first piece held at this offset (`placecut dx dy dz`),
+    /// report the designs (`designs`). A shape is a preset (`slab`, `stairs`, `vslab`) or one of its designs, then
+    /// any of `rx ry rz` (a quarter turn about that axis) and `fx fy fz` (a flip along it), in order.
+    Design(String, Vec<String>),
+    Cut(Vec<String>),
+    PlaceCut(DVec3),
+    Designs,
     Quit,
 }
 
@@ -155,6 +163,10 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             Some("off") => Cmd::Crouch(false),
             _ => return Err(format!("crouch on or off in '{line}'")),
         },
+        "design" if w.len() >= 3 => Cmd::Design(w[1].into(), w[2..].iter().map(|s| s.to_string()).collect()),
+        "cut" if w.len() >= 2 => Cmd::Cut(w[1..].iter().map(|s| s.to_string()).collect()),
+        "placecut" => Cmd::PlaceCut(v()?),
+        "designs" => Cmd::Designs,
         "quit" => Cmd::Quit,
         _ => return Err(format!("unknown command '{}'", w[0])),
     }))
@@ -165,8 +177,28 @@ pub fn parse_script(s: &str) -> Result<Vec<Cmd>, String> {
     s.split(|c| c == ';' || c == '\n').filter_map(|l| parse(l).transpose()).collect()
 }
 
+/// A bot's shape words (`Cmd::Cut`): a preset or one of `designs`, then turns and flips; None for an unknown first word
+/// or an unknown step.
+pub fn shape_of(words: &[String], designs: &[(String, engine::cut::Shape)]) -> Option<engine::cut::Shape> {
+    let first = words.first()?;
+    let name = if first == "vslab" { "vertical slab" } else { first.as_str() };
+    let mut s = engine::cut::Shape::preset(name).or_else(|| designs.iter().find(|d| &d.0 == first).map(|d| d.1))?;
+    for op in &words[1..] {
+        let axis = "xyz".find(op.get(1..)?)?;
+        s = match &op[..1] {
+            "r" => s.rotated(axis),
+            "f" => s.flipped(axis),
+            _ => return None,
+        };
+    }
+    Some(s)
+}
+
 pub struct Bot {
     pub name: String,
+    /// The BlockCutter's pieces and this bot's designs, as the server told them (ADR 0420).
+    pub cuts: engine::cut::Cuts,
+    pub designs: Vec<(String, engine::cut::Shape)>,
     pub link: Link<ToServer, ToClient>,
     pub world: Option<World>,
     /// The feet: where the server has this bot, or where it put itself with `spawn`.
@@ -275,7 +307,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -390,6 +422,8 @@ impl Bot {
                     }
                 }
                 Recv::Msg(ToClient::Done { ok, .. }) => self.refused += !ok as u64,
+                Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.cuts.put(id, c)),
+                Recv::Msg(ToClient::Designs(v)) => self.designs = v,
                 Recv::Msg(ToClient::Inventory { slots, .. }) => self.slots = slots,
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Piles(_) | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
@@ -622,6 +656,25 @@ impl Bot {
                 }
             }
             Cmd::Use(d) => self.link.send(ToServer::Use(w.block_at(self.feet() + *d))),
+            Cmd::Design(name, words) => match shape_of(words, &self.designs) {
+                Some(shape) => self.link.send(ToServer::Design { name: name.clone(), shape: Some(shape) }),
+                None => return Some(format!("{{\"bot\":{:?},\"error\":\"no shape {:?}\"}}", self.name, words.join(" "))),
+            },
+            Cmd::Cut(words) => match shape_of(words, &self.designs) {
+                Some(shape) => self.link.send(ToServer::Cut { shape }),
+                None => return Some(format!("{{\"bot\":{:?},\"error\":\"no shape {:?}\"}}", self.name, words.join(" "))),
+            },
+            Cmd::PlaceCut(d) => {
+                let Some(piece) = self.slots.iter().flatten().map(|s| s.item).find(|&m| engine::cut::is(m)) else {
+                    return Some(format!("{{\"bot\":{:?},\"error\":\"no piece held\"}}", self.name));
+                };
+                self.seq += 1;
+                self.link.send(ToServer::Edit { seq: self.seq, shape: Shape::one(w.block_at(self.feet() + *d)), material: piece, put: None });
+            }
+            Cmd::Designs => {
+                let names: Vec<String> = self.designs.iter().map(|d| format!("[{:?},{}]", d.0, d.1.count())).collect();
+                return Some(format!("{{\"bot\":{:?},\"designs\":[{}]}}", self.name, names.join(",")));
+            }
             Cmd::Close => self.link.send(ToServer::Close),
             Cmd::Furnace => {
                 let Some((_, f)) = &self.furnace else { return Some(format!("{{\"bot\":{:?},\"furnace\":null}}", self.name)) };
@@ -642,8 +695,10 @@ impl Bot {
             Cmd::Block(d) => {
                 let b = w.block_at(self.feet() + *d);
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"block\":[{},{},{}],\"face\":{},\"pos\":[{},{},{}],\"material\":{}}}",
-                    self.name, d.x, d.y, d.z, b.face, b.pos.x, b.pos.y, b.pos.z, w.block(b)
+                    "{{\"bot\":\"{}\",\"block\":[{},{},{}],\"face\":{},\"pos\":[{},{},{}],\"material\":{},\"cut\":{}}}",
+                    self.name, d.x, d.y, d.z, b.face, b.pos.x, b.pos.y, b.pos.z, w.block(b),
+                    // a BlockCutter's piece: what it was cut from, its turn and how many small cubes it keeps (ADR 0420)
+                    self.cuts.get(w.block(b)).map_or("null".into(), |c| format!("{{\"block\":{:?},\"turn\":{},\"cubes\":{}}}", ITEMS.name(c.block), c.turn, c.shape.count()))
                 ));
             }
             Cmd::Report => {
@@ -1413,4 +1468,21 @@ mod tests {
         assert!(at(&pos).distance(at(&home)) < 2.0, "woke on its bed: {r}");
         assert!(at(&home).distance(DVec3::new(4.5, h, 0.0)) < 2.0, "the bed claimed: {r}");
     }
+
+    /// ADR 0420: the BlockCutter's commands parse, and a shape's words give a preset turned and flipped as asked.
+    #[test]
+    fn the_cutters_commands_and_shapes() {
+        use engine::cut::Shape;
+        assert_eq!(parse("cut slab fy").unwrap(), Some(Cmd::Cut(vec!["slab".into(), "fy".into()])));
+        assert_eq!(parse("design steps stairs ry").unwrap(), Some(Cmd::Design("steps".into(), vec!["stairs".into(), "ry".into()])));
+        assert_eq!(parse("placecut 1 0 0").unwrap(), Some(Cmd::PlaceCut(DVec3::new(1.0, 0.0, 0.0))));
+        let w = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let top = shape_of(&w("slab fy"), &[]).unwrap();
+        assert!(top.get(0, 15, 0) && !top.get(0, 0, 0));
+        let mine = vec![("steps".to_string(), Shape::preset("stairs").unwrap())];
+        assert_eq!(shape_of(&w("steps rx"), &mine), Some(Shape::preset("stairs").unwrap().rotated(0)));
+        assert_eq!(shape_of(&w("vslab"), &[]), Shape::preset("vertical slab"));
+        assert!(shape_of(&w("cube"), &[]).is_none() && shape_of(&w("slab qq"), &[]).is_none());
+    }
+
 }

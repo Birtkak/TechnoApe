@@ -91,6 +91,8 @@ impl Server {
             if let Some(b) = self.atmos_loaded.take() {
                 self.log(Ev::Atmos(b));
             }
+            // shortcut: a save's pieces' table (`<save>.cuts`, ADR 0420) is not recorded, so a recording begun on a
+            // save holding pieces replays them as whole cells; log it as the air is when such replays are needed
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
@@ -128,6 +130,12 @@ impl Server {
             let melts = self.melts();
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
+            }
+            // the pieces' entries before the edits that name them (ADR 0420)
+            let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
+            // (in parts well under the wire's 16 MB a message: an entry is up to about 650 bytes)
+            for part in cuts.chunks(engine::cut::WIRE_PART) {
+                link.send(ToClient::Cuts(part.to_vec()));
             }
             let all: Vec<(Block, u16)> = self
                 .world
@@ -240,6 +248,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
+                cutter: None,
                 heard: self.tick,
                 maps: Vec::new(),
                 fluid: engine::fluids::WATER,
@@ -350,6 +359,7 @@ impl Server {
                         if let Some(b) = self.charts.get(&self.clients[i].player.name) {
                             self.clients[i].link.send(ToClient::Charts(b.clone()));
                         }
+                        self.send_designs(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -393,7 +403,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
@@ -519,6 +529,8 @@ impl Server {
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
+                    Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
                     // each map once a connection: asked again while (or after) it goes, the ask is ignored
@@ -1293,7 +1305,7 @@ impl Server {
                     let _ = h.join();
                 }
                 self.saving = Some(std::thread::spawn(move || {
-                    if let Err(e) = s.write(&path).and_then(|_| Server::write_herds(&herds, &path)) {
+                    if let Err(e) = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path)) {
                         eprintln!("[technoape-server] save failed: {e}");
                     }
                 }));

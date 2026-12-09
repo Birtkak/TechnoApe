@@ -778,3 +778,5 @@ data/models/open iron hatch.toml
 data/models/open iron hatch.png
 data/models/iron ladder.toml
 data/models/iron ladder.png
+data/models/blockcutter.toml
+data/models/blockcutter.png
