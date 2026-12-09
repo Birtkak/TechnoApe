@@ -99,7 +99,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   sends a stack across (hotbar to rows, rows to hotbar, a pile into the ape); a click outside with a stack lifted
   throws it.
 - Creative: the hotbar and every block and item in a grid, 9 by 6 (`GRID_ROWS` 6 [0113]), scrolled by the wheel, with
-  nine tabs and a search (the tabs and the window's parts: 0423 below). A click takes a stack, right
+  nine tabs and a search (the tabs and the window's parts: 0424 below). A click takes a stack, right
   click one, shift-click a stack into the hotbar; a stack put onto the grid is gone.
 - Middle click on a block in the world (`Act::Pick`, creative only): takes the hotbar slot that holds it, else a stack
   of it into the slot in hand.
@@ -134,7 +134,7 @@ screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a
 scrollbar, and a tooltip on an item (its name and what a click does).
 - Replaces: 0143's "creative's grid has none".
 
-### Creative: nine tabs listed in the data, an icon each, and the ape's column [0423, 2026-12-09]
+### Creative: nine tabs listed in the data, an icon each, and the ape's column [0424, 2026-12-09]
 
 The developer's call (218 blocks stood under "nature", and the clothes slots down the grid's side were not seen).
 - `items::TABS` is nature, plants, rocks, ores, building, decoration, lights, machines, items. `data/items.toml`'s
@@ -1475,7 +1475,7 @@ Open: a sundial needs a placed model's small shadows on itself (the trace's near
 ## No longer holds
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): nine tabs listed in `[tabs]`, an icon each, the
-  ape's column (0423).
+  ape's column (0424).
 - The brazier (0419, family 5) and the sundial (0419, family 6, read by its gnomon's shadow): taken out (0422).
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and

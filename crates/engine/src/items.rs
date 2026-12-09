@@ -55,7 +55,7 @@ pub fn in_two(k: usize) -> bool {
 pub const PILE_SLOTS: usize = 4;
 /// A chest's slots (lane C, the developer's call: two rows of nine).
 pub const CHEST_SLOTS: usize = 18;
-/// The creative screen's tabs (ADR 0075, 0423): the blocks' by what they are for, the items' last.
+/// The creative screen's tabs (ADR 0075, 0424): the blocks' by what they are for, the items' last.
 pub const TABS: [&str; 9] = ["nature", "plants", "rocks", "ores", "building", "decoration", "lights", "machines", "items"];
 
 /// A stack: an item, how many, and 8 bytes its kind gives a meaning (none yet). shortcut: no kind uses the
