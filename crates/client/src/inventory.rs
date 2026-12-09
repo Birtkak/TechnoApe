@@ -2948,7 +2948,7 @@ impl App {
         ];
         self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, s, 0.0, 0.0, size, season));
         // a torch in a slot still burns (2026-12-01): a flickering flame over its head
-        if BLOCKS.get(ITEMS.look(item)).is_some_and(|d| d.flame) {
+        if BLOCKS.get(ITEMS.look(item)).is_some_and(flame_in_slot) {
             let t = self.start.elapsed().as_secs_f32() + item as f32;
             let f = |k: f32| 0.75 + 0.25 * (t * (9.0 + k) + k * 2.1).sin() * (t * (5.3 + k)).cos();
             // (rising from the head's tip, about a fifth down the picture)
@@ -3398,4 +3398,11 @@ fn an_item_shows_every_recipe_and_every_use() {
     assert!(mould.iter().filter_map(work).any(|n| n == "cast pick head"), "the mould's uses: {mould:?}");
     let head = uses_of(id("copper pick head"));
     assert!(head.iter().any(|c| matches!(c, Card::Craft(k) if RECIPES.rows[*k].name == "copper pick")), "{head:?}");
+}
+
+/// Whether a slot draws a flickering flame over a block's picture: over a torch (2026-12-01), whose model has
+/// none; not over a decoration's light, whose flame is painted on its model (ADR 0419's look pass), where one
+/// drawn at the picture's top would float over a fireplace's logs or a chandelier's candles.
+pub(crate) fn flame_in_slot(d: &engine::blocks::Def) -> bool {
+    d.flame && !d.decor
 }

@@ -1,5 +1,5 @@
 # A draft gauge (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a copper gauge on the wall it was placed facing, its needle trembling); made by tools/paint_building.py.
+# boxes at 32 px a metre (a bronze gauge on a copper pipe with a red valve wheel, on the wall it was placed facing, its needle trembling); made by tools/paint_building.py.
 colours = ["copper"]
 
 [[part]]
@@ -8,14 +8,39 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.0, 3.0, 29.5]
-size = [2, 7, 2]
+at = [15.0, 0.0, 29.5]
+size = [2, 10, 2]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 10.0, 29.0]
-size = [12, 12, 3]
+at = [13.0, 4.0, 27.8]
+size = [6, 1, 1]
 uv = [8, 0]
+
+[[part.boxes]]
+at = [15.5, 1.5, 27.9]
+size = [1, 6, 1]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [15.6, 4.2, 28.6]
+size = [1, 1, 1]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [11.0, 10.0, 29.0]
+size = [10, 12, 3]
+uv = [30, 0]
+
+[[part.boxes]]
+at = [10.0, 11.0, 29.2]
+size = [12, 10, 3]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [10.5, 10.5, 28.6]
+size = [11, 11, 1]
+uv = [86, 0]
 
 [[part]]
 name = "needle"
@@ -26,9 +51,9 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 16.0, 28.5]
+at = [15.5, 16.0, 28.2]
 size = [1, 5, 1]
-uv = [38, 0]
+uv = [110, 0]
 
 [[clip]]
 name = "tremble"
