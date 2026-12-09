@@ -817,18 +817,22 @@ fn the_bucket_scoops_on_right_click_and_pours_only_with_shift() {
 /// look comes from instead, as one aimed at its side does; any other aim is `before` as ever.
 pub(crate) fn beside_line(world: &World, hit: Block, before: Block, fwd: DVec3) -> Block {
     let id = world.block(hit);
-    let line = engine::shaft::SHAFTS.of(id).is_some() || engine::rail::ends(id).is_some();
+    // (a lying shaft or a rail only: a gearbox, an upright shaft or a machine takes a place on its top, the review)
+    let lying = engine::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Shaft)) && engine::shaft::axis(id).is_some_and(|a| a.z == 0);
+    let line = lying || engine::rail::ends(id).is_some();
     if !line || before.pos != hit.pos + glam::IVec3::Z || before.face != hit.face {
         return before;
     }
     let c = world.block_centre(hit);
     let side = |v: glam::IVec3| Block { pos: hit.pos + v, ..hit };
     // (the neighbour whose way from the cell points most back along the look)
-    [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y]
+    let best = [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y]
         .map(side)
         .into_iter()
-        .max_by(|a, b| (world.block_centre(*a) - c).dot(-fwd).total_cmp(&(world.block_centre(*b) - c).dot(-fwd)))
-        .unwrap_or(before)
+        .filter(|n| Shape::one(*n).fits(world))
+        .max_by(|a, b| (world.block_centre(*a) - c).dot(-fwd).total_cmp(&(world.block_centre(*b) - c).dot(-fwd)));
+    // (looking nearly straight down no side is the look's: the cell over it, as ever; nor one that is not free)
+    best.filter(|n| (world.block_centre(*n) - c).normalize().dot(-fwd) > 0.25 && world.block(*n) == AIR).unwrap_or(before)
 }
 
 #[test]
@@ -848,6 +852,13 @@ fn a_place_aimed_at_a_shaft_or_rail_from_above_goes_beside_it() {
         // aimed at its side, the cell before stays
         assert_eq!(beside_line(&w, b, at(glam::IVec3::X), fwd.normalize()), at(glam::IVec3::X), "{name}");
     }
+    // straight down onto it: the cell over it, as ever
+    let down = (c - w.block_centre(over)).normalize();
+    assert_eq!(beside_line(&w, b, over, down), over, "straight down");
+    // a gearbox (or an upright shaft, a machine) takes a place on its top
+    w.set_block(b, BLOCKS.id("gearbox"));
+    let fwd = (c - w.block_centre(at(-glam::IVec3::X))).normalize() - (w.block_centre(over) - c).normalize() * 0.8;
+    assert_eq!(beside_line(&w, b, over, fwd.normalize()), over, "a gearbox");
     // another block: as ever
     w.set_block(b, BLOCKS.id("stone"));
     assert_eq!(beside_line(&w, b, over, DVec3::X), over);
@@ -2601,7 +2612,9 @@ impl App {
         let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
         // (a furnace, or anything that burns: fire that spreads, ADR 0286)
         let m = self.world.block(hit);
-        (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || engine::fire::catches(m) > 0.0)).then_some(hit)
+        // (not a chest, a door or a bed the place button uses: the review)
+        let burns = engine::fire::catches(m) > 0.0 && self.use_target().is_none();
+        (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || burns)).then_some(hit)
     }
 
     /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard

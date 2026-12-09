@@ -349,7 +349,10 @@ impl Server {
         }
         let col = World::col(at);
         // how far a pour falls to the first solid block under it: it lands after the fall's real time (`land_pours`)
-        let drop = (1..=at.pos.z).take_while(|d| !BLOCKS.solid(self.world.block(Block { pos: at.pos - glam::IVec3::Z * d, ..at }))).count();
+        // (to the first fluid too: a pour at a pool's top lands at once, and is refused at once when it does not fit)
+        // shortcut: one that no longer fits where it lands (the gap filled meanwhile) is spilt, booked; rare
+        let below = |d: i32| Block { pos: at.pos - glam::IVec3::Z * d, ..at };
+        let drop = (1..=at.pos.z).take_while(|&d| !BLOCKS.solid(self.world.block(below(d))) && self.world.water_surface(self.world.block_centre(below(d))).is_none()).count();
         let land = self.tick + ((2.0 * drop as f64 / engine::phys::G).sqrt() * engine::net::TICK_HZ).round() as u64;
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
