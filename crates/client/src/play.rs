@@ -1331,7 +1331,7 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
-            // the cutter by script (ADR 0415): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x,y,z,
+            // the cutter by script (ADR 0415): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
             a if a.starts_with("cutter:") && self.menu == Some(Menu::Inventory) => self.cutter_act(&a[7..]),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open)

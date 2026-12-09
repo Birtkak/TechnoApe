@@ -72,11 +72,11 @@ impl crate::app::App {
         let at = if let Some(s) = a.strip_prefix("name:") {
             c.name = s.chars().take(engine::cut::NAME).collect();
             return;
-        } else if let Some((y, p)) = a.strip_prefix("look:").and_then(|s| s.split_once(',')) {
+        } else if let Some((y, p)) = a.strip_prefix("look:").and_then(|s| s.split_once([',', ' '])) {
             (c.yaw, c.pitch) = (y.parse().unwrap_or(c.yaw), p.parse().unwrap_or(c.pitch));
             return;
         } else if let Some(s) = a.strip_prefix("cube:") {
-            let v: Vec<usize> = s.split(',').filter_map(|v| v.parse().ok()).collect();
+            let v: Vec<usize> = s.split([',', ' ']).filter_map(|v| v.parse().ok()).collect();
             let [x, y, z] = v[..] else { return };
             let (u, w) = seen_at((c.yaw, c.pitch), [x, y, z]);
             let b = l.cut_view;

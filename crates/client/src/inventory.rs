@@ -2663,7 +2663,8 @@ impl App {
         edge(p, v, [CYAN[0], CYAN[1], CYAN[2], if inside(v, pointer) { 0.5 } else { 0.18 }]);
         let s = c.picture(&c.ed.shape, (v[2] / 2.0) as u16, (c.yaw, c.pitch), paint, rgb, self.cutter_hover(l));
         s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), v[0], v[1], v[2]);
-        p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK  CLICK: CUT", dim, small);
+        p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK", dim, small);
+        p.text_px(v[0] + 6.0, v[1] + 8.0 + 8.0 * small, "CLICK: CUT", dim, small);
         let n = format!("{} / 4096", c.ed.shape.count());
         p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
         // the buttons: the history, the shape's turns and flips (in the shape's colour), Save, Craft
