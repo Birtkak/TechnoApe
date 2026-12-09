@@ -1829,7 +1829,7 @@ mod tests {
                 let name = format!("{what}.{}", d.sound);
                 assert!(rows.iter().any(|r| r.name == name), "block '{}' needs the sound '{name}'", d.name);
             }
-            // what swings (ADR 0417) has a sound each way, by its `swing` or else its place sound
+            // what swings (ADR 0418) has a sound each way, by its `swing` or else its place sound
             for twin in [d.id].into_iter().chain(d.opens) {
                 let name = engine::edit::swing_sound(twin).unwrap();
                 assert!(d.opens.is_none() || rows.iter().any(|r| r.name == name), "block '{}' needs the sound '{name}'", d.name);

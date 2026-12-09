@@ -211,7 +211,7 @@ impl Journal {
     /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
     /// a grid recipe or a furnace's work makes, after the file's, under the age "recipes", named "recipe:<item>",
     /// its text every way it is made. But none for building and decoration (a `decor` block; the developer,
-    /// 2026-12-09, ADR 0417: the book would be cluttered): those are found in the recipe viewer alone.
+    /// 2026-12-09, ADR 0418: the book would be cluttered): those are found in the recipe viewer alone.
     pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {
         let mut made: Vec<u16> = Vec::new();
         for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().map(|w| w.out.0)) {
@@ -362,7 +362,7 @@ mod tests {
         }
     }
 
-    /// The developer, 2026-12-09 (ADR 0417): decoration is not in the journal. No entry is about a `decor` block, by its
+    /// The developer, 2026-12-09 (ADR 0418): decoration is not in the journal. No entry is about a `decor` block, by its
     /// icon or by what ticks it, and a recipe that makes one has no page; the recipe itself is still there to make.
     #[test]
     fn decoration_has_no_page() {

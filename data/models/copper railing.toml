@@ -1,4 +1,4 @@
-# A draft copper railing (Claude's, listed in data/drafts.txt): a block's model, ADR 0417. Painted
+# A draft copper railing (Claude's, listed in data/drafts.txt): a block's model, ADR 0418. Painted
 # boxes at 32 px a metre (a copper railing for a walkway: a post, a handrail, a knee rail and a kick plate to each side joined); made by tools/paint_building.py.
 colours = ["copper"]
 

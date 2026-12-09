@@ -13,7 +13,7 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     // (a cable reaches out to every electric machine it touches, ADR 0402; they show nothing for it)
     let electric = |id: u16| crate::power::MACHINES.of(id).map(|m| m.kind);
     let cable = electric(a) == Some(crate::power::Kind::Wire) && electric(b).is_some();
-    // a fence, a wall, a railing (ADR 0417): to its like, and to a whole block beside it that is solid and not seen through
+    // a fence, a wall, a railing (ADR 0418): to its like, and to a whole block beside it that is solid and not seen through
     let def = |id: u16, f: fn(&crate::blocks::Def) -> bool| crate::blocks::BLOCKS.get(id).is_some_and(f);
     let fence = d.z == 0 && def(a, |x| x.fence) && def(b, |y| y.fence || y.solid && y.model.is_none() && y.see == crate::blocks::See::Opaque);
     crate::shaft::linked(a, b, d) || fence || cable || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(turn(bellows, |d| if d == b { id("wooden shaft 1") } else { furnace }), 1);
     }
 
-    /// ADR 0417: a fence joins a fence of any kind, a gate either way it is swung, and a whole solid block beside
+    /// ADR 0418: a fence joins a fence of any kind, a gate either way it is swung, and a whole solid block beside
     /// it; nothing above or below it, no model that is no fence, no air; and nothing else joins a fence.
     #[test]
     fn fences_join_their_like_and_whole_blocks() {

@@ -3722,7 +3722,7 @@ catches = 0.3
 sound = "grass"
 model = "rubber tree sapling"
 colour = [0.12, 0.34, 0.12]
-# Building and decorating (ADR 0417; the developer, 2026-12-09: "more building fun"): placed things with a model of their
+# Building and decorating (ADR 0418; the developer, 2026-12-09: "more building fun"): placed things with a model of their
 # own and a use, the models from tools/paint_building.py. Every row is `decor`: the journal has no page for it, nor for
 # its recipe. Ids from 600, apart from the other rows': two branches were adding blocks at once.
 # `turns` makes the row's turned twins (`<name> 1` and on, with these ids), placed facing the look; `fence` joins it

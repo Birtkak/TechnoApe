@@ -1080,7 +1080,7 @@ pitch = 0.06
 from = [{ base = "base.click" }, { base = "base.thud", gain = 0.5 }, { base = "base.ring", gain = 0.12, delay = 0.01 }]
 chain = [{ pitch = -5 }, { lowpass = 3500 }]
 
-# --- building (ADR 0417): what swings has its own sound each way, made from bases: a block's `swing` in
+# --- building (ADR 0418): what swings has its own sound each way, made from bases: a block's `swing` in
 # data/blocks.toml names a family, which needs open.<it> and close.<it> (a row without one plays its place sound) ---
 [[sound]]
 name = "open.gate"

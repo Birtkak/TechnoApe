@@ -1701,7 +1701,7 @@ heat = 1
 seconds = 10
 machine = "vacuum pump"
 
-# Building and decorating (ADR 0417): fences and openings. None has a page in the journal (their blocks are `decor`).
+# Building and decorating (ADR 0418): fences and openings. None has a page in the journal (their blocks are `decor`).
 [[recipe]]
 name = "wooden fence"
 grid = ["PSP", "PSP"]

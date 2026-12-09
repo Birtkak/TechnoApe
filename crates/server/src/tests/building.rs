@@ -1,4 +1,4 @@
-//! Building and decorating (ADR 0417): fences and openings.
+//! Building and decorating (ADR 0418): fences and openings.
 use super::*;
 
 /// A gate and a trapdoor go down turned (by the server's own facing, or as the client drew it), the place button swings

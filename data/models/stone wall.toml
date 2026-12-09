@@ -1,4 +1,4 @@
-# A draft stone wall (Claude's, listed in data/drafts.txt): a block's model, ADR 0417. Painted
+# A draft stone wall (Claude's, listed in data/drafts.txt): a block's model, ADR 0418. Painted
 # boxes at 32 px a metre (a dry stone wall: a capped pillar, a lower wall to each side joined); made by tools/paint_building.py.
 colours = ["stone"]
 

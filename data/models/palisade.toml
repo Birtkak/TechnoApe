@@ -1,4 +1,4 @@
-# A draft palisade (Claude's, listed in data/drafts.txt): a block's model, ADR 0417. Painted
+# A draft palisade (Claude's, listed in data/drafts.txt): a block's model, ADR 0418. Painted
 # boxes at 32 px a metre (a palisade: a sharpened log taller than a block, half logs lashed to each side joined); made by tools/paint_building.py.
 colours = ["log"]
 
