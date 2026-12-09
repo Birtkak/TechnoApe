@@ -519,6 +519,42 @@ fn a_torch_needs_a_floor_or_a_wall_and_drops_when_it_goes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A hanging lantern goes only under a solid block, never onto a floor; the block over it dug, it drops as one
+/// lantern (it stayed in the air).
+#[test]
+fn a_hanging_lantern_hangs_from_a_roof_and_drops_when_it_goes() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    let (lamp, stone) = (BLOCKS.id("hanging lantern"), BLOCKS.id("stone"));
+    let at = |di: i32, dl: i32| Block { pos: dirt.pos + glam::IVec3::new(di, 0, dl), ..dirt };
+    for dl in 0..=6 {
+        for di in 1..=3 {
+            s.world.set_block(at(di, dl), AIR);
+        }
+    }
+    s.world.set_block(at(2, 0), stone);
+    s.world.set_block(at(2, 5), stone);
+    l.send(ToServer::Chat("/give hanging_lantern 2".into()));
+    s.tick();
+    drain(l);
+    let (floor, roof) = (at(2, 1), at(2, 4));
+    for (seq, b) in [(1, floor), (2, roof)] {
+        l.send(ToServer::Edit { seq, shape: Shape::one(b), material: lamp, put: None });
+    }
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: false }) && got.contains(&ToClient::Done { seq: 2, ok: true }), "on the floor refused, under the roof placed");
+    assert_eq!((s.world.block(floor), s.world.block(roof)), (AIR, lamp));
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at(2, 5)), material: AIR, put: None });
+    s.tick();
+    let got = drain(l);
+    assert_eq!(s.world.block(roof), AIR, "nothing holds it");
+    assert_eq!(loose_in(&got), vec![Stack::new(lamp, 1)], "one lantern lies");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// ADR 0117 (review): a torch a falling block lands in, or that water covers, drops as one torch, the ledger
 /// exact; a survival player's click takes one at once, as itself.
 #[test]

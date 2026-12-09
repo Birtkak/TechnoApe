@@ -112,7 +112,7 @@ impl Server {
         };
         let cells = edit::changes(world, shape, put, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
         // a block that hangs (a torch, ADR 0117) goes only where a floor or a wall holds it, and never into water
-        if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
+        if BLOCKS.get(m).is_some_and(|d| d.hangs || d.hung) && cells.iter().any(|&(b, _)| engine::fall::held_by(world, b, m).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
             return false;
         }
         // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is

@@ -41,7 +41,8 @@
 # from the wood, 1..4), `dense` (the share of faces with one, 0..1) and `light` (the share of the sun one face lets
 # through to a shadow, 0..1); unnamed ones are the broadleaf's 1.7, 0.35, 0, 1, 1, 0.5.
 # `hangs` (not solid, does not fall; ADR 0117): placed only on a solid block under it or beside it, never in water;
-# when the last one goes it drops as itself. `flame`: a fire, out under water held or placed (no light, no flame).
+# when the last one goes it drops as itself. `hung` (not solid, does not fall, not with `hangs`): on a chain from the
+# solid block over it alone (a hanging lantern), placed only under one, dropped as itself when it goes. `flame`: a fire, out under water held or placed (no light, no flame).
 # `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR 0286): a cell alight burns that
 # long, and a burning neighbour sets it alight by that chance a second, more upwards and downwind; `ash`: the block a
 # burnt-out cell leaves (air when none). `radiates`: the C its flame shows the felt temperature's rays (the fire).
@@ -4662,6 +4663,7 @@ decor = true
 model = "hanging lantern"
 see = "cutout"
 solid = false
+hung = true
 light = [0.45, 0.31, 0.16]
 hardness = 0.6
 loose = true
@@ -4692,6 +4694,7 @@ decor = true
 model = "chandelier"
 see = "cutout"
 solid = false
+hung = true
 flame = true
 light = [0.60, 0.45, 0.27]
 hardness = 0.8
