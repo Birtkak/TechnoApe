@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_000A;
+pub const PROTOCOL: u32 = 0x7A_000B;
 
 impl ToServer {
     /// This build's first message.
@@ -358,8 +358,9 @@ pub enum ToClient {
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
     /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
-    /// each its fill, percent, and its pressure over the air's, hundredths of a bar; (0, 0) an empty pipe or one gone.
-    Pipes(Vec<(Block, u8, u16)>),
+    /// each its fill, percent, its pressure over the air's and its steam's (ADR 0422), hundredths of a bar; (0, 0, 0) an empty
+    /// pipe or one gone.
+    Pipes(Vec<(Block, u8, u16, u16)>),
     /// BlockCutter pieces' entries (ADR 0420, `cut::Cuts`): the whole table to a joining client, each new one to
     /// everyone as it is made, before any edit that puts it in a cell.
     Cuts(Vec<(u16, crate::cut::Cut)>),
@@ -587,7 +588,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Pipes(v) => v.iter().all(|(b, fill, _)| ok(b) && *fill <= 100),
+        ToClient::Pipes(v) => v.iter().all(|(b, fill, ..)| ok(b) && *fill <= 100),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

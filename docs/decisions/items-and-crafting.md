@@ -1439,6 +1439,36 @@ gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
   down, as at the pipe's (saves keep names). A boiler beside a tank takes up to its bucket's room in one drink.
 - Not yet: steam and pressure kept in it, a valve, a tank inside the steel boiler in place of the bucket (part 4).
 
+### Steam in the pipes: counted, cooling to water that must drain [0422, 2026-12-09]
+The third line of the power plan's pipes (`docs/plans/power.md` part 2).
+- The developer's calls (2026-12-09): **physics only for now**, nothing uses piped steam yet (its users come with the
+  steel boiler, part 4, and after); cooling is **mild**: a level line of about 30 blocks works with no care, a longer
+  one or one that runs down from the boiler needs a drip leg. On "how would we slope a pipe in a block game": no slope
+  is needed, water in a level pipe spreads along it and falls where a pipe goes down, so a drain is a pipe down from
+  the line with a pressure tank under it.
+- **Steam is water counted finer**: 256 grains a unit (`pipes::GRAIN`), held by a pipe or tank cell beside its water.
+  It only ever enters in whole units, so the grains in the pipes stay a multiple of a unit and the world's water
+  ledger stays exact. A cell's room for steam is what its water leaves free; its pressure is its grains over that
+  room (a pipe's whole bore holds 32 units at 10 bar: steam far denser than real, a taste number).
+- **It spreads by pressure, with no state on a link**: each step a cell gives a neighbour an eighth of the grains
+  that would level their two pressures (`SPREAD`). No gravity on it, and it does not push the water.
+- **It cools**: once a second a cell's steam loses 1/128 to water in that cell (through `dew`, the grains not yet a
+  unit); a cell with no room left condenses all of it. Measured in the tests: a level line held at 10 bar at its first
+  cell keeps about half of it at 30 blocks (4.3 of 8.6 bar) and none at 90. The air's own temperature and lagging do
+  not change it yet.
+- **A boiler makes it**: once a second a pipe or tank beside a boiler whose fire burns at 100 C or more takes whole
+  units up to the boiler's own pressure, at most what the fire boils (91 units a second at 300 kW: a block in about
+  45 s at the steel boiler's full fire), out of the boiler's bucket. The condensed water that reaches the cell
+  beside the boiler is drunk back (0418's drink), so a level or rising line drains itself into its boiler; a line
+  that runs down needs a drip leg (in the test the tank under one caught 2311 of 2341 units condensed). The bucket's
+  last unit is never taken: the boiler's own boiling ends the bucket as before. Any pipe with room beside a hot
+  boiler takes steam, its feed pipe too.
+- A cell dug gives back its water and its steam as whole units, the grains left over kept by the network (`loose`).
+  The save keeps steam in its own tail; looking at a pipe or tank shows its steam's pressure and temperature (the
+  temperature that pressure boils at: `boiler::heat_of`).
+- Not yet: a machine that takes steam; a vent or valve; hot water keeping its heat in a pipe; the boiler's heat and
+  shaft paying for the steam it gives; a pipe that bursts (the plan's next line).
+
 ## No longer holds
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and

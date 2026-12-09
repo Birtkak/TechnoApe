@@ -314,7 +314,7 @@ impl Server {
         }
         s.tick0 = save.tick;
         // the pipes' water (ADR 0418), after `removed`, which books any whose pipe is gone
-        s.restore_pipes(&save.pipes);
+        s.restore_pipes(&save.pipes, &save.steam);
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
@@ -497,6 +497,7 @@ impl Server {
             carts: self.carts.clone(),
             melts: self.melts(),
             pipes: self.pipes.net.cells().filter(|c| c.1 != 0).collect(),
+            steam: (self.pipes.net.cells().map(|c| (c.0, self.pipes.net.steam(c.0).unwrap_or(0))).filter(|c| c.1 != 0).collect(), self.pipes.net.loose),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

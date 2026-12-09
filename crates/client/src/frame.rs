@@ -754,11 +754,11 @@ impl App {
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
                 Recv::Msg(ToClient::Pipes(v)) => {
-                    for (b, fill, bar) in v {
-                        if (fill, bar) == (0, 0) {
+                    for (b, fill, bar, steam) in v {
+                        if (fill, bar, steam) == (0, 0, 0) {
                             self.world.told_pipes.remove(&b);
                         } else {
-                            self.world.told_pipes.insert(b, (fill, bar));
+                            self.world.told_pipes.insert(b, (fill, bar, steam));
                         }
                     }
                 }
