@@ -119,3 +119,59 @@ fn molten_ground_burns_the_feet_until_it_is_cold() {
     s.clients[0].vitals = Default::default();
     assert_eq!(hurt(&mut s, 2), 0, "cold rock");
 }
+
+/// Whether the ground under feet `p` still glows from a melt: the top of its column.
+fn glows_under(s: &Server, p: DVec3) -> bool {
+    let b = &s.world.bodies[0];
+    let a = s.world.air_over_ground(0, (p - b.centre).normalize());
+    BLOCKS.get(s.world.block(Block { pos: a.pos - glam::IVec3::Z, ..a })).unwrap().radiates > 0.0
+}
+
+/// One who dies with no sleeping place while the spawn glows wakes on the nearest cold ground; while the whole planet is
+/// still a magma sea it stays dead, told why, and wakes once it has crusted over.
+#[test]
+fn a_death_on_molten_ground_wakes_somewhere_safe() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(768, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello("a".into()));
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    s.clients[0].creative = false;
+    let (up, r) = (s.world.bodies[0].spawn, s.world.bodies[0].radius);
+    let die = |s: &mut Server| {
+        c.send(ToServer::Chat("/hurt 40".into()));
+        s.tick();
+        assert!(s.clients[0].vitals.dead.is_some());
+        drain(&c);
+        c.send(ToServer::Respawn);
+        s.tick();
+    };
+    // a crater's glowing floor over the spawn
+    s.lay_melt_sheet(0, engine::world::Melt::sheet(up, 60.0, s.world.time));
+    assert!(glows_under(&s, s.spawn()), "the spawn glows");
+    die(&mut s);
+    assert!(s.clients[0].vitals.dead.is_none(), "woke");
+    let p = s.clients[0].phys.pos;
+    assert!(!glows_under(&s, p), "on cold ground");
+    assert!(p.distance(s.spawn()) < 200.0, "near the spawn: {:.0} m", p.distance(s.spawn()));
+    // the whole planet a magma sea: no waking yet
+    let born = s.world.time;
+    s.lay_melt_sheet(0, engine::world::Melt::whole(up, r, 60.0, born));
+    c.send(ToServer::Chat("/give oak_log 4".into()));
+    s.tick();
+    let log = ITEMS.named("oak log").unwrap();
+    die(&mut s);
+    assert!(s.clients[0].vitals.dead.is_some(), "still dead");
+    assert_eq!(items::count(&s.clients[0].slots, log), 4, "carrying all");
+    assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains("molten"))), "told why");
+    // crusted over: it wakes on its rock
+    s.world.time = born + CRUSTS_S;
+    s.run_melts();
+    c.send(ToServer::Respawn);
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_none(), "woke once crusted");
+    assert!(!glows_under(&s, s.clients[0].phys.pos), "on cold ground");
+}

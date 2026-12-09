@@ -424,8 +424,12 @@ impl Server {
                         (c.creative, c.inv_dirty) = (on && admin, true);
                     }
                     Recv::Msg(ToServer::Chat(text)) => self.chat(i, &text, &mut changed),
-                    Recv::Msg(ToServer::Respawn) => {
-                        if self.clients[i].vitals.dead.is_some() {
+                    Recv::Msg(ToServer::Respawn) if self.clients[i].vitals.dead.is_some() => {
+                        // it wakes at its sleeping place while it is one and the ape fits on it, else at the spawn
+                        // (or, while the ground there still glows from a melt, the nearest cold ground: `wake_point`),
+                        // and forgets it; with nowhere it stays dead, carrying all, until the melt crusts over
+                        let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
+                        if let Some(p) = home.map(|b| vitals::wake_at(&self.world, b)).or_else(|| self.wake_point()) {
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
@@ -451,19 +455,18 @@ impl Server {
                                 self.clients[i].marks.death = laid;
                             }
                             self.clients[i].inv_dirty = true;
-                            // it wakes at its sleeping place while it is one and the ape fits on it, else at the
-                            // spawn, and forgets it
-                            let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
                             self.clients[i].marks.home = home;
-                            let p = home.map_or_else(|| self.spawn(), |b| vitals::wake_at(&self.world, b));
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
                             self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
                             self.clients[i].dose = Default::default();
+                        } else {
+                            self.clients[i].link.send(ToClient::Chat("the ground is molten all round the spawn: you wake when it cools".into()));
                         }
                     }
+                    Recv::Msg(ToServer::Respawn) => {}
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
