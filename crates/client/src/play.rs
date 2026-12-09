@@ -2914,7 +2914,7 @@ impl App {
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
         // a multiblock's piece in hand by its heart: the cells it still wants (ADR 0XXX; a few dozen look-ups, none with no piece in hand)
         let held = self.inv.get(self.slot).copied().flatten().map(|s| s.item);
-        let missing = held.zip(self.aim).map_or(Vec::new(), |(m, (hit, _))| engine::multiblocks::to_place(&self.world, m, hit));
+        let missing = held.zip(self.aim).map_or(Vec::new(), |(m, (hit, into))| engine::multiblocks::to_place(&self.world, m, &[hit, into]));
         if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || missing != self.ghost_missing {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };

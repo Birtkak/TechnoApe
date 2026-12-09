@@ -16,21 +16,22 @@ const CLIMB_DRY: f32 = 1.5;
 
 /// Its row of data/multiblocks.toml, and the block its safety valve is formed into.
 const NAME: &str = "steel boiler";
+static ROW: LazyLock<&multiblocks::Pattern> = LazyLock::new(|| multiblocks::MULTIBLOCKS.named(NAME).unwrap_or_else(|| panic!("data/multiblocks.toml has no '{NAME}'")));
 static BLOWING: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("boiler valve"));
 
 /// Whether `m` is the formed steel boiler itself: its heart.
 pub fn formed(m: u16) -> bool {
-    multiblocks::heart(m).is_some_and(|(p, _, f)| f && p.name == NAME)
+    multiblocks::heart(m).is_some_and(|(p, _, f)| f && std::ptr::eq(p, *ROW))
 }
 
 /// Whether `m` is any formed block of a steel boiler: the boiler, a wall, an axle or its blowing valve.
 pub fn part(m: u16) -> bool {
-    multiblocks::formed(m).is_some_and(|p| p.name == NAME)
+    multiblocks::formed(m).is_some_and(|p| std::ptr::eq(p, *ROW))
 }
 
 /// The cell of the steel boiler whose heart, placed or formed, is at `b` that may hold its safety valve: its pattern's port for one.
 pub fn valve_cell(w: &World, b: Block) -> Option<Block> {
-    let (p, t, _) = multiblocks::heart(w.edit(b)?).filter(|h| h.0.name == NAME)?;
+    let (p, t, _) = multiblocks::heart(w.edit(b)?).filter(|h| std::ptr::eq(h.0, *ROW))?;
     p.cells(t).find(|(_, ps)| ps.iter().any(|q| q.formed.contains(&BLOWING))).map(|(d, _)| Block { pos: b.pos + d, ..b })
 }
 

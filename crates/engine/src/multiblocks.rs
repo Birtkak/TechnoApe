@@ -95,7 +95,8 @@ impl Multiblocks {
         let id = |n: &str| blocks.placeable().find(|d| d.name == n).map(|d| d.id);
         let twins = |n: &str| id(n).map(|first| std::iter::once(first).chain((1..4).map_while(|t| id(&format!("{n} {t}")))).collect::<Vec<u16>>()).ok_or_else(|| format!("no block '{n}' in data/blocks.toml"));
         let mut out = Multiblocks { rows: Vec::new(), hearts: HashMap::new(), formed: HashMap::new(), reach: Vec::new() };
-        let mut placed = Vec::new();
+        // (every placed piece, and those of cells that are not a heart)
+        let (mut placed, mut others) = (Vec::new(), Vec::new());
         for r in file.multiblock {
             let at = |e: String| format!("multiblock '{}': {e}", r.name);
             if out.rows.iter().any(|p| p.name == r.name) {
@@ -166,6 +167,9 @@ impl Multiblocks {
                         }
                     }
                     placed.extend(q.placed.iter().copied());
+                    if i > 0 {
+                        others.extend(q.placed.iter().copied());
+                    }
                 }
             }
             let heart = &p.cells[0].1[0];
@@ -178,6 +182,10 @@ impl Multiblocks {
                 out.reach.extend(p.cells(t).map(|(d, _)| d));
             }
             out.rows.push(p);
+        }
+        // (else `heart` would take that cell for a second, unformed heart)
+        if let Some(m) = others.iter().find(|m| out.hearts.get(m).is_some_and(|h| !h.2)) {
+            return Err(format!("'{}' is a pattern's heart: it may not be placed in a cell that is not its heart", blocks.get(*m).unwrap().name));
         }
         if let Some(m) = placed.iter().find(|m| out.formed.contains_key(m)) {
             return Err(format!("'{}' is both placed and formed", blocks.get(*m).unwrap().name));
@@ -252,15 +260,16 @@ pub fn missing(w: &World, b: Block) -> Vec<Block> {
     p.cells(t).filter(|(d, ps)| !ps.iter().any(|q| Some(q.placed(t)) == w.edit(at(*d)))).map(|(d, _)| at(d)).collect()
 }
 
-/// The ghost's cells (ADR 0XXX): with `held` in hand a placed piece of a pattern, and `b` that pattern's unformed heart or a cell
-/// in reach of one, that heart's `missing`; else none.
-pub fn to_place(w: &World, held: u16, b: Block) -> Vec<Block> {
+/// The ghost's cells (ADR 0XXX): with `held` in hand a placed piece of a pattern, and the first of `at` (the aimed block, then the
+/// cell a piece would go into) that is that pattern's unformed heart or a cell in reach of one, that heart's `missing`; else none.
+pub fn to_place(w: &World, held: u16, at: &[Block]) -> Vec<Block> {
     let takes = |k: usize| MULTIBLOCKS.rows[k].cells.iter().any(|c| c.1.iter().any(|q| q.placed.contains(&held)));
     if !(0..MULTIBLOCKS.rows.len()).any(takes) {
         return Vec::new();
     }
     let heart = |h: &Block| w.edit(*h).and_then(|m| MULTIBLOCKS.hearts.get(&m)).is_some_and(|&(k, _, f)| !f && takes(k));
-    std::iter::once(IVec3::ZERO).chain(reach().iter().copied()).map(|d| Block { pos: b.pos - d, ..b }).find(heart).map_or(Vec::new(), |h| missing(w, h))
+    let near = |b: &Block| std::iter::once(IVec3::ZERO).chain(reach().iter().copied()).map(|d| Block { pos: b.pos - d, ..*b }).find(heart);
+    at.iter().find_map(near).map_or(Vec::new(), |h| missing(w, h))
 }
 
 /// The cells of the pattern whose heart, placed or formed, is at `b`, its own first; none for any other block.
@@ -409,17 +418,31 @@ mod tests {
         let casing = BLOCKS.id("boiler casing");
         w.set_block(b, BLOCKS.id("steel firebox"));
         w.set_block(at(IVec3::X), casing);
-        assert_eq!(to_place(&w, casing, b).len(), 25);
-        assert_eq!(to_place(&w, casing, at(IVec3::X)), to_place(&w, casing, b), "from a casing beside it");
-        assert!(!to_place(&w, casing, b).contains(&at(IVec3::X)) && !to_place(&w, casing, b).contains(&b));
-        assert_eq!(to_place(&w, BLOCKS.id("safety valve"), at(IVec3::new(1, 1, 2))).len(), 25, "a valve is a piece too, its top corner in reach");
-        assert!(to_place(&w, BLOCKS.id("granite"), b).is_empty(), "no piece in hand");
-        assert!(to_place(&w, casing, at(IVec3::new(4, 0, 0))).is_empty(), "out of reach");
+        assert_eq!(to_place(&w, casing, &[b]).len(), 25);
+        assert_eq!(to_place(&w, casing, &[at(IVec3::X)]), to_place(&w, casing, &[b]), "from a casing beside it");
+        assert!(!to_place(&w, casing, &[b]).contains(&at(IVec3::X)) && !to_place(&w, casing, &[b]).contains(&b));
+        assert_eq!(to_place(&w, BLOCKS.id("safety valve"), &[at(IVec3::new(1, 1, 2))]).len(), 25, "a valve is a piece too, its top corner in reach");
+        assert!(to_place(&w, BLOCKS.id("granite"), &[b]).is_empty(), "no piece in hand");
+        assert!(to_place(&w, casing, &[at(IVec3::new(4, 0, 0))]).is_empty(), "out of reach");
         let p = MULTIBLOCKS.named("steel boiler").unwrap();
         set(&mut w, &placed(p, 0, b, 0));
         let made = settle(&w, b);
         set(&mut w, &made);
-        assert!(to_place(&w, casing, b).is_empty(), "formed");
+        assert!(to_place(&w, casing, &[b]).is_empty(), "formed");
+    }
+
+    /// Laying casings the aim is on the ground beside the firebox, outside its pattern: the cell the casing would go into, over
+    /// it and in the pattern, finds the heart.
+    #[test]
+    fn the_ghost_shows_with_the_ground_beside_the_heart_aimed_at() {
+        let (mut w, b) = small();
+        let at = |d: IVec3| Block { pos: b.pos + d, ..b };
+        w.set_block(b, BLOCKS.id("steel firebox"));
+        w.set_block(at(IVec3::new(1, 0, -1)), BLOCKS.id("granite"));
+        let casing = BLOCKS.id("boiler casing");
+        assert!(to_place(&w, casing, &[at(IVec3::new(1, 0, -1))]).is_empty(), "the ground alone is out of reach");
+        assert_eq!(to_place(&w, casing, &[at(IVec3::new(1, 0, -1)), at(IVec3::X)]), missing(&w, b));
+        assert_eq!(missing(&w, b).len(), 26);
     }
 
     /// What an edit by a heart costs: `settle` on a formed whole boiler (what every edit within its reach runs) and on a firebox
@@ -437,13 +460,41 @@ mod tests {
             (t.elapsed().as_secs_f64() * 1e2, n)
         };
         let short = time(&w, &|w| settle(w, b).len());
-        let ghost = time(&w, &|w| to_place(w, all[1].1, Block { pos: b.pos + IVec3::X, ..b }).len());
-        let none = time(&w, &|w| to_place(w, BLOCKS.id("granite"), b).len());
+        let ghost = time(&w, &|w| to_place(w, all[1].1, &[Block { pos: b.pos + IVec3::X, ..b }]).len());
+        let none = time(&w, &|w| to_place(w, BLOCKS.id("granite"), &[b]).len());
         set(&mut w, &all[26..]);
         let made = settle(&w, b);
         set(&mut w, &made);
         let whole = time(&w, &|w| settle(w, b).len());
         eprintln!("us a call: settle whole {:.2}, settle a piece short {:.2}, ghost by a firebox {:.2}, ghost with no piece in hand {:.3}", whole.0, short.0, ghost.0, none.0);
+    }
+
+    /// Two formed boilers side by side, three apart along the axle's line and along the other axis: every piece is its own
+    /// boiler's, and one piece of the first dug parts the first only.
+    #[test]
+    fn two_boilers_side_by_side_keep_their_own_pieces() {
+        let p = MULTIBLOCKS.named("steel boiler").unwrap();
+        for apart in [IVec3::new(3, 0, 0), IVec3::new(0, 3, 0)] {
+            let (mut w, a) = small();
+            let b = Block { pos: a.pos + apart, ..a };
+            for h in [a, b] {
+                set(&mut w, &placed(p, 0, h, 0));
+                let made = settle(&w, h);
+                assert_eq!(made.len(), 27);
+                set(&mut w, &made);
+            }
+            for h in [a, b] {
+                for (c, _) in placed(p, 0, h, 0) {
+                    assert_eq!(of(&w, c), Some(h), "{apart}: {}", c.pos - h.pos);
+                }
+            }
+            let gone = Block { pos: a.pos + apart.signum() + IVec3::Z, ..a };
+            w.set_block(gone, AIR);
+            let back = settle(&w, a);
+            assert_eq!(back.len(), 26);
+            assert!(back.iter().all(|(c, _)| placed(p, 0, a, 0).iter().any(|q| q.0 == *c)), "{apart}: the first's pieces only");
+            assert!(settle(&w, b).is_empty());
+        }
     }
 
     /// A bad row is refused with a message that names what is wrong.
@@ -464,6 +515,9 @@ mod tests {
         assert!(bad("formed = \"boiler axle\"", "formed = \"boiler casing\"").contains("does not drop"));
         assert!(bad("A = { placed", "B = { placed").contains("letter 'A'"));
         let twice = format!("{text}\n{}", &text[text.find("[[multiblock]]").unwrap()..].replace("name = \"steel boiler\"", "name = \"other\""));
-        assert!(Multiblocks::parse(&twice, &BLOCKS).err().unwrap_or_default().contains("'other'"), "no formed block in two patterns");
+        assert!(Multiblocks::parse(&twice, &BLOCKS).err().unwrap_or_default().contains("is in 'steel boiler' too"), "no formed block in two patterns");
+        let hearts = "[[multiblock]]\nname = \"x\"\nheart = \"H\"\nlayers = [\"HC\"]\n[multiblock.key]\nH = { placed = \"boiler casing\", formed = \"boiler wall\" }\nC = { placed = \"boiler casing\", formed = \"boiler axle\" }\n";
+        let e = Multiblocks::parse(hearts, &BLOCKS).err().unwrap_or_default();
+        assert!(e.contains("'boiler casing'") && e.contains("not its heart"), "a heart's placed block in another cell is a second heart: {e}");
     }
 }

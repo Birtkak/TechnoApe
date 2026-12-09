@@ -400,11 +400,12 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
     assert!(s.clients[0].vitals.health < full, "{} of {full}", s.clients[0].vitals.health);
 }
 
-/// The steel boiler's 27 pieces placed by edits round `heart`, the last one by the server's own tick; a safety valve with `valve`.
-fn steel_boiler(s: &mut Server, heart: Block, valve: bool) {
+/// The steel boiler's 27 pieces placed by edits round `heart`, its firebox turned `turn`, the last one by the server's own tick; a
+/// safety valve with `valve`.
+fn steel_boiler(s: &mut Server, heart: Block, valve: bool, turn: usize) {
     // (its row's port takes a casing first, a safety valve second)
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
-    let place: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if valve { ps.len() - 1 } else { 0 }].placed(0))).collect();
+    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if valve { ps.len() - 1 } else { 0 }].placed(turn))).collect();
     let mut changed = place.clone();
     for (b, m) in place {
         s.world.set_block(b, m);
@@ -427,7 +428,7 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         let (mut s, l) = server_with(1);
         let (feet, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 0), ..air };
-        steel_boiler(&mut s, heart, valve);
+        steel_boiler(&mut s, heart, valve, 0);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
         let crusher = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(crusher, BLOCKS.id("crusher"));
@@ -473,6 +474,33 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
     }
 }
 
+/// A steel boiler of the turned firebox (`steel firebox 1`) forms with its axle along the other axis, and its burst clears its 27
+/// cells and nothing else.
+#[test]
+fn a_turned_steel_boiler_forms_and_bursts_whole() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 6), ..air };
+    let at = |d: glam::IVec3| Block { pos: heart.pos + d, ..heart };
+    let around = at(glam::IVec3::new(0, 2, 0));
+    s.world.set_block(around, BLOCKS.id("stone"));
+    steel_boiler(&mut s, heart, false, 1);
+    assert_eq!(s.world.block(heart), BLOCKS.id("steel boiler 1"));
+    for d in [glam::IVec3::Y, -glam::IVec3::Y] {
+        assert_eq!(s.world.block(at(d)), BLOCKS.id("boiler axle 1"), "{d}");
+    }
+    assert_eq!(s.world.block(at(glam::IVec3::X)), BLOCKS.id("boiler wall"));
+    let cells: Vec<Block> = engine::multiblocks::cells_of(&s.world, heart);
+    assert_eq!(cells.len(), 27);
+    s.strained(heart, engine::boiler::BURST + 1.0);
+    let mut changed = Vec::new();
+    s.bursts(&mut changed);
+    assert!(cells.iter().all(|c| s.world.block(*c) == AIR), "its 27 cells gone");
+    let gone: std::collections::BTreeSet<_> = changed.iter().filter(|c| c.1 == AIR).map(|c| key(c.0)).collect();
+    assert_eq!(gone, cells.iter().map(|c| key(*c)).collect(), "and nothing else");
+    assert_eq!(s.world.block(around), BLOCKS.id("stone"));
+}
+
 /// ADR 0402: a pump on the boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle without water.
 #[test]
 fn a_pump_keeps_a_boiler_full() {
@@ -480,7 +508,7 @@ fn a_pump_keeps_a_boiler_full() {
         let (mut s, _l) = server_with(0);
         let (_, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
-        steel_boiler(&mut s, heart, true);
+        steel_boiler(&mut s, heart, true, 0);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
         let pump = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(pump, BLOCKS.id("pump"));
