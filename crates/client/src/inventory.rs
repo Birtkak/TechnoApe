@@ -14,12 +14,15 @@ const COLS: usize = 9;
 pub(crate) const GRID_ROWS: usize = 6;
 /// The search tab, after `items::TABS`: its field on the title row.
 pub(crate) const SEARCH: usize = TABS.len();
-/// A creative tab's height (its icon 32 px, as the list's), and the room from the tabs' top to the grid: the open
-/// tab's name on a line under them.
-const TAB_H: f32 = 40.0;
-const TABS_H: f32 = TAB_H + 10.0 + 20.0 + 6.0;
+/// Creative's categories: a list down the grid's left, a row an icon and a name (`SIDE_ICON` px, `SIDE_ROW` high,
+/// `SIDE_STEP` apart: the twelve as tall as the grid and the hotbar under it).
+const SIDE_W: f32 = 176.0;
+const SIDE_GAP: f32 = 12.0;
+const SIDE_ROW: f32 = 32.0;
+const SIDE_STEP: f32 = 36.0;
+const SIDE_ICON: f32 = 26.0;
 /// The block or item drawn on each of `items::TABS` (one of that tab; its first where the name is gone).
-const TAB_ICONS: [&str; TABS.len()] = ["grass", "oak sapling", "granite", "malachite", "planks", "armchair", "torch", "gearbox", "flint pick"];
+const TAB_ICONS: [&str; TABS.len()] = ["grass", "oak sapling", "granite", "malachite", "planks", "armchair", "torch", "gearbox", "flint pick", "berries", "hide pack", "copper ingot"];
 fn tab_icon(k: usize) -> u16 {
     ITEMS.named(TAB_ICONS[k]).filter(|i| ITEMS.tabs[k].contains(i)).unwrap_or(ITEMS.tabs[k][0])
 }
@@ -293,8 +296,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
 
 /// The screen on a `lw` x `lh` UI: the recipe viewer docked at the right edge (its search over `dock`'s items
 /// from its row on, the recipe shown under them) and the window in the room left of it. Creative: the title, the
-/// ape over its clothes, Pack slot and offhand | the tabs (an icon each) over `grid`'s items from its row on
-/// with a scrollbar, the worn pack's rows and the hotbar. Otherwise the inventory, the ape over the worn slot | the rows the worn
+/// ape over its clothes, Pack slot and offhand | the categories, a row each | `grid`'s items from its row on
+/// with a scrollbar, over the worn pack's rows and the hotbar. Otherwise the inventory, the ape over the worn slot | the rows the worn
 /// pack opens (`open`, `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and its output; a block's
 /// window, its own part (`top`) over the pack's rows and the hotbar.
 pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll, cols): (&[u16], usize, usize), favs: &[u16], open: usize, pile: Option<Block>) -> Layout {
@@ -311,7 +314,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let rows_h = if n_rows == 0.0 { 0.0 } else { HEAD + n_rows * step - GAP + 20.0 };
     // the content's width and height under the title row (the hint's line under that)
     let (iw, ih) = match screen {
-        Screen::Creative => (APE_W + SEP + wide + 14.0, TABS_H + GRID_ROWS as f32 * step - GAP + 40.0 + rows_h + SIZE),
+        Screen::Creative => (APE_W + SEP + SIDE_W + SIDE_GAP + wide + 14.0, GRID_ROWS as f32 * step - GAP + 40.0 + rows_h + SIZE),
         Screen::Inventory => (APE_W + SEP + wide + SEP + CRAFT2_W, pack_h),
         _ => (wide, INSET_PAD + th + INSET_PAD + OWN_GAP + rows_h + HEAD + SIZE),
     };
@@ -340,24 +343,26 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             // (the developer, 2026-12-09: down the grid's side they were not seen; bugs/2026-11-26_14-45-38,
             // bugs/2026-12-08_21-01-40 and ADR 0321 put them in creative)
             l.ape = [x0, ct, APE_W, APE_H];
-            let mx = x0 + APE_W + SEP;
-            // a tab an icon, the nine over the grid's nine columns; the open one's name under them
-            let tw = ((wide + GAP) / TABS.len() as f32 - GAP).floor();
-            l.tabs = (0..TABS.len()).map(|k| [mx + k as f32 * (tw + GAP), ct, tw, TAB_H]).collect();
-            let gy = ct + TABS_H;
+            // the Pack slot and the offhand under the clothes and their heading, a slot's room between them
+            let ey = ct + APE_H + 24.0 + 2.0 * step - GAP + 28.0;
+            l.spots.push((Holder::Ape, items::WORN as u16, [x0, ey, SIZE, SIZE]));
+            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + 2.0 * step, ey, SIZE, SIZE]));
+            // the categories: a row each down the grid's left (the developer, 2026-12-09: bare icons over the grid
+            // were "not the best")
+            let sx = x0 + APE_W + SEP;
+            l.tabs = (0..TABS.len()).map(|k| [sx, ct + k as f32 * SIDE_STEP, SIDE_W, SIDE_ROW]).collect();
             // (the grid and its scrollbar)
-            l.rows = [mx, gy, wide + 14.0, GRID_ROWS as f32 * step - GAP];
+            let mx = sx + SIDE_W + SIDE_GAP;
+            l.rows = [mx, ct, wide + 14.0, GRID_ROWS as f32 * step - GAP];
             for (k, id) in grid.iter().skip(scroll * COLS).take(GRID_ROWS * COLS).enumerate() {
-                l.spots.push((Holder::Grid, *id, [mx + (k % COLS) as f32 * step, gy + (k / COLS) as f32 * step, SIZE, SIZE]));
+                l.spots.push((Holder::Grid, *id, [mx + (k % COLS) as f32 * step, ct + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
             // the worn pack's rows under it and the hotbar under those
-            let pack_y = gy + l.rows[3] + 40.0;
+            let pack_y = ct + l.rows[3] + 40.0;
             for k in 0..open.saturating_sub(items::ROWS_AT) {
                 l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [mx + (k % COLS) as f32 * step, pack_y + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
             (hx, hot_y) = (mx, pack_y + rows_h);
-            l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
-            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + step, hot_y, SIZE, SIZE]));
         }
         Screen::Inventory => {
             l.ape = [x0, ct, APE_W, APE_H];
@@ -774,9 +779,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(within(l.panel, *t), "{at}: tab {k} out of the panel");
                 assert!(l.tabs[..k].iter().all(|o| !over(*o, *t)), "{at}: tab {k} over another");
                 assert!(l.spots.iter().all(|s| !over(s.2, *t)), "{at}: tab {k} over a slot");
-                // a tab holds its icon, and the open one's name fits on its line over the grid beside the count
-                assert!(t[2] >= 32.0 + 8.0 && t[3] >= 32.0 + 8.0, "{at}: tab {k}'s icon is cut");
-                assert!(t[1] + t[3] + 20.0 <= l.rows[1] && hud::text_width(TABS[k]) + hud::text_width(" 999 blocks") <= l.rows[2], "{at}: tab {k}'s name");
+                // a category's row holds its icon and its name
+                assert!(t[3] >= SIDE_ICON + 4.0 && 8.0 + SIDE_ICON + 8.0 + hud::text_width(TABS[k]) + 8.0 <= t[2], "{at}: category {k}'s name is cut");
                 assert!(!over(*t, l.ape), "{at}: tab {k} over the ape");
             }
             assert!(within(l.panel, l.hint), "{at}: the hint leaves the panel");
@@ -2101,14 +2105,16 @@ impl App {
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
         let dim = [0.55, 0.62, 0.7, 0.9];
         let small = hud::SMALL;
-        // creative's tabs: an icon each, the open one lit over the accent's bar
+        // creative's categories: an icon and a name a row, the open one lit beside the accent's bar
         for (k, b) in l.tabs.iter().enumerate() {
             let (on, lit) = (k == self.inv_tab, inside(*b, pointer));
-            hud::cut(p, b[0], b[1], b[2], b[3], if on { [CYAN[0], CYAN[1], CYAN[2], 0.22] } else if lit { [0.13, 0.19, 0.27, 1.0] } else { [0.06, 0.085, 0.125, 0.9] });
-            if on || lit {
-                p.rect(b[0] + 6.0, b[1] + b[3] - 3.0, b[2] - 12.0, if on { 3.0 } else { 2.0 }, CYAN, 0);
+            hud::cut(p, b[0], b[1], b[2], b[3], if on { [CYAN[0], CYAN[1], CYAN[2], 0.2] } else if lit { [0.13, 0.19, 0.27, 1.0] } else { [0.06, 0.085, 0.125, 0.9] });
+            if on {
+                p.rect(b[0], b[1] + 5.0, 3.0, b[3] - 10.0, CYAN, 0);
             }
-            self.icon(p, Stack::new(tab_icon(k), 1), b[0] + (b[2] - 32.0) / 2.0, b[1] + 3.0, 32.0, season, false);
+            self.icon(p, Stack::new(tab_icon(k), 1), b[0] + 8.0, b[1] + (b[3] - SIDE_ICON) / 2.0, SIDE_ICON, season, false);
+            let name: String = TABS[k][..1].to_uppercase() + &TABS[k][1..];
+            p.text_px(b[0] + 8.0 + SIDE_ICON + 8.0, b[1] + (b[3] - 8.0 * hud::PX) / 2.0, &name, if on { [1.0; 4] } else if lit { [0.95, 0.97, 1.0, 1.0] } else { [0.62, 0.7, 0.8, 1.0] }, hud::PX);
         }
         if !self.crafting() {
             // the grid's scrollbar, its count, and the divider over the hotbar
@@ -2119,15 +2125,19 @@ impl App {
             let shown = (GRID_ROWS as f32 / total as f32).min(1.0);
             let at = (self.inv_scroll as f32 / total as f32).min(1.0 - shown);
             p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(12.0), if total > GRID_ROWS { CYAN } else { [CYAN[0], CYAN[1], CYAN[2], 0.3] }, 0);
-            // the open tab's name on the line over the grid (the tab under the pointer: its own, dimmer), and how
-            // many it holds at the line's right end
-            let over = l.tabs.iter().position(|b| inside(*b, pointer)).filter(|&k| k != self.inv_tab);
-            let k = over.unwrap_or(self.inv_tab);
-            let (name, n) = if k < TABS.len() { (TABS[k].to_uppercase(), ITEMS.tabs[k].len()) } else { ("SEARCH".to_string(), all.len()) };
-            let line = l.rows[1] - 26.0;
-            p.text_px(l.rows[0], line, &name, if over.is_some() { dim } else { [1.0; 4] }, hud::PX);
-            let count = format!("{n} {}{}", if k + 1 < TABS.len() { "block" } else { "item" }, if n == 1 { "" } else { "s" });
-            p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, line, &count, dim, small);
+            // the cells no item fills, faint: the grid a board of 9 by 6 whatever the category holds
+            for k in all.len().saturating_sub(self.inv_scroll * COLS).min(GRID_ROWS * COLS)..GRID_ROWS * COLS {
+                let b = [l.rows[0] + (k % COLS) as f32 * (SIZE + GAP), l.rows[1] + (k / COLS) as f32 * (SIZE + GAP), SIZE, SIZE];
+                p.rect(b[0], b[1], b[2], b[3], [0.035, 0.055, 0.085, 0.45], 0);
+                edge(p, b, [1.0, 1.0, 1.0, 0.04]);
+            }
+            // how many the open category (or the search) holds, under the grid's right end
+            let n = all.len();
+            let count = match self.inv_tab {
+                t if t >= TABS.len() => format!("{n} found"),
+                t => format!("{n} {}{}", if t < items::BLOCK_TABS { "block" } else { "item" }, if n == 1 { "" } else { "s" }),
+            };
+            p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, l.rows[1] + l.rows[3] + 8.0, &count, dim, small);
             if all.is_empty() {
                 let s = format!("Nothing named '{}'", self.inv_query);
                 p.text(l.rows[0] + (l.rows[2] - hud::text_width(&s)) / 2.0, l.rows[1] + l.rows[3] / 2.0 - 10.0, &s, dim);
@@ -2135,8 +2145,10 @@ impl App {
             rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 head(p, wb[0], wb[1], "Pack");
-                if let Some(d) = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)) {
-                    rule(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &back_label(d), l.hot[0] + l.hot[2]);
+                // the rows carried: the worn pack's name over them, "Carried" over the ape's own
+                if items::open(&self.inv) > items::ROWS_AT {
+                    let d = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item));
+                    rule(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &d.map_or("Carried".to_string(), back_label), l.hot[0] + l.hot[2]);
                 }
             }
             self.viewer_draw(p, l, season, pointer);

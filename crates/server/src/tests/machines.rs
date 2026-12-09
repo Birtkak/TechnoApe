@@ -737,6 +737,136 @@ fn a_pipe_dug_with_steam_in_it_gives_it_back() {
     assert_eq!(s.pipes.net.steam(pipes[1]), None);
 }
 
+/// Three copper pipes a block over the ground with `units` of steam put into the middle one and left to level out.
+fn steamed_pipes(s: &mut Server, at: impl Fn(i32) -> Block, units: i64) -> Vec<Block> {
+    let pipes = lay_pipes(s, at, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add_steam(pipes[1], units * engine::pipes::GRAIN));
+    for _ in 0..240 {
+        s.pipes.net.step();
+    }
+    pipes
+}
+
+/// The copper pipes lying loose anywhere.
+fn pipes_lying(s: &Server) -> u32 {
+    s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("copper pipe")).map(|l| l.stack.n as u32).sum()
+}
+
+/// ADR 0427: three pipes of steam at about 18 bar burst one a second: each left lying where it stood, its water
+/// spilt, everyone told; the ledger exact. At about 12 bar they stand.
+#[test]
+fn pipes_over_sixteen_bar_burst() {
+    for (units, bursts) in [(180, true), (116, false)] {
+        let (mut s, l) = server_with(1);
+        let (_, air) = on_land(&s);
+        let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+        let pipes = steamed_pipes(&mut s, at, units);
+        let bars: Vec<i64> = pipes.iter().map(|p| s.pipes.net.steam_bar(*p).unwrap()).collect();
+        assert!(bars.iter().all(|&b| if bursts { b > 1600 } else { b < 1250 }), "{bars:?}");
+        let ledger = s.water_ledger();
+        drain(&l[0]);
+        let pipe = BLOCKS.id("copper pipe");
+        let gone = |s: &Server| pipes.iter().filter(|p| s.world.block(**p) == AIR).count();
+        if !bursts {
+            for _ in 0..10 {
+                wait(&mut s, 1.0);
+                assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+            }
+            assert!(pipes.iter().all(|p| s.world.block(*p) == pipe) && pipes_lying(&s) == 0, "{units} units stand");
+            continue;
+        }
+        // one a second, the worst first: the first within a second, then each of the others a second on
+        for _ in 0..2 * TICK_HZ as u32 {
+            if gone(&s) > 0 {
+                break;
+            }
+            s.tick();
+        }
+        assert_eq!(gone(&s), 1, "one burst first");
+        for n in 2..=3 {
+            wait(&mut s, 1.0);
+            assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+            assert_eq!(gone(&s), n, "one more a second");
+        }
+        let told = events(&drain(&l[0]));
+        assert!(pipes.iter().all(|p| s.world.block(*p) == AIR), "burst");
+        assert!(pipes.iter().all(|p| told.contains(&Event::Burst { at: *p })), "{told:?}");
+        assert_eq!(pipes_lying(&s), 3);
+        assert_eq!(s.pipes.net.held(), 0);
+    }
+}
+
+/// ADR 0427: a pressure tank of steam at 20 bar stands, one at 26 bursts; the ledger exact.
+#[test]
+fn a_tank_over_twenty_five_bar_bursts() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    let tank = BLOCKS.id("pressure tank");
+    let (low, high) = (at(0), at(4));
+    let tanks = [(low, tank), (high, tank)];
+    for (b, m) in tanks {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&tanks);
+    s.pipe_net();
+    // (an empty tank's 20 bar is 1024 units of steam, 26 bar 1332)
+    assert!(s.pipes.net.add_steam(low, 1024 * engine::pipes::GRAIN) && s.pipes.net.add_steam(high, 1332 * engine::pipes::GRAIN));
+    let ledger = s.water_ledger();
+    for _ in 0..3 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert_eq!((s.world.block(low), s.world.block(high)), (tank, AIR));
+    let lying: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == tank).map(|l| l.stack.n as u32).sum();
+    assert_eq!(lying, 1);
+}
+
+/// ADR 0427: a boiler's feed pipe holding its steam, topped up with water to nearly full each second (as a pump
+/// does): the steam squeezed condenses, the pipe stands, the ledger exact but for the water put in.
+#[test]
+fn a_feed_pipe_topped_up_with_water_stands() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    boiler_burning(&mut s, at(0), engine::liquid::U / 2);
+    let pipe = lay_pipes(&mut s, at, 1)[0];
+    wait(&mut s, 3.0);
+    assert!(s.pipes.net.steam_bar(pipe).unwrap() > 100, "steam in the pipe");
+    let (ledger, mut added) = (s.water_ledger(), 0);
+    drain(&l[0]);
+    for _ in 0..10 {
+        let n = engine::pipes::FULL - s.pipes.net.units(pipe).expect("the pipe stands") - 3;
+        if n > 0 {
+            assert!(s.pipes.net.add(pipe, n));
+            added += n;
+        }
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger + added, "no unit made or lost");
+    }
+    assert_eq!(s.world.block(pipe), BLOCKS.id("copper pipe"), "stands: {:?} bar", s.pipes.net.steam_bar(pipe));
+    assert!(!events(&drain(&l[0])).iter().any(|e| matches!(e, Event::Burst { .. })));
+}
+
+/// ADR 0427: who stands beside a bursting pipe is hurt; who stands 6 m off is not.
+#[test]
+fn a_bursting_pipe_hurts_who_stands_beside_it() {
+    let (mut s, _l) = server_with(2);
+    let (feet, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    let far = s.world.block_centre(at(-6));
+    for (c, p) in [(0, feet), (1, far)] {
+        s.clients[c].phys.pos = p;
+        s.clients[c].input = Some(Default::default());
+    }
+    steamed_pipes(&mut s, at, 180);
+    wait(&mut s, 4.0);
+    assert!((1..=3).all(|k| s.world.block(at(k)) == AIR), "burst");
+    assert!(s.clients[0].vitals.health < vitals::MAX, "beside it: {}", s.clients[0].vitals.health);
+    assert_eq!(s.clients[1].vitals.health, vitals::MAX, "6 m off");
+}
+
 /// ADR 0425: a save keeps the pipes' steam and loose grains, and the ledger with them.
 #[test]
 fn a_save_keeps_the_steam_in_the_pipes() {

@@ -46,6 +46,8 @@ pub struct Pipes {
     /// Each cell's steam and its dew (condensed, short of a whole unit), grains.
     steam: Vec<i64>,
     dew: Vec<i64>,
+    /// Each cell's room for steam at the last `cool`, units: steam water squeezed since condenses (ADR 0427).
+    was: Vec<i64>,
     /// All the cells' steam, grains: none skips the steam's step.
     hot: i64,
     /// Grains of cells taken away short of a whole unit (always under `GRAIN`).
@@ -59,6 +61,12 @@ const SPREAD: i64 = 8;
 
 /// Units in a full pressure tank: a block of water, standing a block high.
 pub const TANK: i64 = U;
+
+/// The pressure a copper pipe and a pressure tank burst at, hundredths of a bar (ADR 0427): taste numbers, so a steel
+/// boiler with no safety valve (20 bar) bursts its pipes first, and one held at its valve's 13 bar never does.
+/// shortcut: two kinds, two constants; a field of the block's row when a third pipe comes.
+pub const BURST_PIPE: i64 = 1600;
+pub const BURST_TANK: i64 = 2500;
 
 /// The head of `w` units in the pipe or tank at `b`: its height and its fill, units (`U` a block).
 fn head(b: Block, w: i64, tank: bool) -> i64 {
@@ -84,7 +92,9 @@ impl Pipes {
         }
         let head = cells.iter().map(|c| head(c.0, c.1, c.2)).collect();
         let steam: Vec<i64> = cells.iter().map(|c| c.3).collect();
+        let was = cells.iter().map(|c| ((if c.2 { TANK } else { FULL }) - c.1).max(0)).collect();
         Pipes {
+            was,
             water: cells.iter().map(|c| c.1).collect(),
             tank: cells.iter().map(|c| c.2).collect(),
             cells: cells.into_iter().map(|c| c.0).collect(),
@@ -165,18 +175,19 @@ impl Pipes {
         }
     }
 
-    /// Once a second: every cell's steam condenses a 128th (all of it where its water leaves no room), into dew and then
-    /// whole units of its water.
+    /// Once a second: a cell's steam squeezed by the water that came in since the last condenses down to its pressure then
+    /// (ADR 0427), and then a 128th of every cell's (all of it where its water leaves no room), into dew and then whole
+    /// units of its water.
     pub fn cool(&mut self) {
-        if self.hot == 0 {
-            return;
-        }
         for k in 0..self.cells.len() {
+            let (room, was) = (self.room_of(k), self.was[k]);
+            self.was[k] = room;
             let s = self.steam[k];
             if s == 0 {
                 continue;
             }
-            let c = if self.room_of(k) == 0 { s } else { (s >> 7).max(1).min(s) };
+            let squeezed = if room < was { s - s * room / was } else { 0 };
+            let c = if room == 0 { s } else { (squeezed + ((s - squeezed) >> 7).max(1)).min(s) };
             self.steam[k] -= c;
             self.hot -= c;
             self.dew[k] += c;
@@ -190,6 +201,15 @@ impl Pipes {
         let &k = self.at.get(&b)?;
         let r = self.room_of(k);
         Some(if r == 0 { 0 } else { self.steam[k] * 125 / (4 * r) })
+    }
+
+    /// Whether the pipe or tank at `b` is at or over its bursting pressure (ADR 0427): the greater of its steam's and its
+    /// water's, the water's its head over its own floor at 0.098 bar a block: how far over, hundredths of a bar.
+    pub fn over(&self, b: Block) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        let water = (head(b, self.water[k], self.tank[k]) - b.pos.z as i64 * U) * 98 / (10 * U);
+        let steam = self.steam_bar(b).unwrap_or(0);
+        Some(water.max(steam) - if self.tank[k] { BURST_TANK } else { BURST_PIPE }).filter(|&x| x >= 0)
     }
 
     /// The grains of steam the pipe or tank at `b` takes before its pressure reaches `bar` (hundredths), 0 at or past it.
@@ -513,6 +533,40 @@ mod tests {
         assert_eq!(p.held() + got, before);
         let got = got + p.take(b);
         assert_eq!((p.held(), p.loose, got), (0, 0, before));
+    }
+
+    /// ADR 0427: a pipe of steam bursts at 16 bar, not a grain under; a tank at 25, not at 20; a pipe of water at the
+    /// head of 170 blocks over its floor (16.66 bar) too.
+    #[test]
+    fn a_pipe_or_tank_over_its_pressure_is_over() {
+        let b = at(0, 0, 3);
+        // (an empty pipe's 16 bar: 1600 x 4 x FULL / 125 = 13107.2 grains)
+        assert_eq!(Pipes::new(&[(b, 0, false, 13108)]).over(b), Some(0));
+        assert_eq!(Pipes::new(&[(b, 0, false, 13107)]).over(b), None);
+        // (an empty tank's 20 bar is 1024 units of steam, 25 bar 1280)
+        assert_eq!(Pipes::new(&[(b, 0, true, 1024 * GRAIN)]).over(b), None);
+        assert_eq!(Pipes::new(&[(b, 0, true, 1280 * GRAIN)]).over(b), Some(0));
+        // (170 blocks of head: a quarter block full, then 256 units of head a unit over full, so FULL + 2716 units: 16.66 bar)
+        let mut p = Pipes::new(&[(b, 0, false, 0)]);
+        assert_eq!(p.over(b), None);
+        p.add(b, FULL + 2716);
+        assert_eq!(p.head(b), Some(3 * U + 170 * U));
+        assert_eq!(p.over(b), Some(66));
+    }
+
+    /// ADR 0427: steam squeezed by water coming in condenses rather than rise in pressure; no unit or grain made or lost.
+    #[test]
+    fn steam_squeezed_by_water_condenses() {
+        let b = at(0, 0, 3);
+        // (10.00 bar in an empty pipe: 1000 x 4 x FULL / 125 = 8192 grains, 32 units)
+        let mut p = Pipes::new(&[(b, 0, false, 32 * GRAIN)]);
+        assert_eq!(p.steam_bar(b), Some(1000));
+        p.add(b, 250);
+        let held = p.held();
+        p.cool();
+        assert!(p.steam_bar(b).unwrap() <= 1000, "{:?}", p.steam_bar(b));
+        assert_eq!(p.held(), held);
+        assert_eq!(p.grains() % GRAIN, 0);
     }
 
     /// Timing, by hand: 10,000 cells in a line, the ns a cell a step with and without steam.
