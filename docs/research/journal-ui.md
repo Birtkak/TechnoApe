@@ -48,8 +48,8 @@ known of a game from playing it (not looked up again). `ui-attention.md` holds t
 
 ## Not built, in the order they would help
 
-- **The ages still to come as tabs** (Electric, Space): the overview of the whole game. They need their entries
-  written first; a tab appears as soon as an age has one.
+- **More of the ages to come** (ADR 0410 gave the Electric and Space ages their tabs with what is built today):
+  the overview grows with the game, an entry a thing as it is made.
 - **A step-by-step goal** ("3 of 5 sticks"): needs counts in the data (`have:stick:5`) and the server to count.
 - **The goal's place in the world** (a mark on the compass to the nearest clay): the world would have to say
   where things are; copper alone is placed near the spawn.

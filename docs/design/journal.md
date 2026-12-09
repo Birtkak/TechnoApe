@@ -37,6 +37,8 @@ text = "Clay is soft when wet ..."
 points_at = ["crucible"]
 ```
 
+- `age`: `steam`, `electric` or `space` (ADR 0410; progression.md's three). The file covers everything made
+  today, a family of things an entry, and its order is the order the goal walks the main path (ADR 0409).
 - `points_at`: the entries its page leads to ("LEADS TO", a click opens them). It no longer notices anything.
 - `noticed_by` and `known_by` (`look:block:<block>`, `have:<item>`) are still read and checked, so the file and
   older rows load, but they gate nothing; neither is needed. `do:`, `see:` and `need:` stay refused.

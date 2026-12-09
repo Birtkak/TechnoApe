@@ -173,9 +173,8 @@ pub(crate) fn wrap(s: &str, cols: usize) -> Vec<String> {
 /// An age's heading (progression.md's names).
 fn age_head(age: &str) -> String {
     match age {
-        "steam" => "THE STEAM AGE".into(),
         "recipes" => "RECIPES".into(),
-        a => a.to_uppercase(),
+        a => format!("THE {} AGE", a.to_uppercase()),
     }
 }
 
@@ -466,8 +465,25 @@ impl Book {
 
     /// A tab's words: its age's heading and how many of its entries are done.
     pub fn tab_label(&self, tab: usize) -> String {
-        let (n, of) = self.tab_count(tab);
-        format!("{}  {n}/{of}", age_head(ages().get(tab).copied().unwrap_or("")))
+        self.tab_words(tab, 0)
+    }
+
+    /// A tab's words at a length: 0 its age's heading and its count, 1 the age's name and its count, 2 the name
+    /// alone (the bar under it still says how far).
+    fn tab_words(&self, tab: usize, short: usize) -> String {
+        let ((n, of), age) = (self.tab_count(tab), ages().get(tab).copied().unwrap_or(""));
+        match short {
+            0 => format!("{}  {n}/{of}", age_head(age)),
+            1 => format!("{}  {n}/{of}", age.to_uppercase()),
+            _ => age.to_uppercase(),
+        }
+    }
+
+    /// The tabs' words: the longest form in which all of them fit the tabs' row.
+    pub fn tab_labels(&self, l: &Layout) -> Vec<String> {
+        let words = |short| (0..ages().len()).map(|k| self.tab_words(k, short)).collect::<Vec<_>>();
+        let fits = |v: &Vec<String>| v.iter().map(|s| s.chars().count() as f32 * hud::ADV * TEXT + 30.0).sum::<f32>() <= l.tabs[2];
+        (0..2).map(words).find(fits).unwrap_or_else(|| words(2))
     }
 
     /// A tab's entries done, and how many it has.
@@ -480,11 +496,11 @@ impl Book {
     /// The tabs: an age each, its words' width.
     pub fn tabs(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
         let mut x = l.tabs[0];
-        ages()
+        self.tab_labels(l)
             .iter()
             .enumerate()
-            .map(|(k, _)| {
-                let w = self.tab_label(k).chars().count() as f32 * hud::ADV * TEXT + 24.0;
+            .map(|(k, s)| {
+                let w = s.chars().count() as f32 * hud::ADV * TEXT + 24.0;
                 x += w + 6.0;
                 ([x - w - 6.0, l.tabs[1], w, l.tabs[3]], k)
             })
@@ -527,7 +543,8 @@ impl Book {
     /// a guide of any of them; the entries it leads to and comes from. With none chosen, a line that says what
     /// to do.
     pub fn parts(&self, l: &Layout, guides: &Guides) -> Vec<Part> {
-        let text = |s: &str| wrap(s, l.cols).into_iter().map(Part::Text);
+        // (a column short of the page: its scroll bar stands on the last one)
+        let text = |s: &str| wrap(s, l.cols.saturating_sub(1).max(1)).into_iter().map(Part::Text);
         let Some((k, e)) = self.sel.and_then(|k| Some((k, JOURNAL.entries.get(k)?))) else {
             return text("Choose an entry on the map.").collect();
         };
@@ -833,13 +850,14 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let over = targets.iter().find(|t| inside(t.0, pointer));
     let over_is = |t: Target| over.is_some_and(|o| o.1 == t);
 
+    let labels = b.tab_labels(l);
     for (r, k) in b.tabs(l) {
         let (on, lit) = (k == b.tab, over_is(Target::Tab(k)));
         p.rect(r[0], r[1], r[2], r[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
         if on {
             p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
         }
-        p.text_px(r[0] + 12.0, r[1] + 3.0, &b.tab_label(k), if on || lit { [1.0; 4] } else { dim }, TEXT);
+        p.text_px(r[0] + 12.0, r[1] + 3.0, &labels[k], if on || lit { [1.0; 4] } else { dim }, TEXT);
         // its entries done, as a bar under its words
         let (n, of) = b.tab_count(k);
         bar(p, [r[0] + 12.0, r[1] + r[3] - 7.0, r[2] - 24.0, 3.0], n, of, DONE);
@@ -928,7 +946,12 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             tick(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE]);
         }
         let tx = l.head[0] + BIG_NODE + 12.0;
-        p.text_px(tx, l.head[1] + 3.0, &fit(&e.title, l.head_cols), [1.0; 4], BIG);
+        // a title too long for the large size stands at the text's, whole
+        if e.title.chars().count() <= l.head_cols {
+            p.text_px(tx, l.head[1] + 3.0, &e.title, [1.0; 4], BIG);
+        } else {
+            p.text_px(tx, l.head[1] + 8.0, &fit(&e.title, (l.head_cols as f32 * BIG / TEXT) as usize), [1.0; 4], TEXT);
+        }
         let tag = e.group.map_or(age_head(&e.age), |g| JOURNAL.groups[g].title.to_uppercase());
         p.rect(tx, l.head[1] + 35.0, 10.0, 10.0, c, 0);
         p.text_px(tx + 16.0, l.head[1] + 32.0, &tag, faint(c, 0.95), TEXT);
@@ -1091,6 +1114,16 @@ mod tests {
         ITEMS.named(name).unwrap()
     }
 
+    /// The recipes' tab.
+    fn recipes() -> usize {
+        ages().iter().position(|a| *a == "recipes").unwrap()
+    }
+
+    /// Whether a node lies in the field's width (the Steam Age's map is as wide as the field and runs over downwards).
+    fn across(n: [f32; 4], f: [f32; 4]) -> bool {
+        n[0] >= f[0] && n[0] + n[2] <= f[0] + f[2]
+    }
+
     /// The book's parts at 1280 x 720 and 1920 x 1080 (and the smallest UI a scale of 2 leaves at 1280 x 720):
     /// inside the panel and the screen, the tabs over the map and the page side by side with no overlap, the
     /// page's head over its parts, the hint under both, room for nodes and lines, the text at the HUD's whole size.
@@ -1120,12 +1153,14 @@ mod tests {
     }
 
     /// Every entry is a node from the start (ADR 0302) on the tab of its age, the ages in the journal's order;
-    /// at 1280 x 720 the whole Steam Age lies in the field, no two nodes on each other.
+    /// at 1280 x 720 the whole width of the Steam Age lies in the field (it runs over downwards: the wheel moves
+    /// it), no two nodes on each other.
     #[test]
     fn every_entry_is_a_node_on_its_ages_tab() {
         let l = layout(1280.0, 720.0);
         let mut b = Book::default();
-        assert_eq!(ages()[..2], ["steam", "recipes"]);
+        assert_eq!(ages(), ["steam", "electric", "space", "recipes"]);
+        assert_eq!(age_head(ages()[1]), "THE ELECTRIC AGE");
         assert_eq!(age_head(ages()[0]), "THE STEAM AGE");
         let mut n = 0;
         for t in 0..ages().len() {
@@ -1137,7 +1172,7 @@ mod tests {
         assert_eq!(n, JOURNAL.entries.len());
         b.turn(0);
         let nodes = b.nodes(&l);
-        assert!(nodes.iter().all(|x| within(x.0, l.field)), "the Steam Age fits its field");
+        assert!(nodes.iter().all(|x| across(x.0, l.field)), "the Steam Age is no wider than its field");
         for (i, a) in nodes.iter().enumerate() {
             assert!(nodes[..i].iter().all(|o| clip(a.0, o.0).is_none()), "{} lies on another node", JOURNAL.entries[a.1].name);
         }
@@ -1240,9 +1275,10 @@ mod tests {
         let (l, gs) = (layout(1280.0, 720.0), guides());
         let mut b = Book::default();
         let on_map = (l.field[0] + 5.0, l.field[1] + 5.0);
-        b.scroll(&l, &gs, on_map, 10);
-        assert_eq!(b.pans(&l), (0.0, 0.0), "the Steam Age fits: it stays");
         b.turn(1);
+        b.scroll(&l, &gs, on_map, 10);
+        assert_eq!(b.pans(&l), (0.0, 0.0), "the Electric age fits: it stays");
+        b.turn(recipes());
         let most = b.extent().1 - l.field[3];
         assert!(most > 0.0, "the recipes run over");
         b.scroll(&l, &gs, on_map, 1);
@@ -1298,7 +1334,7 @@ mod tests {
     /// The book is drawn larger where there is room (the developer, 2026-12-09), whatever the interface scale: on
     /// a 1920 x 1080 window at scale 1, the developer's 2560 x 1440 at 1.5 (a UI of 1707 x 960, where a rule
     /// by the UI's size alone drew it no larger: seen in a frame filmed with those settings) and a 3840 x 2160
-    /// at 2 it takes most of the screen and still shows the whole Steam Age, its text more whole screen pixels
+    /// at 2 it takes most of the screen and still shows the Steam Age's whole width, its text more whole screen pixels
     /// a font pixel than the HUD's; a smaller window keeps the plain size, down to the smallest.
     #[test]
     fn the_book_is_drawn_larger_where_there_is_room() {
@@ -1312,7 +1348,7 @@ mod tests {
             let k = z(w, h, ui);
             let l = layout(w / ui / k, h / ui / k);
             assert!(l.panel[2] * k * ui >= 0.85 * w && l.panel[3] * k * ui >= 0.9 * h, "{w}: {:?}", l.panel);
-            assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "{w}: the whole Steam Age");
+            assert!(b.nodes(&l).iter().all(|n| across(n.0, l.field)), "{w}: the Steam Age's whole width");
             let px = TEXT * k * ui;
             assert!((px - px.round()).abs() < 1e-3 && px > TEXT * ui, "{w}: {px} screen pixels a font pixel");
         }
@@ -1344,7 +1380,7 @@ mod tests {
         assert!(!b.next().contains(&tools) && !b.next().contains(&k("workbench")));
         b.done.insert(k("plant-fibre"));
         assert!(b.next().contains(&tools));
-        b.turn(1);
+        b.turn(recipes());
         assert!(b.next().is_empty(), "the recipes have no leads");
     }
 
@@ -1368,7 +1404,7 @@ mod tests {
         assert_eq!(new, [k("copper"), k("recipe:workbench")], "what it did not know done");
         assert_eq!(b.done, [k("copper"), k("recipe:workbench")].into_iter().collect());
         assert_eq!(b.tab_label(0), format!("THE STEAM AGE  1/{steam}"));
-        assert!(b.tab_label(1).starts_with("RECIPES  1/"), "{}", b.tab_label(1));
+        assert!(b.tab_label(recipes()).starts_with("RECIPES  1/"), "{}", b.tab_label(recipes()));
         assert!(rects(&b) > plain, "a mark on copper's node");
         // every tab still stands inside the panel with its count, at the smallest window too
         for (w, h) in [(1280.0, 720.0), (640.0, 360.0)] {
