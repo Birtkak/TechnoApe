@@ -624,12 +624,12 @@ impl App {
                             // a 2 km cloud; at most 5 and 1.2 times that: a planet melter's were flat grey cubes over half the sky
                             let j = *joules as f64;
                             let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
-                            let here = fx::At::cell(&self.world, *at, 0);
+                            let here = fx::At::cell(&self.world, *at, 0).flung();
                             // the rock under the strike (what glows there now is the melt it left)
                             let g = engine::impact::ground_under(&self.world, *at);
                             let m = self.world.block(Block { pos: g.pos - IVec3::Z * 6, ..g });
                             let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
-                            self.fx.throw_blocks(&fx::At::cell(&self.world, *at, m), *radius);
+                            self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)

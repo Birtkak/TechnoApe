@@ -600,6 +600,9 @@ fn a_cooling_world_keeps_its_younger_melts() {
     b.set_melt(young);
     b.set_melt(whole.at(born + CRUSTS_S, b.radius));
     assert_eq!((b.melts().len(), b.melt_stage(-dir), b.melt_stage(dir)), (2, Some(0), Some(1)));
+    // (singleplayer's client may hear of the old sheet after the server's whole melt took it)
+    b.set_melt(old);
+    assert_eq!((b.melts().len(), b.melt_stage(dir)), (2, Some(1)), "an old melt told late");
     let back = whole.at(0.0, b.radius);
     assert_eq!((back.reach, back.stage), (back.end, 2), "the clock set back");
 }

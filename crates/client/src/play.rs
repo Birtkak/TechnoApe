@@ -1234,8 +1234,11 @@ impl App {
                 self.picking = None;
             }
             // the few numbers; with Shift (act `f3all`) all of them (bugs/2026-12-08_21-04-32)
-            "f3" => (self.f3, self.f3_all) = (!self.f3, self.shift),
-            "f3all" => (self.f3, self.f3_all) = (!self.f3, true),
+            // (Shift over the few opens them all, it does not close them)
+            f @ ("f3" | "f3all") => {
+                let all = self.shift || f == "f3all";
+                (self.f3, self.f3_all) = (!self.f3 || (all && !self.f3_all), all);
+            }
             // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
             "f8" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());

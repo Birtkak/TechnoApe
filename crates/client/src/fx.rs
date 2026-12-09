@@ -702,6 +702,11 @@ impl At {
             cell: Some(gpu_cell(world, b)),
         }
     }
+    /// For what flies far and fast: no column looked up as it goes (a planet killer's thousands crossed one each a frame, its
+    /// height made anew). It dies 100 m under the floor it left, out of sight in the ground.
+    pub fn flung(self) -> At {
+        At { col: Column::NONE, floor: self.floor - 100.0, ..self }
+    }
     /// The middle of a cell's floor, as `cell` has the cell otherwise: where a fire or a fountain stands.
     pub fn floor_of(world: &World, b: Block) -> At {
         let mut at = At::cell(world, b, 0);

@@ -675,7 +675,8 @@ glow = 8.0
 [[effect]]
 name = "meteor smoke"
 count = 1
-start = "point"
+start = "box"
+box = [1.2, 1.2, 1.2]
 speed = [0.0, 1.0]
 gravity = 0.0
 rise = 0.2

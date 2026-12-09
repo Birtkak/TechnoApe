@@ -497,6 +497,7 @@ impl Body {
         let whole = m.reach >= self.radius * std::f64::consts::PI;
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
         let mut from = 0.0;
+        let taken = v.iter().any(|o| o.born > m.born && o.stage < 2 && o.reach >= self.radius * std::f64::consts::PI);
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
             Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
             Some(o) => {
@@ -505,6 +506,9 @@ impl Body {
                 }
                 *o = m
             }
+            // one a younger whole melt took, told late (a cold one takes none: after the clock is set back a new strike is
+            // the older by its hour)
+            None if taken => return,
             None => v.push(m),
         }
         if whole {
