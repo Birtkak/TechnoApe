@@ -96,6 +96,27 @@ impl Shape {
         s
     }
 
+    /// Turned a quarter turn about axis `a` (0 x, 1 y, 2 z) in the screen (ADR 0415): the shape itself, as the
+    /// design is saved and the piece cut. About y it is `turned(1)`.
+    pub fn rotated(&self, a: usize) -> Shape {
+        let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+        Shape::of(|x, y, z| {
+            let p = [x, y, z];
+            let mut q = p;
+            (q[c], q[b]) = (N - 1 - p[b], p[c]);
+            self.get(q[0], q[1], q[2])
+        })
+    }
+
+    /// Mirrored along axis `a` (0 x, 1 y, 2 z): a flip along y puts a slab on top.
+    pub fn flipped(&self, a: usize) -> Shape {
+        Shape::of(|x, y, z| {
+            let mut q = [x, y, z];
+            q[a] = N - 1 - q[a];
+            self.get(q[0], q[1], q[2])
+        })
+    }
+
     /// The cubes merged into boxes, each its least corner and its size in small cubes: rows along x, those along z,
     /// those up, each the longest run of what is left (what the drawing and the collision take, not the fewest).
     pub fn boxes(&self) -> Vec<([u8; 3], [u8; 3])> {
@@ -121,6 +142,63 @@ impl Shape {
 /// Every small cube's place, y then z then x.
 pub fn cubes() -> impl Iterator<Item = (usize, usize, usize)> {
     (0..N).flat_map(|y| (0..N).flat_map(move |z| (0..N).map(move |x| (x, y, z))))
+}
+
+/// The cutter's editing (ADR 0415): the shape being cut and its history. A deletion, a rotation and a flip are each
+/// one step back with `undo` and on again with `redo`; a new step forgets what was undone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Editor {
+    pub shape: Shape,
+    back: Vec<Shape>,
+    on: Vec<Shape>,
+}
+
+/// How many steps the editor can go back.
+pub const HISTORY: usize = 256;
+
+impl Default for Editor {
+    fn default() -> Editor {
+        Editor { shape: Shape::FULL, back: Vec::new(), on: Vec::new() }
+    }
+}
+
+impl Editor {
+    fn step(&mut self, s: Shape) {
+        if s == self.shape {
+            return;
+        }
+        if self.back.len() >= HISTORY {
+            self.back.remove(0);
+        }
+        self.back.push(std::mem::replace(&mut self.shape, s));
+        self.on.clear();
+    }
+    /// A small cube taken out.
+    pub fn delete(&mut self, x: usize, y: usize, z: usize) {
+        let mut s = self.shape;
+        s.set(x, y, z, false);
+        self.step(s);
+    }
+    pub fn rotate(&mut self, a: usize) {
+        self.step(self.shape.rotated(a));
+    }
+    pub fn flip(&mut self, a: usize) {
+        self.step(self.shape.flipped(a));
+    }
+    /// A design loaded (a click on the list): a step too, so it can be undone.
+    pub fn load(&mut self, s: Shape) {
+        self.step(s);
+    }
+    pub fn undo(&mut self) -> bool {
+        let Some(s) = self.back.pop() else { return false };
+        self.on.push(std::mem::replace(&mut self.shape, s));
+        true
+    }
+    pub fn redo(&mut self) -> bool {
+        let Some(s) = self.on.pop() else { return false };
+        self.back.push(std::mem::replace(&mut self.shape, s));
+        true
+    }
 }
 
 /// One piece: the block it was cut from, its shape as designed and its quarter turn in the world (0 as an item).
@@ -284,6 +362,53 @@ mod tests {
         }
         assert_eq!(back.get(b), t.get(b));
         assert_eq!(back.id(c), Some((a, false)));
+    }
+
+    /// The screen's rotate and flip (the developer, 2026-12-09): four quarter turns about an axis and two flips along
+    /// one give the shape back; a quarter turn moves a cube where it should; a slab flipped along y is the top half.
+    #[test]
+    fn rotations_and_flips_come_back_and_a_flipped_slab_is_on_top() {
+        let odd = Shape::of(|x, y, z| x * 3 + y * 5 + z * 7 % 11 < 40 && x != 4);
+        for a in 0..3 {
+            assert_ne!(odd.rotated(a), odd, "axis {a} turns it");
+            assert_eq!(odd.rotated(a).rotated(a).rotated(a).rotated(a), odd, "axis {a}: four turns");
+            assert_ne!(odd.flipped(a), odd, "axis {a} mirrors it");
+            assert_eq!(odd.flipped(a).flipped(a), odd, "axis {a}: two flips");
+            assert_eq!(odd.rotated(a).count(), odd.count());
+        }
+        assert_eq!(odd.rotated(1), odd.turned(1), "about up is a placer's turn");
+        let top = Shape::preset("slab").unwrap().flipped(1);
+        assert!(top.get(0, 15, 0) && !top.get(0, 0, 0) && top.count() == (N * N * N / 2) as u32);
+        // a quarter turn about x takes up (+y) to +z
+        let mut one = Shape::default();
+        one.set(0, 15, 0, true);
+        assert!(one.rotated(0).get(0, 0, 15) || one.rotated(0).get(0, 15, 15), "about x a top cube goes to the far side");
+    }
+
+    /// The editor's history: a rotate then an undo gives the shape back, a redo the rotated one; a deletion and a
+    /// flip are steps of the same history; a new step forgets the undone ones.
+    #[test]
+    fn the_editor_undoes_rotations_flips_and_deletions_alike() {
+        let mut e = Editor::default();
+        e.load(Shape::preset("stairs").unwrap());
+        let stairs = e.shape;
+        e.rotate(0);
+        assert_eq!(e.shape, stairs.rotated(0));
+        assert!(e.undo());
+        assert_eq!(e.shape, stairs);
+        assert!(e.redo());
+        assert_eq!(e.shape, stairs.rotated(0));
+        e.undo();
+        e.delete(0, 0, 0);
+        e.flip(1);
+        assert_eq!(e.shape.count(), stairs.count() - 1);
+        assert!(!e.redo(), "the undone turn is forgotten");
+        e.undo();
+        e.undo();
+        assert_eq!(e.shape, stairs);
+        e.undo();
+        assert_eq!(e.shape, Shape::FULL);
+        assert!(!e.undo());
     }
 
     /// A piece's entry goes through postcard (the save, the wire) and comes back the same.

@@ -1066,6 +1066,10 @@ mod tests {
         let stairs = piece(&mut w, "stairs");
         w.set_block(at(2, 0), stairs);
         w.set_block(at(3, 0), stone);
+        // and a wall past it, which the walk stops at
+        for l in 0..4 {
+            w.set_block(at(4, l), stone);
+        }
         let d = (w.block_centre(at(1, 0)) - w.block_centre(at(0, 0))).normalize();
         let mut p = Player::at(floor(&w, at(0, 0)) + up * 0.05, tangent(d, up, DVec3::X));
         let go = Input { mv: [1.0, 0.0], fwd: d.as_vec3().to_array(), ..Default::default() };
@@ -1073,6 +1077,13 @@ mod tests {
             step(&w, &mut p, &go, DT);
         }
         assert_eq!(w.block_at(p.pos + super::up(&w, p.pos) * 0.05), at(3, 1), "up the stairs onto the block");
+        // without the stairs the block is a ledge a whole block high: the walk stops in front of it
+        w.set_block(at(2, 0), crate::blocks::AIR);
+        let mut p = Player::at(floor(&w, at(0, 0)) + up * 0.05, tangent(d, up, DVec3::X));
+        for _ in 0..(1.6 / DT) as usize {
+            step(&w, &mut p, &go, DT);
+        }
+        assert_eq!(w.block_at(p.pos + super::up(&w, p.pos) * 0.05), at(2, 0), "a whole block is no step");
         // a piece with no entry: the whole cell
         let unknown = crate::cut::BASE + 900;
         w.set_block(at(5, 0), unknown);
