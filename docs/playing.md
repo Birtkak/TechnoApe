@@ -275,7 +275,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   and one line that says which of its fire (out, under 100 °C), its water (it boils less than its fire could) and its demand (its shaft
   uses less than all its steam) holds it back, or "At full power"; looking at it says the same in a few words. 3000 W by shaft; at 100 °C
   or more its fire boils 91 units a second (a block in 45 s), whatever is asked of it: pipes on its walls take steam out of that, the rest
-  goes to the air. A feed pipe on an inlet takes none. A boiler formed before this has no inlet and is dry: break and lay its casing
+  goes to the air. The boiler gives no steam at an inlet, but joined lines share their steam: a wall pipe joined to the feed line sends steam back into the inlet, where it turns to water again. Its shaft turns with the share of steam it gets, so a half-fed boiler or one whose wall pipes take steam gives less. A boiler formed before this has no inlet and is dry: break and lay its casing
   over a door again, and take out a water bucket left in it. Steam it makes and you do not use raises its pressure: under about a fifth
   used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) in
   place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.

@@ -236,13 +236,13 @@ pub fn stream(q: f64, fall: f64) -> (f64, f64) {
     (q / h, h)
 }
 
-/// What a network's parts are in one step: each wheel's stream (speed and depth), whether each engine has steam up,
-/// and whether each load works.
+/// What a network's parts are in one step: each wheel's stream (speed and depth), the share of its full steam each engine has (0..1,
+/// ADR 0XXX), and whether each load works.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now {
     Wheel { v: f64, depth: f64 },
     Shaft,
-    Engine { steam: bool },
+    Engine { steam: f64 },
     Load { working: bool },
 }
 
@@ -274,7 +274,7 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
     }
     let drive: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
         (_, Now::Wheel { v, depth }) => p.torque(omega * r, *v, *depth),
-        (Kind::Engine { torque, speed }, Now::Engine { steam: true }) => torque * (1.0 - omega * r / speed).max(0.0),
+        (Kind::Engine { torque, speed }, Now::Engine { steam }) => torque * steam.clamp(0.0, 1.0) * (1.0 - omega * r / speed).max(0.0),
         _ => 0.0,
     }).sum();
     let load: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
@@ -425,7 +425,7 @@ mod tests {
         }
         let (b, g, c) = (part("portable boiler"), part("step gear"), part("crusher"));
         let run = |r: f64| {
-            let mut parts = vec![(b, Now::Engine { steam: true }, 1.0), (g, Now::Shaft, r.min(1.0))];
+            let mut parts = vec![(b, Now::Engine { steam: 1.0 }, 1.0), (g, Now::Shaft, r.min(1.0))];
             parts.extend([(c, Now::Load { working: true }, r); 4]);
             let mut sum = Ledger::default();
             let w = (0..20 * 200).fold(0.0, |w, _| {
@@ -437,7 +437,7 @@ mod tests {
             w * r
         };
         assert!(run(1.0) == 0.0 && run(0.5) > 0.2, "four crushers: straight {}, geared down {}", run(1.0), run(0.5));
-        assert_eq!(step(1.0, &[(b, Now::Engine { steam: true }, 0.0)], 0.05), (0.0, Ledger::default()));
+        assert_eq!(step(1.0, &[(b, Now::Engine { steam: 1.0 }, 0.0)], 0.05), (0.0, Ledger::default()));
     }
 
     /// The pace a part is shown at doubles with its speed, and holds near the half way.
@@ -507,7 +507,7 @@ mod tests {
     /// The portable boiler runs a crusher and a sawmill on one line at about full rate, two machines as it should.
     #[test]
     fn a_boiler_runs_a_crusher_and_a_sawmill() {
-        let parts = [(part("portable boiler"), Now::Engine { steam: true }, 1.0), (part("gearbox"), Now::Shaft, 1.0), (part("crusher"), Now::Load { working: true }, 1.0), (part("sawmill"), Now::Load { working: true }, 1.0)];
+        let parts = [(part("portable boiler"), Now::Engine { steam: 1.0 }, 1.0), (part("gearbox"), Now::Shaft, 1.0), (part("crusher"), Now::Load { working: true }, 1.0), (part("sawmill"), Now::Load { working: true }, 1.0)];
         let w = (0..20 * 120).fold(0.0, |w, _| step(w, &parts, 1.0 / 20.0).0);
         assert!(rate(part("crusher"), w) == 1.0 && rate(part("sawmill"), w) > 0.9, "{w}");
     }
@@ -546,13 +546,13 @@ mod tests {
     }
 
     /// The portable boiler (ADR 0384): with steam up it runs two crushers at full rate and not three, never past
-    /// its own speed with none, and without steam it starts nothing and brakes nothing but by its friction.
+    /// its own speed with none, at half its steam not two, and without steam it starts nothing and brakes nothing but by its friction.
     #[test]
     fn a_boiler_runs_two_crushers_and_never_runs_away() {
         let (b, s, c) = (part("portable boiler"), part("wooden shaft"), part("crusher"));
         assert!(b.axle() && SHAFTS.of(BLOCKS.id("portable boiler 1")) == Some(b), "its shaft runs through it, either way");
         let Kind::Engine { speed, .. } = b.kind else { panic!("{b:?}") };
-        let run = |crushers: usize, steam: bool, from: f64| {
+        let run = |crushers: usize, steam: f64, from: f64| {
             let mut parts = vec![(b, Now::Engine { steam }, 1.0), (s, Now::Shaft, 1.0)];
             parts.extend(std::iter::repeat_n((c, Now::Load { working: true }, 1.0), crushers));
             (0..20 * 120).fold(from, |w, _| {
@@ -562,10 +562,12 @@ mod tests {
                 o
             })
         };
-        assert_eq!(rate(c, run(2, true, 0.0)), 1.0);
-        assert!(rate(c, run(3, true, 0.0)) < 1.0);
-        assert!(run(0, true, 0.0) > 0.9 * speed);
-        assert_eq!((run(1, false, 0.0), run(0, false, 1.0)), (0.0, 0.0));
+        assert_eq!(rate(c, run(2, 1.0, 0.0)), 1.0);
+        assert!(rate(c, run(3, 1.0, 0.0)) < 1.0);
+        // (half its steam, half its torque: two are too many, ADR 0XXX)
+        assert!(rate(c, run(2, 0.5, 0.0)) < 1.0 && run(0, 0.5, 0.0) > 0.0);
+        assert!(run(0, 1.0, 0.0) > 0.9 * speed);
+        assert_eq!((run(1, 0.0, 0.0), run(0, 0.0, 1.0)), (0.0, 0.0));
     }
 
     /// Water gone from under a turning wheel: it brakes to a stop, the spin it held lost to the friction and the load,

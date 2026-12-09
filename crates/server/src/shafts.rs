@@ -178,7 +178,8 @@ impl Server {
                     }
                     Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Rail | Kind::Step { .. } => Now::Shaft,
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0XXX)
-                    Kind::Engine { .. } => Now::Engine { steam: self.boils_now(k) || RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) },
+                    // (a steel boiler's the share of its steam it got, ADR 0XXX; a portable boiler's all or none)
+                    Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
                     Kind::Load { .. } => {
                         let working = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()),
@@ -267,9 +268,10 @@ impl Server {
         for c in self.clients.iter_mut().filter(|c| wants(c)) {
             let body = self.world.frame_at(c.phys.pos);
             let Some((k, ..)) = boilers.iter().find(|(_, b, p, reach)| *b == body && p.distance(c.phys.pos) <= *reach) else { continue };
-            // (a steel boiler's out of the first of its inlets that holds any, ADR 0XXX)
-            if let Some(i) = engine::boiler::inlets(&self.world, unkey(*k)).into_iter().find(|i| self.pipes.net.units(*i).unwrap_or(0) > 0) {
-                let take = ((engine::liquid::U as f64 * 0.1 * share) as i64).min(self.pipes.net.units(i).unwrap_or(0));
+            // (a steel boiler's out of the first of its inlets that holds the whole take; none, no fill, ADR 0XXX)
+            if engine::boiler::formed(self.world.block(unkey(*k))) {
+                let take = (engine::liquid::U as f64 * 0.1 * share) as i64;
+                let Some(i) = engine::boiler::inlets(&self.world, unkey(*k)).into_iter().find(|i| self.pipes.net.units(*i).unwrap_or(0) >= take) else { continue };
                 self.pipes.net.add(i, -take);
                 self.removed += take;
                 c.inv_dirty |= items::use_steam(&mut c.slots, -share);

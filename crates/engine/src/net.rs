@@ -366,8 +366,9 @@ pub enum ToClient {
     Cuts(Vec<(u16, crate::cut::Cut)>),
     /// This player's own designs, by name (ADR 0420): on join and after each `Design`.
     Designs(Vec<(String, crate::cut::Shape)>),
-    /// The steel boilers' last second (ADR 0XXX), by the heart's cell: what it boiled of what its fire could, and the share of its
-    /// best power its shaft takes, percent; to everyone once a second as they change and all of them to a joining client.
+    /// The steel boilers' last second (ADR 0XXX), by the heart's cell: the share of its fire's full steam its shaft got (what it boiled
+    /// less what the pipes on its wall took, the figure its shaft's torque is multiplied by), and the share of its best power its shaft
+    /// takes, percent; to everyone once a second as they change and all of them to a joining client.
     /// (100, 100): nothing of them holds it back, or it is gone. Its fire the client knows (`Fires`, `Heats`).
     Boilers(Vec<(Block, u8, u8)>),
 }

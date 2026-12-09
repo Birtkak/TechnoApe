@@ -126,8 +126,9 @@ impl Server {
     }
 
     /// Once a second each pipe beside a boiler whose fire burns at 100 C or more takes steam (ADR 0425): whole units, up to the
-    /// boiler's own pressure; of a steel boiler out of what it boiled this second (`left`, ADR 0XXX), never from an inlet's face nor
-    /// into an inlet (a feed line carries water only); of a portable boiler out of its bucket, at most what its fire boils in a second
+    /// boiler's own pressure; of a steel boiler out of what it boiled this second (`left`, ADR 0XXX), never at an inlet's face nor into
+    /// an inlet (joined lines still share their steam, `Pipes::spread`: a wall pipe joined to the feed line returns its steam to the inlet
+    /// as condensate); of a portable boiler out of its bucket, at most what its fire boils in a second
     /// (`BOILS`) and never the bucket's last unit, which the boiler's own boiling ends (a bucket at none would count as one `/give` made).
     /// shortcut: the steam taken costs a portable boiler no heat and its shaft no power.
     fn steam_up(&mut self, left: &mut BTreeMap<PileKey, i64>) {
@@ -180,9 +181,17 @@ impl Server {
         self.pipes.net.cool();
         let mut left = self.boil();
         self.steam_up(&mut left);
+        for (k, &n) in &left {
+            if let Some(r) = self.boilers.boiled.get_mut(k) {
+                r.2 = n;
+            }
+        }
+        self.tell_boilers();
         self.book_steam(left.values().sum());
         // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
-        let worst = self.pipes.net.cells().filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
+        // (of those `pipe_burst` takes, ADR 0XXX: an inlet over its pressure would hide a pipe that bursts)
+        let bursts = [BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank")];
+        let worst = self.pipes.net.cells().filter(|c| bursts.contains(&self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
         self.pipes.burst.extend(worst.map(|c| c.0));
         let cells: Vec<(Block, i64)> = self.pipes.net.cells().filter(|c| c.1 > 0).collect();
         for (b, _) in cells {

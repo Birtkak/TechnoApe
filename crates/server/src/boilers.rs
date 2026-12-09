@@ -24,8 +24,9 @@ pub(super) struct Boilers {
     burst: Vec<Block>,
     /// The pumps that had water to lift and a boiler or a pipe to fill at their last look, once a second.
     pumping: BTreeSet<PileKey>,
-    /// Each formed steel boiler's last second (ADR 0XXX): the units it boiled out of its inlets and those its fire could have.
-    pub(super) boiled: BTreeMap<PileKey, (i64, i64)>,
+    /// Each formed steel boiler's last second (ADR 0XXX): the units it boiled out of its inlets, those its fire could have, and those
+    /// of what it boiled no pipe on its wall took (`steam_up`): its shaft's steam.
+    pub(super) boiled: BTreeMap<PileKey, (i64, i64, i64)>,
     /// Each one's water and demand, percent of its full power, as everyone was last told it (`ToClient::Boilers`).
     told: BTreeMap<PileKey, (u8, u8)>,
 }
@@ -122,7 +123,7 @@ impl Server {
         }
         let used = self.used(b)?;
         // (dry: it boiled nothing in the last second for want of water, ADR 0XXX)
-        let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could)| n == 0 && could > 0);
+        let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could, _)| n == 0 && could > 0);
         let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise);
         Some(FurnaceDef { top, rise, ..def.clone() })
     }
@@ -135,10 +136,10 @@ impl Server {
     }
 
     /// Once a second each formed steel boiler whose fire burns at 100 C or more boils what its fire does (`pipes::BOILS` at 300 kW) out of
-    /// its inlets in their pattern's order, less when they hold less (ADR 0XXX); everyone told its water and demand as they change.
+    /// its inlets in their pattern's order, less when they hold less (ADR 0XXX).
     /// Returns what each boiled, for the pipes beside it to take as steam (`steam_up`) and the rest the air.
     pub(super) fn boil(&mut self) -> BTreeMap<PileKey, i64> {
-        let (mut left, mut seen, mut now) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (mut left, mut seen) = (BTreeMap::new(), BTreeMap::new());
         for k in self.boilers.hearts.clone() {
             let b = unkey(k);
             let m = self.world.block(b);
@@ -153,11 +154,19 @@ impl Server {
                 self.pipes.net.add(c, -take);
                 n += take;
             }
-            (left.insert(k, n), seen.insert(k, (n, could)));
-            let water = if could > 0 { n * 100 / could } else { 100 } as u8;
-            now.insert(k, (water, (self.used(b).unwrap_or(0.0) * 100.0).round() as u8));
+            (left.insert(k, n), seen.insert(k, (n, could, n)));
         }
         self.boilers.boiled = seen;
+        left
+    }
+
+    /// Everyone told each formed steel boiler's water (the share of its fire's steam its shaft gets, `steam_share`) and demand as they
+    /// change (ADR 0XXX): after `steam_up` has booked what its wall's pipes took.
+    pub(super) fn tell_boilers(&mut self) {
+        let now: BTreeMap<PileKey, (u8, u8)> = self.boilers.boiled.keys().map(|&k| {
+            let water = self.steam_share(k).map_or(100, |x| (x * 100.0).round() as u8);
+            (k, (water, (self.used(unkey(k)).unwrap_or(0.0) * 100.0).round() as u8))
+        }).collect();
         let mut news: Vec<(Block, u8, u8)> = now.iter().filter(|(k, s)| self.boilers.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1)).collect();
         // (one no longer formed: as at full power, which a client forgets)
         news.extend(self.boilers.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 100, 100)));
@@ -167,12 +176,17 @@ impl Server {
                 c.link.send(ToClient::Boilers(news.clone()));
             }
         }
-        left
     }
 
     /// Whether the steel boiler at `k` boiled water in the last second: its steam is up (ADR 0XXX).
     pub(super) fn boils_now(&self, k: PileKey) -> bool {
         self.boilers.boiled.get(&k).is_some_and(|r| r.0 > 0)
+    }
+
+    /// The share of its fire's full steam the shaft of the steel boiler at `k` got in the last second (ADR 0XXX): what it boiled less what
+    /// the pipes on its wall took, over what its fire could boil. None for one not burning, or not a formed steel boiler.
+    pub(super) fn steam_share(&self, k: PileKey) -> Option<f64> {
+        self.boilers.boiled.get(&k).filter(|r| r.1 > 0).map(|r| r.2 as f64 / r.1 as f64)
     }
 
     /// Every formed steel boiler's water and demand as everyone was last told them: for a joining client.
