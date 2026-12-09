@@ -1,5 +1,5 @@
 # A draft display stand (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a stone pedestal to show one thing on); made by tools/paint_building.py.
+# boxes at 32 px a metre (a stone pedestal to show one thing on: a stepped plinth, a pale fluted shaft, a capital); made by tools/paint_building.py.
 colours = ["stone"]
 
 [[part]]
@@ -8,16 +8,46 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 8.0]
-size = [16, 3, 16]
+at = [7.0, 0.0, 7.0]
+size = [18, 2, 18]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 3.0, 11.0]
-size = [10, 12, 10]
-uv = [64, 0]
+at = [8.5, 2.0, 8.5]
+size = [15, 2, 15]
+uv = [0, 20]
 
 [[part.boxes]]
-at = [9.0, 15.0, 9.0]
-size = [14, 3, 14]
-uv = [0, 22]
+at = [11.0, 4.0, 11.0]
+size = [10, 9, 10]
+uv = [60, 20]
+
+[[part.boxes]]
+at = [10.5, 4.5, 15.0]
+size = [1, 8, 2]
+uv = [100, 20]
+
+[[part.boxes]]
+at = [20.5, 4.5, 15.0]
+size = [1, 8, 2]
+uv = [106, 20]
+
+[[part.boxes]]
+at = [15.0, 4.5, 10.5]
+size = [2, 8, 1]
+uv = [112, 20]
+
+[[part.boxes]]
+at = [15.0, 4.5, 20.5]
+size = [2, 8, 1]
+uv = [118, 20]
+
+[[part.boxes]]
+at = [9.5, 13.0, 9.5]
+size = [13, 2, 13]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [8.5, 15.0, 8.5]
+size = [15, 3, 15]
+uv = [52, 39]

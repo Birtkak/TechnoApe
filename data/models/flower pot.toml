@@ -1,5 +1,5 @@
 # A draft flower pot (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pot of fired clay, soil in it); made by tools/paint_building.py.
+# boxes at 32 px a metre (a terracotta pot, widening to a rolled rim, a pale slip line round it, soil in it); made by tools/paint_building.py.
 colours = ["stone"]
 
 [[part]]
@@ -8,21 +8,26 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [11.0, 0.0, 11.0]
-size = [10, 3, 10]
+at = [11.5, 0.0, 11.5]
+size = [9, 2, 9]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 3.0, 10.0]
-size = [12, 7, 12]
-uv = [40, 0]
+at = [11.0, 2.0, 11.0]
+size = [10, 4, 10]
+uv = [36, 0]
 
 [[part.boxes]]
-at = [9.0, 10.0, 9.0]
-size = [14, 2, 14]
-uv = [0, 19]
+at = [10.5, 6.0, 10.5]
+size = [11, 4, 11]
+uv = [76, 0]
 
 [[part.boxes]]
-at = [10.5, 11.25, 10.5]
+at = [9.5, 10.0, 9.5]
+size = [13, 2, 13]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [10.5, 11.5, 10.5]
 size = [11, 1, 11]
-uv = [56, 19]
+uv = [52, 15]

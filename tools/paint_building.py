@@ -602,48 +602,96 @@ def iron_bars():
 
 # --- family 3: things that hold things. What one holds is drawn by the game at its row's `shows` places. ---
 
+def soil(seed):
+    """Dark crumbly earth: clods lit on top, pits between, a pale grit here and there."""
+    def p(face, x, y, w, h):
+        r = pc.rnd(seed, face, x, y)
+        if r > 0.975:
+            return pc.R("fired clay", 4.5)
+        return pc.R("broadleaf bark", 2.2 + 1.6 * pc.rnd(seed, face, x // 2, y // 2) + (r - 0.5) * 0.8)
+    return p
+
+
+def planked(seed, every=5, ramp="bench wood"):
+    """Boards laid flat across a side, a dark seam between them, each board its own tone; tops as `grain`."""
+    inner = grain(seed, ramp=ramp)
+
+    def p(face, x, y, w, h):
+        c = inner(face, x, y, w, h)
+        if face in ("top", "bottom"):
+            return c
+        if y % every == every - 1 and y < h - 1:
+            return pc.R(ramp, 1.5)
+        return shade(c, round((pc.rnd(seed, face, "board", y // every) - 0.5) * 1.4))
+    return p
+
+
 def holders():
-    wood, clay, soil = pc.wood, (lambda seed: pc.rock("fired clay", seed)), (lambda seed: pc.rock("broadleaf bark", seed))
-    stone = pc.stone
+    clay = lambda seed: glazed(seed, band=None)  # noqa: E731
     written = []
+    # a terracotta pot (the developer's colour call left open by the last pass): it widens to a rolled rim
     m = Built("flower pot")
-    m.box((11, 0, 11), (10, 3, 10), clay("pot foot"))
-    m.box((10, 3, 10), (12, 7, 12), clay("pot belly"))
-    m.box((9, 10, 9), (14, 2, 14), clay("pot rim"))
-    m.box((10.5, 11.25, 10.5), (11, 1, 11), soil("pot soil"))
-    written += m.write("stone", "a pot of fired clay, soil in it")
+    m.box((11.5, 0, 11.5), (9, 2, 9), clay("pot foot"))
+    m.box((11, 2, 11), (10, 4, 10), clay("pot belly low"))
+    m.box((10.5, 6, 10.5), (11, 4, 11), glazed("pot belly high", band=(1, 2)))
+    m.box((9.5, 10, 9.5), (13, 2, 13), clay("pot rim"))
+    m.box((10.5, 11.5, 10.5), (11, 1, 11), soil("pot soil"))
+    written += m.write("stone", "a terracotta pot, widening to a rolled rim, a pale slip line round it, soil in it")
     m = Built("planter")
-    m.box((2, 0.5, 9), (28, 9, 14), wood("planter box"))
+    m.box((2, 0.5, 9), (28, 9, 14), planked("planter box", 3))
     for k, x in enumerate((1, 29)):
         m.box((x, 0, 8), (2, 10, 16), wood(("planter end", k)))
+        m.box((x - 0.5, 10, 7.5), (3, 1, 17), wood(("planter end cap", k)))
+        for z in (8.5, 21.5):
+            m.box((x - 0.3 if x < 16 else x + 0.3, 1.5, z), (2, 7, 2), metal(("planter corner", k, z), None, "wrought iron"))
     m.box((3, 8.75, 10), (26, 1, 12), soil("planter soil"))
-    written += m.write("log", "a plank trough of soil for three plants")
+    for k, x in enumerate((8, 16, 24)):
+        nail(m, (x, 6, 8.6))
+    written += m.write("log", "a plank trough of soil for three plants, capped ends, iron corners")
     m = Built("wall shelf")
     m.box((0, 14, 20), (32, 2, 12), wood("shelf board", 6))
+    m.box((0.5, 16, 20.5), (31, 1, 1), wood("shelf lip"))
+    brace = math.degrees(math.atan2(7, 7))
     for k, x in enumerate((4, 26)):
-        m.box((x, 8, 26), (2, 6, 6), wood(("shelf bracket", k)))
-        m.box((x, 12, 21), (2, 2, 5), wood(("shelf arm", k)))
-    written += m.write("log", "a plank shelf on two brackets, against the wall it was placed facing")
+        m.box((x - 0.3, 4, 29.5), (2, 10, 2), wood(("shelf upright", k)))
+        m.box((x, 12.2, 21), (2, 2, 9), wood(("shelf arm", k)))
+        m.box((x, 8.5, 22), (2, 2, 9), wood(("shelf brace", k)), (brace, 0, 0))
+        nail(m, (x + 0.5, 11, 29))
+    written += m.write("log", "a plank shelf with a lip, on two braced brackets against the wall it was placed facing")
     m = Built("display stand")
-    m.box((8, 0, 8), (16, 3, 16), stone("stand foot"))
-    m.box((11, 3, 11), (10, 12, 10), stone("stand shaft"))
-    m.box((9, 15, 9), (14, 3, 14), stone("stand top"))
-    written += m.write("stone", "a stone pedestal to show one thing on")
+    m.box((7, 0, 7), (18, 2, 18), stone("stand plinth"))
+    m.box((8.5, 2, 8.5), (15, 2, 15), stone("stand foot"))
+    m.box((11, 4, 11), (10, 9, 10), stone("stand shaft", ramp="tusk"))
+    for k, (x, z) in enumerate(((10.5, 15), (20.5, 15), (15, 10.5), (15, 20.5))):  # the flutes' fillets
+        m.box((x, 4.5, z), (1, 8, 2) if k < 2 else (2, 8, 1), stone(("stand fillet", k), ramp="tusk"))
+    m.box((9.5, 13, 9.5), (13, 2, 13), stone("stand capital"))
+    m.box((8.5, 15, 8.5), (15, 3, 15), stone("stand top"))
+    written += m.write("stone", "a stone pedestal to show one thing on: a stepped plinth, a pale fluted shaft, a capital")
     m = Built("tool rack")
     for k, x in enumerate((2, 27)):
         for j, z in enumerate((5, 24)):
             m.box((x, 0, z), (3, 13, 3), wood(("rack leg", k, j)))
+        m.box((x + 0.5, 3, 8), (2, 2, 16), wood(("rack stretcher", k)))
+    m.box((5, 4, 14.5), (22, 2, 3), wood("rack rail"))
     m.box((1, 13, 4.5), (30, 2, 23), wood("rack board", 6))
     for j, z in enumerate((4.75, 25.25)):
         m.box((1.5, 15, z), (29, 1, 2), wood(("rack lip", j)))
-    written += m.write("log", "a low rack: a board with a lip on four legs, tools lie on it")
+    for x in (4, 28):
+        for z in (6, 25):
+            nail(m, (x, 14.4, z + 0.5))
+    written += m.write("log", "a low rack: a board with a lip on four legs, stretchers between them, tools lie on it")
     m = Built("open crate")
     m.box((2, 0, 2), (28, 2, 28), wood("crate floor", 7))
     for k, z in enumerate((2, 28)):
-        m.box((2, 2, z), (28, 14, 2), wood(("crate side", k), 5))
+        m.box((2, 2, z), (28, 14, 2), planked(("crate side", k), 5))
     for k, x in enumerate((2, 28)):
-        m.box((x, 2, 4), (2, 14, 24), wood(("crate end", k), 5))
-    written += m.write("log", "a plank crate without a lid: four things lie in it")
+        m.box((x, 2, 4), (2, 14, 24), planked(("crate end", k), 5))
+    for k, (x, z) in enumerate(((1.5, 1.5), (27.5, 1.5), (1.5, 27.5), (27.5, 27.5))):
+        m.box((x, 0.5, z), (3, 16, 3), wood(("crate corner", k)))
+    for x in (6, 16, 26):
+        for y in (4, 9, 14):
+            nail(m, (x, y, 1.4))
+    written += m.write("log", "a crate of boards without a lid, corner posts, nailed: four things lie in it")
     return written
 
 
