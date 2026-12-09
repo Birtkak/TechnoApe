@@ -65,6 +65,9 @@ pub struct Entry {
     pub group: Option<usize>,
     pub icon: Option<u16>,
     pub at: [i32; 2],
+    /// On its age's main path (the row's `main = true`, ADR 0408): framed in gold in the book. The others are
+    /// optional.
+    pub main: bool,
 }
 
 /// A group of entries: its name in the rows, its title in the book's legend and the colour of its nodes.
@@ -113,6 +116,8 @@ struct Row {
     group: Option<String>,
     icon: Option<String>,
     at: Option<[i32; 2]>,
+    #[serde(default)]
+    main: bool,
 }
 
 #[derive(Deserialize)]
@@ -197,7 +202,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]) });
+            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), entries, groups: f.group })
@@ -268,6 +273,7 @@ impl Journal {
                 group: None,
                 icon: Some(out),
                 at: [-1, -1],
+                main: false,
             });
         }
         shelve(&mut self.entries);
@@ -414,6 +420,23 @@ mod tests {
         bad("at = [-1, 0]", "at [-1, 0]");
         let twice = row("a", "at = [1, 1]\n") + &row("b", "at = [1, 1]\n");
         assert!(Journal::parse(&twice, &ITEMS).err().is_some_and(|e| e.contains("'a' stands there")));
+    }
+
+    /// A row on the main path says `main = true` (ADR 0408: the book frames it in gold, the others are
+    /// optional, as every recipe's page is). The Steam Age's runs from flint to the circuit and does not break:
+    /// a main entry that anything leads to is led to by a main one. The crusher is optional.
+    #[test]
+    fn the_main_path_is_marked_and_does_not_break() {
+        let j = Journal::parse(&format!("{ROW}main = true\n{}", ROW.replace("\"a\"", "\"b\"")), &ITEMS).unwrap();
+        assert_eq!(j.entries.iter().map(|e| e.main).collect::<Vec<_>>(), [true, false]);
+        let j = &*JOURNAL;
+        let main = |n: &str| j.entries[j.index(n).unwrap_or_else(|| panic!("no entry {n}"))].main;
+        assert!(main("flint") && main("circuit") && !main("crusher") && !main("chest"));
+        assert!(j.entries.iter().filter(|e| e.age == "recipes").all(|e| !e.main));
+        for (k, e) in j.entries.iter().enumerate().filter(|(_, e)| e.main) {
+            let from: Vec<&Entry> = j.entries.iter().filter(|f| f.points_at.contains(&k)).collect();
+            assert!(from.is_empty() || from.iter().any(|f| f.main), "{}: led to by optional entries only", e.name);
+        }
     }
 
     /// An entry is done once an ape has had one of its `known_by` things (the ticks, ADR 0405): a new ape has

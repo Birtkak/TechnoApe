@@ -43,7 +43,7 @@ const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
 /// The colour of an entry done: its tick and the word on its page.
 const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
-/// The frame of a page's slot (a thing, no entry: no group's colour).
+/// The frame of a page's slot (a thing, no entry) and of an optional entry (`rim`).
 const SLOT_INK: [f32; 4] = [0.52, 0.58, 0.66, 1.0];
 
 /// Where the book's parts lie in UI pixels, and how much text fits in them.
@@ -182,12 +182,22 @@ pub(crate) fn ages() -> Vec<&'static str> {
     ages
 }
 
-/// The colour of an entry's node and of the lines it sends out: its group's, the HUD's accent without one.
+/// An entry's group's colour (the tint inside its node, its group's name on its page), the HUD's accent without one.
 fn colour(e: &Entry) -> [f32; 4] {
     e.group.map_or(hud::CYAN, |g| {
         let c = JOURNAL.groups[g].colour;
         [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0]
     })
+}
+
+/// The colour of an entry's frame (ADR 0408; the developer, 2026-12-09): gold on its age's main path, grey for an
+/// optional one.
+fn rim(e: &Entry) -> [f32; 4] {
+    if e.main {
+        GOLD
+    } else {
+        SLOT_INK
+    }
 }
 
 /// What an entry is about: the things `known_by` names (to make or find: the page's slots) and the things
@@ -328,7 +338,10 @@ impl Book {
         let shown: Vec<usize> = self.shown().collect();
         let leads = shown.iter().any(|&f| !es[f].points_at.is_empty());
         let ready = |k: usize| shown.iter().filter(|&&f| es[f].points_at.contains(&k)).all(|f| self.done.contains(f));
-        shown.iter().copied().filter(|&k| leads && !self.done.contains(&k) && ready(k)).collect()
+        let mut next: Vec<usize> = shown.iter().copied().filter(|&k| leads && !self.done.contains(&k) && ready(k)).collect();
+        // the main path's before the optional ones (ADR 0408), each in the journal's order
+        next.sort_by_key(|&k| !es[k].main);
+        next
     }
 
     /// A tab's words: its age's heading and how many of its entries are done.
@@ -600,12 +613,12 @@ impl App {
 
 /// A node: an item drawn as the inventory draws it (`look`), in a frame of colour `c` with cut corners; lit under
 /// the pointer, bracketed when chosen.
-fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
+fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], tint: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, s, _] = r;
     hud::cut(p, x + 2.0, y + 3.0, s, s, [0.0, 0.0, 0.0, 0.3]);
     hud::cut(p, x, y, s, s, [c[0], c[1], c[2], if on || lit { 1.0 } else { 0.78 }]);
     hud::cut(p, x + 2.0, y + 2.0, s - 4.0, s - 4.0, [0.04, 0.06, 0.09, 1.0]);
-    hud::cut(p, x + 2.0, y + 2.0, s - 4.0, s - 4.0, [c[0], c[1], c[2], if on { 0.3 } else if lit { 0.2 } else { 0.09 }]);
+    hud::cut(p, x + 2.0, y + 2.0, s - 4.0, s - 4.0, [tint[0], tint[1], tint[2], if on { 0.3 } else if lit { 0.2 } else { 0.09 }]);
     let i = ((s - 4.0) / 16.0).floor() * 16.0;
     match icon {
         Some(item) => look(p, item, x + (s - i) / 2.0, y + (s - i) / 2.0, i),
@@ -679,13 +692,15 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             for &t in &es[k].points_at {
                 let Some(to) = frame(t).filter(|_| (b.sel == Some(k) || b.sel == Some(t)) == lit) else { continue };
                 for s in wire(r, to).into_iter().filter_map(|s| clip(s, l.field)) {
-                    p.rect(s[0], s[1], s[2], s[3], faint(colour(&es[k]), if lit { 1.0 } else { 0.38 }), 0);
+                    // the main path's line gold, a line to or from an optional entry grey
+                    let (c, quiet) = if es[k].main && es[t].main { (GOLD, 0.6) } else { (SLOT_INK, 0.4) };
+                    p.rect(s[0], s[1], s[2], s[3], faint(c, if lit { 1.0 } else { quiet }), 0);
                 }
             }
         }
     }
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
-        node(p, r, colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
+        node(p, r, rim(&es[k]), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
         if b.done.contains(&k) {
             tick(p, r);
         }
@@ -712,7 +727,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     // the page: the chosen entry large in its frame, its title and its group's name in its colour
     if let Some((k, e)) = b.sel.and_then(|k| Some((k, es.get(k)?))) {
         let c = colour(e);
-        node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], c, e.icon, false, false, look);
+        node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], rim(e), c, e.icon, false, false, look);
         if b.done.contains(&k) {
             tick(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE]);
         }
@@ -737,12 +752,12 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             }
             Part::Items(items) => {
                 for (i, &it) in items.iter().enumerate() {
-                    node(p, cell(*r, i, SLOT), SLOT_INK, Some(it), over_is(Target::Item(it)), false, look);
+                    node(p, cell(*r, i, SLOT), SLOT_INK, SLOT_INK, Some(it), over_is(Target::Item(it)), false, look);
                 }
             }
             Part::Leads(ks) => {
                 for (i, &k) in ks.iter().enumerate() {
-                    node(p, cell(*r, i, NODE), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
+                    node(p, cell(*r, i, NODE), rim(&es[k]), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
                     if b.done.contains(&k) {
                         tick(p, cell(*r, i, NODE));
                     }
@@ -767,6 +782,8 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let (hint, name) = match over.map(|o| &o.1) {
         Some(Target::Item(i)) => (HINT_ITEM, cap(ITEMS.name(*i))),
         Some(Target::Ponder(_)) => (HINT_PONDER, String::new()),
+        // an entry off the main path of a tab that has one says so (ADR 0408)
+        Some(Target::Entry(k)) if !es[*k].main && es.iter().any(|e| e.main && e.age == es[*k].age) => (HINT, format!("{} (optional)", es[*k].title)),
         Some(Target::Entry(k)) => (HINT, es[*k].title.clone()),
         _ => (HINT, String::new()),
     };
@@ -1018,6 +1035,17 @@ mod tests {
         assert!(l.panel[2] * k >= 1600.0 && l.panel[3] * k >= 1000.0, "{:?}", l.panel);
         assert!(b.nodes(&l).iter().all(|n| within(n.0, l.field)), "the whole Steam Age");
         assert_eq!(TEXT * k, 3.0, "whole screen pixels a font pixel");
+    }
+
+    /// The main path (ADR 0408): an entry on it is framed in gold, any other in grey whatever its group, a
+    /// recipe's page too; the strip names the main path's next entries before the optional ones.
+    #[test]
+    fn the_main_path_is_gold_and_comes_first() {
+        let es = &JOURNAL.entries;
+        assert_eq!((rim(&es[k("flint")]), rim(&es[k("crusher")]), rim(&es[k("recipe:workbench")])), (GOLD, SLOT_INK, SLOT_INK));
+        let next = Book::default().next();
+        let optional = next.iter().position(|&k| !es[k].main).expect("an optional entry to start on");
+        assert!(optional > 0 && next[optional..].iter().all(|&k| !es[k].main), "{next:?}");
     }
 
     /// The strip under the map names what to do next: at first the entries nothing leads to; an entry two lead
