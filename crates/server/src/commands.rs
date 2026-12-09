@@ -1245,6 +1245,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));
                 format!("gave {n} {}: {held} held{more}", ITEMS.name(id))
             }
+            Some("grow") => {
+                let name = w[1..].join(" ");
+                self.grow_command(i, &name, changed)
+            }
             Some("place") => {
                 // bugs/2026-11-11_13-03-12: the last four words, when numbers, are F3's "Feet in" (face, i, j,
                 // layer) on the body the player is on; without them the block under the feet. Free, like /give.

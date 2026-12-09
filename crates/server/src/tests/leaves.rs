@@ -95,3 +95,33 @@ fn every_tree_with_leaves_has_a_sapling() {
         assert!(id.is_some_and(|m| crate::leaves::sapling_of(m).is_some_and(|q| q.name == p.name)), "{}", p.name);
     }
 }
+
+/// `/grow <tree>` (the developer, 2026-12-09) stands that tree, grown, on the ground five blocks ahead; `/grow` alone
+/// grows every sapling within `GROW_M` now.
+#[test]
+fn grow_stands_a_tree_ahead_and_grows_the_saplings_near() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    let near = |s: &Server, m: u16, at: Block| (-8..=8).flat_map(|x| (-8..=8).flat_map(move |y| (-2..=20).map(move |z| (x, y, z)))).filter(|&(x, y, z)| s.world.block(Block { pos: at.pos + glam::IVec3::new(x, y, z), ..at }) == m).count();
+    let ahead = s.world.block_at(s.clients[0].phys.pos + s.clients[0].phys.fwd * 5.0);
+    l.send(ToServer::Chat("/grow rubber tree".into()));
+    s.tick();
+    assert!(near(&s, BLOCKS.id("rubber log"), ahead) >= 6 && near(&s, BLOCKS.id("rubber leaves"), ahead) > 10, "{:?}", chats(&drain(l)));
+    l.send(ToServer::Chat("/grow nothing".into()));
+    s.tick();
+    assert!(chats(&drain(l)).iter().any(|t| t.contains("oak")), "the trees named");
+    // a sapling a few blocks off, on grass: /grow alone grows it
+    let b = Block { pos: over.pos + glam::IVec3::new(-6, 3, 0), ..over };
+    (0..=engine::biomes::TALLEST).for_each(|z| s.world.set_block(Block { pos: b.pos + glam::IVec3::new(0, 0, z), ..b }, AIR));
+    s.world.set_block(Block { pos: b.pos - glam::IVec3::Z, ..b }, BLOCKS.id("grass"));
+    s.world.set_block(b, BLOCKS.id("birch sapling"));
+    s.note_crops(&[(b, BLOCKS.id("birch sapling"))]);
+    l.send(ToServer::Chat("/grow".into()));
+    s.tick();
+    assert_eq!(s.world.block(b), BLOCKS.id("birch log"), "{:?}", chats(&drain(l)));
+}
