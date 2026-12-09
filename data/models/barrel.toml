@@ -1,5 +1,5 @@
 # A draft barrel (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an oak barrel with two iron hoops); made by tools/paint_building.py.
+# boxes at 32 px a metre (an oak barrel bulging at its middle, four iron hoops, a bung in its lid); made by tools/paint_building.py.
 colours = ["log"]
 
 [[part]]
@@ -8,6 +8,41 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.0, 6.0]
-size = [20, 28, 20]
+at = [7.0, 0.0, 7.0]
+size = [18, 8, 18]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 8.0, 6.0]
+size = [20, 12, 20]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [7.0, 20.0, 7.0]
+size = [18, 8, 18]
+uv = [0, 58]
+
+[[part.boxes]]
+at = [6.5, 3.0, 6.5]
+size = [19, 1, 19]
+uv = [0, 84]
+
+[[part.boxes]]
+at = [5.5, 9.5, 5.5]
+size = [21, 1, 21]
+uv = [0, 104]
+
+[[part.boxes]]
+at = [5.5, 17.5, 5.5]
+size = [21, 1, 21]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [6.5, 24.0, 6.5]
+size = [19, 1, 19]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [19.0, 28.0, 15.0]
+size = [2, 1, 2]
+uv = [76, 148]

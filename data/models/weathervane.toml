@@ -1,5 +1,5 @@
 # A draft weathervane (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron post with a copper arrow that turns into the wind); made by tools/paint_building.py.
+# boxes at 32 px a metre (an iron post with a copper arrow, fletched, that turns into the wind over a cross of balls); made by tools/paint_building.py.
 colours = ["copper"]
 
 [[part]]
@@ -8,19 +8,44 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.0, 0.0, 15.0]
-size = [2, 19, 2]
+at = [13.0, 0.0, 13.0]
+size = [6, 1, 6]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 0.5, 15.0]
+size = [2, 19, 2]
+uv = [24, 0]
 
 [[part.boxes]]
 at = [7.0, 13.0, 15.5]
 size = [18, 1, 1]
-uv = [8, 0]
+uv = [32, 0]
 
 [[part.boxes]]
 at = [15.5, 13.25, 7.0]
 size = [1, 1, 18]
-uv = [46, 0]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [5.5, 12.5, 15.0]
+size = [2, 2, 2]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [24.5, 12.5, 15.0]
+size = [2, 2, 2]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [15.0, 12.5, 5.5]
+size = [2, 2, 2]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [15.0, 12.5, 24.5]
+size = [2, 2, 2]
+uv = [8, 21]
 
 [[part]]
 name = "vane"
@@ -32,23 +57,38 @@ voxels = "."
 
 [[part.boxes]]
 at = [15.5, 20.0, 4.0]
-size = [1, 2, 24]
-uv = [0, 21]
+size = [1, 2, 22]
+uv = [16, 21]
 
 [[part.boxes]]
-at = [14.5, 19.5, 26.0]
-size = [3, 3, 3]
-uv = [50, 21]
-
-[[part.boxes]]
-at = [15.75, 18.0, 2.0]
-size = [1, 6, 7]
+at = [14.0, 19.5, 25.0]
+size = [4, 3, 2]
 uv = [62, 21]
 
 [[part.boxes]]
-at = [15.25, 19.0, 15.25]
+at = [14.5, 20.0, 27.0]
+size = [3, 2, 2]
+uv = [74, 21]
+
+[[part.boxes]]
+at = [15.5, 20.5, 29.0]
+size = [1, 1, 2]
+uv = [84, 21]
+
+[[part.boxes]]
+at = [15.75, 17.0, 1.0]
+size = [1, 8, 4]
+uv = [90, 21]
+
+[[part.boxes]]
+at = [15.75, 18.5, 5.0]
+size = [1, 5, 3]
+uv = [100, 21]
+
+[[part.boxes]]
+at = [15.0, 19.0, 15.0]
 size = [2, 1, 2]
-uv = [78, 21]
+uv = [108, 21]
 
 [[clip]]
 name = "turn"

@@ -4686,21 +4686,6 @@ colour = [0.42, 0.42, 0.44]
 pattern = "plain"
 
 [[block]]
-id = 754
-name = "brazier"
-decor = true
-model = "brazier"
-see = "cutout"
-flame = true
-light = [0.55, 0.33, 0.14]
-hardness = 2.0
-tool = "pick"
-loose = true
-sound = "stone"
-colour = [0.42, 0.42, 0.44]
-pattern = "plain"
-
-[[block]]
 id = 755
 name = "chandelier"
 decor = true
@@ -4876,19 +4861,6 @@ hardness = 0.5
 loose = true
 sound = "stone"
 colour = [0.42, 0.42, 0.44]
-pattern = "plain"
-
-[[block]]
-id = 776
-name = "sundial"
-decor = true
-model = "sundial"
-see = "cutout"
-hardness = 2.0
-tool = "pick"
-loose = true
-sound = "stone"
-colour = [0.52, 0.50, 0.47]
 pattern = "plain"
 
 [[block]]

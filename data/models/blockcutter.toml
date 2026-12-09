@@ -1,5 +1,5 @@
 # A draft blockcutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0420. Painted
-# boxes at 32 px a metre (a stone bench, a copper saw blade through its slab, a wooden rail); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a bench of dressed stone, a toothed copper saw through its slotted slab, a walnut fence marked off, a hand wheel, a dust drawer); made by tools/paint_building.py.
 colours = ["stone"]
 
 [[part]]
@@ -8,26 +8,76 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.0, 0.0, 2.0]
-size = [28, 17, 28]
+at = [1.0, 0.0, 1.0]
+size = [30, 2, 30]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [0.0, 17.0, 0.0]
-size = [32, 4, 32]
-uv = [0, 45]
+at = [2.0, 2.0, 2.0]
+size = [28, 13, 28]
+uv = [120, 0]
 
 [[part.boxes]]
-at = [6.0, 18.0, 15.5]
-size = [20, 10, 1]
-uv = [0, 81]
+at = [0.0, 15.0, 0.0]
+size = [32, 4, 32]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [8.0, 17.0, 15.5]
+size = [16, 12, 1]
+uv = [128, 41]
+
+[[part.boxes]]
+at = [6.0, 18.0, 15.6]
+size = [20, 8, 1]
+uv = [162, 41]
 
 [[part.boxes]]
 at = [14.0, 19.0, 14.5]
-size = [4, 6, 3]
-uv = [42, 81]
+size = [4, 4, 3]
+uv = [204, 41]
 
 [[part.boxes]]
-at = [2.0, 21.0, 26.0]
+at = [15.0, 20.0, 14.1]
+size = [2, 2, 1]
+uv = [218, 41]
+
+[[part.boxes]]
+at = [2.0, 19.0, 26.0]
 size = [28, 3, 3]
-uv = [56, 81]
+uv = [0, 77]
+
+[[part.boxes]]
+at = [32.0, 6.0, 13.0]
+size = [1, 6, 6]
+uv = [62, 77]
+
+[[part.boxes]]
+at = [33.0, 8.5, 15.5]
+size = [2, 1, 1]
+uv = [76, 77]
+
+[[part.boxes]]
+at = [10.0, 5.0, 1.5]
+size = [12, 5, 1]
+uv = [82, 77]
+
+[[part.boxes]]
+at = [15.0, 7.0, 0.9]
+size = [2, 1, 1]
+uv = [108, 77]
+
+[[part.boxes]]
+at = [5.0, 19.0, 6.0]
+size = [2, 1, 1]
+uv = [114, 77]
+
+[[part.boxes]]
+at = [24.0, 19.0, 8.0]
+size = [1, 1, 2]
+uv = [120, 77]
+
+[[part.boxes]]
+at = [21.0, 19.0, 4.0]
+size = [1, 1, 1]
+uv = [126, 77]
