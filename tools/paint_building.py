@@ -80,7 +80,8 @@ def palisade():
         dx, dz = SIDES[s]
         arm(m, s, 0, 33, 9, pc.rock("twig", ("palisade log", s), -0.6), 5)
         m.box((13.5 + 10 * dx, 33, 13.5 + 10 * dz), (5, 4, 5), pc.wood(("palisade point", s)))
-        arm(m, s, 22, 2, 10, pc.rock("cord", ("palisade lashing", s)), 5)
+        a = 21.5 if dx + dz > 0 else 0.5  # the lashing, short of the log's ends
+        m.box((a, 22, 11) if dx else (11, 22, a), (10, 2, 10), pc.rock("cord", ("palisade lashing", s)))
     joined(m, side)
     return m.write("log", "a palisade: a sharpened log taller than a block, half logs lashed to each side joined")
 
@@ -100,14 +101,13 @@ def stone_wall():
 def railing(metal_name, ramp, look):
     m = Built(f"{metal_name} railing")
     m.box((15, 0, 15), (2, 31, 2), pc.metal(("railing post", metal_name), None, ramp))
-    m.box((14, 0, 14), (4, 1, 4), pc.metal(("railing foot", metal_name), None, ramp))
     m.box((14.5, 31, 14.5), (3, 1, 3), pc.metal(("railing knob", metal_name), None, ramp))
 
     def side(s):
         dx, dz = SIDES[s]
         arm(m, s, 29, 2, 2, pc.metal(("handrail", metal_name, s), "y+", ramp), 1)
         arm(m, s, 15, 1, 1, pc.metal(("knee rail", metal_name, s), None, ramp), 1)
-        m.box((15.5 + 8 * dx, 0, 15.5 + 8 * dz), (1, 29, 1), pc.metal(("baluster", metal_name, s), None, ramp))
+        m.box((15.6 + 8 * dx, 3, 15.6 + 8 * dz), (1, 26, 1), pc.metal(("baluster", metal_name, s), None, ramp))
         arm(m, s, 0, 3, 1, pc.metal(("kick plate", metal_name, s), None, ramp), 1)
     joined(m, side)
     return m.write(look, f"a {metal_name} railing for a walkway: a post, a handrail, a knee rail and a kick plate to each side joined")
@@ -122,10 +122,10 @@ def gate(name, stile, rail, picket, note):
         for k, x in enumerate((0, 29)):
             m.box((x, 0, 14.5), (3, 29, 3), stile((name, "stile", k)))
             for j, y in enumerate((8, 21)):
-                at, size = ((1, y, 17), (2, 3, 13)) if swung else ((3, y, 15), (13, 3, 2))
+                at, size = ((0.5, y, 17.5), (2, 3, 12)) if swung else ((3, y, 15), (13, 3, 2))
                 m.box((at[0] if k == 0 else 32 - at[0] - size[0], at[1], at[2]), size, rail((name, "rail", k, j)))
             for j, d in enumerate((4, 9)):
-                at, size = ((1.5, 5, 17 + d), (1, 22, 2)) if swung else ((3 + d, 5, 15.5), (2, 22, 1))
+                at, size = ((1, 5, 17.5 + d), (1, 22, 2)) if swung else ((3 + d, 5, 15.5), (2, 22, 1))
                 m.box((at[0] if k == 0 else 32 - at[0] - size[0], at[1], at[2]), size, picket((name, "picket", k, j)))
         written += m.write("log", note + (", swung open" if swung else ""))
     return written

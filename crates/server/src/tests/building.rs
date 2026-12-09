@@ -63,7 +63,8 @@ fn a_gate_and_a_trapdoor_go_down_turned_swing_and_are_kept() {
     for (k, b) in [at(0), at(2)].into_iter().enumerate() {
         l.send(ToServer::Dig(Some(Shape::one(b))));
         s.tick();
-        wait(&mut s, edit::dig_time(&s.world, &Shape::one(b)) * 1.05);
+        let t = edit::dig_time(&s.world, &Shape::one(b));
+        wait(&mut s, t * 1.05);
         l.send(ToServer::Edit { seq: 10 + k as u32, shape: Shape::one(b), material: AIR, put: None });
         s.tick();
         assert_eq!(s.world.block(b), AIR);

@@ -938,7 +938,8 @@ holds = [\"flint\", 1.5]
     fn leaves_and_shrub_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs; and a rail, ADR 0402)
-            let plant = d.name.ends_with("leaves") || d.climb || crate::rail::ends(d.id).is_some() || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str());
+            // (and building's open work, ADR 0416: a fence, a railing, a gate, by its own row)
+            let plant = d.name.ends_with("leaves") || d.climb || crate::rail::ends(d.id).is_some() || ["shrub", "torch", "coal torch", "fire"].contains(&d.name.as_str()) || d.decor && d.see == See::Cutout;
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
