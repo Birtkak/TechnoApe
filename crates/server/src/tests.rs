@@ -2100,6 +2100,40 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// Rubber (the developer, 2026-12-09): a knife struck on a standing rubber tree's log taps a latex into the pack and
+/// wears a use; the tree stays; one tap every `items::TAP_WAIT_S`; another log, or another tool, gives nothing.
+#[test]
+fn a_knife_taps_latex_from_a_rubber_log() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::hello("tapper".into()));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let log = Block { pos: under.pos + glam::IVec3::X, ..under };
+    s.world.set_block(log, BLOCKS.id("rubber log"));
+    l.send(ToServer::Chat("/give flint_knife 1".into()));
+    l.send(ToServer::Hand(0));
+    s.tick();
+    let (knife, latex) = (ITEMS.named("flint knife").unwrap(), ITEMS.named("latex").unwrap());
+    let uses = ITEMS.get(knife).unwrap().tool.as_ref().unwrap().uses;
+    let tap = |s: &mut Server| {
+        l.send(ToServer::Strike(log));
+        s.tick();
+        items::count(&s.clients[0].slots, latex)
+    };
+    assert_eq!(tap(&mut s), 1, "a latex");
+    assert_eq!(s.world.block(log), BLOCKS.id("rubber log"), "the tree stays");
+    assert_eq!(tap(&mut s), 1, "not again at once");
+    wait(&mut s, items::TAP_WAIT_S as f32 + 0.1);
+    assert_eq!(tap(&mut s), 2);
+    let left = items::left(s.clients[0].slots.iter().flatten().copied().find(|x| x.item == knife));
+    assert_eq!(left, Some(uses - 2), "a use a tap");
+    s.world.set_block(log, BLOCKS.id("oak log"));
+    wait(&mut s, items::TAP_WAIT_S as f32 + 0.1);
+    assert_eq!(tap(&mut s), 2, "an oak gives none");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Ore samples (ADR 0138): a sample lying over a body is taken by hand like any
 /// pick-up, once; the ore ledger does not move, and the items' ledger counts the sample as made.
 #[test]
