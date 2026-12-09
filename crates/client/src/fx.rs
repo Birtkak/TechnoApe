@@ -698,7 +698,7 @@ impl At {
             v: Vec3::ZERO,
             floor,
             col,
-            block,
+            block: drawn_as(world, block),
             cell: Some(gpu_cell(world, b)),
         }
     }
@@ -869,6 +869,12 @@ pub struct FxModel {
 
 /// A particle's block in its `FxGpu::info`: the id's low 8 bits at 0-7, its high 4 at 20-23 (shader_sky_fx.wgsl
 /// `fx_id`; 12 bits, `engine::blocks::IDS`).
+/// The block a cell's looks (cracks, a break's bits) are drawn as: a piece's (ADR 0415) the block it was cut from, its
+/// own id being past the bits a look carries.
+pub(crate) fn drawn_as(world: &World, id: u16) -> u16 {
+    world.cuts.get(id).map_or(id, |c| c.block)
+}
+
 pub(crate) const fn block_bits(id: u16) -> u32 {
     (id as u32 & 255) | (id as u32 >> 8) << 20
 }
@@ -1713,7 +1719,7 @@ impl Fx {
         }
         self.cracks += 1;
         let (a, code) = cell_code(gpu_cell(world, b));
-        self.out.push(FxGpu { p: [0.0; 3], size: 1.0, info: block_bits(world.block(b)) | look_bits(Look::Crack as u32), angle: k.clamp(0.0, 1.0), a, b: code, body: slot_word(b.body) });
+        self.out.push(FxGpu { p: [0.0; 3], size: 1.0, info: block_bits(drawn_as(world, world.block(b))) | look_bits(Look::Crack as u32), angle: k.clamp(0.0, 1.0), a, b: code, body: slot_word(b.body) });
     }
 
     /// Debris no step moves, drawn after this step's particles until the next step: the piles on the ground
@@ -2431,6 +2437,22 @@ mod tests {
         assert!(lit.is_some());
         refresh_defs(&mut w);
         assert_eq!(w.lights.get(&b).copied(), lit);
+    }
+
+    /// A crack on a piece (ADR 0415) is drawn in the look of the block it was cut from, not of whatever block its
+    /// id's low bits would name (a piece's id is past the 12 bits a cell look carries).
+    #[test]
+    fn a_pieces_crack_is_its_blocks() {
+        let mut w = world();
+        let c = surface(&w);
+        let granite = BLOCKS.placeable().find(|d| d.name == "granite").unwrap().id;
+        w.cuts.put(engine::cut::BASE, engine::cut::Cut { block: granite, turn: 0, shape: engine::cut::Shape::preset("slab").unwrap() });
+        w.set_block(c, engine::cut::BASE);
+        let mut fx = Fx::new(true, 16, 1.0, 1);
+        fx.step(&w, 0.01);
+        fx.crack(&w, c, 0.5);
+        assert_eq!(fx.drawn()[0].info & !(BLOCK_BITS | 3 << 12), 0, "nothing past the block's and look's bits");
+        assert_eq!(fx.drawn()[0].info & BLOCK_BITS, block_bits(granite));
     }
 
     #[test]

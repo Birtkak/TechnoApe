@@ -216,10 +216,14 @@ impl Server {
         }
     }
 
+    /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0415) beside the save at `path`, before the save.
+    pub(super) fn write_cuts((_, _, _, cuts): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+        crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))
+    }
+
     /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
-    pub(super) fn write_herds((herds, charts, atmos, cuts): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
-        crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))?;
+    pub(super) fn write_herds((herds, charts, atmos, _): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
         // the herds first: charts that cannot be written never cost them
         crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
         crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
@@ -681,7 +685,12 @@ impl Server {
             let _ = h.join();
         }
         if let Some((path, _)) = &self.autosave {
-            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.beside(), path)) {
+            match {
+                // the pieces' table before the save whose cells name them: it only grows, so a newer one under an
+                // older save is safe, the other way round not (ADR 0415)
+                let beside = self.beside();
+                Server::write_cuts(&beside, path).and_then(|_| self.snapshot().write(path)).and_then(|_| Server::write_herds(&beside, path))
+            } {
                 Ok(()) => eprintln!("[technoape-server] saved to {}", path.display()),
                 Err(e) => eprintln!("[technoape-server] save failed: {e}"),
             }

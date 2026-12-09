@@ -18,6 +18,8 @@ pub const PRESETS: [&str; 3] = ["slab", "stairs", "vertical slab"];
 /// A player's own designs: at most this many, a name at most `NAME` characters.
 pub const DESIGNS: usize = 64;
 pub const NAME: usize = 24;
+/// The entries a `net::ToClient::Cuts` message carries at most: about 650 kB at the most an entry takes.
+pub const WIRE_PART: usize = 1024;
 
 /// Whether id `id` (a cell's block or an item) is a piece.
 pub fn is(id: u16) -> bool {

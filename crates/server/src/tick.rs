@@ -91,6 +91,8 @@ impl Server {
             if let Some(b) = self.atmos_loaded.take() {
                 self.log(Ev::Atmos(b));
             }
+            // shortcut: a save's pieces' table (`<save>.cuts`, ADR 0415) is not recorded, so a recording begun on a
+            // save holding pieces replays them as whole cells; log it as the air is when such replays are needed
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
@@ -131,7 +133,8 @@ impl Server {
             }
             // the pieces' entries before the edits that name them (ADR 0415)
             let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
-            for part in cuts.chunks(EDITS_PART) {
+            // (in parts well under the wire's 16 MB a message: an entry is up to about 650 bytes)
+            for part in cuts.chunks(engine::cut::WIRE_PART) {
                 link.send(ToClient::Cuts(part.to_vec()));
             }
             let all: Vec<(Block, u16)> = self
@@ -1296,7 +1299,7 @@ impl Server {
                     let _ = h.join();
                 }
                 self.saving = Some(std::thread::spawn(move || {
-                    if let Err(e) = s.write(&path).and_then(|_| Server::write_herds(&herds, &path)) {
+                    if let Err(e) = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path)) {
                         eprintln!("[technoape-server] save failed: {e}");
                     }
                 }));
