@@ -753,7 +753,7 @@ fn pipes_lying(s: &Server) -> u32 {
     s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("copper pipe")).map(|l| l.stack.n as u32).sum()
 }
 
-/// ADR 0426: three pipes of steam at about 18 bar burst one a second: each left lying where it stood, its water
+/// ADR 0427: three pipes of steam at about 18 bar burst one a second: each left lying where it stood, its water
 /// spilt, everyone told; the ledger exact. At about 12 bar they stand.
 #[test]
 fn pipes_over_sixteen_bar_burst() {
@@ -797,7 +797,7 @@ fn pipes_over_sixteen_bar_burst() {
     }
 }
 
-/// ADR 0426: a pressure tank of steam at 20 bar stands, one at 26 bursts; the ledger exact.
+/// ADR 0427: a pressure tank of steam at 20 bar stands, one at 26 bursts; the ledger exact.
 #[test]
 fn a_tank_over_twenty_five_bar_bursts() {
     let (mut s, _l) = server_with(0);
@@ -823,7 +823,7 @@ fn a_tank_over_twenty_five_bar_bursts() {
     assert_eq!(lying, 1);
 }
 
-/// ADR 0426: a boiler's feed pipe holding its steam, topped up with water to nearly full each second (as a pump
+/// ADR 0427: a boiler's feed pipe holding its steam, topped up with water to nearly full each second (as a pump
 /// does): the steam squeezed condenses, the pipe stands, the ledger exact but for the water put in.
 #[test]
 fn a_feed_pipe_topped_up_with_water_stands() {
@@ -849,7 +849,7 @@ fn a_feed_pipe_topped_up_with_water_stands() {
     assert!(!events(&drain(&l[0])).iter().any(|e| matches!(e, Event::Burst { .. })));
 }
 
-/// ADR 0426: who stands beside a bursting pipe is hurt; who stands 6 m off is not.
+/// ADR 0427: who stands beside a bursting pipe is hurt; who stands 6 m off is not.
 #[test]
 fn a_bursting_pipe_hurts_who_stands_beside_it() {
     let (mut s, _l) = server_with(2);

@@ -21,7 +21,7 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] Steam in pipes, at the temperature of its pressure, which cools and must drain (ADR 0425); physics only, no
   machine takes it yet
 - [ ] A pipe's heat follows its air and lagging; hot water keeps its heat; a vent or valve lets steam out
-- [x] A pipe over its pressure bursts: copper 16 bar, a tank 25 (ADR 0426)
+- [x] A pipe over its pressure bursts: copper 16 bar, a tank 25 (ADR 0427)
 
 ## 3. Multiblocks in data
 - [ ] `data/multiblocks.toml`: a pattern in layers, a key, ports; its schema and tests (every piece a block, every formed block

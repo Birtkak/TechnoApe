@@ -99,7 +99,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   sends a stack across (hotbar to rows, rows to hotbar, a pile into the ape); a click outside with a stack lifted
   throws it.
 - Creative: the hotbar and every block and item in a grid, 9 by 6 (`GRID_ROWS` 6 [0113]), scrolled by the wheel, with
-  nine tabs and a search (the tabs and the window's parts: 0424 below). A click takes a stack, right
+  twelve categories and a search (the categories and the window's parts: 0424 below). A click takes a stack, right
   click one, shift-click a stack into the hotbar; a stack put onto the grid is gone.
 - Middle click on a block in the world (`Act::Pick`, creative only): takes the hotbar slot that holds it, else a stack
   of it into the slot in hand.
@@ -134,22 +134,27 @@ screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a
 scrollbar, and a tooltip on an item (its name and what a click does).
 - Replaces: 0143's "creative's grid has none".
 
-### Creative: nine tabs listed in the data, an icon each, and the ape's column [0424, 2026-12-09]
+### Creative: categories listed in the data, a named list beside the grid, and the ape's column [0424, 0426, 2026-12-09]
 
-The developer's call (218 blocks stood under "nature", and the clothes slots down the grid's side were not seen).
-- `items::TABS` is nature, plants, rocks, ores, building, decoration, lights, machines, items. `data/items.toml`'s
-  `[tabs]` table lists blocks by tab, shown in the order written, after the tab's derived ones; a block not listed
-  is derived: lights if it gives light, ores if `data/minerals.toml` names it, rocks if it is a layer of
-  `data/rocks.toml`, a rubble with what it fell from, else nature. A name that is no block, a block listed twice
-  and a tab that is not one of the first eight are refused. A test refuses a block with a model left under nature,
-  so a new made block must be listed.
-- A tab is an icon (`TAB_ICONS` in `crates/client/src/inventory.rs`, an item of that tab), the nine over the grid's
-  nine columns; the open tab's name stands on a line over the grid with its count, the name of a tab under the
-  pointer in its place, dimmer.
-- The window is the inventory's shape: the ape with its clothes (2 x 2, warmth and armour beside them), the Pack
-  slot and the offhand in a column at the left; the tabs, the grid, the worn pack's rows and the hotbar right of it.
+The developer's call (218 blocks stood under "nature", and the clothes slots down the grid's side were not seen;
+then, of nine bare icon tabs over the grid: "not the best", so the list and the items' split, 0426).
+- `items::TABS` is nature, plants, rocks, ores, building, decoration, lights, machines (`BLOCK_TABS`, the blocks'),
+  then tools, food, gear, materials (the items'). `data/items.toml`'s `[tabs]` table lists blocks and items by
+  category, shown in the order written, after the category's derived ones. A block not listed is derived: lights
+  if it gives light, ores if `data/minerals.toml` names it, rocks if it is a layer of `data/rocks.toml`, a rubble
+  with what it fell from, else nature. An item not listed: tools if it has a `tool`, food if it `feeds`, gear if it
+  is worn or carried on the body (`wear`, `pack`, `suit`, `steam`, `breathes`, `grapple`), else materials. A name
+  that is no block or item to take, one listed twice and a category not in `TABS` are refused. A test refuses a
+  block with a model left under nature, so a new made block must be listed.
+- The categories are a list down the grid's left, a row an icon and its name (`TAB_ICONS` in
+  `crates/client/src/inventory.rs`, an item of that category), the open one lit beside the accent's bar; the
+  count of the open one (or of the search) stands under the grid's right end, and the grid's unfilled cells are
+  drawn faint.
+- The window is the inventory's shape: the ape with its clothes (2 x 2, warmth and armour beside them) over the
+  Pack slot and the offhand, a column at the left; the categories; the grid over the rows carried (headed by the
+  worn pack's name, or "Carried") and the hotbar. 978 px wide: with the ape's own two rows not drawn smaller at
+  1280 x 720 (a worn pack's rows are, as before).
 Replaces: 0075's six derived tabs and its `made` list.
-Open: the items tab is one list of 145 (tools, food, clothes and materials are not apart).
 
 ## The look of the inventory [0113]
 
@@ -1500,9 +1505,9 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   The save keeps steam in its own tail; looking at a pipe or tank shows its steam's pressure and temperature (the
   temperature that pressure boils at: `boiler::heat_of`).
 - Not yet: a machine that takes steam; a vent or valve; hot water keeping its heat in a pipe; the boiler's heat and
-  shaft paying for the steam it gives; a pipe that bursts (0426).
+  shaft paying for the steam it gives; a pipe that bursts (0427).
 
-### A pipe or tank over its pressure bursts [0426, 2026-12-09]
+### A pipe or tank over its pressure bursts [0427, 2026-12-09]
 The last line of the power plan's pipes (`docs/plans/power.md` part 2).
 - A copper pipe holds 16 bar and a pressure tank 25 (`pipes::BURST_PIPE`, `BURST_TANK`): the greater of its steam's
   pressure and its water's head (0.098 bar a block). Once a second the one cell furthest over its limit bursts, so
@@ -1523,8 +1528,11 @@ The last line of the power plan's pipes (`docs/plans/power.md` part 2).
 
 ## No longer holds
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
-  names on them, and the clothes down the grid's right side (0075): nine tabs listed in `[tabs]`, an icon each, the
-  ape's column (0424).
+  names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
+  column (0424).
+- Creative's nine tabs as bare icons over the grid with the open one's name on a line under them, one tab for every
+  item, the Pack slot and the offhand left of the hotbar (0424's first form): a named list, the items in four,
+  the two slots under the clothes (0426).
 - The brazier (0419, family 5) and the sundial (0419, family 6, read by its gnomon's shadow): taken out (0422).
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and

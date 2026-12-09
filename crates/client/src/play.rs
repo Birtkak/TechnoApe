@@ -171,7 +171,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if d.name == "copper pipe" || d.name == "pressure tank" {
                 let (fill, bar, steam) = w.told_pipes.get(&b).copied().unwrap_or_default();
-                // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0426)
+                // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
                 let holds = if d.name == "pressure tank" { engine::pipes::BURST_TANK } else { engine::pipes::BURST_PIPE } / 100;
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
                 format!("{fill}% full of water at {:.2} bar, {steam}", bar as f32 / 100.0)

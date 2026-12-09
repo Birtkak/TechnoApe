@@ -46,7 +46,7 @@ pub struct Pipes {
     /// Each cell's steam and its dew (condensed, short of a whole unit), grains.
     steam: Vec<i64>,
     dew: Vec<i64>,
-    /// Each cell's room for steam at the last `cool`, units: steam water squeezed since condenses (ADR 0426).
+    /// Each cell's room for steam at the last `cool`, units: steam water squeezed since condenses (ADR 0427).
     was: Vec<i64>,
     /// All the cells' steam, grains: none skips the steam's step.
     hot: i64,
@@ -62,7 +62,7 @@ const SPREAD: i64 = 8;
 /// Units in a full pressure tank: a block of water, standing a block high.
 pub const TANK: i64 = U;
 
-/// The pressure a copper pipe and a pressure tank burst at, hundredths of a bar (ADR 0426): taste numbers, so a steel
+/// The pressure a copper pipe and a pressure tank burst at, hundredths of a bar (ADR 0427): taste numbers, so a steel
 /// boiler with no safety valve (20 bar) bursts its pipes first, and one held at its valve's 13 bar never does.
 /// shortcut: two kinds, two constants; a field of the block's row when a third pipe comes.
 pub const BURST_PIPE: i64 = 1600;
@@ -176,7 +176,7 @@ impl Pipes {
     }
 
     /// Once a second: a cell's steam squeezed by the water that came in since the last condenses down to its pressure then
-    /// (ADR 0426), and then a 128th of every cell's (all of it where its water leaves no room), into dew and then whole
+    /// (ADR 0427), and then a 128th of every cell's (all of it where its water leaves no room), into dew and then whole
     /// units of its water.
     pub fn cool(&mut self) {
         for k in 0..self.cells.len() {
@@ -203,7 +203,7 @@ impl Pipes {
         Some(if r == 0 { 0 } else { self.steam[k] * 125 / (4 * r) })
     }
 
-    /// Whether the pipe or tank at `b` is at or over its bursting pressure (ADR 0426): the greater of its steam's and its
+    /// Whether the pipe or tank at `b` is at or over its bursting pressure (ADR 0427): the greater of its steam's and its
     /// water's, the water's its head over its own floor at 0.098 bar a block: how far over, hundredths of a bar.
     pub fn over(&self, b: Block) -> Option<i64> {
         let &k = self.at.get(&b)?;
@@ -535,7 +535,7 @@ mod tests {
         assert_eq!((p.held(), p.loose, got), (0, 0, before));
     }
 
-    /// ADR 0426: a pipe of steam bursts at 16 bar, not a grain under; a tank at 25, not at 20; a pipe of water at the
+    /// ADR 0427: a pipe of steam bursts at 16 bar, not a grain under; a tank at 25, not at 20; a pipe of water at the
     /// head of 170 blocks over its floor (16.66 bar) too.
     #[test]
     fn a_pipe_or_tank_over_its_pressure_is_over() {
@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(p.over(b), Some(66));
     }
 
-    /// ADR 0426: steam squeezed by water coming in condenses rather than rise in pressure; no unit or grain made or lost.
+    /// ADR 0427: steam squeezed by water coming in condenses rather than rise in pressure; no unit or grain made or lost.
     #[test]
     fn steam_squeezed_by_water_condenses() {
         let b = at(0, 0, 3);
