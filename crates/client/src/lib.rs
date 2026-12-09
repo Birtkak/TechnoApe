@@ -903,6 +903,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     globe.id = my_id;
     // note=: a line the title shows as it opens (why a server refused the join)
     let note = args.0.get("note").cloned();
+    let wind_arg = args.get("wind", 0.0f32);
     let mut app = App {
         time0,
         args,
@@ -1066,7 +1067,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         heart_from: None,
         lack: Vec::new(),
         bucket_water: 0,
-        air: None,
+        // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
+        air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
