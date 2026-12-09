@@ -583,6 +583,27 @@ fn a_melts_step_drops_only_its_ring() {
     assert_eq!(kept(), 0, "the ring's heights are dropped");
 }
 
+/// A whole melt that cools takes only the older ones with it: a younger crater's floor stays molten in it. With the clock
+/// set back to long before it, it is over: it does not stand half run until its hour comes again.
+#[test]
+fn a_cooling_world_keeps_its_younger_melts() {
+    use crate::world::{Melt, CRUSTS_S, FRONT_S};
+    let w = World::new(256, 64, 3);
+    let b = &w.bodies[0];
+    let (dir, born) = (b.spawn, 5000.0);
+    let old = Melt::sheet(dir, 20.0, 10.0);
+    b.set_melt(old);
+    let whole = Melt::whole(dir, b.radius, 30.0, born);
+    b.set_melt(whole.at(born + FRONT_S, b.radius));
+    assert_eq!(b.melts().len(), 1, "the older sheet went");
+    let young = Melt::sheet(-dir, 20.0, born + 800.0);
+    b.set_melt(young);
+    b.set_melt(whole.at(born + CRUSTS_S, b.radius));
+    assert_eq!((b.melts().len(), b.melt_stage(-dir), b.melt_stage(dir)), (2, Some(0), Some(1)));
+    let back = whole.at(0.0, b.radius);
+    assert_eq!((back.reach, back.stage), (back.end, 2), "the clock set back");
+}
+
 /// Ground an impact melted (`Melt`): a whole body's has magma on top, no sea, plants or ice and its own biome, crusts over
 /// and goes cold by the clock; a sheet's leaves the ground beyond it as it was.
 #[test]

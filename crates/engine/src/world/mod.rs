@@ -626,11 +626,16 @@ impl Melt {
     pub fn front(&self, t: f64, radius: f64) -> f64 {
         let far = radius * std::f64::consts::PI;
         let run = far * (t - self.born) / FRONT_S;
-        if self.end <= self.reach || run >= far { self.end } else { self.reach.max(run) }
+        if self.end <= self.reach || run >= far || self.undone(t) { self.end } else { self.reach.max(run) }
     }
     /// It at world time `t`: its front a step a second, its surface cooled to its stage.
     pub fn at(&self, t: f64, radius: f64) -> Melt {
         Melt { reach: self.front(self.born + (t - self.born).floor(), radius), stage: self.stage_at(t), ..*self }
+    }
+    /// Whether the clock was set back to before it: it is over then, run round and cold, rather than held half way until
+    /// its hour comes again. (A minute's grace: a client's clock may be a little behind the server's.)
+    fn undone(&self, t: f64) -> bool {
+        t < self.born - 60.0
     }
     /// Whether unit direction `d` of a body `radius` m in radius lies on it.
     pub fn over(&self, d: DVec3, radius: f64) -> bool {
@@ -638,7 +643,7 @@ impl Melt {
     }
     /// The stage it has cooled to at world time `t`; never hotter than it was (`/time` set back).
     pub fn stage_at(&self, t: f64) -> u8 {
-        let age = t - self.born;
+        let age = if self.undone(t) { COLD_S } else { t - self.born };
         self.stage.max((age >= CRUSTS_S) as u8 + (age >= COLD_S) as u8)
     }
 }

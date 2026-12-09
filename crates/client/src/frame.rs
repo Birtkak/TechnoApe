@@ -617,7 +617,7 @@ impl App {
                             let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), *size as f64, 1.0 / engine::net::TICK_HZ, ticks);
                             self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
                         }
-                        if let engine::events::Event::Impact { at, joules, .. } = e {
+                        if let engine::events::Event::Impact { at, radius, joules } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
                             // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
@@ -625,6 +625,11 @@ impl App {
                             let j = *joules as f64;
                             let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
                             let here = fx::At::cell(&self.world, *at, 0);
+                            // the rock under the strike (what glows there now is the melt it left)
+                            let g = engine::impact::ground_under(&self.world, *at);
+                            let m = self.world.block(Block { pos: g.pos - IVec3::Z * 6, ..g });
+                            let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
+                            self.fx.throw_blocks(&fx::At::cell(&self.world, *at, m), *radius);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)

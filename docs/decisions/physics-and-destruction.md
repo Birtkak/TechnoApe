@@ -133,19 +133,26 @@ worked out from, with nothing to simulate:
 - **A crater up to 100 m** (`impact::MAX_DIAMETER`, was 500) is dug in blocks and thrown, its melt a live pool (0390).
 - **A wider one** reshapes the land at once (0351). Its melt is its floor: ground that glows (`world::Melt`, a place, a
   reach and when), not lava. What was built in its bowl goes; loose stacks and debris within 2 crater radii are buried, a
-  player's death pile stays (0369). It still throws 160 blocks.
+  player's death pile stays (0369). It still throws 160 blocks that land.
 - **One past the energy that would break the body** (0362's threshold, Leinhardt and Stewart's, kept for this) melts all of
   its surface. The crater is at most 0.3 of the radius wide, and a front of fire runs round the body in 40 s (`FRONT_S`),
   a step a second: it burns every animal, plant and build, boils the stored water, and leaves no sea, lake or river. What
-  lies 8 blocks deep or more lasts (`SAFE_M`). No loose blocks are thrown. The body stays one and keeps its orbit and
+  lies 8 blocks deep or more lasts (`SAFE_M`), water under a roof there too. The blocks it throws are only drawn. The body stays one and keeps its orbit and
   its moons.
 - **It cools by the clock:** magma (it burns the feet), after 15 minutes a crust of basalt with glowing rivers and
   cracks (`CRUSTS_S`), after 90 cold black basalt (`COLD_S`), to walk on and mine. Its biome is the molten plain.
+- **Every strike throws blocks the moment it hits, more with more power** (the developer: "more depending on its power to
+  have the first impact instant feel but just not these huge insane chunks"): drawn ones (`Fx::throw_blocks`), 60 for a
+  crater 11 m across to some 1,700 for a planet killer, faster as the root of the crater's radius, from under a block in
+  size to 13 m at the largest crater. A fireball or cloud k times as large is k times as wide with more billows, each only
+  k^0.6 as large, and a large billow is made of cubes half the size.
 - **The debris is a ring that is only drawn** (post.wgsl `ring`), over the equator, spread in 5 minutes, there for good.
 
 Records are saved and sent to a joining client (`ToClient::Melts`). A step drops from the height caches only the ring it
 ran over, and a record told twice changes nothing: in singleplayer the client's bodies are the server's own.
 - Ore outcrops still show through melted ground: the ore ledger counts them.
+- With the clock set back to before a melt, the melt is over and cold.
+- Open: who dies on a planet still molten wakes at the spawn on glowing ground, and burns again.
 - **A save of a world with a broken planet no longer loads**, and says so.
 - Rejected: going on with the pieces (their cost was in every system: gravity, streaming, drawing, saves); live lava over
   the surface (the liquids cannot hold a planet of it).

@@ -29,7 +29,16 @@ fn the_destroyer_melts_terra_and_it_cools() {
     s.world.set_block(at(2), wood);
     s.world.set_block(at(-2), wood);
     s.world.set_block(at(-20), wood);
-    let (bodies, mass, water) = (s.world.bodies.len(), s.world.mass(0), s.world.water.counted());
+    // a cistern far under the ground, and a puddle on it
+    s.world.set_block(at(-30), engine::blocks::AIR);
+    let col = engine::liquid::Col::new(0, far.face, far.pos.x, far.pos.y);
+    let stored = |s: &Server, deep: bool| s.world.water.column(col).map_or(0, |n| n.filter(|n| (n.floor < far.pos.z - 15) == deep).map(|n| n.water).sum::<i64>());
+    for (z, units) in [(-30, engine::liquid::U / 2), (0, engine::liquid::U / 4)] {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), col, far.pos.z + z, units), "poured at {z}");
+    }
+    let counted = |s: &Server| s.world.water.counted() + s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
+    let (bodies, mass, water) = (s.world.bodies.len(), s.world.mass(0), counted(&s));
     let (hit, m) = destroyer_at_spawn(&s);
     drain(&c);
     let t0 = std::time::Instant::now();
@@ -45,13 +54,14 @@ fn the_destroyer_melts_terra_and_it_cools() {
         s.tick();
     }
     assert_eq!((s.world.bodies.len(), s.world.mass(0)), (bodies, mass), "Terra stays one planet");
-    assert_eq!(s.world.water.counted(), water, "its water boiled, none lost");
+    assert_eq!(counted(&s), water, "its water boiled, none lost");
     let melts = s.world.bodies[0].melts();
     assert_eq!(melts.len(), 1);
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Melts(v) if *v == [(0, melts[0])])), "told");
     assert_eq!(s.world.block(at(2)), engine::blocks::AIR, "the build over the ground burned");
     assert_ne!(s.world.block(at(-2)), wood, "and what lay just under it");
     assert_eq!(s.world.block(at(-20)), wood, "the cellar kept");
+    assert_eq!((stored(&s, true), stored(&s, false)), (engine::liquid::U / 2, 0), "the cistern kept, the puddle boiled");
     assert_eq!(s.herds.all().count(), 0, "no animal lives");
     // cooler by the clock, told each time
     let born = melts[0].born;

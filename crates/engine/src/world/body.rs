@@ -298,11 +298,12 @@ impl Body {
     /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
     /// the tide moves.
     pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
+        let sea = self.sea?;
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        if self.scar_dry(face, i, j) || self.melt_stage(d()).is_some() {
+        if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.melt_stage(d()).is_some()) {
             return None;
         }
-        self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+        Some(sea + tide.map_or(0.0, |t| self.tide_layers(t, d())))
     }
     /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
     /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
@@ -507,7 +508,9 @@ impl Body {
             None => v.push(m),
         }
         if whole {
-            v.retain(|o| *o == m);
+            // (those before it in the list: a younger one lies on it)
+            let k = v.iter().position(|o| *o == m).unwrap_or(0);
+            v.drain(..k);
         }
         drop(v);
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
@@ -554,16 +557,18 @@ impl Body {
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
         // the heat parts under the tiles' lock too: `col_height` asks them after its tile, and would read a height from
         // before the scar in the new epoch; a part made before it is either dropped here or not kept, `heat_part`)
-        {
+        // (what goes is freed after the locks: the frame thread's physics takes them per column. The heat, up to a million
+        // columns, is taken whole rather than gone through)
+        let _freed = {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
-            m.retain(|k, _| !on(*k));
-            self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on((k.0, 0, k.1.div_euclid(CS), k.2.div_euclid(CS))));
-        }
+            let tiles: Vec<_> = m.extract_if(|k, _| on(*k)).collect();
+            (tiles, std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
+        };
         if let Some(b) = &self.baked {
             let at = |c: i32| (c * crate::biomes::SPACING).div_euclid(CS);
-            b.spots.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on((k.0, 0, at(k.1), at(k.2))));
-            b.levels.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !on(*k));
+            let _spots: Vec<_> = b.spots.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on((k.0, 0, at(k.1), at(k.2)))).collect();
+            let _levels: Vec<_> = b.levels.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on(*k)).collect();
         }
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.

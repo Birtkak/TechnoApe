@@ -35,11 +35,12 @@ impl Server {
     }
 
     /// The ground from `from` to `to` m round unit direction `up` melts: every animal and build on it gone
-    /// (`burn_builds`), the stored water boiled into the air.
+    /// (`burn_builds`), the stored water boiled (booked as steam), but
+    /// for what lies under a roof `SAFE_M` deep.
     fn burn_ring(&mut self, body: usize, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[body].clone();
         let far = |d: DVec3| d.dot(up).clamp(-1.0, 1.0).acos() * b.radius;
-        let units = self.world.water.boil_off(|c| c.body() as usize == body && (from..to).contains(&far(b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))));
+        let units = self.world.water.boil_off(|c| c.body() as usize == body && (from..to).contains(&far(b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))), |c, z| z >= b.first_air(b.col_height(c.face(), c.i(), c.j())) - SAFE_M);
         self.book_steam(units);
         if body == 0 {
             self.herds.remove_where(|a| far((a.p.pos - b.centre).normalize()) < to);
@@ -49,12 +50,24 @@ impl Server {
 
     /// What was built or dug from `from` to `to` m round unit direction `up`, from `SAFE_M` under the ground up, goes: air over
     /// the ground, rock in it. Laid over ticks as a crater's edits are (`form`), so machines, chests and rails end as they
-    /// do in a crater.
+    /// do in a crater. shortcut: a save made while over `FORM_EDITS` of them are still being laid (some ticks) keeps the
+    /// rest of the builds, as a crater's; save `forming` if that is ever met.
     pub(super) fn burn_builds(&mut self, hit: Block, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[hit.body as usize].clone();
         let rock = BLOCKS.id("basalt");
         let mut edits = Vec::new();
         for (k, cells) in self.world.edits.iter().filter(|(k, _)| k.body == hit.body) {
+            // a chunk off the ring is passed over whole (a chunk's diagonal and the grid's stretch: 2 chunks either side)
+            let half = engine::world::CS as f64 / 2.0;
+            let d = b.dir(k.face as usize, k.pos.x as f64 * 2.0 * half + half, k.pos.y as f64 * 2.0 * half + half);
+            let (far, rad) = (d.dot(up).clamp(-1.0, 1.0).acos() * b.radius, 4.0 * half);
+            if far > to + rad || far < from - rad {
+                continue;
+            }
+            // many cells: their heights made at once, as the tile `column_height` reads
+            if cells.len() > 64 {
+                b.tile(k.face, 0, k.pos.x, k.pos.y);
+            }
             for (pos, &was) in cells {
                 let cell = Block { body: k.body, face: k.face, pos: *pos };
                 let d = (self.world.block_centre(cell) - b.centre).normalize();
@@ -81,6 +94,10 @@ impl Server {
     pub(super) fn run_melts(&mut self) {
         for (b, was) in self.melts() {
             let b = b as usize;
+            // (a body not loaded yet has a stand-in's heights: builds would go by the wrong ground. It catches up)
+            if !self.world.loaded(b) {
+                continue;
+            }
             let m = was.at(self.world.time, self.world.bodies[b].radius);
             if m != was {
                 self.lay_melt_sheet(b, m);
