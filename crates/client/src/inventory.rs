@@ -14,6 +14,22 @@ const COLS: usize = 9;
 pub(crate) const GRID_ROWS: usize = 6;
 /// The search tab, after `items::TABS`: its field on the title row.
 pub(crate) const SEARCH: usize = TABS.len();
+/// A creative tab's height (its icon 32 px, as the list's), and the room from the tabs' top to the grid: the open
+/// tab's name on a line under them.
+const TAB_H: f32 = 40.0;
+const TABS_H: f32 = TAB_H + 10.0 + 20.0 + 6.0;
+/// The block or item drawn on each of `items::TABS` (one of that tab; its first where the name is gone).
+const TAB_ICONS: [&str; TABS.len()] = ["grass", "oak sapling", "granite", "malachite", "planks", "armchair", "torch", "gearbox", "flint pick"];
+fn tab_icon(k: usize) -> u16 {
+    ITEMS.named(TAB_ICONS[k]).filter(|i| ITEMS.tabs[k].contains(i)).unwrap_or(ITEMS.tabs[k][0])
+}
+
+#[test]
+fn every_tab_draws_an_item_of_its_own() {
+    for k in 0..TABS.len() {
+        assert_eq!(Some(tab_icon(k)), ITEMS.named(TAB_ICONS[k]), "{}: '{}' is not in it", TABS[k], TAB_ICONS[k]);
+    }
+}
 /// A pile within this of the feet is shown beside the slots (the server's reach for one).
 const PILE_SHOWN: f64 = 4.0;
 /// The window's margin, its title row, a section's heading over its slots (ADR 0113).
@@ -135,7 +151,7 @@ const CUT_ROW_H: f32 = 40.0;
 const CUT_VIEW: f32 = 240.0;
 
 /// Where the screen's parts lie, in UI pixels: each slot with its holder and index (creative's grid: the
-/// item's id), the tabs (creative; the last the search field), and the panel; a click outside the panel and the
+/// item's id), the tabs (creative's, an icon each), and the panel; a click outside the panel and the
 /// viewer throws.
 #[derive(Default, Clone)]
 pub(crate) struct Layout {
@@ -144,7 +160,7 @@ pub(crate) struct Layout {
     pub panel: [f32; 4],
     /// The line of hints under the slots, as wide as its text.
     pub hint: [f32; 4],
-    /// The inventory: the ape's picture.
+    /// The inventory and creative: the ape's picture, its clothes under it.
     pub ape: [f32; 4],
     /// Survival: the pack's rows (three rows' room); creative: the grid and its scrollbar.
     pub rows: [f32; 4],
@@ -277,7 +293,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
 
 /// The screen on a `lw` x `lh` UI: the recipe viewer docked at the right edge (its search over `dock`'s items
 /// from its row on, the recipe shown under them) and the window in the room left of it. Creative: the title, the
-/// tabs, `grid`'s items from its row on with a scrollbar, the hotbar under a divider. Otherwise the inventory, the ape over the worn slot | the rows the worn
+/// ape over its clothes, Pack slot and offhand | the tabs (an icon each) over `grid`'s items from its row on
+/// with a scrollbar, the worn pack's rows and the hotbar. Otherwise the inventory, the ape over the worn slot | the rows the worn
 /// pack opens (`open`, `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and its output; a block's
 /// window, its own part (`top`) over the pack's rows and the hotbar.
 pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll, cols): (&[u16], usize, usize), favs: &[u16], open: usize, pile: Option<Block>) -> Layout {
@@ -294,7 +311,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let rows_h = if n_rows == 0.0 { 0.0 } else { HEAD + n_rows * step - GAP + 20.0 };
     // the content's width and height under the title row (the hint's line under that)
     let (iw, ih) = match screen {
-        Screen::Creative => (wide + SEP + SIZE, 30.0 + 12.0 + GRID_ROWS as f32 * step - GAP + 40.0 + rows_h + SIZE),
+        Screen::Creative => (APE_W + SEP + wide + 14.0, TABS_H + GRID_ROWS as f32 * step - GAP + 40.0 + rows_h + SIZE),
         Screen::Inventory => (APE_W + SEP + wide + SEP + CRAFT2_W, pack_h),
         _ => (wide, INSET_PAD + th + INSET_PAD + OWN_GAP + rows_h + HEAD + SIZE),
     };
@@ -319,28 +336,28 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (hx, hot_y);
     match screen {
         Screen::Creative => {
-            let tw = ((iw + GAP) / TABS.len() as f32 - GAP).floor();
-            l.tabs = (0..TABS.len()).map(|k| [x0 + k as f32 * (tw + GAP), ct, tw, 30.0]).collect();
-            let gy = ct + 42.0;
-            // (the grid and its scrollbar: the Pack slot's column right of it is not the grid's)
-            l.rows = [x0, gy, wide + 14.0, GRID_ROWS as f32 * step - GAP];
+            // the ape over its clothes, the Pack slot and the offhand in a column at the left, as the inventory's
+            // (the developer, 2026-12-09: down the grid's side they were not seen; bugs/2026-11-26_14-45-38,
+            // bugs/2026-12-08_21-01-40 and ADR 0321 put them in creative)
+            l.ape = [x0, ct, APE_W, APE_H];
+            let mx = x0 + APE_W + SEP;
+            // a tab an icon, the nine over the grid's nine columns; the open one's name under them
+            let tw = ((wide + GAP) / TABS.len() as f32 - GAP).floor();
+            l.tabs = (0..TABS.len()).map(|k| [mx + k as f32 * (tw + GAP), ct, tw, TAB_H]).collect();
+            let gy = ct + TABS_H;
+            // (the grid and its scrollbar)
+            l.rows = [mx, gy, wide + 14.0, GRID_ROWS as f32 * step - GAP];
             for (k, id) in grid.iter().skip(scroll * COLS).take(GRID_ROWS * COLS).enumerate() {
-                l.spots.push((Holder::Grid, *id, [x0 + (k % COLS) as f32 * step, gy + (k / COLS) as f32 * step, SIZE, SIZE]));
+                l.spots.push((Holder::Grid, *id, [mx + (k % COLS) as f32 * step, gy + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
-            // the worn pack's rows under it and the hotbar under those, the Pack slot right of the hotbar
-            // (bugs/2026-11-26_14-45-38: creative showed no pack)
+            // the worn pack's rows under it and the hotbar under those
             let pack_y = gy + l.rows[3] + 40.0;
             for k in 0..open.saturating_sub(items::ROWS_AT) {
-                l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [x0 + (k % COLS) as f32 * step, pack_y + (k / COLS) as f32 * step, SIZE, SIZE]));
+                l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [mx + (k % COLS) as f32 * step, pack_y + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
-            (hx, hot_y) = (x0, pack_y + rows_h);
-            l.spots.push((Holder::Ape, items::WORN as u16, [x0 + wide + SEP, hot_y, SIZE, SIZE]));
-            // the clothes and armour down the top of that column (bugs/2026-12-08_21-01-40: creative could wear nothing)
-            for k in 0..items::WEAR.len() {
-                l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + wide + SEP, gy + k as f32 * step, SIZE, SIZE]));
-            }
-            // the offhand (ADR 0321): in that column over the Pack slot and its heading (clear of the grid's scrollbar)
-            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + wide + SEP, hot_y - SIZE - HEAD - 4.0, SIZE, SIZE]));
+            (hx, hot_y) = (mx, pack_y + rows_h);
+            l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
+            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + step, hot_y, SIZE, SIZE]));
         }
         Screen::Inventory => {
             l.ape = [x0, ct, APE_W, APE_H];
@@ -350,10 +367,6 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
             // the offhand (ADR 0321): right of the hotbar, under the crafting grid's column
             l.spots.push((Holder::Ape, items::OFFHAND as u16, [mx + wide + SEP, hot_y, SIZE, SIZE]));
-            // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
-            for k in 0..items::WEAR.len() {
-                l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + (k % 2) as f32 * step, ct + APE_H + 24.0 + (k / 2) as f32 * step, SIZE, SIZE]));
-            }
             // the pile over the 2 x 2
             let cx = mx + wide + SEP;
             l.ground = [cx, ct + HEAD, 2.0 * step - GAP, 2.0 * step - GAP];
@@ -374,6 +387,12 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             let under = ct + l.own[3] + OWN_GAP;
             l.rows = [x0, under + HEAD, wide, (n_rows * step - GAP).max(0.0)];
             (hx, hot_y) = (x0, under + rows_h + HEAD);
+        }
+    }
+    // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
+    if l.ape[2] > 0.0 {
+        for k in 0..items::WEAR.len() {
+            l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + (k % 2) as f32 * step, ct + APE_H + 24.0 + (k / 2) as f32 * step, SIZE, SIZE]));
         }
     }
     if screen != Screen::Creative {
@@ -709,11 +728,11 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the worn slot");
             assert_eq!(has(&|s| matches!(s.0, Holder::Pile(_))), screen == Screen::Inventory && pile.is_some(), "{at}: the pile");
             assert_eq!(has(&|s| matches!(s.0, Holder::Furnace(_))), furnace, "{at}: a furnace's slots");
-            assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
+            assert_eq!(l.ape[2] > 0.0, matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the ape");
             let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (items::WEAR_AT..items::OFFHAND).contains(&(s.1 as usize))).map(|s| s.2).collect();
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the offhand (ADR 0321)");
             assert_eq!(clothes.len(), if matches!(screen, Screen::Inventory | Screen::Creative) { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
-            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
                 assert!(clothes.iter().all(|c| c[1] - 18.0 >= l.ape[1] + l.ape[3] && c[1] + c[3] <= wb[1] - 18.0 && c[0] + c[2] <= l.ape[0] + l.ape[2]), "{at}: {clothes:?} {wb:?}");
             }
@@ -755,16 +774,16 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(within(l.panel, *t), "{at}: tab {k} out of the panel");
                 assert!(l.tabs[..k].iter().all(|o| !over(*o, *t)), "{at}: tab {k} over another");
                 assert!(l.spots.iter().all(|s| !over(s.2, *t)), "{at}: tab {k} over a slot");
-                // a tab's name fits in it
-                if k < TABS.len() {
-                    assert!(hud::text_width(TABS[k]) + 8.0 <= t[2], "{at}: tab {k}'s name is cut");
-                }
+                // a tab holds its icon, and the open one's name fits on its line over the grid beside the count
+                assert!(t[2] >= 32.0 + 8.0 && t[3] >= 32.0 + 8.0, "{at}: tab {k}'s icon is cut");
+                assert!(t[1] + t[3] + 20.0 <= l.rows[1] && hud::text_width(TABS[k]) + hud::text_width(" 999 blocks") <= l.rows[2], "{at}: tab {k}'s name");
+                assert!(!over(*t, l.ape), "{at}: tab {k} over the ape");
             }
             assert!(within(l.panel, l.hint), "{at}: the hint leaves the panel");
             // the viewer's grip: on its left edge, over no slot of the window
             assert!(inside(l.grip, (l.dock[0], sh / 2.0)) && !over(l.grip, l.panel), "{at}: the grip {:?}", l.grip);
             assert!(l.spots.iter().all(|s| !over(s.2, l.hint)), "{at}: the hint over a slot");
-            if screen == Screen::Inventory {
+            if l.ape[2] > 0.0 {
                 assert!(l.ape[2] >= 150.0 && within(l.panel, l.ape), "{at}: the ape's picture");
             }
         }
@@ -2082,22 +2101,14 @@ impl App {
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
         let dim = [0.55, 0.62, 0.7, 0.9];
         let small = hud::SMALL;
+        // creative's tabs: an icon each, the open one lit over the accent's bar
         for (k, b) in l.tabs.iter().enumerate() {
-            let on = k == self.inv_tab;
-            let name = TABS[k];
-            let tx = b[0] + (b[2] - hud::text_width(name)) / 2.0;
-            if on {
-                hud::cut(p, b[0] - 1.0, b[1] - 1.0, b[2] + 2.0, b[3] + 4.0, [CYAN[0], CYAN[1], CYAN[2], 0.25]);
-                hud::cut(p, b[0], b[1], b[2], b[3], CYAN);
-                p.text_flat(tx, b[1] + 8.0, name, [0.01, 0.06, 0.12, 1.0], hud::PX);
-            } else {
-                let lit = inside(*b, pointer);
-                hud::cut(p, b[0], b[1], b[2], b[3], if lit { [0.13, 0.19, 0.27, 1.0] } else { [0.06, 0.085, 0.125, 0.9] });
-                if lit {
-                    p.rect(b[0] + 6.0, b[1] + b[3] - 2.0, b[2] - 12.0, 2.0, CYAN, 0);
-                }
-                p.text_px(tx, b[1] + 8.0, name, if lit { [0.95, 0.97, 1.0, 1.0] } else { [0.62, 0.7, 0.8, 1.0] }, hud::PX);
+            let (on, lit) = (k == self.inv_tab, inside(*b, pointer));
+            hud::cut(p, b[0], b[1], b[2], b[3], if on { [CYAN[0], CYAN[1], CYAN[2], 0.22] } else if lit { [0.13, 0.19, 0.27, 1.0] } else { [0.06, 0.085, 0.125, 0.9] });
+            if on || lit {
+                p.rect(b[0] + 6.0, b[1] + b[3] - 3.0, b[2] - 12.0, if on { 3.0 } else { 2.0 }, CYAN, 0);
             }
+            self.icon(p, Stack::new(tab_icon(k), 1), b[0] + (b[2] - 32.0) / 2.0, b[1] + 3.0, 32.0, season, false);
         }
         if !self.crafting() {
             // the grid's scrollbar, its count, and the divider over the hotbar
@@ -2108,10 +2119,15 @@ impl App {
             let shown = (GRID_ROWS as f32 / total as f32).min(1.0);
             let at = (self.inv_scroll as f32 / total as f32).min(1.0 - shown);
             p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(12.0), if total > GRID_ROWS { CYAN } else { [CYAN[0], CYAN[1], CYAN[2], 0.3] }, 0);
-            let n = all.len();
-            let below = l.rows[1] + l.rows[3] + 8.0;
-            let count = format!("{n} {}", if n == 1 { "item" } else { "items" });
-            p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, below, &count, dim, small);
+            // the open tab's name on the line over the grid (the tab under the pointer: its own, dimmer), and how
+            // many it holds at the line's right end
+            let over = l.tabs.iter().position(|b| inside(*b, pointer)).filter(|&k| k != self.inv_tab);
+            let k = over.unwrap_or(self.inv_tab);
+            let (name, n) = if k < TABS.len() { (TABS[k].to_uppercase(), ITEMS.tabs[k].len()) } else { ("SEARCH".to_string(), all.len()) };
+            let line = l.rows[1] - 26.0;
+            p.text_px(l.rows[0], line, &name, if over.is_some() { dim } else { [1.0; 4] }, hud::PX);
+            let count = format!("{n} {}{}", if k + 1 < TABS.len() { "block" } else { "item" }, if n == 1 { "" } else { "s" });
+            p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, line, &count, dim, small);
             if all.is_empty() {
                 let s = format!("Nothing named '{}'", self.inv_query);
                 p.text(l.rows[0] + (l.rows[2] - hud::text_width(&s)) / 2.0, l.rows[1] + l.rows[3] / 2.0 - 10.0, &s, dim);
@@ -2156,19 +2172,9 @@ impl App {
         if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
             head(p, ob[0], ob[1], "Offhand");
         }
-        // the inventory's own parts: the ape, the pile, the worn slot with health and hunger
-        if self.screen() == Screen::Inventory {
+        // the ape and its clothes, in the inventory and creative
+        if l.ape[2] > 0.0 {
             self.ape_draw(p, l, season);
-            head(p, l.ground[0], l.ground[1], "On the ground");
-            if self.pile_near().is_none() {
-                p.text_px(l.ground[0], l.ground[1] + 4.0, "Nothing near", [0.55, 0.62, 0.7, 0.6], small);
-            }
-            // the worn slot's heading, and health and hunger beside it
-            let wb = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).map(|s| s.2).unwrap_or_default();
-            head(p, wb[0], wb[1], "Pack");
-            let max = engine::vitals::MAX;
-            p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
-            p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);
             // the clothes' heading, and the warmth they keep beside them
             if let Some(&(_, _, cb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WEAR_AT)) {
                 head(p, cb[0], cb[1], "Clothes");
@@ -2179,6 +2185,19 @@ impl App {
                 let (armour, c) = if a > 0.0 { (format!("Armour {:.0} %", a * 100.0), [0.95, 0.68, 0.42, 1.0]) } else { ("vs cold".into(), [0.55, 0.62, 0.7, 0.6]) };
                 p.text_px(tx, cb[1] + 52.0, &armour, c, small);
             }
+        }
+        // the inventory's own parts: the pile, the worn slot with health and hunger
+        if self.screen() == Screen::Inventory {
+            head(p, l.ground[0], l.ground[1], "On the ground");
+            if self.pile_near().is_none() {
+                p.text_px(l.ground[0], l.ground[1] + 4.0, "Nothing near", [0.55, 0.62, 0.7, 0.6], small);
+            }
+            // the worn slot's heading, and health and hunger beside it
+            let wb = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).map(|s| s.2).unwrap_or_default();
+            head(p, wb[0], wb[1], "Pack");
+            let max = engine::vitals::MAX;
+            p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
+            p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);
         }
         let mut hover = None;
         let (preview, lifted_stack) = (self.drag_preview(), self.lifted.and_then(|(fh, fi, _)| self.slot_at(fh, fi)));
