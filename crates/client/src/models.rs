@@ -1553,15 +1553,10 @@ impl Models {
             }
             // (each a little out of step with its neighbour, by its cell)
             let step = (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11;
-            if has(WIND) {
-                asked.push((*b, m, WIND, self.blown + step));
-            } else if has(VANE) {
-                let speed = self.wind[0].hypot(self.wind[1]);
-                // (a whole number of wobbles in the clock's hour, so it has no jump; the wind is Terra's: another
-                // body's vane stands still)
-                let wobble = (self.blown * std::f64::consts::TAU * 0.35 + step).sin() * (3.0 + speed as f64).min(12.0);
-                let wind = if b.body == 0 { self.wind } else { [0.0; 2] };
-                asked.push((*b, m, VANE, (bearing(world, *b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN));
+            if has(WIND) || has(VANE) {
+                if let Some((st, at)) = by_wind(world, *b, has(WIND), has(VANE), self.wind, self.blown, step) {
+                    asked.push((*b, m, st, at));
+                }
             } else if has(OVER_FIRE) && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
                 asked.push((*b, m, OVER_FIRE, t));
             }
@@ -2218,6 +2213,27 @@ pub fn bearing(world: &World, b: Block, wind: [f32; 2]) -> f32 {
     (from.dot(axis(glam::IVec3::Y)).atan2(from.dot(axis(glam::IVec3::X))).to_degrees() as f32).rem_euclid(360.0)
 }
 
+/// What a model the wind moves is asked into (ADR 0419 families 4 and 6): cloth and chimes (`cloth`) their state
+/// `wind` on the wind's clock `blown` (`step` out of step with its neighbour), a vane its state `vane` held at the
+/// clip time that turns it into `wind` with a gust's wobble. `wind` is the air where the camera stands (Terra's; none
+/// on an airless body).
+pub fn by_wind(world: &World, b: Block, cloth: bool, vane: bool, wind: [f32; 2], blown: f64, step: f64) -> Option<(&'static str, f64)> {
+    let speed = wind[0].hypot(wind[1]);
+    // only Terra has air; in calm they rest in their clip's first pose, and a chime asked into nothing rings not
+    if b.body != 0 || speed < CALM {
+        return None;
+    }
+    if cloth {
+        return Some((WIND, blown + step));
+    }
+    if !vane {
+        return None;
+    }
+    // (a whole number of wobbles in the clock's hour, so it has no jump; the stronger the wind, the more it swings)
+    let wobble = (blown * std::f64::consts::TAU * 0.35 + step).sin() * (speed as f64).min(12.0);
+    Some((VANE, (bearing(world, b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN))
+}
+
 /// Whether something burns or works under cell `b`, for a chimney cap's smoke: down through at most six cells of
 /// air and models (a chimney's stack), the first flame not under water or cell that `works` (a lit furnace); a
 /// plain solid block ends the flue.
@@ -2235,11 +2251,13 @@ pub fn over_fire(world: &World, b: Block, works: &dyn Fn(Block) -> bool) -> bool
     false
 }
 
-/// How fast cloth's clock runs in a wind of `speed` m/s: a lazy stir in still air (a shot, a world with no air), the
+/// How fast cloth's clock runs in a wind of `speed` m/s: standing in still air (a shot, a body with no air), the
 /// clip's own pace in a fresh breeze, two and a half times it in a gale and no more.
 pub fn breeze(speed: f32) -> f64 {
-    (0.5 + speed.max(0.0) as f64 * 0.1).min(2.5)
+    (speed.max(0.0) as f64 * 0.2).min(2.5)
 }
+/// Wind under this, m/s, is calm: cloth hangs, chimes are still, a vane rests (one step of the wire's 0.25 m/s and a bit).
+pub const CALM: f32 = 0.5;
 
 /// A hanging block's model in its cell (ADR 0117): standing on a floor as it is; held from a side, its foot
 /// moved against that wall's face and its top leaned 12 degrees out from it, a sconce (at 30 degrees it read as
@@ -2368,11 +2386,31 @@ mod tests {
         }
     }
 
-    /// Family 4: cloth's clock runs with the wind, lazily in still air and no faster than a gale's; every cloth's
+    /// The real wind moves them (the developer, 2026-12-09; bug 2026-12-09_19-42-20): nothing sways on an airless
+    /// body however the camera's air blows, the vane follows a set wind, and cloth and chimes rest in calm (the
+    /// chimes ring only from their `wind` clip's events, so asked into nothing they are silent).
+    #[test]
+    fn the_real_wind_moves_cloth_chimes_and_vanes_and_none_on_an_airless_body() {
+        let w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let luna = Block { body: 1, ..b };
+        assert_eq!(by_wind(&w, luna, true, false, [8.0, 0.0], 10.0, 0.0), None, "no sway on Luna");
+        assert_eq!(by_wind(&w, luna, false, true, [8.0, 0.0], 10.0, 0.0), None, "no vane turned on Luna");
+        assert_eq!(by_wind(&w, b, true, false, [0.1, 0.1], 10.0, 0.0), None, "chimes and cloth silent in calm");
+        assert_eq!(by_wind(&w, b, true, false, [6.0, 0.0], 10.0, 0.5), Some((WIND, 10.5)));
+        for wind in [[6.0, 0.0], [0.0, -6.0], [-4.0, 4.0]] {
+            let (st, at) = by_wind(&w, b, false, true, wind, 0.0, 0.0).unwrap();
+            assert_eq!(st, VANE);
+            assert!((at - bearing(&w, b, wind) as f64 / 360.0 * VANE_TURN).abs() < 1e-6, "{wind:?}");
+        }
+        assert_eq!(breeze(0.0), 0.0, "cloth's clock stands in still air");
+    }
+
+    /// Family 4: cloth's clock runs with the wind, not at all in still air and no faster than a gale's; every cloth's
     /// model has the state the game plays on it.
     #[test]
     fn cloth_swings_at_the_winds_pace() {
-        assert!(breeze(0.0) > 0.1 && breeze(0.0) < 0.6 && (breeze(5.0) - 1.0).abs() < 0.1 && breeze(10.0) > breeze(5.0) && breeze(99.0) == 2.5 && breeze(-1.0) == breeze(0.0));
+        assert!((breeze(5.0) - 1.0).abs() < 0.1 && breeze(10.0) > breeze(5.0) && breeze(99.0) == 2.5 && breeze(-1.0) == 0.0);
         for n in ["banner", "flag", "curtain", "open curtain", "awning", "bunting"] {
             assert_eq!(BLOCKS.get(BLOCKS.id(n)).and_then(|d| d.model.as_deref()), Some(n));
             let text = std::fs::read_to_string(format!("{}/../../data/models/{n}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
