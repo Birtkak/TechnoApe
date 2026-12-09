@@ -177,7 +177,7 @@ fn a_gearbox_drives_a_sawmill_round_a_corner() {
     s.note_shafts(&edits);
     s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
     let by_hand = engine::recipes::RECIPES.rows.iter().find(|r| r.name == "planks").unwrap().out.1;
-    for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
+    for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] {
         let mut f = Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named(log).unwrap(), 2));
         s.furnaces.insert(key(saw), f);

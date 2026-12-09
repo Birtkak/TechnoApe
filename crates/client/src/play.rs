@@ -1026,6 +1026,8 @@ impl App {
             }
             // a prospecting tool on hard rock strikes it (ADR 0138)
             "R" if self.prospect_target().is_some() => self.strike(),
+            // a knife on a rubber tree's log taps its latex (the developer, 2026-12-09)
+            "R" if self.tap_target().is_some() => self.strike(),
             // a held thing that is no block and no tool (a loose stone, a stick) is put down before the aim, a pile
             // there (bugs/2026-11-26_14-45-48)
             "R" if self.put_down_target().is_some() => {
@@ -2430,6 +2432,14 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
+    /// The rubber log aimed at within `REACH` that the knife in hand taps for latex (the server's `tap`).
+    pub(crate) fn tap_target(&self) -> Option<Block> {
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
+        let log = BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.name == "rubber log");
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::net::REACH;
+        (log && near && self.hand_tool()?.kind.as_deref() == Some("knife")).then_some(hit)
+    }
+
     /// The block the thing in hand farms (simple farming, the server's `farm`): dirt or grass a hoe tills, farmland
     /// a crop's item is planted on; the cell over it open, within `REACH`. Before eating: a potato aimed at
     /// farmland is planted, aimed elsewhere eaten.
@@ -2461,16 +2471,17 @@ impl App {
         (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
     }
 
-    /// A strike of the tool in hand on the aimed block (a prospect, a light, a till): told to the server; heard
+    /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard
     /// and seen here at once. No more than one every `items::STRIKE_WAIT_S` (a prospect `PROSPECT_WAIT_S`) and a
     /// tick, so a strike shown is never one the server's own wait drops for jitter.
     fn strike(&mut self) {
         let now = self.start.elapsed().as_secs_f64();
         // or of a prospecting tool (ADR 0138): the server's answer brings its knock
         let prospect = self.prospect_target();
-        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::STRIKE_WAIT_S };
+        let tap = self.tap_target();
+        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else if tap.is_some() { engine::items::TAP_WAIT_S } else { engine::items::STRIKE_WAIT_S };
         let (kindle, farm) = (self.kindle_target(), self.farm_target());
-        let Some(hit) = prospect.or(kindle).or(farm).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
+        let Some(hit) = prospect.or(kindle).or(farm).or(tap).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {

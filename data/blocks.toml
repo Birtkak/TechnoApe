@@ -3543,3 +3543,36 @@ sound = "dirt"
 colour = [0.70, 0.66, 0.42]
 colour2 = [0.52, 0.48, 0.28]
 pattern = "planks"
+
+# The rubber tree (the developer, 2026-12-09): its log (smooth grey bark, latex under it) and its glossy dark leaves,
+# evergreen; unpainted drafts as the trees of ADR 0092 were.
+[[block]]
+id = 420
+name = "rubber log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
+wood = true
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.52, 0.49, 0.42]
+pattern = "plain"
+contrast = 1.4
+colour2 = [0.30, 0.27, 0.22]
+
+[[block]]
+id = 421
+name = "rubber leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, dense = 0.9, light = 0.6 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.12, 0.34, 0.12]
+pattern = "leaves"

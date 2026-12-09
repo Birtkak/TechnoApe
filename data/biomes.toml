@@ -135,6 +135,18 @@ leaves = "bamboo leaves"
 height = [6, 12]
 radius = 2
 
+# The rubber tree (the developer, 2026-12-09): a tall straight trunk forking high, in the rain forest only.
+[[plant]]
+name = "rubber tree"
+shape = "round"
+trunk = "rubber log"
+leaves = "rubber leaves"
+height = [9, 15]
+radius = 4
+fork = 0.6
+limbs = 3
+warm = 20.0
+
 [[biome]]
 name = "ice"
 # an ice sheet under its snow, blue ice where the wind scours it bare (ADR 0107); the sea's sheet is ice
@@ -213,7 +225,7 @@ name = "rain forest"
 top = "jungle grass"
 band = "dirt"
 rock = "stone"
-plants = [["jungle tree", 0.34], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2]]
+plants = [["jungle tree", 0.30], ["rubber tree", 0.06], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2]]
 clutter = [["twigs", 5], ["stick", 1.75], ["mushroom", 1.05], ["flint", 2.1]]
 undergrowth = [["fern", 35.0], ["short grass", 15.0]]
 

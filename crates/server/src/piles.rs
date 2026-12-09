@@ -215,6 +215,10 @@ impl Server {
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
+        // a knife on a standing rubber tree's log taps its latex (the developer, 2026-12-09)
+        if self.clients[i].tool().is_some_and(|t| t.kind.as_deref() == Some("knife")) && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "rubber log") {
+            return self.tap(i, at);
+        }
         // a fire tool lights a fire (ADR 0283), in creative too (`Client::tool` is survival's only)
         let c = &self.clients[i];
         if items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.kindles()) {
@@ -344,6 +348,38 @@ impl Server {
         }
         (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
         c.link.send(ToClient::Prospect(heard, way));
+    }
+
+    /// Client i taps the rubber log `at` with the knife in hand: alive, within reach, at most once every
+    /// `items::TAP_WAIT_S` (the prospecting strike's clock: one strike answered at a time). A latex goes into the pack,
+    /// or at the feet when it is full; the knife wears a use; the tree stays.
+    fn tap(&mut self, i: usize, at: Block) {
+        let wait = (items::TAP_WAIT_S * TICK_HZ).round() as u64;
+        let feet = self.clients[i].phys.pos;
+        let near = self.valid_shape(&Shape::one(at), AIR, feet);
+        let (tick, c) = (self.tick, &self.clients[i]);
+        let Some(latex) = ITEMS.named("latex") else { return };
+        if !near || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
+            return;
+        }
+        let c = &mut self.clients[i];
+        let k = c.hand as usize;
+        let worn = c.slots[k].map_or(AIR, |s| s.item);
+        if items::wear(&mut c.slots[k]) {
+            *self.item_made.entry(worn).or_default() -= 1;
+            *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
+            self.events.push(Event::Worn { item: worn, by: c.player.id });
+            if let Some(l) = c.slots[k] {
+                *self.item_made.entry(l.item).or_default() += 1;
+            }
+        }
+        let over = items::give(&mut c.slots, Stack::new(latex, 1));
+        (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
+        *self.item_made.entry(latex).or_default() += 1;
+        if over > 0 {
+            let b = self.world.block_at(feet + phys::up(&self.world, feet) * 0.3);
+            self.lay(b, vec![Stack::new(latex, over)], (0, 0));
+        }
     }
 
     /// Client i takes its crafting grid's output up to `n` times (`ToServer::Craft`, ADR 0140):

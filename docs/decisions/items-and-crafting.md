@@ -1241,6 +1241,17 @@ The developer's calls after a review of every recipe:
   fuel slot). A test holds that no fuel without carbon makes steel.
 Open: rubber (rubber trees, latex, insulated cable), leaf decay and saplings are the next round.
 
+### Rubber: the rubber tree, tapped latex, insulated cable [0412, 2026-12-09]
+The developer: "let's add rubber trees". The `rubber tree` (a plant row, shape round, 9 to 15 blocks, its own `rubber log`
+420 and evergreen `rubber leaves` 421) grows in the rain forest only (0.06 of its spots, the jungle tree's share 0.34 to
+0.30), where the year's mean is 20 C or more. A knife (any) struck on a rubber log (the place button, R) taps a
+`latex` (0.5 kg) into the pack, the tree kept, a use of the knife, one every `items::TAP_WAIT_S` (2 s, a taste default).
+Two latex cure in any fire at 120 C to a `rubber` (1 kg). `copper cable` is three coils over a rubber (was three coils
+alone, a renamed wire). The rubber log is a log as the others: bench, planks, charcoal, fuel, the sawmill.
+Alternatives rejected: latex cut from a felled log at the bench (a grid keeps matter: a latex would have weighed a
+quarter of a 600 kg log); vulcanising (no sulphur yet: a shortcut).
+Open: leaf decay and saplings (the developer: "we will need leaf decay like mc and saplings then").
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

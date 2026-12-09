@@ -355,6 +355,8 @@ pub const PROSPECT_MAX: f32 = 64.0;
 pub const HAMMER_REACH: f32 = 1.5;
 /// Seconds between two prospecting strikes that are answered.
 pub const PROSPECT_WAIT_S: f64 = 1.0;
+/// Seconds between two taps of a rubber tree that give latex (the developer, 2026-12-09). A taste default.
+pub const TAP_WAIT_S: f64 = 2.0;
 
 impl Tool {
     /// A prospecting strike's range with it, metres: a pick's or an every-kind tool's whose head reaches, a

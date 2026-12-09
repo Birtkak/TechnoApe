@@ -1191,4 +1191,25 @@ seconds=8
         let d = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("fibre bedroll")).unwrap();
         assert!(d.lie && d.seat, "lain on, it is a sleeping place");
     }
+
+    /// Rubber (the developer, 2026-12-09: "let's add rubber trees"): the rain forest grows rubber trees; a knife struck
+    /// on a standing rubber log taps latex (the server's), latex cures to rubber in a fire, and copper cable is wire in rubber. The rubber log
+    /// is a log as the others are: a bench, planks, charcoal and fuel.
+    #[test]
+    fn rubber_trees_give_latex_that_cures_to_the_cables_rubber() {
+        let rows = &*crate::biomes::ROWS;
+        let tree = rows.plants.iter().position(|p| p.name == "rubber tree").expect("a rubber tree row");
+        let rain = rows.biomes.iter().find(|b| b.name == "rain forest").unwrap();
+        assert!(rain.plants.iter().any(|(p, share)| *p == tree && *share > 0.0), "grows in the rain forest");
+        let log = id("rubber log");
+        // (latex is tapped from the standing tree, the server's strike: no recipe)
+        assert!(RECIPES.making(id("latex")).is_none());
+        let cure = RECIPES.works.iter().find(|w| w.out.0 == id("rubber")).expect("rubber from latex");
+        assert_eq!(cure.input.0, id("latex"));
+        let cable = RECIPES.named("copper cable").unwrap();
+        assert!(cable.cells.iter().flatten().any(|c| c == &[id("rubber")]), "insulated");
+        assert!(RECIPES.named("workbench").unwrap().cells.iter().flatten().any(|c| c.contains(&log)), "a log for the bench");
+        assert!(RECIPES.named("planks").unwrap().cells.iter().flatten().any(|c| c.contains(&log)), "sawn to planks");
+        assert!(RECIPES.fuel(log).is_some() && RECIPES.works.iter().any(|w| w.input.0 == log && w.out.0 == id("charcoal")), "burns and chars");
+    }
 }

@@ -377,7 +377,7 @@ mod tests {
     #[test]
     fn a_log_in_a_fire_turns_to_charcoal_and_charcoal_burns_past_a_bloomerys_heat() {
         let coal = id("charcoal");
-        for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
+        for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] {
             let w = RECIPES.works.iter().find(|w| w.input.0 == id(log) && w.mould.is_none()).unwrap_or_else(|| panic!("no charcoal from {log}"));
             assert_eq!((w.input.1, w.with, w.out, w.heat), (1, None, (coal, 1), 400.0), "{log}");
         }

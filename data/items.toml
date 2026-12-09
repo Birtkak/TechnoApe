@@ -612,6 +612,22 @@ tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fue
 
 # Charcoal (ADR 0284): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
 # hotter than coal, the bloomery's (data/recipes.toml).
+# Rubber (the developer, 2026-12-09): latex tapped from a standing rubber tree (a knife struck on its log, the
+# tree kept), cured in a fire to rubber, the copper cable's insulation.
+[[item]]
+name = "latex"
+density = 950
+mass = 0.5
+look = "snow"
+tip = ["The rubber tree's milk: strike a knife on its log", "yellow: Cures in a fire to rubber, two to one"]
+
+[[item]]
+name = "rubber"
+density = 1100
+mass = 1.0
+look = "basalt"
+tip = ["Cured latex: soft and tough", "yellow: Wraps copper wire into cable"]
+
 [[item]]
 name = "charcoal"
 density = 400

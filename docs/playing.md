@@ -267,5 +267,5 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (12 s). A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
-  trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils make 3 copper cable, one and
+  trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils over a rubber make 3 copper cable (rubber: strike a knife on a rubber tree's log, R, for a latex every 2 s, the tree kept; the rubber tree grows in the rain forest; two latex in any fire's In cure to a rubber; ADR 0412), one and
   a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.

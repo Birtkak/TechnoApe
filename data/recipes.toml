@@ -12,7 +12,7 @@
 [[recipe]]
 name = "workbench"
 grid = ["FF", "LL"]
-key = { F = "flint", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
+key = { F = "flint", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
 out = ["workbench", 1]
 
 # Hafted flint tools (ADR 0213): flint bound (R, plant fibre) on a stick at the workbench; the knife by hand.
@@ -65,7 +65,7 @@ out = ["copper saw", 1]
 [[recipe]]
 name = "planks"
 grid = ["W", "L"]
-key = { W = "copper saw", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
+key = { W = "copper saw", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
 keep = "W"
 out = ["planks", 4]
 
@@ -359,9 +359,10 @@ key = { G = "glass", C = "copper wire" }
 out = ["electric lamp", 1]
 
 [[recipe]]
+# (insulated: wire in rubber, the developer 2026-12-09; it was bare wire renamed)
 name = "copper cable"
-grid = ["CCC"]
-key = { C = "copper wire" }
+grid = ["CCC", " R "]
+key = { C = "copper wire", R = "rubber" }
 out = ["copper cable", 3]
 
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
@@ -446,6 +447,11 @@ heat = 1150
 
 [[fuel]]
 item = "palm log"
+seconds = 40
+heat = 1150
+
+[[fuel]]
+item = "rubber log"
 seconds = 40
 heat = 1150
 
@@ -575,6 +581,13 @@ seconds = 20
 [[melt]]
 name = "charcoal from palm log"
 in = ["palm log", 1]
+out = ["charcoal", 1]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from rubber log"
+in = ["rubber log", 1]
 out = ["charcoal", 1]
 heat = 400
 seconds = 20
@@ -1349,6 +1362,23 @@ heat = 1
 seconds = 3
 machine = "sawmill"
 
+[[melt]]
+name = "saw rubber log"
+in = ["rubber log", 1]
+out = ["planks", 4]
+heat = 1
+seconds = 3
+machine = "sawmill"
+
+# Rubber (the developer, 2026-12-09: "let's add rubber trees"): latex cures to rubber in any fire, two to one, as a
+# tapper's smoked sheet. shortcut: no vulcanising (sulphur); it is the cable's and later the seals' rubber.
+[[melt]]
+name = "rubber"
+in = ["latex", 2]
+out = ["rubber", 1]
+heat = 120
+seconds = 20
+
 # The trip hammer (ADR 0399): driven as the crusher. An ingot gives a plate of its weight.
 [[furnace]]
 block = "trip hammer"
@@ -1530,7 +1560,7 @@ out = ["conveyor", 4]
 [[recipe]]
 name = "steam digger"
 grid = ["LIL", "GSG", "LPL"]
-key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"], I = "steel ingot", G = "bronze cog", S = "wooden shaft", P = "steel plate" }
+key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"], I = "steel ingot", G = "bronze cog", S = "wooden shaft", P = "steel plate" }
 out = ["steam digger", 1]
 
 # Rails and carts (ADR 0402): iron on sticks; the driven rail, a belt of cogs on a shaft; a tub of iron plates, and a chest on one.
