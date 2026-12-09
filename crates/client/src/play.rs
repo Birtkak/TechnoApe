@@ -3523,7 +3523,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "structure".into(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));
