@@ -48,7 +48,7 @@ fn count(slots: &[Slot], item: &str) -> u32 {
 
 /// A wheel in a brisk stream spins the line up; the three rubble blocks go down the chutes, are crushed into four
 /// sacks and each sack melted into an ingot, which comes down into the bottom chest: a third more copper than the
-/// rubble gave by hand (ADR 0414). The shaft's work balances, and every player is told the wheel turns.
+/// rubble gave by hand (ADR 0415). The shaft's work balances, and every player is told the wheel turns.
 #[test]
 fn a_wheel_driven_line_turns_ore_into_ingots_untouched() {
     let (mut s, links) = server_with(1);
