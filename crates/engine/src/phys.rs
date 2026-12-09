@@ -412,8 +412,8 @@ fn ledge(world: &World, p: &Player, dir: DVec3) -> bool {
         })
     };
     let solid = |h: f64| any(h, |d| d.solid);
-    // (a fence is no ledge, ADR 0416: nothing hops onto one, an animal or the auto jump)
-    solid(0.5 * BLOCK) && !any(0.5 * BLOCK, |d| d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
+    // (a fence is no ledge, ADR 0416: nothing hops onto one, an animal or the auto jump; a block beside it still is)
+    any(0.5 * BLOCK, |d| d.solid && !d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
 }
 
 /// Whether a player at `pos` (moving `step` metres this step) is held by a body whose ground is not in yet (step

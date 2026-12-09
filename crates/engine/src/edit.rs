@@ -427,7 +427,8 @@ fn upright_shaft(m: u16) -> bool {
 /// client's turn.
 pub fn turns_into(m: u16, put: u16) -> bool {
     let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some()));
-    BLOCKS.get(put).is_some() && turned_of(put) == base && !two_cells
+    // (a turn of the item's own row, ADR 0416: never its open twin, which only a swing makes)
+    BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base)) && turned_of(put) == base && !two_cells
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
@@ -589,6 +590,11 @@ mod tests {
             }
         }
         assert!(!turns_into(id("wooden gate"), id("wattle gate 1")) && !turns_into(id("wooden fence"), id("wooden gate")));
+        // (the review of family 1: a client may not put a gate or a hatch down already open)
+        for open in ["open wooden gate", "open wooden gate 1", "open wooden trapdoor 2", "open iron hatch"] {
+            let item = turned_of(id(open));
+            assert!(!turns_into(item, id(open)), "{open}");
+        }
     }
 
     /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
