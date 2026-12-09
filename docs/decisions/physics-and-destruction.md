@@ -152,7 +152,10 @@ Records are saved and sent to a joining client (`ToClient::Melts`). A step drops
 ran over, and a record told twice changes nothing: in singleplayer the client's bodies are the server's own.
 - Ore outcrops still show through melted ground: the ore ledger counts them.
 - With the clock set back to before a melt, the melt is over and cold.
-- Open: who dies on a planet still molten wakes at the spawn on glowing ground, and burns again.
+- **Who dies with no bed wakes somewhere safe** (the developer, 2026-12-09: "Yes, somewhere safe"): while the spawn glows,
+  on the nearest ground that does not (rings 8 m apart out to 1 km, `Server::wake_point`); while the whole planet is a
+  magma sea it stays dead, carrying all, told why, and wakes once it has crusted over (15 minutes after the strike), or later if no ground within 1 km is cold
+  yet. Every respawn asked while the sea lasts returns at once; the search runs only once the ground has crusted.
 - **A save of a world with a broken planet no longer loads**, and says so.
 - Rejected: going on with the pieces (their cost was in every system: gravity, streaming, drawing, saves); live lava over
   the surface (the liquids cannot hold a planet of it).

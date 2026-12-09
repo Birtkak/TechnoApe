@@ -9,6 +9,18 @@ const CHARTS_MAX: usize = 1 << 20;
 /// cell dug out, a snow layer or a torch there meanwhile does not send a big crater's dig onto the tick.
 const NEAR_FORESEEN: f64 = 4.0;
 
+/// The cells a tick's march of a player's felt rays may look at: whole rays, enough that a set of `RAYS` is done within
+/// `AIR_EVERY` ticks even when every ray looks at its most (`RAY_CELLS`).
+pub(crate) const FELT_PROBES: u64 = engine::world::RAY_CELLS * engine::world::RAYS.div_ceil(engine::net::AIR_EVERY as usize) as u64;
+
+/// The live air's temperature at a player's place for its felt temperature, on Terra with weather (else None: the
+/// baked climate's).
+pub(crate) fn felt_live(world: &World, weather: Option<&engine::weather::Weather>, pos: DVec3) -> Option<f64> {
+    let b = &world.bodies[0];
+    let rel = pos - b.centre;
+    weather.filter(|_| world.frame_at(pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
+}
+
 impl Server {
     /// Player i's radiation dose rate now, mSv a second of the world's clock (`radiation::rate`; 0 while creative,
     /// a spectator or dead), for any system that asks.
@@ -187,6 +199,7 @@ impl Server {
                 air: vitals::AirClock::default(),
                 core: vitals::Core::default(),
                 felt: None,
+                rays: Default::default(),
                 sublimed: 0.0,
                 dose: Default::default(),
                 shade: [0.0; 2],
@@ -425,8 +438,12 @@ impl Server {
                         (c.creative, c.inv_dirty) = (on && admin, true);
                     }
                     Recv::Msg(ToServer::Chat(text)) => self.chat(i, &text, &mut changed),
-                    Recv::Msg(ToServer::Respawn) => {
-                        if self.clients[i].vitals.dead.is_some() {
+                    Recv::Msg(ToServer::Respawn) if self.clients[i].vitals.dead.is_some() => {
+                        // it wakes at its sleeping place while it is one and the ape fits on it, else at the spawn
+                        // (or, while the ground there still glows from a melt, the nearest cold ground: `wake_point`),
+                        // and forgets it; with nowhere it stays dead, carrying all, until the melt crusts over
+                        let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
+                        if let Some(p) = home.map(|b| vitals::wake_at(&self.world, b)).or_else(|| self.wake_point()) {
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
@@ -452,19 +469,20 @@ impl Server {
                                 self.clients[i].marks.death = laid;
                             }
                             self.clients[i].inv_dirty = true;
-                            // it wakes at its sleeping place while it is one and the ape fits on it, else at the
-                            // spawn, and forgets it
-                            let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
                             self.clients[i].marks.home = home;
-                            let p = home.map_or_else(|| self.spawn(), |b| vitals::wake_at(&self.world, b));
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
                             self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
+                            // (a set begun where it died is not the spawn's)
+                            self.clients[i].rays = Default::default();
                             self.clients[i].dose = Default::default();
+                        } else {
+                            self.clients[i].link.send(ToClient::Chat("the ground is molten all round the spawn: you wake when it cools".into()));
                         }
                     }
+                    Recv::Msg(ToServer::Respawn) => {}
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
@@ -1133,17 +1151,22 @@ impl Server {
                     c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: (c.rad_rate * hour) as f32, storm });
                 }
             }
-            // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
-            // its rays at once, the live air's temperature there on Terra
-            // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
+            // the felt temperature at the eye (ADR 0296): a set of rays begun every AIR_EVERY ticks, the players
+            // spread over them, and marched a few a tick from where the eye is then, as the client does (a whole set
+            // in one tick was a spike), worked out when its last ray is in, with the live air's temperature there on
+            // Terra (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
             if c.spectator {
-                (c.core, c.felt) = (vitals::Core::default(), None);
-            } else if !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
+                (c.core, c.felt, c.rays) = (vitals::Core::default(), None, Default::default());
+            } else if !c.creative && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
-                let b = &self.world.bodies[0];
-                let rel = c.phys.pos - b.centre;
-                let live = self.weather.as_ref().filter(|_| self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(c.phys.pos).unwrap_or(0.0)).temp as f64);
-                c.felt = Some(self.world.felt(eye, live).temp);
+                self.world.march(eye, &mut c.rays, FELT_PROBES);
+                if c.rays.done >= engine::world::RAYS {
+                    c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, self.weather.as_ref(), c.phys.pos), &c.rays).temp);
+                    c.rays = Default::default();
+                }
+            }
+            if !c.spectator && !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
+                let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
                 // ice carried in the sun of a body without air goes to vapour (Luna's water): a block a stack's face
                 // in the sun sublimates at the energy balance (`phases::carried_sublimation`), each block gone booked
                 // out of the items
@@ -1484,7 +1507,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
     if c.creative {
-        (c.breath, c.core, c.felt, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default(), Default::default());
+        (c.breath, c.core, c.felt, c.rays, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, Default::default(), vitals::AirClock::default(), Default::default());
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
