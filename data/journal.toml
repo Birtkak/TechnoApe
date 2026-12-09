@@ -10,6 +10,8 @@
 # lines it sends out), `at` its cell on its age's map (column, row; left out, it stands on a shelf under the placed
 # ones), `icon` the block or item its node shows (left out, the first thing `known_by` has). A line runs from an
 # entry to each it `points_at`: place them so a line crosses no other node (leading right, or along a column).
+# `main = true` puts an entry on its age's main path (ADR 0408): a gold frame in the book, and a gold line between
+# two of them. The others are optional, framed in grey. A main entry should be led to by a main one.
 
 [[group]]
 name = "wood"
@@ -45,6 +47,7 @@ text = "Flint breaks into edges sharper than any other stone. Struck with anothe
 known_by = ["have:flint"]
 points_at = ["workbench"]
 group = "wood"
+main = true
 at = [0, 0]
 
 [[entry]]
@@ -56,6 +59,7 @@ text = "Tall grass and reeds cut by hand give fibre: strands to tie, braid and w
 known_by = ["have:plant fibre"]
 points_at = ["flint-tools"]
 group = "wood"
+main = true
 at = [1, 1]
 
 [[entry]]
@@ -68,6 +72,7 @@ noticed_by = ["look:block:clay"]
 known_by = ["have:clay"]
 points_at = ["crucible"]
 group = "fire"
+main = true
 at = [0, 3]
 
 [[entry]]
@@ -80,6 +85,7 @@ noticed_by = ["look:block:malachite", "look:block:copper gravel", "have:copper n
 known_by = ["have:copper ingot"]
 points_at = ["crucible", "bucket", "tin"]
 group = "metal"
+main = true
 at = [0, 4]
 
 [[entry]]
@@ -91,6 +97,7 @@ text = "A crucible of clay: five clay at a workbench make it raw, a campfire fir
 known_by = ["have:crucible"]
 points_at = ["clay-mould"]
 group = "fire"
+main = true
 at = [1, 3]
 
 [[entry]]
@@ -102,6 +109,7 @@ text = "Two flint laid over two logs make a workbench. At it the hands have room
 known_by = ["have:workbench"]
 points_at = ["flint-tools"]
 group = "wood"
+main = true
 at = [1, 0]
 
 [[entry]]
@@ -113,6 +121,7 @@ text = "Flint tied with plant fibre onto a stick at the workbench makes a pick, 
 noticed_by = ["have:stick"]
 known_by = ["have:flint pick", "have:flint axe", "have:flint shovel", "have:flint knife"]
 group = "wood"
+main = true
 at = [2, 0]
 
 [[entry]]
@@ -136,6 +145,7 @@ noticed_by = ["have:raw meat"]
 known_by = ["have:campfire", "have:cooked meat"]
 points_at = ["fire-making"]
 group = "fire"
+main = true
 at = [0, 2]
 
 [[entry]]
@@ -148,6 +158,7 @@ noticed_by = ["have:campfire", "have:crucible"]
 known_by = ["have:bow drill"]
 points_at = ["charcoal"]
 group = "fire"
+main = true
 at = [1, 2]
 
 [[entry]]
@@ -159,6 +170,7 @@ text = "Clay laid out in a shape makes a raw mould of that shape, fired on a cam
 known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mould", "have:knife blade mould", "have:hammer head mould", "have:saw blade mould", "have:hoe head mould"]
 points_at = ["copper-tools"]
 group = "fire"
+main = true
 at = [2, 3]
 
 [[entry]]
@@ -170,6 +182,7 @@ text = "A cast copper head above a stick makes a pick, axe, shovel, knife or ham
 known_by = ["have:copper pick", "have:copper axe", "have:copper shovel", "have:copper knife", "have:copper hammer", "have:copper saw"]
 points_at = ["planks"]
 group = "metal"
+main = true
 at = [3, 3]
 
 [[entry]]
@@ -180,7 +193,7 @@ question = "A saw would turn a log into boards."
 text = "The copper saw over a log cuts four planks and stays. Planks make chairs, tables, doors and chests at the workbench."
 noticed_by = ["have:copper saw"]
 known_by = ["have:planks"]
-points_at = ["chest"]
+points_at = ["chest", "crusher"]
 group = "wood"
 at = [4, 3]
 
@@ -236,6 +249,7 @@ noticed_by = ["have:campfire", "have:crucible"]
 known_by = ["have:charcoal"]
 points_at = ["bloomery"]
 group = "fire"
+main = true
 at = [2, 2]
 
 [[entry]]
@@ -248,6 +262,7 @@ noticed_by = ["look:block:bog iron", "look:block:hematite", "have:iron pebble", 
 known_by = ["have:bloomery"]
 points_at = ["iron-tools", "dynamo"]
 group = "metal"
+main = true
 at = [3, 2]
 
 [[entry]]
@@ -258,6 +273,7 @@ question = "Iron will not melt in a bloomery. How is it shaped?"
 text = "Iron ingots beaten onto sticks at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
 known_by = ["have:iron pick", "have:iron axe", "have:iron shovel", "have:iron knife", "have:iron hammer"]
 group = "metal"
+main = true
 at = [4, 2]
 
 [[entry]]
@@ -291,6 +307,7 @@ noticed_by = ["look:block:galena", "have:lead pebble"]
 known_by = ["have:lead ingot", "have:solder"]
 points_at = ["circuit"]
 group = "metal"
+main = true
 at = [4, 0]
 
 [[entry]]
@@ -302,6 +319,7 @@ text = "Iron plates wound with copper wire, on a turning shaft: a dynamo. Cable 
 known_by = ["have:dynamo"]
 points_at = ["circuit"]
 group = "power"
+main = true
 at = [4, 1]
 
 [[entry]]
@@ -312,4 +330,15 @@ question = "A wire carries power. Could it carry a choice?"
 text = "A glass bulb with a filament and a plate, pumped empty by a vacuum pump, lets a current through one way only. Two such tubes, copper wire and solder on planks make a circuit. The Steam Age is over."
 known_by = ["have:vacuum tube", "have:circuit"]
 group = "power"
+main = true
 at = [5, 1]
+
+[[entry]]
+name = "crusher"
+age = "steam"
+title = "The crusher"
+question = "Can a stone give more metal than a fire gets out of it?"
+text = "A plank frame over a stone bed, its roller toothed with copper: on a turning shaft it crushes ore rubble into twice its weight of crushed ore, faster the faster the shaft turns. You can do without it, but with it every stone gives two ingots."
+known_by = ["have:crusher"]
+group = "metal"
+at = [4, 4]

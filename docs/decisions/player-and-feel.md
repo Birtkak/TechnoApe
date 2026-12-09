@@ -686,6 +686,31 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - The UI scale setting still scales the whole HUD, the book with it.
 - Not done: a setting for the book's size alone.
 
+### The strip under the journal's map names what to do next [0407, 2026-12-09]
+- The developer's call: "I really dont think we need a legend for things like wood etc... maybe use that for
+  actual useful info".
+- The groups' legend is gone (a page still names its entry's group in its colour). In its strip: "NEXT" and the
+  titles of the tab's entries to do next, in the journal's order, as many as fit: not done, and every entry of
+  the tab that leads to them (`points_at`) done (`Book::next`). At first those are the entries nothing leads to.
+  "ALL DONE" when every entry of the tab is; no titles on a tab without leads (the recipes).
+- Replaces: 0403's "the groups' legend under it".
+- Not done: a click on a title to go to its entry; a check at load for a loop in `points_at` (two entries leading
+  to each other would never be next; the review's note, no row does).
+
+### The journal's main path is gold, the rest optional [0408, 2026-12-09]
+- The developer's call: "have our main path in the book have a golden border and the grey ones are basically
+  optional, like the crusher".
+- Data: a row's `main = true` puts its entry on its age's main path (left out: optional). The Steam Age's, Claude's
+  pick, to be corrected by the developer: flint, plant fibre, workbench, flint tools, campfire, fire making,
+  charcoal, clay, crucible, clay mould, copper, copper tools, bloomery, iron tools, lead, dynamo, circuit.
+  Optional: planks, chest, bucket, tin, bronze, food, wild crops, farming, and a new entry for the crusher (planks
+  lead to it: its recipe is planks, a copper ingot and stone). A test holds the path together: a main entry that anything leads to is led to by a main one.
+- The book: a main entry's frame is gold, an optional one's grey (a recipe's page too); a line between two main
+  entries is gold, any other grey; the group's colour stays as the tint inside the node and the group's name on
+  the page. The tooltip of an optional entry says "(optional)"; the NEXT strip names the main path's entries first.
+- Replaces: 0403's "a frame of its group's colour" and its lines in the group's colour.
+- Not done: the word on the page itself; gating anything on the main path.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
