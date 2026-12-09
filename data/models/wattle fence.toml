@@ -1,4 +1,4 @@
-# A draft wattle fence (Claude's, listed in data/drafts.txt): a block's model, ADR 0416. Painted
+# A draft wattle fence (Claude's, listed in data/drafts.txt): a block's model, ADR 0417. Painted
 # boxes at 32 px a metre (a wattle fence: a stake, rods woven to each side joined); made by tools/paint_building.py.
 colours = ["log"]
 

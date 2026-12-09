@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the building and decorating models (ADR 0416): data/models/<name>.toml as painted boxes and <name>.png their
+"""Make the building and decorating models (ADR 0417): data/models/<name>.toml as painted boxes and <name>.png their
 painting, at 32 pixels a metre, from data/palette.toml's colours (tools/paint_clutter.py's painter and paints).
 Every file goes on data/drafts.txt.
 
@@ -23,7 +23,7 @@ class Built(Parts):
     def write(self, colours, note):
         files = super().write(colours, note)
         path = pc.OUT / f"{self.name}.toml"
-        text = path.read_text(encoding="utf-8").replace("ADR 0374", "ADR 0416").replace("tools/paint_machines.py", "tools/paint_building.py")
+        text = path.read_text(encoding="utf-8").replace("ADR 0374", "ADR 0417").replace("tools/paint_machines.py", "tools/paint_building.py")
         path.write_text(text, encoding="utf-8")
         return files
 

@@ -412,7 +412,7 @@ fn ledge(world: &World, p: &Player, dir: DVec3) -> bool {
         })
     };
     let solid = |h: f64| any(h, |d| d.solid);
-    // (a fence is no ledge, ADR 0416: nothing hops onto one, an animal or the auto jump; a block beside it still is)
+    // (a fence is no ledge, ADR 0417: nothing hops onto one, an animal or the auto jump; a block beside it still is)
     any(0.5 * BLOCK, |d| d.solid && !d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
 }
 
@@ -1773,7 +1773,7 @@ mod tests {
         assert!(along(&p) > 4.0, "a jump clears it: {} m along", along(&p));
     }
 
-    /// ADR 0416: a fence a block high in the way is no ledge (what an animal hops, and the auto jump): the walk
+    /// ADR 0417: a fence a block high in the way is no ledge (what an animal hops, and the auto jump): the walk
     /// stops at it; the same wall of planks is hopped; an open gate in the fence is walked through.
     #[test]
     fn a_fence_is_not_hopped_and_an_open_gate_is_walked_through() {

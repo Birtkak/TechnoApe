@@ -1283,7 +1283,7 @@ rubble of an ore and gives 4 crushed ore (was 1 and 2), each still melting to an
 hand, not twice (ore-budget.md planned x1.5 for "crushed first"). A crushed ore weighs 30 kg (was 20), the rubble's
 weight kept; a work's seconds are three times as long, so a rubble takes as long as before.
 
-### Building and decorating: turned twins, fences that join, no journal page [0416, 2026-12-09]
+### Building and decorating: turned twins, fences that join, no journal page [0417, 2026-12-09]
 The developer's call (2026-12-09): "more building fun", and none of it in the journal ("it will get cluttered").
 Building things are block rows with a model, as the door (0213): their state is their block id, so a save and the
 wire carry nothing new. Four row keys in `data/blocks.toml`, each general:

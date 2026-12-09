@@ -1,4 +1,4 @@
-# A draft iron hatch (Claude's, listed in data/drafts.txt): a block's model, ADR 0416. Painted
+# A draft iron hatch (Claude's, listed in data/drafts.txt): a block's model, ADR 0417. Painted
 # boxes at 32 px a metre (an iron hatch, steel ribs and a ring); made by tools/paint_building.py.
 colours = ["hematite"]
 
