@@ -1336,6 +1336,17 @@ it is placed, the wooden one too (three twins a row; a door standing in an old s
 barred window in its top half), sliding door (two paper screens that slide to one side); glass pane (one twin);
 wooden window and wooden shutter (two leaves, swing open and are then walked through); iron bars (a fence). A swing
 sounds by material: `door`, `iron`, `slide`, `shutter`, `window`. Glass in a model is clear pixels (the models' cut-out).
+Family 3, things that hold things (2026-12-09, ids 702 to 712): a fifth row key, `shows = [[x, y, z, scale], ...]`
+(at most four): the places in its model's cell where a holder shows what it holds, a slot a place, turned with the
+row. The place button puts one of the stack in hand into its first free slot; with the hand empty or the holder
+full it gives the last one back (`Server::hold`). No new format: the server keeps the slots under the holder's cell
+among the chests' (`chests`, so a save holds them as a chest's and they lie there when the holder is dug) and tells
+every client as a pile's slots under that cell (`ToClient::Piles`, on a change and on joining); the client draws
+them at the row's places instead of in a pile's corners (`piles::lay`). It is no pile: nobody walking by picks it
+up. Flower pot (1), planter (3), wall shelf (3), display stand (1), tool rack (3), open crate (4); any item goes on
+any of them, drawn as it lies in a pile (a block's model, a sapling, stands).
+Alternatives rejected for family 3: a row a plant in a pot (only plants, a row each); a new message and a new save
+field for what is shown (two formats for what a pile's message already says).
 Alternatives rejected: a state beside the block id (a new field in saves and deltas for what ids already say);
 one row a turn written out (the ladder's way: 26 rows more for this family alone).
 Open: every one collides as its whole cell, so a fence is a block wide to a body and is jumped onto with the jump

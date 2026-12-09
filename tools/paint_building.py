@@ -277,7 +277,7 @@ def iron_bars():
 
 def holders():
     wood, clay, soil = pc.wood, (lambda seed: pc.rock("fired clay", seed)), (lambda seed: pc.rock("broadleaf bark", seed))
-    stone = lambda seed: pc.rock("pebble", seed)  # noqa: E731
+    stone = pc.stone
     written = []
     m = Built("flower pot")
     m.box((11, 0, 11), (10, 3, 10), clay("pot foot"))
@@ -305,11 +305,11 @@ def holders():
     m = Built("tool rack")
     for k, x in enumerate((2, 27)):
         for j, z in enumerate((5, 24)):
-            m.box((x, 0, z), (3, 16, 3), wood(("rack leg", k, j)))
-        m.box((x + 0.5, 13, 8), (2, 2, 16), wood(("rack tie", k)))
-    for j, z in enumerate((6.5, 15, 23.5)):
-        m.box((1, 15.5 if j != 1 else 15.25, z), (30, 1, 2), wood(("rack bar", j)))
-    written += m.write("log", "a rack of three bars on four legs: tools lie across it")
+            m.box((x, 0, z), (3, 13, 3), wood(("rack leg", k, j)))
+    m.box((1, 13, 4.5), (30, 2, 23), wood("rack board", 6))
+    for j, z in enumerate((4.75, 25.25)):
+        m.box((1.5, 15, z), (29, 1, 2), wood(("rack lip", j)))
+    written += m.write("log", "a low rack: a board with a lip on four legs, tools lie on it")
     m = Built("open crate")
     m.box((2, 0, 2), (28, 2, 28), wood("crate floor", 7))
     for k, z in enumerate((2, 28)):
