@@ -726,6 +726,28 @@ data/models/electric lamp lit.toml
 data/models/electric lamp lit.png
 data/models/fibre bedroll.toml
 data/models/fibre bedroll.png
+data/models/spruce sapling.toml
+data/models/spruce sapling.png
+data/models/broadleaf sapling.toml
+data/models/broadleaf sapling.png
+data/models/jungle tree sapling.toml
+data/models/jungle tree sapling.png
+data/models/acacia sapling.toml
+data/models/acacia sapling.png
+data/models/birch sapling.toml
+data/models/birch sapling.png
+data/models/oak sapling.toml
+data/models/oak sapling.png
+data/models/pine sapling.toml
+data/models/pine sapling.png
+data/models/willow sapling.toml
+data/models/willow sapling.png
+data/models/palm sapling.toml
+data/models/palm sapling.png
+data/models/bamboo sapling.toml
+data/models/bamboo sapling.png
+data/models/rubber tree sapling.toml
+data/models/rubber tree sapling.png
 data/models/wooden fence.toml
 data/models/wooden fence.png
 data/models/wattle fence.toml

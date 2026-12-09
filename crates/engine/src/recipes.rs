@@ -58,7 +58,7 @@ struct WorkRow {
 #[serde(deny_unknown_fields)]
 struct FuelRow {
     item: String,
-    seconds: f32,
+    energy: f64,
     heat: f32,
 }
 
@@ -76,7 +76,7 @@ struct FurnaceRow {
     crucible: Option<(String, f32)>,
     #[serde(default)]
     electric: bool,
-    /// Its fire's heat release, W (what it breathes); none for an electric one.
+    /// Its fire's heat release, W: how fast it burns its fuel, and what it breathes (an electric one breathes nothing).
     #[serde(default)]
     hrr: f64,
     /// Turned by a shaft, not fired (`FurnaceDef::driven`).
@@ -128,11 +128,12 @@ pub struct Work {
     pub energy: f64,
 }
 
-/// A fuel: one item burns `secs`, its fire heading for `heat` (C).
+/// A fuel (ADR 0414): one item gives `energy` (J), burned at its fire's power (`FurnaceDef::hrr`), the fire heading for
+/// `heat` (C).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fuel {
     pub item: u16,
-    pub secs: f32,
+    pub energy: f64,
     pub heat: f32,
 }
 
@@ -151,7 +152,8 @@ pub struct FurnaceDef {
     /// Electric in reality (the electrolyser, ADR 0366 amended): its fuel stands for the electrical energy booked, so
     /// it needs no oxygen; every other furnace's fire does (ADR 0311).
     pub electric: bool,
-    /// Its fire's heat release while it burns, W: the oxygen it breathes out of the air (`fire::J_PER_KG_O2`).
+    /// Its fire's heat release while it burns, W: a fuel item lasts its energy over it (ADR 0414), and it is the oxygen the
+    /// fire breathes out of the air (`fire::J_PER_KG_O2`).
     pub hrr: f64,
     /// Turned by a shaft, not fired (the crusher, ADR 0374): it takes no fuel and burns
     /// nothing; its works count their seconds at the share of its full rate its shaft gives (`Furnace::step`'s `drive`).
@@ -573,7 +575,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if fuels.iter().any(|o| o.item == it) {
             return Err(format!("{who}: the item twice"));
         }
-        fuels.push(Fuel { item: it, secs: secs(&who, r.seconds)?, heat: heat(&who, r.heat)? });
+        if !(r.energy > 0.0 && r.energy.is_finite()) {
+            return Err(format!("{who}: energy is J, over 0"));
+        }
+        fuels.push(Fuel { item: it, energy: r.energy, heat: heat(&who, r.heat)? });
     }
     let mut furnaces: Vec<FurnaceDef> = Vec::new();
     for r in &f.furnace {
@@ -588,7 +593,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
-        if !r.electric && !r.driven && !(r.hrr > 0.0 && r.hrr <= 10e6) {
+        if !r.driven && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
         let crucible = match &r.crucible {
@@ -884,7 +889,7 @@ seconds=8
         let two = alloy("a", "['copper ingot', 3]", "['tin ingot', 1]");
         assert_eq!(Recipes::parse(&format!("{two}{}", melt("t", "['tin ingot', 1]", "['flint', 1]", "")), &ITEMS).map(|r| r.works[0].with), Ok(Some((id("tin ingot"), 1))));
         let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\nhrr=20000\n");
-        let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nseconds={s}\nheat={h}\n");
+        let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nenergy={s}\nheat={h}\n");
         assert!(Recipes::parse(&format!("{}{}", furnace("campfire", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
         for (text, who, says) in [
             (melt("m", "['spoon', 2]", "['copper ingot', 1]", ""), "'m'", "no item 'spoon'"),
@@ -912,7 +917,9 @@ seconds=8
             (format!("{ok}{}", melt("n", "['copper gravel', 4]", "['copper ingot', 2]", "")), "'n'", "one input"),
             (fuel("spoon", "8", "700"), "'spoon'", "no item"),
             (format!("{}{}", fuel("stick", "8", "700"), fuel("stick", "9", "700")), "'stick'", "twice"),
-            (fuel("stick", "0", "700"), "'stick'", "seconds"),
+            (fuel("stick", "0", "700"), "'stick'", "energy"),
+            // (an electric furnace burns its fuel at a power too: ADR 0414)
+            (furnace("campfire", "1100").replace("hrr=20000", "electric=true"), "'campfire'", "hrr"),
             (fuel("stick", "8", "-1"), "'stick'", "heat"),
             (furnace("spoon", "1100"), "'spoon'", "no block"),
             (furnace("workbench", "1100"), "'workbench'", "crucible"),

@@ -704,7 +704,16 @@ from the crown, and with face steps only 27 of its leaves lay past 6. A test hol
 inside the reach. Leaves are the blocks named "... leaves" (the shrub is not).
 Shortcuts: the waits are not saved (a load leaves cut-off leaves hanging until the next change beside them);
 placed leaves fall as grown ones do (Minecraft keeps them); wood across a face's edge holds nothing; a crown of over 4096 leaves is left as it is.
-Open: saplings dropped from falling leaves.
+
+### Saplings [0416, 2026-12-09]
+The developer: "we will need leaf decay like mc and saplings then". Every tree with leaves has its sapling block, named
+`<plant> sapling` (blocks 422 to 432), the plant row it grows into found by that name: no new field. A leaf that
+decays drops its tree's sapling one time in 20, by its cell (Minecraft's share); breaking leaves by hand gives none.
+A sapling on dirt, grass or farmland grows, a share of 10/2400 at each of the crops' 10 s looks (a mean of 40
+minutes, a taste default), into its tree at once: its height and shape by the cell's hash, the tree's blocks only
+where air is. Saplings are found as the crops are (on the list `grow` looks at; a load finds them among the edits).
+Models: drafts, a stem and crossed sprigs in each leaves' green (`tools/paint_clutter.py`).
+Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any season and heat.
 
 ## No longer holds
 

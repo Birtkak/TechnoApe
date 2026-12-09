@@ -407,63 +407,73 @@ fall = 20
 hrr = 150000
 blast = ["bellows", 300]
 
-# Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
-# has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
-# (ADR 0283).
+# Fuels (ADR 0414): one item gives `energy` (J), its fire heading for `heat` (C). A fire burns it at its own power
+# (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 31 minutes in the campfire's 20 kW, 8 in the
+# bloomery's and the portable boiler's 75 kW, 4 in the blast furnace's 150 kW, 2 in the steel boiler's 300 kW.
+# The energy is the real heat of burning of what the item stands for, over the world's 300 (`interior::HEAT_PACE` x
+# `LIGHT`: what stored heat holds back runs 300 times real), not of its `mass` in data/items.toml:
+#   a log: a cubic metre of oak, 700 kg at 16 MJ/kg, 11.2 GJ: 37 MJ. Every kind of log the same (shortcut).
+#   charcoal: the quarter of that log's weight its charring leaves, 175 kg at 30 MJ/kg, 5.25 GJ: 17.5 MJ, so no
+#     charcoal gives more heat than its log (ADR 0409).
+#   a coal lump: half a block of coal (a block yields 2), 675 kg at 27 MJ/kg, 18.2 GJ: 60 MJ.
+#   a stick and tinder: taste defaults, a fifth of a log and three eighths of a stick as before (a real half kilo of
+#     stick would be 27 kJ, a second of campfire).
+# A furnace lights the next one only while it has something to work (an open fire always), and only once lit: a cold
+# one waits for a spark, the bow drill's (ADR 0283).
 [[fuel]]
 item = "tinder"
-seconds = 3
+energy = 2.8e6
 heat = 400
 
 [[fuel]]
 item = "stick"
-seconds = 8
+energy = 7.4e6
 heat = 700
 
 [[fuel]]
 item = "log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "birch log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "oak log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "pine log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "willow log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "palm log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "rubber log"
-seconds = 40
+energy = 37.0e6
 heat = 1150
 
 [[fuel]]
 item = "coal lump"
-seconds = 80
+energy = 60.0e6
 heat = 1300
 
 # Charcoal (ADR 0284): the one fuel past the bloomery's 1400 C.
 [[fuel]]
 item = "charcoal"
-seconds = 30
+energy = 17.5e6
 heat = 1450
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
@@ -979,6 +989,8 @@ top = 1450
 rise = 80
 fall = 25
 electric = true
+# the power it burns its hearth's fuel at, the bloomery's (taste default; it breathes none of it)
+hrr = 75000
 
 # Ice melted into a tank, by any fire: 50 kmol x 6.01 kJ/mol of fusion.
 [[melt]]
