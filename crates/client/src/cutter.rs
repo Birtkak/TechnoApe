@@ -1,4 +1,5 @@
-//! The BlockCutter's screen (ADR 0420): the shape being cut seen as 16 x 16 x 16 small cubes in its block's painting,
+//! The BlockCutter's screen (ADR 0420): the shape being cut seen as 8 x 8 x 8 cubes in its block's painting (each
+//! `GRAIN` a side of the shape's 16, so a click takes a cube big enough to aim at; shift takes its whole layer),
 //! turned by dragging, a cube under the pointer found by the same ray that draws it. The screen's parts and clicks
 //! are inventory.rs's (`Screen::Cutter`); this is its picture and its state.
 use crate::sprite::Sprite;
@@ -10,6 +11,9 @@ use std::cell::RefCell;
 /// The buttons down the right of the view, in order: the history, the shape's quarter turns and mirrors (acting on
 /// the shape, drawn in the shape's colour, unlike the view's drag), Save and Craft.
 pub(crate) const BUTTONS: [&str; 10] = ["Undo", "Redo", "Turn X", "Turn Y", "Turn Z", "Flip X", "Flip Y", "Flip Z", "Save", "Craft"];
+/// The shape's small cubes a side of one cube the screen cuts: 16 a side was too fine to aim at (the developer,
+/// 2026-12-09). Presets, turns and flips keep a shape on this grain.
+pub(crate) const GRAIN: usize = 2;
 /// The view's look at first: from the front right, a little above.
 const YAW: f32 = 35.0;
 const PITCH: f32 = 30.0;
@@ -37,8 +41,8 @@ impl Cutter {
     }
 
     /// `shape` seen as the view looks, `n` pixels a side in the block's painting (`paint`, else `rgb`), the cube
-    /// `hover` lit; made once for what it shows.
-    pub(crate) fn picture(&self, shape: &Shape, n: u16, (yaw, pitch): (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<[usize; 3]>) -> Sprite {
+    /// `hover` lit (a box of small cubes, from and up to); made once for what it shows.
+    pub(crate) fn picture(&self, shape: &Shape, n: u16, (yaw, pitch): (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<Hover>) -> Sprite {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (shape, n, yaw.to_bits(), pitch.to_bits(), paint.map(|p| p.map(|p| p[0])), rgb, hover).hash(&mut h);
@@ -55,6 +59,22 @@ impl Cutter {
         pics.push((key, s.clone()));
         s
     }
+}
+
+/// The small cubes a click takes, from `lo` up to (not with) `hi`.
+pub(crate) type Hover = ([usize; 3], [usize; 3]);
+
+/// What a click on small cube `at`, hit on side `face`, takes: the grain's cube round it, or with `layer` every cube
+/// of its layer across the side it was hit on.
+pub(crate) fn reach(at: [usize; 3], face: usize, layer: bool) -> Hover {
+    let lo = at.map(|v| v / GRAIN * GRAIN);
+    let mut b = (lo, lo.map(|v| v + GRAIN));
+    if layer {
+        for a in (0..3).filter(|&a| a != face / 2) {
+            (b.0[a], b.1[a]) = (0, N);
+        }
+    }
+    b
 }
 
 /// Whether a press in the view (where it began, where it is) has become a drag: a few pixels off.
@@ -75,10 +95,11 @@ impl crate::app::App {
         } else if let Some((y, p)) = a.strip_prefix("look:").and_then(|s| s.split_once([',', ' '])) {
             (c.yaw, c.pitch) = (y.parse().unwrap_or(c.yaw), p.parse().unwrap_or(c.pitch));
             return;
-        } else if let Some(s) = a.strip_prefix("cube:") {
+        } else if let Some((layer, s)) = a.strip_prefix("cube:").map(|s| (false, s)).or(a.strip_prefix("layer:").map(|s| (true, s))) {
             let v: Vec<usize> = s.split([',', ' ']).filter_map(|v| v.parse().ok()).collect();
             let [x, y, z] = v[..] else { return };
-            let (u, w) = seen_at((c.yaw, c.pitch), [x, y, z]);
+            self.shift = layer;
+            let (u, w) = seen_at((c.yaw, c.pitch), [x, y, z].map(|v| v * GRAIN + GRAIN / 2));
             let b = l.cut_view;
             (b[0] + (u + 1.0) / 2.0 * b[2], b[1] + (1.0 - w) / 2.0 * b[3])
         } else if let Some(k) = a.strip_prefix("row:").and_then(|s| s.parse::<usize>().ok()) {
@@ -91,6 +112,7 @@ impl crate::app::App {
         self.pointer = (at.0 * l.k, at.1 * l.k);
         self.inv_click(false, false);
         self.inv_release();
+        self.shift = false;
     }
 
     /// The pointer moved with the cutter's view pressed: once it is a drag, the view turns with it (not the shape).
@@ -164,8 +186,8 @@ pub(crate) fn hit(shape: &Shape, look: (f32, f32), u: f32, v: f32) -> Option<([u
 
 /// `shape` seen from `look`, orthographic, `n` x `n`: each cube's side in its block's painting where it lies (the
 /// top's on the tops, the side's on the sides), shaded by which way it looks, a thin dark line where cubes meet, the
-/// cube `hover` lit.
-pub(crate) fn picture(shape: &Shape, n: u16, look: (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<[usize; 3]>) -> Sprite {
+/// cubes in `hover` lit; the lines are the grain's.
+pub(crate) fn picture(shape: &Shape, n: u16, look: (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<Hover>) -> Sprite {
     let mut runs: Vec<(u16, u16, u16, [u8; 4])> = Vec::new();
     for y in 0..n {
         for x in 0..n {
@@ -179,8 +201,11 @@ pub(crate) fn picture(shape: &Shape, n: u16, look: (f32, f32), paint: [Option<Pi
                 _ => [rgb[0], rgb[1], rgb[2], 255],
             };
             let shade = [0.8, 0.8, 1.0, 0.55, 0.9, 0.7][face];
-            let line = if a < 0.1 || a > 0.9 || b < 0.1 || b > 0.9 { 0.8 } else { 1.0 };
-            let lit = hover == Some(at);
+            let [ia, ib] = [[2, 1], [0, 2], [0, 1]][side];
+            let g = |v: f32, i: usize| ((at[i] % GRAIN) as f32 + v) / GRAIN as f32;
+            let (a, b) = (g(a, ia), g(b, ib));
+            let line = if a < 0.06 || a > 0.94 || b < 0.06 || b > 0.94 { 0.8 } else { 1.0 };
+            let lit = hover.is_some_and(|(lo, hi)| (0..3).all(|m| (lo[m]..hi[m]).contains(&at[m])));
             let k = shade * line;
             let px = [0, 1, 2].map(|m| {
                 let v = c[m] as f32 * k;
@@ -219,6 +244,22 @@ mod tests {
         assert!(hit(&slab, front, 0.0, 0.3).is_none(), "the upper half is empty");
         let pic = picture(&slab, 32, front, [None, None], [200, 100, 50], None);
         assert!(pic.at(16, 22).is_some() && pic.at(16, 10).is_none(), "the picture shows the lower half alone");
+    }
+
+    /// A click takes the grain's cube round the small cube hit; with shift its whole layer across the side hit; and
+    /// every preset lies on the grain, so a click never leaves part of a cube.
+    #[test]
+    fn a_click_takes_a_grain_cube_and_shift_its_layer() {
+        assert_eq!(reach([5, 0, 15], 4, false), ([4, 0, 14], [6, 2, 16]));
+        assert_eq!(reach([5, 0, 15], 4, true), ([0, 0, 14], [16, 16, 16]), "hit on +z: the front layer");
+        assert_eq!(reach([5, 3, 15], 2, true), ([0, 2, 0], [16, 4, 16]), "hit on +y: a level");
+        for p in engine::cut::PRESETS {
+            let s = Shape::preset(p).unwrap();
+            for (x, y, z) in engine::cut::cubes() {
+                let (lo, _) = reach([x, y, z], 0, false);
+                assert_eq!(s.get(x, y, z), s.get(lo[0], lo[1], lo[2]), "{p} at {x} {y} {z}");
+            }
+        }
     }
 
     /// A cube's middle seen through `seen_at` is that cube when nothing stands in front of it, from any look: what
