@@ -512,6 +512,87 @@ fn a_pump_keeps_a_boiler_full() {
     }
 }
 
+/// Copper pipes at `at(1)` to `at(n)`, set and noted.
+fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
+    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id("copper pipe"))).collect();
+    for &(b, m) in &pipes {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&pipes);
+    pipes.into_iter().map(|p| p.0).collect()
+}
+
+/// ADR 0418: a pump on a water wheel's shaft lifts the water under it into three copper pipes, and a portable boiler past
+/// their far end drinks from them; no unit of water is made or lost on the way.
+#[test]
+fn a_pump_fills_a_boiler_through_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+    let (pump, boiler) = (at(0, 0), at(0, 4));
+    let edits = [(at(2, 0), BLOCKS.id("water wheel")), (at(1, 0), BLOCKS.id("wooden shaft")), (pump, BLOCKS.id("pump")), (boiler, BLOCKS.id("portable boiler"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let pipes = lay_pipes(&mut s, |k| at(0, k), 3);
+    // a tank of water three under the pump
+    let pool = Block { pos: pump.pos - glam::IVec3::Z * 3, ..pump };
+    for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+        s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
+    }
+    let u = engine::liquid::U;
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * u, engine::fluids::WATER));
+    }
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack { payload: (u / 2) as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    s.furnaces.insert(key(boiler), f);
+    let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+    let ledger = s.water_ledger();
+    for _ in 0..45 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(left(&s) > u * 3 / 4, "{} of {u} in the boiler, the pipes {:?}", left(&s), pipes.iter().map(|p| s.pipes.net.units(*p)).collect::<Vec<_>>());
+}
+
+/// ADR 0418: a pipe dug while it holds water pours it out where it lay: nothing booked as removed, the ledger exact.
+#[test]
+fn a_pipe_dug_gives_its_water_back() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    let pipes = lay_pipes(&mut s, at, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[1], 3 * engine::pipes::FULL));
+    let (ledger, removed) = (s.water_ledger(), s.removed);
+    s.world.set_block(pipes[1], engine::blocks::AIR);
+    s.note_pipes(&[(pipes[1], engine::blocks::AIR)]);
+    assert_eq!((s.water_ledger(), s.removed), (ledger, removed), "the water lies where the pipe was");
+    wait(&mut s, 2.0);
+    assert_eq!(s.water_ledger(), ledger);
+    assert_eq!(s.pipes.net.units(pipes[1]), None);
+}
+
+/// ADR 0418: a save keeps each pipe's water, and the ledger with it.
+#[test]
+fn a_save_keeps_the_water_in_the_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let pipes = lay_pipes(&mut s, |dj| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air }, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[0], 3 * engine::pipes::FULL));
+    wait(&mut s, 0.5);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let water = |s: &Server| s.pipes.net.cells().collect::<Vec<_>>();
+    assert_eq!(water(&back), water(&s));
+    assert_eq!(back.water_ledger(), s.water_ledger());
+}
+
 /// ADR 0402: a clutch opened by hand parts the line: the crusher past it stands while the boiler turns on; shut again it turns, the spin
 /// shared out and the work balanced. Past a step gear the crusher turns twice as fast as the boiler, and everyone is told its pace.
 #[test]

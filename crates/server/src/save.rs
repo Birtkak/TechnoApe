@@ -54,6 +54,8 @@ const SCARS_BIT: u32 = 1 << 30;
 const CARTS_BIT: u32 = 1 << 29;
 /// `next`'s bit that says the melted ground follows the carts.
 const MELTS_BIT: u32 = 1 << 28;
+/// `next`'s bit that says the pipes' water (ADR 0418) follows the melted ground.
+const PIPES_BIT: u32 = 1 << 27;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
 /// heat; `Save<[u8; 2]>` is a 25, `Save<[u8; 2], ()>` a 24, `Save<[u8; 1], ()>` a 23, `Save<(), ()>` a 22 (`()` is no
@@ -146,6 +148,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// The ground impacts melted, after the carts, flagged by `MELTS_BIT`.
     #[serde(skip)]
     pub melts: Vec<(u16, engine::world::Melt)>,
+    /// The water in the pipes (ADR 0418), units by cell, after the melted ground, flagged by `PIPES_BIT`.
+    #[serde(skip)]
+    pub pipes: Vec<(Block, i64)>,
 }
 
 /// `Server::dev_heat`'s cells and `Server::dev_owed`.
@@ -165,7 +170,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new() }
     }
 }
 
@@ -437,8 +442,8 @@ impl Save21 {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes }
     }
 }
 
@@ -446,7 +451,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -502,6 +507,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if !self.melts.is_empty() {
                 bodies.next |= MELTS_BIT;
             }
+            if !self.pipes.is_empty() {
+                bodies.next |= PIPES_BIT;
+            }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -514,6 +522,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if !self.melts.is_empty() {
                 b.extend(postcard::to_allocvec(&self.melts).expect("the melted ground serialises"));
+            }
+            if !self.pipes.is_empty() {
+                b.extend(postcard::to_allocvec(&self.pipes).expect("the pipes' water serialises"));
             }
         }
         if let Some(l) = &self.land {
@@ -658,6 +669,22 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
+                                                                                                                                        // the pipes' water (ADR 0418), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & PIPES_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !PIPES_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
+                                                                                                                                                Ok((v, land)) => {
+                                                                                                                                                    s.pipes = v;
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's pipes' water unread, the pipes loaded empty: {e}");
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
                                                                                                                                         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
                                                                                                                                         if !land.is_empty() {
                                                                                                                                             match postcard::from_bytes(land) {
@@ -755,12 +782,13 @@ impl Save {
         let deleted = |id: u16| DELETED.iter().any(|d| d.0 == id);
         s.edits.iter_mut().filter(|e| deleted(e.1)).for_each(|e| e.1 = AIR);
         // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
-        // deleted item's (`items::DELETED`) none, its stacks empty slots
+        // deleted item's (`items::DELETED`) none, its stacks empty slots; an item that is a block now (the copper pipe, ADR
+        // 0418) that block
         let ids: Vec<(u16, Option<u16>)> = s
             .held
             .items
             .iter()
-            .filter_map(|(id, name)| match ITEMS.named(name).filter(|&n| n >= ITEM_BASE) {
+            .filter_map(|(id, name)| match ITEMS.named(name).filter(|&n| n != engine::blocks::AIR) {
                 Some(n) => Some(Ok((*id, Some(n)))),
                 None if items::DELETED.contains(&name.as_str()) => Some(Ok((*id, None))),
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),

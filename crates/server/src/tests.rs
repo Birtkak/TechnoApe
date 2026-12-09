@@ -7797,6 +7797,22 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }
 
+/// ADR 0418: the copper pipe was an item and is a block now. A save whose slots hold copper pipe items loads them as
+/// the block.
+#[test]
+fn a_save_holding_an_item_that_became_a_block_loads_it_as_the_block() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let mut save = s.snapshot();
+    let was = engine::items::ITEM_BASE + 3000;
+    save.held.items.push((was, "copper pipe".into()));
+    save.players[0].slots[0] = Some(Stack::new(was, 5));
+    let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
+    assert_eq!(back.players[0].slots[0].map(|s| (s.item, s.n)), Some((BLOCKS.id("copper pipe"), 5)));
+}
+
 /// What a player has charted on the map (bugs/2026-11-30_20-01-19: a survival player's map was blank again after a
 /// rejoin on a remote server): kept by name beside the save (`<save>.charts`) and sent back when it joins again.
 #[test]

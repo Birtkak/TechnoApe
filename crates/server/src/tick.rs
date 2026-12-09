@@ -169,6 +169,9 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            if !self.pipes.told.is_empty() {
+                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1)).collect()));
+            }
             link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
@@ -740,6 +743,7 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
+        self.note_pipes(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
@@ -1002,6 +1006,8 @@ impl Server {
         lap.mark("changed");
         // the shafts turn (the first machines): each crusher's drive for its furnace step
         self.pumps();
+        // the pipes' water, stepped as often as the water's (ADR 0418)
+        self.pipes(steps);
         self.shafts();
         self.furnaces();
         self.carts();

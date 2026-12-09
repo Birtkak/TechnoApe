@@ -349,6 +349,10 @@ pub enum ToClient {
     Turning(Vec<(Block, u8)>),
     /// The carts that are new or changed, and those gone (ADR 0402), to everyone; all of them to a joining client.
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
+    /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
+    /// each its fill, percent, and its pressure over the air's, hundredths of a bar; (0, 0) an empty pipe or one gone.
+    /// Last of the variants, so the others keep their numbers.
+    Pipes(Vec<(Block, u8, u16)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -571,6 +575,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Pipes(v) => v.iter().all(|(b, fill, _)| ok(b) && *fill <= 100),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
