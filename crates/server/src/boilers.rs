@@ -26,10 +26,13 @@ pub(super) struct Boilers {
 }
 
 impl Server {
-    /// The boilers that burst last tick broken: before the tick's edits wake what lay, hung or stood on them.
+    /// The boilers, pipes and tanks that burst last tick broken: before the tick's edits wake what lay, hung or stood on them.
     pub(super) fn bursts(&mut self, changed: &mut Vec<(Block, u16)>) {
         for b in std::mem::take(&mut self.boilers.burst) {
             self.burst(b, changed);
+        }
+        for b in std::mem::take(&mut self.pipes.burst) {
+            self.pipe_burst(b, changed);
         }
     }
 
@@ -74,7 +77,13 @@ impl Server {
         }
         self.events.push(Event::Burst { at: b });
         let mid = self.world.block_centre(Block { pos: b.pos + IVec3::Z, ..b });
-        let hurts = |p: DVec3| (BLAST_HURTS * (1.0 - p.distance(mid) / BLAST)).clamp(0.0, 255.0) as u8;
+        self.blast(b, mid, BLAST, BLAST_HURTS, "a bursting boiler");
+    }
+
+    /// A burst at `mid` (`b` its cell): who stands within `reach` m with nothing solid between, and the creatures there,
+    /// hurt by `hurt` at the middle, less further off; a death told as killed by `cause`.
+    pub(super) fn blast(&mut self, b: Block, mid: DVec3, reach: f64, hurt: f64, cause: &str) {
+        let hurts = |p: DVec3| (hurt * (1.0 - p.distance(mid) / reach)).clamp(0.0, 255.0) as u8;
         let mut deaths = Vec::new();
         for c in self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none()) {
             let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
@@ -83,7 +92,7 @@ impl Server {
                 continue;
             }
             let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
-            if c.vitals.hurt(items::armoured(&c.slots, n, &mut c.kept), || format!("{name} was killed by a bursting boiler")) {
+            if c.vitals.hurt(items::armoured(&c.slots, n, &mut c.kept), || format!("{name} was killed by {cause}")) {
                 deaths.extend(c.vitals.dead.clone());
             }
             c.inv_dirty = true;
