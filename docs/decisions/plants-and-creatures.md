@@ -695,6 +695,17 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum;
   the herds' bytes name the new kind, so recordings made before hash their herds otherwise (as with every kind added).
 
+### Leaf decay [0413, 2026-12-09]
+The developer: "we will need leaf decay like mc". A change beside leaves (a dig, a fall, a burn) looks at the leaves
+joined to them; those with no wood (a block with `wood = true`) within `LEAF_REACH` (6) steps through leaves fall
+to air within 6 s, each at its own share of the wait, at most 64 a tick, looked at again as it falls (a log put back
+holds them). A step is any of the 26 cells round, edges and corners too: the willow's curtains hang by their corners
+from the crown, and with face steps only 27 of its leaves lay past 6. A test holds every tree of `data/biomes.toml`
+inside the reach. Leaves are the blocks named "... leaves" (the shrub is not).
+Shortcuts: the waits are not saved (a load leaves cut-off leaves hanging until the next change beside them);
+placed leaves fall as grown ones do (Minecraft keeps them); a crown of over 4096 leaves is left as it is.
+Open: saplings dropped from falling leaves.
+
 ## No longer holds
 
 - 0229's wound as 2 voxels of two blood reds, set 1 voxel a side and half sunk: replaced by 0348's flat gash.
