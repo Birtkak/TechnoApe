@@ -1225,6 +1225,22 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   chat; nothing is locked behind it yet. The copper cable and the electric lamp have models now, a cable's arms to what it joins;
   both stay solid, so a cable through a wall still keeps water and gas out. A time warp hurries neither a dynamo's charge nor a machine's draw.
 
+### Recipes set right: forged iron, a charcoal a log, sawn shafts, a fibre bedroll [0409, 2026-12-09]
+The developer's calls after a review of every recipe:
+- **Iron and steel tools are forged:** each takes a hammer (copper, bronze, iron or steel; the hammer being made
+  takes any other) in its grid, kept and worn a use, as the saw over a log. Copper and bronze are cast; nothing is
+  shaped by hand any more.
+- **A log chars to one charcoal**, not two: two burned 60 s at 1450 C against the log's 40 s at 1150 C, heat from
+  nothing.
+- **The steel firebox has a grate of iron plate** where it had two bronze cogs: it has no moving parts.
+- **Wooden shafts are sawn:** two planks make two (were two logs, four, by hand before the saw).
+- **The fibre bedroll** (block 419): six plant fibre at the workbench, one cell, lain on it is Home as a bed is; the
+  first place to sleep before the saw (a bed needs planks). Its model a tied pallet whose top is the seat's height.
+- Steel kept as it was: its carbon is its fuel's. Blown, only coal (1600 C) and charcoal (1750 C) pass steel's 1540 C;
+  a log's 1450 C does not. A second input of charcoal would have stopped a chute feeding it (a chute puts a fuel in the
+  fuel slot). A test holds that no fuel without carbon makes steel.
+Open: rubber (rubber trees, latex, insulated cable), leaf decay and saplings are the next round.
+
 ## No longer holds
 
 - 0374's crusher as a stamp mill, and 0377's bearing and axle stub on its driven side: a roller on its own shaft (0391).

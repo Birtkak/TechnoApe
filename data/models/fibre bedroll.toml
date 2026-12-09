@@ -1,0 +1,33 @@
+# A draft fibre bedroll (Claude's, listed in data/drafts.txt): a block's model, ADR 2026-12-09 recipe calls. Painted
+# boxes at 32 px a metre (a fibre bedroll: a thick woven pallet on the ground, a rolled pillow); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 1.0]
+size = [26, 12, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 11.4, 2.0]
+size = [28, 3, 28]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [6.0, 14.4, 2.0]
+size = [20, 4, 7]
+uv = [0, 73]
+
+[[part.boxes]]
+at = [1.5, 0.0, 13.0]
+size = [29, 15, 2]
+uv = [54, 73]
+
+[[part.boxes]]
+at = [1.5, 0.0, 24.0]
+size = [29, 15, 2]
+uv = [0, 90]
