@@ -690,7 +690,7 @@ impl Server {
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
         let mut took = 0;
-        for b in cells {
+        for &b in &cells {
             if want <= 0 {
                 break;
             }
@@ -700,6 +700,11 @@ impl Server {
         }
         if took == 0 {
             return joules.min(j_unit);
+        }
+        // its steam seen over the whole ball the beam heats, every half second (the client's "steam" lasts 1.5 s), as
+        // lava's boil is (bugs/2026-12-09_19-03-28: "barely steam": the one or two cells scooped a tick showed it)
+        if self.tick % (TICK_HZ as u64 / 2) == 0 {
+            self.events.extend(cells.into_iter().map(|at| Event::Boil { at, kind: engine::fluids::WATER }));
         }
         *water.vapour.entry(engine::fluids::WATER).or_default() += took;
         self.gas_due.push((hit.before, engine::gas::H2O, took as f64 * kg_unit, tb));

@@ -143,6 +143,10 @@ fn a_heat_gun_boils_water_at_high_power() {
     let ms = t0.elapsed().as_secs_f64() * 1000.0 / TICK_HZ;
     let boiled = (vapour(&s) - v0) as f64 / U as f64;
     println!("heat gun on water at 10,000x: {ms:.1} ms a tick");
+    // its steam seen (bugs/2026-12-09_19-03-28: "barely steam coming from water"): the client told of the boil, in
+    // many cells, not one
+    let steam: std::collections::BTreeSet<_> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().filter_map(|e| if let engine::events::Event::Boil { at, .. } = e { Some((at.face, at.pos.to_array())) } else { None }).collect();
+    assert!(steam.len() >= 8, "{} cells of steam", steam.len());
     // 100 GW for a second: some 38 m3, as `boil`'s rule reckons it
     assert!(boiled > 30.0 && boiled < 45.0, "{boiled} m3 boiled");
     let _ = down;
