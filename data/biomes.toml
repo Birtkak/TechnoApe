@@ -135,7 +135,7 @@ leaves = "bamboo leaves"
 height = [6, 12]
 radius = 2
 
-# The rubber tree (the developer, 2026-12-09): a tall straight trunk under a narrow crown, in the rain forest only.
+# The rubber tree (the developer, 2026-12-09): a tall straight trunk forking high, in the rain forest only.
 [[plant]]
 name = "rubber tree"
 shape = "round"

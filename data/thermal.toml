@@ -77,7 +77,7 @@ blocks = ["ice", "dusty ice"]
 name = "wood"
 conduct = 0.14
 capacity = 1.0e6
-blocks = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "bamboo", "planks", "workbench",
+blocks = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log", "bamboo", "planks", "workbench",
     "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "chest", "bed",
     "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3",
     "ladder", "ladder 1", "ladder 2", "ladder 3"]
@@ -89,7 +89,7 @@ name = "plant"
 conduct = 0.05
 capacity = 0.18e6
 blocks = ["spruce leaves", "broadleaf leaves", "jungle leaves", "acacia leaves", "shrub", "birch leaves",
-    "oak leaves", "pine leaves", "willow leaves", "palm leaves", "bamboo leaves", "cactus"]
+    "oak leaves", "pine leaves", "willow leaves", "palm leaves", "rubber leaves", "bamboo leaves", "cactus"]
 
 # Bituminous coal: 0.26 W/(m K), 1350 kg/m3 x 1260 J/(kg K) (Engineering ToolBox).
 [[class]]

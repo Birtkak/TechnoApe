@@ -1070,7 +1070,7 @@ mod tests {
     fn the_species_grow_in_their_biomes() {
         let r = &*ROWS;
         let grows = |biome: u8, plant: &str| r.biomes[biome as usize].plants.iter().any(|&(i, s)| r.plants[i].name == plant && s > 0.0);
-        for (plant, log, leaves) in [("birch", "birch log", "birch leaves"), ("oak", "oak log", "oak leaves"), ("pine", "pine log", "pine leaves"), ("willow", "willow log", "willow leaves"), ("palm", "palm log", "palm leaves"), ("bamboo", "bamboo", "bamboo leaves")] {
+        for (plant, log, leaves) in [("birch", "birch log", "birch leaves"), ("oak", "oak log", "oak leaves"), ("pine", "pine log", "pine leaves"), ("willow", "willow log", "willow leaves"), ("palm", "palm log", "palm leaves"), ("rubber tree", "rubber log", "rubber leaves"), ("bamboo", "bamboo", "bamboo leaves")] {
             let p = r.plants.iter().find(|p| p.name == plant).unwrap_or_else(|| panic!("no plant {plant}"));
             assert_eq!((p.trunk, p.leaves), (BLOCKS.id(log), BLOCKS.id(leaves)), "{plant}");
         }
