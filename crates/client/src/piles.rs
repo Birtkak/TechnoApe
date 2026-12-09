@@ -110,6 +110,13 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
     (models, still, shades)
 }
 
+/// The nearest pile within `reach` of `me`: one lying on the ground, never what a holder shows under its own cell
+/// (ADR 0419, family 3: that is told as a pile's slots, and is no pile to open).
+pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Vec<Slot>>, me: DVec3, reach: f64) -> Option<Block> {
+    let lying = |b: &&Block| engine::blocks::BLOCKS.get(world.block(**b)).is_none_or(|d| d.shows.is_empty());
+    piles.keys().filter(lying).map(|b| (world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
+}
+
 /// The ground's texels a metre: a contact shadow steps in them, as the shadows do (ADR 0108).
 const TEXELS: f32 = 32.0;
 
@@ -305,6 +312,20 @@ mod tests {
         let floor = cubes[1].size / 2.0 - 0.5;
         assert!((cubes[1].p[2] - floor).abs() < 1e-6, "iron on the floor: {:?}", cubes[1].p);
         assert!((cubes[0].p[2] - floor - 0.5).abs() < 0.05, "the log half a cell up, at the surface: {:?}", cubes[0].p);
+    }
+
+    /// The review of family 3: the pile panel is the nearest lying pile's, not a nearer holder's.
+    #[test]
+    fn a_holder_is_no_pile_to_open() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let far = Block { pos: b.pos + glam::IVec3::new(2, 0, 0), ..b };
+        let stick = Some(Stack::new(ITEMS.named("stick").unwrap(), 1));
+        let piles: std::collections::HashMap<Block, Vec<Slot>> = [(b, vec![stick]), (far, vec![stick])].into_iter().collect();
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 4.0), Some(b));
+        w.set_block(b, engine::blocks::BLOCKS.id("wall shelf"));
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 4.0), Some(far));
+        assert_eq!(nearest(&w, &piles, w.block_centre(b), 0.5), None);
     }
 
     /// Family 3: what a holder holds is drawn at its row's places, turned with it, not in a pile's corners on the

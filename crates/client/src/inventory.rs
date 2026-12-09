@@ -1661,8 +1661,7 @@ impl App {
 
     /// The nearest pile in reach of the feet, if any.
     pub(crate) fn pile_near(&self) -> Option<Block> {
-        let me = self.me.pos;
-        self.piles.keys().map(|b| (self.world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= PILE_SHOWN).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
+        crate::piles::nearest(&self.world, &self.piles, self.me.pos, PILE_SHOWN)
     }
 
     /// The block whose window is open: a workbench, a furnace or a chest.
