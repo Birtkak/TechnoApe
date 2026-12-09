@@ -252,6 +252,20 @@ pub fn wind(over_air: f64, speed: f64, blow: f64) -> f32 {
     (0.03 + over_air.clamp(0.0, 400.0) / 400.0 * 0.2 + (speed - 8.0).max(0.0) / 150.0 + blow / 45.0).min(1.0) as f32
 }
 
+/// The wind's level split into `(breeze, wind)` rows: the soft code-made breeze up to 0.3, the recorded
+/// wind (intense) only over it, alone from 0.6 (a storm, a fall from high), by equal power between.
+pub fn wind_mix(level: f32) -> (f32, f32) {
+    let h = ((level - 0.3) / 0.3).clamp(0.0, 1.0);
+    let a = h * std::f32::consts::FRAC_PI_2;
+    if h == 0.0 {
+        (level, 0.0)
+    } else if h == 1.0 {
+        (0.0, level)
+    } else {
+        (level * a.cos(), level * a.sin())
+    }
+}
+
 /// A splash (the row `splash`) for feet that go into water `sink` metres a second: none for stepping or
 /// sinking in, louder and lower the faster. `(gain, pitch)`.
 pub fn splash(sink: f64) -> Option<(f32, f32)> {
@@ -2040,6 +2054,18 @@ mod tests {
         let (fast, storm) = (wind(30.0, 40.0, 1.6), wind(30.0, 0.0, 20.0));
         assert!(fast > 2.0 * stand && fast < 0.4 && storm > 3.0 * stand, "a long fall or fast flight and a storm are still heard: {fast} {storm}");
         assert!(wind(4000.0, 4000.0, 100.0) <= 1.0);
+    }
+
+    /// The developer, 2026-12-09: the recorded wind is intense, so only high wind plays it; a breeze the rest.
+    #[test]
+    fn a_breeze_most_of_the_time_the_recorded_wind_only_when_it_blows_hard() {
+        for level in [0.0, wind(30.0, 0.0, 1.6), wind(30.0, 40.0, 1.6), 0.3] {
+            assert_eq!(wind_mix(level), (level, 0.0), "standing, walking, a fast flight: the breeze alone at {level}");
+        }
+        let storm = wind(30.0, 0.0, 30.0);
+        assert_eq!(wind_mix(storm), (0.0, storm), "a storm: the recording alone");
+        let (b, g) = wind_mix(0.45);
+        assert!(b > 0.0 && g > 0.0 && ((b * b + g * g).sqrt() - 0.45).abs() < 1e-4, "between, both by equal power: {b} {g}");
     }
 
     /// Bug report 2026-11-26_14-48-01: a splash by how fast the feet hit the water.
