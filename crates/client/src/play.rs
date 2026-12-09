@@ -1331,6 +1331,9 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
+            // the cutter by script (ADR 0415): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x,y,z,
+            // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
+            a if a.starts_with("cutter:") && self.menu == Some(Menu::Inventory) => self.cutter_act(&a[7..]),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open)
             a if a.starts_with("sslot:") && self.menu == Some(Menu::Inventory) => {
                 let l = self.inv_layout();
@@ -1512,6 +1515,8 @@ impl App {
             (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
             (4 + *k, t, if words { 32 } else { 6 }, if words { any } else { number })
+        } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
+            (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
         } else {

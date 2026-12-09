@@ -506,6 +506,51 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
     Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint))
 }
 
+/// A BlockCutter's piece as it lies (ADR 0415), named `held:cut:<id>`: a box for each of its boxes (`Cuts::boxes`),
+/// a small cube a model pixel (drawn at scale 2: 16 to the cell), each box's net of its own painted where its faces
+/// lie in the block (the top's painting on the tops, the side's on the sides), so the cut faces carry on the block's
+/// pattern. None for a block with no painting (the plain cut model, data/models/cut.toml, draws it).
+pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
+    let [top, side] = crate::gpu::painting(BLOCKS.get(c.block)?);
+    let top = top?;
+    let side = side.unwrap_or(top);
+    let boxes = c.shape.turned(c.turn).boxes();
+    // each box's net in its own 64 x 32 band (a box is at most 16 x 16 x 16)
+    let mut px = vec![[0u8; 4]; 64 * 32 * boxes.len()];
+    let mut bxs = Vec::new();
+    for (k, &(at, size)) in boxes.iter().enumerate() {
+        let b = Bx { at: [at[0] as f32 + 8.0, at[1] as f32, at[2] as f32 + 8.0], size: size.map(u32::from), turn: [0.0; 3], uv: [0, 32 * k as u32] };
+        let s = glam::Vec3::from(size.map(f32::from));
+        let (x, y, z) = (glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z);
+        // the faces' corners and edges as `Bx::pixel_quads` lays them: +x -x +y -y +z -z
+        let faces = [(s, -z * s.z, -y * s.y), (glam::Vec3::new(0.0, s.y, 0.0), z * s.z, -y * s.y), (glam::Vec3::new(0.0, s.y, 0.0), x * s.x, z * s.z), (glam::Vec3::new(0.0, 0.0, s.z), x * s.x, -z * s.z), (glam::Vec3::new(0.0, s.y, s.z), x * s.x, -y * s.y), (glam::Vec3::new(s.x, s.y, 0.0), -x * s.x, -y * s.y)];
+        for (f, (r, &(o, eu, ev))) in b.rects().iter().zip(&faces).enumerate() {
+            let n = [x, -x, y, -y, z, -z][f] * 0.5;
+            for (u, v) in (0..r[3]).flat_map(|v| (0..r[2]).map(move |u| (u, v))) {
+                // the small cube under this pixel, in the cell
+                let q = o + eu * ((u as f32 + 0.5) / r[2] as f32) + ev * ((v as f32 + 0.5) / r[3] as f32) - n + glam::Vec3::from(at.map(f32::from));
+                let [cx, cy, cz] = q.floor().clamp(glam::Vec3::ZERO, glam::Vec3::splat(15.0)).to_array().map(|v| v as usize);
+                px[((r[1] + v) * 64 + r[0] + u) as usize] = if f / 2 == 1 { top[cz * 16 + cx] } else { side[(15 - cy) * 16 + if f / 2 == 0 { cz } else { cx }] };
+            }
+        }
+        bxs.push(b);
+    }
+    let model = Model {
+        colours: Vec::new(),
+        item: None,
+        parts: vec![Part { name: "piece".into(), parent: String::new(), at: [0; 3], pivot: [0.0; 3], size: [1, 1, 1], voxels: ".".into(), turn: [0.0; 3], boxes: bxs, cells: vec![0] }],
+        points: Vec::new(),
+        clips: Vec::new(),
+        rgb: Vec::new(),
+        up: vec![None],
+    };
+    let paint = Painting { w: 64, h: 32 * boxes.len() as u32, px };
+    Some(Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint)))
+}
+
+/// The name prefix of a piece's model in `want_held` (`cut_model`).
+pub const CUT: &str = "cut:";
+
 /// The painting net `Bx::rects` reads for a 16 x 16 x 16 box at (0, 0): top and bottom on the first row, the four
 /// sides (-x, +z, +x, -z) below, each face 16 x 16.
 fn block_net(top: &engine::textures::Pixels, side: &engine::textures::Pixels) -> Painting {
@@ -1031,6 +1076,8 @@ pub struct Models {
     /// the paintings' generation it was built from (2026-12-06).
     want_held: Vec<String>,
     held_built: Vec<String>,
+    /// The pieces `want_held` names, with their entries (`want_cuts`).
+    cut_defs: Vec<(u16, engine::cut::Cut)>,
     base_len: usize,
     base_used: usize,
     held_gen: u64,
@@ -1118,6 +1165,7 @@ impl Models {
             reloaded: false,
             gen: 0,
             want_held: Vec::new(),
+            cut_defs: Vec::new(),
             held_built: Vec::new(),
             base_len: 0,
             base_used: 0,
@@ -1134,6 +1182,13 @@ impl Models {
                 self.want_held.push(n.to_string());
             }
         }
+    }
+
+    /// The pieces in the world's cells this frame (ADR 0415), after `want_held`: their models built with the held
+    /// cubes (`cut_model`), each id once.
+    pub fn want_cuts(&mut self, cuts: Vec<(u16, engine::cut::Cut)>) {
+        self.want_held.extend(cuts.iter().map(|c| format!("{CUT}{}", c.0)));
+        self.cut_defs = cuts;
     }
 
 
@@ -1372,7 +1427,14 @@ impl Models {
     /// painted box's quads a cube, after every file model. Built again when another block is held or the paintings
     /// reload; a block with no painting has none (the HUD's cube draws it).
     fn sync_held(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-        if self.build_held(crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed), held_block) {
+        let defs = std::mem::take(&mut self.cut_defs);
+        let cube = |n: &str| match n.strip_prefix(CUT) {
+            Some(id) => defs.iter().find(|d| id.parse() == Ok(d.0)).and_then(|d| cut_model(d.0, &d.1)),
+            None => held_block(n),
+        };
+        let built = self.build_held(crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed), cube);
+        self.cut_defs = defs;
+        if built {
             write_quads(&self.list[self.base_len..], queue, buf);
         }
     }
@@ -1593,6 +1655,14 @@ impl Models {
         // (by model and place in its instances: the sides joined, for its connected looks; none listed, none)
         let mut joined: std::collections::HashMap<(usize, usize), u8> = Default::default();
         for (b, id) in &world.models {
+            // a piece (ADR 0415): its own model at scale 2 when it is built, else the row's plain one
+            if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {
+                let x = cell_frame(world, cams, *b);
+                if (x.w_axis.truncate().length() as f64) < NEAR_M {
+                    inst[m].push((idle(m), t, x, b.body as u32, 2.0));
+                }
+                continue;
+            }
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {

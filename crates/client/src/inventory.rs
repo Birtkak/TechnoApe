@@ -124,7 +124,15 @@ pub(crate) enum Screen {
     Furnace(Block, Pot),
     /// A chest (lane C): its `items::CHEST_SLOTS` slots in rows of nine.
     Chest(Block),
+    /// A BlockCutter (ADR 0415): its input slot (the crafting grid's first cell), the presets and designs, the view
+    /// of the shape, its buttons and the design's name.
+    Cutter(Block),
 }
+
+/// The cutter's rows of presets and designs shown at once, a row's height, the view's side.
+pub(crate) const CUT_ROWS: usize = 5;
+const CUT_ROW_H: f32 = 40.0;
+const CUT_VIEW: f32 = 240.0;
 
 /// Where the screen's parts lie, in UI pixels: each slot with its holder and index (creative's grid: the
 /// item's id), the tabs (creative; the last the search field), and the panel; a click outside the panel and the
@@ -192,6 +200,11 @@ pub(crate) struct Layout {
     pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
     pub stack: [f32; 4],
+    /// A cutter's rows of presets and designs, its view, its buttons (`cutter::BUTTONS`) and its name field.
+    pub cut_rows: Vec<[f32; 4]>,
+    pub cut_view: [f32; 4],
+    pub cut_btns: Vec<[f32; 4]>,
+    pub cut_name: [f32; 4],
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
     /// drawn smaller (every part above is in the layout's pixels; the pointer is divided by it).
     pub k: f32,
@@ -240,6 +253,23 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             let sw = SORT.len() as f32 * hud::ADV * CARD_PX + 16.0;
             l.chest_sort = [l.stack[0] - 8.0 - sw, y0 - HEAD, sw, 20.0];
             (l.craft[2], HEAD + l.craft[3])
+        }
+        Screen::Cutter(_) => {
+            // the input over the list at the left, the view in the middle with the name under it, the buttons down
+            // the right
+            let w = COLS as f32 * step - GAP;
+            let h = CUT_VIEW + 8.0 + 24.0;
+            l.craft = [x, y0, w, h];
+            l.spots.push((Holder::Ape, CRAFT_AT as u16, [x, y0, SIZE, SIZE]));
+            let lw = 150.0;
+            let ly = y0 + SIZE + 10.0;
+            l.cut_rows = (0..CUT_ROWS).map(|k| [x, ly + k as f32 * CUT_ROW_H, lw, CUT_ROW_H - 4.0]).collect();
+            l.cut_view = [x + lw + 12.0, y0, CUT_VIEW, CUT_VIEW];
+            l.cut_name = [l.cut_view[0], y0 + CUT_VIEW + 8.0, CUT_VIEW, 24.0];
+            let bx = l.cut_view[0] + CUT_VIEW + 12.0;
+            let bh = (h + 4.0) / crate::cutter::BUTTONS.len() as f32;
+            l.cut_btns = (0..crate::cutter::BUTTONS.len()).map(|k| [bx, y0 + k as f32 * bh, x + w - bx, bh - 4.0]).collect();
+            (w, HEAD + h)
         }
         Screen::Creative | Screen::Inventory => (0.0, 0.0),
     }
@@ -615,13 +645,13 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)].into_iter().chain(sizes) {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
         // its five slots and the heat's bar
-        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, Pot::Full), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {
+        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, Pot::Full), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile)), (Screen::Cutter(pile), items::APE_SLOTS, Some(pile))] {
             let favs = &grid[..grid.len().min(30)];
             let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), favs, open, pile);
             let at = format!("{lw}x{lh} {screen:?}");
             let creative = screen == Screen::Creative;
             let furnace = matches!(screen, Screen::Furnace(..));
-            let block = matches!(screen, Screen::Bench | Screen::Furnace(..) | Screen::Chest(_));
+            let block = matches!(screen, Screen::Bench | Screen::Furnace(..) | Screen::Chest(_) | Screen::Cutter(_));
             let (sw, sh) = (lw / l.k, lh / l.k);
             // the usual sizes need no shrinking (creative or a block's window with the ape's two rows and a frame
             // pack's three, ADR 0288: 1080 lines and up)
@@ -636,7 +666,10 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the window's own boxes: the crafting output or the heat's bar; in the panel, apart, over no slot
             // (a chest's part is its slots alone)
             let chest = matches!(screen, Screen::Chest(_));
-            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else { vec![if furnace { l.heat } else { l.out }] };
+            // (a cutter's: its rows, view, name field and buttons, ADR 0415)
+            let cutter = matches!(screen, Screen::Cutter(_));
+            assert_eq!((l.cut_rows.len(), l.cut_btns.len()), if cutter { (CUT_ROWS, crate::cutter::BUTTONS.len()) } else { (0, 0) }, "{at}: the cutter's parts");
+            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else if cutter { [l.cut_view, l.cut_name].into_iter().chain(l.cut_rows.iter().copied()).chain(l.cut_btns.iter().copied()).collect() } else { vec![if furnace { l.heat } else { l.out }] };
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             own.extend([l.sort, l.stack].into_iter().filter(|b| b[2] > 0.0));
@@ -690,6 +723,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             let cells = match screen {
                 Screen::Furnace(..) => engine::furnace::SLOTS,
                 Screen::Chest(_) => items::CHEST_SLOTS,
+                Screen::Cutter(_) => 1,
                 Screen::Bench => 9,
                 Screen::Inventory => 4,
                 Screen::Creative => 0,
@@ -1334,6 +1368,8 @@ impl App {
             self.furnace = Some((b, Default::default()));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
             self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
+        } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("cutter")) {
+            self.cutter = Some(crate::cutter::Cutter::new(b));
         } else {
             self.bench = Some(b);
         }
@@ -1447,6 +1483,9 @@ impl App {
     /// (all, or one with the right button); dragged over more, the left button spreads the stack evenly over them
     /// and the right gives one each (`items::spread`), what is left kept lifted.
     pub(crate) fn inv_release(&mut self) {
+        if self.cutter_release() {
+            return;
+        }
         let Some((right, over)) = self.inv_drag.take() else { return };
         let Some((fh, fi, n)) = self.lifted else { return };
         if let [to] = over[..] {
@@ -1628,13 +1667,16 @@ impl App {
 
     /// The block whose window is open: a workbench, a furnace or a chest.
     pub(crate) fn open_block(&self) -> Option<Block> {
-        self.bench.or(self.furnace.as_ref().map(|f| f.0)).or(self.chest.as_ref().map(|c| c.0))
+        self.bench.or(self.furnace.as_ref().map(|f| f.0)).or(self.chest.as_ref().map(|c| c.0)).or(self.cutter.as_ref().map(|c| c.at))
     }
 
     /// The window open: a block's (a furnace's, a workbench's, a chest's), else creative's grid or the inventory.
     pub(crate) fn screen(&self) -> Screen {
         if let Some((b, _)) = &self.chest {
             return Screen::Chest(*b);
+        }
+        if let Some(c) = &self.cutter {
+            return Screen::Cutter(c.at);
         }
         match (&self.furnace, self.bench) {
             (Some(f), _) => {
@@ -1714,6 +1756,9 @@ impl App {
                 self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 return;
             }
+        }
+        if self.lifted.is_none() && self.cutter_click(&l, p, right) {
+            return;
         }
         if let Some(k) = l.tabs.iter().position(|b| inside(*b, p)) {
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (k, 0, 0);
@@ -2253,6 +2298,9 @@ impl App {
         if self.furnace.is_some() {
             return self.furnace_draw(p, l);
         }
+        if self.cutter.is_some() {
+            return self.cutter_draw(p, l, pointer);
+        }
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
             button(p, l.chest_sort, SORT, false, [1.0; 4], pointer);
@@ -2549,6 +2597,163 @@ impl App {
     /// A furnace's window in the grid's room (ADR 0141): its slots' headings, the arrow to what comes out
     /// filling with the work done, the fire's seconds and the heat as a number and a bar marked where the work
     /// needs it, and what the mould casts from the metal in it (ADR 0323).
+    /// The block in the cutter's input when it can be cut, with its painting and colour.
+    fn cutter_block(&self) -> Option<(&'static engine::blocks::Def, [Option<engine::textures::Pixels>; 2], [u8; 3])> {
+        let d = self.inv.get(CRAFT_AT).copied().flatten().and_then(|s| BLOCKS.get(s.item)).filter(|d| engine::cut::cuttable(d))?;
+        Some((d, crate::gpu::painting(d), d.colour.map(|v| (v * 255.0) as u8)))
+    }
+
+    /// The cutter's presets then this player's designs, as the list shows them.
+    pub(crate) fn cutter_rows(&self) -> Vec<(String, engine::cut::Shape)> {
+        engine::cut::PRESETS.iter().filter_map(|n| Some((n.to_string(), engine::cut::Shape::preset(n)?))).chain(self.designs.iter().cloned()).collect()
+    }
+
+    /// The small cube under the pointer in the cutter's view.
+    fn cutter_hover(&self, l: &Layout) -> Option<[usize; 3]> {
+        let c = self.cutter.as_ref()?;
+        let (x, y) = self.inv_pointer(l);
+        let v = l.cut_view;
+        if !inside(v, (x, y)) || c.drag.is_some_and(|d| crate::cutter::moved(d)) {
+            return None;
+        }
+        crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| h.0)
+    }
+
+    /// The cutter's window (ADR 0415): the block put in, the presets and designs each with its picture, the shape
+    /// seen large (dragged to look round it, a cube clicked away), its buttons (the shape's turns and flips in their
+    /// own colour, apart from the view's drag) and the design's name.
+    fn cutter_draw(&self, p: &mut hud::Paint, l: &Layout, pointer: (f32, f32)) {
+        let Some(c) = &self.cutter else { return };
+        let (small, dim) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9]);
+        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], small);
+        head(p, l.craft[0], l.craft[1], "Block");
+        let block = self.cutter_block();
+        let (paint, rgb) = block.map_or(([None; 2], [150, 150, 150]), |b| (b.1, b.2));
+        let input = self.inv.get(CRAFT_AT).copied().flatten();
+        let say = match (input, block) {
+            (None, _) => "Put a block in".to_string(),
+            (Some(_), None) => "Not a block to cut".to_string(),
+            (Some(_), Some((d, ..))) => cap(&d.name),
+        };
+        for (k, s) in wrap(&say, 11).iter().take(2).enumerate() {
+            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 8.0 + k as f32 * 16.0, s, dim, small);
+        }
+        // the presets and designs, the one shown lit
+        let rows = self.cutter_rows();
+        let ink = [1.0, 0.72, 0.36, 1.0];
+        for (k, b) in l.cut_rows.iter().enumerate() {
+            let Some((name, shape)) = rows.get(c.scroll + k) else { break };
+            let on = *shape == c.ed.shape;
+            let lit = inside(*b, pointer);
+            p.rect(b[0], b[1], b[2], b[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
+            edge(p, *b, if on || lit { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
+            let s = c.picture(shape, 32, (35.0, 30.0), paint, rgb, None);
+            s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), b[0] + 2.0, b[1] + 2.0, b[3] - 4.0);
+            let cols = ((b[2] - b[3] - 6.0) / (hud::ADV * small)) as usize;
+            let mine = c.scroll + k >= engine::cut::PRESETS.len();
+            p.text_px(b[0] + b[3] + 2.0, b[1] + (b[3] - 8.0 * small) / 2.0, &cap(name).chars().take(cols).collect::<String>(), if mine { [1.0; 4] } else { dim }, small);
+        }
+        if rows.len() > CUT_ROWS {
+            let last = l.cut_rows[CUT_ROWS - 1];
+            p.text_px(last[0], last[1] + last[3] + 4.0, &format!("{}-{} of {}", c.scroll + 1, (c.scroll + CUT_ROWS).min(rows.len()), rows.len()), dim, small);
+        }
+        // the shape, large
+        let v = l.cut_view;
+        p.rect(v[0], v[1], v[2], v[3], [0.02, 0.035, 0.06, 1.0], 0);
+        edge(p, v, [CYAN[0], CYAN[1], CYAN[2], if inside(v, pointer) { 0.5 } else { 0.18 }]);
+        let s = c.picture(&c.ed.shape, (v[2] / 2.0) as u16, (c.yaw, c.pitch), paint, rgb, self.cutter_hover(l));
+        s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), v[0], v[1], v[2]);
+        p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK  CLICK: CUT", dim, small);
+        let n = format!("{} / 4096", c.ed.shape.count());
+        p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
+        // the buttons: the history, the shape's turns and flips (in the shape's colour), Save, Craft
+        for (k, (b, name)) in l.cut_btns.iter().zip(crate::cutter::BUTTONS).enumerate() {
+            let able = match k {
+                8 => !c.name.trim().is_empty(),
+                9 => block.is_some() && c.ed.shape.count() > 0,
+                _ => true,
+            };
+            let col = if !able { [1.0, 1.0, 1.0, 0.3] } else if (2..8).contains(&k) { ink } else { [1.0; 4] };
+            button(p, *b, name, false, col, pointer);
+        }
+        // the name field: what is typed, a caret while it takes the keys
+        let f = l.cut_name;
+        let typing = self.search_on && c.naming;
+        p.rect(f[0], f[1], f[2], f[3], [0.05, 0.08, 0.12, 1.0], 0);
+        edge(p, f, if typing { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
+        let ty = f[1] + (f[3] - 8.0 * small) / 2.0;
+        if c.name.is_empty() && !typing {
+            p.text_px(f[0] + 6.0, ty, "Name, then Save", dim, small);
+        } else {
+            p.text_px(f[0] + 6.0, ty, &c.name, [1.0; 4], small);
+            if typing {
+                p.rect(f[0] + 6.0 + c.name.chars().count() as f32 * hud::ADV * small, ty - 2.0, 2.0, 8.0 * small + 4.0, CYAN, 0);
+            }
+        }
+    }
+
+    /// A click on the cutter's own parts (ADR 0415); false when it is not on them. The view begins a drag (a drag
+    /// looks round, a press let go where it was cuts the cube there: `cutter_release`); a row loads its shape (a
+    /// right click forgets a design); a button does its step; the name field takes the keys.
+    fn cutter_click(&mut self, l: &Layout, p: (f32, f32), right: bool) -> bool {
+        let rows = self.cutter_rows();
+        let Some(c) = self.cutter.as_mut() else { return false };
+        if inside(l.cut_view, p) {
+            c.drag = Some((p, p));
+            return true;
+        }
+        if inside(l.cut_name, p) {
+            c.naming = true;
+            self.search_on = true;
+            return true;
+        }
+        if let Some(k) = l.cut_rows.iter().position(|b| inside(*b, p)) {
+            let Some((name, shape)) = rows.get(c.scroll + k).cloned() else { return true };
+            let mine = c.scroll + k >= engine::cut::PRESETS.len();
+            if right && mine {
+                self.link.send(ToServer::Design { name, shape: None });
+            } else if !right {
+                c.ed.load(shape);
+                if mine {
+                    c.name = name;
+                }
+            }
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            return true;
+        }
+        let Some(k) = l.cut_btns.iter().position(|b| inside(*b, p)) else { return false };
+        match k {
+            0 => drop(c.ed.undo()),
+            1 => drop(c.ed.redo()),
+            2..=4 => c.ed.rotate(k - 2),
+            5..=7 => c.ed.flip(k - 5),
+            8 if !c.name.trim().is_empty() => {
+                let name = c.name.trim().to_string();
+                self.link.send(ToServer::Design { name, shape: Some(c.ed.shape) });
+            }
+            9 if c.ed.shape.count() > 0 => {
+                let shape = c.ed.shape;
+                self.link.send(ToServer::Cut { shape });
+            }
+            _ => return true,
+        }
+        self.audio.play("ui.tick", None, 1.0, 1.0, false);
+        true
+    }
+
+    /// The press in the cutter's view let go: a drag is over; a press that did not move cuts the cube under it.
+    pub(crate) fn cutter_release(&mut self) -> bool {
+        let Some(d) = self.cutter.as_mut().and_then(|c| c.drag.take()) else { return false };
+        if !crate::cutter::moved(d) {
+            let l = self.inv_layout();
+            if let Some(at) = self.cutter_hover(&l) {
+                self.cutter.as_mut().unwrap().ed.delete(at[0], at[1], at[2]);
+                self.audio.play("ui.tick", None, 1.0, 1.1, false);
+            }
+        }
+        true
+    }
+
     fn furnace_draw(&self, p: &mut hud::Paint, l: &Layout) {
         use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, MOULD};
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
