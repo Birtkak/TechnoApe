@@ -721,7 +721,17 @@ impl App {
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
-                Recv::Msg(ToClient::Journal(v)) => self.book.take(&v),
+                Recv::Msg(ToClient::Journal(v)) => {
+                    let new = self.book.take(&v);
+                    // an entry done in play shows on the goal's card with a sound (ADR 0409); a save's ticks come
+                    // as one message at the join and are no news
+                    // shortcut: told apart by the ape standing in the world and the message's size, so a join's
+                    // few ticks can show as just done; have the server mark its first message when that is seen
+                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes").filter(|_| self.spawned && new.len() <= 6) {
+                        self.book.fresh = Some((k, Instant::now()));
+                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                    }
+                }
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),

@@ -715,6 +715,28 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Replaces: 0403's "a frame of its group's colour" and its lines in the group's colour.
 - Not done: the word on the page itself; gating anything on the main path.
 
+### The journal names one goal, on the HUD and in the book [0409, 2026-12-09]
+- The developer's call: "set this up as great as you can": goals always reachable and clear, an overview of
+  what the game has to offer, tied into the game, spacing and colours that keep engagement; "the foundation of
+  our way to show progress". What other games and the studies say: `docs/research/journal-ui.md`.
+- **The goal** (`Book::goal`): the main path's first entry to do next (not done, everything that leads to it
+  done); or the entry the ape tracks with its page's button, until that is done. None once the main path is done.
+- **On the HUD:** a card in the top right corner for a survival ape (only it is ticked): the goal's node, "GOAL"
+  ("TRACKED"), its title, "Get: <the things that tick it>", the journal's key, the main path's progress along
+  its foot. When an entry is done in play the card turns green for 5 s with a sound: "DONE", that entry, "Next:
+  <the goal>". The setting "Goal on the HUD" hides it. On a UI too narrow for the compass and the card side by
+  side it stands under the compass's rows.
+- **In the book:** J opens it on the goal (unless a page still to do was left open). The map tells three states
+  apart: done (ticked), to do next (a soft ring that breathes, the goal's wider), for later (under a veil; still
+  opened by a click, nothing is locked). A bar under each tab's words; "MAIN PATH n/m" with a bar in the title.
+  The strip names the goal in gold before "NEXT". A page starts with its goal ("GOAL: GET THIS", or "ONE OF
+  THESE": holding any one ticks it) and the button that tracks it, then its text.
+- Client only: nothing new on the wire or in a save. The tracked entry is not saved (a restart goes back to the
+  main path's next). A save's ticks at the join are told from an entry done in play by the ape standing in the
+  world and the message's size, so a join's few ticks can show once as just done.
+- Replaces: 0403's page order (the text first, "MAKE OR FIND" after it); 0407's strip naming only "NEXT".
+- Not done (the research's list): the ages to come as tabs, counted steps, a mark in the world, milestones.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]

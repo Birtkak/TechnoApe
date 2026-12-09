@@ -3,7 +3,8 @@
 //! the main path and a grey one off it, ADR 0408) joined by the lines of `points_at`; the chosen entry's page at
 //! the right, the things it is about as slots that open the recipe window, a button for each guide. Every entry
 //! is readable from the start (ADR 0302): nothing is locked; a done one is ticked (ADR 0405) and the strip under
-//! the map names what to do next (ADR 0407). The layout is in named rects; the drawing and the clicks read the
+//! the map names what to do next (ADR 0407). One entry is the goal (ADR 0409, docs/research/journal-ui.md): the
+//! main path's next or a tracked one, on the HUD as a card (`card`) and where the book opens. The layout is in named rects; the drawing and the clicks read the
 //! same placed parts (`Book::targets`).
 use crate::app::App;
 use crate::hud;
@@ -12,6 +13,7 @@ use crate::menu::Menu;
 use engine::guides::Guides;
 use engine::items::{Stack, ITEMS};
 use engine::journal::{Entry, Trigger, JOURNAL};
+use engine::recipes::RECIPES;
 
 const MARGIN: f32 = 24.0;
 const MAX_W: f32 = 1100.0;
@@ -39,6 +41,11 @@ const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: play this guide";
+const HINT_TRACK: &str = "Click: keep this goal on the HUD";
+/// How long the goal's card on the HUD shows an entry just done before it names the next goal.
+pub(crate) const FRESH_S: f32 = 5.0;
+/// The goal's card on the HUD: three lines of text beside a node, the main path's progress along its foot.
+const CARD: (f32, f32) = (360.0, 76.0);
 /// The most `zoom` gives.
 const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
@@ -183,6 +190,14 @@ pub(crate) fn ages() -> Vec<&'static str> {
     ages
 }
 
+/// For every entry: the entries of its age that lead to it, and whether its age's map has leads at all (the
+/// recipes' has none). Made once: `Book::stage` is asked for every node every frame.
+static LEADS: std::sync::LazyLock<Vec<(Vec<usize>, bool)>> = std::sync::LazyLock::new(|| {
+    let es = &JOURNAL.entries;
+    let same = |k: usize| es.iter().enumerate().filter(move |(_, f)| f.age == es[k].age);
+    (0..es.len()).map(|k| (same(k).filter(|(_, f)| f.points_at.contains(&k)).map(|(f, _)| f).collect(), same(k).any(|(_, f)| !f.points_at.is_empty()))).collect()
+});
+
 /// An entry's group's colour (the tint inside its node, its group's name on its page), the HUD's accent without one.
 fn colour(e: &Entry) -> [f32; 4] {
     e.group.map_or(hud::CYAN, |g| {
@@ -221,6 +236,40 @@ fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
     (made, found)
 }
 
+/// What making `item` takes, each thing with how many it takes and how many `held` says the ape has: the things
+/// of its grid recipe (a cell that takes any of several counts as the one held, else as its first; a tool that
+/// stays counts once), else its furnace work's input, what goes in with it and its mould. Nothing for a thing
+/// that is only found.
+pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
+    let mut v: Vec<(u16, u32)> = Vec::new();
+    let mut add = |i: u16, n: u32, once: bool| match v.iter_mut().find(|x| x.0 == i) {
+        Some(x) if !once => x.1 += n,
+        Some(_) => {}
+        None => v.push((i, n)),
+    };
+    if let Some(r) = RECIPES.making(item) {
+        for (c, kept) in r.cells.iter().zip(&r.kept) {
+            if let Some(i) = c.as_ref().and_then(|c| c.iter().copied().find(|i| held(*i) > 0).or(c.first().copied())) {
+                add(i, 1, *kept);
+            }
+        }
+    } else if let Some(w) = RECIPES.work_making(item) {
+        add(w.input.0, w.input.1 as u32, false);
+        if let Some((i, n)) = w.with {
+            add(i, n as u32, false);
+        }
+        if let Some(m) = w.mould {
+            add(m, 1, true);
+        }
+    }
+    v.into_iter().map(|(i, n)| (i, n, held(i))).collect()
+}
+
+/// Whether `item` is made (in the grid or a furnace) rather than found.
+fn made(item: u16) -> bool {
+    RECIPES.making(item).is_some() || RECIPES.work_making(item).is_some()
+}
+
 /// The entry about `item` (the journal's key over it in the inventory): an entry of the file that shows it or
 /// has it made or found, else one that has it looked for, else its recipe's page.
 pub(crate) fn entry_of(item: u16) -> Option<usize> {
@@ -244,6 +293,8 @@ pub(crate) enum Part {
     Leads(Vec<usize>),
     /// A guide (ADR 0239) of a thing of the page: a click plays it.
     Ponder { guide: String, title: String },
+    /// The button that keeps this entry on the HUD as the goal (ADR 0409).
+    Track(usize),
     Gap,
 }
 
@@ -253,7 +304,7 @@ impl Part {
             Part::Text(_) | Part::Label(_) => LINE_H,
             Part::Items(_) => SLOT + 6.0,
             Part::Leads(_) => NODE + 6.0,
-            Part::Ponder { .. } => 34.0,
+            Part::Ponder { .. } | Part::Track(_) => 34.0,
             Part::Gap => 8.0,
         }
     }
@@ -281,6 +332,18 @@ pub(crate) enum Target {
     Item(u16),
     /// A guide, by its name.
     Ponder(String),
+    /// The page's button that tracks its entry.
+    Track(usize),
+}
+
+/// How an entry stands on its map (ADR 0409): done; to do next (nothing that leads to it is left); for later;
+/// or open, on a tab whose entries lead nowhere (the recipes), where nothing comes before anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Stage {
+    Done,
+    Next,
+    Later,
+    Open,
 }
 
 /// The line from node `a` to node `b` as 2 pixel rects: straight along a column; else out of a's side, along its
@@ -317,6 +380,11 @@ pub(crate) struct Book {
     pub drag: Option<(f32, f32)>,
     /// The entries done, by index (the ticks, ADR 0405): what the server said (`take`).
     pub done: std::collections::HashSet<usize>,
+    /// The entry the ape tracks as its goal (the page's button), instead of the main path's next.
+    /// shortcut: not saved, a restart goes back to the main path's next; keep it with the settings when that is missed.
+    pub pin: Option<usize>,
+    /// The entry done last in play and when: the goal's card shows it for `FRESH_S`.
+    pub fresh: Option<(usize, std::time::Instant)>,
 }
 
 impl Book {
@@ -327,29 +395,86 @@ impl Book {
     }
 
     /// The server's word on what this ape has done (`ToClient::Journal`): each entry it names known is ticked.
-    pub fn take(&mut self, v: &[(String, engine::journal::State)]) {
-        self.done.extend(v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)));
+    /// Returns those it did not know done yet. A tracked entry done is tracked no longer.
+    pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
+        let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
+        let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
+        if self.pin.is_some_and(|k| self.done.contains(&k)) {
+            self.pin = None;
+        }
+        new
+    }
+
+    /// How entry k stands (`Stage`): by what leads to it on its own age's map.
+    pub fn stage(&self, k: usize) -> Stage {
+        let (from, leads) = &LEADS[k];
+        if self.done.contains(&k) {
+            Stage::Done
+        } else if !leads {
+            Stage::Open
+        } else if from.iter().all(|f| self.done.contains(f)) {
+            Stage::Next
+        } else {
+            Stage::Later
+        }
+    }
+
+    /// The goal (ADR 0409): the tracked entry while it is not done, else the main path's first entry to do next
+    /// (should the data ever leave none ready, a loop or a main entry behind an optional one, its first not done:
+    /// the review; today's data has no such case, so no test reaches it); none once the main path is done.
+    pub fn goal(&self) -> Option<usize> {
+        let main = |want: Option<Stage>| (0..JOURNAL.entries.len()).find(|&k| JOURNAL.entries[k].main && !self.done.contains(&k) && want.is_none_or(|s| self.stage(k) == s));
+        self.pin.filter(|k| !self.done.contains(k)).or_else(|| main(Some(Stage::Next))).or_else(|| main(None))
+    }
+
+    /// The page's button: entry k tracked, or no longer when it was.
+    pub fn track(&mut self, k: usize) {
+        self.pin = if self.pin == Some(k) { None } else { Some(k) };
+    }
+
+    /// The main path's entries done, and how many it has.
+    pub fn main_done(&self) -> (usize, usize) {
+        let main = |k: &usize| JOURNAL.entries[*k].main;
+        (self.done.iter().filter(|k| main(k)).count(), (0..JOURNAL.entries.len()).filter(main).count())
+    }
+
+    /// The words of the goal's card on the HUD: the entry it shows, its heading, its title and a line. For
+    /// `FRESH_S` after an entry is done in play that entry, as done, and what comes next; else the goal and what
+    /// to get for it; nothing with no goal.
+    pub fn card(&self) -> Option<(usize, &'static str, String, String)> {
+        let es = &JOURNAL.entries;
+        let goal = self.goal();
+        if let Some((k, _)) = self.fresh.filter(|f| f.1.elapsed().as_secs_f32() < FRESH_S) {
+            return Some((k, "DONE", es[k].title.clone(), goal.map_or("The main path is done".into(), |g| format!("Next: {}", es[g].title))));
+        }
+        let g = goal?;
+        let get = things(&es[g]).0;
+        let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i)).collect();
+        let verb = if get.first().is_some_and(|i| made(*i)) { "Make" } else { "Find" };
+        Some((g, if self.pin == Some(g) { "TRACKED" } else { "GOAL" }, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
     }
 
     /// What the strip under the map names (ADR 0407; the developer, 2026-12-09: no legend of the groups there,
     /// "actual useful info"): the entries of the tab shown to do next, in the journal's order: not done, and every entry
     /// that leads to them done. None on a tab without leads (the recipes).
     pub fn next(&self) -> Vec<usize> {
-        let es = &JOURNAL.entries;
-        let shown: Vec<usize> = self.shown().collect();
-        let leads = shown.iter().any(|&f| !es[f].points_at.is_empty());
-        let ready = |k: usize| shown.iter().filter(|&&f| es[f].points_at.contains(&k)).all(|f| self.done.contains(f));
-        let mut next: Vec<usize> = shown.iter().copied().filter(|&k| leads && !self.done.contains(&k) && ready(k)).collect();
+        let mut next: Vec<usize> = self.shown().filter(|&k| self.stage(k) == Stage::Next).collect();
         // the main path's before the optional ones (ADR 0408), each in the journal's order
-        next.sort_by_key(|&k| !es[k].main);
+        next.sort_by_key(|&k| !JOURNAL.entries[k].main);
         next
     }
 
     /// A tab's words: its age's heading and how many of its entries are done.
     pub fn tab_label(&self, tab: usize) -> String {
+        let (n, of) = self.tab_count(tab);
+        format!("{}  {n}/{of}", age_head(ages().get(tab).copied().unwrap_or("")))
+    }
+
+    /// A tab's entries done, and how many it has.
+    pub fn tab_count(&self, tab: usize) -> (usize, usize) {
         let age = ages().get(tab).copied().unwrap_or("");
         let of = |k: &usize| JOURNAL.entries[*k].age == age;
-        format!("{}  {}/{}", age_head(age), self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
+        (self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
     }
 
     /// The tabs: an age each, its words' width.
@@ -406,12 +531,24 @@ impl Book {
         let Some((k, e)) = self.sel.and_then(|k| Some((k, JOURNAL.entries.get(k)?))) else {
             return text("Choose an entry on the map.").collect();
         };
-        let mut v: Vec<Part> = text(&e.text).collect();
         let (made, found) = things(e);
-        for (label, items) in [(if e.age == "recipes" { "THE ITEM" } else { "MAKE OR FIND" }, &made), ("LOOK FOR", &found)] {
-            if !items.is_empty() {
+        let slots = |items: &[u16]| items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Items(c.to_vec())).collect::<Vec<_>>();
+        // the goal first (ADR 0409): what ticks the entry, any one of them, and the button that tracks it
+        let goal = e.age != "recipes" && !made.is_empty();
+        let mut v: Vec<Part> = Vec::new();
+        if goal {
+            v.push(Part::Label(if made.len() > 1 { "GOAL: GET ONE OF THESE" } else { "GOAL: GET THIS" }));
+            v.extend(slots(&made));
+            if !self.done.contains(&k) {
+                v.push(Part::Track(k));
+            }
+            v.push(Part::Gap);
+        }
+        v.extend(text(&e.text));
+        for (label, items) in [("THE ITEM", &made), ("LOOK FOR", &found)] {
+            if !items.is_empty() && !(goal && label == "THE ITEM") {
                 v.extend([Part::Gap, Part::Label(label)]);
-                v.extend(items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Items(c.to_vec())));
+                v.extend(slots(items));
             }
         }
         let mut seen: Vec<&str> = Vec::new();
@@ -462,6 +599,7 @@ impl Book {
                 Part::Items(items) => v.extend(items.iter().enumerate().map(|(i, &it)| (cell(r, i, SLOT), Target::Item(it)))),
                 Part::Leads(ks) => v.extend(ks.iter().enumerate().map(|(i, &k)| (cell(r, i, NODE), Target::Entry(k)))),
                 Part::Ponder { guide, .. } => v.push((ponder_box(r), Target::Ponder(guide))),
+                Part::Track(k) => v.push((ponder_box(r), Target::Track(k))),
                 _ => {}
             }
         }
@@ -537,6 +675,10 @@ impl App {
             None if self.home() != Menu::Title && self.dead.is_none() => {
                 self.book.drag = None;
                 self.set_menu(Some(Menu::Book));
+                // the book opens on the goal (ADR 0409), unless a page still to do was left open
+                if let Some(g) = self.book.goal().filter(|_| self.book.sel.is_none_or(|k| self.book.done.contains(&k))) {
+                    self.book_go(g);
+                }
             }
             _ => {}
         }
@@ -580,6 +722,7 @@ impl App {
                 self.recipe_view.lent = true;
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
+            Some(Target::Track(k)) => self.book.track(k),
             None if !right && inside(l.map, at) => self.book.drag = Some(at),
             None => {}
         }
@@ -601,8 +744,21 @@ impl App {
         // drawn on a UI `zoom` times smaller: its rects are in clip space, so they come out that much larger on `p`
         let k = self.book_zoom();
         let mut q = hud::Paint::new(p.w / k, p.h / k);
-        draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), self.start.elapsed().as_secs_f32(), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
         p.out.append(&mut q.out);
+    }
+
+    /// The goal's card on the HUD (ADR 0409): for an ape in survival (only it is ticked), unless switched off.
+    pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
+        if self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
+            let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
+            card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        }
+    }
+
+    /// The journal's key as its label.
+    fn journal_key(&self) -> Option<String> {
+        crate::settings::ACTS.iter().position(|d| d.key == "journal").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))
     }
 
     /// The inventory's tooltip line for an item the journal has an entry about.
@@ -611,8 +767,7 @@ impl App {
             return None;
         }
         entry_of(item)?;
-        let key = crate::settings::ACTS.iter().position(|d| d.key == "journal").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))?;
-        Some(format!("{key}: journal"))
+        Some(format!("{}: journal", self.journal_key()?))
     }
 }
 
@@ -647,7 +802,7 @@ fn tick(p: &mut hud::Paint, r: [f32; 4]) {
 
 /// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
 /// the strip naming what to do next, the page, the hint for what is under the pointer and that thing's name.
-pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
+pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), t: f32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
     let dim = [0.76, 0.81, 0.88, 1.0];
@@ -661,6 +816,19 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     hud::brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 14.0, false, cyan);
     p.rect(l.title[0], l.title[1], 3.0, 24.0, cyan, 0);
     p.text_px(l.title[0] + 14.0, l.title[1], "JOURNAL", [1.0; 4], BIG);
+    // how far along the main path is, right of the title: its count over a bar
+    let bar = |p: &mut hud::Paint, r: [f32; 4], n: usize, of: usize, c: [f32; 4]| {
+        p.rect(r[0], r[1], r[2], r[3], [0.0, 0.0, 0.0, 0.55], 0);
+        p.rect(r[0], r[1], (r[2] * n as f32 / of.max(1) as f32).floor(), r[3], c, 0);
+    };
+    let (n, of) = b.main_done();
+    if of > 0 {
+        let s = format!("MAIN PATH  {n}/{of}");
+        let tw = s.chars().count() as f32 * hud::ADV * TEXT;
+        let tx = l.title[0] + l.title[2] - tw;
+        p.text_px(tx, l.title[1], &s, GOLD, TEXT);
+        bar(p, [tx, l.title[1] + 20.0, tw - 2.0, 4.0], n, of, GOLD);
+    }
     let targets = b.targets(l, guides);
     let over = targets.iter().find(|t| inside(t.0, pointer));
     let over_is = |t: Target| over.is_some_and(|o| o.1 == t);
@@ -671,7 +839,10 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         if on {
             p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
         }
-        p.text_px(r[0] + 12.0, ty(r, TEXT), &b.tab_label(k), if on || lit { [1.0; 4] } else { dim }, TEXT);
+        p.text_px(r[0] + 12.0, r[1] + 3.0, &b.tab_label(k), if on || lit { [1.0; 4] } else { dim }, TEXT);
+        // its entries done, as a bar under its words
+        let (n, of) = b.tab_count(k);
+        bar(p, [r[0] + 12.0, r[1] + r[3] - 7.0, r[2] - 24.0, 3.0], n, of, DONE);
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
 
@@ -704,10 +875,20 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             }
         }
     }
+    // an entry to do next breathes (a soft ring in its frame's colour, the goal's wider and brighter), a done one is
+    // ticked, one for later lies under a veil: where to go on is seen at a glance (ADR 0409)
+    let goal = b.goal();
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
+        let stage = b.stage(k);
+        if stage == Stage::Next {
+            let (g, a) = if goal == Some(k) { (6.0, 0.5) } else { (3.0, 0.3) };
+            hud::cut(p, r[0] - g, r[1] - g, r[2] + 2.0 * g, r[3] + 2.0 * g, faint(rim(&es[k]), a * (0.7 + 0.3 * (t * 3.0).sin())));
+        }
         node(p, r, rim(&es[k]), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), b.sel == Some(k), look);
-        if b.done.contains(&k) {
-            tick(p, r);
+        match stage {
+            Stage::Done => tick(p, r),
+            Stage::Later if b.sel != Some(k) && !over_is(Target::Entry(k)) => hud::cut(p, r[0], r[1], r[2], r[3], [0.02, 0.03, 0.05, 0.5]),
+            _ => {}
         }
     }
     // a thin bar along an edge the map runs over
@@ -722,9 +903,19 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let next = b.next();
     let cols = ((l.strip[2] - 16.0) / (hud::ADV * TEXT)).floor() as usize;
     if !next.is_empty() && cols > 12 {
-        let titles = next.iter().map(|&k| es[k].title.as_str()).collect::<Vec<_>>().join(", ");
-        p.text_px(l.strip[0] + 8.0, ty(l.strip, TEXT), "NEXT", cyan, TEXT);
-        p.text_px(l.strip[0] + 8.0 + 6.0 * hud::ADV * TEXT, ty(l.strip, TEXT), &fit(&titles, cols - 6), [0.97, 0.98, 0.99, 1.0], TEXT);
+        // the goal by name first, when it is on this map, then what else can be done now
+        let mut at = 0;
+        for (label, c, ks) in [("GOAL", GOLD, next.iter().copied().filter(|k| goal == Some(*k)).collect::<Vec<_>>()), ("NEXT", cyan, next.iter().copied().filter(|k| goal != Some(*k)).collect())] {
+            let room = cols.saturating_sub(at + label.len() + 2);
+            if ks.is_empty() || room < 6 {
+                continue;
+            }
+            let titles = fit(&ks.iter().map(|&k| es[k].title.as_str()).collect::<Vec<_>>().join(", "), room);
+            let x = l.strip[0] + 8.0 + at as f32 * hud::ADV * TEXT;
+            p.text_px(x, ty(l.strip, TEXT), label, c, TEXT);
+            p.text_px(x + (label.len() + 2) as f32 * hud::ADV * TEXT, ty(l.strip, TEXT), &titles, [0.97, 0.98, 0.99, 1.0], TEXT);
+            at += label.len() + 2 + titles.chars().count() + 3;
+        }
     } else if next.is_empty() && cols > 12 && b.shown().all(|k| b.done.contains(&k)) {
         p.text_px(l.strip[0] + 8.0, ty(l.strip, TEXT), "ALL DONE", DONE, TEXT);
     }
@@ -775,6 +966,14 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
                 edge(p, bx, faint(GOLD, if lit { 1.0 } else { 0.55 }));
                 p.text_px(bx[0] + 10.0, ty(bx, TEXT), &fit(&format!("PONDER: {title}"), l.cols.saturating_sub(2)), GOLD, TEXT);
             }
+            Part::Track(k) => {
+                let bx = ponder_box(*r);
+                let (lit, on) = (over_is(Target::Track(*k)), b.pin == Some(*k));
+                p.rect(bx[0], bx[1], bx[2], bx[3], if on { [0.05, 0.17, 0.22, 1.0] } else if lit { [0.08, 0.14, 0.2, 1.0] } else { [0.04, 0.07, 0.1, 1.0] }, 0);
+                edge(p, bx, faint(cyan, if lit || on { 1.0 } else { 0.55 }));
+                let s = if on { "TRACKED: CLICK TO STOP" } else if goal == Some(*k) { "YOUR GOAL ON THE HUD" } else { "TRACK ON THE HUD" };
+                p.text_px(bx[0] + 10.0, ty(bx, TEXT), &fit(s, l.cols.saturating_sub(2)), cyan, TEXT);
+            }
             Part::Gap => {}
         }
     }
@@ -787,9 +986,20 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let (hint, name) = match over.map(|o| &o.1) {
         Some(Target::Item(i)) => (HINT_ITEM, cap(ITEMS.name(*i))),
         Some(Target::Ponder(_)) => (HINT_PONDER, String::new()),
+        Some(Target::Track(_)) => (HINT_TRACK, String::new()),
         // an entry off the main path of a tab that has one says so (ADR 0408)
-        Some(Target::Entry(k)) if !es[*k].main && es.iter().any(|e| e.main && e.age == es[*k].age) => (HINT, format!("{} (optional)", es[*k].title)),
-        Some(Target::Entry(k)) => (HINT, es[*k].title.clone()),
+        Some(Target::Entry(k)) => {
+            let mut s = es[*k].title.clone();
+            if !es[*k].main && es.iter().any(|e| e.main && e.age == es[*k].age) {
+                s += " (optional)";
+            }
+            // one for later says what it waits for (ADR 0409)
+            if b.stage(*k) == Stage::Later {
+                let wait: Vec<&str> = LEADS[*k].0.iter().filter(|f| !b.done.contains(f)).map(|f| es[*f].title.as_str()).collect();
+                s += &format!(": after {}", wait.join(", "));
+            }
+            (HINT, s)
+        }
         _ => (HINT, String::new()),
     };
     p.text_px(l.hint[0], ty(l.hint, TEXT), hint, dim, TEXT);
@@ -800,6 +1010,63 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         p.rect(tx, ty, 2.0, 26.0, cyan, 0);
         p.text_px(tx + 10.0, ty + 5.0, &name, [0.97, 0.97, 0.97, 1.0], TEXT);
     }
+}
+
+/// The goal's card on the HUD (ADR 0409): at the right edge, under the rows the top of the screen holds (the
+/// frame rate, the compass and the ground's name beside it, a first-hour hint, the looked-at panel, which ends
+/// 116 down: the review found the card over each of them in the corner itself), the entry's node, its heading
+/// (the journal's key beside it), its title and what to make or find; under them what making it takes, each
+/// thing with how many the ape has (`held`) of how many, green once it has them (the line then says "Ready");
+/// the main path's progress along its foot; green a moment when an entry was just done. Returns its rect, None
+/// with nothing to show.
+pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
+    let (k, head, title, mut line) = b.card()?;
+    let e = &JOURNAL.entries[k];
+    let done = head == "DONE";
+    let need = things(e).0.first().filter(|_| !done).map_or(Vec::new(), |i| needs(*i, held));
+    let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
+    if ready {
+        line = line.replacen("Make", "Ready", 1);
+    }
+    let (w, h) = (CARD.0, CARD.1 + if need.is_empty() { 0.0 } else { 30.0 });
+    let (x, y) = (p.w - w - 12.0, 124.0);
+    let accent = if done { DONE } else { rim(e) };
+    hud::glass(p, x, y, w, h);
+    if let Some(a) = b.fresh.filter(|_| done).map(|f| 1.0 - f.1.elapsed().as_secs_f32()).filter(|a| *a > 0.0) {
+        p.rect(x, y, w, h, [DONE[0], DONE[1], DONE[2], 0.3 * a], 0);
+    }
+    p.rect(x, y, 3.0, h, accent, 0);
+    let nr = [x + 14.0, y + ((h - NODE) / 2.0).floor(), NODE, NODE];
+    node(p, nr, rim(e), colour(e), e.icon, false, false, look);
+    if done {
+        tick(p, nr);
+    }
+    let tx = nr[0] + NODE + 12.0;
+    let cols = ((x + w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
+    p.text_px(tx, y + 7.0, head, accent, TEXT);
+    if !key.is_empty() {
+        let s = format!("[{key}]");
+        p.text_px(x + w - 10.0 - s.chars().count() as f32 * hud::ADV * TEXT, y + 7.0, &s, [0.76, 0.81, 0.88, 1.0], TEXT);
+    }
+    p.text_px(tx, y + 7.0 + LINE_H, &fit(&title, cols), [1.0; 4], TEXT);
+    p.text_px(tx, y + 7.0 + 2.0 * LINE_H, &fit(&line, cols), if ready { DONE } else { [0.76, 0.81, 0.88, 1.0] }, TEXT);
+    // what it takes: each thing's picture, how many are held of how many
+    let mut cx = x + 14.0;
+    for &(item, n, have) in &need {
+        let s = format!("{have}/{n}");
+        let tw = s.chars().count() as f32 * hud::ADV * TEXT;
+        // shortcut: what does not fit the card's width is left out, the recipe window shows all; widen when a goal takes more
+        if cx + 28.0 + tw > x + w - 8.0 {
+            break;
+        }
+        look(p, item, cx, y + CARD.1 - 4.0, 24.0);
+        p.text_px(cx + 28.0, y + CARD.1, &s, if have >= n { DONE } else { [1.0; 4] }, TEXT);
+        cx += 28.0 + tw + 14.0;
+    }
+    let (n, of) = b.main_done();
+    p.rect(x + 3.0, y + h - 3.0, w - 3.0, 3.0, [0.0, 0.0, 0.0, 0.55], 0);
+    p.rect(x + 3.0, y + h - 3.0, ((w - 3.0) * n as f32 / of.max(1) as f32).floor(), 3.0, GOLD, 0);
+    Some([x, y, w, h])
 }
 
 #[cfg(test)]
@@ -1020,7 +1287,7 @@ mod tests {
         let mut rects = 0;
         for _ in 0..n {
             let mut p = hud::Paint::new(1920.0, 1080.0);
-            draw(&b, &l, &mut p, &gs, mid(b.nodes(&l)[0].0), &mut |p, _, x, y, s| p.rect(x, y, s, s, [1.0; 4], 0));
+            draw(&b, &l, &mut p, &gs, mid(b.nodes(&l)[0].0), 0.0, &mut |p, _, x, y, s| p.rect(x, y, s, s, [1.0; 4], 0));
             rects = p.out.len();
         }
         let us = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
@@ -1090,14 +1357,15 @@ mod tests {
         let (l, gs) = (layout(1280.0, 720.0), guides());
         let rects = |b: &Book| {
             let mut p = hud::Paint::new(1280.0, 720.0);
-            draw(b, &l, &mut p, &gs, (0.0, 0.0), &mut |_, _, _, _, _| {});
+            draw(b, &l, &mut p, &gs, (0.0, 0.0), 0.0, &mut |_, _, _, _, _| {});
             p.out.len()
         };
         let mut b = Book::default();
         let steam = b.shown().count();
         assert_eq!(b.tab_label(0), format!("THE STEAM AGE  0/{steam}"));
         let plain = rects(&b);
-        b.take(&[("copper".into(), State::Known), ("flint".into(), State::Noticed), ("gone".into(), State::Known), ("recipe:workbench".into(), State::Known)]);
+        let new = b.take(&[("copper".into(), State::Known), ("flint".into(), State::Noticed), ("gone".into(), State::Known), ("recipe:workbench".into(), State::Known)]);
+        assert_eq!(new, [k("copper"), k("recipe:workbench")], "what it did not know done");
         assert_eq!(b.done, [k("copper"), k("recipe:workbench")].into_iter().collect());
         assert_eq!(b.tab_label(0), format!("THE STEAM AGE  1/{steam}"));
         assert!(b.tab_label(1).starts_with("RECIPES  1/"), "{}", b.tab_label(1));
@@ -1107,5 +1375,116 @@ mod tests {
             let l = layout(w, h);
             assert!(b.tabs(&l).iter().all(|t| within(t.0, l.tabs)), "{w} x {h}");
         }
+    }
+
+    /// The goal (ADR 0409): the main path's first entry to do next, moving on as entries are done; a tracked entry
+    /// instead while it is not done (a second click on its button, or its being done, stops that); none once the
+    /// main path is done.
+    #[test]
+    fn the_goal_is_the_main_paths_next_entry_or_the_tracked_one() {
+        use engine::journal::State;
+        let es = &JOURNAL.entries;
+        let mut b = Book::default();
+        let first = b.goal().expect("a goal on a new world");
+        assert!(es[first].main && b.next().contains(&first), "{}", es[first].name);
+        b.done.insert(first);
+        let second = b.goal().unwrap();
+        assert!(second != first && es[second].main);
+        b.track(k("chest"));
+        assert_eq!((b.goal(), b.pin), (Some(k("chest")), Some(k("chest"))), "an optional entry tracked");
+        b.track(k("chest"));
+        assert_eq!((b.goal(), b.pin), (Some(second), None), "a second click stops it");
+        b.track(k("chest"));
+        assert_eq!(b.take(&[("chest".into(), State::Known)]), [k("chest")]);
+        assert_eq!((b.goal(), b.pin), (Some(second), None), "done, it is tracked no longer");
+        assert!(b.take(&[("chest".into(), State::Known)]).is_empty(), "told twice, new once");
+        b.done.extend((0..es.len()).filter(|&k| es[k].main));
+        assert_eq!(b.goal(), None);
+    }
+
+    /// The map tells its entries apart: one done, one to do next, one for later; on the recipes' tab, which has
+    /// no leads, an entry is neither next nor later. The entries for later are drawn with a veil more.
+    #[test]
+    fn the_map_tells_done_next_and_later_apart() {
+        let mut b = Book::default();
+        assert_eq!((b.stage(k("flint")), b.stage(k("flint-tools")), b.stage(k("recipe:workbench"))), (Stage::Next, Stage::Later, Stage::Open));
+        b.done.insert(k("flint"));
+        assert_eq!(b.stage(k("flint")), Stage::Done);
+        assert_eq!(b.main_done(), (1, JOURNAL.entries.iter().filter(|e| e.main).count()));
+    }
+
+    /// A page starts with its goal: what to get, as slots, and the button that tracks it on the HUD, inside the
+    /// page; a done entry's page has no button, a recipe's neither goal nor button.
+    #[test]
+    fn a_page_starts_with_its_goal_and_the_button_that_tracks_it() {
+        let (l, gs) = (layout(1280.0, 720.0), guides());
+        let mut b = Book::default();
+        b.select(k("copper"));
+        let parts = b.parts(&l, &gs);
+        assert!(matches!(&parts[..3], [Part::Label(t), Part::Items(i), Part::Track(c)] if t.starts_with("GOAL") && i[0] == item("copper ingot") && *c == k("copper")), "{:?}", &parts[..3]);
+        let at = b.targets(&l, &gs).into_iter().find(|t| t.1 == Target::Track(k("copper"))).expect("the button can be clicked").0;
+        assert!(within(at, l.body));
+        b.done.insert(k("copper"));
+        assert!(!b.parts(&l, &gs).iter().any(|x| matches!(x, Part::Track(_))), "done: nothing to track");
+        b.select(k("recipe:workbench"));
+        assert!(!b.parts(&l, &gs).iter().any(|x| matches!(x, Part::Track(_)) || matches!(x, Part::Label(t) if t.starts_with("GOAL"))));
+    }
+
+    /// The goal's card on the HUD: the goal, "GOAL" (a tracked one "TRACKED"), its title and what to get; for
+    /// `FRESH_S` after an entry is done in play that entry as done and what comes next; drawn inside the screen
+    /// and clear of the compass (560 wide in the middle, the hint's line under it) at the smallest UI too;
+    /// nothing with no goal.
+    #[test]
+    fn the_hud_card_names_the_goal_and_what_was_just_done() {
+        let now = std::time::Instant::now;
+        let mut b = Book::default();
+        let g = b.goal().unwrap();
+        let (e, head, title, line) = b.card().unwrap();
+        assert_eq!((e, head, title.as_str()), (g, "GOAL", JOURNAL.entries[g].title.as_str()));
+        assert_eq!(line, "Find: flint", "a thing found, not made");
+        b.track(k("chest"));
+        assert_eq!(b.card().unwrap().1, "TRACKED");
+        b.track(k("chest"));
+        b.done.insert(g);
+        b.fresh = Some((g, now()));
+        let (e, head, _, line) = b.card().unwrap();
+        assert_eq!((e, head, line), (g, "DONE", format!("Next: {}", JOURNAL.entries[b.goal().unwrap()].title)));
+        b.fresh = Some((g, now() - std::time::Duration::from_secs_f32(FRESH_S + 1.0)));
+        assert_eq!(b.card().unwrap().1, "GOAL");
+        // inside the screen at the right edge, under every row of the top middle (the looked-at panel ends at 116)
+        for (w, h) in [(1024.0, 600.0), (1707.0, 960.0)] {
+            let mut p = hud::Paint::new(w, h);
+            let r = card(&b, &mut p, "J", &|_| 0, &mut |_, _, _, _, _| {}).unwrap();
+            assert!(within(r, [0.0, 0.0, w, h]) && r[1] >= 116.0 && r[0] + r[2] > w - 20.0 && !p.out.is_empty(), "{w} x {h}: {r:?}");
+        }
+        b.done.extend(0..JOURNAL.entries.len());
+        b.fresh = None;
+        assert!(b.card().is_none() && card(&b, &mut hud::Paint::new(1024.0, 600.0), "J", &|_| 0, &mut |_, _, _, _, _| {}).is_none());
+    }
+
+    /// What making a thing takes: the things of its recipe with how many, and how many are held; a thing only
+    /// found takes nothing. The card of a goal that is made is taller by that row, says "Make", and "Ready" once
+    /// everything is held.
+    #[test]
+    fn the_card_says_what_the_goal_takes_and_what_is_held() {
+        let bench = item("workbench");
+        let none = needs(bench, &|_| 0);
+        assert!(!none.is_empty() && none.iter().all(|n| n.1 >= 1 && n.2 == 0), "{none:?}");
+        let cells = RECIPES.making(bench).unwrap().cells.iter().flatten().count() as u32;
+        assert_eq!(none.iter().map(|n| n.1).sum::<u32>(), cells, "a thing a cell");
+        assert!(needs(bench, &|_| 7).iter().all(|n| n.2 == 7));
+        assert!(needs(item("flint"), &|_| 0).is_empty());
+        let mut b = Book::default();
+        b.track(k("workbench"));
+        let draw = |b: &Book, held: u32| {
+            let mut p = hud::Paint::new(1707.0, 960.0);
+            let mut pictures = 0;
+            let r = card(b, &mut p, "J", &|_| held, &mut |_, _, _, _, s| pictures += (s == 24.0) as usize).unwrap();
+            (r[3], pictures)
+        };
+        assert_eq!(b.card().unwrap().3, "Make: workbench");
+        assert_eq!(draw(&b, 0), (CARD.1 + 30.0, none.len()), "a row of what it takes");
+        b.pin = None;
+        assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: no row");
     }
 }

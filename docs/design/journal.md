@@ -66,9 +66,15 @@ points_at = ["crucible"]
   models on the nodes): a tab an age, then the recipes; the tab's map of nodes, each the entry's item as the
   inventory draws it in a gold frame on the age's main path (the row's `main = true`, ADR 0408) and a grey one
   when optional, its group's colour a tint inside, a line to each entry it points at, and under the map a line "NEXT" naming the entries to do next (not done, every entry that leads to them done; ADR 0407; the groups' legend stood there until then).
-  The chosen entry's page: icon, title and group; its text; the things `known_by` names ("MAKE OR FIND") and
-  `noticed_by` names ("LOOK FOR") as slots that open the recipe window on them (Esc there comes back); a
+  The chosen entry's page: icon, title and group; its goal first (ADR 0409: the things `known_by` names,
+  "GOAL: GET THIS" or "ONE OF THESE", and the button that tracks the entry on the HUD), then its text; the things
+  `noticed_by` names ("LOOK FOR"); all as slots that open the recipe window on them (Esc there comes back); a
   "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
+  **The goal** (ADR 0409, `docs/research/journal-ui.md`): the main path's first entry to do next, or the tracked
+  one. The book opens on it; on the map an entry to do next has a breathing ring (the goal's the widest), one
+  for later a veil; the strip names it in gold; a bar under each tab and "MAIN PATH n/m" in the title say how
+  far along. On the HUD a card in the top right corner names it and what to get, and turns green with "DONE"
+  for 5 s when an entry is done (the setting "Goal on the HUD" hides it).
   The journal's key over an item in the inventory opens the book on the entry about it.
   On a window of 1920 x 1080 or more the book is drawn larger than its layout (ADR 0406, `book::zoom`: 1.5 times
   at interface scale 1 or 2, 4/3 at 1.5), its text on whole screen pixels, a window over most of the screen.
