@@ -1932,6 +1932,9 @@ impl Models {
             let off = (right * (bob[0] + h.sway[0] as f64) + up * (bob[1] + h.sway[1] as f64)) * k2 + mouth;
             DMat4::from_translation(off) * DMat4::from_translation(roll_at) * DMat4::from_axis_angle(fwd, roll * k2) * DMat4::from_translation(-roll_at) * k.turn(h.swing as f64, h.kind, fwd, right, up)
         };
+        // the eye's own frame turned to the camera's; none in the inertial frame between bodies, which has no
+        // camera of its own (bugs/2026-12-09_19-19-24-crash)
+        let eye_turn = DMat4::from_mat3(cams.get(cf).map_or(DMat3::IDENTITY, |c| c.1));
         if let Some(h) = hand {
             let (_, fwd, up) = eye;
             let right = fwd.cross(up).normalize();
@@ -1956,7 +1959,7 @@ impl Models {
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
-                    let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
+                    let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
                     let place = (turn * x).as_mat4() * hold * l.held();
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, place, cf as u32, 1.0));
@@ -1976,7 +1979,7 @@ impl Models {
                         let o = hand_at - (ax * 0.5 + az) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
-                        let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
+                        let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
                         bare = Some((m, a, (turn * x * rest.inverse()).as_mat4()));
                     }
                 }
@@ -1998,7 +2001,7 @@ impl Models {
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
             // the offhand does not swing: its own swing is at rest, but it bobs and lags with the hand
             let still = Hand { item: Some(n), swing: 0.0, kind: engine::hand::Swing::Dig, mouth: 0.0, off: None, gait: hand.unwrap().gait, t: hand.unwrap().t, sway: hand.unwrap().sway, bob: hand.unwrap().bob };
-            let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
+            let turn = eye_turn * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
             let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
             let place = (turn * x).as_mat4() * hold * l.held();
             held_off = Some((m, inst[m].len()));
@@ -3347,6 +3350,24 @@ want {want:?}");
             fx.step(&w, 0.1);
             let held = crate::gpu::held_lamp(&w, BLOCKS.get(BLOCKS.id("torch")), 0, eye.0, eye.1, eye.2);
             assert_eq!(held.iter().count() + m.lamps().len(), 1, "held: the hand's lamp alone");
+        }
+    }
+
+    /// bugs/2026-12-09_19-19-24-crash: the eye in the inertial frame (between bodies, `frame_at` gives
+    /// `INERTIAL`) still draws the hand, the offhand and the bare arm; it indexed the bodies' cameras by it.
+    #[test]
+    fn the_hand_draws_with_the_eye_between_bodies() {
+        let w = World::new(768, 256, 1);
+        let cams = vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()];
+        let eye = (engine::world::INERTIAL_AT, DVec3::X, DVec3::Z);
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        m.list = ["torch", FIGURE].iter().map(|n| { let l = shipped(n); let p = l.quads.iter().map(|q| (0, q.len() as u32)).collect(); (l, p) }).collect();
+        m.look = FIGURE.to_string();
+        let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+        for item in [Some("torch"), None] {
+            let h = Hand { item, swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: Some("torch") };
+            m.frame(&w, &cams, engine::world::INERTIAL, eye, 1.0, Some(h), &[], &mut fx, &mut audio);
+            assert!(m.pieces.len() > 0, "{item:?}: the hand is drawn");
         }
     }
 
