@@ -808,3 +808,15 @@ data/models/open wooden shutter.toml
 data/models/open wooden shutter.png
 data/models/iron bars.toml
 data/models/iron bars.png
+data/models/flower pot.toml
+data/models/flower pot.png
+data/models/planter.toml
+data/models/planter.png
+data/models/wall shelf.toml
+data/models/wall shelf.png
+data/models/display stand.toml
+data/models/display stand.png
+data/models/tool rack.toml
+data/models/tool rack.png
+data/models/open crate.toml
+data/models/open crate.png

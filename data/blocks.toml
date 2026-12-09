@@ -4343,3 +4343,106 @@ metal = 0.6
 colour = [0.42, 0.42, 0.44]
 colour2 = [0.26, 0.26, 0.28]
 pattern = "plain"
+
+# Family 3, things that hold things (ADR 0419): a holder `shows` what it holds at its row's places. The place button puts
+# one of what is in hand on it, or takes the last one back; dug, what it held lies there. Kept and told as a chest's
+# and a pile's slots are (no new format).
+
+[[block]]
+id = 702
+name = "flower pot"
+decor = true
+model = "flower pot"
+see = "cutout"
+shows = [[0.5, 0.375, 0.5, 0.7]]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.70, 0.42, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 703
+name = "planter"
+decor = true
+model = "planter"
+see = "cutout"
+shows = [[0.22, 0.33, 0.5, 0.6], [0.5, 0.33, 0.5, 0.6], [0.78, 0.33, 0.5, 0.6]]
+turns = [704]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 705
+name = "wall shelf"
+decor = true
+model = "wall shelf"
+see = "cutout"
+shows = [[0.2, 0.5, 0.8, 0.5], [0.5, 0.5, 0.8, 0.5], [0.8, 0.5, 0.8, 0.5]]
+turns = [706, 707, 708]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 709
+name = "display stand"
+decor = true
+model = "display stand"
+see = "cutout"
+shows = [[0.5, 0.562, 0.5, 0.7]]
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.50, 0.50, 0.52]
+pattern = "stone"
+
+[[block]]
+id = 710
+name = "tool rack"
+decor = true
+model = "tool rack"
+see = "cutout"
+shows = [[0.5, 0.5, 0.25, 0.45], [0.5, 0.5, 0.5, 0.45], [0.5, 0.5, 0.75, 0.45]]
+turns = [711]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 712
+name = "open crate"
+decor = true
+model = "open crate"
+see = "cutout"
+shows = [[0.33, 0.0625, 0.33, 0.6], [0.67, 0.0625, 0.33, 0.6], [0.33, 0.0625, 0.67, 0.6], [0.67, 0.0625, 0.67, 0.6]]
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

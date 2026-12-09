@@ -1811,3 +1811,40 @@ name = "iron bars"
 grid = ["I I", "I I", "I I"]
 key = { I = "iron ingot" }
 out = ["iron bars", 8]
+
+# Family 3, things that hold things (ADR 0419).
+[[recipe]]
+name = "flower pot"
+grid = ["C C", " C "]
+key = { C = "clay" }
+out = ["flower pot", 1]
+
+[[recipe]]
+name = "planter"
+grid = ["P P", "PPP"]
+key = { P = "planks" }
+out = ["planter", 1]
+
+[[recipe]]
+name = "wall shelf"
+grid = ["PPP", "S S"]
+key = { P = "planks", S = "stick" }
+out = ["wall shelf", 2]
+
+[[recipe]]
+name = "display stand"
+grid = [" R ", " R ", "RRR"]
+key = { R = "loose stone" }
+out = ["display stand", 1]
+
+[[recipe]]
+name = "tool rack"
+grid = ["S S", "PPP", "S S"]
+key = { P = "planks", S = "stick" }
+out = ["tool rack", 1]
+
+[[recipe]]
+name = "open crate"
+grid = ["P P", "P P", "PPP"]
+key = { P = "planks" }
+out = ["open crate", 1]

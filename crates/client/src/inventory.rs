@@ -1344,7 +1344,7 @@ impl App {
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || d.seat && !(on_top && block_in_hand))).then_some(hit)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || !d.shows.is_empty() || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1361,7 +1361,7 @@ impl App {
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too)
-        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat) {
+        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || !d.shows.is_empty()) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {

@@ -1,0 +1,23 @@
+# A draft display stand (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
+# boxes at 32 px a metre (a stone pedestal to show one thing on); made by tools/paint_building.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 3, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 3.0, 11.0]
+size = [10, 12, 10]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [9.0, 15.0, 9.0]
+size = [14, 3, 14]
+uv = [0, 22]

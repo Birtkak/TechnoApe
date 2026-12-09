@@ -146,3 +146,73 @@ fn a_door_of_each_kind_is_two_high_turned_and_swings_as_one() {
         assert!(def(id(name)).opens.is_none() && def(id(name)).decor && BLOCKS.solid(id(name)), "{name}");
     }
 }
+
+/// Family 3: the place button on a holder puts one of what is in hand on it, and with the hand empty (or the holder
+/// full) takes the last one back; every client is told what it shows, as a pile's slots under its cell; it is no pile
+/// (nobody walking by picks it up); a save keeps it; with the holder gone, what it held lies there.
+#[test]
+fn a_holder_takes_shows_and_gives_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let id = |n: &str| BLOCKS.id(n);
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let at = |dj: i32| Block { pos: under.pos + glam::IVec3::new(2, dj, 1), ..under };
+    let (shelf, pot) = (at(0), at(1));
+    for (b, name) in [(shelf, "wall shelf 2"), (pot, "flower pot")] {
+        s.world.set_block(under_of(b), id("stone"));
+        s.world.set_block(Block { pos: b.pos + glam::IVec3::Z, ..b }, AIR);
+        s.world.set_block(b, id(name));
+    }
+    let stick = ITEMS.named("stick").unwrap();
+    l.send(ToServer::Chat("/give stick 4".into()));
+    s.tick();
+    let hand = s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == stick)).unwrap();
+    l.send(ToServer::Hand(hand as u8));
+    s.tick();
+    drain(l);
+    let held = |s: &Server| s.clients[0].slots[hand].map_or(0, |x| x.n);
+    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).last();
+    let one = Some(Stack::new(stick, 1));
+    // one at a time onto the shelf, each told to the client
+    for n in 1..=3u16 {
+        l.send(ToServer::Use(shelf));
+        s.tick();
+        let want: Vec<Slot> = (0..3).map(|k| (k < n).then(|| Stack::new(stick, 1))).collect();
+        assert_eq!((s.shown(shelf), told(l, shelf), held(&s)), (Some(want.clone()), Some(want), 4 - n));
+    }
+    // full, with one more in hand: the place button takes the last one back
+    l.send(ToServer::Use(shelf));
+    s.tick();
+    assert_eq!((s.shown(shelf), held(&s)), (Some(vec![one, one, None]), 2));
+    // a pot holds one; the hand empty takes it back
+    l.send(ToServer::Use(pot));
+    s.tick();
+    assert_eq!((s.shown(pot), held(&s)), (Some(vec![one]), 1));
+    l.send(ToServer::Use(pot));
+    s.tick();
+    assert_eq!((s.shown(pot), told(l, pot), held(&s)), (Some(vec![None]), Some(Vec::new()), 2), "taken back: nothing shown, the client told so");
+    // no pile: a player standing on it for a while picks nothing up
+    assert!(!s.piles.contains_key(&key(shelf)));
+    for _ in 0..40 {
+        s.tick();
+    }
+    assert_eq!(s.shown(shelf), Some(vec![one, one, None]));
+    // a save keeps it, and one who joins is told
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.shown(shelf), Some(vec![one, one, None]));
+    assert_eq!(back.all_shown(), vec![(shelf, vec![one, one, None])]);
+    // swung or turned it still holds; gone, what it held lies there and nothing is shown
+    s.world.set_block(shelf, id("wall shelf"));
+    s.tick();
+    assert_eq!(s.shown(shelf), Some(vec![one, one, None]));
+    s.world.set_block(shelf, AIR);
+    s.tick();
+    assert_eq!(s.shown(shelf), None);
+    let n: u16 = lying(&s).iter().flatten().filter(|x| x.item == stick).map(|x| x.n).sum();
+    assert_eq!((n, held(&s)), (2, 2));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
