@@ -1241,7 +1241,7 @@ The developer's calls after a review of every recipe:
   fuel slot). A test holds that no fuel without carbon makes steel.
 Open: rubber (rubber trees, latex, insulated cable), leaf decay and saplings are the next round.
 
-### Rubber: the rubber tree, tapped latex, insulated cable [0410, 2026-12-09]
+### Rubber: the rubber tree, tapped latex, insulated cable [0412, 2026-12-09]
 The developer: "let's add rubber trees". The `rubber tree` (a plant row, shape round, 9 to 15 blocks, its own `rubber log`
 420 and evergreen `rubber leaves` 421) grows in the rain forest only (0.06 of its spots, the jungle tree's share 0.34 to
 0.30), where the year's mean is 20 C or more. A knife (any) struck on a rubber log (the place button, R) taps a

@@ -35,7 +35,7 @@ impl State {
 }
 
 /// The ages an entry may belong to (docs/design/progression.md).
-pub const AGES: [&str; 7] = ["steam", "lv", "mv", "hv", "ev", "iv", "exotic"];
+pub const AGES: [&str; 3] = ["steam", "electric", "space"];
 
 /// What raises an entry, resolved at load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,6 +436,27 @@ mod tests {
         for (k, e) in j.entries.iter().enumerate().filter(|(_, e)| e.main) {
             let from: Vec<&Entry> = j.entries.iter().filter(|f| f.points_at.contains(&k)).collect();
             assert!(from.is_empty() || from.iter().any(|f| f.main), "{}: led to by optional entries only", e.name);
+        }
+    }
+
+    /// A line on a map crosses no node (the book's `wire`): an entry leads to one of its age in its own column
+    /// with no entry between them, or to one further right with none on its own row before that one's column.
+    #[test]
+    fn a_line_on_the_map_crosses_no_node() {
+        let j = &*JOURNAL;
+        for e in j.entries.iter().filter(|e| e.age != "recipes") {
+            for t in e.points_at.iter().map(|&t| &j.entries[t]).filter(|t| t.age == e.age) {
+                let between = |o: &&Entry| {
+                    if t.at[0] == e.at[0] {
+                        o.at[0] == e.at[0] && o.at[1] > e.at[1].min(t.at[1]) && o.at[1] < e.at[1].max(t.at[1])
+                    } else {
+                        o.at[1] == e.at[1] && o.at[0] > e.at[0] && o.at[0] < t.at[0]
+                    }
+                };
+                assert!(t.at[0] >= e.at[0], "{} leads left to {}", e.name, t.name);
+                let hit: Vec<&str> = j.entries.iter().filter(|o| o.age == e.age).filter(between).map(|o| o.name.as_str()).collect();
+                assert!(hit.is_empty(), "the line from {} to {} crosses {hit:?}", e.name, t.name);
+            }
         }
     }
 
