@@ -2387,6 +2387,23 @@ pattern = "frame"
 metal = 0.8
 tip = ["Carries water from a pump to a boiler"]
 
+# Pressure tank (ADR 0421): a steel drum on the pipe line that holds a block of water. It was an item before, a
+# part of the steam tank and the jetpack; a save's pressure tank items load as this block.
+
+[[block]]
+id = 434
+name = "pressure tank"
+model = "pressure tank"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.57, 0.60]
+colour2 = [0.62, 0.45, 0.25]
+pattern = "frame"
+metal = 0.8
+tip = ["Holds a block of water on the pipe line"]
+
 # The electrolyser (Luna's water, air and suit, [number at merge, 2026-12-02]): an iron cell of glass-walled
 # baths over a hearth. It splits water into hydrogen and oxygen at 80 C and molten regolith at 1400 C; its works
 # (data/recipes.toml `machine`) run in it alone. shortcut: it runs on its hearth's fuel until there is electric

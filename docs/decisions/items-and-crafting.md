@@ -1310,7 +1310,7 @@ The first built line of ADR 0414's pipes (`docs/plans/power.md`, part 2), after 
 - Accepted (the review): a link's speed is not saved, and the network is built again after any pipe edit, so every
   flow starts from rest then and after a load; no unit is in it, and a flow is back within a second at this drag. A
   pipe taken away by something that is no edit would stay in the network with its water still counted, as a cable does.
-- Not yet: tanks, valves, heat, steam and bursting (the next lines of part 2); a pipe's open face does not leak.
+- Not yet: valves, heat, steam and bursting (the next lines of part 2); a pipe's open face does not leak. The tank: 0421.
 
 ### Building and decorating: turned twins, fences that join, no journal page [0419, 2026-12-09]
 The developer's call (2026-12-09): "more building fun", and none of it in the journal ("it will get cluttered").
@@ -1419,7 +1419,28 @@ gnomon's shadow. The clock shows no time and the gauge no pressure: looks only.
 - Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
+### The pressure tank is a block that holds a block of water on the pipes [0421, 2026-12-09]
+- The next line of the power plan's pipes (`docs/plans/power.md` part 2). The `pressure tank` (7 steel plates and a
+  pipe) was only an item, a part of the steam tank and the jetpack. It is a block now (434), as the pipe became one
+  (0418): the item row is gone, the recipes name it as before, a save's tank items load as the block.
+- A tank is a cell of the pipes' network (`engine::pipes`) that holds `TANK` units, a block of water (sixteen pipes'
+  worth), standing a block high: under full its head over its floor is its level, over full it stiffens by the
+  water's `K` as a pipe does. It joins pipes and tanks on its six faces, each through a pipe's bore, so nothing new
+  runs a step: the cost a cell is the pipe's own (the row in `docs/perf-debt.md`).
+- So a pump beside a tank or on its line fills it, a boiler beside a tank or on its line drinks from it when the
+  pump stops, a tank above the line is a water tower and one below it fills first. A tank dug pours its water out
+  where it stood, or books it removed; the save and the ledger count it with the pipes'. Looking at it shows its
+  fill and pressure.
+- Taste defaults, the developer may change: a block of water a tank; steel for it (no cheaper tank before steel);
+  it takes water only, and only from the pipes (no bucket filled at it or emptied into it yet).
+- Accepted, from the review: a pipe put in a tank's cell with no dig between (a bot's or a tool's place) keeps the
+  tank's units, so it starts far over full and pushes them out at a high head, no unit lost; the block stacks as any
+  block and weighs by its row, the item's stack of 4 and density went with its row; the items after it moved one id
+  down, as at the pipe's (saves keep names). A boiler beside a tank takes up to its bucket's room in one drink.
+- Not yet: steam and pressure kept in it, a valve, a tank inside the steel boiler in place of the bucket (part 4).
+
 ## No longer holds
+- The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
   carries the pump's water (0418).
 

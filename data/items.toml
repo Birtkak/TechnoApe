@@ -1033,13 +1033,6 @@ density = 5000
 look = "copper"
 tip = ["Shows how much steam there is"]
 
-[[item]]
-name = "pressure tank"
-density = 2000
-stack = 4
-look = "iron"
-tip = ["Steel plates that hold steam in"]
-
 # Copper armour (ADR 0402): copper plates on the leather piece, as warm as it. `armour`: the share of a bite or a falling rock it
 # keeps off; the set a third.
 

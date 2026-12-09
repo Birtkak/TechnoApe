@@ -169,7 +169,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("steam at {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
-            let water = if d.name == "copper pipe" {
+            let water = if d.name == "copper pipe" || d.name == "pressure tank" {
                 let (fill, bar) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 format!("{fill}% full of water at {:.2} bar, ", bar as f32 / 100.0)
             } else {

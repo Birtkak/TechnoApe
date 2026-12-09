@@ -2,7 +2,8 @@
 //! edits as the machines are (`note_power`), their network built again only when an edit made it stale, each pipe's
 //! units carried across, stepped as often as the water. A pump puts what it lifts into a pipe on its faces (`pumps`), a
 //! boiler beside a pipe drinks from it once a second, a pipe dug pours its water out where it lay; everyone is told how
-//! full each pipe is and its pressure.
+//! full each pipe is and its pressure. A pressure tank (ADR 0421) is a cell of the same network holding a block
+//! of water, and does all a pipe does.
 use super::*;
 use engine::liquid::U;
 use engine::pipes::{self, FULL};
@@ -17,8 +18,8 @@ pub(super) const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::N
 
 #[derive(Default)]
 pub(super) struct Pipes {
-    /// Every pipe, by its cell, found as the machines are.
-    cells: BTreeSet<PileKey>,
+    /// Every pipe and pressure tank, by its cell, found as the machines are: whether it is a tank.
+    cells: BTreeMap<PileKey, bool>,
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
@@ -30,12 +31,13 @@ impl Server {
     /// What the edits did to the pipes (`changed`, or a save's edits): one put down joins, one taken away or built over
     /// leaves and pours out what it held.
     pub(super) fn note_pipes(&mut self, changed: &[(Block, u16)]) {
-        let pipe = BLOCKS.id("copper pipe");
+        let (pipe, tank) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"));
         for &(b, m) in changed {
             let k = key(b);
-            if m == pipe {
-                self.pipes.stale |= self.pipes.cells.insert(k);
-            } else if self.pipes.cells.remove(&k) {
+            if m == pipe || m == tank {
+                // (a cell that changes kind keeps its units)
+                self.pipes.stale |= self.pipes.cells.insert(k, m == tank) != Some(m == tank);
+            } else if self.pipes.cells.remove(&k).is_some() {
                 self.pipes.stale = true;
                 let units = self.pipes.net.units(b).unwrap_or(0);
                 self.pipes.net.add(b, -units);
@@ -62,7 +64,7 @@ impl Server {
             return;
         }
         let p = &mut self.pipes;
-        let cells: Vec<(Block, i64)> = p.cells.iter().map(|&k| (unkey(k), p.net.units(unkey(k)).unwrap_or(0))).collect();
+        let cells: Vec<(Block, i64, bool)> = p.cells.iter().map(|(&k, &tank)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), tank)).collect();
         (p.net, p.stale) = (pipes::Pipes::new(&cells), false);
     }
 
@@ -107,7 +109,7 @@ impl Server {
         }
         let mut now = BTreeMap::new();
         for (b, u) in self.pipes.net.cells() {
-            let fill = (u * 100 / FULL).clamp(0, 100) as u8;
+            let fill = (u * 100 / self.pipes.net.full(b).unwrap_or(FULL)).clamp(0, 100) as u8;
             let bar = (self.pipes.net.head(b).unwrap_or(0) - b.pos.z as i64 * U) as f64 / U as f64 * BAR_A_BLOCK;
             let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16);
             if seen != (0, 0) {
