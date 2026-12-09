@@ -649,6 +649,22 @@ tool = "fire"
 head = "drill wood"
 tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
 
+# The flint and steel (the developer, 2026-12-09): a spark tool (`tool = "spark"`), a flint and an iron ingot by hand;
+# struck on a fire with fuel or on anything that burns it lights at once, no tinder needed, a use worn.
+[[material]]
+name = "striker steel"
+speed = 1.5
+grade = 1
+uses = 64
+
+[[item]]
+name = "flint and steel"
+stack = 1
+look = "iron"
+tool = "spark"
+head = "striker steel"
+tip = ["A C of steel and a flint", "yellow: Strike it on a fire with fuel, or on wood, to light it at once"]
+
 # Charcoal (ADR 0284): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
 # hotter than coal, the bloomery's (data/recipes.toml).
 # Rubber (the developer, 2026-12-09): latex tapped from a standing rubber tree (a knife struck on its log, the

@@ -884,3 +884,5 @@ data/models/hazard plate.toml
 data/models/hazard plate.png
 data/models/pendulum clock.toml
 data/models/pendulum clock.png
+data/models/flint and steel.toml
+data/models/flint and steel.png

@@ -2484,11 +2484,14 @@ impl App {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
-        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        let tool = engine::items::tool(self.inv.get(self.slot).copied().flatten());
+        let drill = tool.is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
-        let in_fire = self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
+        let in_fire = tool.is_some_and(|t| t.sparks()) || self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
         let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
-        (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
+        // (a furnace, or anything that burns: fire that spreads, ADR 0286)
+        let m = self.world.block(hit);
+        (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || engine::fire::catches(m) > 0.0)).then_some(hit)
     }
 
     /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard
@@ -2515,7 +2518,8 @@ impl App {
         self.struck_at = self.world.block_centre(hit);
         // (a till or a plant is heard as the server's edit)
         if prospect.is_none() && farm.is_none() {
-            self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);
+            let spark = kindle.is_some() && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
+            self.audio.play(if spark { "flint.strike" } else { "knap" }, Some(self.struck_at), 1.0, 1.0, false);
         }
         self.swung(now, engine::hand::Swing::Strike);
     }
