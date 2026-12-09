@@ -165,7 +165,9 @@ pub(super) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
 impl Server {
     /// Each sapling, `passed` looks of `farm::EVERY_S` on: on dirt, grass or farmland it grows into its tree, a share
     /// of `EVERY_S / SAPLING_S` a look, its height and shape by the cell; the tree's blocks go only where air is.
-    /// shortcut: none of it reaches over a face's edge (a crown there is cut flat), until saplings by edges matter.
+    /// shortcut: none of it reaches over a face's edge (a crown there is cut flat), until saplings by edges matter;
+    /// only air is filled (a shrub or tall grass in the way cuts the tree there); a pile lying where a block grows is
+    /// left inside it.
     pub(super) fn grow_saplings(&mut self, passed: u64, changed: &mut Vec<(Block, u16)>) {
         let now = self.tick0.wrapping_add(self.tick);
         let seed = self.seed as u64;
@@ -184,12 +186,16 @@ impl Server {
             self.saplings.remove(&k);
             let v = engine::farm::hash(seed, b, 0) as u32;
             let h = p.height[0] + (v % (p.height[1] - p.height[0] + 1) as u32) as i32;
-            let n = self.world.bodies[b.body as usize].n;
             let r = engine::biomes::REACH + 1;
+            // (a player's feet and head are kept clear: the tree is cut there)
+            let players: Vec<Block> = self.clients.iter().flat_map(|c| {
+                let f = self.world.block_at(c.phys.pos);
+                [f, Block { pos: f.pos + glam::IVec3::Z, ..f }]
+            }).collect();
             for dz in 0..=engine::biomes::TALLEST + 1 {
                 for (dx, dy) in (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))) {
                     let c = Block { pos: b.pos + glam::IVec3::new(dx, dy, dz), ..b };
-                    if !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) {
+                    if !Shape::one(c).fits(&self.world) || players.contains(&c) {
                         continue;
                     }
                     let Some((t, _)) = p.block(h, v, dx, dy, dz) else { continue };

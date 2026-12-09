@@ -86,3 +86,12 @@ fn decayed_leaves_drop_saplings_that_grow_into_their_tree() {
     assert!(leaves > 10, "{leaves} oak leaves");
     assert_eq!(s.world.block(stone), sapling, "none grows on stone");
 }
+
+/// Every tree whose leaves decay has its sapling (`drop_leaves` names it by the plant).
+#[test]
+fn every_tree_with_leaves_has_a_sapling() {
+    for p in engine::biomes::ROWS.plants.iter().filter(|p| BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))) {
+        let id = BLOCKS.placeable().find(|d| d.name == format!("{} sapling", p.name)).map(|d| d.id);
+        assert!(id.is_some_and(|m| crate::leaves::sapling_of(m).is_some_and(|q| q.name == p.name)), "{}", p.name);
+    }
+}
