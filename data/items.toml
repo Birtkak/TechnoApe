@@ -12,9 +12,45 @@
 # any other line plain grey. Left out: the name alone.
 # shortcut: packs cannot be made yet (no recipes, crafting.md); /give hands them out.
 
-# The creative screen's tabs (ADR 0075): ore takes every block data/minerals.toml names, rock every layer of
-# data/rocks.toml, lamps every block that gives light, made the blocks listed here, nature the rest.
-made = ["copper", "glass", "green glass", "amber glass"]
+# The creative screen's tabs (ADR 0075, 0424; engine::items::TABS). A block listed here stands in that tab, in the
+# order written. One not listed: ores takes every block data/minerals.toml names, rocks every layer of
+# data/rocks.toml, lights every block that gives light, nature the rest. A new block with a model must be listed
+# (a test refuses one left under nature); items holds the items of this file.
+[tabs]
+nature = ["fire"]
+rocks = [
+    "stone", "dolomite", "gypsum", "scoria", "breccia", "peridotite", "ringwoodite", "bridgmanite",
+    "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock",
+]
+plants = [
+    "log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log", "bamboo", "spruce leaves",
+    "broadleaf leaves", "jungle leaves", "acacia leaves", "birch leaves", "oak leaves", "pine leaves",
+    "willow leaves", "palm leaves", "bamboo leaves", "rubber leaves", "shrub", "cactus", "coral", "spruce sapling",
+    "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling",
+    "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "potato sprout", "young potato",
+    "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop",
+]
+building = [
+    "planks", "cut block", "glass", "green glass", "amber glass", "copper", "tin", "bronze", "iron", "steel", "lead",
+    "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
+    "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
+    "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
+    "hazard plate",
+]
+decoration = [
+    "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
+    "chest", "barrel", "open crate", "flower pot", "planter", "wall shelf", "display stand", "tool rack",
+    "wooden sign", "wall sign", "hanging sign", "banner", "flag", "curtain", "bunting", "weathervane", "wind chimes",
+    "pendulum clock",
+]
+lights = ["electric lamp"]
+machines = [
+    "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
+    "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
+    "chute", "conveyor", "portable boiler", "boiler casing", "steel firebox", "safety valve", "gauge", "vent fan",
+    "pump", "vacuum pump", "copper pipe", "pressure tank", "steam digger", "rail", "driven rail", "dynamo",
+    "copper cable", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
+]
 
 [[item]]
 name = "basket"

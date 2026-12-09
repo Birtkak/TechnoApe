@@ -259,6 +259,14 @@ the three weather loops. Replaces the sound design of 0032's "wind that grows wi
 crossfade, wind under a roof (its dullness is still only the underwater one), and recordings where the
 developer drops them in.
 
+### A breeze most of the time, the recorded wind in high wind [0423, 2026-12-09]
+The developer, on hearing the recorded wind (`data/sounds/wind*.wav`, CC0, kyles' Swiss Alps): fine, but too
+intense for every moment. `audio::wind_mix` splits the wind's level (`audio::wind`: height, speed, the
+weather's wind, gusts, shelter) between two held rows: `breeze`, the code-made air of 0380 (the old `wind`
+row's layers), alone up to 0.3; `wind`, the recording, alone from 0.6; between, by equal power. Standing in a
+light wind is about 0.07, a fast flight 0.25, a 30 m/s storm 0.7. Rejected: one row turned down (the recording
+stays harsh when quiet); a calmer recording for the breeze (not tried yet; the code-made air is the one already tuned).
+
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own
   (blank lines and comments after it belong to what follows). The save puts the new text there in the file's own

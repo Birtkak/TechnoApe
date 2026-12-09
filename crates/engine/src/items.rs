@@ -55,8 +55,8 @@ pub fn in_two(k: usize) -> bool {
 pub const PILE_SLOTS: usize = 4;
 /// A chest's slots (lane C, the developer's call: two rows of nine).
 pub const CHEST_SLOTS: usize = 18;
-/// The creative screen's tabs (ADR 0075).
-pub const TABS: [&str; 6] = ["nature", "rock", "ore", "made", "lamps", "items"];
+/// The creative screen's tabs (ADR 0075, 0424): the blocks' by what they are for, the items' last.
+pub const TABS: [&str; 9] = ["nature", "plants", "rocks", "ores", "building", "decoration", "lights", "machines", "items"];
 
 /// A stack: an item, how many, and 8 bytes its kind gives a meaning (none yet). shortcut: no kind uses the
 /// payload yet (tools' wear, food's day, a vessel's fluid are items.md steps 4 and 6); stacks of equal payload
@@ -314,8 +314,9 @@ struct Material {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
+    /// A tab of `TABS` and the blocks it lists, in the order shown.
     #[serde(default)]
-    made: Vec<String>,
+    tabs: std::collections::BTreeMap<String, Vec<String>>,
     #[serde(default)]
     material: Vec<Material>,
     #[serde(default)]
@@ -612,7 +613,18 @@ impl Items {
                 defs[k].breathes = Some((to, *kg));
             }
         }
-        let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;
+        let tab = |n: &str| TABS.iter().position(|t| *t == n).filter(|&t| t + 1 < TABS.len());
+        // a block the file lists is in that tab, in the list's order, after the tab's derived ones
+        let mut listed: Vec<(u16, usize)> = Vec::new();
+        for (name, list) in &f.tabs {
+            let t = tab(name).ok_or(format!("tabs: '{name}' is no tab of blocks ({:?})", &TABS[..TABS.len() - 1]))?;
+            for n in list {
+                // (a block that drops another is no item to take, as below)
+                let id = BLOCKS.placeable().find(|d| d.name == *n && d.drops.is_none()).map(|d| d.id);
+                let id = id.filter(|id| listed.iter().all(|l| l.0 != *id)).ok_or(format!("tabs.{name}: no block '{n}' to take, or it is listed twice"))?;
+                listed.push((id, t));
+            }
+        }
         // a mineral's sample lies on the ground as an item of this file (the minerals' rows read before these)
         for k in &crate::ore::MINERALS.kinds {
             if let Some(s) = k.sample.as_ref().filter(|s| !defs.iter().any(|d| &d.name == *s)) {
@@ -623,21 +635,24 @@ impl Items {
         let rocks: Vec<u16> = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0)).collect();
         let mut tabs = vec![Vec::new(); TABS.len()];
         // (a block that drops another, an open door or a door's top half, is no item to take: never listed)
-        for d in BLOCKS.placeable().filter(|d| d.drops.is_none()) {
+        for d in BLOCKS.placeable().filter(|d| d.drops.is_none() && listed.iter().all(|l| l.0 != d.id)) {
+            // (a rock's or an ore's rubble stands with what it fell from)
+            let of = d.rubble_of.unwrap_or(d.id);
             let t = if d.light != [0.0; 3] {
-                4
-            } else if ores.contains(&d.id) {
-                2
-            } else if rocks.contains(&d.id) {
-                1
-            } else if made.contains(&d.id) {
-                3
+                "lights"
+            } else if ores.contains(&of) {
+                "ores"
+            } else if rocks.contains(&of) || d.rubble_of.is_some() {
+                "rocks"
             } else {
-                0
+                "nature"
             };
-            tabs[t].push(d.id);
+            tabs[tab(t).unwrap()].push(d.id);
         }
-        tabs[5] = defs.iter().map(|d| d.id).collect();
+        for (id, t) in listed {
+            tabs[t].push(id);
+        }
+        *tabs.last_mut().unwrap() = defs.iter().map(|d| d.id).collect();
         Ok(Items { defs, tabs, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
     }
 
@@ -1070,6 +1085,14 @@ mod tests {
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();
         assert_eq!(door, ["wooden door", "iron door", "sliding door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
+        // the tabs sort the blocks by what they are for (the developer, 2026-12-09: 218 blocks stood under nature)
+        let tab_of = |n: &str| TABS[ITEMS.tabs.iter().position(|t| t.contains(&ITEMS.named(n).unwrap())).unwrap()];
+        for (n, t) in [("grass", "nature"), ("oak log", "plants"), ("ripe carrot", "plants"), ("granite", "rocks"), ("malachite", "ores"), ("planks", "building"), ("iron door", "building"), ("armchair", "decoration"), ("electric lamp", "lights"), ("torch", "lights"), ("crusher", "machines"), ("stick", "items")] {
+            assert_eq!(tab_of(n), t, "{n}");
+        }
+        // a block with a model is a made thing or a plant: one left out of the lists would stand under nature
+        let stray: Vec<&str> = ITEMS.tabs[0].iter().filter(|&&i| BLOCKS.get(i).is_some_and(|d| d.model.is_some())).map(|&i| ITEMS.name(i)).collect();
+        assert!(stray.is_empty(), "in no tab of data/items.toml's [tabs]: {stray:?}");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));
     }
 
@@ -1105,7 +1128,17 @@ mod tests {
             ("[[item]]\nname='x'\npack=10\nstack=1\nlook='stone'", "pack"),
             ("[[item]]\nname='x'\npack=9\nlook='stone'", "pack"),
             ("[[item]]\nname='x'\nlook='nothing'", "look"),
-            ("made=['nothing']", "made"),
+            ("[tabs]
+building=['nothing']", "tabs.building"),
+            ("[tabs]
+items=['stone']", "no tab"),
+            ("[tabs]
+made=['stone']", "no tab"),
+            ("[tabs]
+building=['stone']
+decoration=['stone']", "twice"),
+            ("[tabs]
+building=['open wooden door']", "to take"),
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'\nhead='bone'", "material"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nlook='stone'\ntool='pick'\nhead='m'", "stacks by one"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='spoon'\nhead='m'", "tool"),

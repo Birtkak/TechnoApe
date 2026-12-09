@@ -99,14 +99,13 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   sends a stack across (hotbar to rows, rows to hotbar, a pile into the ape); a click outside with a stack lifted
   throws it.
 - Creative: the hotbar and every block and item in a grid, 9 by 6 (`GRID_ROWS` 6 [0113]), scrolled by the wheel, with
-  six tabs and a search. Tabs are derived (lamps: blocks with light; ore: the minerals' blocks; rock: the rock layers;
-  made: `data/items.toml`'s `made` list; items: the non-block items; nature: the rest). A click takes a stack, right
+  nine tabs and a search (the tabs and the window's parts: 0424 below). A click takes a stack, right
   click one, shift-click a stack into the hotbar; a stack put onto the grid is gone.
 - Middle click on a block in the world (`Act::Pick`, creative only): takes the hotbar slot that holds it, else a stack
   of it into the slot in hand.
 - Prediction: the client applies a move to its own slots with the server's rule at once and keeps the server's
   `Inventory` back until every move it sent is answered; a pile's change comes with the server's answer.
-- `hud::RECTS_MAX` is 32,768 rectangles (creative's nature tab is about 11,000).
+- `hud::RECTS_MAX` is 32,768 rectangles (a full page of creative's grid is about 11,000).
 - Off-screen `acts=`: `inventory`, `point:x:y`, `lclick`, `rclick`, `sclick`, `type:`, `back`, `view:<item>`, `fill`,
   `sslot:<k>`, `cast:<name>` [0075, 0140, 0141].
 - Left as shortcuts: drag-spread, number keys sending to a slot, predicted piles, pack rows drawn as that pack.
@@ -134,6 +133,23 @@ over it is gone as over the grid. No Fill and no red cells in creative. On every
 screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a count at the title's right, a thin
 scrollbar, and a tooltip on an item (its name and what a click does).
 - Replaces: 0143's "creative's grid has none".
+
+### Creative: nine tabs listed in the data, an icon each, and the ape's column [0424, 2026-12-09]
+
+The developer's call (218 blocks stood under "nature", and the clothes slots down the grid's side were not seen).
+- `items::TABS` is nature, plants, rocks, ores, building, decoration, lights, machines, items. `data/items.toml`'s
+  `[tabs]` table lists blocks by tab, shown in the order written, after the tab's derived ones; a block not listed
+  is derived: lights if it gives light, ores if `data/minerals.toml` names it, rocks if it is a layer of
+  `data/rocks.toml`, a rubble with what it fell from, else nature. A name that is no block, a block listed twice
+  and a tab that is not one of the first eight are refused. A test refuses a block with a model left under nature,
+  so a new made block must be listed.
+- A tab is an icon (`TAB_ICONS` in `crates/client/src/inventory.rs`, an item of that tab), the nine over the grid's
+  nine columns; the open tab's name stands on a line over the grid with its count, the name of a tab under the
+  pointer in its place, dimmer.
+- The window is the inventory's shape: the ape with its clothes (2 x 2, warmth and armour beside them), the Pack
+  slot and the offhand in a column at the left; the tabs, the grid, the worn pack's rows and the hotbar right of it.
+Replaces: 0075's six derived tabs and its `made` list.
+Open: the items tab is one list of 145 (tools, food, clothes and materials are not apart).
 
 ## The look of the inventory [0113]
 
@@ -1487,6 +1503,9 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   shaft paying for the steam it gives; a pipe that bursts (the plan's next line).
 
 ## No longer holds
+- Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
+  names on them, and the clothes down the grid's right side (0075): nine tabs listed in `[tabs]`, an icon each, the
+  ape's column (0424).
 - The brazier (0419, family 5) and the sundial (0419, family 6, read by its gnomon's shadow): taken out (0422).
 - The pressure tank as an item only (0402): it is a block on the pipes (0421).
 - The copper pipe as an item, and a pump that only fills a boiler standing beside it (0402): the pipe is a block and
