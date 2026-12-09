@@ -127,14 +127,16 @@ impl Server {
         self.boilers.pumping.contains(&key(b))
     }
 
+    /// The boiler at `n` (its own cell, or the heart of the formed steel boiler `n` is a wall of) that is a shaft's engine.
+    pub(super) fn engine_at(&self, n: Block) -> Option<Block> {
+        let at = boiler::of(&self.world, n).unwrap_or(n);
+        SHAFTS.of(self.world.edit(at)?).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })).then_some(at)
+    }
+
     /// The boiler's cell a step of `sides` from `b` (any wall of a steel one) with room for a bucket's hundredth or more, and that room, in units.
     pub(super) fn thirsty(&self, b: Block, sides: &[IVec3]) -> Option<(Block, i64)> {
         sides.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| {
-            let at = boiler::of(&self.world, n).unwrap_or(n);
-            let m = self.world.edit(at)?;
-            if !SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) {
-                return None;
-            }
+            let at = self.engine_at(n)?;
             let (full, empty) = (ITEMS.named("water bucket")?, ITEMS.named("bucket")?);
             let f = self.furnaces.get(&key(at))?;
             let room = match water_slot(f, full) {
@@ -200,6 +202,6 @@ impl Server {
 }
 
 /// The input slot of `f` that holds a water bucket.
-fn water_slot(f: &Furnace, full: u16) -> Option<usize> {
+pub(super) fn water_slot(f: &Furnace, full: u16) -> Option<usize> {
     [IN, IN2].into_iter().find(|&k| f.slots[k].is_some_and(|s| s.item == full))
 }

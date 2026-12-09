@@ -5,6 +5,12 @@
 //! then moved, one scaling a node so none goes under zero. Integers only and the cells sorted: the same cells in any
 //! order give the same steps, and no unit is made or lost. A pressure tank is a node too (ADR 0421): a block of
 //! water a block high, joined to its neighbours through a pipe's bore.
+//!
+//! Steam (ADR 0425) is the same water counted finer: `GRAIN` grains a unit. A cell's steam fills the room its water
+//! leaves, its pressure the grains over that room; each step a cell gives each neighbour an eighth of what would level
+//! them, and once a second (`cool`) a cell's steam condenses a 128th, into dew and then whole units of water. Steam only
+//! ever enters in whole units (`add_steam` of n x `GRAIN`), so the grains of all the cells and `loose` stay a multiple
+//! of `GRAIN` and `held` counts them exactly.
 use crate::liquid::{CG, K, U, UB, VF, VMAX, VSTOP};
 use crate::world::Block;
 use glam::IVec3;
@@ -37,7 +43,19 @@ pub struct Pipes {
     first: Vec<u32>,
     links: Vec<Link>,
     at: HashMap<Block, usize>,
+    /// Each cell's steam and its dew (condensed, short of a whole unit), grains.
+    steam: Vec<i64>,
+    dew: Vec<i64>,
+    /// All the cells' steam, grains: none skips the steam's step.
+    hot: i64,
+    /// Grains of cells taken away short of a whole unit (always under `GRAIN`).
+    pub loose: i64,
 }
+
+/// Grains of steam in a unit of water.
+pub const GRAIN: i64 = 256;
+/// A cell gives a neighbour 1/SPREAD of the grains that would level their pressures, a step.
+const SPREAD: i64 = 8;
 
 /// Units in a full pressure tank: a block of water, standing a block high.
 pub const TANK: i64 = U;
@@ -49,9 +67,9 @@ fn head(b: Block, w: i64, tank: bool) -> i64 {
 }
 
 impl Pipes {
-    /// The pipes and tanks at `cells`, each holding its units and whether it is a tank (each cell once); a cell joins those on
-    /// its six faces, a tank through a pipe's bore on each.
-    pub fn new(cells: &[(Block, i64, bool)]) -> Pipes {
+    /// The pipes and tanks at `cells`, each holding its units, whether it is a tank and its grains of steam (each cell once); a
+    /// cell joins those on its six faces, a tank through a pipe's bore on each.
+    pub fn new(cells: &[(Block, i64, bool, i64)]) -> Pipes {
         let mut cells = cells.to_vec();
         cells.sort_unstable_by_key(|(b, ..)| (b.body, b.face, b.pos.to_array()));
         let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, c)| (c.0, k)).collect();
@@ -65,7 +83,25 @@ impl Pipes {
             first.push(links.len() as u32);
         }
         let head = cells.iter().map(|c| head(c.0, c.1, c.2)).collect();
-        Pipes { water: cells.iter().map(|c| c.1).collect(), tank: cells.iter().map(|c| c.2).collect(), cells: cells.into_iter().map(|c| c.0).collect(), head, first, links, at }
+        let steam: Vec<i64> = cells.iter().map(|c| c.3).collect();
+        Pipes {
+            water: cells.iter().map(|c| c.1).collect(),
+            tank: cells.iter().map(|c| c.2).collect(),
+            cells: cells.into_iter().map(|c| c.0).collect(),
+            head,
+            first,
+            links,
+            at,
+            dew: vec![0; steam.len()],
+            hot: steam.iter().sum(),
+            steam,
+            loose: 0,
+        }
+    }
+
+    /// The units of steam the cell `k` has room for: what its water leaves of full, never under 0.
+    fn room_of(&self, k: usize) -> i64 {
+        ((if self.tank[k] { TANK } else { FULL }) - self.water[k]).max(0)
     }
 
     /// One step of 1/60 s.
@@ -99,6 +135,92 @@ impl Pipes {
                 self.water[l.to as usize] += l.out as i64;
             }
         }
+        if self.hot > 0 {
+            self.spread();
+        }
+    }
+
+    /// The steam's step: each cell gives each neighbour 1/`SPREAD` of the grains that would level their pressures, every
+    /// flow from the old steam. shortcut: steam does not push the water; until something needs steam to drive water.
+    fn spread(&mut self) {
+        let mut give = vec![0i64; self.cells.len()];
+        for a in 0..self.cells.len() {
+            let (sa, ra) = (self.steam[a], self.room_of(a));
+            if sa == 0 {
+                continue;
+            }
+            for l in &self.links[self.first[a] as usize..self.first[a + 1] as usize] {
+                let b = l.to as usize;
+                let rb = self.room_of(b);
+                // (the grains that would level their pressures; at most an eighth of a's a link, six links: never under 0)
+                let x = if ra + rb == 0 { 0 } else { (sa * rb - self.steam[b] * ra) / (ra + rb) };
+                if x > 0 {
+                    give[a] -= x / SPREAD;
+                    give[b] += x / SPREAD;
+                }
+            }
+        }
+        for (s, g) in self.steam.iter_mut().zip(give) {
+            *s += g;
+        }
+    }
+
+    /// Once a second: every cell's steam condenses a 128th (all of it where its water leaves no room), into dew and then
+    /// whole units of its water.
+    pub fn cool(&mut self) {
+        if self.hot == 0 {
+            return;
+        }
+        for k in 0..self.cells.len() {
+            let s = self.steam[k];
+            if s == 0 {
+                continue;
+            }
+            let c = if self.room_of(k) == 0 { s } else { (s >> 7).max(1).min(s) };
+            self.steam[k] -= c;
+            self.hot -= c;
+            self.dew[k] += c;
+            self.water[k] += self.dew[k] / GRAIN;
+            self.dew[k] %= GRAIN;
+        }
+    }
+
+    /// The steam pressure in the pipe or tank at `b`, hundredths of a bar; None where there is none.
+    pub fn steam_bar(&self, b: Block) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        let r = self.room_of(k);
+        Some(if r == 0 { 0 } else { self.steam[k] * 125 / (4 * r) })
+    }
+
+    /// The grains of steam the pipe or tank at `b` takes before its pressure reaches `bar` (hundredths), 0 at or past it.
+    pub fn steam_room(&self, b: Block, bar: i64) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        Some((bar * 4 * self.room_of(k) / 125 - self.steam[k]).max(0))
+    }
+
+    /// `grains` of steam put into the pipe or tank at `b`; false where there is none. Only whole units (n x `GRAIN`), so
+    /// `held` stays exact.
+    pub fn add_steam(&mut self, b: Block, grains: i64) -> bool {
+        let Some(&k) = self.at.get(&b) else { return false };
+        self.steam[k] += grains;
+        self.hot += grains;
+        true
+    }
+
+    /// The steam and dew of the pipe or tank at `b`, grains; None where there is none.
+    pub fn steam(&self, b: Block) -> Option<i64> {
+        self.at.get(&b).map(|&k| self.steam[k] + self.dew[k])
+    }
+
+    /// All the water, steam and dew of the pipe or tank at `b` taken out, in whole units; the grains short of a unit
+    /// join `loose`.
+    pub fn take(&mut self, b: Block) -> i64 {
+        let Some(&k) = self.at.get(&b) else { return 0 };
+        let grains = self.steam[k] + self.dew[k] + self.loose;
+        let w = self.water[k] + grains / GRAIN;
+        self.hot -= self.steam[k];
+        (self.water[k], self.steam[k], self.dew[k], self.loose) = (0, 0, 0, grains % GRAIN);
+        w
     }
 
     /// The units the pipe at `b` holds; None where there is none.
@@ -138,9 +260,14 @@ impl Pipes {
         self.cells.iter().copied().zip(self.water.iter().copied())
     }
 
-    /// The units all the pipes hold.
+    /// The units all the pipes hold, their steam and dew counted in whole units with `loose`.
     pub fn held(&self) -> i64 {
-        self.water.iter().sum()
+        self.water.iter().sum::<i64>() + self.grains() / GRAIN
+    }
+
+    /// The grains of all the steam, all the dew and `loose`: a multiple of `GRAIN`.
+    fn grains(&self) -> i64 {
+        self.steam.iter().sum::<i64>() + self.dew.iter().sum::<i64>() + self.loose
     }
 }
 
@@ -158,12 +285,12 @@ mod tests {
         let mut cells = Vec::new();
         for x in 0..6 {
             for z in 0..4 {
-                cells.push((at(x, (x * z) % 3, z), (x as i64 * 97 + z as i64 * 31) % (3 * FULL), false));
+                cells.push((at(x, (x * z) % 3, z), (x as i64 * 97 + z as i64 * 31) % (3 * FULL), false, 0));
             }
         }
-        cells.push((at(0, 0, -1), 5 * FULL, false));
+        cells.push((at(0, 0, -1), 5 * FULL, false, 0));
         // (and a tank three times over full beside it)
-        cells.push((at(1, 0, -1), 3 * TANK, true));
+        cells.push((at(1, 0, -1), 3 * TANK, true, 0));
         let mut p = Pipes::new(&cells);
         let before = p.held();
         let mut moved = false;
@@ -180,7 +307,7 @@ mod tests {
     /// Water put in one end of a level line of ten arrives at the other.
     #[test]
     fn water_runs_along_a_level_line() {
-        let cells: Vec<(Block, i64, bool)> = (0..10).map(|x| (at(x, 0, 3), if x == 0 { 10 * FULL } else { 0 }, false)).collect();
+        let cells: Vec<(Block, i64, bool, i64)> = (0..10).map(|x| (at(x, 0, 3), if x == 0 { 10 * FULL } else { 0 }, false, 0)).collect();
         let mut p = Pipes::new(&cells);
         for _ in 0..60 * 30 {
             p.step();
@@ -193,7 +320,7 @@ mod tests {
     #[test]
     fn ten_blocks_of_head_lift_water_eight_blocks_not_twelve() {
         for (tall, fills) in [(8, true), (12, false)] {
-            let mut p = Pipes::new(&(0..tall).map(|z| (at(0, 0, z), 0, false)).collect::<Vec<_>>());
+            let mut p = Pipes::new(&(0..tall).map(|z| (at(0, 0, z), 0, false, 0)).collect::<Vec<_>>());
             let (foot, top) = (at(0, 0, 0), at(0, 0, tall - 1));
             for _ in 0..60 * 60 {
                 let dose = p.room(foot, 10 * U).unwrap().min(FULL / 8);
@@ -210,7 +337,7 @@ mod tests {
     #[test]
     fn two_tanks_level_out() {
         let (a, b) = (at(0, 0, 3), at(2, 0, 3));
-        let mut p = Pipes::new(&[(a, TANK, true), (at(1, 0, 3), 0, false), (b, 0, true)]);
+        let mut p = Pipes::new(&[(a, TANK, true, 0), (at(1, 0, 3), 0, false, 0), (b, 0, true, 0)]);
         for _ in 0..60 * 120 {
             p.step();
             assert_eq!(p.held(), TANK);
@@ -223,7 +350,7 @@ mod tests {
     #[test]
     fn a_high_tank_drains_into_a_low_one() {
         let (high, low) = (at(0, 0, 5), at(2, 0, 3));
-        let mut p = Pipes::new(&[(high, TANK, true), (at(1, 0, 5), 0, false), (at(1, 0, 4), 0, false), (at(1, 0, 3), 0, false), (low, 0, true)]);
+        let mut p = Pipes::new(&[(high, TANK, true, 0), (at(1, 0, 5), 0, false, 0), (at(1, 0, 4), 0, false, 0), (at(1, 0, 3), 0, false, 0), (low, 0, true, 0)]);
         for _ in 0..60 * 120 {
             p.step();
         }
@@ -236,7 +363,7 @@ mod tests {
     #[test]
     fn a_tanks_room_at_a_head() {
         let b = at(0, 0, 2);
-        let p = Pipes::new(&[(b, U / 4, true)]);
+        let p = Pipes::new(&[(b, U / 4, true, 0)]);
         assert_eq!(p.full(b), Some(TANK));
         assert_eq!(p.room(b, 2 * U), Some(0));
         assert_eq!(p.room(b, 2 * U + U / 2), Some(U / 4));
@@ -246,18 +373,159 @@ mod tests {
     /// The same cells given in another order step to the same water.
     #[test]
     fn the_order_of_the_cells_does_not_matter() {
-        // (cell 5 a tank)
-        let cells: Vec<(Block, i64, bool)> = (0..12).map(|k| (at(k % 4, k / 4, k / 8), (k as i64 * 53) % (2 * FULL), k == 5)).collect();
+        // (cell 5 a tank; every third cell holding steam)
+        let cells: Vec<(Block, i64, bool, i64)> = (0..12).map(|k| (at(k % 4, k / 4, k / 8), (k as i64 * 53) % (2 * FULL), k == 5, if k % 3 == 0 { (k as i64 + 1) * 9 * GRAIN } else { 0 })).collect();
         let mut back = cells.clone();
         back.reverse();
         back.swap(2, 7);
         let (mut a, mut b) = (Pipes::new(&cells), Pipes::new(&back));
-        let moved = a.cells().collect::<Vec<_>>();
-        for _ in 0..600 {
+        let all = |p: &Pipes| p.cells().map(|c| (c.0, c.1, p.steam(c.0).unwrap())).collect::<Vec<_>>();
+        let moved = all(&a);
+        for k in 0..600 {
             a.step();
             b.step();
+            if k % 60 == 0 {
+                a.cool();
+                b.cool();
+            }
         }
-        assert_ne!(a.cells().collect::<Vec<_>>(), moved, "the water moved");
-        assert_eq!(a.cells().collect::<Vec<_>>(), b.cells().collect::<Vec<_>>());
+        assert_ne!(all(&a), moved, "the water and steam moved");
+        assert_eq!(all(&a), all(&b));
+    }
+
+    /// The pressure of each cell of `line`, hundredths of a bar.
+    fn bars(p: &Pipes, line: &[Block]) -> Vec<i64> {
+        line.iter().map(|b| p.steam_bar(*b).unwrap()).collect()
+    }
+
+    /// Steam put in one end of a level line spreads along it; over thousands of steps, cooled once a second, no unit is
+    /// made or lost and the grains stay a multiple of `GRAIN`.
+    #[test]
+    fn steam_spreads_and_no_grain_is_made_or_lost() {
+        let line: Vec<Block> = (0..12).map(|x| at(x, 0, 3)).collect();
+        let mut p = Pipes::new(&line.iter().map(|b| (*b, 0, false, 0)).collect::<Vec<_>>());
+        assert!(p.add_steam(line[0], 40 * GRAIN));
+        let before = p.held();
+        assert_eq!(before, 40);
+        for k in 0..6000 {
+            p.step();
+            if k % 60 == 59 {
+                p.cool();
+            }
+            assert_eq!(p.held(), before);
+            assert_eq!(p.grains() % GRAIN, 0);
+            assert!(p.steam.iter().chain(&p.dew).chain(&p.water).all(|&x| x >= 0));
+        }
+        assert!(p.steam_bar(line[11]).unwrap() > 0, "{:?}", bars(&p, &line));
+        assert!(p.water.iter().sum::<i64>() > 0, "some has condensed");
+    }
+
+    /// A level line `n` long fed steam at its first cell up to 10.00 bar once a second for `secs`, as the server does:
+    /// the pressures along it and the units fed in.
+    fn fed_line(n: i32, secs: u32) -> (Pipes, Vec<Block>, i64) {
+        let line: Vec<Block> = (0..n).map(|x| at(x, 0, 3)).collect();
+        let mut p = Pipes::new(&line.iter().map(|b| (*b, 0, false, 0)).collect::<Vec<_>>());
+        let mut fed = 0;
+        for _ in 0..secs {
+            p.cool();
+            let units = p.steam_room(line[0], 1000).unwrap() / GRAIN;
+            p.add_steam(line[0], units * GRAIN);
+            fed += units;
+            for _ in 0..60 {
+                p.step();
+            }
+        }
+        (p, line, fed)
+    }
+
+    /// Fed at 10 bar for five minutes, a line 30 long holds well over a fifth of that at its far end, one 90 long under a
+    /// twentieth; what condensed lies in the cells as water, every unit fed in still there.
+    #[test]
+    fn steam_cools_along_a_line() {
+        for (n, holds) in [(30, true), (90, false)] {
+            let (p, line, fed) = fed_line(n, 300);
+            let (src, far) = (p.steam_bar(line[0]).unwrap(), p.steam_bar(line[n as usize - 1]).unwrap());
+            eprintln!("{n} long: source {src}, far end {far} hundredths of a bar; {fed} units fed, {} condensed", p.water.iter().sum::<i64>());
+            // (read a second's steps after its feed)
+            assert!(src > 800, "{src}");
+            assert_eq!(if holds { far * 5 > src } else { far * 20 < src }, true, "{n} long: far end {far} of {src}: {:?}", bars(&p, &line));
+            assert_eq!(p.held(), fed);
+            assert!(p.water.iter().sum::<i64>() > fed / 2, "most of it condensed into water");
+        }
+    }
+
+    /// A pipe full of water takes no steam; steam in a cell whose water rises to full all condenses.
+    #[test]
+    fn a_full_pipe_holds_no_steam() {
+        let b = at(0, 0, 3);
+        let p = Pipes::new(&[(b, FULL, false, 0)]);
+        assert_eq!(p.steam_room(b, 1000), Some(0));
+        let mut p = Pipes::new(&[(b, 0, false, 30 * GRAIN)]);
+        assert_eq!(p.steam_bar(b), Some(30 * GRAIN * 125 / (4 * FULL)));
+        assert!(p.add(b, FULL));
+        p.cool();
+        assert_eq!((p.steam(b), p.units(b)), (Some(0), Some(FULL + 30)));
+    }
+
+    /// A level steam line with a pipe going down from its middle to a tank: the water it condenses ends up in the tank,
+    /// the line's cells nearly empty of water.
+    #[test]
+    fn a_drip_leg_drains_a_steam_line() {
+        let line: Vec<Block> = (0..10).map(|x| at(x, 0, 3)).collect();
+        let (leg, tank) = (at(5, 0, 2), at(5, 0, 1));
+        let mut cells: Vec<(Block, i64, bool, i64)> = line.iter().map(|b| (*b, 0, false, 0)).collect();
+        cells.extend([(leg, 0, false, 0), (tank, 0, true, 0)]);
+        let mut p = Pipes::new(&cells);
+        for _ in 0..600 {
+            p.cool();
+            let units = p.steam_room(line[0], 1000).unwrap() / GRAIN;
+            p.add_steam(line[0], units * GRAIN);
+            for _ in 0..60 {
+                p.step();
+            }
+        }
+        let water: i64 = p.water.iter().sum();
+        let in_line: Vec<i64> = line.iter().map(|b| p.units(*b).unwrap()).collect();
+        eprintln!("condensed {water}, the tank {}, the line {in_line:?}", p.units(tank).unwrap());
+        assert!(water > 2 * FULL, "{water}");
+        assert!(p.units(tank).unwrap() > water * 3 / 4, "the tank {} of {water}; the line {in_line:?}", p.units(tank).unwrap());
+        assert!(in_line.iter().all(|&w| w < FULL / 4), "{in_line:?}");
+    }
+
+    /// `take` gives all of a cell's water, steam and dew back in whole units, the rest kept in `loose`; `held` stays exact.
+    #[test]
+    fn take_gives_whole_units() {
+        let (a, b) = (at(0, 0, 3), at(1, 0, 3));
+        let mut p = Pipes::new(&[(a, 7, false, 0), (b, 0, false, 0)]);
+        p.add_steam(a, 50 * GRAIN);
+        for k in 0..600 {
+            p.step();
+            if k % 60 == 0 {
+                p.cool();
+            }
+        }
+        let before = p.held();
+        assert!(p.steam(a).unwrap() % GRAIN != 0 && p.steam(b).unwrap() % GRAIN != 0, "grains short of a unit in each");
+        let got = p.take(a);
+        assert!(got > 7);
+        assert_eq!((p.units(a), p.steam(a)), (Some(0), Some(0)));
+        assert!(p.loose > 0 && p.loose < GRAIN, "{}", p.loose);
+        assert_eq!(p.held() + got, before);
+        let got = got + p.take(b);
+        assert_eq!((p.held(), p.loose, got), (0, 0, before));
+    }
+
+    /// Timing, by hand: 10,000 cells in a line, the ns a cell a step with and without steam.
+    #[test]
+    #[ignore]
+    fn time_a_long_line() {
+        for steam in [0, 8 * GRAIN] {
+            let mut p = Pipes::new(&(0..10_000).map(|x| (at(x, 0, 3), 0, false, steam)).collect::<Vec<_>>());
+            let t = std::time::Instant::now();
+            for _ in 0..600 {
+                p.step();
+            }
+            eprintln!("steam {steam}: {:.1} ns a cell a step", t.elapsed().as_nanos() as f64 / 600.0 / 10_000.0);
+        }
     }
 }

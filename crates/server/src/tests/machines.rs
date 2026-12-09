@@ -662,6 +662,102 @@ fn a_save_keeps_the_water_in_a_tank() {
     assert_eq!(back.water_ledger(), s.water_ledger());
 }
 
+/// A portable boiler at `boiler` with its fire burning on charcoal, at 170 C, its bucket holding `units`.
+fn boiler_burning(s: &mut Server, boiler: Block, units: i64) {
+    s.world.set_block(boiler, BLOCKS.id("portable boiler"));
+    s.note_shafts(&[(boiler, BLOCKS.id("portable boiler"))]);
+    let mut f = Furnace { heat: 170.0, burn: 200.0, flame: 900.0, ..Default::default() };
+    f.slots[IN] = Some(Stack { payload: units as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    f.slots[FUEL] = Some(Stack::new(ITEMS.named("charcoal").unwrap(), 16));
+    s.furnaces.insert(key(boiler), f);
+}
+
+/// ADR 0425: a portable boiler with steam up fills the three pipes beside it with steam out of its bucket; the steam
+/// condenses, and its water runs back into the pipe beside the boiler, which drinks it: no unit made or lost.
+#[test]
+fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    let boiler = at(0);
+    let u = engine::liquid::U;
+    boiler_burning(&mut s, boiler, u / 2);
+    let pipes = lay_pipes(&mut s, at, 3);
+    let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+    let ledger = s.water_ledger();
+    for _ in 0..20 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    let bars: Vec<i64> = pipes.iter().map(|p| s.pipes.net.steam_bar(*p).unwrap()).collect();
+    assert!(bars.iter().all(|&b| b > 100), "steam in every pipe: {bars:?}");
+    assert!(left(&s) < u / 2 && s.pipes.boiled > 0, "{} of {}, {} boiled", left(&s), u / 2, s.pipes.boiled);
+    for _ in 0..120 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(s.furnaces[&key(boiler)].burning());
+    // (what the pipes hold is what was boiled into them less what the boiler drank back)
+    let back = s.pipes.boiled - s.pipes.net.held();
+    eprintln!("{} boiled into the pipes, {back} drunk back, {} left in the bucket; the pipes {bars:?}", s.pipes.boiled, left(&s));
+    assert!(back > 0, "the water came back to the boiler: {} boiled, {} in the pipes", s.pipes.boiled, s.pipes.net.held());
+}
+
+/// ADR 0425: a pipe between two burning boilers takes steam from the one that has water to give, whichever face it is on.
+#[test]
+fn a_pipe_takes_steam_from_the_boiler_that_has_some() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    // (the one on the face looked at first holds no counted water)
+    boiler_burning(&mut s, at(2), 0);
+    boiler_burning(&mut s, at(0), engine::liquid::U / 2);
+    let pipe = lay_pipes(&mut s, at, 1)[0];
+    wait(&mut s, 3.0);
+    assert!(s.pipes.net.steam_bar(pipe).unwrap() > 100, "steam from the boiler with water");
+}
+
+/// ADR 0425: a pipe holding steam and dew dug pours it out as water; the ledger stays exact.
+#[test]
+fn a_pipe_dug_with_steam_in_it_gives_it_back() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+    let pipes = lay_pipes(&mut s, at, 3);
+    s.pipe_net();
+    assert!(s.pipes.net.add_steam(pipes[1], 20 * engine::pipes::GRAIN));
+    wait(&mut s, 3.5);
+    assert!(s.pipes.net.steam(pipes[1]).unwrap() % engine::pipes::GRAIN != 0, "grains short of a unit");
+    let ledger = s.water_ledger();
+    s.world.set_block(pipes[1], engine::blocks::AIR);
+    s.note_pipes(&[(pipes[1], engine::blocks::AIR)]);
+    assert_eq!(s.water_ledger(), ledger, "the water lies where the pipe was");
+    wait(&mut s, 2.0);
+    assert_eq!(s.water_ledger(), ledger);
+    assert_eq!(s.pipes.net.steam(pipes[1]), None);
+}
+
+/// ADR 0425: a save keeps the pipes' steam and loose grains, and the ledger with them.
+#[test]
+fn a_save_keeps_the_steam_in_the_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+    let pipes = lay_pipes(&mut s, at, 4);
+    s.pipe_net();
+    assert!(s.pipes.net.add_steam(pipes[0], 30 * engine::pipes::GRAIN));
+    wait(&mut s, 2.5);
+    // (one taken away: grains short of a unit left loose)
+    s.world.set_block(pipes[3], engine::blocks::AIR);
+    s.note_pipes(&[(pipes[3], engine::blocks::AIR)]);
+    wait(&mut s, 0.5);
+    let steam = |s: &Server| s.pipes.net.cells().map(|c| (c.0, c.1, s.pipes.net.steam(c.0).unwrap())).collect::<Vec<_>>();
+    assert!(steam(&s).iter().all(|c| c.2 > 0) && s.pipes.net.loose > 0, "{:?} loose {}", steam(&s), s.pipes.net.loose);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((steam(&back), back.pipes.net.loose), (steam(&s), s.pipes.net.loose));
+    assert_eq!(back.water_ledger(), s.water_ledger());
+}
+
 /// ADR 0402: a clutch opened by hand parts the line: the crusher past it stands while the boiler turns on; shut again it turns, the spin
 /// shared out and the work balanced. Past a step gear the crusher turns twice as fast as the boiler, and everyone is told its pace.
 #[test]

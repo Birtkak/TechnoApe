@@ -13,6 +13,8 @@ use glam::IVec3;
 pub(super) const PUMP_HEAD: i64 = 10;
 /// The pressure of a block of head of water, bar.
 const BAR_A_BLOCK: f64 = 0.098;
+/// Units of water a fire of 300 kW boils into the pipes a second: a block in about 45 s at the steel boiler's full fire.
+const BOILS: i64 = 91;
 /// The six faces of a cell.
 pub(super) const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
@@ -23,8 +25,11 @@ pub(super) struct Pipes {
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
-    /// Each pipe's fill, percent, and its pressure, hundredths of a bar, as everyone was last told it (`ToClient::Pipes`).
-    pub(super) told: BTreeMap<PileKey, (u8, u16)>,
+    /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, as everyone was last told it (`ToClient::Pipes`).
+    pub(super) told: BTreeMap<PileKey, (u8, u16, u16)>,
+    /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
+    /// against what came back.
+    pub(super) boiled: i64,
 }
 
 impl Server {
@@ -39,8 +44,8 @@ impl Server {
                 self.pipes.stale |= self.pipes.cells.insert(k, m == tank) != Some(m == tank);
             } else if self.pipes.cells.remove(&k).is_some() {
                 self.pipes.stale = true;
-                let units = self.pipes.net.units(b).unwrap_or(0);
-                self.pipes.net.add(b, -units);
+                // (its steam and dew as water too, in whole units: the grains short of one stay on the net)
+                let units = self.pipes.net.take(b);
                 self.spill(b, units);
             }
         }
@@ -64,18 +69,31 @@ impl Server {
             return;
         }
         let p = &mut self.pipes;
-        let cells: Vec<(Block, i64, bool)> = p.cells.iter().map(|(&k, &tank)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), tank)).collect();
+        // (a cell's dew is steam again: the grains are the same)
+        let cells: Vec<(Block, i64, bool, i64)> = p.cells.iter().map(|(&k, &tank)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), tank, p.net.steam(unkey(k)).unwrap_or(0))).collect();
+        let loose = p.net.loose;
         (p.net, p.stale) = (pipes::Pipes::new(&cells), false);
+        p.net.loose = loose;
     }
 
-    /// A save's pipes' water put back (after `note_pipes` of its edits); water of a pipe no longer there is booked removed.
-    pub(super) fn restore_pipes(&mut self, saved: &[(Block, i64)]) {
+    /// A save's pipes' water and steam put back (after `note_pipes` of its edits); what was in a pipe no longer there
+    /// is booked removed.
+    pub(super) fn restore_pipes(&mut self, saved: &[(Block, i64)], steam: &(Vec<(Block, i64)>, i64)) {
         self.pipe_net();
         for &(b, u) in saved.iter().filter(|p| p.1 > 0) {
             if !self.pipes.net.add(b, u) {
                 self.removed += u;
             }
         }
+        // (steam of a pipe gone joins the loose grains, so the grains stay whole units)
+        let mut loose = steam.1;
+        for &(b, g) in &steam.0 {
+            if !self.pipes.net.add_steam(b, g) {
+                loose += g;
+            }
+        }
+        self.removed += loose / pipes::GRAIN;
+        self.pipes.net.loose += loose % pipes::GRAIN;
     }
 
     /// A pipe on a face of the pump at `b` whose head is under the pump's own height and `PUMP_HEAD`, and the units it takes
@@ -83,6 +101,35 @@ impl Server {
     pub(super) fn pipe_to_fill(&self, b: Block) -> Option<(Block, i64)> {
         let top = (b.pos.z as i64 + PUMP_HEAD) * U;
         FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).find_map(|n| self.pipes.net.room(n, top).filter(|&r| r > 0).map(|r| (n, r)))
+    }
+
+    /// Once a second each pipe beside a boiler whose fire burns at 100 C or more takes steam out of its bucket (ADR 0425):
+    /// whole units, up to the boiler's own pressure, at most what its fire boils in a second (`BOILS`) and never the
+    /// bucket's last unit, which the boiler's own boiling ends (a bucket at none would count as one `/give` made).
+    /// shortcut: the steam taken costs the boiler no heat and its shaft no power; the steel boiler's part (plan part 4) settles that.
+    fn steam_up(&mut self) {
+        let Some(full) = ITEMS.named("water bucket") else { return };
+        let mut boiled: BTreeMap<PileKey, i64> = BTreeMap::new();
+        let cells: Vec<Block> = self.pipes.net.cells().map(|c| c.0).collect();
+        for b in cells {
+            let found = FACES.iter().find_map(|d| {
+                let at = self.engine_at(Block { pos: b.pos + *d, ..b })?;
+                let f = self.furnaces.get(&key(at)).filter(|f| f.burning() && f.heat >= 100.0)?;
+                let def = engine::recipes::RECIPES.furnace(self.world.block(at))?;
+                let k = super::boilers::water_slot(f, full)?;
+                let fire = (def.hrr * BOILS as f64 / 300_000.0) as i64 - boiled.get(&key(at)).copied().unwrap_or(0);
+                let room = self.pipes.net.steam_room(b, (engine::boiler::bar(f.heat) * 100.0) as i64)? / pipes::GRAIN;
+                // (a boiler with none to give leaves the next face its turn)
+                Some((at, k, room.min(fire).min(f.slots[k]?.payload as i64 - 1))).filter(|f| f.2 > 0)
+            });
+            let Some((at, k, n)) = found else { continue };
+            if let Some(s) = self.furnaces.get_mut(&key(at)).and_then(|f| f.slots[k].as_mut()) {
+                s.payload -= n as u64;
+                self.pipes.net.add_steam(b, n * pipes::GRAIN);
+                *boiled.entry(key(at)).or_default() += n;
+                self.pipes.boiled += n;
+            }
+        }
     }
 
     /// Every tick the pipes step as often as the water (`steps`); once a second each thirsty boiler beside a pipe drinks
@@ -98,6 +145,8 @@ impl Server {
         if self.tick % TICK_HZ as u64 != 0 {
             return;
         }
+        self.pipes.net.cool();
+        self.steam_up();
         let cells: Vec<(Block, i64)> = self.pipes.net.cells().filter(|c| c.1 > 0).collect();
         for (b, _) in cells {
             let Some((at, room)) = self.thirsty(b, &FACES) else { continue };
@@ -111,13 +160,14 @@ impl Server {
         for (b, u) in self.pipes.net.cells() {
             let fill = (u * 100 / self.pipes.net.full(b).unwrap_or(FULL)).clamp(0, 100) as u8;
             let bar = (self.pipes.net.head(b).unwrap_or(0) - b.pos.z as i64 * U) as f64 / U as f64 * BAR_A_BLOCK;
-            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16);
-            if seen != (0, 0) {
+            let steam = self.pipes.net.steam_bar(b).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
+            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam);
+            if seen != (0, 0, 0) {
                 now.insert(key(b), seen);
             }
         }
-        let mut news: Vec<(Block, u8, u16)> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1)).collect();
-        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0)));
+        let mut news: Vec<(Block, u8, u16, u16)> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1, s.2)).collect();
+        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0, 0)));
         self.pipes.told = now;
         if !news.is_empty() {
             for c in &self.clients {

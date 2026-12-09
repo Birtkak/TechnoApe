@@ -126,6 +126,11 @@ pub fn bar(t: f32) -> f32 {
     (t.max(0.0) / 100.0).powi(4)
 }
 
+/// The heat of steam at `bar`, C: `bar`'s other way.
+pub fn heat_of(bar: f32) -> f32 {
+    100.0 * bar.max(0.0).powf(0.25)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +212,10 @@ mod tests {
         assert!(climbs(STEAM, 1.0, true, false, 4.0).0 > BURST);
         assert!(climbs(STEAM, 0.0, true, true, 4.0).0 == VALVE && climbs(STEAM, 1.0, false, true, 4.0).0 == STEAM);
         assert!((bar(180.0) - 10.0).abs() < 1.0 && (bar(BURST) - 20.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn heat_of_is_bars_other_way() {
+        assert!((heat_of(bar(150.0)) - 150.0).abs() < 0.01 && (heat_of(10.0) - 177.8).abs() < 0.1);
     }
 }

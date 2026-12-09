@@ -18,7 +18,9 @@ a time writes in the server and the engine's world, so the parts are not built s
   profile asks. A pipe swells at the water's stiffness: a line of 100 is steady after about 80 s
 - [x] The pipe block and its network: counted water from the pump to a boiler's bucket (ADR 0418)
 - [x] A tank block that a pipe fills and empties: the `pressure tank`, a block of water on the line (ADR 0421)
-- [ ] Pressure and temperature in a pipe; steam in pipes, which cools and must drain
+- [x] Steam in pipes, at the temperature of its pressure, which cools and must drain (ADR 0425); physics only, no
+  machine takes it yet
+- [ ] A pipe's heat follows its air and lagging; hot water keeps its heat; a vent or valve lets steam out
 - [ ] A pipe over its pressure bursts
 
 ## 3. Multiblocks in data
