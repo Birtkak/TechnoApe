@@ -4464,6 +4464,34 @@ fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
     assert_eq!(s.clients[0].core, vitals::Core::default(), "creative holds it");
 }
 
+/// The felt temperature's rays are marched a few a tick, not all in one tick a player (the spike of a whole set every
+/// `AIR_EVERY` ticks), and a still player's set is the one marched all at once, to the bit, within `AIR_EVERY` ticks.
+#[test]
+fn the_felt_rays_are_spread_over_the_ticks_and_give_the_whole_set() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    links[0].send(ToServer::Input(Input::default()));
+    for _ in 0..(3.0 * TICK_HZ) as u32 {
+        s.tick();
+    }
+    (s.clients[0].felt, s.clients[0].rays) = (None, Default::default());
+    s.tick();
+    let done = s.clients[0].rays.done;
+    assert!(done > 0 && done < engine::world::RAYS, "a tick marches some of the rays, not all: {done}");
+    let mut ticks = 1;
+    while s.clients[0].felt.is_none() {
+        let before = s.clients[0].rays.probes;
+        s.tick();
+        let r = s.clients[0].rays;
+        assert!(r.done == 0 || r.probes - before <= tick::FELT_PROBES, "a tick's cells within the budget");
+        ticks += 1;
+        assert!(ticks <= engine::net::AIR_EVERY, "a whole set within AIR_EVERY ticks");
+    }
+    let c = &s.clients[0];
+    let eye = c.phys.pos + phys::up(&s.world, c.phys.pos) * phys::EYE;
+    assert_eq!(c.felt, Some(s.world.felt(eye, tick::felt_live(&s.world, s.weather.as_ref(), c.phys.pos)).temp), "the set marched at once");
+}
+
 /// Breath through the protocol (draft breath): held under the sea, the breath goes in 30 s and then health a
 /// point a second, and the client is told both; surfaced, the breath is back in 2 s; held under, it drowns.
 #[test]

@@ -360,9 +360,10 @@ struct Client {
     /// The air's harms' clocks (ADR 0334; not saved).
     air: vitals::AirClock,
     /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
-    /// moves it, worked out every `net::AIR_EVERY` ticks.
+    /// moves it, worked out every `net::AIR_EVERY` ticks from the set of rays `rays` marched a few a tick.
     core: vitals::Core,
     felt: Option<f64>,
+    rays: engine::world::Rays,
     /// Units of the ice it carries gone to vapour in the sun of a body without air, short of a block (not saved).
     sublimed: f64,
     /// Radiation (`radiation`; not saved, as the breath): its dose, the shares of the sky's cosmic rays and storm
