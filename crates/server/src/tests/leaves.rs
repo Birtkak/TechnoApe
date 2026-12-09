@@ -36,3 +36,62 @@ fn leaves_cut_off_from_wood_fall() {
     wait(&mut s, crate::leaves::WAIT_S as f32 + 0.5);
     assert_eq!((stand(&s, &crown), stand(&s, &branch)), (0, 0), "all fell");
 }
+
+/// Saplings (the developer, 2026-12-09: "saplings then"): leaves that decay drop their tree's sapling now and then,
+/// and a sapling on dirt or grass grows into its tree in time; one on stone never does.
+#[test]
+fn decayed_leaves_drop_saplings_that_grow_into_their_tree() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = |x: i32, y: i32, z: i32| Block { pos: over.pos + glam::IVec3::new(x, y, z), ..over };
+    let (leaf, sapling) = (BLOCKS.id("oak leaves"), BLOCKS.id("oak sapling"));
+    // a floating crown of 200 leaves with one log, high up; the log dug, all of it falls
+    let crown: Vec<Block> = (6..16).flat_map(|x| (-5..5).flat_map(move |y| (8..10).map(move |z| at(x, y, z)))).collect();
+    crown.iter().for_each(|b| s.world.set_block(*b, leaf));
+    let log = at(11, 0, 10);
+    s.world.set_block(log, BLOCKS.id("oak log"));
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(log), material: AIR, put: None });
+    s.tick();
+    wait(&mut s, crate::leaves::WAIT_S as f32 + 4.0);
+    assert!(crown.iter().all(|b| s.world.block(*b) != leaf), "the crown fell");
+    let saplings: u32 = lying(&s).iter().flatten().filter(|t| t.item == sapling).map(|t| t.n as u32).sum();
+    assert!(saplings >= 2 && saplings <= 30, "{saplings} saplings from 200 leaves");
+    // two saplings: one on grass, one on stone
+    let (grass, stone) = (at(-6, 0, 0), at(-6, 8, 0));
+    for (b, under) in [(grass, "grass"), (stone, "stone")] {
+        for dz in 0..=engine::biomes::TALLEST + 1 {
+            for (dx, dy) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (x, y))) {
+                s.world.set_block(Block { pos: b.pos + glam::IVec3::new(dx, dy, dz), ..b }, AIR);
+            }
+        }
+        s.world.set_block(Block { pos: b.pos - glam::IVec3::Z, ..b }, BLOCKS.id(under));
+        s.world.set_block(b, sapling);
+        s.note_crops(&[(b, sapling)]);
+    }
+    let every = (engine::farm::EVERY_S * TICK_HZ) as u64;
+    let mut changed = Vec::new();
+    // (the clock on a look's tick, as the farm's tests put it)
+    let now = s.tick0.wrapping_add(s.tick);
+    s.tick0 = s.tick0.wrapping_add(every - now % every);
+    for _ in 0..(crate::leaves::SAPLING_S * 6.0 / engine::farm::EVERY_S) as u64 {
+        s.tick += every;
+        s.grow(&mut changed);
+    }
+    assert_eq!(s.world.block(grass), BLOCKS.id("oak log"), "the sapling on grass is an oak's trunk");
+    let leaves = (-6..=6).flat_map(|x| (-6..=6).flat_map(move |y| (0..=engine::biomes::TALLEST).map(move |z| (x, y, z)))).filter(|&(x, y, z)| s.world.block(Block { pos: grass.pos + glam::IVec3::new(x, y, z), ..grass }) == leaf).count();
+    assert!(leaves > 10, "{leaves} oak leaves");
+    assert_eq!(s.world.block(stone), sapling, "none grows on stone");
+}
+
+/// Every tree whose leaves decay has its sapling (`drop_leaves` names it by the plant).
+#[test]
+fn every_tree_with_leaves_has_a_sapling() {
+    for p in engine::biomes::ROWS.plants.iter().filter(|p| BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))) {
+        let id = BLOCKS.placeable().find(|d| d.name == format!("{} sapling", p.name)).map(|d| d.id);
+        assert!(id.is_some_and(|m| crate::leaves::sapling_of(m).is_some_and(|q| q.name == p.name)), "{}", p.name);
+    }
+}

@@ -1282,39 +1282,40 @@ rise = 1
 fall = 1
 driven = true
 
-# Crushing (a stamp mill's work): a rubble block broken into two sacks of crushed ore, each giving up the metal a
-# whole rubble gave (taste default: the gangue sorted out by hand is lost with the metal in it; crushed, little is).
+# Crushing (a stamp mill's work): three rubble blocks broken into four sacks of crushed ore, each giving up the metal
+# a whole rubble gave (the developer, 2026-12-09: three to four, not one to two, so the crusher does not break the
+# ore budget's progress as much; the gangue sorted out by hand is lost with the metal in it; crushed, less is).
 
 [[melt]]
 name = "crush chalcopyrite"
-in = ["chalcopyrite rubble", 1]
-out = ["crushed chalcopyrite", 2]
+in = ["chalcopyrite rubble", 3]
+out = ["crushed chalcopyrite", 4]
 heat = 1
-seconds = 6
+seconds = 18
 machine = "crusher"
 
 [[melt]]
 name = "crush malachite"
-in = ["malachite rubble", 1]
-out = ["crushed malachite", 2]
+in = ["malachite rubble", 3]
+out = ["crushed malachite", 4]
 heat = 1
-seconds = 5
+seconds = 15
 machine = "crusher"
 
 [[melt]]
 name = "crush cassiterite"
-in = ["cassiterite rubble", 1]
-out = ["crushed cassiterite", 2]
+in = ["cassiterite rubble", 3]
+out = ["crushed cassiterite", 4]
 heat = 1
-seconds = 6
+seconds = 18
 machine = "crusher"
 
 [[melt]]
 name = "crush hematite"
-in = ["hematite rubble", 1]
-out = ["crushed hematite", 2]
+in = ["hematite rubble", 3]
+out = ["crushed hematite", 4]
 heat = 1
-seconds = 6
+seconds = 18
 machine = "crusher"
 
 # The sawmill (ADR 0398): driven as the crusher. A log gives the planks the hand saw gives (a plank weighs a quarter of a
@@ -1636,10 +1637,10 @@ crucible = true
 
 [[melt]]
 name = "crush galena"
-in = ["galena rubble", 1]
-out = ["crushed galena", 2]
+in = ["galena rubble", 3]
+out = ["crushed galena", 4]
 heat = 1
-seconds = 5
+seconds = 15
 machine = "crusher"
 
 [[melt]]

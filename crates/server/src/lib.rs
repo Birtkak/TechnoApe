@@ -582,6 +582,8 @@ pub struct Server {
     decay: BTreeSet<(u64, PileKey)>,
     /// The leaves in `decay`, by cell: each waits once.
     decaying: BTreeSet<PileKey>,
+    /// Every sapling, by its cell, found as the crops are (`leaves.rs`).
+    saplings: BTreeSet<PileKey>,
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,
