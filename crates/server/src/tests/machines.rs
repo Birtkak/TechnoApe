@@ -400,14 +400,12 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
     assert!(s.clients[0].vitals.health < full, "{} of {full}", s.clients[0].vitals.health);
 }
 
-/// The steel boiler's 27 pieces placed by edits round `heart`, the last one by the server's own tick; a safety valve with `valve`.
-fn steel_boiler(s: &mut Server, heart: Block, valve: bool) {
-    let place: Vec<(Block, u16)> = engine::boiler::cells()
-        .map(|d| {
-            let n = if d == glam::IVec3::ZERO { "steel firebox" } else if d == engine::boiler::TOP && valve { "safety valve" } else { "boiler casing" };
-            (Block { pos: heart.pos + d, ..heart }, BLOCKS.id(n))
-        })
-        .collect();
+/// The steel boiler's 27 pieces placed by edits round `heart`, its firebox turned `turn`, the last one by the server's own tick; a
+/// safety valve with `valve`.
+fn steel_boiler(s: &mut Server, heart: Block, valve: bool, turn: usize) {
+    // (its row's port takes a casing first, a safety valve second)
+    let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if valve { ps.len() - 1 } else { 0 }].placed(turn))).collect();
     let mut changed = place.clone();
     for (b, m) in place {
         s.world.set_block(b, m);
@@ -430,7 +428,7 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         let (mut s, l) = server_with(1);
         let (feet, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 0), ..air };
-        steel_boiler(&mut s, heart, valve);
+        steel_boiler(&mut s, heart, valve, 0);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
         let crusher = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(crusher, BLOCKS.id("crusher"));
@@ -467,13 +465,40 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
             continue;
         }
         assert_ne!(s.world.block(sand), BLOCKS.id("sand"), "what lay on it falls");
-        assert!(told && engine::boiler::cells().filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
+        assert!(told && engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap().cells(0).map(|c| c.0).filter(|d| at(*d) != BLOCKS.id("sand")).all(|d| at(d) == AIR), "burst");
         assert!(s.clients[0].vitals.health < vitals::MAX || s.clients[0].vitals.dead.is_some(), "hurt");
         assert!(!s.furnaces.contains_key(&key(heart)));
         assert_eq!(s.shaft_speed(crusher), 0.0);
         let casings: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("boiler casing")).map(|l| l.stack.n as u32).sum();
         assert_eq!(casings, 13);
     }
+}
+
+/// A steel boiler of the turned firebox (`steel firebox 1`) forms with its axle along the other axis, and its burst clears its 27
+/// cells and nothing else.
+#[test]
+fn a_turned_steel_boiler_forms_and_bursts_whole() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 6), ..air };
+    let at = |d: glam::IVec3| Block { pos: heart.pos + d, ..heart };
+    let around = at(glam::IVec3::new(0, 2, 0));
+    s.world.set_block(around, BLOCKS.id("stone"));
+    steel_boiler(&mut s, heart, false, 1);
+    assert_eq!(s.world.block(heart), BLOCKS.id("steel boiler 1"));
+    for d in [glam::IVec3::Y, -glam::IVec3::Y] {
+        assert_eq!(s.world.block(at(d)), BLOCKS.id("boiler axle 1"), "{d}");
+    }
+    assert_eq!(s.world.block(at(glam::IVec3::X)), BLOCKS.id("boiler wall"));
+    let cells: Vec<Block> = engine::multiblocks::cells_of(&s.world, heart);
+    assert_eq!(cells.len(), 27);
+    s.strained(heart, engine::boiler::BURST + 1.0);
+    let mut changed = Vec::new();
+    s.bursts(&mut changed);
+    assert!(cells.iter().all(|c| s.world.block(*c) == AIR), "its 27 cells gone");
+    let gone: std::collections::BTreeSet<_> = changed.iter().filter(|c| c.1 == AIR).map(|c| key(c.0)).collect();
+    assert_eq!(gone, cells.iter().map(|c| key(*c)).collect(), "and nothing else");
+    assert_eq!(s.world.block(around), BLOCKS.id("stone"));
 }
 
 /// ADR 0402: a pump on the boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle without water.
@@ -483,7 +508,7 @@ fn a_pump_keeps_a_boiler_full() {
         let (mut s, _l) = server_with(0);
         let (_, air) = on_land(&s);
         let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
-        steel_boiler(&mut s, heart, true);
+        steel_boiler(&mut s, heart, true, 0);
         let a = engine::shaft::axis(s.world.block(heart)).unwrap();
         let pump = Block { pos: heart.pos + a * 2, ..heart };
         s.world.set_block(pump, BLOCKS.id("pump"));

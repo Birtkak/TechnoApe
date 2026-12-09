@@ -772,11 +772,12 @@ impl App {
                             self.world.told_heat.remove(&b);
                         }
                         // a steel boiler near its valve's pressure blows off, or whistles with no valve (ADR 0402)
-                        let over = Block { pos: b.pos + engine::boiler::TOP, ..b };
-                        if h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed) {
-                            self.blowing.insert(b);
+                        // (the cell is kept with it: once the boiler is gone its pattern no longer says where it was)
+                        let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
+                        if let Some(over) = valve {
+                            self.blowing.insert(b, over);
                             self.models.set_state(over, Some("working"));
-                        } else if self.blowing.remove(&b) {
+                        } else if let Some(over) = self.blowing.remove(&b) {
                             self.models.set_state(over, None);
                         }
                     }

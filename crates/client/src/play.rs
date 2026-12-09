@@ -38,6 +38,8 @@ pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: melts the world you st
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 3 km off its
 /// path, 1.2 km over its strike, out of its crater (1.2 km from its middle on the 8 km planet), its fire front to come.
 const DESTROYER_FAR: f64 = 10.0;
+/// The colour of the outline of a multiblock's cells still to place (ADR 0429): a pale blue, apart from the white aim and the red dig.
+const MISSING: [u8; 4] = [110, 190, 255, 200];
 /// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
@@ -148,7 +150,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     match look {
         edit::Look::Block(b) => {
             // (any cell of a steel boiler is the boiler)
-            let b = engine::boiler::of(w, b).unwrap_or(b);
+            let b = engine::multiblocks::of(w, b).unwrap_or(b);
             let m = w.block(b);
             let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
@@ -2480,7 +2482,7 @@ impl App {
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
-        let hit = engine::boiler::of(&self.world, hit).unwrap_or(hit);
+        let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
@@ -2910,10 +2912,13 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots {
+        // a multiblock's piece in hand by its heart: the cells it still wants (ADR 0429; a few dozen look-ups, none with no piece in hand)
+        let held = self.inv.get(self.slot).copied().flatten().map(|s| s.item);
+        let missing = held.zip(self.aim).map_or(Vec::new(), |(m, (hit, into))| engine::multiblocks::to_place(&self.world, m, &[hit, into]));
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || missing != self.ghost_missing {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
-            let verts = match (body, thing) {
+            let mut verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
@@ -2933,8 +2938,10 @@ impl App {
                     })
                     .unwrap_or_default(),
             };
+            verts.extend(missing.iter().flat_map(|b| hud::ghost(&self.world, &Shape::one(*b), MISSING)));
+            verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
-            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body) = (verts.len() as u32, ghost, thing, body.is_some());
+            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_missing) = (verts.len() as u32, ghost, thing, body.is_some(), missing);
         }
         // the open cells for the air's dots again when the player is in another cell
         let here = self.gas_view.then(|| self.world.block_at(self.me.pos));

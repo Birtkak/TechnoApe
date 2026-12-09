@@ -24,11 +24,11 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] A pipe over its pressure bursts: copper 16 bar, a tank 25 (ADR 0427)
 
 ## 3. Multiblocks in data
-- [ ] `data/multiblocks.toml`: a pattern in layers, a key, ports; its schema and tests (every piece a block, every formed block
-      drops its placed piece, no formed block in two patterns, each pattern forms and comes apart in each turn)
-- [ ] The steel boiler's shape read from it: `engine::boiler` keeps only its pressure and its burst
-- [ ] The guide drawn from the pattern, so the steel boiler has one
-- [ ] The cells still missing shown as a ghost while a piece is held near a heart
+- [x] `data/multiblocks.toml`: a pattern in layers, a key, ports; its schema and tests (every piece a block, every formed block
+      drops its placed piece, no formed block in two patterns, each pattern forms and comes apart in each turn) (ADR 0429)
+- [x] The steel boiler's shape read from it: `engine::boiler` keeps only its pressure and its burst (ADR 0429)
+- [x] The guide drawn from the pattern, so the steel boiler has one (ADR 0429)
+- [x] The cells still missing shown as a ghost while a piece is held near a heart (ADR 0429)
 
 ## 4. The steel boiler
 - [ ] A pipe port, and a tank inside in place of the bucket

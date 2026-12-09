@@ -1359,7 +1359,7 @@ impl App {
         // any cell of a steel boiler is the boiler, but a block in hand goes against the end of its shaft (ADR 0402)
         let part = engine::shaft::SHAFTS.of(self.world.block(hit)).is_some();
         let held = self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
-        let hit = engine::boiler::of(&self.world, hit).filter(|b| *b == hit || !(part && held)).unwrap_or(hit);
+        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !(part && held)).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);

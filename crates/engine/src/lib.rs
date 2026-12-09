@@ -34,6 +34,7 @@ pub mod live;
 pub mod map;
 pub mod mesh;
 pub mod models;
+pub mod multiblocks;
 pub mod net;
 pub mod palette;
 pub mod phys;
