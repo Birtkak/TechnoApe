@@ -1416,7 +1416,7 @@ gain = 0.65
 variants = 4
 pitch = 0.1
 from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.6 }, { base = "base.click", gain = 0.4, delay = 0.02 }]
-chain = [{ lowpass = 4000 }]
+chain = [{ pitch = 0 }, { lowpass = 4000 }]
 spread = { pitch = 1.5 }
 
 [[sound]]
