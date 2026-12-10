@@ -920,6 +920,40 @@ mod tests {
         assert_eq!(g.edges[0].loss(-10_000.0), g.edges[0].loss(3600.0));
     }
 
+    /// Thick cable (16 mm2, 18 kW) and the bus bar (150 mm2, 72 kW) are wires like the thin one, of the same copper.
+    #[test]
+    fn thick_cable_and_the_bus_bar_are_wires() {
+        for (n, mm2, w) in [("thick cable", 16.0, 18000.0), ("bus bar", 150.0, 72000.0)] {
+            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (mm2 * 1e-6), carries: w }), "{n}");
+        }
+    }
+
+    /// 100 m carrying 3 kW: about 179 W lost in thin cable, 16.8 W (0.6 %) in thick, 1.8 W in the bus bar.
+    #[test]
+    fn a_hundred_metres_lose_less_in_thicker_copper() {
+        for (n, want) in [("copper cable", 179.2), ("thick cable", 16.8), ("bus bar", 1.8)] {
+            let mut at = vec![(0, 0, "solar panel"), (101, 0, "electric lamp")];
+            at.extend((1..=100).map(|x| (x, 0, n)));
+            let (_, g) = graph_of(&at);
+            let flow = g.solve(&[3000.0, -3000.0]);
+            let loss = g.edges[0].loss(flow[0]);
+            assert!((loss - want).abs() < 0.05 * want, "{n}: {loss} W");
+        }
+    }
+
+    /// Thin, thick and bus bar cells in one line are one edge: its limit the thinnest's, its resistance the cells' sum.
+    #[test]
+    fn a_mixed_run_has_the_thinnest_limit_and_the_summed_resistance() {
+        let names = ["copper cable", "thick cable", "bus bar", "thick cable", "copper cable", "bus bar"];
+        let mut at = vec![(0, 0, "solar panel"), (7, 0, "electric lamp")];
+        at.extend(names.iter().enumerate().map(|(k, n)| (k as i32 + 1, 0, *n)));
+        let (_, g) = graph_of(&at);
+        assert_eq!((g.nodes, g.edges.len()), (2, 1));
+        let ohm: f64 = names.iter().map(|n| 1.72e-8 / (match *n { "copper cable" => 1.5, "thick cable" => 16.0, _ => 150.0 } * 1e-6)).sum();
+        assert_eq!(g.edges[0].carries, 3600.0);
+        assert!((g.edges[0].ohm - ohm).abs() < 1e-12 * ohm, "{} vs {ohm}", g.edges[0].ohm);
+    }
+
     /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by
     /// five rungs, a lamp at every tenth metre, a panel at the corner: found, its graph set up, one solve. Printed.
     #[test]

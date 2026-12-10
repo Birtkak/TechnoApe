@@ -1,0 +1,96 @@
+# A draft bus bar (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a flat bar of bare copper, a bolted plate in its middle); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 12.0, 9.0]
+size = [14, 8, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 20.0, 13.0]
+size = [6, 1, 6]
+uv = [56, 0]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [18.5, 14.0, 10.0]
+size = [14, 4, 12]
+uv = [0, 22]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-0.5, 14.0, 10.0]
+size = [14, 4, 12]
+uv = [52, 22]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 18.5, 14.0]
+size = [12, 14, 4]
+uv = [0, 38]
+
+[[part]]
+name = "link-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, -0.5, 14.0]
+size = [12, 14, 4]
+uv = [32, 38]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 14.0, 18.5]
+size = [12, 4, 14]
+uv = [64, 38]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 14.0, -0.5]
+size = [12, 4, 14]
+uv = [0, 56]

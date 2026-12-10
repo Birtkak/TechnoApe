@@ -1648,6 +1648,20 @@ beside the flow).
 Replaces: 0365's "the stores' charge is not saved" and "no wire losses"; 0402's and 0434's dynamo loading its shaft all or nothing.
 Open: dimming lamps and every machine slowing alike, thick cable and the bus bar, overheating, the look-at reading (part 5, lines 3 to 6).
 
+### Thick cable and the bus bar: two more wires, 16 and 150 mm2 [0439, 2026-12-10]
+Line 3 of part 5 of `docs/plans/power.md`; content on 0438's wire rows, no new rule.
+- `thick cable` (block 828): 16 mm2, 18000 W (real copper's about 75 A at the one 240 V). 100 m at 3 kW loses about 17 W (0.6 %), against
+  179 W in the thin cable. Black cloth like the thin cable, arms 8 px thick, a bigger copper clamp.
+- `bus bar` (block 829): 150 mm2 of bare copper, 72000 W (about 300 A). 100 m at 3 kW loses about 1.8 W. A flat bar, arms 12 by 4 px lying
+  flat, a bolted plate in the middle, no cloth. Both join every electric machine and any wire, as the thin cable does (`links::linked`).
+- A run of mixed cells is one edge: its limit the least of its cells', its resistance the sum of theirs (0438), so one thin cell in a
+  thick line still limits it to 3600 W.
+- Recipes (taste defaults, waiting on play): 2 x 2 of `copper cable` gives 1 thick cable; 3 x 3 of `copper plate` gives 2 bus bars (bare
+  copper, no rubber). Their weights come from the recipes, as the thin cable's does. The looks are a first paint, also waiting on play.
+Alternatives rejected: a new rule for a thick cable's joining (it needs none); rubber in the bus bar (it is bare on purpose).
+Replaces: nothing.
+Open: the journal and guide lines for the two blocks, the look-at reading, overheating (part 5, lines 4 to 6).
+
 ## No longer holds
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is

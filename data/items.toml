@@ -52,7 +52,7 @@ machines = [
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "conveyor", "portable boiler", "boiler casing", "steel firebox", "safety valve", "boiler intake", "generator", "gauge", "vent fan",
     "pump", "vacuum pump", "copper pipe", "pressure tank", "steam digger", "rail", "driven rail", "dynamo",
-    "copper cable", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
+    "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
 ]
 
 [[item]]

@@ -379,6 +379,20 @@ grid = ["CCC", " R "]
 key = { C = "copper wire", R = "rubber" }
 out = ["copper cable", 3]
 
+[[recipe]]
+# (a taste default, ADR 0439: four thin cables twisted into one thick)
+name = "thick cable"
+grid = ["CC", "CC"]
+key = { C = "copper cable" }
+out = ["thick cable", 1]
+
+[[recipe]]
+# (a taste default, ADR 0439: bare copper, no rubber)
+name = "bus bar"
+grid = ["PPP", "PPP", "PPP"]
+key = { P = "copper plate" }
+out = ["bus bar", 2]
+
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
 # and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms

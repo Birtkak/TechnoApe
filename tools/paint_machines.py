@@ -1625,6 +1625,34 @@ def copper_cable():
     return m.write("copper", "a cable in black cloth, a copper clamp in its middle")
 
 
+def thick_cable():
+    """The copper cable's twin, thicker: arms 8 px through, a bigger clamp, the same black cloth."""
+    m = Parts("thick cable")
+    cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
+    m.box((11, 11, 11), (10, 10, 10), pc.metal("thick clamp", ramp="copper nugget"))
+    for side, at, size, ring, broad in [("+x", (18.5, 12, 12), (14, 8, 8), (27, 11, 11), (3, 10, 10)), ("-x", (-0.5, 12, 12), (14, 8, 8), (2, 11, 11), (3, 10, 10)),
+                                        ("+y", (12, 18.5, 12), (8, 14, 8), (11, 27, 11), (10, 3, 10)), ("-y", (12, -0.5, 12), (8, 14, 8), (11, 2, 11), (10, 3, 10)),
+                                        ("+z", (12, 12, 18.5), (8, 8, 14), (11, 11, 27), (10, 10, 3)), ("-z", (12, 12, -0.5), (8, 8, 14), (11, 11, 2), (10, 10, 3))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, cloth(side))
+        m.box(ring, broad, pc.metal(("thick ring", side), ramp="copper nugget"))
+    return m.write("copper", "a thick cable in black cloth, a big copper clamp in its middle")
+
+
+def bus_bar():
+    """A flat bar of bare copper through the middle of its cell, an arm to every electric block it touches (12 x 4 px, lying flat), a bolted plate where they meet."""
+    m = Parts("bus bar")
+    copper = lambda key: pc.metal(("bar", key), ramp="copper nugget")
+    m.box((9, 12, 9), (14, 8, 14), copper("joint"))
+    m.box((13, 20, 13), (6, 1, 6), copper("bolt"))
+    for side, at, size in [("+x", (18.5, 14, 10), (14, 4, 12)), ("-x", (-0.5, 14, 10), (14, 4, 12)),
+                           ("+y", (10, 18.5, 14), (12, 14, 4)), ("-y", (10, -0.5, 14), (12, 14, 4)),
+                           ("+z", (10, 14, 18.5), (12, 4, 14)), ("-z", (10, 14, -0.5), (12, 4, 14))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, copper(side))
+    return m.write("copper", "a flat bar of bare copper, a bolted plate in its middle")
+
+
 def copper_pipe():
     """A copper pipe through the middle of its cell (ADR 0418), an arm to every pipe, pump and boiler it touches, a flange where they meet."""
     m = Parts("copper pipe")
@@ -1782,7 +1810,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

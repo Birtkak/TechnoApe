@@ -911,3 +911,7 @@ data/models/generator.toml
 data/models/generator.png
 data/models/boiler generator.toml
 data/models/boiler generator.png
+data/models/thick cable.toml
+data/models/thick cable.png
+data/models/bus bar.toml
+data/models/bus bar.png

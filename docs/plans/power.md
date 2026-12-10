@@ -42,7 +42,7 @@ a time writes in the server and the engine's world, so the parts are not built s
   an edit grows with the rings cubed (10 rings 0.3 ms, 100 rings 3 ms, 1000 rings 0.2 s), so a network solves at most 64
   rings and a loop cable past that carries nothing. Relaxation stops wrong by kilowatts: not used
 - [x] Cable runs as a graph kept between edits; a flow a run; copper's loss; a dynamo asked for a share; the stores' charge saved (ADR 0438)
-- [ ] Thick cable and the bus bar beside today's thin cable
+- [x] Thick cable and the bus bar beside today's thin cable (ADR 0439)
 - [ ] A cable over its limit heats, smokes, melts and can set fire to what burns beside it
 - [ ] Short supply: every machine slows alike and lamps dim
 - [ ] A cable looked at reads its flow, its limit and its loss, in watts
