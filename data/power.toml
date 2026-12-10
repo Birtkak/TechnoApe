@@ -1,5 +1,5 @@
 # Electric machines (research features 7 and 8; schema and checks in crates/engine/src/power.rs). Machines that
-# touch face to face, or through copper cable, are one network: its panels' power goes first to its lamps, what is
+# touch face to face, or through copper cable, thick cable or bus bar, are one network: its panels' power goes first to its lamps, what is
 # left into its stores, and at night the stores give it back. Electricity is one logic, no voltage tiers (ADR 0303).
 # Each network is a graph of its cable runs (ADR 0438): a run loses by copper's real resistance at one 240 V.
 # shortcut: no overloads yet, a run past its limit only books the loss at its limit (progression.md "Two ways to get it wrong").
@@ -51,6 +51,20 @@ block = "copper cable"
 kind = "wire"
 copper = 1.5
 carries = 3600.0
+
+# The thick cable (ADR 0XXX): 16 mm2, real copper's 75 A at the one 240 V is 18 kW. 100 m of it at 3 kW loses 0.6 %.
+[[machine]]
+block = "thick cable"
+kind = "wire"
+copper = 16.0
+carries = 18000.0
+
+# The bus bar (ADR 0XXX): 150 mm2 of bare copper, about 300 A, 72 kW. 100 m of it at 3 kW loses about 1.8 W.
+[[machine]]
+block = "bus bar"
+kind = "wire"
+copper = 150.0
+carries = 72000.0
 
 # The dynamo (ADR 0402): its shaft's 240 W (data/shafts.toml) less a sixth lost in its windings.
 [[machine]]

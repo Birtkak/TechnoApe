@@ -1,0 +1,121 @@
+# A draft thick cable (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a thick cable in black cloth, a big copper clamp in its middle); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 11.0, 11.0]
+size = [10, 10, 10]
+uv = [0, 0]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [18.5, 12.0, 12.0]
+size = [14, 8, 8]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [27.0, 11.0, 11.0]
+size = [3, 10, 10]
+uv = [84, 0]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-0.5, 12.0, 12.0]
+size = [14, 8, 8]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [2.0, 11.0, 11.0]
+size = [3, 10, 10]
+uv = [44, 20]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 18.5, 12.0]
+size = [8, 14, 8]
+uv = [70, 20]
+
+[[part.boxes]]
+at = [11.0, 27.0, 11.0]
+size = [10, 3, 10]
+uv = [0, 42]
+
+[[part]]
+name = "link-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, -0.5, 12.0]
+size = [8, 14, 8]
+uv = [40, 42]
+
+[[part.boxes]]
+at = [11.0, 2.0, 11.0]
+size = [10, 3, 10]
+uv = [72, 42]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 18.5]
+size = [8, 8, 14]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [11.0, 11.0, 27.0]
+size = [10, 10, 3]
+uv = [44, 64]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, -0.5]
+size = [8, 8, 14]
+uv = [70, 64]
+
+[[part.boxes]]
+at = [11.0, 11.0, 2.0]
+size = [10, 10, 3]
+uv = [0, 86]

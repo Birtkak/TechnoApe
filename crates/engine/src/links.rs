@@ -96,8 +96,11 @@ mod tests {
     fn a_cable_links_to_what_is_electric() {
         let id = |n: &str| BLOCKS.id(n);
         for d in [IVec3::X, -IVec3::Y, IVec3::Z, -IVec3::Z] {
-            for m in ["copper cable", "electric lamp", "electric lamp lit", "dynamo", "vacuum pump"] {
-                assert!(linked(id("copper cable"), id(m), d), "{m}");
+            for w in ["copper cable", "thick cable", "bus bar"] {
+                for m in ["copper cable", "thick cable", "bus bar", "electric lamp", "electric lamp lit", "dynamo", "vacuum pump"] {
+                    assert!(linked(id(w), id(m), d), "{w} {m}");
+                }
+                assert!(!linked(id(w), id("granite"), d) && !linked(id("dynamo"), id(w), d));
             }
             assert!(!linked(id("copper cable"), id("granite"), d) && !linked(id("dynamo"), id("copper cable"), d));
         }
