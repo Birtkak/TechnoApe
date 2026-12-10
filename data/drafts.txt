@@ -884,3 +884,16 @@ data/models/hazard plate.toml
 data/models/hazard plate.png
 data/models/pendulum clock.toml
 data/models/pendulum clock.png
+data/sounds.toml#dig.wood
+data/sounds.toml#place.wood
+data/sounds.toml#step.wood
+data/sounds.toml#gear.creak
+data/sounds.toml#gear.whir
+data/sounds.toml#crusher.grind
+data/sounds.toml#saw.whine
+data/sounds.toml#pump.chug
+data/sounds.toml#dynamo.hum
+data/sounds.toml#wheel.churn
+data/effects.toml#grit
+data/effects.toml#sawdust
+data/effects.toml#wheel spray
