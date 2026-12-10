@@ -2052,6 +2052,7 @@ impl App {
         }
         // timestamp slot: read a finished one, then reuse
         let mut ts_use = None;
+        let gbsplit = self.args.get("gbsplit", 0) == 1;
         if let Some((_, _, ring)) = &gpu.ts {
             let i = self.ts_slot % TS_RING;
             let (rb, flag, pending) = &ring[i];
@@ -2079,6 +2080,15 @@ impl App {
                             for (k, x) in st.iter().enumerate() {
                                 if x.is_finite() {
                                     g[k].push(*x as f32);
+                                }
+                            }
+                            if gbsplit {
+                                // the G-buffer's draw groups: from its start (1) through slots 8..19 to its end (2)
+                                let at: Vec<u64> = [v[1]].into_iter().chain(v[8..8 + crate::gpu::GB_STAGES.len() - 1].iter().copied()).chain([v[2]]).collect();
+                                let gb = &mut self.samples.gb_st;
+                                gb.resize(crate::gpu::GB_STAGES.len(), Vec::new());
+                                for k in 0..crate::gpu::GB_STAGES.len() {
+                                    gb[k].push(ms(at[k], at[k + 1]) as f32);
                                 }
                             }
                         }
@@ -2179,48 +2189,82 @@ impl App {
                     }
                 };
                 let no: &[DrawIndexed] = &[];
+                // the G-buffer's pass again over what it drew so far (the light texels' table between, or `gbsplit=1`)
+                macro_rules! reopen {
+                    () => {{
+                        let load = |view| {
+                            Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })
+                        };
+                        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("gbuffer lit"),
+                            color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                view: &gpu.depth,
+                                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                                stencil_ops: None,
+                            }),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        rp.set_bind_group(0, &gpu.bind, &[]);
+                        rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+                        rp
+                    }};
+                }
+                // `gbsplit=1`: the pass cut after a draw group and timed (slot 8 + k, gpu.rs GB_STAGES)
+                macro_rules! cut {
+                    ($k:expr) => {
+                        if gbsplit {
+                            drop(rp);
+                            stamp(&mut enc, 8 + $k);
+                            rp = reopen!();
+                        }
+                    };
+                }
                 // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
                 if prepass {
                     each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args[..pre]);
                 }
+                cut!(0);
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
+                cut!(1);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
+                cut!(2);
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
+                cut!(3);
                 if tl {
                     // the seen land asks for its light texels, each is lit once, and the lit pass goes on in a pass
                     // of its own (the table's writes done before it reads them)
                     each(&mut rp, &gpu.land_request_pipeline, IND_LAND, &args[..pre]);
                     drop(rp);
+                    stamp(&mut enc, 12);
                     {
                         let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("light texels"), timestamp_writes: None });
                         cp.set_pipeline(&gpu.tl_pipeline);
                         cp.set_bind_group(0, &gpu.bind, &[]);
                         cp.dispatch_workgroups((crate::gpu::TL_TEXELS / 64) as u32, 1, 1);
                     }
-                    let load = |view| {
-                        Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })
-                    };
-                    rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("gbuffer lit"),
-                        color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
-                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                            view: &gpu.depth,
-                            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                            stencil_ops: None,
-                        }),
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                        multiview_mask: None,
-                    });
-                    rp.set_bind_group(0, &gpu.bind, &[]);
-                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+                    stamp(&mut enc, 13);
+                    rp = reopen!();
+                }
+                if gbsplit && !tl {
+                    drop(rp);
+                    stamp(&mut enc, 12);
+                    stamp(&mut enc, 13);
+                    rp = reopen!();
                 }
                 let lit = if prepass { pre } else { 0 };
                 each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
+                cut!(6);
                 each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
+                cut!(7);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
+                cut!(8);
                 each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
+                cut!(9);
                 each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
+                cut!(10);
             }
             // the models (ADR 0047): one draw per part, one instance per piece
             if !self.models.draws.is_empty() {

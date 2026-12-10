@@ -174,7 +174,9 @@ pub(crate) fn sea_grid(dist: f32, px: f64, radius: f64, level: u8, big: u32) -> 
 pub(crate) const TS_RING: usize = 8;
 /// Timestamps a frame writes (ADR 0025): before the ray-tracing builds, after them, after the G-buffer, after
 /// the effects (ADR 0031), after `gi_trace`, after `temporal`, after the `atrous` passes, after the screen pass.
-pub(crate) const TS_N: usize = 8;
+/// Slots 8.. are `gbsplit=1`'s: the G-buffer pass cut after each draw group (`GB_STAGES`), timed apart.
+pub(crate) const TS_N: usize = 20;
+pub(crate) const GB_STAGES: [&str; 12] = ["land_depth", "cut_depth", "fluff_depth", "still_depth", "request", "tl", "land_lit", "far_land", "cut_lit", "fluff_lit", "still_lit", "models"];
 /// The GPU's stages between those timestamps; `gap` is the GPU idle from the last frame's end to this one's start.
 pub(crate) const GPU_STAGES: [&str; 9] = ["rt", "gbuffer", "fx", "trace", "temporal", "atrous", "screen", "total", "gap"];
 /// The frame thread's stretches, back to back: together they are the frame (ADR 0025).
