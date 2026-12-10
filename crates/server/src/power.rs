@@ -443,7 +443,7 @@ impl Server {
         given
     }
 
-    /// What cable cell `b` reads at the last step (ADR 0438, 0XXX): the flow through its run, W (unsigned), its limit and
+    /// What cable cell `b` reads at the last step (ADR 0438, 0443): the flow through its run, W (unsigned), its limit and
     /// its loss, W, and the heat of the run's weak cell, 0 to 1. A cell that is a node (a junction, a dead end, one beside
     /// a machine) reads the edge at it with the greatest flow over its limit; one with no edge 0 W at its own limit. None
     /// for a cell that is no cable, while the networks are stale, or before its network is stepped once since it was built.
@@ -463,7 +463,7 @@ impl Server {
         Some((f.abs(), edge.carries, edge.loss(f), heat))
     }
 
-    /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0XXX): kept from any distance, one of a cell the
+    /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0443): kept from any distance, one of a cell the
     /// world lacks or the one already kept ignored; its reading sent at once if there is one (`tell_cable` checks the range).
     pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {
         let c = &mut self.clients[i];
@@ -475,7 +475,7 @@ impl Server {
         self.tell_cable(i);
     }
 
-    /// Every looking client's reading after a power step (ADR 0XXX).
+    /// Every looking client's reading after a power step (ADR 0443).
     pub(super) fn tell_cables(&mut self) {
         if self.tick % TICK_HZ as u64 == 0 {
             (0..self.clients.len()).for_each(|i| self.tell_cable(i));

@@ -1728,7 +1728,7 @@ Alternatives rejected: lamps lit only at their full power (0365's); a lamp's lig
 smoothly (a block a level keeps the light data as it is).
 Replaces: 0365's lamp lit only at its full power.
 
-### A cable looked at reads its flow, its limit and its loss [0XXX, 2026-12-10]
+### A cable looked at reads its flow, its limit and its loss [0443, 2026-12-10]
 Line 6 of part 5 of `docs/plans/power.md`, on 0438's flows and 0440's heat.
 - Asked for, not told to all (the design's "a client receives only the gauges it subscribes to"): `ToServer::Look(Option<Block>)`
   is the cable cell a client looks at, sent as it changes (onto a cable cell, another one, off cable). The server keeps any look

@@ -121,7 +121,7 @@ pub(crate) struct Sensed {
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
-    /// The cable cell the server was last told this player looks at (`ToServer::Look`, ADR 0XXX).
+    /// The cable cell the server was last told this player looks at (`ToServer::Look`, ADR 0443).
     pub(crate) cable: Option<Block>,
 }
 
@@ -166,7 +166,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
                 Some(engine::power::Kind::Dynamo { watts }) => format!("gives up to {watts:.0} W by wire, "),
                 Some(engine::power::Kind::Use { watts, .. }) => format!("Takes {watts:.0} W by wire, "),
-                // (a cable: its reading when the server sent one for this cell, ADR 0XXX)
+                // (a cable: its reading when the server sent one for this cell, ADR 0443)
                 Some(engine::power::Kind::Wire { carries, .. }) => match w.told_cable.filter(|c| c.0 == b) {
                     Some((_, flow, limit, loss, heat)) => format!("Carries {flow:.0} of {limit:.0} W by wire, loses {loss:.0} W, {}", if heat >= 50 { "smoking, " } else if heat > 0 { "warming, " } else { "" }),
                     None => format!("Carries up to {carries:.0} W by wire, "),
@@ -433,7 +433,7 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        // the cable cell aimed at, sent as it changes (ADR 0XXX); a reading of another cell forgotten
+        // the cable cell aimed at, sent as it changes (ADR 0443); a reading of another cell forgotten
         let cable = self.aim.map(|(b, _)| b).filter(|b| matches!(engine::power::MACHINES.of(self.world.block(*b)).map(|m| m.kind), Some(engine::power::Kind::Wire { .. })));
         if cable != s.cable {
             s.cable = cable;
@@ -3878,7 +3878,7 @@ mod looked_tests {
         }
     }
 
-    /// ADR 0XXX: a cable tells its limit until the server reads it; then its flow of its run's limit, its loss, and warming
+    /// ADR 0443: a cable tells its limit until the server reads it; then its flow of its run's limit, its loss, and warming
     /// or smoking by its heat. A reading for another cell is not shown.
     #[test]
     fn the_panel_reads_a_cable() {

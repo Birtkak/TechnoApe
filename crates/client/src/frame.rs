@@ -785,7 +785,7 @@ impl App {
                         }
                     }
                 }
-                // the looked-at cable's reading (ADR 0XXX): kept only for the cell looked at now (a late one for a cell
+                // the looked-at cable's reading (ADR 0443): kept only for the cell looked at now (a late one for a cell
                 // left is dropped); the look-at panel shows it while the look is on that cell
                 Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat }) => {
                     if self.sensed.cable == Some(at) {

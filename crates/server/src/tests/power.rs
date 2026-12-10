@@ -596,7 +596,7 @@ fn machines_short_of_power_slow_alike() {
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "the lamps at the same share");
 }
 
-/// The cable readings among what `l` was sent (`ToClient::Cable`, ADR 0XXX): (at, flow, limit, loss, heat).
+/// The cable readings among what `l` was sent (`ToClient::Cable`, ADR 0443): (at, flow, limit, loss, heat).
 fn cables(l: &Link<ToServer, ToClient>) -> Vec<(Block, f32, f32, f32, u8)> {
     drain(l).into_iter().filter_map(|m| if let ToClient::Cable { at, flow, limit, loss, heat } = m { Some((at, flow, limit, loss, heat)) } else { None }).collect()
 }
@@ -609,7 +609,7 @@ fn look_at(s: &mut Server, l: &Link<ToServer, ToClient>, c: Block, d: i32) {
     s.tick();
 }
 
-/// ADR 0XXX: a client that looks at a cell of a loaded run is sent its flow, limit and loss as `cable_flow` gives them, at
+/// ADR 0443: a client that looks at a cell of a loaded run is sent its flow, limit and loss as `cable_flow` gives them, at
 /// once; nothing more while nothing changes; a new reading when the load changes. A look from out of range reads nothing.
 #[test]
 fn a_looked_at_cable_is_read_to_that_client() {
@@ -646,7 +646,7 @@ fn a_looked_at_cable_is_read_to_that_client() {
     assert_eq!(cables(l), vec![], "out of reach");
 }
 
-/// ADR 0XXX, the review: a look is kept from any distance and read only within `net::REACH` of the feet, checked at each
+/// ADR 0443, the review: a look is kept from any distance and read only within `net::REACH` of the feet, checked at each
 /// send: set from 20 m it reads nothing, then within a second of the player being moved up to it (no new look); out of
 /// range again a changed reading is not sent. The same look ten times is read once.
 #[test]
@@ -681,7 +681,7 @@ fn a_look_is_read_only_within_the_aims_range() {
     assert_eq!(cables(l), vec![], "out of range");
 }
 
-/// ADR 0XXX, the review: a heat over 0 reads at least 1 % (a heat of 0.004 is warm, not cool).
+/// ADR 0443, the review: a heat over 0 reads at least 1 % (a heat of 0.004 is warm, not cool).
 #[test]
 fn any_heat_reads_at_least_one_percent() {
     let (mut s, l) = server_with(1);
@@ -694,7 +694,7 @@ fn any_heat_reads_at_least_one_percent() {
     assert!(got.first().is_some_and(|r| r.4 == 1), "{got:?}");
 }
 
-/// ADR 0XXX: a junction reads its worst arm (the feed's 6 kW over a thin cable) and the heat of its weak cell; a dead end
+/// ADR 0443: a junction reads its worst arm (the feed's 6 kW over a thin cable) and the heat of its weak cell; a dead end
 /// beside it carries nothing and reads 0 W at its limit.
 #[test]
 fn a_junction_reads_its_worst_arm_and_its_heat() {
@@ -716,7 +716,7 @@ fn a_junction_reads_its_worst_arm_and_its_heat() {
     assert!(got.first().is_some_and(|r| r.0 == j && r.4 == (h * 100.0).ceil() as u8), "{got:?}, heat {h}");
 }
 
-/// ADR 0XXX: a run half hot reads its heat: its one cable cell, 6 kW over its 3.6 kW for three steps.
+/// ADR 0443: a run half hot reads its heat: its one cable cell, 6 kW over its 3.6 kW for three steps.
 #[test]
 fn a_half_hot_run_reads_its_heat() {
     let (mut s, l) = server_with(1);

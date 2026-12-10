@@ -169,7 +169,7 @@ pub enum ToServer {
     /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0420): a name of 1 to
     /// `cut::NAME` characters, at most `cut::DESIGNS` designs. Answered by `Designs`.
     Design { name: String, shape: Option<crate::cut::Shape> },
-    /// The cable cell this player looks at, or none (ADR 0XXX): sent as it changes. The server keeps it while it is within
+    /// The cable cell this player looks at, or none (ADR 0443): sent as it changes. The server keeps it while it is within
     /// `items::BENCH_REACH` of the feet when it comes (one further is ignored) and answers with `Cable`.
     Look(Option<Block>),
 }
@@ -375,7 +375,7 @@ pub enum ToClient {
     /// takes, percent; to everyone once a second as they change and all of them to a joining client.
     /// (100, 100): nothing of them holds it back, or it is gone. Its fire the client knows (`Fires`, `Heats`).
     Boilers(Vec<(Block, u8, u8)>),
-    /// The cable cell this player looks at (`ToServer::Look`, ADR 0XXX), after a power step that changed its reading and
+    /// The cable cell this player looks at (`ToServer::Look`, ADR 0443), after a power step that changed its reading and
     /// once when the look is set: the flow through it, its limit and its loss, W, and its run's heat, percent (smoking
     /// from 50). To that player only.
     Cable { at: Block, flow: f32, limit: f32, loss: f32, heat: u8 },
@@ -1148,7 +1148,7 @@ mod tests {
         }
     }
 
-    /// ADR 0XXX: a cable's look and its reading ride the wire; a reading of a cell the world lacks, a heat over 100 or a
+    /// ADR 0443: a cable's look and its reading ride the wire; a reading of a cell the world lacks, a heat over 100 or a
     /// number not finite does not fit.
     #[test]
     fn a_cable_look_and_its_reading_ride_the_wire() {

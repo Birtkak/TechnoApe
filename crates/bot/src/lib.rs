@@ -14,7 +14,7 @@
 //!   drop a n            throw n from slot a     take dx dy dz k a n  n from slot k of the pile there to a
 //!   put a dx dy dz k n  n from slot a to slot k of the pile there  grab item a n  creative's grid: n into a
 //!   sort                the pack's rows merged and in the item list's order, as the inventory's Sort
-//! Cables (ADR 0XXX): `look dx dy dz` also asks for that cell's cable reading; `report` gives the last as `cable`,
+//! Cables (ADR 0443): `look dx dy dz` also asks for that cell's cable reading; `report` gives the last as `cable`,
 //! [flow, limit, loss, heat %] (null without).
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
@@ -267,7 +267,7 @@ pub struct Bot {
     /// Its own look as the server last said (`ToClient::Looks`, ADR 0212), and how many others its last `Near` held.
     pub look: Option<String>,
     pub near: usize,
-    /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0XXX): flow, limit, loss, W, and heat percent.
+    /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0443): flow, limit, loss, W, and heat percent.
     cable: Option<(f32, f32, f32, u8)>,
 }
 
@@ -505,7 +505,7 @@ impl Bot {
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
                 Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_)) => {}
-                // the looked-at cable's reading (ADR 0XXX), for the next report
+                // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
@@ -699,7 +699,7 @@ impl Bot {
                 let flat = to.reject_from(up);
                 let pitch = to.dot(up).atan2(flat.length()).clamp(-1.55, 1.55) as f32;
                 self.link.send(ToServer::Input(Input { fwd: flat.normalize_or(DVec3::X).as_vec3().to_array(), pitch, ..Default::default() }));
-                // and asks for that cell's cable reading (ADR 0XXX), the last one's forgotten
+                // and asks for that cell's cable reading (ADR 0443), the last one's forgotten
                 self.cable = None;
                 self.link.send(ToServer::Look(Some(w.block_at(self.feet() + *d))));
             }
@@ -995,7 +995,7 @@ mod tests {
         assert!(report.contains("\"near\":1"), "{report}");
     }
 
-    /// ADR 0XXX: `look` at a cable cell asks the server for its reading, and the next report carries it: a cable between an
+    /// ADR 0443: `look` at a cable cell asks the server for its reading, and the next report carries it: a cable between an
     /// empty flywheel and a lamp carries nothing of its 3600 W;
     /// a look at the ground after it carries none (the review).
     #[test]
