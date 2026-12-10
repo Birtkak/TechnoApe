@@ -170,6 +170,10 @@ struct Raw {
     ash: Option<String>,
     #[serde(default)]
     radiates: f32,
+    /// The block it becomes when it cools under `cools_at`, C (ADR 0436).
+    cools: Option<String>,
+    #[serde(default)]
+    cools_at: f32,
     /// The tooltip's lines under its name (`items::tip_line`).
     #[serde(default)]
     tip: Vec<String>,
@@ -432,6 +436,9 @@ pub struct Def {
     pub ash: Option<u16>,
     /// The temperature its flame radiates at, C, to the felt temperature's rays (the fire block); 0: none.
     pub radiates: f32,
+    /// What a hot block (one that `radiates`: magma, a glowing crust) becomes when the heat in its cell falls under a
+    /// temperature, C, and that block (ADR 0436: phase change by temperature, the server's heat map).
+    pub cools: Option<(f32, u16)>,
 }
 
 /// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
@@ -632,11 +639,11 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates, cools: None };
             if r.seat_h.is_some_and(|h| !(0.0..=1.0).contains(&h)) || r.seat_h.is_some() && !r.seat {
                 return Err(format!("block '{}': seat_h is 0..1 m in its cell, on a seat", r.name));
             }
-            if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
+            if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 || r.cools.is_some() && (r.radiates <= 0.0 || !(r.cools_at < r.radiates)) {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
             if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || (!r.solid && r.hardness == 0.0) || r.falls) {
@@ -670,6 +677,7 @@ impl Registry {
                 Some(n) => f.block.iter().find(|o| &o.name == n).map(|o| Some(o.id)).ok_or(format!("block '{}': no block '{n}'", r.name)),
             };
             let (opens, drops, alike, above, ash) = (id(&r.opens)?, id(&r.drops)?, id(&r.alike)?, id(&r.above)?, id(&r.ash)?);
+            let cools = id(&r.cools)?.map(|c| (r.cools_at, c));
             if let Some(o) = opens {
                 let back = f.block.iter().find(|x| x.id == o).and_then(|x| x.opens.as_deref());
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
@@ -697,7 +705,7 @@ impl Registry {
             if above.is_some() && d.below.is_some() {
                 return Err(format!("block '{}': it is below one block and above another (a pair is one step)", r.name));
             }
-            (d.opens, d.drops, d.alike, d.above, d.ash) = (opens, drops, alike, above, ash);
+            (d.opens, d.drops, d.alike, d.above, d.ash, d.cools) = (opens, drops, alike, above, ash, cools);
             if let Some(a) = above {
                 let t = defs[a as usize].as_mut().unwrap();
                 // one above and one below (`edit::other_half` walks a single step): another row above it, or an

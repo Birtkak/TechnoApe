@@ -162,6 +162,25 @@ ran over, and a record told twice changes nothing: in singleplayer the client's 
   the surface (the liquids cannot hold a planet of it).
 - Replaces: 0357, 0358, 0360, 0362, 0368, 0370, 0372, 0371's colour of a piece, 0369's live lava, 0351's 500 m.
 
+### Heat flows between touching cells; hot blocks change phase by temperature [0436, 2026-12-10]
+The developer's report (2026-12-09): on a melted world 1100 C magma lay against -180 C ice and neither changed. One
+physics for every cell, the server's heat map (0361's, no longer the heat gun's alone):
+- **A hot block joins the map at its own heat** (`radiates`, on a row that `cools`): within 6 cells of a player where it
+  touches a solid of another kind (`find_hot`, a player a tick), and beside a held cell more than 5 K from it. From then
+  it conducts and radiates as any cell. One against air alone is left to the melt's clock (0404), so the far ground and
+  the near ground of a magma sea cool alike.
+- **Heat is over the place's own rest** (`World::rest_temp`: the rock's, the air's), on the server as on the client: a
+  melt takes the more from a colder place (ice at -180 C is warmed to 0 C before it takes its latent heat), and a cell
+  shows its rest plus what it holds, a held hot block too.
+- **Phase change by temperature, from the data:** warmed to its melt a solid pours its fluid (0361); a hot block cooled
+  under `cools_at` becomes its `cools` block, its heat kept: magma under lava's freeze point (1000 C) a glowing crust,
+  a crust under 400 C basalt (a taste default).
+- A cell that passes nothing on (ice at its melt taking latent heat) is kept, not forgotten as near its rest.
+Open: the developer asked for oceans of real lava and stone that becomes magma on a melted world; 0404 leaves no sea
+and melts the top two layers. Lava seas are a change to 0404 (a generated lava column over each melted sea floor, as a
+crater's lake) and wait for the developer's word. Heat between a fluid and a solid (lava on ice) is not conducted:
+a fluid's face is air to the map.
+
 ### A crater past the blocks' limit reshapes the land [0351, 2026-12-02]
 Stage 4a of 0340 (the developer: reshape the land past the block limit; the planet breaks into pieces past its
 binding energy, stage 4b; its surface melts instead since 0404). A strike whose crater by the scaling law (0345, now uncapped: `impact::crater_full`) is wider

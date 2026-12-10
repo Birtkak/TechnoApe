@@ -427,6 +427,12 @@ impl World {
         }
     }
 
+    /// The place's own temperature at cell b, C, what heat put into it is over: in the ground the rock's
+    /// (`ground_heat`), over it the air's there.
+    pub fn rest_temp(&self, b: Block, live: Option<f64>) -> f64 {
+        if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) }
+    }
+
     /// The temperature of the block in cell b, C (the look-at panel): its flame's while it burns (`flame_heat`); in the ground the rock's (`Body::rest_heat`:
     /// the geotherm, a volcano's heat; `ground_heat`), over it the air's there; a fluid's frozen block (ice) at most
     /// its freeze point.
@@ -435,12 +441,13 @@ impl World {
         if let Some(t) = self.flame_heat(b, m) {
             return t;
         }
-        if let Some(d) = BLOCKS.get(m).filter(|d| d.radiates > 0.0) {
+        let hot = self.dev_hot.get(&b).copied();
+        // a hot block is at its own heat, until the server's heat map holds it (ADR 0436: one that cools)
+        if let Some(d) = BLOCKS.get(m).filter(|d| d.radiates > 0.0 && (d.cools.is_none() || hot.is_none())) {
             return d.radiates as f64;
         }
-        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
-        // what the dev heat gun put in, as the server told it
-        let t = t + self.dev_hot.get(&b).copied().unwrap_or(0.0) as f64;
+        // what the server's heat map holds over the place's rest, as the server told it
+        let t = self.rest_temp(b, live) + hot.unwrap_or(0.0) as f64;
         let freeze = crate::fluids::FLUIDS.now().rows.iter().filter_map(|r| r.freeze.as_ref()).find(|f| BLOCKS.id(&f.into) == m).map(|f| f.at as f64);
         freeze.map_or(t, |f| t.min(f))
     }
@@ -785,6 +792,20 @@ mod tests {
         assert_eq!(w.block_temp(camp, Some(3.0)), crate::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap().top as f64);
         w.fires.clear();
         assert_eq!(w.block_temp(camp, Some(3.0)), cold);
+    }
+
+    /// ADR 0436: magma reads its own heat until the server's heat map holds its cell; then the place's rest and the
+    /// heat held over it, as any cell (it has cooled, or warmed what it touches).
+    #[test]
+    fn a_hot_block_held_by_the_heat_map_reads_its_held_heat() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let c = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32)) + 2) };
+        w.set_block(c, BLOCKS.id("magma"));
+        assert_eq!(w.block_temp(c, Some(3.0)), 1100.0);
+        w.dev_hot.insert(c, 600.0);
+        assert!((w.block_temp(c, Some(3.0)) - (w.rest_temp(c, Some(3.0)) + 600.0)).abs() < 1e-6);
     }
 
     fn lava_world() -> World {
