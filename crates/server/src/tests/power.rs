@@ -191,13 +191,25 @@ fn a_cable_run_carries_and_loses_and_the_ledger_holds() {
     eprintln!("the run: {flow} W of {carries} W, {loss} W lost (want {want})");
     assert!((flow - 60.0).abs() < 1e-6 && carries == 3600.0 && (loss - want).abs() < 1e-9, "{flow} {carries} {loss}");
     assert!(s.cable_flow(panel).is_none() && s.cable_flow(down(21)).is_none(), "a machine is no run");
+    // two more seconds book the run's loss for each
+    let lost0 = s.power_ledger().lost;
+    wait(&mut s, 2.0);
     let l = s.power_ledger();
-    assert!(l.lost > 0.0 && l.lost < 5.0 * want, "{l:?}");
+    assert!((l.lost - lost0 - 2.0 * want).abs() < 1e-3 * want, "{} J lost in 2 s, want {} J", l.lost - lost0, 2.0 * want);
     assert!((l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-9 * l.made.max(1.0), "{l:?}");
+    // the review: built again (an edit elsewhere), a run reads nothing until its network is solved again
+    let far = Block { pos: panel.pos + glam::IVec3::new(9, 0, 0), ..panel };
+    s.world.set_block(far, BLOCKS.id("electric lamp"));
+    s.note_power(&[(far, BLOCKS.id("electric lamp"))]);
+    s.draw_power(panel, 0.0);
+    assert_eq!(s.cable_flow(down(10)), None, "not solved since it was built");
+    wait(&mut s, 1.0);
+    assert!(s.cable_flow(down(10)).is_some_and(|f| (f.0 - 60.0).abs() < 1e-6), "solved again");
 }
 
 /// ADR 0XXX: a flywheel's charge is kept by a save and found again by its load; a charge in a cell that is no store on
-/// loading is spilled; a save without the charge's tail (an older one) loads with every store empty.
+/// loading is dropped, booked nowhere (the ledger counts from the load, and holds after it); a save without the charge's
+/// tail (an older one) loads with every store empty.
 #[test]
 fn a_stores_charge_is_saved() {
     let (mut s, _l) = server_with(0);
@@ -209,11 +221,15 @@ fn a_stores_charge_is_saved() {
     assert_eq!(save.charge, vec![(wheel, held)]);
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
     assert_eq!(back.stored_energy(), held, "the same charge after a load");
-    // the charge of a cell that is no store on loading: spilled
+    // the charge of a cell that is no store on loading: dropped
     let mut odd = save.clone();
     odd.charge.push((Block { pos: wheel.pos + glam::IVec3::Z * 9, ..wheel }, 5.0));
-    let back = Server::from_save(Save::from_bytes(&odd.to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.stored_energy(), back.power_ledger().spilled), (held, 5.0));
+    let mut back = Server::from_save(Save::from_bytes(&odd.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.stored_energy(), back.power_ledger().spilled), (held, 0.0));
+    wait(&mut back, 3.0);
+    let l = back.power_ledger();
+    assert!(l.made > 0.0 && (l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-6, "{l:?}");
+    assert!((back.stored_energy() - held - (l.charged - l.drawn)).abs() < 1e-6, "from the charge held at the load: {l:?}");
     // an older save: no tail, no bit
     let mut old = save;
     old.charge.clear();

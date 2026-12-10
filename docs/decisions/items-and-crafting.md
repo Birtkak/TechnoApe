@@ -1627,14 +1627,21 @@ Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; s
 - A dynamo is asked for a share of its power, 0 to 1, every dynamo of a network alike: the machines' want, the runs' loss and what its
   stores can still take at their rate in a second, less what its panels make, over what its dynamos give at their shafts' rate now
   (at a standing shaft, all of it), and 2 % more (taste default: the shafts answer a step late and slow as they take the load; what
-  is over charges a store or is spilled); it is what they give the next step. Its shaft load is its torque times that share (`shaft::Now::Load { share }`; the boiler's generator
-  still follows its speed), and past its full rate it takes only the power it gives (its torque times speed over the shaft's), so its
-  shaft's work stays 6/5 of what it makes. It makes its watts times the share times its rate (the generator by its rate squared).
+  is over charges a store or is spilled). It is worked out after the step, from the loss just solved and the stores as the step left
+  them, and is what they give the next step. Its shaft load is its torque times that share (`shaft::Now::Load { share }`; the boiler's
+  generator still follows its speed), and past its full rate every dynamo, the plain one and the generator alike, takes only the
+  power it gives (its torque times speed over the shaft's), so its shaft's work stays 6/5 of what it makes. It makes its watts times the share times its rate (the generator by its rate squared).
   A steel boiler's generator with five lamps (300 W) gives 306 W for 364 W of shaft work at 1.45 rad/s; asked for all of it, still
   2500 W, but at 0.79 rad/s rather than 0434's 0.753 (past its full rate its torque falls); a dynamo with one lamp 61 W for 73 W.
 - The stores' charge is saved: a tail after the pipes' steam with `CHARGE_BIT` (1 << 25) in the rigid bodies' `next`, J by cell,
   written only when a store holds any, restored after the edits are noted. A save without it loads as before, every store empty; a
-  charge in a cell that is no store on loading, or past its capacity, is spilled.
+  charge in a cell that is no store on loading, or past its capacity, is dropped. A restored charge is no flow: the ledger books
+  none of it and counts from the load.
+- `cable_flow` reads None until a network built again has been stepped once. A run's flow is what the machines beyond it take,
+  without its own loss; short of supply the ledger books the loss at the pool's share, while the full loss is the next step's demand.
+- Consequences accepted: a share is a step late after a split or a join, and the first real second after a time warp is asked from
+  the warp's share; while a shaft speeds up, a dynamo's wire joules may run ahead of its shaft's work within a second (the spin repays
+  it; summed over a run the wire never gets more than the shaft gives).
 Alternatives rejected: the share asked over the dynamos' full rate (a shaft slower than its full rate would then never give what is
 asked, and a lamp behind it would stay dark); two solves a sub-step to serve the loss of the served flows exactly (the loss is small
 beside the flow).

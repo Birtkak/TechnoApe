@@ -16,12 +16,14 @@ const MAX_SUB: f64 = 128.0;
 /// How much more than its network needs a dynamo is asked for (ADR 0XXX; taste default).
 const MARGIN: f64 = 0.02;
 
-/// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then.
+/// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then;
+/// whether it has been stepped since it was built (before that its flows are none yet).
 struct Net {
     cells: Vec<Block>,
     graph: power::Graph,
     flow: Vec<f64>,
     lost: f64,
+    solved: bool,
 }
 
 /// The electricity the server keeps.
@@ -140,7 +142,7 @@ impl Server {
                 let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
                 let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
                 let graph = power::Graph::new(&cells, &kinds);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, cells, graph }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -261,19 +263,11 @@ impl Server {
                     }
                 }
             }
-            // what the network asks of its dynamos, every one alike: its machines' want, its runs' loss at the last step
-            // and what its stores can still take at their rate in a second, less what its panels make, over what they
-            // could give at their shafts' rate now (at a standing shaft, all of it), for the next step. Their shafts answer
-            // a step late and slow as they take a load, so they are asked `MARGIN` more than that; what is over charges a
-            // store or is spilled.
             let mut s: Vec<Store> = stores.iter().map(|x| x.2).collect();
-            let room: f64 = s.iter().map(|x| x.rate.min(x.capacity - x.energy).max(0.0)).sum();
-            let need = want + net.lost + room - made_k[0].iter().sum::<f64>();
-            let ask = if need <= 0.0 { 0.0 } else if full > 0.0 { (need * (1.0 + MARGIN) / full).min(1.0) } else { 1.0 };
             let turned_w: f64 = turned.iter().sum();
-            let mut share = 1.0;
+            let (mut share, mut panels_w) = (1.0, 0.0);
             for made_n in &made_k {
-                let panels_w = made_n.iter().sum::<f64>();
+                panels_w = made_n.iter().sum::<f64>();
                 let cap = turned_w.min((want + net.lost - panels_w).max(0.0) + turned_w * real);
                 let tf = if turned_w > 0.0 { cap / turned_w } else { 0.0 };
                 let made = panels_w + cap;
@@ -283,6 +277,8 @@ impl Server {
                 let mut dry = s.clone();
                 let (sh, l) = power::step(made, want, 0.0, &mut dry, h);
                 let give = if l.made > 0.0 { 1.0 - l.spilled / l.made } else { 0.0 };
+                // (a run's flow is so what the machines beyond it take, without its own loss; short, the ledger books the
+                // loss at the pool's share, while `lost` keeps all of it as the next step's demand)
                 let mut p: Vec<f64> = (0..g.nodes).map(|j| (made_n[j] + turned[j] * tf) * give - uses[j] * sh).collect();
                 for ((_, nd, _), (a, b)) in stores.iter().zip(s.iter().zip(&dry)) {
                     p[*nd] += (a.energy - b.energy) / h;
@@ -300,6 +296,15 @@ impl Server {
                 self.elec.stored.insert(*k, st.energy);
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            net.solved = true;
+            // what the network asks of its dynamos for the next step, every one alike: its machines' want, its runs' loss
+            // just solved and what its stores can still take at their rate in a second, less what its panels make, over
+            // what they could give at their shafts' rate now (at a standing shaft, all of it). Their shafts answer a step
+            // late and slow as they take a load, so they are asked `MARGIN` more than that; what is over charges a store
+            // or is spilled.
+            let room: f64 = s.iter().map(|x| x.rate.min(x.capacity - x.energy).max(0.0)).sum();
+            let need = want + net.lost + room - panels_w;
+            let ask = if need <= 0.0 { 0.0 } else if full > 0.0 { (need * (1.0 + MARGIN) / full).min(1.0) } else { 1.0 };
             for k in dynamos {
                 if ask > 0.0 {
                     self.elec.asked.insert(k, ask);
@@ -357,9 +362,10 @@ impl Server {
     }
 
     /// The run cable cell `b` is in, at the last step (ADR 0XXX): the flow through it, W (unsigned), its limit and its
-    /// loss, W. None for a cell in no run (a machine, a junction, a dead end) or while the networks are stale.
+    /// loss, W. None for a cell in no run (a machine, a junction, a dead end), while the networks are stale, or before
+    /// its network is stepped once since it was built.
     pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64)> {
-        let net = self.elec.nets.as_ref()?.iter().find(|n| n.cells.contains(&b))?;
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&b))?;
         let At::Run(e) = net.graph.at[net.cells.iter().position(|c| *c == b)?] else { return None };
         let (f, edge) = (net.flow[e], &net.graph.edges[e]);
         Some((f.abs(), edge.carries, edge.loss(f)))
@@ -375,20 +381,16 @@ impl Server {
         self.elec.stored.iter().filter(|c| *c.1 > 0.0).map(|(k, j)| (unkey(*k), *j)).collect()
     }
 
-    /// A save's charges, after its edits are noted: each into its store, at most its capacity; a charge whose cell is
-    /// no store, or past its capacity, is spilled.
+    /// A save's charges, after its edits are noted: each into its store, at most its capacity. A restored charge is no
+    /// flow, so the ledger books none of it (it counts from the load); a charge whose cell is no store, or past its
+    /// capacity, is dropped.
     pub(super) fn restore_charges(&mut self, charge: &[(Block, f64)]) {
         let e = &mut self.elec;
         for &(b, j) in charge.iter().filter(|c| c.1.is_finite() && c.1 > 0.0) {
             let k = key(b);
-            let room = match e.machines.get(&k).and_then(|&m| MACHINES.of(m)).map(|r| r.kind) {
-                Some(Kind::Store { capacity, .. }) => capacity,
-                _ => 0.0,
-            };
-            if room > 0.0 {
-                e.stored.insert(k, j.min(room));
+            if let Some(Kind::Store { capacity, .. }) = e.machines.get(&k).and_then(|&m| MACHINES.of(m)).map(|r| r.kind) {
+                e.stored.insert(k, j.min(capacity));
             }
-            e.ledger.spilled += (j - room).max(0.0);
         }
     }
 
