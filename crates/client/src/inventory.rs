@@ -2972,7 +2972,8 @@ impl App {
         let two = |a: f32, b: f32| a.to_bits() as u64 | (b.to_bits() as u64) << 32;
         let step = |a: f32, b: f32| two((a * 4096.0).round(), (b * 4096.0).round());
         let key = [
-            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24,
+            // (a piece's picture comes when its model is built: drawn again then)
+            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24 | ((engine::cut::is(item) && self.models.picture(&crate::models::stack_name(s), 0).is_some()) as u64) << 63,
             step(colour[0], colour[1]),
             step(colour[2], side[0]),
             step(side[1], side[2]),

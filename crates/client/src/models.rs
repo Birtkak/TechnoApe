@@ -545,7 +545,11 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
         up: vec![None],
     };
     let paint = Painting { w: 64, h: 32 * boxes.len() as u32, px };
-    Some(Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint)))
+    let mut l = Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint));
+    // its slot's picture (bugs/2026-12-09_19-17-13: a piece in a slot was the plain grey cube, not its shape)
+    // shortcut: made on the frame thread when the pieces wanted change; a few pieces, each a small picture
+    l.pictures = pictures(&l, Some(&paint));
+    Some(l)
 }
 
 /// The name prefix of a piece's model in `want_held` (`cut_model`).
@@ -827,6 +831,10 @@ pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
 /// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
 /// bucket's `<name> 1` to `3` (`fill_band`; tools/paint_buckets.py).
 pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, str> {
+    // a BlockCutter's piece is drawn as its own shape, in hand, in a slot and in a pile (bugs/2026-12-09_19-17-13)
+    if engine::cut::is(s.item) {
+        return format!("{HELD}{CUT}{}", s.item).into();
+    }
     let n: &'static str = engine::items::ITEMS.name(s.item);
     match fill_band(s) {
         0 => n.into(),
@@ -2640,6 +2648,16 @@ mod tests {
         // (the model's middle is held there: a box of several lies within the model's half size of it)
         assert!((at(mid) - hold).length() < 0.03 + if n == 1 { 0.0 } else { half }, "{} against {hold}", at(mid));
         assert!(at(Vec4::Z).normalize().dot(-fwd.as_vec3()) > 0.6, "its painted front to the eye: {}", at(Vec4::Z));
+    }
+
+    /// bugs/2026-12-09_19-17-13: a BlockCutter's piece in a slot and in hand was the plain grey cube; it is drawn by
+    /// its own model's name (`cut_model`, built for the pieces in the pack too), each piece its own.
+    #[test]
+    fn a_piece_in_a_slot_or_hand_is_its_own_model() {
+        use engine::items::Stack;
+        let (a, b) = (engine::cut::BASE, engine::cut::BASE + 7);
+        assert_eq!(stack_name(Stack::new(a, 1)), format!("{HELD}{CUT}{a}"));
+        assert_ne!(stack_name(Stack::new(a, 1)), stack_name(Stack::new(b, 1)));
     }
 
     /// A part-filled bucket is drawn at its fill, everywhere by one name; each name has its model, with its water in a

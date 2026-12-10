@@ -1674,7 +1674,9 @@ impl App {
         self.models.want_held([hand_block, off_block]);
         // the pieces in the cells (ADR 0420): each one's model, built when it is first seen
         // shortcut: every model cell walked a frame; the near ones kept apart when a world holds many machines
-        let mut cuts: Vec<(u16, engine::cut::Cut)> = self.world.models.values().filter(|id| engine::cut::is(**id)).filter_map(|&id| Some((id, *self.world.cuts.get(id)?))).collect();
+        // (and those in the pack, for the hand and the slots' pictures)
+        let packed = self.inv.iter().flatten().map(|s| s.item);
+        let mut cuts: Vec<(u16, engine::cut::Cut)> = self.world.models.values().copied().chain(packed).filter(|id| engine::cut::is(*id)).filter_map(|id| Some((id, *self.world.cuts.get(id)?))).collect();
         cuts.sort_by_key(|c| c.0);
         cuts.dedup_by_key(|c| c.0);
         self.models.want_cuts(cuts);
