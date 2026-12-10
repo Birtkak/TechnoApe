@@ -7,9 +7,11 @@
   when the content is.
 - **Interim (2026-12-02):** the solar network of `engine::power` (`data/power.toml`: panels, stores, lamps and
   copper cable, joined face to face, stepped once a second; items-and-crafting.md, "Electricity and Luna's own
-  resources") is a self-contained electric network built before this engine, for Luna. It is not this graph: no
-  edges, ids, sleep or save of its own. When wires are built on the shared graph, it is replaced by their rule set
-  and its machines become nodes.
+  resources") is a self-contained electric network built before this engine, for Luna. Since ADR 0XXX (2026-12-10)
+  it keeps a graph of its own: touching machines and cable junctions are nodes, cable runs are edges with a flow,
+  copper's loss and a limit, at most 64 rings solved; dynamos are asked for a share; the stores' charge is saved.
+  It is still not the shared graph (no ids or sleep, all networks rebuilt after any edit); when wires are built on
+  the shared graph, its rule set moves there.
 
 ## What is shared
 - **A network is a graph** built from the blocks that form it: **nodes** (a machine's port, a junction,
