@@ -20,7 +20,7 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] A tank block that a pipe fills and empties: the `pressure tank`, a block of water on the line (ADR 0421)
 - [x] Steam in pipes, at the temperature of its pressure, which cools and must drain (ADR 0425); physics only, no
   machine takes it yet
-- [ ] A pipe's heat follows its air and lagging; hot water keeps its heat; a vent or valve lets steam out
+- [x] A pipe's heat follows its air and lagging; hot water keeps its heat; a vent or valve lets steam out (ADR 0XXX)
 - [x] A pipe over its pressure bursts: copper 16 bar, a tank 25 (ADR 0427)
 
 ## 3. Multiblocks in data
