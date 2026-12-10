@@ -4120,13 +4120,15 @@ pub mod test_ground {
         pub ice: Vec<(i32, i32, i32)>,
         /// How often generation was asked a column's water (`Ground::generated`, `still`): what a test bounds.
         pub asked: std::cell::Cell<usize>,
+        /// How often a column's air runs were asked (`Ground::gaps`): what a test bounds.
+        pub gaps_asked: std::cell::Cell<usize>,
         /// The sunlight on every cell's top (`Ground::sun`), W/m2.
         pub sun: f64,
     }
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), sun: 0.0 }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), gaps_asked: Default::default(), sun: 0.0 }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -4177,6 +4179,7 @@ pub mod test_ground {
             self.sun
         }
         fn gaps(&self, c: Col) -> Vec<(i32, i32)> {
+            self.gaps_asked.set(self.gaps_asked.get() + 1);
             let (x, y) = (c.i(), c.j());
             let mut out = Vec::new();
             let mut start = None;

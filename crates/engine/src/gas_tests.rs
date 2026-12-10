@@ -309,3 +309,27 @@ fn seen_picks_the_species_most_over_or_vacuum() {
     empty[O2] = -0.15;
     assert_eq!(seen(&empty, 1.2).map(|w| w.0), Some(VACUUM), "under a tenth of its air");
 }
+
+/// A growing store asks each column's air runs once a step, not seven times a cell it makes (bugs/2026-12-09_19-45-46:
+/// on a melted world's scarred columns a column's runs were some 0.3 ms, and a plume growing 2,600 cells a step held
+/// the tick 5 s): a lava plume growing over 200 steps.
+#[test]
+fn a_growing_plume_asks_each_column_once_a_step() {
+    let mut g = Box3::new(16, 16, 40);
+    g.fill(0..16, 0..16, 0..4, true);
+    let mut gas = Gas::default();
+    let mut asked = 0;
+    for _ in 0..200 {
+        for (x, y) in (6..10).flat_map(|x| (6..10).map(move |y| (x, y))) {
+            gas.hot_surface(&g, col(x, y), 4, 1100.0);
+        }
+        let n = g.gaps_asked.get();
+        gas.step(&g);
+        asked += g.gaps_asked.get() - n;
+    }
+    let made = gas.made_cells as usize;
+    eprintln!("{made} cells made, {asked} column runs asked in the steps");
+    assert!(made > 1000, "a plume: {made} cells made");
+    // (each made cell asked its own column three times and its four neighbours once: 7 a cell)
+    assert!(asked <= 2 * made, "{asked} column runs asked for {made} cells made");
+}
