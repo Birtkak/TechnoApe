@@ -11,7 +11,7 @@
 # store: `capacity` (J) and `rate` (W in or out at most).
 # use: `watts` it draws (a block with a window: only while it has work, at the share it gets); `lit`: the blocks it is while it
 #   has power, from dimmest to full (they give light): dark under 0.2 of its network's share, the last from 0.97, the others
-#   sharing the span between; a block kept until the share is 0.02 past a border (ADR 0YYY).
+#   sharing the span between; a block kept until the share is 0.02 past a border (ADR 0442).
 # wire: carries power between the machines it joins; `copper` (mm2, its ohm a metre copper's 1.72e-8 ohm m over it) and
 #   `carries` (W, the most it takes before it would heat).
 
@@ -39,7 +39,7 @@ kind = "store"
 capacity = 9.0e6
 rate = 10000.0
 
-# An electric lamp: a 60 W bulb, dim short of power, full with nearly all of it (ADR 0YYY).
+# An electric lamp: a 60 W bulb, dim short of power, full with nearly all of it (ADR 0442).
 [[machine]]
 block = "electric lamp"
 kind = "use"

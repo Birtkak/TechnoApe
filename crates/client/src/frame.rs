@@ -604,7 +604,7 @@ impl App {
                             self.audio.play("boiler.burst", Some(self.world.block_centre(mid)), 1.0, 1.0, false);
                         }
                         // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
-                        // snap as it melts (ADR 0XXX)
+                        // snap as it melts (ADR 0441)
                         if let engine::events::Event::Cable { at, melted } = e {
                             let a = fx::At::cell(&self.world, *at, 0);
                             self.fx.start_for("smoke", &a, 1.0);

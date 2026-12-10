@@ -1683,7 +1683,7 @@ def pressure_tank():
 
 def electric_lamp(lit, dim=False):
     """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`),
-    or `dim` with a fainter glow (`lamp glow dim`, ADR 0YYY)."""
+    or `dim` with a fainter glow (`lamp glow dim`, ADR 0442)."""
     m = Parts("electric lamp dim" if dim else "electric lamp lit" if lit else "electric lamp")
     iron = lambda key: pc.metal(("lamp", key), ramp="wrought iron")
     bronze = lambda key: pc.metal(("lamp", key), ramp="bronze")

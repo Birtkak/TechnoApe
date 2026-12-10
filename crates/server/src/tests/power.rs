@@ -318,7 +318,7 @@ fn cable_events(l: &Link<ToServer, ToClient>) -> Vec<(Block, bool)> {
 }
 
 /// ADR 0440: a thin cable carrying 1.67 times its limit heats by (x^2 - 1) / 10 s a second: it smokes from half
-/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable is destroyed (ADR 0XXX: nothing
+/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable is destroyed (ADR 0441: nothing
 /// lies there, nothing is booked to the items), and the lamps past it go out.
 #[test]
 fn an_overloaded_cable_smokes_then_melts() {
@@ -414,7 +414,7 @@ fn a_rebuild_keeps_a_runs_heat() {
     assert_eq!(s.world.block(cable), AIR, "melted on time");
 }
 
-/// ADR 0XXX: a half-hot cable's heat is kept by a save and found again by its load, kept through the load's first step (which
+/// ADR 0441: a half-hot cable's heat is kept by a save and found again by its load, kept through the load's first step (which
 /// only sets the clock) and melts it after as many heated steps as without the save; a heat in a cell that is no cable on
 /// loading is dropped; a save without the heat's tail (an older one) loads with every cable cool.
 #[test]
@@ -503,7 +503,7 @@ fn wheel_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, n: usize, pumps: bo
     (b[1..1 + n].to_vec(), pumps)
 }
 
-/// ADR 0YYY: a network short of power lights its lamps by its share: fed at 60 % of its want (278 lamps on a flywheel's
+/// ADR 0442: a network short of power lights its lamps by its share: fed at 60 % of its want (278 lamps on a flywheel's
 /// 10 kW) every lamp is dim and the step books 0.6 of the want as used; in full (160 lamps) every lamp is lit; under 20 %
 /// (900 lamps) dark.
 #[test]
@@ -524,7 +524,7 @@ fn lamps_dim_on_short_supply() {
     }
 }
 
-/// ADR 0YYY, the review: lamps made dim (176 on a flywheel's 10 kW, 0.947) come back to full once the supply is 0.992
+/// ADR 0442, the review: lamps made dim (176 on a flywheel's 10 kW, 0.947) come back to full once the supply is 0.992
 /// (168 lamps), not only at exactly 1.
 #[test]
 fn dim_lamps_light_again_short_of_a_full_share() {
@@ -541,7 +541,7 @@ fn dim_lamps_light_again_short_of_a_full_share() {
     assert!(lamps[..168].iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp lit")), "168 lamps at 0.992 are lit");
 }
 
-/// ADR 0YYY: a share that wobbles by about 0.01 round the border of full light (0.97: 171 lamps take 0.975 of their want,
+/// ADR 0442: a share that wobbles by about 0.01 round the border of full light (0.97: 171 lamps take 0.975 of their want,
 /// 173 0.963) changes no lamp, lit or dim; one past it by more than the hold (176 lamps, 0.947) dims them all.
 #[test]
 fn a_share_wobbling_round_a_border_changes_no_lamp() {
@@ -581,7 +581,7 @@ fn a_share_wobbling_round_a_border_changes_no_lamp() {
     assert!(base.iter().all(|b| s.world.block(*b) == dim));
 }
 
-/// ADR 0YYY: short of power every machine slows alike: two vacuum pumps at work and 300 lamps on a flywheel's 10 kW
+/// ADR 0442: short of power every machine slows alike: two vacuum pumps at work and 300 lamps on a flywheel's 10 kW
 /// (18.2 kW wanted) each get the network's one share, 0.55, and the lamps at it are dim.
 /// (the vacuum pump is the only machine with works that draws by wire today, so two of them)
 #[test]

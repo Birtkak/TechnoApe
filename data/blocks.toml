@@ -2331,7 +2331,7 @@ pattern = "rings"
 metal = 0.6
 
 # The electric lamp, dark; dim while its network gives it part of its power, lit with nearly all of it (the server swaps
-# the three, ADR 0YYY).
+# the three, ADR 0442).
 
 [[block]]
 id = 343

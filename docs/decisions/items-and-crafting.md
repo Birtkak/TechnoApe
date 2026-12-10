@@ -1693,7 +1693,7 @@ a run heating (one number a run is what the flow gives).
 Replaces: 0438's "overheating is a later line" for a run past its limit (the loss is still capped at the limit).
 Open: the look-at reading (part 5, line 6), a sound for the smoke and the melt.
 
-### A melted cable is destroyed, its heat is saved, and it sizzles and snaps [0XXX, 2026-12-10]
+### A melted cable is destroyed, its heat is saved, and it sizzles and snaps [0441, 2026-12-10]
 The developer's calls of 2026-12-10 on 0440.
 - A cable that melts is destroyed: its weak cell is air and nothing is left lying. A block in the world is in no ledger of
   the items (one placed was booked out of them then), so nothing is booked, as for a block a fire burns away.
@@ -1709,7 +1709,7 @@ The developer's calls of 2026-12-10 on 0440.
 Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
 Replaces: 0440's melted cable left lying as its item, its "a heat is not saved" and its "no sound".
 
-### Short supply: every machine slows alike and lamps dim [0YYY, 2026-12-10]
+### Short supply: every machine slows alike and lamps dim [0442, 2026-12-10]
 Line 5 of part 5 of `docs/plans/power.md`, on 0438's one share a network.
 - A `use` row's `lit` is a list of blocks from dimmest to full: the lamp's is `["electric lamp dim", "electric lamp lit"]`. A
   list of one block reads (that block from `FULL`, dark under it); the old single name does not (no row has one).
@@ -1730,7 +1730,7 @@ Replaces: 0365's lamp lit only at its full power.
 
 ## No longer holds
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
-  melted cable is destroyed, the heat saved, a sizzle and a snap played (0XXX).
+  melted cable is destroyed, the heat saved, a sizzle and a snap played (0441).
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
   saved (0438).

@@ -24,7 +24,7 @@ pub enum Kind {
     /// Holds up to `capacity` J, taking or giving `rate` W at most.
     Store { capacity: f64, rate: f64 },
     /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the blocks it is while it has power,
-    /// from dimmest to full (ADR 0YYY; none for a furnace row).
+    /// from dimmest to full (ADR 0442; none for a furnace row).
     Use { watts: f64, lit: &'static [u16] },
     /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0438).
     Wire { ohm: f64, carries: f64 },
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(m.of(id("solar panel")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: false }));
         assert_eq!(m.of(id("solar tracker")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: true }));
         assert_eq!(m.of(id("electric flywheel")).map(|m| m.kind), Some(Kind::Store { capacity: 9.0e6, rate: 1.0e4 }));
-        // the lamp's lit blocks from dimmest to full (ADR 0YYY), each the lamp's
+        // the lamp's lit blocks from dimmest to full (ADR 0442), each the lamp's
         let lamp = m.of(id("electric lamp lit")).unwrap();
         assert!(lamp.block == id("electric lamp") && matches!(lamp.kind, Kind::Use { watts, lit } if watts == 60.0 && lit == [id("electric lamp dim"), id("electric lamp lit")]), "{lamp:?}");
         assert_eq!(m.of(id("electric lamp dim")), Some(lamp));

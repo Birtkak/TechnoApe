@@ -1,7 +1,7 @@
 //! Server: electricity in the world (research features 7 and 8, `engine::power`): the machines of
 //! `data/power.toml` by their cells, their networks and each one's graph of cable runs kept between edits and stepped
 //! once a second by the world's clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a
-//! lamp dark, dim or lit by the share its network gives (ADR 0YYY), each dynamo asked for a share of its power, and the
+//! lamp dark, dim or lit by the share its network gives (ADR 0442), each dynamo asked for a share of its power, and the
 //! stores' charge (saved, ADR 0438).
 //! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
 //! waits, left out of every network.
@@ -23,7 +23,7 @@ const HEATS: f64 = 10.0;
 const COOLS: f64 = 10.0;
 const SMOKES: f64 = 0.5;
 /// A lamp is dark under a share of `DARK`, its last lit block from `FULL`, its dim blocks sharing the span between evenly;
-/// it keeps its block until the share is more than `HOLD` past a border on the far side (ADR 0YYY; taste defaults). With one
+/// it keeps its block until the share is more than `HOLD` past a border on the far side (ADR 0442; taste defaults). With one
 /// dim block: dark to dim from 0.22, dim to lit from 0.99, lit to dim under 0.95, dim to dark under 0.18 (the review: with
 /// `FULL` at 0.98 a dim lamp was lit again only at a share of exactly 1).
 const DARK: f64 = 0.2;
@@ -81,7 +81,7 @@ pub(super) struct Power {
     pub(super) t: f64,
     /// Every step's energy summed: made + drawn = used + lost + charged + spilled.
     pub ledger: power::Ledger,
-    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0440; saved, ADR 0XXX).
+    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0440; saved, ADR 0441).
     pub(super) heat: BTreeMap<PileKey, f64>,
     /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
     pub(super) hot: Vec<(Block, f64)>,
@@ -350,7 +350,7 @@ impl Server {
                     self.elec.asked.remove(&k);
                 }
             }
-            // a lamp dark, dim or lit by the share (ADR 0YYY)
+            // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
                 let to = lamp_block(share, m, dark, lit);
                 if to != m {
@@ -366,7 +366,7 @@ impl Server {
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
     /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
-    /// this tick, the cable destroyed (ADR 0XXX: nothing left lying; a block in the world is in no ledger of the items, so
+    /// this tick, the cable destroyed (ADR 0441: nothing left lying; a block in the world is in no ledger of the items, so
     /// nothing is booked, as for one a fire burns away). Whether any melted.
     fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
         // each weak cell's worst x over the edges it limits (a junction's arms share it)
@@ -476,13 +476,13 @@ impl Server {
         }
     }
 
-    /// Every hot cable's heat by its weak cell: what a save keeps (ADR 0XXX).
+    /// Every hot cable's heat by its weak cell: what a save keeps (ADR 0441).
     pub(super) fn cable_heats(&self) -> Vec<(Block, f64)> {
         self.elec.heat.iter().map(|(k, h)| (unkey(*k), *h)).collect()
     }
 
     /// A save's cables' heat, after its edits are noted: a heat whose cell is no cable now is dropped. The load's first
-    /// step only sets the clock, so a heat kept waits for the networks to be built and stepped (ADR 0XXX).
+    /// step only sets the clock, so a heat kept waits for the networks to be built and stepped (ADR 0441).
     pub(super) fn restore_cable_heat(&mut self, heat: &[(Block, f64)]) {
         let e = &mut self.elec;
         for &(b, h) in heat.iter().filter(|c| c.1.is_finite() && c.1 > 0.0) {
