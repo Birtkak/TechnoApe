@@ -10,7 +10,7 @@ pub const LAVA: f64 = 10.0;
 /// A burning open fire (a campfire) sets the cell right over it alight by this many times its `catches` a second,
 /// and none beside it: leaves hung over it catch in about a minute, planks over it in four, a wall never.
 pub const CAMPFIRE: f64 = 0.05;
-/// A smoking cable sets the cells beside it alight by this many times its heat times their `catches` a second (ADR 0XXX;
+/// A smoking cable sets the cells beside it alight by this many times its heat times their `catches` a second (ADR 0440;
 /// taste default): a log (`catches` 0.05) beside one at heat 0.5 to 1 has a chance of 2.5 to 5 % a second, 20 to 40 s on average.
 pub const CABLE: f64 = 1.0;
 
@@ -111,7 +111,7 @@ impl Server {
             over.sort_by_key(order);
             over.retain(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, &self.gas, b) >= fire::MIN_O2);
             self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick);
-            // a smoking cable (ADR 0XXX, found by the last second's power step) heats what can catch beside it, with air
+            // a smoking cable (ADR 0440, found by the last second's power step) heats what can catch beside it, with air
             for (c, h) in std::mem::take(&mut self.elec.hot) {
                 let w = &self.world;
                 // (dug or melted since)

@@ -1662,7 +1662,7 @@ Alternatives rejected: a new rule for a thick cable's joining (it needs none); r
 Replaces: nothing.
 Open: the journal and guide lines for the two blocks, the look-at reading, overheating (part 5, lines 4 to 6).
 
-### A cable over its limit heats, smokes, melts and sets fire beside it [0XXX, 2026-12-10]
+### A cable over its limit heats, smokes, melts and sets fire beside it [0440, 2026-12-10]
 Line 4 of part 5 of `docs/plans/power.md`, on 0438's runs.
 - Each edge of the graph has a weak cell (`Edge::weak`, set by `Graph::new`): the first cable cell, in the order end a's cable node,
   the run's cells, end b's cable node, whose `carries` is the edge's limit, so a junction or a dead end that limits an edge, and an
@@ -1698,7 +1698,7 @@ Open: the look-at reading (part 5, line 6), a sound for the smoke and the melt.
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
   saved (0438).
 - 0438's "overheating is a later line": it still holds for the loss, capped at a run's limit, but a run past its limit now heats,
-  smokes and melts (0XXX).
+  smokes and melts (0440).
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
   filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
 - 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed

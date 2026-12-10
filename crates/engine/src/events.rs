@@ -53,7 +53,7 @@ pub enum Event {
     Hook { at: Block, by: u32 },
     /// The steel boiler at `at` burst (ADR 0402): its steam and its bang.
     Burst { at: Block },
-    /// The cable at `at` is over its limit and hot (ADR 0XXX): sent each second it smokes, and once as it melts
+    /// The cable at `at` is over its limit and hot (ADR 0440): sent each second it smokes, and once as it melts
     /// (`melted`), when the cell is air.
     Cable { at: Block, melted: bool },
 }

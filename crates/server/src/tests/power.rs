@@ -266,7 +266,7 @@ fn machines_at(s: &mut Server, l: &Link<ToServer, ToClient>, put: &[(i32, i32, i
     edits.into_iter().map(|e| e.0).collect()
 }
 
-/// ADR 0XXX, the review: a row of thin cable with a lamp beside every cell is all nodes (no run cell); 6 kW into its first
+/// ADR 0440, the review: a row of thin cable with a lamp beside every cell is all nodes (no run cell); 6 kW into its first
 /// cell still smokes and then melts it.
 #[test]
 fn a_row_of_cable_cells_that_are_all_nodes_still_heats() {
@@ -293,7 +293,7 @@ fn a_row_of_cable_cells_that_are_all_nodes_still_heats() {
     assert_eq!(s.world.block(first), AIR);
 }
 
-/// ADR 0XXX, the review: a thin junction's three edges share it as their weak cell; it heats at its worst edge's rate (the
+/// ADR 0440, the review: a thin junction's three edges share it as their weak cell; it heats at its worst edge's rate (the
 /// feed's 6 kW, x = 1.67: 0.178 a second), not the sum of its edges' nor the last's (an arm of 4.8 kW heats, one of 1.2 kW
 /// cools), and smokes once a second.
 #[test]
@@ -317,7 +317,7 @@ fn cable_events(l: &Link<ToServer, ToClient>) -> Vec<(Block, bool)> {
     events(&drain(l)).into_iter().filter_map(|e| if let Event::Cable { at, melted } = e { Some((at, melted)) } else { None }).collect()
 }
 
-/// ADR 0XXX: a thin cable carrying 1.67 times its limit heats by (x^2 - 1) / 10 s a second: it smokes from half
+/// ADR 0440: a thin cable carrying 1.67 times its limit heats by (x^2 - 1) / 10 s a second: it smokes from half
 /// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable lies there as itself, and the
 /// lamps past it go out.
 #[test]
@@ -347,7 +347,7 @@ fn an_overloaded_cable_smokes_then_melts() {
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp")), "the lamps past it are dark");
 }
 
-/// ADR 0XXX: the same 6 kW through a thick cable (18 kW) for a minute: no smoke, no edit, no heat kept.
+/// ADR 0440: the same 6 kW through a thick cable (18 kW) for a minute: no smoke, no edit, no heat kept.
 #[test]
 fn a_thick_cable_carries_the_same_load_cool() {
     let (mut s, l) = server_with(1);
@@ -361,7 +361,7 @@ fn a_thick_cable_carries_the_same_load_cool() {
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp lit")), "lit");
 }
 
-/// ADR 0XXX: a hot cable cools: three seconds over its limit, ten with the load taken away (all lamps but the one
+/// ADR 0440: a hot cable cools: three seconds over its limit, ten with the load taken away (all lamps but the one
 /// beside it: the run is built again, its weak cell the same), three over again and it stands; three more without a
 /// pause melt it.
 #[test]
@@ -390,7 +390,7 @@ fn a_cable_cools_when_its_load_is_taken_away() {
     assert_eq!(s.world.block(cable), AIR, "six without a pause melt it");
 }
 
-/// ADR 0XXX: a machine put down elsewhere builds the networks again while a run is half hot: it keeps its heat and
+/// ADR 0440: a machine put down elsewhere builds the networks again while a run is half hot: it keeps its heat and
 /// melts on time, in the seventh second as an untouched one does.
 #[test]
 fn a_rebuild_keeps_a_runs_heat() {
@@ -412,7 +412,7 @@ fn a_rebuild_keeps_a_runs_heat() {
     assert_eq!(s.world.block(cable), AIR, "melted on time");
 }
 
-/// ADR 0XXX: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets
+/// ADR 0440: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets
 /// a log beside it alight; with granite beside it nothing burns. The catching is a roll by seed, tick and cell: the log's
 /// ten seconds hold at this seed, not at every one.
 #[test]

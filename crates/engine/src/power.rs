@@ -311,7 +311,7 @@ pub struct Edge {
     pub ohm: f64,
     pub carries: f64,
     pub cells: Vec<usize>,
-    /// Its weak cell (ADR 0XXX, an index as `cells`'): the first cable cell, in the order end a, its run, end b, whose limit
+    /// Its weak cell (ADR 0440, an index as `cells`'): the first cable cell, in the order end a, its run, end b, whose limit
     /// is the edge's; where it heats and melts. None only for an edge with no cable cell, which never has a limit.
     pub weak: Option<usize>,
 }
@@ -962,7 +962,7 @@ mod tests {
         assert!((g.edges[0].ohm - ohm).abs() < 1e-12 * ohm, "{} vs {ohm}", g.edges[0].ohm);
     }
 
-    /// ADR 0XXX: every edge with a limit has a weak cell, the first cable cell in the order end a, its run, end b whose
+    /// ADR 0440: every edge with a limit has a weak cell, the first cable cell in the order end a, its run, end b whose
     /// limit is the edge's: a thin junction's three edges to its lamps (no run cells) have the junction, and a thick
     /// run from a panel ending in a thin junction has that thin node cell.
     #[test]

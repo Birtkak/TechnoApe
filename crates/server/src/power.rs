@@ -16,7 +16,7 @@ const MAX_SUB: f64 = 128.0;
 /// How much more than its network needs a dynamo is asked for (ADR 0438; taste default).
 const MARGIN: f64 = 0.02;
 /// A run over its limit at x times it heats by (x^2 - 1) / `HEATS` a second, and at or under it cools by 1 / `COOLS`; it
-/// smokes from heat `SMOKES` and melts at 1 (ADR 0XXX; taste defaults: 10 % over melts in about 48 s, twice in 3.3 s).
+/// smokes from heat `SMOKES` and melts at 1 (ADR 0440; taste defaults: 10 % over melts in about 48 s, twice in 3.3 s).
 /// shortcut: a cable's heat is its own number, not the world's heat map (ADR 0436), and only an edge's weak cell
 /// (`Edge::weak`) smokes and melts; until a cable warms what is round it.
 const HEATS: f64 = 10.0;
@@ -54,7 +54,7 @@ pub(super) struct Power {
     pub(super) t: f64,
     /// Every step's energy summed: made + drawn = used + lost + charged + spilled.
     pub ledger: power::Ledger,
-    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0XXX).
+    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0440).
     /// shortcut: not saved, a load finds every cable cool; until a cable's heat lasts long enough to matter.
     pub(super) heat: BTreeMap<PileKey, f64>,
     /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
@@ -338,7 +338,7 @@ impl Server {
         self.elec.nets = if stale || melted { None } else { Some(nets) };
     }
 
-    /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0XXX): kept by its weak cell, one whose cell
+    /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
     /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
     /// this tick, the cable left lying as its item. Whether any melted.
     fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
