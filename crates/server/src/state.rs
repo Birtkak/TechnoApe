@@ -259,6 +259,8 @@ impl Server {
         s.note_pipes(&formed);
         // the stores' charge (ADR 0438), into the stores the edits made
         s.restore_charges(&save.charge);
+        // and the cables' heat (ADR 0XXX)
+        s.restore_cable_heat(&save.cable_heat);
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once
         for (b, m) in &save.edits {
@@ -503,6 +505,7 @@ impl Server {
             pipes: self.pipes.net.cells().filter(|c| c.1 != 0).collect(),
             steam: (self.pipes.net.cells().map(|c| (c.0, self.pipes.net.steam(c.0).unwrap_or(0))).filter(|c| c.1 != 0).collect(), self.pipes.net.loose),
             charge: self.charges(),
+            cable_heat: self.cable_heats(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

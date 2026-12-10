@@ -603,13 +603,17 @@ impl App {
                             }
                             self.audio.play("boiler.burst", Some(self.world.block_centre(mid)), 1.0, 1.0, false);
                         }
-                        // a cable over its limit (ADR 0440): its smoke for the second until the next, sparks as it melts
-                        // shortcut: no sound yet; one when the developer asks for it
+                        // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
+                        // snap as it melts (ADR 0XXX)
                         if let engine::events::Event::Cable { at, melted } = e {
                             let a = fx::At::cell(&self.world, *at, 0);
                             self.fx.start_for("smoke", &a, 1.0);
+                            let p = Some(self.world.block_centre(*at));
                             if *melted {
                                 self.fx.play(fx::id("sparks"), &a);
+                                self.audio.play("cable.melt", p, 1.0, 1.0, false);
+                            } else {
+                                self.audio.play("cable.sizzle", p, 1.0, 1.0, false);
                             }
                         }
                         if let engine::events::Event::Boil { at, .. } = e {

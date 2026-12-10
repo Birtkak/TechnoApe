@@ -54,8 +54,7 @@ pub(super) struct Power {
     pub(super) t: f64,
     /// Every step's energy summed: made + drawn = used + lost + charged + spilled.
     pub ledger: power::Ledger,
-    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0440).
-    /// shortcut: not saved, a load finds every cable cool; until a cable's heat lasts long enough to matter.
+    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0440; saved, ADR 0XXX).
     pub(super) heat: BTreeMap<PileKey, f64>,
     /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
     pub(super) hot: Vec<(Block, f64)>,
@@ -340,7 +339,8 @@ impl Server {
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
     /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
-    /// this tick, the cable left lying as its item. Whether any melted.
+    /// this tick, the cable destroyed (ADR 0XXX: nothing left lying; a block in the world is in no ledger of the items, so
+    /// nothing is booked, as for one a fire burns away). Whether any melted.
     fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
         // each weak cell's worst x over the edges it limits (a junction's arms share it)
         let mut worst: BTreeMap<PileKey, f64> = BTreeMap::new();
@@ -372,10 +372,8 @@ impl Server {
         }
         self.elec.heat = heat;
         for &w in &melted {
-            let m = self.world.block(w);
             self.world.set_block(w, AIR);
             changed.push((w, AIR));
-            self.knock_off(w, m);
             self.elec.forget(key(w));
             self.events.push(Event::Cable { at: w, melted: true });
         }
@@ -447,6 +445,22 @@ impl Server {
             let k = key(b);
             if let Some(Kind::Store { capacity, .. }) = e.machines.get(&k).and_then(|&m| MACHINES.of(m)).map(|r| r.kind) {
                 e.stored.insert(k, j.min(capacity));
+            }
+        }
+    }
+
+    /// Every hot cable's heat by its weak cell: what a save keeps (ADR 0XXX).
+    pub(super) fn cable_heats(&self) -> Vec<(Block, f64)> {
+        self.elec.heat.iter().map(|(k, h)| (unkey(*k), *h)).collect()
+    }
+
+    /// A save's cables' heat, after its edits are noted: a heat whose cell is no cable now is dropped. The load's first
+    /// step only sets the clock, so a heat kept waits for the networks to be built and stepped (ADR 0XXX).
+    pub(super) fn restore_cable_heat(&mut self, heat: &[(Block, f64)]) {
+        let e = &mut self.elec;
+        for &(b, h) in heat.iter().filter(|c| c.1.is_finite() && c.1 > 0.0) {
+            if let Some(Kind::Wire { .. }) = e.machines.get(&key(b)).and_then(|&m| MACHINES.of(m)).map(|r| r.kind) {
+                e.heat.insert(key(b), h.min(1.0));
             }
         }
     }

@@ -318,12 +318,13 @@ fn cable_events(l: &Link<ToServer, ToClient>) -> Vec<(Block, bool)> {
 }
 
 /// ADR 0440: a thin cable carrying 1.67 times its limit heats by (x^2 - 1) / 10 s a second: it smokes from half
-/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable lies there as itself, and the
-/// lamps past it go out.
+/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable is destroyed (ADR 0XXX: nothing
+/// lies there, nothing is booked to the items), and the lamps past it go out.
 #[test]
 fn an_overloaded_cable_smokes_then_melts() {
     let (mut s, l) = server_with(1);
     let (_, cable, lamps) = wheel_cable_lamps(&mut s, &l[0], "copper cable", 100);
+    let made = s.item_made.clone();
     let (mut smoked, mut melted) = (None, None);
     for k in 1..=20 {
         wait(&mut s, 1.0);
@@ -342,7 +343,8 @@ fn an_overloaded_cable_smokes_then_melts() {
     assert!(smoked + 2 <= melted && (6..=8).contains(&melted), "smoked {smoked}, melted {melted}");
     assert_eq!(s.world.block(cable), AIR, "melted");
     assert!(s.elec.heat.is_empty(), "its heat forgotten");
-    assert_eq!(loose_at(&s).iter().filter(|x| x.2.item == BLOCKS.id("copper cable")).map(|x| x.2.n as u32).sum::<u32>(), 1, "the cable lies as itself");
+    assert_eq!(loose_at(&s).iter().filter(|x| x.2.item == BLOCKS.id("copper cable")).map(|x| x.2.n as u32).sum::<u32>(), 0, "nothing lies there");
+    assert_eq!(s.item_made, made, "no item made");
     wait(&mut s, 2.0);
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp")), "the lamps past it are dark");
 }
@@ -410,6 +412,40 @@ fn a_rebuild_keeps_a_runs_heat() {
     assert_eq!(s.world.block(cable), BLOCKS.id("copper cable"));
     wait(&mut s, 1.0);
     assert_eq!(s.world.block(cable), AIR, "melted on time");
+}
+
+/// ADR 0XXX: a half-hot cable's heat is kept by a save and found again by its load, kept through the load's first step (which
+/// only sets the clock) and melts it after as many heated steps as without the save; a heat in a cell that is no cable on
+/// loading is dropped; a save without the heat's tail (an older one) loads with every cable cool.
+#[test]
+fn a_cables_heat_is_saved() {
+    let (mut s, l) = server_with(1);
+    let (_, cable, _) = wheel_cable_lamps(&mut s, &l[0], "copper cable", 100);
+    // (three overloaded steps: about 0.53, three more melt it)
+    wait(&mut s, 4.0);
+    let hot = s.elec.heat.clone();
+    assert_eq!(hot.len(), 1);
+    let save = s.snapshot();
+    assert_eq!(save.cable_heat, hot.iter().map(|(k, h)| (unkey(*k), *h)).collect::<Vec<_>>());
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.elec.heat, hot, "the same heat after a load");
+    wait(&mut back, 1.0);
+    assert_eq!(back.elec.heat, hot, "kept through the step that sets the clock");
+    wait(&mut back, 2.0);
+    assert_eq!(back.world.block(cable), BLOCKS.id("copper cable"), "two heated steps: it stands");
+    wait(&mut back, 1.0);
+    assert_eq!(back.world.block(cable), AIR, "the third melts it, on time");
+    // the heat of a cell that is no cable on loading: dropped
+    let mut odd = save.clone();
+    odd.cable_heat.push((Block { pos: cable.pos + glam::IVec3::Z * 9, ..cable }, 0.5));
+    let back = Server::from_save(Save::from_bytes(&odd.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.elec.heat, hot);
+    // an older save: no tail, no bit
+    let mut old = save;
+    old.cable_heat.clear();
+    let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert!(back.elec.heat.is_empty(), "every cable cool");
+    assert_eq!(back.world.block(cable), BLOCKS.id("copper cable"));
 }
 
 /// ADR 0440: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets

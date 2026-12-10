@@ -1693,7 +1693,24 @@ a run heating (one number a run is what the flow gives).
 Replaces: 0438's "overheating is a later line" for a run past its limit (the loss is still capped at the limit).
 Open: the look-at reading (part 5, line 6), a sound for the smoke and the melt.
 
+### A melted cable is destroyed, its heat is saved, and it sizzles and snaps [0XXX, 2026-12-10]
+The developer's calls of 2026-12-10 on 0440.
+- A cable that melts is destroyed: its weak cell is air and nothing is left lying. A block in the world is in no ledger of
+  the items (one placed was booked out of them then), so nothing is booked, as for a block a fire burns away.
+- The save keeps the cables' heat: a tail after the stores' charge with `CABLE_HEAT_BIT` (1 << 24) in the rigid bodies'
+  `next`, heat by weak cell, written only when a cable is hot, restored after the edits are noted. A heat whose cell is no
+  cable on loading is dropped; a save without the tail loads with every cable cool. The load's first step only sets the
+  clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
+  melts after as many heated steps as it would have without the save.
+- Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
+  100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
+  defaults, not heard by their maker; waiting on play.
+Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
+Replaces: 0440's melted cable left lying as its item, its "a heat is not saved" and its "no sound".
+
 ## No longer holds
+- 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
+  melted cable is destroyed, the heat saved, a sizzle and a snap played (0XXX).
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
   saved (0438).
