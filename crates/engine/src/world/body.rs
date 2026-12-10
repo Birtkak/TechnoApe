@@ -311,6 +311,15 @@ impl Body {
         }
         Some(sea + tide.map_or(0.0, |t| self.tide_layers(t, d())))
     }
+    /// The sea a melt turned to lava over column (i, j) (ADR 0437): the old sea's mean level as a layer coordinate and
+    /// the melt's stage there, where a melt took the sea; None elsewhere. The caller asks whether its floor is under it.
+    pub fn lava_sea(&self, face: u8, i: i32, j: i32) -> Option<(f64, u8)> {
+        let sea = self.sea?;
+        if self.scar_epoch() == 0 || self.scar_dry(face, i, j) {
+            return None;
+        }
+        self.melt_stage(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5)).map(|s| (sea, s))
+    }
     /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
     /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
     /// struck in the sea is the sea's. shortcut: a scar's middle decides for all of its bowl (a scar on a coast is

@@ -658,3 +658,41 @@ fn melted_ground_glows_and_cools_to_rock() {
     }
     assert_eq!(left, 0, "cold rock");
 }
+
+/// Where a melt took the sea its floor holds a sea of lava up to the old sea's level, not water (ADR 0437): open while
+/// it is magma, under a sheet of its crust once the clock crusts it, and of cold rock after; hot as poured lava.
+#[test]
+fn a_melted_sea_is_lava_to_the_old_sea_level() {
+    use crate::world::{Melt, COLD_S, CRUSTS_S, FRONT_S};
+    let mut w = World::baked(256, 64, 3);
+    let b = w.bodies[0].clone();
+    let sea = b.sea.expect("a baked planet has a sea");
+    let lava = super::volcano::lava().0;
+    // a column of the open sea, its floor well under the level
+    let n = b.n;
+    let (f, i, j) = (0..6u8)
+        .flat_map(|f| (0..n).step_by(7).flat_map(move |i| (0..n).step_by(7).map(move |j| (f, i, j))))
+        .find(|&(f, i, j)| b.land_water(f, i, j).is_none() && b.water_at(f, i, j).is_some_and(|w| w.0 > b.first_air(b.col_height(f, i, j)) as f64 + 2.0))
+        .expect("some sea");
+    let c = Col::new(0, f, i, j);
+    assert!(w.ground().generated_other(c).is_empty(), "the sea before: water, no lava");
+    let whole = Melt::whole(b.spawn, b.radius, 30.0, 0.0);
+    w.set_melt(0, whole.at(FRONT_S, b.radius));
+    let g = w.ground();
+    let zs = g.gen_floor(c);
+    let (lo, hi) = g.generated(c);
+    assert!(lo >= hi, "no water in it: {lo}..{hi}");
+    assert_eq!(g.generated_other(c), vec![(zs as i64 * U, (sea * U as f64) as i64, 0, lava)], "lava from its floor to the sea's level");
+    assert_eq!(crate::liquid::generated_kind(sea - 0.5, (lo, hi), &g.generated_other(c)), Some(lava), "lava, not water");
+    let t = g.heat_of(c, sea - 1.0, lava);
+    assert!(t > super::volcano::lava().1, "molten: {t} C");
+    assert!(b.col_plants(f, i, j).iter().all(|p| p.0 < sea.floor() as i32), "open: no crust on it yet");
+    let [crust, basalt] = ["glowing crust", "basalt"].map(|n| BLOCKS.id(n));
+    for (s, top) in [(CRUSTS_S, crust), (COLD_S, basalt)] {
+        let m = w.bodies[0].melts()[0];
+        w.set_melt(0, Melt { stage: m.stage_at(s), ..m });
+        let z = sea.floor() as i32;
+        assert!(w.bodies[0].col_plants(f, i, j).contains(&(z, top)), "a sheet of {} at {s} s", BLOCKS.get(top).unwrap().name);
+        assert_eq!(w.ground().generated_other(c), vec![(zs as i64 * U, z as i64 * U, 0, lava)], "molten under it");
+    }
+}

@@ -44,6 +44,12 @@ pub(super) fn lava() -> (u8, f32) {
     (k, rows.get(k).freeze.as_ref().map_or(f32::INFINITY, |f| f.at))
 }
 
+/// Lava's pour heat, C (its row's `heat.pour`).
+pub(super) fn lava_pour() -> f32 {
+    let rows = crate::fluids::FLUIDS.now();
+    rows.get(lava().0).heat.as_ref().map_or(1150.0, |h| h.pour)
+}
+
 impl Body {
     /// Its map's volcanoes in its grid (`with_map`, once the map is in: the lake is levelled on the ground as
     /// generated). A live one's lake stands a third of the crater's depth over its floor, and two metres under the
@@ -201,8 +207,22 @@ impl Body {
         });
         match bowl {
             Some(c) if z >= self.first_air(self.col_height(face, i, j)) as f64 => c.heat,
+            // a melted sea's lava rests at lava's pour heat, as a crater's lake at its chamber's (ADR 0437)
+            _ if self.lava_sea(face, i, j).is_some_and(|(sea, _)| z < sea) => lava_pour(),
             _ => self.rest_heat(face, i, j, z),
         }
+    }
+    /// The lava sea a melt left where the sea was (ADR 0437), as `lava_col` gives a crater's lake: lava from the
+    /// column's floor to the old sea's level, open at the melt's stage 0, under the sheet of its crust (`ice_sheet`)
+    /// after. Empty where no melt took the sea or the ground stands over it.
+    pub fn melt_sea_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
+        let Some((sea, stage)) = self.lava_sea(face, i, j) else { return Vec::new() };
+        let zs = self.first_air(self.col_height(face, i, j)) as i64 * U;
+        let top = if stage == 0 { (sea * U as f64) as i64 } else { sea.floor() as i64 * U };
+        if top <= zs {
+            return Vec::new();
+        }
+        vec![(zs, top, 0, lava().0)]
     }
     /// The lava generation keeps in column (face, i, j), as `liquid::Ground::generated_other` gives it: in a live
     /// volcano's chamber and conduit (the column's hollows, which in a volcano's foot are its own) and its crater's
