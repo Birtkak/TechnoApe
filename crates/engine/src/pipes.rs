@@ -75,6 +75,12 @@ pub const TANK: i64 = U;
 /// shortcut: two kinds, two constants; a field of the block's row when a third pipe comes.
 pub const BURST_PIPE: i64 = 1600;
 pub const BURST_TANK: i64 = 2500;
+/// The pressure a safety valve on a line lets steam out over, hundredths of a bar (ADR 0XXX): the steel boiler's valve's,
+/// `boiler::bar(boiler::VALVE)` (1.9^4 bar), under a pipe's 16.
+pub const VALVE_BAR: i64 = 1303;
+
+/// The six faces of a cell.
+pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
 /// The pipe blocks, bare and lagged (ADR 0XXX), and the pressure tank.
 static KINDS: LazyLock<[u16; 3]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank")]);
@@ -304,6 +310,18 @@ impl Pipes {
         self.steam[k] += grains;
         self.hot += grains;
         true
+    }
+
+    /// The steam over `bar` (hundredths) in the pipe or tank at `b` let out through a safety valve (ADR 0XXX), in whole units so
+    /// `held` stays exact: the units let out.
+    pub fn vent(&mut self, b: Block, bar: i64) -> i64 {
+        let Some(&k) = self.at.get(&b) else { return 0 };
+        // (enough whole units to bring it to `bar` or under, of the whole units it holds)
+        let over = self.steam[k] - bar * 4 * self.room_of(k) / 125;
+        let n = ((over.max(0) + GRAIN - 1) / GRAIN).min(self.steam[k] / GRAIN);
+        self.steam[k] -= n * GRAIN;
+        self.hot -= n * GRAIN;
+        n
     }
 
     /// The steam and dew of the pipe or tank at `b`, grains; None where there is none.
@@ -699,6 +717,35 @@ mod tests {
         assert_eq!(p.heat(b), Some(0));
         p.add(b, 10);
         assert_eq!(p.temp(b), Some(COLD));
+    }
+
+    /// ADR 0XXX: a closed line fed at its first cell as a boiler with no valve feeds it (91 units a second, up to 20 bar) passes
+    /// its bursting pressure; with a valve on that cell, letting out what is over 13 bar each second before the look, it never
+    /// does, and what is in the pipes and what was let out is every unit fed. Fed only to 10 bar, the valve lets nothing out.
+    #[test]
+    fn a_valve_keeps_a_line_under_its_burst() {
+        let line: Vec<Block> = (0..10).map(|x| at(x, 0, 3)).collect();
+        for (top, valve) in [(2000, false), (2000, true), (1000, true)] {
+            let mut p = Pipes::new(&line.iter().map(|b| (*b, 0, false, 0)).collect::<Vec<_>>());
+            let (mut fed, mut out, mut over) = (0, 0, false);
+            for _ in 0..120 {
+                p.cool(|_| 20);
+                let units = (p.steam_room(line[0], top).unwrap() / GRAIN).min(91);
+                p.add_steam(line[0], units * GRAIN);
+                fed += units;
+                if valve {
+                    out += p.vent(line[0], VALVE_BAR);
+                }
+                over |= line.iter().any(|b| p.over(*b).is_some());
+                assert_eq!(p.held() + out, fed);
+                for _ in 0..60 {
+                    p.step();
+                }
+            }
+            assert_eq!(over, top == 2000 && !valve, "{top} bar, valve {valve}");
+            assert_eq!(out > 0, top == 2000 && valve, "{top} bar, valve {valve}: {out} let out");
+        }
+        assert_eq!(VALVE_BAR, (crate::boiler::bar(crate::boiler::VALVE) * 100.0) as i64);
     }
 
     /// A pipe full of water takes no steam; steam in a cell whose water rises to full all condenses.

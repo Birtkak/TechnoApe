@@ -1367,6 +1367,32 @@ fn pipes_over_sixteen_bar_burst() {
     }
 }
 
+/// ADR 0XXX: three pipes of steam at about 15 bar with a safety valve beside the middle one: the valve lets out what is over 13
+/// bar to the air, the line stands, the ledger exact, everyone told the pressure it blew at. At about
+/// 12 bar it lets nothing out. (A valve lets out only its own cell's steam: a line already past 16 bar bursts at its far cells.)
+#[test]
+fn a_safety_valve_on_a_line_lets_steam_out() {
+    for (units, lets) in [(150, true), (116, false)] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+        let valve = Block { pos: at(2).pos + glam::IVec3::X, ..at(2) };
+        s.world.set_block(valve, BLOCKS.id("safety valve"));
+        let pipes = steamed_pipes(&mut s, at, units);
+        let (ledger, steam) = (s.water_ledger(), in_the_air(&s));
+        let mut told = 0;
+        for _ in 0..5 {
+            wait(&mut s, 1.0);
+            assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+            told = told.max(s.pipes.told.get(&key(pipes[1])).map_or(0, |t| t.2));
+        }
+        assert!(pipes.iter().all(|p| s.world.block(*p) == BLOCKS.id("copper pipe")), "{units} units: none burst");
+        assert!(pipes.iter().all(|p| s.pipes.net.over(*p).is_none()));
+        assert_eq!(in_the_air(&s) > steam, lets, "{units} units: let out to the air");
+        assert_eq!(told as i64 > engine::pipes::VALVE_BAR, lets, "told {told}");
+    }
+}
+
 /// ADR 0427: a pressure tank of steam at 20 bar stands, one at 26 bursts; the ledger exact.
 #[test]
 fn a_tank_over_twenty_five_bar_bursts() {

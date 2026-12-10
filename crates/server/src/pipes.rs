@@ -173,6 +173,27 @@ impl Server {
         }
     }
 
+    /// Once a second, after the boilers' steam and before the look for bursts, each pipe or tank holding steam with a safety valve
+    /// face to face lets out what is over the valve's pressure (`pipes::VALVE_BAR`, ADR 0XXX) to the air's water, as a steel boiler's
+    /// unused steam goes. Returns the pressure each one let out at, hundredths of a bar.
+    fn vent(&mut self) -> BTreeMap<PileKey, i64> {
+        let valve = BLOCKS.id("safety valve");
+        let cells: Vec<Block> = self.pipes.net.cells().map(|c| c.0).filter(|b| self.pipes.net.steam_bar(*b).is_some_and(|p| p > pipes::VALVE_BAR)).collect();
+        let mut vented = BTreeMap::new();
+        for b in cells {
+            if !pipes::is_cell(self.world.block(b)) || !FACES.iter().any(|d| self.world.block(Block { pos: b.pos + *d, ..b }) == valve) {
+                continue;
+            }
+            let bar = self.pipes.net.steam_bar(b).unwrap_or(0);
+            let n = self.pipes.net.vent(b, pipes::VALVE_BAR);
+            if n > 0 {
+                self.book_steam(n);
+                vented.insert(key(b), bar);
+            }
+        }
+        vented
+    }
+
     /// Every tick the pipes step as often as the water (`steps`); once a second the steel boilers boil (`boil`), the pipes beside a
     /// boiler take its steam and what none took of a steel boiler's goes to the air's water (ADR 0430), each thirsty portable boiler
     /// beside a pipe drinks from it, and everyone is told the pipes whose fill or pressure changed.
@@ -200,6 +221,7 @@ impl Server {
         }
         self.tell_boilers();
         self.book_steam(left.values().sum());
+        let vented = self.vent();
         // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
         // (of those `pipe_burst` takes, ADR 0430: an inlet over its pressure would hide a pipe that bursts)
         let worst = self.pipes.net.cells().filter(|c| pipes::is_cell(self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
@@ -217,7 +239,8 @@ impl Server {
         for (b, u) in self.pipes.net.cells() {
             let fill = (u * 100 / self.pipes.net.full(b).unwrap_or(FULL)).clamp(0, 100) as u8;
             let bar = (self.pipes.net.head(b).unwrap_or(0) - b.pos.z as i64 * U) as f64 / U as f64 * BAR_A_BLOCK;
-            let steam = self.pipes.net.steam_bar(b).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
+            // (a cell a valve let steam out of this second told at the pressure it blew at: its valve blows off on every client)
+            let steam = vented.get(&key(b)).copied().or(self.pipes.net.steam_bar(b)).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
             let temp = self.pipes.net.temp(b).unwrap_or(0).clamp(i16::MIN as i64, i16::MAX as i64) as i16;
             let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam, temp);
             if seen != (0, 0, 0, 0) {
