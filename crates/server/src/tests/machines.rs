@@ -535,6 +535,11 @@ fn a_steel_boiler_short_of_steam_turns_its_shaft_slower() {
 /// over the last 10 s, and the work its shaft's loads took; the server and its boiler's heart and first generator's cells after. Over the
 /// whole run the wire never got more than the shaft gave its generators, less a sixth (2500 of 2970 W).
 fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server, Block, Block) {
+    generator_line(lamps, 1, feed, both)
+}
+
+/// `generator_run` with `cable` m of cable between each generator and its lamps.
+fn generator_line(lamps: i32, cable: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server, Block, Block) {
     let (mut s, _l) = server_with(0);
     let (_, air) = on_land(&s);
     let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
@@ -544,7 +549,7 @@ fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server
     let at = |k: i32| Block { pos: heart.pos + a * k, ..heart };
     assert_eq!(s.world.block(at(1)), BLOCKS.id("boiler generator"), "formed");
     let sides: &[i32] = if both { &[1, -1] } else { &[1] };
-    let edits: Vec<(Block, u16)> = sides.iter().flat_map(|&sd| (2..3 + lamps).map(move |k| (at(sd * k), BLOCKS.id(if k == 2 { "copper cable" } else { "electric lamp" })))).collect();
+    let edits: Vec<(Block, u16)> = sides.iter().flat_map(|&sd| (2..2 + cable + lamps).map(move |k| (at(sd * k), BLOCKS.id(if k < 2 + cable { "copper cable" } else { "electric lamp" })))).collect();
     for &(b, m) in &edits {
         s.world.set_block(b, m);
     }
@@ -576,7 +581,8 @@ fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server
 fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     let (watts, work, s, heart, _) = generator_run(50, None, false);
     assert!((watts - 2500.0).abs() < 0.02 * 2500.0, "{watts} W");
-    assert!((s.shaft_speed(heart) - 0.75).abs() < 0.02, "its best point: {} rad/s", s.shaft_speed(heart));
+    // (ADR 0438: past its full rate it takes only the power it gives, so it settles a little past its best point)
+    assert!((s.shaft_speed(heart) - 0.79).abs() < 0.02, "near its best point: {} rad/s", s.shaft_speed(heart));
     assert!(work > 0.0);
     let (watts, work, ..) = generator_run(0, None, false);
     assert_eq!((watts, work), (0.0, 0.0), "nothing asks: no load");
@@ -584,6 +590,68 @@ fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     assert!((900.0..1300.0).contains(&half), "half fed: {half} W");
     let (two, _, s, heart, _) = generator_run(50, None, true);
     assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
+}
+
+/// The review of ADR 0438: a generator lighting 38 lamps (2280 W) through 100 m of thin cable (about 100 W lost, more than the
+/// share's margin) keeps them lit through the seconds after a machine is put down elsewhere, which builds every network again.
+#[test]
+fn a_rebuild_elsewhere_leaves_a_long_lines_lamps_lit() {
+    let (_, _, mut s, heart, _) = generator_line(38, 100, None, false);
+    let a = engine::shaft::axis(BLOCKS.id("steel boiler")).unwrap();
+    let lamps: Vec<Block> = (102..140).map(|k| Block { pos: heart.pos + a * k, ..heart }).collect();
+    let lit = BLOCKS.id("electric lamp lit");
+    assert!(lamps.iter().all(|b| s.world.block(*b) == lit), "lit before");
+    let far = Block { pos: heart.pos + glam::IVec3::new(0, 9, 0), ..heart };
+    s.world.set_block(far, BLOCKS.id("electric lamp"));
+    s.note_power(&[(far, BLOCKS.id("electric lamp"))]);
+    for k in 0..4 {
+        wait(&mut s, 1.0);
+        assert!(lamps.iter().all(|b| s.world.block(*b) == lit), "a lamp dark {} s after the rebuild", k + 1);
+    }
+}
+
+/// ADR 0438: the network asks its dynamo for a share: with five lamps (300 W) on it, a full steel boiler's generator gives about what
+/// they draw, not its 2500 W, its shaft's work about 6/5 of that, and its shaft turns faster than under full load.
+#[test]
+fn a_generator_asked_for_a_share_gives_what_its_lamps_draw() {
+    let (full, _, s, heart, _) = generator_run(50, None, false);
+    let fast = s.shaft_speed(heart);
+    let (watts, work, s, heart, _) = generator_run(5, None, false);
+    let spin = s.shaft_speed(heart);
+    eprintln!("five lamps: {watts} W by wire, {} W of shaft work, {spin} rad/s (full load {full} W at {fast} rad/s)", work / 10.0);
+    assert!((watts - 300.0).abs() < 10.0, "{watts} W");
+    assert!((work / 10.0 / watts - 1.2).abs() < 0.06, "{} W of shaft work for {watts} W", work / 10.0);
+    assert!(spin > fast + 0.1, "{spin} rad/s against {fast} under full load");
+}
+
+/// ADR 0438: the same for a plain dynamo behind a step gear on a portable boiler: one lamp (60 W) asks for less than its 200 W, so it
+/// gives about 60 W, its shaft's work about 6/5 of that, and turns faster than with four lamps (240 W) asking for all of it.
+#[test]
+fn a_dynamo_asked_for_a_share_gives_what_its_lamp_draws() {
+    let run = |lamps: i32| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 0, 3), ..air };
+        let mut edits: Vec<(Block, u16)> = [(at(1), "step gear"), (at(2), "dynamo"), (at(3), "copper cable")].map(|(b, n)| (b, BLOCKS.id(n))).to_vec();
+        edits.extend((4..4 + lamps).map(|i| (at(i), BLOCKS.id("electric lamp"))));
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        fired(&mut s, at(0));
+        s.note_shafts(&edits);
+        s.note_power(&edits);
+        wait(&mut s, 30.0);
+        let (made, used) = (s.power_ledger().made, s.shaft_ledger().used);
+        wait(&mut s, 10.0);
+        let (watts, work) = ((s.power_ledger().made - made) / 10.0, (s.shaft_ledger().used - used) / 10.0);
+        eprintln!("{lamps} lamps: {watts} W by wire, {work} W of shaft work, {} rad/s", s.shaft_speed(at(2)));
+        (watts, work, s.shaft_speed(at(2)))
+    };
+    let (_, _, slow) = run(4);
+    let (watts, work, fast) = run(1);
+    assert!((watts - 60.0).abs() < 3.0, "{watts} W");
+    assert!((work / watts - 1.2).abs() < 0.06, "{work} W of shaft work for {watts} W");
+    assert!(fast > slow, "{fast} rad/s against {slow} under full load");
 }
 
 /// ADR 0434: the boiler parted, its generator is a generator piece again, no part of a shaft or the wires: its lamps get nothing.
@@ -1686,7 +1754,7 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     wait(&mut s, 2.0);
     assert!(!s.world.turning.contains_key(&at(4)), "no work, no draw");
     let e = s.power_ledger();
-    assert!(e.used > 1500.0 && (e.made + e.drawn - e.used - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
+    assert!(e.used > 1500.0 && (e.made + e.drawn - e.used - e.lost - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
     assert!(e.made < s.shaft_ledger().used, "no more by wire than by shaft");
     // a lamp in the pump's place, and one machine at work beside it: both run off one dynamo
     let pump = [(at(3), BLOCKS.id("vacuum pump"))];

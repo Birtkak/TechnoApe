@@ -12,7 +12,7 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     let chute = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| d.name == "chute");
     // (a cable reaches out to every electric machine it touches, ADR 0402; they show nothing for it)
     let electric = |id: u16| crate::power::MACHINES.of(id).map(|m| m.kind);
-    let cable = electric(a) == Some(crate::power::Kind::Wire) && electric(b).is_some();
+    let cable = matches!(electric(a), Some(crate::power::Kind::Wire { .. })) && electric(b).is_some();
     // a fence, a wall, a railing (ADR 0419): to its like, and to a whole block beside it that is solid and not seen through
     let def = |id: u16, f: fn(&crate::blocks::Def) -> bool| crate::blocks::BLOCKS.get(id).is_some_and(f);
     let fence = d.z == 0 && def(a, |x| x.fence) && def(b, |y| y.fence || y.solid && y.model.is_none() && y.see == crate::blocks::See::Opaque);

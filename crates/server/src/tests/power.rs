@@ -55,7 +55,7 @@ fn a_panel_charges_a_flywheel_that_keeps_a_lamp_lit_in_the_dark() {
     assert!((a - 10.0).abs() < 1e-9 && (b - (held - 10.0)).abs() < 1e-6 && s.stored_energy().abs() < 1e-6, "{a} {b} {}", s.stored_energy());
     assert_eq!(s.draw_power(Block { pos: panel.pos + glam::IVec3::Z * 5, ..panel }, 1000.0), 0.0, "no machine there");
     let l = s.power_ledger();
-    assert!((l.made + l.drawn - l.used - l.charged - l.spilled).abs() < 1e-6, "{l:?}");
+    assert!((l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-6, "{l:?}");
     assert!((s.stored_energy() - (l.charged - l.drawn)).abs() < 1e-6, "{l:?}");
     // the flywheel dug by no edit this server saw: the lamp has nothing and goes out
     s.world.set_block(wheel, AIR);
@@ -162,4 +162,78 @@ fn a_warped_step_of_200_panels_is_cheap() {
     let warped = (0..5).map(|_| step(&mut s, 1800.0)).fold(f64::MAX, f64::min);
     assert!(s.power_ledger().made > made0, "the step credited the sun");
     assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
+}
+
+/// ADR 0438: a tracker in the sun over 20 m of cable down to a lamp: the run carries the lamp's 60 W and loses copper's
+/// (60 / 240)^2 x 20 m of thin cable; the loss is booked, so made + drawn = used + lost + charged + spilled exactly, and
+/// the lamp still has its full power. A cable cell reads its run's flow, limit and loss; a machine's cell reads none.
+#[test]
+fn a_cable_run_carries_and_loses_and_the_ledger_holds() {
+    let (mut s, _l) = server_with(0);
+    let (panel, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |k: i32| Block { pos: panel.pos - glam::IVec3::Z * k, ..panel };
+    // the flywheel and the lamp moved down past 20 m of cable
+    let mut edits: Vec<(Block, u16)> = vec![(wheel, AIR), (lamp, AIR)];
+    edits.extend((1..=20).map(|k| (down(k), BLOCKS.id("copper cable"))));
+    edits.push((down(21), BLOCKS.id("electric lamp")));
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    wait(&mut s, 4.0);
+    assert_eq!(s.world.block(down(21)), BLOCKS.id("electric lamp lit"), "lit through the cable");
+    let ohm = match engine::power::MACHINES.of(BLOCKS.id("copper cable")).unwrap().kind {
+        engine::power::Kind::Wire { ohm, .. } => ohm,
+        k => panic!("{k:?}"),
+    };
+    let (flow, carries, loss) = s.cable_flow(down(10)).expect("a run cell");
+    let want = (60.0f64 / 240.0).powi(2) * 20.0 * ohm;
+    eprintln!("the run: {flow} W of {carries} W, {loss} W lost (want {want})");
+    assert!((flow - 60.0).abs() < 1e-6 && carries == 3600.0 && (loss - want).abs() < 1e-9, "{flow} {carries} {loss}");
+    assert!(s.cable_flow(panel).is_none() && s.cable_flow(down(21)).is_none(), "a machine is no run");
+    // two more seconds book the run's loss for each
+    let lost0 = s.power_ledger().lost;
+    wait(&mut s, 2.0);
+    let l = s.power_ledger();
+    assert!((l.lost - lost0 - 2.0 * want).abs() < 1e-3 * want, "{} J lost in 2 s, want {} J", l.lost - lost0, 2.0 * want);
+    assert!((l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-9 * l.made.max(1.0), "{l:?}");
+    // the review: built again (an edit elsewhere), a run reads nothing until its network is solved again
+    let far = Block { pos: panel.pos + glam::IVec3::new(9, 0, 0), ..panel };
+    s.world.set_block(far, BLOCKS.id("electric lamp"));
+    s.note_power(&[(far, BLOCKS.id("electric lamp"))]);
+    s.draw_power(panel, 0.0);
+    assert_eq!(s.cable_flow(down(10)), None, "not solved since it was built");
+    wait(&mut s, 1.0);
+    assert!(s.cable_flow(down(10)).is_some_and(|f| (f.0 - 60.0).abs() < 1e-6), "solved again");
+}
+
+/// ADR 0438: a flywheel's charge is kept by a save and found again by its load; a charge in a cell that is no store on
+/// loading is dropped, booked nowhere (the ledger counts from the load, and holds after it); a save without the charge's
+/// tail (an older one) loads with every store empty.
+#[test]
+fn a_stores_charge_is_saved() {
+    let (mut s, _l) = server_with(0);
+    let (_, wheel, ..) = panel_wheel_lamp(&mut s);
+    wait(&mut s, 3.0);
+    let held = s.stored_energy();
+    assert!(held > 0.0);
+    let save = s.snapshot();
+    assert_eq!(save.charge, vec![(wheel, held)]);
+    let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.stored_energy(), held, "the same charge after a load");
+    // the charge of a cell that is no store on loading: dropped
+    let mut odd = save.clone();
+    odd.charge.push((Block { pos: wheel.pos + glam::IVec3::Z * 9, ..wheel }, 5.0));
+    let mut back = Server::from_save(Save::from_bytes(&odd.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.stored_energy(), back.power_ledger().spilled), (held, 0.0));
+    wait(&mut back, 3.0);
+    let l = back.power_ledger();
+    assert!(l.made > 0.0 && (l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-6, "{l:?}");
+    assert!((back.stored_energy() - held - (l.charged - l.drawn)).abs() < 1e-6, "from the charge held at the load: {l:?}");
+    // an older save: no tail, no bit
+    let mut old = save;
+    old.charge.clear();
+    let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.stored_energy(), 0.0, "every store empty");
+    assert_eq!(back.world.block(wheel), BLOCKS.id("electric flywheel"));
 }

@@ -244,13 +244,13 @@ pub fn stream(q: f64, fall: f64) -> (f64, f64) {
 }
 
 /// What a network's parts are in one step: each wheel's stream (speed and depth), the share of its full steam each engine has (0..1,
-/// ADR 0430), and whether each load works.
+/// ADR 0430), and the share of its torque each load takes (0..1: a machine at work all of it, a dynamo the share its network asks).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now {
     Wheel { v: f64, depth: f64 },
     Shaft,
     Engine { steam: f64 },
-    Load { working: bool },
+    Load { share: f64 },
 }
 
 /// One step's work, J: put in by the wheels and engines, used by the working loads, lost to friction, and gone into the spin
@@ -285,7 +285,7 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
         _ => 0.0,
     }).sum();
     let load: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
-        (Kind::Load { torque, speed, follows }, Now::Load { working: true }) => if follows { torque * (omega * r / speed).min(1.0) } else { torque },
+        (Kind::Load { torque, speed, follows }, Now::Load { share }) => share.clamp(0.0, 1.0) * if follows { torque * (omega * r / speed).min(1.0) } else { torque },
         _ => 0.0,
     }).sum();
     let friction: f64 = parts.iter().map(|p| p.0.friction * p.2).sum();
@@ -433,7 +433,7 @@ mod tests {
         let (b, g, c) = (part("portable boiler"), part("step gear"), part("crusher"));
         let run = |r: f64| {
             let mut parts = vec![(b, Now::Engine { steam: 1.0 }, 1.0), (g, Now::Shaft, r.min(1.0))];
-            parts.extend([(c, Now::Load { working: true }, r); 4]);
+            parts.extend([(c, Now::Load { share: 1.0 }, r); 4]);
             let mut sum = Ledger::default();
             let w = (0..20 * 200).fold(0.0, |w, _| {
                 let (o, l) = step(w, &parts, 1.0 / 20.0);
@@ -511,7 +511,7 @@ mod tests {
         let Kind::Load { torque, speed, .. } = g.kind else { panic!("{g:?}") };
         let plain = Part { kind: Kind::Load { torque, speed, follows: false }, ..g.clone() };
         let run = |load: &Part| {
-            let parts = [(b, Now::Engine { steam: 0.4 }, 1.0), (load, Now::Load { working: true }, 1.0)];
+            let parts = [(b, Now::Engine { steam: 0.4 }, 1.0), (load, Now::Load { share: 1.0 }, 1.0)];
             (0..2000).fold(0.0, |w, _| step(w, &parts, 0.05).0)
         };
         assert_eq!(run(&plain), 0.0, "a plain load holds it still");
@@ -547,7 +547,7 @@ mod tests {
     /// The portable boiler runs a crusher and a sawmill on one line at about full rate, two machines as it should.
     #[test]
     fn a_boiler_runs_a_crusher_and_a_sawmill() {
-        let parts = [(part("portable boiler"), Now::Engine { steam: 1.0 }, 1.0), (part("gearbox"), Now::Shaft, 1.0), (part("crusher"), Now::Load { working: true }, 1.0), (part("sawmill"), Now::Load { working: true }, 1.0)];
+        let parts = [(part("portable boiler"), Now::Engine { steam: 1.0 }, 1.0), (part("gearbox"), Now::Shaft, 1.0), (part("crusher"), Now::Load { share: 1.0 }, 1.0), (part("sawmill"), Now::Load { share: 1.0 }, 1.0)];
         let w = (0..20 * 120).fold(0.0, |w, _| step(w, &parts, 1.0 / 20.0).0);
         assert!(rate(part("crusher"), w) == 1.0 && rate(part("sawmill"), w) > 0.9, "{w}");
     }
@@ -561,7 +561,7 @@ mod tests {
         let (v, depth) = stream(2.0, 0.002);
         let run = |crushers: usize, v: f64| {
             let mut parts = vec![(w, Now::Wheel { v, depth }, 1.0), (s, Now::Shaft, 1.0), (s, Now::Shaft, 1.0)];
-            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }, 1.0), crushers));
+            parts.extend(std::iter::repeat_n((c, Now::Load { share: 1.0 }, 1.0), crushers));
             let (mut omega, mut sum) = (0.0, Ledger::default());
             for _ in 0..60 * 60 {
                 let (o, l) = step(omega, &parts, 1.0 / 60.0);
@@ -594,7 +594,7 @@ mod tests {
         let Kind::Engine { speed, .. } = b.kind else { panic!("{b:?}") };
         let run = |crushers: usize, steam: f64, from: f64| {
             let mut parts = vec![(b, Now::Engine { steam }, 1.0), (s, Now::Shaft, 1.0)];
-            parts.extend(std::iter::repeat_n((c, Now::Load { working: true }, 1.0), crushers));
+            parts.extend(std::iter::repeat_n((c, Now::Load { share: 1.0 }, 1.0), crushers));
             (0..20 * 120).fold(from, |w, _| {
                 let (o, l) = step(w, &parts, 1.0 / 20.0);
                 assert!((l.put - l.used - l.friction - l.spin).abs() < 1e-9 * l.put.abs().max(1.0), "{l:?}");
@@ -615,7 +615,7 @@ mod tests {
     #[test]
     fn a_line_with_no_stream_runs_down_and_stops() {
         let (w, c) = (part("water wheel"), part("crusher"));
-        let parts = [(w, Now::Wheel { v: 0.0, depth: 0.0 }, 1.0), (c, Now::Load { working: true }, 1.0)];
+        let parts = [(w, Now::Wheel { v: 0.0, depth: 0.0 }, 1.0), (c, Now::Load { share: 1.0 }, 1.0)];
         let mut omega = 1.0;
         let mut steps = 0;
         while omega > 0.0 {

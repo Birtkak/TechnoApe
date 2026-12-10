@@ -180,12 +180,15 @@ impl Server {
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
                     Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
-                    Kind::Load { .. } => {
-                        let working = match RECIPES.furnace(m) {
-                            Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()),
-                            None => self.blows(b, m) || self.pumps_now(b) || self.digs_now(b) || self.elec.wanted(k),
+                    Kind::Load { speed, .. } => {
+                        let share = match RECIPES.furnace(m) {
+                            Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()) as u8 as f64,
+                            None if self.blows(b, m) || self.pumps_now(b) || self.digs_now(b) => 1.0,
+                            // a dynamo: the share of its power its network asks for (ADR 0438); turned past its full rate it takes only
+                            // the power it gives, its torque falling as it speeds up (its speed a tick old)
+                            None => self.elec.asked(k) * (speed / self.shafts.speed.get(&k).copied().unwrap_or(0.0)).min(1.0),
                         };
-                        Now::Load { working }
+                        Now::Load { share }
                     }
                 };
                 parts.push((p, now, r));

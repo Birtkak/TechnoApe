@@ -1606,7 +1606,52 @@ The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wi
   and water.
 - Old saves: nothing to change; a formed boiler's axle ends stay axles.
 
+### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
+Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).
+- A `wire` row of `data/power.toml` has `copper` (mm2) and `carries` (W); `copper cable` is 1.5 mm2 and 3600 W. Its ohm a metre is
+  copper's 1.72e-8 ohm m over its area. One voltage, 240 V (`power::VOLTS`), never shown.
+- Each network keeps a graph (`power::Graph`) beside its cells, built when the networks are (still all of them after any edit to a
+  machine). Machines that touch face to face are one node; a cable cell with exactly two neighbours in the network is in a run, any
+  other cable cell (a dead end, a junction) is a node. A run is one edge: 1 m a cell, plus half a metre for each end that is a cable
+  node (a machine end gives none); two node cells side by side, one a cable, are an edge of their halves. Its limit is the least of its
+  cells' `carries`. A run from a node back to itself, or a loop of cable with no node, carries nothing.
+- A spanning tree, breadth first from the node of the network's first cell (in key order) that is a node, the edges in a fixed order
+  (cells, then the six sides); every other edge closes a ring, and the first 64 rings (`power::RINGS`) are solved by the ring matrix
+  and its Cholesky factor, set up once a graph; a ring's edge past them carries nothing (its setup grows with the rings cubed).
+- A run loses (min(|flow|, limit) / 240)^2 times its ohm, W: capped at its limit on purpose, since far past it one fixed voltage books
+  more loss than the supply (overheating is a later line). 100 m of thin cable at 3 kW loses 179 W.
+- Each sub-step: the pool as before, without the loss, on a copy of the stores, gives each node's power (sources at the share not
+  spilled, machines at the share served, each store what it took or gave); one solve gives the runs' flows and their loss; the pool
+  then serves that loss as a demand beside the machines' want, at its one share. The ledger: made + drawn = used + lost + charged +
+  spilled (`Ledger::lost`). `Server::cable_flow(b)` reads a run cell's flow, limit and loss from the last step.
+- A dynamo is asked for a share of its power, 0 to 1, every dynamo of a network alike: the machines' want, the runs' loss and what its
+  stores can still take at their rate in a second, less what its panels make, over what its dynamos give at their shafts' rate now
+  (at a standing shaft, all of it), and 2 % more (taste default: the shafts answer a step late and slow as they take the load; what
+  is over charges a store or is spilled). It is worked out after the step, from the loss just solved and the stores as the step left
+  them, and is what they give the next step. Its shaft load is its torque times that share (`shaft::Now::Load { share }`; the boiler's
+  generator still follows its speed), and past its full rate every dynamo, the plain one and the generator alike, takes only the
+  power it gives (its torque times speed over the shaft's), so its shaft's work stays 6/5 of what it makes. It makes its watts times the share times its rate (the generator by its rate squared).
+  A steel boiler's generator with five lamps (300 W) gives 306 W for 364 W of shaft work at 1.45 rad/s; asked for all of it, still
+  2500 W, but at 0.79 rad/s rather than 0434's 0.753 (past its full rate its torque falls); a dynamo with one lamp 61 W for 73 W.
+- The stores' charge is saved: a tail after the pipes' steam with `CHARGE_BIT` (1 << 25) in the rigid bodies' `next`, J by cell,
+  written only when a store holds any, restored after the edits are noted. A save without it loads as before, every store empty; a
+  charge in a cell that is no store on loading, or past its capacity, is dropped. A restored charge is no flow: the ledger books
+  none of it and counts from the load.
+- `cable_flow` reads None until a network built again has been stepped once. A run's flow is what the machines beyond it take,
+  without its own loss; short of supply the ledger books the loss at the pool's share, while the full loss is the next step's demand.
+- Consequences accepted: a share is a step late after a split or a join, and the first real second after a time warp is asked from
+  the warp's share; while a shaft speeds up, a dynamo's wire joules may run ahead of its shaft's work within a second (the spin repays
+  it; summed over a run the wire never gets more than the shaft gives).
+Alternatives rejected: the share asked over the dynamos' full rate (a shaft slower than its full rate would then never give what is
+asked, and a lamp behind it would stay dark); two solves a sub-step to serve the loss of the served flows exactly (the loss is small
+beside the flow).
+Replaces: 0365's "the stores' charge is not saved" and "no wire losses"; 0402's and 0434's dynamo loading its shaft all or nothing.
+Open: dimming lamps and every machine slowing alike, thick cable and the bus bar, overheating, the look-at reading (part 5, lines 3 to 6).
+
 ## No longer holds
+- 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
+  (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
+  saved (0438).
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
   filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
 - 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed
