@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_000D;
+pub const PROTOCOL: u32 = 0x7A_000E;
 
 impl ToServer {
     /// This build's first message.

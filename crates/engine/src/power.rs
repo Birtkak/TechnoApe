@@ -311,6 +311,9 @@ pub struct Edge {
     pub ohm: f64,
     pub carries: f64,
     pub cells: Vec<usize>,
+    /// Its weak cell (ADR 0440, an index as `cells`'): the first cable cell, in the order end a, its run, end b, whose limit
+    /// is the edge's; where it heats and melts. None only for an edge with no cable cell, which never has a limit.
+    pub weak: Option<usize>,
 }
 
 impl Edge {
@@ -382,13 +385,16 @@ impl Graph {
         let mut at: Vec<At> = node.iter().map(|&k| if k == usize::MAX { At::Idle } else { At::Node(k) }).collect();
         let half = |i: usize| wire(i).map_or(0.0, |w| 0.5 * w.0);
         let limit = |i: usize| wire(i).map_or(f64::INFINITY, |w| w.1);
+        // (end a, the run, end b: the first cable cell at the edge's limit)
+        let weak = |order: &[usize], carries: f64| order.iter().copied().find(|&k| wire(k).is_some_and(|w| w.1 == carries));
         let mut edges = Vec::new();
         let mut walked = vec![false; n];
         for i in (0..n).filter(|&i| node[i] != usize::MAX) {
             for &j in &near[i] {
                 if node[j] != usize::MAX {
                     if i < j && node[i] != node[j] {
-                        edges.push(Edge { a: node[i], b: node[j], ohm: half(i) + half(j), carries: limit(i).min(limit(j)), cells: Vec::new() });
+                        let carries = limit(i).min(limit(j));
+                        edges.push(Edge { a: node[i], b: node[j], ohm: half(i) + half(j), carries, cells: Vec::new(), weak: weak(&[i, j], carries) });
                     }
                     continue;
                 }
@@ -412,7 +418,9 @@ impl Graph {
                 for &c in &run_cells {
                     at[c] = At::Run(edges.len());
                 }
-                edges.push(Edge { a: node[i], b: node[cur], ohm: ohm + half(cur), carries: carries.min(limit(cur)), cells: run_cells });
+                let carries = carries.min(limit(cur));
+                let w = weak(&[&[i][..], &run_cells, &[cur]].concat(), carries);
+                edges.push(Edge { a: node[i], b: node[cur], ohm: ohm + half(cur), carries, cells: run_cells, weak: w });
             }
         }
         Graph::link(at, nodes, edges)
@@ -851,7 +859,7 @@ mod tests {
         let mut edges = Vec::new();
         let edge = |a: usize, b: usize, s: &mut u64| {
             let (a, b) = if rnd(s) < 0.5 { (a, b) } else { (b, a) };
-            Edge { a, b, ohm: 0.01 + rnd(s) * 0.3, carries: f64::INFINITY, cells: Vec::new() }
+            Edge { a, b, ohm: 0.01 + rnd(s) * 0.3, carries: f64::INFINITY, cells: Vec::new(), weak: None }
         };
         for i in 1..n {
             let p = (rnd(&mut s) * i as f64) as usize;
@@ -952,6 +960,21 @@ mod tests {
         let ohm: f64 = names.iter().map(|n| 1.72e-8 / (match *n { "copper cable" => 1.5, "thick cable" => 16.0, _ => 150.0 } * 1e-6)).sum();
         assert_eq!(g.edges[0].carries, 3600.0);
         assert!((g.edges[0].ohm - ohm).abs() < 1e-12 * ohm, "{} vs {ohm}", g.edges[0].ohm);
+    }
+
+    /// ADR 0440: every edge with a limit has a weak cell, the first cable cell in the order end a, its run, end b whose
+    /// limit is the edge's: a thin junction's three edges to its lamps (no run cells) have the junction, and a thick
+    /// run from a panel ending in a thin junction has that thin node cell.
+    #[test]
+    fn every_edge_has_its_weak_cell() {
+        let (cells, g) = graph_of(&[(0, 0, "electric lamp"), (1, 0, "copper cable"), (1, 1, "electric lamp"), (2, 0, "electric lamp")]);
+        assert_eq!(g.edges.len(), 3);
+        assert!(g.edges.iter().all(|e| e.cells.is_empty() && e.weak.map(|i| cells[i]) == Some(cells[1])), "{:?}", g.edges);
+        let at = [(0, 0, "solar panel"), (1, 0, "thick cable"), (2, 0, "thick cable"), (3, 0, "copper cable"), (4, 0, "electric lamp"), (3, 1, "electric lamp"), (3, -1, "electric lamp")];
+        let (cells, g) = graph_of(&at);
+        let run = g.edges.iter().find(|e| e.cells.len() == 2).expect("the thick run");
+        assert_eq!((run.carries, run.weak.map(|i| cells[i])), (3600.0, Some(cells[3])));
+        assert!(g.edges.iter().all(|e| e.weak.is_some()));
     }
 
     /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by

@@ -43,7 +43,7 @@ a time writes in the server and the engine's world, so the parts are not built s
   rings and a loop cable past that carries nothing. Relaxation stops wrong by kilowatts: not used
 - [x] Cable runs as a graph kept between edits; a flow a run; copper's loss; a dynamo asked for a share; the stores' charge saved (ADR 0438)
 - [x] Thick cable and the bus bar beside today's thin cable (ADR 0439)
-- [ ] A cable over its limit heats, smokes, melts and can set fire to what burns beside it
+- [x] A cable over its limit heats, smokes, melts and can set fire to what burns beside it (ADR 0440)
 - [ ] Short supply: every machine slows alike and lamps dim
 - [ ] A cable looked at reads its flow, its limit and its loss, in watts
 
@@ -53,5 +53,5 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [ ] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
 
 ## Open
-The voltage behind the watts (240 V, never shown); how fast a cable heats and what its fire catches; whether
+The voltage behind the watts (240 V, never shown); whether
 the portable boiler's bucket follows its fire's heat.
