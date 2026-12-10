@@ -2371,6 +2371,34 @@ colour2 = [0.85, 0.50, 0.30]
 pattern = "frame"
 metal = 0.3
 
+# Thick cable and the bus bar (ADR 0439): the same joining, more copper (data/power.toml).
+
+[[block]]
+id = 828
+name = "thick cable"
+model = "thick cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.16, 0.16, 0.16]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 829
+name = "bus bar"
+model = "bus bar"
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.47, 0.30]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.5
+
 # Copper pipe (ADR 0418): carries counted water from a pump to a boiler. It was an item before, a part of machines;
 # a save's copper pipe items load as this block.
 
