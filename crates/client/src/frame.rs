@@ -785,8 +785,13 @@ impl App {
                         }
                     }
                 }
-                // the looked-at cable's reading (ADR 0XXX): the look-at panel shows it while the look is on that cell
-                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat }) => self.world.told_cable = Some((at, flow, limit, loss, heat)),
+                // the looked-at cable's reading (ADR 0XXX): kept only for the cell looked at now (a late one for a cell
+                // left is dropped); the look-at panel shows it while the look is on that cell
+                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_cable = Some((at, flow, limit, loss, heat));
+                    }
+                }
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {

@@ -463,11 +463,12 @@ impl Server {
         Some((f.abs(), edge.carries, edge.loss(f), heat))
     }
 
-    /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0XXX): kept while within `items::BENCH_REACH`
-    /// of its feet (the reach `Use` checks), one further or of no cell ignored; its reading sent at once if there is one.
+    /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0XXX): kept from any distance, one of a cell the
+    /// world lacks or the one already kept ignored; its reading sent at once if there is one (`tell_cable` checks the range).
     pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {
         let c = &mut self.clients[i];
-        if at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world) || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH) {
+        // (the look it has already: nothing to do)
+        if at == c.look || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
         (c.look, c.told_cable) = (at, None);
@@ -481,11 +482,17 @@ impl Server {
         }
     }
 
-    /// Client i's looked-at cable's reading, sent when it differs from the last sent it; none sends nothing, the look kept.
+    /// Client i's looked-at cable's reading, sent when it differs from the last sent it and the cell is within `net::REACH`
+    /// of the feet (the client aims a block up to `AIM_REACH`, 8 m, from the eye: whatever its panel names is read); out of
+    /// range or with no reading nothing is sent, the look kept. A dead or spectating player is read to too (no action).
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
+        if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
+            return;
+        }
         let Some((f, l, loss, h)) = self.cable_flow(at) else { return };
-        let r = (f as f32, l as f32, loss as f32, (h * 100.0).round() as u8);
+        // (rounded up: any heat reads warm)
+        let r = (f as f32, l as f32, loss as f32, (h * 100.0).ceil().min(100.0) as u8);
         let c = &mut self.clients[i];
         if c.told_cable != Some(r) {
             c.told_cable = Some(r);

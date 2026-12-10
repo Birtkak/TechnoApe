@@ -699,7 +699,8 @@ impl Bot {
                 let flat = to.reject_from(up);
                 let pitch = to.dot(up).atan2(flat.length()).clamp(-1.55, 1.55) as f32;
                 self.link.send(ToServer::Input(Input { fwd: flat.normalize_or(DVec3::X).as_vec3().to_array(), pitch, ..Default::default() }));
-                // and asks for that cell's cable reading (ADR 0XXX)
+                // and asks for that cell's cable reading (ADR 0XXX), the last one's forgotten
+                self.cable = None;
                 self.link.send(ToServer::Look(Some(w.block_at(self.feet() + *d))));
             }
             Cmd::Pick(d) => {
@@ -995,7 +996,8 @@ mod tests {
     }
 
     /// ADR 0XXX: `look` at a cable cell asks the server for its reading, and the next report carries it: a cable between an
-    /// empty flywheel and a lamp carries nothing of its 3600 W.
+    /// empty flywheel and a lamp carries nothing of its 3600 W;
+    /// a look at the ground after it carries none (the review).
     #[test]
     fn a_bot_looking_at_a_cable_reports_its_reading() {
         let (tx, rx) = channel();
@@ -1005,11 +1007,12 @@ mod tests {
         tx.send(s).unwrap();
         let mut bot = Bot::new("one", c);
         let id = |n: &str| engine::blocks::BLOCKS.id(n);
-        let script = format!("spawn 0 {h} 0; wait 0.5; place 1 0.5 0 {}; place 2 0.5 0 {}; place 3 0.5 0 {}; wait 2.5; look 2 0.5 0; wait 0.5; report", id("electric flywheel"), id("copper cable"), id("electric lamp"));
+        let script = format!("spawn 0 {h} 0; wait 0.5; place 1 0.5 0 {}; place 2 0.5 0 {}; place 3 0.5 0 {}; wait 2.5; look 2 0.5 0; wait 0.5; report; look 0 -1 0; wait 0.5; report", id("electric flywheel"), id("copper cable"), id("electric lamp"));
         let mut out = Vec::new();
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
-        let report = out.iter().find(|l| l.contains("\"pos\"")).expect("a report");
-        assert!(report.contains("\"cable\":[0.0,3600.0,0.0,0]"), "{report}");
+        let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"pos\"")).collect();
+        assert!(reports.len() == 2 && reports[0].contains("\"cable\":[0.0,3600.0,0.0,0]"), "{reports:?}");
+        assert!(reports[1].contains("\"cable\":null"), "a look at no cable carries none: {}", reports[1]);
     }
 
     #[test]

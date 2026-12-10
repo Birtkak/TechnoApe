@@ -122,7 +122,7 @@ pub(crate) struct Sensed {
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
     /// The cable cell the server was last told this player looks at (`ToServer::Look`, ADR 0XXX).
-    cable: Option<Block>,
+    pub(crate) cable: Option<Block>,
 }
 
 /// A set of rays begun farther than this from the eye, m, is begun again; a whole set from farther than `FORGET_M`
@@ -442,7 +442,7 @@ impl App {
                 self.world.told_cable = None;
             }
         }
-        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))),self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)

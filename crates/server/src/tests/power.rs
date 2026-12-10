@@ -610,7 +610,7 @@ fn look_at(s: &mut Server, l: &Link<ToServer, ToClient>, c: Block, d: i32) {
 }
 
 /// ADR 0XXX: a client that looks at a cell of a loaded run is sent its flow, limit and loss as `cable_flow` gives them, at
-/// once; nothing more while nothing changes; a new reading when the load changes. A look at a cell out of reach is ignored.
+/// once; nothing more while nothing changes; a new reading when the load changes. A look from out of range reads nothing.
 #[test]
 fn a_looked_at_cable_is_read_to_that_client() {
     let (mut s, l) = server_with(1);
@@ -637,13 +637,61 @@ fn a_looked_at_cable_is_read_to_that_client() {
     wait(&mut s, 2.0);
     let got = cables(l);
     assert!(got.last().is_some_and(|r| r.0 == cell && (r.1 - 3000.0).abs() < 1e-3), "{got:?}");
-    // looked at from 20 m: ignored, and the look before it was taken back
+    // looked at from 20 m: out of range, nothing read
     l.send(ToServer::Look(None));
     look_at(&mut s, l, cell, 20);
     s.world.set_block(more[0].0, AIR);
     s.note_power(&[(more[0].0, AIR)]);
     wait(&mut s, 2.0);
     assert_eq!(cables(l), vec![], "out of reach");
+}
+
+/// ADR 0XXX, the review: a look is kept from any distance and read only within `net::REACH` of the feet, checked at each
+/// send: set from 20 m it reads nothing, then within a second of the player being moved up to it (no new look); out of
+/// range again a changed reading is not sent. The same look ten times is read once.
+#[test]
+fn a_look_is_read_only_within_the_aims_range() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=5).map(|x| (x, 0, 0, "copper cable")));
+    put.extend((0..30).map(|k| (6 + k / 10, k % 10, 0, "electric lamp")));
+    let b = machines_at(&mut s, l, &put);
+    let cell = b[3];
+    wait(&mut s, 3.0);
+    drain(l);
+    look_at(&mut s, l, cell, 20);
+    wait(&mut s, 1.0);
+    assert_eq!(cables(l), vec![], "set from 20 m");
+    let near = s.world.block_centre(Block { pos: cell.pos - glam::IVec3::Y * 2, ..cell });
+    l.send(ToServer::Move { pos: near.to_array(), fwd: [0.0, 1.0, 0.0], pitch: 0.0 });
+    wait(&mut s, 1.0);
+    assert_eq!(cables(l).len(), 1, "moved into range");
+    for _ in 0..10 {
+        l.send(ToServer::Look(Some(cell)));
+    }
+    wait(&mut s, 1.0);
+    assert_eq!(cables(l), vec![], "the same look again reads nothing new");
+    let far = s.world.block_centre(Block { pos: cell.pos - glam::IVec3::Y * 20, ..cell });
+    l.send(ToServer::Move { pos: far.to_array(), fwd: [0.0, 1.0, 0.0], pitch: 0.0 });
+    s.tick();
+    s.world.set_block(b[6], AIR);
+    s.note_power(&[(b[6], AIR)]);
+    wait(&mut s, 2.0);
+    assert_eq!(cables(l), vec![], "out of range");
+}
+
+/// ADR 0XXX, the review: a heat over 0 reads at least 1 % (a heat of 0.004 is warm, not cool).
+#[test]
+fn any_heat_reads_at_least_one_percent() {
+    let (mut s, l) = server_with(1);
+    let (_, cable, _) = wheel_cable_lamps(&mut s, &l[0], "copper cable", 10);
+    wait(&mut s, 3.0);
+    s.elec.heat.insert(key(cable), 0.004);
+    drain(&l[0]);
+    look_at(&mut s, &l[0], cable, 2);
+    let got = cables(&l[0]);
+    assert!(got.first().is_some_and(|r| r.4 == 1), "{got:?}");
 }
 
 /// ADR 0XXX: a junction reads its worst arm (the feed's 6 kW over a thin cable) and the heat of its weak cell; a dead end
@@ -665,7 +713,7 @@ fn a_junction_reads_its_worst_arm_and_its_heat() {
     drain(&l[0]);
     look_at(&mut s, &l[0], j, 2);
     let got = cables(&l[0]);
-    assert!(got.first().is_some_and(|r| r.0 == j && r.4 == (h * 100.0).round() as u8), "{got:?}, heat {h}");
+    assert!(got.first().is_some_and(|r| r.0 == j && r.4 == (h * 100.0).ceil() as u8), "{got:?}, heat {h}");
 }
 
 /// ADR 0XXX: a run half hot reads its heat: its one cable cell, 6 kW over its 3.6 kW for three steps.
@@ -678,5 +726,5 @@ fn a_half_hot_run_reads_its_heat() {
     assert!(flow > 5900.0 && (0.5..0.6).contains(&heat), "{flow} {heat}");
     look_at(&mut s, &l[0], cable, 2);
     let got = cables(&l[0]);
-    assert!(got.first().is_some_and(|r| r.4 == (heat * 100.0).round() as u8 && r.4 >= 50), "{got:?}");
+    assert!(got.first().is_some_and(|r| r.4 == (heat * 100.0).ceil() as u8 && r.4 >= 50), "{got:?}");
 }
