@@ -2,7 +2,7 @@
 # touch face to face, or through copper cable, thick cable or bus bar, are one network: its panels' power goes first to its lamps, what is
 # left into its stores, and at night the stores give it back. Electricity is one logic, no voltage tiers (ADR 0303).
 # Each network is a graph of its cable runs (ADR 0438): a run loses by copper's real resistance at one 240 V.
-# shortcut: no overloads yet, a run past its limit only books the loss at its limit (progression.md "Two ways to get it wrong").
+# A run past its limit books the loss at its limit, and heats: it smokes, melts and can set fire beside it (ADR 0XXX).
 # `block`: the block it is (data/blocks.toml). `kind`: panel, dynamo, store, use or wire.
 # panel: `area` (m2) and `efficiency` (0..1) of its cells: it makes the sunlight's flux (1361 W/m2 at Terra's
 #   distance from the sun, by the inverse square) times both, times the cosine of the sun from its face (`tracks`:
