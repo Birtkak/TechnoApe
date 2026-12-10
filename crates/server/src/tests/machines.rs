@@ -994,7 +994,12 @@ fn a_pump_keeps_a_boiler_full() {
 
 /// Copper pipes at `at(1)` to `at(n)`, set and noted.
 fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
-    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id("copper pipe"))).collect();
+    lay(s, at, n, "copper pipe")
+}
+
+/// `n` pipes of block `kind` at `at(1)..=at(n)`, noted.
+fn lay(s: &mut Server, at: impl Fn(i32) -> Block, n: i32, kind: &str) -> Vec<Block> {
+    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id(kind))).collect();
     for &(b, m) in &pipes {
         s.world.set_block(b, m);
     }
@@ -1181,6 +1186,28 @@ fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
     let back = s.pipes.boiled - s.pipes.net.held();
     eprintln!("{} boiled into the pipes, {back} drunk back, {} left in the bucket; the pipes {bars:?}", s.pipes.boiled, left(&s));
     assert!(back > 0, "the water came back to the boiler: {} boiled, {} in the pipes", s.pipes.boiled, s.pipes.net.held());
+}
+
+/// ADR 0XXX: a line of lagged pipe from a burning boiler holds more steam at its far end than the same line bare, after the same
+/// seconds; the ledger exact.
+#[test]
+fn a_lagged_line_holds_more_steam_at_its_far_end() {
+    let far = |kind: &str| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+        boiler_burning(&mut s, at(0), engine::liquid::U / 2);
+        let pipes = lay(&mut s, at, 20, kind);
+        let ledger = s.water_ledger();
+        for _ in 0..60 {
+            wait(&mut s, 1.0);
+        }
+        assert_eq!(s.water_ledger(), ledger, "{kind}: no unit made or lost");
+        s.pipes.net.steam_bar(pipes[19]).unwrap()
+    };
+    let (bare, lagged) = (far("copper pipe"), far("lagged pipe"));
+    eprintln!("far end: bare {bare}, lagged {lagged} hundredths of a bar");
+    assert!(lagged > bare + 50, "bare {bare}, lagged {lagged}");
 }
 
 /// ADR 0425: a pipe between two burning boilers takes steam from the one that has water to give, whichever face it is on.

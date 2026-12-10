@@ -24,8 +24,8 @@ pub(super) const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::N
 
 #[derive(Default)]
 pub(super) struct Pipes {
-    /// Every pipe and pressure tank, by its cell, found as the machines are: whether it is a tank.
-    cells: BTreeMap<PileKey, bool>,
+    /// Every pipe and pressure tank, by its cell, found as the machines are: its block.
+    cells: BTreeMap<PileKey, u16>,
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
@@ -42,13 +42,11 @@ impl Server {
     /// What the edits did to the pipes (`changed`, or a save's edits): one put down joins, one taken away or built over
     /// leaves and pours out what it held. A steel boiler's inlet is a tank of the network (ADR 0430).
     pub(super) fn note_pipes(&mut self, changed: &[(Block, u16)]) {
-        let (pipe, tank) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"));
         for &(b, m) in changed {
             let k = key(b);
-            let is_tank = m == tank || engine::boiler::inlet(m);
-            if m == pipe || is_tank {
+            if pipes::is_cell(m) || engine::boiler::inlet(m) {
                 // (a cell that changes kind keeps its units)
-                self.pipes.stale |= self.pipes.cells.insert(k, is_tank) != Some(is_tank);
+                self.pipes.stale |= self.pipes.cells.insert(k, m) != Some(m);
             } else if self.pipes.cells.remove(&k).is_some() {
                 self.pipes.stale = true;
                 // (its steam and dew as water too, in whole units: the grains short of one stay on the net)
@@ -63,7 +61,7 @@ impl Server {
     /// or no longer over (one dug and laid again holds nothing).
     pub(super) fn pipe_burst(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) {
         let m = self.world.block(b);
-        if m != BLOCKS.id("copper pipe") && m != BLOCKS.id("pressure tank") || self.pipes.net.over(b).is_none() {
+        if !pipes::is_cell(m) || self.pipes.net.over(b).is_none() {
             return;
         }
         self.world.set_block(b, AIR);
@@ -92,10 +90,13 @@ impl Server {
         }
         let p = &mut self.pipes;
         // (a cell's dew is steam again: the grains are the same)
-        let cells: Vec<(Block, i64, bool, i64)> = p.cells.iter().map(|(&k, &tank)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), tank, p.net.steam(unkey(k)).unwrap_or(0))).collect();
+        let cells: Vec<(Block, i64, bool, i64)> = p.cells.iter().map(|(&k, &m)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), !pipes::is_pipe(m), p.net.steam(unkey(k)).unwrap_or(0))).collect();
         let loose = p.net.loose;
         (p.net, p.stale) = (pipes::Pipes::new(&cells), false);
         p.net.loose = loose;
+        for (&k, _) in p.cells.iter().filter(|c| pipes::is_lagged(*c.1)) {
+            p.net.lag(unkey(k));
+        }
     }
 
     /// A save's pipes' water and steam put back (after `note_pipes` of its edits); what was in a pipe no longer there
@@ -178,7 +179,10 @@ impl Server {
         if self.tick % TICK_HZ as u64 != 0 {
             return;
         }
-        self.pipes.net.cool();
+        // (the air at each cell as the look-at panel reads it, ADR 0XXX: the weather's, the warmth of fires near, the rock's in the ground; on
+        // a body without air its dust's. shortcut: a pipe in vacuum loses as in air at that temperature; radiation only there, when it matters)
+        let (world, weather) = (&self.world, self.weather.as_ref());
+        self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, weather, world.block_centre(b))).round() as i64);
         let mut left = self.boil();
         self.steam_up(&mut left);
         for (k, &n) in &left {
@@ -190,8 +194,7 @@ impl Server {
         self.book_steam(left.values().sum());
         // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
         // (of those `pipe_burst` takes, ADR 0430: an inlet over its pressure would hide a pipe that bursts)
-        let bursts = [BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank")];
-        let worst = self.pipes.net.cells().filter(|c| bursts.contains(&self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
+        let worst = self.pipes.net.cells().filter(|c| pipes::is_cell(self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
         self.pipes.burst.extend(worst.map(|c| c.0));
         let cells: Vec<(Block, i64)> = self.pipes.net.cells().filter(|c| c.1 > 0).collect();
         for (b, _) in cells {

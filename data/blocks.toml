@@ -2447,6 +2447,23 @@ pattern = "frame"
 metal = 0.8
 tip = ["Holds a block of water on the pipe line"]
 
+# Lagged pipe (ADR 0XXX): a copper pipe wrapped in plant fibre, a pipe in every other way, that loses a quarter of
+# a bare pipe's heat.
+
+[[block]]
+id = 831
+name = "lagged pipe"
+model = "lagged pipe"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.62, 0.40]
+colour2 = [0.60, 0.34, 0.20]
+pattern = "frame"
+metal = 0.6
+tip = ["A copper pipe wrapped in fibre: it keeps its steam and water hot"]
+
 # The electrolyser (Luna's water, air and suit, [number at merge, 2026-12-02]): an iron cell of glass-walled
 # baths over a hearth. It splits water into hydrogen and oxygen at 80 C and molten regolith at 1400 C; its works
 # (data/recipes.toml `machine`) run in it alone. shortcut: it runs on its hearth's fuel until there is electric

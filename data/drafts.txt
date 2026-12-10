@@ -635,6 +635,8 @@ data/models/pressure gauge.toml
 data/models/pressure gauge.png
 data/models/pressure tank.toml
 data/models/pressure tank.png
+data/models/lagged pipe.toml
+data/models/lagged pipe.png
 data/models/copper helmet.toml
 data/models/copper helmet.png
 data/models/copper chestplate.toml

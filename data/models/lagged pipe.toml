@@ -1,0 +1,151 @@
+# A draft lagged pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a copper pipe wrapped in plant fibre, its flanges bare); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 11.0, 11.0]
+size = [10, 10, 10]
+uv = [0, 0]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [19.5, 13.0, 13.0]
+size = [13, 6, 6]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [28.0, 12.0, 12.0]
+size = [3, 8, 8]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [20.5, 12.5, 12.5]
+size = [7, 7, 7]
+uv = [100, 0]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-0.5, 13.0, 13.0]
+size = [13, 6, 6]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [1.0, 12.0, 12.0]
+size = [3, 8, 8]
+uv = [38, 20]
+
+[[part.boxes]]
+at = [4.5, 12.5, 12.5]
+size = [7, 7, 7]
+uv = [60, 20]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 19.5, 13.0]
+size = [6, 13, 6]
+uv = [88, 20]
+
+[[part.boxes]]
+at = [12.0, 28.0, 12.0]
+size = [8, 3, 8]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [12.5, 20.5, 12.5]
+size = [7, 7, 7]
+uv = [32, 39]
+
+[[part]]
+name = "link-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, -0.5, 13.0]
+size = [6, 13, 6]
+uv = [60, 39]
+
+[[part.boxes]]
+at = [12.0, 1.0, 12.0]
+size = [8, 3, 8]
+uv = [84, 39]
+
+[[part.boxes]]
+at = [12.5, 4.5, 12.5]
+size = [7, 7, 7]
+uv = [0, 58]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, 19.5]
+size = [6, 6, 13]
+uv = [28, 58]
+
+[[part.boxes]]
+at = [12.0, 12.0, 28.0]
+size = [8, 8, 3]
+uv = [66, 58]
+
+[[part.boxes]]
+at = [12.5, 12.5, 20.5]
+size = [7, 7, 7]
+uv = [88, 58]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, -0.5]
+size = [6, 6, 13]
+uv = [0, 77]
+
+[[part.boxes]]
+at = [12.0, 12.0, 1.0]
+size = [8, 8, 3]
+uv = [38, 77]
+
+[[part.boxes]]
+at = [12.5, 12.5, 4.5]
+size = [7, 7, 7]
+uv = [60, 77]
