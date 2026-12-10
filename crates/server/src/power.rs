@@ -187,7 +187,7 @@ impl Server {
                     Kind::Dynamo { watts } => {
                         dynamos.push(key(b));
                         if self.elec.wanted(key(b)) {
-                            // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0XXX)
+                            // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
                             let d = self.shafts.drive(key(b)) as f64;
                             let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
                             turned += watts * if follows { d * d } else { d };

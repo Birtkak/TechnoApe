@@ -107,6 +107,7 @@ impl Server {
             saving: None,
             made: 0,
             removed: 0,
+            pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,
             save_owed: false,

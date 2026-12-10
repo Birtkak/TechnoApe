@@ -40,7 +40,7 @@ pub enum Kind {
     Rail,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
-    /// Takes `torque` N m while it works; full rate at `speed` rad/s. One that `follows` its speed (a generator's back-EMF, ADR 0XXX)
+    /// Takes `torque` N m while it works; full rate at `speed` rad/s. One that `follows` its speed (a generator's back-EMF, ADR 0434)
     /// takes its torque times its rate, nothing standing.
     Load { torque: f64, speed: f64, follows: bool },
 }
@@ -188,7 +188,7 @@ pub fn joins(id: u16, d: IVec3) -> bool {
 /// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
 /// nothing). The networks' rule, and `links::linked`'s for shafts.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    // (a load formed in a multiblock, the steel boiler's generator, is joined to the heart only: no shaft runs on out of it, ADR 0XXX)
+    // (a load formed in a multiblock, the steel boiler's generator, is joined to the heart only: no shaft runs on out of it, ADR 0434)
     let inner = |x: u16, y: u16| !(SHAFTS.of(x).is_some_and(Part::load) && crate::multiblocks::formed(x).is_some()) || crate::multiblocks::heart(y).is_some_and(|h| h.2);
     joins(a, d) && joins(b, -d) && inner(a, b) && inner(b, a)
 }
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(nets.len(), 4, "{nets:?}");
     }
 
-    /// ADR 0XXX: the steel boiler's generator is a load joined to the boiler's heart only: its shaft does not run on out of the boiler,
+    /// ADR 0434: the steel boiler's generator is a load joined to the boiler's heart only: its shaft does not run on out of the boiler,
     /// to a shaft in line past it or beside it; a dynamo, no multiblock's piece, still takes a shaft on any of its four sides.
     #[test]
     fn the_boilers_generator_is_joined_to_its_heart_only() {
@@ -503,7 +503,7 @@ mod tests {
         assert!(linked(id("dynamo"), id(shaft), a));
     }
 
-    /// ADR 0XXX: the boiler's generator follows its speed (its torque times its rate, nothing standing), so a boiler at 40 % of its
+    /// ADR 0434: the boiler's generator follows its speed (its torque times its rate, nothing standing), so a boiler at 40 % of its
     /// steam, whose 3200 N m standing never passes a plain load of its 3960 N m, starts it and turns it at a share of its speed.
     #[test]
     fn a_following_load_starts_under_a_weak_engine() {

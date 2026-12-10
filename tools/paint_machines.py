@@ -1072,7 +1072,7 @@ def boiler_inlet():
 
 
 def generator():
-    """A boiler casing with a dynamo's housing on one side: an iron round wound with copper, where the boiler's axle will turn it (ADR 0XXX)."""
+    """A boiler casing with a dynamo's housing on one side: an iron round wound with copper, where the boiler's axle will turn it (ADR 0434)."""
     m = Parts("generator")
     iron = lambda key: pc.metal(("generator", key), ramp="wrought iron")
     m.box((0, 0, 0), (32, 32, 25), plates(4.2))

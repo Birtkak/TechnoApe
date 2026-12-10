@@ -52,7 +52,7 @@ block = "dynamo"
 kind = "dynamo"
 watts = 200.0
 
-# The steel boiler's generator (ADR 0XXX): its shaft's 3000 W less a sixth, as the dynamo's.
+# The steel boiler's generator (ADR 0434): its shaft's 3000 W less a sixth, as the dynamo's.
 [[machine]]
 block = "boiler generator"
 kind = "dynamo"

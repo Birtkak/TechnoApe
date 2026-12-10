@@ -376,7 +376,8 @@ fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
 struct FxOut {
-    @builtin(position) clip: vec4f,
+    // invariant: the models' depth and lit passes meet with Equal
+    @builtin(position) @invariant clip: vec4f,
     @location(0) rel: vec3f,
     @location(1) normal: vec3f,
     @location(2) uvw: vec3f, // in the cube, 0..1 a side

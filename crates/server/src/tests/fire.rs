@@ -641,3 +641,33 @@ fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {
     assert!((held(&s, log) - top).abs() < 0.1, "the log floats");
     assert!(held(&s, iron) - floor < 0.1, "the iron on the floor");
 }
+
+/// The flint and steel (the developer, 2026-12-09): one strike lights a log or a campfire with fuel, no tinder needed,
+/// the tool worn a use each time; the ledger stays exact.
+#[test]
+fn a_flint_and_steel_lights_a_fire_at_one_strike_without_tinder() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    let fs = ITEMS.named("flint and steel").expect("an item");
+    l.send(ToServer::Chat("/give flint_and_steel 1".into()));
+    s.tick();
+    let k = (0..items::HOTBAR).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == fs)).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    s.world.set_block(at, BLOCKS.id("log"));
+    l.send(ToServer::Strike(at));
+    s.tick();
+    assert!(alight(&s, at), "the log struck alight");
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "worn a use");
+    s.burning = Default::default();
+    s.world.fires.clear();
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    l.send(ToServer::Strike(at));
+    s.tick();
+    assert!(furnace_of(&s, at).burning(), "the campfire lit");
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 2, "worn another");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}

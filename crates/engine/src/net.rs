@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_000C;
+pub const PROTOCOL: u32 = 0x7A_000D;
 
 impl ToServer {
     /// This build's first message.
@@ -256,8 +256,9 @@ pub enum ToClient {
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
     /// The live air where this player stands (W3, `weather::Weather::here`), every `AIR_EVERY` ticks on a
-    /// planet whose map keeps a climate.
-    Air(crate::weather::Here),
+    /// planet whose map keeps a climate; none where the body under it has no air grid (Luna: its flags, chimes and
+    /// wind stand still there, ADR 0431).
+    Air(Option<crate::weather::Here>),
     /// The creature kinds by index (rows of `data/creatures.toml`), once on join (ADR 0083).
     Kinds(Vec<String>),
     /// The animals near this player that are new to it or changed, and those it no longer sees (ADR 0083).

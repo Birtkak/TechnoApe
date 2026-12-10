@@ -1110,6 +1110,16 @@ Open: a glass lens in its recipe once glass can be made; far land is as coarse a
 - Open: a shield (no such item yet: blocking wants a damage model of hits from the front first); using a tool or
   food from the offhand; F onto the same item merges instead of swapping (the review, 2026-12-01).
 
+## The bucket
+
+### Held right click scoops; shift and right click pours [0432, 2026-12-09]
+The developer's call: with a bucket in hand, right click scoops the fluid aimed at and, held, scoops again every
+0.25 s until the bucket is full; only shift and right click pours what it holds before the face aimed at, so a
+click meant to scoop never empties it (`play::bucket_press`). The server judges each request as before (reach,
+a full bucket, a spectator). A pour that falls (water let go high up) lands after sqrt(2h/G) (`Server::pours`),
+booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
+Replaces: 0217's right click that poured a full bucket.
+
 ## No longer holds
 - 0375: a log laid by the look, not the side clicked, and turned by the server from its copy of the player (no log could
   be stood up by it) [0381].

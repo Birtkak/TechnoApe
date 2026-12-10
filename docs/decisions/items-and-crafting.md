@@ -1576,7 +1576,7 @@ The first three lines of part 4 of `docs/plans/power.md`.
   pressure never bursts and hides no pipe that does.
 - Not yet: the portable boiler's bucket following its fire's heat (power.md's Open); the steam taken costing the boiler heat.
 
-### The steel boiler's generator piece gives 2500 W by wire [0XXX, 2026-12-09]
+### The steel boiler's generator piece gives 2500 W by wire [0434, 2026-12-09]
 The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wire without a dynamo line beside it.
 - A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a second piece of the boiler's
   axle ports (`A`): either end, or both, may hold one. Formed it is the `boiler generator`, which drops the generator; parted, the

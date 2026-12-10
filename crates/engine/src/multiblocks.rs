@@ -372,7 +372,7 @@ mod tests {
         }
     }
 
-    /// A port takes each of its pieces: the steel boiler's axle ends a casing or a generator (ADR 0XXX), its two cells over its fire doors a
+    /// A port takes each of its pieces: the steel boiler's axle ends a casing or a generator (ADR 0434), its two cells over its fire doors a
     /// casing or an intake (ADR 0430), its top middle a casing or a safety valve, each formed into its own block.
     #[test]
     fn a_port_takes_each_of_its_pieces() {

@@ -357,6 +357,12 @@ fn fs_shade(i: FxOut) -> GOut {
     return o;
 }
 
+// the models' depth pass: nothing written but the depth, so `fs_model` lights only the face that is seen
+@fragment
+fn fs_model_depth(i: FxOut) -> GOut {
+    return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
+}
+
 @fragment
 fn fs_model(i: FxOut) -> GOut {
     if (i.a > 0u) { skip_proxy = PROXY_INST + i.a - 1u; }

@@ -530,7 +530,7 @@ fn a_steel_boiler_short_of_steam_turns_its_shaft_slower() {
     assert!(piped < full && told < 100, "a pipe line on its wall: {piped} rad/s, full {full}, told {told} %");
 }
 
-/// ADR 0XXX: a steel boiler with a generator in one axle port (with `both`, in each), `lamps` electric lamps on a cable at each one's outer
+/// ADR 0434: a steel boiler with a generator in one axle port (with `both`, in each), `lamps` electric lamps on a cable at each one's outer
 /// face; each second for 40 s its inlets topped up to `feed` units (the first, the other empty; None: both full). The watts all gave by wire
 /// over the last 10 s, and the work its shaft's loads took; the server and its boiler's heart and first generator's cells after. Over the
 /// whole run the wire never got more than the shaft gave its generators, less a sixth (2500 of 2970 W).
@@ -569,7 +569,7 @@ fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server
     (watts, work, s, heart, at(1))
 }
 
-/// ADR 0XXX: a full steel boiler's generator with 50 lamps (3000 W) asking gives its 2500 W, its boiler at its best point (half its
+/// ADR 0434: a full steel boiler's generator with 50 lamps (3000 W) asking gives its 2500 W, its boiler at its best point (half its
 /// speed); with only a cable on it nothing asks, and it is no load on the shaft. Its load follows its speed, so fed half its water it
 /// still turns and gives a share (about 1100 W at 0.5 rad/s), and a generator at each end, both asked, share the boiler.
 #[test]
@@ -586,7 +586,7 @@ fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
 }
 
-/// ADR 0XXX: the boiler parted, its generator is a generator piece again, no part of a shaft or the wires: its lamps get nothing.
+/// ADR 0434: the boiler parted, its generator is a generator piece again, no part of a shaft or the wires: its lamps get nothing.
 #[test]
 fn a_parted_boiler_leaves_its_generator_and_no_power() {
     let (_, _, mut s, heart, gen) = generator_run(50, None, false);

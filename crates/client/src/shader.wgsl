@@ -711,9 +711,12 @@ fn texel_heights(i: VOut) -> vec2f {
 // a pixel's footprint on the surface (`terrain_lit`'s `fpx`): taken where every pixel of the quad is still there
 fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 
+// Where a terrain pixel's light is worked out and by what (`terrain_lit`, and the light texels' requests).
 // `fpx` the pixel's footprint (`foot`), or below 0 for a pixel lit where it is: a still's `local` and `dir` are its
-// painting's and its face's index, not the grid's
-fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
+// painting's and its face's index, not the grid's. `ok`: lit at its light texel's middle, so the same as every
+// pixel of that texel (`key`); `emits`: a face that gives light, which takes none
+struct LitPt { key: vec4u, ok: bool, emits: bool, at: vec3f, ln: vec3f, bn: vec3f, n: vec3f, body: u32, k: f32 };
+fn lit_point(i: VOut, fpx: f32) -> LitPt {
     let c = chunks[i.ci];
     let body = (c.info >> 8u) & 255u;
     let look = looks[quad_id(i.mat)];
@@ -725,15 +728,20 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // as it draws them; far away, where a texel is smaller than a pixel, the light's are larger (`tx_k`). A slope
     // (its face is not the grid's) and a still keep the pixel's point.
     let b = g.bodies[body];
-    var lit_at = i.rel;
-    var bn = vec3f(0.0);
+    var o: LitPt;
+    o.at = i.rel;
+    o.bn = vec3f(0.0);
+    o.key = vec4u(0u);
+    o.k = 0.0;
     if (fpx >= 0.0 && !sloped) {
         let gr = body_grid(b);
         let gp = grid(c, i.local);
         let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), fpx);
         let gs = tx_snap(gp, i.dir / 2u, k);
+        o.key = vec4u(bitcast<vec3u>(gs), (i.ci << 3u) | i.dir);
+        o.k = k;
         let at = tx_point(c.info & 7u, gs, gr);
-        lit_at = i.rel + brot(b, at - tx_point(c.info & 7u, gp, gr));
+        o.at = i.rel + brot(b, at - tx_point(c.info & 7u, gp, gr));
         // the texel's tilt (the look pass): on level 0, near (a texel a light texel), not a plant lit as a mass
         if ((g.opt.x & 132u) == 128u && k == TEXELS && ((look.info >> 25u) & 1u) == 0u) {
             let a = i.dir / 2u;
@@ -743,9 +751,113 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
             let ev = vec3f(f32(a == 1u), f32(a == 2u), f32(a == 0u)) / TEXELS;
             let tu = normalize(brot(b, tx_point(c.info & 7u, gs + eu, gr) - at));
             let tv = normalize(brot(b, tx_point(c.info & 7u, gs + ev, gr) - at));
-            bn = normalize(n - (h.x * tu + h.y * tv) * f32((g.opt.x >> 8u) & 15u) * 0.5);
+            o.bn = normalize(n - (h.x * tu + h.y * tv) * f32((g.opt.x >> 8u) & 15u) * 0.5);
         }
     }
+    o.ok = fpx >= 0.0 && !sloped;
+    o.emits = ((look.info >> 24u) & 1u) == 1u;
+    // a plant lit as one mass (ADR 0090): the direct light takes its normal bent half way toward up, so the sun
+    // side is not lime and the far side not black (its volume is its shade, `ao`); the G-buffer keeps the true
+    // normal for the bounce and the denoiser
+    o.ln = n;
+    if (((look.info >> 25u) & 1u) == 1u) { o.ln = normalize(n + normalize(i.rel - b.ctr.xyz) * 0.5); }
+    o.n = n;
+    o.body = body;
+    return o;
+}
+
+// ---- the light texels' table (ADR 0433) ----
+// Every pixel of one light texel works out the same light (ADR 0108), and near the ground a texel covers tens to
+// hundreds of pixels, each tracing the same shadow and lamp rays. So the land's pixels first ask for their texel
+// (`fs_land_request`, after the depth prepass, where they are seen): the first to ask puts it in the table, and
+// `tl_light` works each asked texel's light out once; the lit pass then takes it from there (`tl_find`). A texel not
+// in the table (full, too long a probe, a pixel lit where it is) works its own out as before.
+// tl_h: [0] the texels asked for, then a hash a slot (0 empty); tl_idx: a slot's texel, plus one (0 none)
+@group(0) @binding(29) var<storage, read_write> tl_h: array<atomic<u32>>;
+@group(0) @binding(30) var<storage, read_write> tl_idx: array<u32>;
+struct TlEnt { key: vec4u, at: vec4f, ln: vec4f, bn: vec4f, r: vec4f };
+@group(0) @binding(31) var<storage, read_write> tl_ent: array<TlEnt>;
+// slots (a power of two) and texels; gpu.rs TL_SLOTS and TL_TEXELS
+const TL_SLOTS: u32 = 1048576u;
+const TL_TEXELS: u32 = 262144u;
+// the slots tried from a texel's own on
+const TL_PROBE: u32 = 8u;
+fn tl_hash(k: vec4u) -> u32 {
+    var h = k.x * 0x9e3779b1u ^ (k.y + 0x7f4a7c15u) * 0x85ebca77u;
+    h = (h ^ (h >> 15u)) * 0xc2b2ae3du ^ k.z * 0x27d4eb2fu;
+    h = (h ^ (h >> 13u)) * 0x165667b1u ^ k.w * 0x9e3779b1u;
+    return (h ^ (h >> 16u)) | 1u;
+}
+// a texel asked for: put in the table with what its light needs, unless it is there already
+fn tl_request(lp: LitPt) {
+    let h = tl_hash(lp.key);
+    for (var j = 0u; j < TL_PROBE; j++) {
+        let s = 1u + ((h + j) & (TL_SLOTS - 1u));
+        let was = atomicCompareExchangeWeak(&tl_h[s], 0u, h);
+        if (was.exchanged) {
+            let e = atomicAdd(&tl_h[0], 1u);
+            if (e < TL_TEXELS) {
+                tl_ent[e] = TlEnt(lp.key, vec4f(lp.at, bitcast<f32>(lp.body)), vec4f(lp.ln, 0.0), vec4f(lp.bn, 0.0), vec4f(0.0));
+                tl_idx[s - 1u] = e + 1u;
+            } else {
+                tl_idx[s - 1u] = 0u;
+            }
+            return;
+        }
+        // there already (or another texel of the same hash, which `tl_find` tells apart)
+        if (was.old_value == h) { return; }
+    }
+}
+// its texel's light from the table, if it was asked for there
+fn tl_find(key: vec4u, l: ptr<function, Light>) -> bool {
+    let h = tl_hash(key);
+    for (var j = 0u; j < TL_PROBE; j++) {
+        let s = 1u + ((h + j) & (TL_SLOTS - 1u));
+        let v = atomicLoad(&tl_h[s]);
+        if (v == 0u) { return false; }
+        if (v == h) {
+            let e = tl_idx[s - 1u];
+            if (e != 0u && all(tl_ent[e - 1u].key == key)) {
+                let r = tl_ent[e - 1u].r;
+                *l = Light(r.xyz, r.w, tl_ent[e - 1u].bn.w);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+// whether a pixel's texel goes through the table: lit at the texel's middle, and the light texel two pixels or
+// more across (smaller ones gain little from it and would fill it; the far land, drawn without a depth prepass,
+// never asks, so it does not look either)
+fn tl_worth(lp: LitPt, fpx: f32) -> bool { return lp.ok && lp.k > 0.0 && lp.k * fpx < 0.5; }
+// a land pixel asks for its texel; after the depth prepass, so only what is seen asks
+@fragment
+@early_depth_test(force)
+fn fs_land_request(i: VOut) -> GOut {
+    let fpx = foot(i.rel);
+    let lp = lit_point(i, fpx);
+    let ask = tl_worth(lp, fpx) && !lp.emits;
+    if (ask) { tl_request(lp); }
+    return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
+}
+// each texel asked for, its light worked out once
+@compute @workgroup_size(64)
+fn tl_light(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x >= min(atomicLoad(&tl_h[0]), TL_TEXELS)) { return; }
+    let e = tl_ent[id.x];
+    bump_n = e.bn.xyz;
+    let l = light(e.at.xyz, e.ln.xyz, bitcast<u32>(e.at.w));
+    tl_ent[id.x].r = vec4f(l.l, l.sun);
+    tl_ent[id.x].bn.w = l.day;
+}
+// ---- end of the light texels' table ----
+
+// a terrain pixel lit (`fpx` as `lit_point`'s)
+fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
+    let lp = lit_point(i, fpx);
+    let body = lp.body;
+    let n = lp.n;
+    let look = looks[quad_id(i.mat)];
     var col = col_in;
     // the planet's lying snow (ADR 0076, the air grid's per column): white over what faces up, the face's own
     // pattern showing through where it lies thin
@@ -772,11 +884,14 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // a plant lit as one mass (ADR 0090): the direct light takes its normal bent half way toward up, so the sun
     // side is not lime and the far side not black (its volume is its shade, `ao`); the G-buffer keeps the true
     // normal for the bounce and the denoiser
-    var ln = n;
-    if (((look.info >> 25u) & 1u) == 1u) { ln = normalize(n + normalize(i.rel - g.bodies[body].ctr.xyz) * 0.5); }
-    bump_n = bn;
-    let l = light(lit_at, ln, body);
-    bump_n = vec3f(0.0);
+    // (from the light texels' table when its texel was asked for there, `tl_find`)
+    var l: Light;
+    let found = refl_quad_ok && g.n_lamps.w != 0u && tl_worth(lp, fpx) && tl_find(lp.key, &l);
+    if (!found) {
+        bump_n = lp.bn;
+        l = light(lp.at, lp.ln, body);
+        bump_n = vec3f(0.0);
+    }
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }
