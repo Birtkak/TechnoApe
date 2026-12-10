@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_000E;
+pub const PROTOCOL: u32 = 0x7A_000F;
 
 impl ToServer {
     /// This build's first message.
@@ -169,6 +169,9 @@ pub enum ToServer {
     /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0420): a name of 1 to
     /// `cut::NAME` characters, at most `cut::DESIGNS` designs. Answered by `Designs`.
     Design { name: String, shape: Option<crate::cut::Shape> },
+    /// The cable cell this player looks at, or none (ADR 0XXX): sent as it changes. The server keeps it while it is within
+    /// `items::BENCH_REACH` of the feet when it comes (one further is ignored) and answers with `Cable`.
+    Look(Option<Block>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -372,6 +375,10 @@ pub enum ToClient {
     /// takes, percent; to everyone once a second as they change and all of them to a joining client.
     /// (100, 100): nothing of them holds it back, or it is gone. Its fire the client knows (`Fires`, `Heats`).
     Boilers(Vec<(Block, u8, u8)>),
+    /// The cable cell this player looks at (`ToServer::Look`, ADR 0XXX), after a power step that changed its reading and
+    /// once when the look is set: the flow through it, its limit and its loss, W, and its run's heat, percent (smoking
+    /// from 50). To that player only.
+    Cable { at: Block, flow: f32, limit: f32, loss: f32, heat: u8 },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -596,6 +603,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, ..)| ok(b) && *fill <= 100),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
+        ToClient::Cable { at, flow, limit, loss, heat } => ok(at) && [flow, limit, loss].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
@@ -1137,6 +1145,36 @@ mod tests {
             ] {
                 assert!(!fits(&w, &m), "{m:?}");
             }
+        }
+    }
+
+    /// ADR 0XXX: a cable's look and its reading ride the wire; a reading of a cell the world lacks, a heat over 100 or a
+    /// number not finite does not fit.
+    #[test]
+    fn a_cable_look_and_its_reading_ride_the_wire() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let client: Link<ToServer, ToClient> = tcp(TcpStream::connect(addr).unwrap()).unwrap();
+        let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
+        let at = Block { body: 0, face: 3, pos: IVec3::new(5, 7, 9) };
+        let reading = ToClient::Cable { at, flow: 2100.0, limit: 3600.0, loss: 84.5, heat: 60 };
+        for m in [ToServer::Look(Some(at)), ToServer::Look(None)] {
+            client.send(m.clone());
+            assert_eq!(server.rx.recv().unwrap(), m);
+        }
+        server.send(reading.clone());
+        assert_eq!(client.rx.recv().unwrap(), reading);
+        let w = crate::world::World::new(1536, 64, 1337);
+        assert!(fits(&w, &reading));
+        let bad = [
+            ToClient::Cable { at: Block { body: 9, ..at }, flow: 1.0, limit: 1.0, loss: 0.0, heat: 0 },
+            ToClient::Cable { at, flow: 1.0, limit: 1.0, loss: 0.0, heat: 101 },
+            ToClient::Cable { at, flow: f32::NAN, limit: 1.0, loss: 0.0, heat: 0 },
+            ToClient::Cable { at, flow: 1.0, limit: f32::INFINITY, loss: 0.0, heat: 0 },
+            ToClient::Cable { at, flow: 1.0, limit: 1.0, loss: -1.0, heat: 0 },
+        ];
+        for m in bad {
+            assert!(!fits(&w, &m), "{m:?}");
         }
     }
 

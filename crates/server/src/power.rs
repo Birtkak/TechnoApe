@@ -443,14 +443,54 @@ impl Server {
         given
     }
 
-    /// The run cable cell `b` is in, at the last step (ADR 0438): the flow through it, W (unsigned), its limit and its
-    /// loss, W. None for a cell in no run (a machine, a junction, a dead end), while the networks are stale, or before
-    /// its network is stepped once since it was built.
-    pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64)> {
+    /// What cable cell `b` reads at the last step (ADR 0438, 0XXX): the flow through its run, W (unsigned), its limit and
+    /// its loss, W, and the heat of the run's weak cell, 0 to 1. A cell that is a node (a junction, a dead end, one beside
+    /// a machine) reads the edge at it with the greatest flow over its limit; one with no edge 0 W at its own limit. None
+    /// for a cell that is no cable, while the networks are stale, or before its network is stepped once since it was built.
+    pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64, f64)> {
+        let Some(Kind::Wire { carries, .. }) = MACHINES.of(self.world.block(b)).map(|m| m.kind) else { return None };
         let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&b))?;
-        let At::Run(e) = net.graph.at[net.cells.iter().position(|c| *c == b)?] else { return None };
-        let (f, edge) = (net.flow[e], &net.graph.edges[e]);
-        Some((f.abs(), edge.carries, edge.loss(f)))
+        let g = &net.graph;
+        let x = |e: usize| net.flow[e].abs() / g.edges[e].carries;
+        let worst = match g.at[net.cells.iter().position(|c| *c == b)?] {
+            At::Run(e) => Some(e),
+            At::Node(n) => (0..g.edges.len()).filter(|&e| g.edges[e].a == n || g.edges[e].b == n).max_by(|&p, &q| x(p).total_cmp(&x(q))),
+            At::Idle => None,
+        };
+        let Some(e) = worst else { return Some((0.0, carries, 0.0, 0.0)) };
+        let (f, edge) = (net.flow[e], &g.edges[e]);
+        let heat = edge.weak.and_then(|w| self.elec.heat.get(&key(net.cells[w]))).copied().unwrap_or(0.0);
+        Some((f.abs(), edge.carries, edge.loss(f), heat))
+    }
+
+    /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0XXX): kept while within `items::BENCH_REACH`
+    /// of its feet (the reach `Use` checks), one further or of no cell ignored; its reading sent at once if there is one.
+    pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {
+        let c = &mut self.clients[i];
+        if at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world) || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH) {
+            return;
+        }
+        (c.look, c.told_cable) = (at, None);
+        self.tell_cable(i);
+    }
+
+    /// Every looking client's reading after a power step (ADR 0XXX).
+    pub(super) fn tell_cables(&mut self) {
+        if self.tick % TICK_HZ as u64 == 0 {
+            (0..self.clients.len()).for_each(|i| self.tell_cable(i));
+        }
+    }
+
+    /// Client i's looked-at cable's reading, sent when it differs from the last sent it; none sends nothing, the look kept.
+    fn tell_cable(&mut self, i: usize) {
+        let Some(at) = self.clients[i].look else { return };
+        let Some((f, l, loss, h)) = self.cable_flow(at) else { return };
+        let r = (f as f32, l as f32, loss as f32, (h * 100.0).round() as u8);
+        let c = &mut self.clients[i];
+        if c.told_cable != Some(r) {
+            c.told_cable = Some(r);
+            c.link.send(ToClient::Cable { at, flow: r.0, limit: r.1, loss: r.2, heat: r.3 });
+        }
     }
 
     /// The energy every store holds now, J.

@@ -14,6 +14,8 @@
 //!   drop a n            throw n from slot a     take dx dy dz k a n  n from slot k of the pile there to a
 //!   put a dx dy dz k n  n from slot a to slot k of the pile there  grab item a n  creative's grid: n into a
 //!   sort                the pack's rows merged and in the item list's order, as the inventory's Sort
+//! Cables (ADR 0XXX): `look dx dy dz` also asks for that cell's cable reading; `report` gives the last as `cable`,
+//! [flow, limit, loss, heat %] (null without).
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
@@ -265,6 +267,8 @@ pub struct Bot {
     /// Its own look as the server last said (`ToClient::Looks`, ADR 0212), and how many others its last `Near` held.
     pub look: Option<String>,
     pub near: usize,
+    /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0XXX): flow, limit, loss, W, and heat percent.
+    cable: Option<(f32, f32, f32, u8)>,
 }
 
 /// A world told apart by its welcome: seed, every body's columns and map hash, generation (the grid's too, ADR 0131).
@@ -309,7 +313,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -501,6 +505,8 @@ impl Bot {
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
                 Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_)) => {}
+                // the looked-at cable's reading (ADR 0XXX), for the next report
+                Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
@@ -693,6 +699,8 @@ impl Bot {
                 let flat = to.reject_from(up);
                 let pitch = to.dot(up).atan2(flat.length()).clamp(-1.55, 1.55) as f32;
                 self.link.send(ToServer::Input(Input { fwd: flat.normalize_or(DVec3::X).as_vec3().to_array(), pitch, ..Default::default() }));
+                // and asks for that cell's cable reading (ADR 0XXX)
+                self.link.send(ToServer::Look(Some(w.block_at(self.feet() + *d))));
             }
             Cmd::Pick(d) => {
                 self.seq += 1;
@@ -709,7 +717,7 @@ impl Bot {
             }
             Cmd::Report => {
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{},\"shown\":[{}]}}",
+                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{},\"cable\":{},\"shown\":[{}]}}",
                     self.name,
                     self.start.elapsed().as_secs_f64(),
                     self.pos.x,
@@ -731,6 +739,7 @@ impl Bot {
                     self.spectator,
                     self.look.as_ref().map_or("null".into(), |l| format!("{l:?}")),
                     self.near,
+                    self.cable.map_or("null".into(), |c| format!("[{:.1},{:.1},{:.1},{}]", c.0, c.1, c.2, c.3)),
                     // each cell's pile, holder or sign as it was told: a sign's lines, else the things' names
                     self.piles.iter().map(|(k, s)| {
                         let text = if s.iter().flatten().any(engine::signs::is_text) { engine::signs::read(s).join("|") } else { s.iter().flatten().map(|st| format!("{} {}", st.n, ITEMS.name(st.item))).collect::<Vec<_>>().join(", ") };
@@ -983,6 +992,24 @@ mod tests {
         let want = ["ape chimp blue", "ape gorilla white"][engine::net::look_of(1, "one", 2)];
         assert!(report.contains(&format!("\"look\":\"{want}\"")), "{report}");
         assert!(report.contains("\"near\":1"), "{report}");
+    }
+
+    /// ADR 0XXX: `look` at a cable cell asks the server for its reading, and the next report carries it: a cable between an
+    /// empty flywheel and a lamp carries nothing of its 3600 W.
+    #[test]
+    fn a_bot_looking_at_a_cable_reports_its_reading() {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || Server::new(256, 32, 1, rx).run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false)));
+        let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
+        let (c, s) = local();
+        tx.send(s).unwrap();
+        let mut bot = Bot::new("one", c);
+        let id = |n: &str| engine::blocks::BLOCKS.id(n);
+        let script = format!("spawn 0 {h} 0; wait 0.5; place 1 0.5 0 {}; place 2 0.5 0 {}; place 3 0.5 0 {}; wait 2.5; look 2 0.5 0; wait 0.5; report", id("electric flywheel"), id("copper cable"), id("electric lamp"));
+        let mut out = Vec::new();
+        bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
+        let report = out.iter().find(|l| l.contains("\"pos\"")).expect("a report");
+        assert!(report.contains("\"cable\":[0.0,3600.0,0.0,0]"), "{report}");
     }
 
     #[test]

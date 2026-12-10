@@ -45,7 +45,7 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] Thick cable and the bus bar beside today's thin cable (ADR 0439)
 - [x] A cable over its limit heats, smokes, melts and can set fire to what burns beside it (ADR 0440)
 - [x] Short supply: every machine slows alike and lamps dim (ADR 0442)
-- [ ] A cable looked at reads its flow, its limit and its loss, in watts
+- [x] A cable looked at reads its flow, its limit and its loss, in watts (ADR 0XXX)
 
 ## 6. The journal and the guides
 - [ ] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the

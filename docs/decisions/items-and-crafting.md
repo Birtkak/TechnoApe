@@ -1728,6 +1728,24 @@ Alternatives rejected: lamps lit only at their full power (0365's); a lamp's lig
 smoothly (a block a level keeps the light data as it is).
 Replaces: 0365's lamp lit only at its full power.
 
+### A cable looked at reads its flow, its limit and its loss [0XXX, 2026-12-10]
+Line 6 of part 5 of `docs/plans/power.md`, on 0438's flows and 0440's heat.
+- Asked for, not told to all (the design's "a client receives only the gauges it subscribes to"): `ToServer::Look(Option<Block>)`
+  is the cable cell a client looks at, sent as it changes (onto a cable cell, another one, off cable). The server keeps it while
+  the cell is within `items::BENCH_REACH` (6 m, the reach `Use` checks) of the feet when it comes; one further is ignored and the
+  look before it kept. After each power step, and once at once when the look is set, it sends that client `ToClient::Cable { at,
+  flow, limit, loss, heat }` (W, heat in percent) when the reading differs from the last it sent it. A cell that is no cable now,
+  or has no reading (before its network's first solve, while it is built again), sends nothing and the look is kept; a client
+  that leaves takes its look with it. Both last in their enums; `PROTOCOL` 0x7A_000F.
+- What a cell reads (`Server::cable_flow`): a run cell its run; a cable cell that is a node (a junction, a dead end, one beside a
+  machine) the edge at it with the greatest flow over its limit, a node with no edge 0 W at its own limit; with the heat of that
+  edge's weak cell (0 cool). A mixed run's limit is its thinnest cell's.
+- The look-at line: `Carries up to 3600 W by wire, ` with no reading for the cell (its own limit), else `Carries 2100 of 3600 W
+  by wire, loses 84 W, `, then `warming, ` when hot and `smoking, ` from 50 %. Whole watts. The client forgets a reading when
+  its look leaves that cell. A bot's `look dx dy dz` sends the look too; its `report` carries the last reading as `cable`.
+Alternatives rejected: every reading to every client once a second (a cost for each cable nobody looks at); the reading worked
+out on the client (it has no flows).
+
 ## No longer holds
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
   melted cable is destroyed, the heat saved, a sizzle and a snap played (0441).
