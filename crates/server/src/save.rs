@@ -62,7 +62,7 @@ const STEAM_BIT: u32 = 1 << 26;
 const CHARGE_BIT: u32 = 1 << 25;
 /// `next`'s bit that says the cables' heat (ADR 0441) follows the stores' charge.
 const CABLE_HEAT_BIT: u32 = 1 << 24;
-/// `next`'s bit that says the heat of the pipes' water (ADR 0XXX) follows the cables' heat.
+/// `next`'s bit that says the heat of the pipes' water (ADR 0445) follows the cables' heat.
 const PIPE_HEAT_BIT: u32 = 1 << 23;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
@@ -171,7 +171,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// written only when a cable is hot.
     #[serde(skip)]
     pub cable_heat: Vec<(Block, f64)>,
-    /// The heat of the water in the pipes (ADR 0XXX), units x C by cell, after the cables' heat, flagged by `PIPE_HEAT_BIT`;
+    /// The heat of the water in the pipes (ADR 0445), units x C by cell, after the cables' heat, flagged by `PIPE_HEAT_BIT`;
     /// written only when a pipe holds water. A save without it loads its pipes' water at `pipes::COLD`.
     #[serde(skip)]
     pub pipe_heat: Vec<(Block, i64)>,
@@ -782,7 +782,7 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the heat of the pipes' water (ADR 0XXX), flagged in `next`
+                                                                                                                                        // the heat of the pipes' water (ADR 0445), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & PIPE_HEAT_BIT != 0 {
                                                                                                                                             s.rigid.next &= !PIPE_HEAT_BIT;
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {

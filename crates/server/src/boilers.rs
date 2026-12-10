@@ -147,7 +147,7 @@ impl Server {
                 continue;
             }
             let hot = self.furnaces.get(&k).is_some_and(|f| f.burning() && f.heat >= 100.0);
-            // (hot feed boils more: its inlets' water's temperature, ADR 0XXX)
+            // (hot feed boils more: its inlets' water's temperature, ADR 0445)
             let inlets = boiler::inlets(&self.world, b);
             let (w, h) = inlets.iter().fold((0, 0), |(w, h), c| (w + self.pipes.net.units(*c).unwrap_or(0), h + self.pipes.net.heat(*c).unwrap_or(0)));
             let feed = if w > 0 { h.div_euclid(w) } else { engine::pipes::COLD };

@@ -691,7 +691,7 @@ fn the_boil_costs() {
     eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
-/// Timing, by hand (ADR 0XXX): 10,000 pipes of hot water in the open on a baked Terra with its weather, a second's cooling through the
+/// Timing, by hand (ADR 0445): 10,000 pipes of hot water in the open on a baked Terra with its weather, a second's cooling through the
 /// server's own air (`cool_pipes`, `World::block_temp` with the live air), ms.
 /// `cargo test -p server --lib --release -- machines::the_pipes_cooling_costs --ignored --nocapture`
 #[test]
@@ -867,7 +867,7 @@ fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
     assert_eq!(back.water_ledger(), ledger, "the ledger the same");
 }
 
-/// ADR 0XXX: a steel boiler whose inlets hold water at 100 C boils more in a minute than one fed at 20 C, by about water's heat
+/// ADR 0445: a steel boiler whose inlets hold water at 100 C boils more in a minute than one fed at 20 C, by about water's heat
 /// (103 to 91 a second).
 #[test]
 fn a_steel_boiler_fed_hot_water_boils_more() {
@@ -893,7 +893,7 @@ fn a_steel_boiler_fed_hot_water_boils_more() {
     assert!(cold > 0 && (hot * 91 - cold * 103).abs() <= cold * 103 / 50, "{cold} cold, {hot} hot");
 }
 
-/// ADR 0XXX: a save keeps the temperature of a pipe's water; one written without it loads its water at `pipes::COLD`.
+/// ADR 0445: a save keeps the temperature of a pipe's water; one written without it loads its water at `pipes::COLD`.
 #[test]
 fn a_save_keeps_the_heat_of_the_water_in_the_pipes() {
     let (mut s, _l) = server_with(0);
@@ -1259,7 +1259,7 @@ fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
     assert!(back > 0, "the water came back to the boiler: {} boiled, {} in the pipes", s.pipes.boiled, s.pipes.net.held());
 }
 
-/// ADR 0XXX: a line of lagged pipe from a burning boiler holds more steam at its far end than the same line bare, after the same
+/// ADR 0445: a line of lagged pipe from a burning boiler holds more steam at its far end than the same line bare, after the same
 /// seconds; the ledger exact.
 #[test]
 fn a_lagged_line_holds_more_steam_at_its_far_end() {
@@ -1395,7 +1395,7 @@ fn pipes_over_sixteen_bar_burst() {
     }
 }
 
-/// ADR 0XXX: three pipes of steam at about 15 bar with a safety valve beside the middle one: the valve lets out what is over 13
+/// ADR 0445: three pipes of steam at about 15 bar with a safety valve beside the middle one: the valve lets out what is over 13
 /// bar to the air, the line stands, the ledger exact, everyone told the pressure it blew at. At about
 /// 12 bar it lets nothing out. (A valve lets out only its own cell's steam: a line already past 16 bar bursts at its far cells.)
 #[test]

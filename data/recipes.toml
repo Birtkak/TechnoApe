@@ -1230,7 +1230,7 @@ grid = ["PPP"]
 key = { P = "copper plate" }
 out = ["copper pipe", 3]
 
-# Lagged pipe (ADR 0XXX): three pipes wrapped in plant fibre at the workbench.
+# Lagged pipe (ADR 0445): three pipes wrapped in plant fibre at the workbench.
 [[recipe]]
 name = "lagged pipe"
 grid = ["FFF", "PPP"]

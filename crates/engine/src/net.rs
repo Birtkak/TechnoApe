@@ -363,7 +363,7 @@ pub enum ToClient {
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
     /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
     /// each its fill, percent, its pressure over the air's and its steam's (ADR 0425), hundredths of a bar; (0, 0, 0) an empty
-    /// pipe or one gone; and its water's temperature, whole C (ADR 0XXX; 0 with no water).
+    /// pipe or one gone; and its water's temperature, whole C (ADR 0445; 0 with no water).
     Pipes(Vec<(Block, u8, u16, u16, i16)>),
     /// BlockCutter pieces' entries (ADR 0420, `cut::Cuts`): the whole table to a joining client, each new one to
     /// everyone as it is made, before any edit that puts it in a cell.

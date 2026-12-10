@@ -29,7 +29,7 @@ pub(super) struct Pipes {
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
-    /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, and its water's temperature, C (ADR 0XXX), as
+    /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, and its water's temperature, C (ADR 0445), as
     /// everyone was last told it (`ToClient::Pipes`).
     pub(super) told: BTreeMap<PileKey, (u8, u16, u16, i16)>,
     /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
@@ -174,7 +174,7 @@ impl Server {
     }
 
     /// The pipes' second of cooling (`pipes::Pipes::cool`), by the air at each cell that holds steam or warm water as the look-at panel
-    /// reads it (ADR 0XXX): the weather's, the warmth of hot blocks near, the rock's in the ground; on a body without air its dust's.
+    /// reads it (ADR 0445): the weather's, the warmth of hot blocks near, the rock's in the ground; on a body without air its dust's.
     /// shortcut: a pipe in vacuum loses as in air at that temperature; radiation only there, when it matters.
     pub(super) fn cool_pipes(&mut self) {
         let (world, weather) = (&self.world, self.weather.as_ref());
@@ -182,7 +182,7 @@ impl Server {
     }
 
     /// Once a second, after the boilers' steam and before the look for bursts, each pipe or tank holding steam with a safety valve
-    /// face to face lets out what is over the valve's pressure (`pipes::VALVE_BAR`, ADR 0XXX) to the air's water, as a steel boiler's
+    /// face to face lets out what is over the valve's pressure (`pipes::VALVE_BAR`, ADR 0445) to the air's water, as a steel boiler's
     /// unused steam goes. Returns the pressure each one let out at, hundredths of a bar.
     fn vent(&mut self) -> BTreeMap<PileKey, i64> {
         let valve = BLOCKS.id("safety valve");

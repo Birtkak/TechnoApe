@@ -525,7 +525,9 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
             n = rippled(i, n0, v, p, vec2f(0.0), t, k);
         }
     }
+    lamp_one = (g.opt.x & 1048576u) != 0u;
     let l = light(i.rel, n, i.body);
+    lamp_one = false;
     let cosv = max(dot(n, v), 0.0);
     let fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0); // a sheen even looking straight down: the surface shows
     // the water's own light, scattered back from inside it

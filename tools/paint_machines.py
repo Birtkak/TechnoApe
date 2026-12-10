@@ -1032,7 +1032,7 @@ def safety_valve():
     m = Parts("safety valve")
     m.box((0, 0, 0), (32, 28, 32), plates(4.2))
     valve(m, 28)
-    # (it blows off as the boiler's does when a pipe beside it lets steam out through it, ADR 0XXX)
+    # (it blows off as the boiler's does when a pipe beside it lets steam out through it, ADR 0445)
     return m.write("hematite", "a riveted steel block with a weighted bronze safety valve on it", more=BLOWS % (10, "steam blast", "steam.valve"))
 
 
@@ -1669,7 +1669,7 @@ def copper_pipe():
 
 
 def lagged_pipe():
-    """The copper pipe's shape (ADR 0XXX) wrapped in plant fibre: its joint and its arms bound in woven reed, the copper flanges bare."""
+    """The copper pipe's shape (ADR 0445) wrapped in plant fibre: its joint and its arms bound in woven reed, the copper flanges bare."""
     m = Parts("lagged pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
     def fibre(face, x, y, w, h):

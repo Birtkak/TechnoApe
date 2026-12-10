@@ -2447,7 +2447,7 @@ pattern = "frame"
 metal = 0.8
 tip = ["Holds a block of water on the pipe line"]
 
-# Lagged pipe (ADR 0XXX): a copper pipe wrapped in plant fibre, a pipe in every other way, that loses a quarter of
+# Lagged pipe (ADR 0445): a copper pipe wrapped in plant fibre, a pipe in every other way, that loses a quarter of
 # a bare pipe's heat.
 
 [[block]]

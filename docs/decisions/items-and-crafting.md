@@ -1509,7 +1509,7 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
 - **It cools**: once a second a cell's steam loses 1/128 to water in that cell (through `dew`, the grains not yet a
   unit); a cell with no room left condenses all of it. Measured in the tests: a level line held at 10 bar at its first
   cell keeps about half of it at 30 blocks (4.3 of 8.6 bar) and none at 90. The share follows the air and lagging since
-  0XXX.
+  0445.
 - **A boiler makes it**: once a second a pipe or tank beside a boiler whose fire burns at 100 C or more takes whole
   units up to the boiler's own pressure, at most what the fire boils (91 units a second at 300 kW: a block in about
   45 s at the steel boiler's full fire), out of the boiler's bucket. The condensed water that reaches the cell
@@ -1521,7 +1521,7 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   The save keeps steam in its own tail; looking at a pipe or tank shows its steam's pressure and temperature (the
   temperature that pressure boils at: `boiler::heat_of`).
 - Not yet: a machine that takes steam; the boiler's heat and shaft paying for the steam it gives; a pipe that bursts
-  (0427). A vent or valve, hot water keeping its heat in a pipe, and the air's own temperature and lagging: built by 0XXX.
+  (0427). A vent or valve, hot water keeping its heat in a pipe, and the air's own temperature and lagging: built by 0445.
 
 ### A pipe or tank over its pressure bursts [0427, 2026-12-09]
 The last line of the power plan's pipes (`docs/plans/power.md` part 2).
@@ -1542,7 +1542,7 @@ The last line of the power plan's pipes (`docs/plans/power.md` part 2).
 - Looking at a pipe or tank that holds steam shows what it holds.
 - Two kinds, two constants; a field of the block's row when a third kind of pipe comes.
 
-### A pipe's heat follows its air and lagging; hot water keeps its heat; a safety valve lets steam out [0XXX, 2026-12-10]
+### A pipe's heat follows its air and lagging; hot water keeps its heat; a safety valve lets steam out [0445, 2026-12-10]
 The last open line of the power plan's pipes (`docs/plans/power.md` part 2). Every number here is a default waiting on play.
 - **Steam cools by its air**: once a second a cell's steam loses steam x (T - T_air) / (160 x 128) grains (`pipes::DT_REF`), T the
   whole C its pressure boils at (`boiler::heat_of` in integers), at least a grain while it is hotter than its air, none when the air
@@ -1808,7 +1808,7 @@ out on the client (it has no flows).
   line joined to a wall pipe shares its steam (0430).
 - 0402's steam up or not for the steel boiler's shaft: its torque follows its share of steam (0430).
 - 0425's "a cell's steam loses 1/128 a second", whatever the air: the share follows how much hotter it is than its air, a
-  lagged pipe a quarter (0XXX); and 0430's 91 units a second at 300 kW, whatever the feed: more with hot feed (0XXX).
+  lagged pipe a quarter (0445); and 0430's 91 units a second at 300 kW, whatever the feed: more with hot feed (0445).
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
   column (0424).

@@ -183,7 +183,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
                 let holds = if engine::pipes::is_pipe(m) { engine::pipes::BURST_PIPE } else { engine::pipes::BURST_TANK } / 100;
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
-                // (and its water's temperature, ADR 0XXX)
+                // (and its water's temperature, ADR 0445)
                 let warm = if fill > 0 { format!("water at {temp} C, ") } else { String::new() };
                 format!("{fill}% full of water at {:.2} bar, {warm}{steam}", bar as f32 / 100.0)
             } else if engine::boiler::formed(m) {

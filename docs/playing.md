@@ -303,7 +303,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   A copper pipe bursts over 16 bar and a pressure tank over 25 (ADR 0427), of steam or of its water's head: it is left lying,
   its water spills, and who stands within 3 m is hurt; a safety valve on the steel boiler keeps its pipes under that. Check:
   `cargo test -p server burst`.
-  Heat in pipes (ADR 0XXX): steam cools faster in cold air and slower in warm, none in air as hot as it. The `lagged pipe` (3 from
+  Heat in pipes (ADR 0445): steam cools faster in cold air and slower in warm, none in air as hot as it. The `lagged pipe` (3 from
   3 plant fibre over 3 copper pipes, at the workbench) is a pipe in every other way and loses a quarter. The water in a pipe keeps
   its heat (pumped water comes in at 20 C, condensed steam as hot as the steam) and cools toward the air, never under 20 C; looking at a pipe or tank
   with water says its temperature. A steel boiler whose inlets hold hot water boils more: 103 units a second at 100 C, 121 at 180.
