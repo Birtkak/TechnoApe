@@ -1290,6 +1290,7 @@ impl App {
         let still_args: Vec<DrawIndexed> = still_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
         // the water mesh when it changed
         self.water.load_lava(&self.world, self.start.elapsed().as_secs_f32());
+        self.water.load_melt_sea(&self.world, self.cam.0, self.start.elapsed().as_secs_f32());
         let n = self.water.all.len().min(MAX_WQUADS);
         if std::mem::take(&mut self.water.changed) {
             // shortcut: past the cap the list is cut in map order, a far tile can go; when floods outgrow it

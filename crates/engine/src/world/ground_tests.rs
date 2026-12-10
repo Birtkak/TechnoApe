@@ -686,6 +686,8 @@ fn a_melted_sea_is_lava_to_the_old_sea_level() {
     assert_eq!(crate::liquid::generated_kind(sea - 0.5, (lo, hi), &g.generated_other(c)), Some(lava), "lava, not water");
     let t = g.heat_of(c, sea - 1.0, lava);
     assert!(t > super::volcano::lava().1, "molten: {t} C");
+    let under = g.heat_of(c, zs as f64 - 2.0, lava);
+    assert!(under < super::volcano::lava().1, "lava let into the floor under it rests at the rock's: {under} C");
     assert!(b.col_plants(f, i, j).iter().all(|p| p.0 < sea.floor() as i32), "open: no crust on it yet");
     let [crust, basalt] = ["glowing crust", "basalt"].map(|n| BLOCKS.id(n));
     for (s, top) in [(CRUSTS_S, crust), (COLD_S, basalt)] {

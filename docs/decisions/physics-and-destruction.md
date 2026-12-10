@@ -198,8 +198,12 @@ where a melt (`world::Melt`, 0404's records) took the sea, the sea floor holds l
   that deep does not freeze through in hours). Near a player the glowing sheet goes to basalt by its own `cools_at`
   as any crust does (0436).
 - The sea only: a melted lake or river stays dry, boiled off (0404). A sea-struck crater's melt is the sea's, so lava.
+- **Drawn near the eye:** the client meshes the tiles within 8 of the eye's that hold some (`WaterMesh::load_melt_sea`),
+  found again when the eye's tile or a melt changes, as it draws a crater's lake.
+- **Only the generated lava rests hot:** lava let anywhere else under the old level (a pit, a cave) cools.
 - shortcut: the lava sea has no tide; at stage 0 the far tiles show the glowing sea floor under the level, not the
-  lava's surface (only near columns draw the fluid). Upgrade with a far lava surface if it is seen from orbit.
+  lava's surface; tiles over a face's edge are not drawn near; a column stored before the crust (a player touched it)
+  keeps its lava in the sheet's layer. Upgrade each if it is seen.
 - Replaces: 0404's "leaves no sea" for the sea.
 
 ### A crater past the blocks' limit reshapes the land [0351, 2026-12-02]

@@ -79,6 +79,10 @@ pub struct WaterMesh {
     /// The tiles of the volcanoes' lava lakes (`Body::lava_tiles`), meshed as stored ones are; None until the
     /// home's ground is in.
     lava: Option<Vec<Col>>,
+    /// A melted sea's lava tiles near the eye (ADR 0437, `load_melt_sea`), sorted, and what they were found for: the
+    /// eye's tile and the melts' reach and stage.
+    sea: Vec<Col>,
+    sea_for: (Option<Col>, Vec<(i64, u8)>),
     /// The coarse copies of far tiles (ADR 0250, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
     /// not held whole.
     far: FxMap<Col, Vec<WQuad>>,
@@ -232,9 +236,46 @@ impl WaterMesh {
         }
     }
 
-    /// Whether tile t is meshed: it holds stored fluid, or a lava lake.
+    /// The lava a melt left where the home's sea was (ADR 0437), within `SEA_TILES` tiles of the eye at `eye`
+    /// (shared coordinates): generated, as the lakes are, so no message brings it. Found again when the eye's tile or
+    /// a melt changes; a tile counts when one of five of its columns holds some.
+    pub fn load_melt_sea(&mut self, world: &World, eye: glam::DVec3, now: f32) {
+        const SEA_TILES: i32 = 8;
+        let b = &world.bodies[0];
+        let melts: Vec<(i64, u8)> = b.melts().iter().map(|m| (m.reach as i64, m.stage)).collect();
+        let at = (b.sea.is_some() && !melts.is_empty() && world.loaded(0) && world.frame_at(eye) == 0).then(|| {
+            let (f, i, j) = b.locate((eye - b.centre).normalize());
+            Col::new(0, f as u8, i as i32, j as i32).tile()
+        });
+        if (at, &melts) == (self.sea_for.0, &self.sea_for.1) {
+            return;
+        }
+        let mut sea = Vec::new();
+        if let Some(t) = at {
+            let n = b.n.div_euclid(TILE);
+            for (x, y) in (-SEA_TILES..=SEA_TILES).flat_map(|y| (-SEA_TILES..=SEA_TILES).map(move |x| (t.i() + x, t.j() + y))) {
+                // shortcut: tiles over the face's edge are left out; upgrade if a coast on a seam is seen bare
+                if !(0..n).contains(&x) || !(0..n).contains(&y) {
+                    continue;
+                }
+                let (i, j) = (x * TILE, y * TILE);
+                let wet = [(0, 0), (TILE - 1, 0), (0, TILE - 1), (TILE - 1, TILE - 1), (TILE / 2, TILE / 2)].iter().any(|&(a, c)| !b.melt_sea_col(t.face(), i + a, j + c).is_empty());
+                if wet {
+                    sea.push(Col::new(0, t.face(), x, y));
+                }
+            }
+        }
+        sea.sort_unstable();
+        let mut ts: Vec<Col> = sea.iter().chain(&self.sea).copied().collect();
+        ts.sort_unstable();
+        ts.dedup();
+        (self.sea, self.sea_for) = (sea, (at, melts));
+        self.update(world, &ts, now);
+    }
+
+    /// Whether tile t is meshed: it holds stored fluid, a lava lake or a melted sea's lava.
     fn shown(&self, world: &World, t: Col) -> bool {
-        world.water.wet(t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
+        world.water.wet(t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok()) || self.sea.binary_search(&t).is_ok()
     }
 
     fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {

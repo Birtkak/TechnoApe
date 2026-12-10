@@ -208,7 +208,8 @@ impl Body {
         match bowl {
             Some(c) if z >= self.first_air(self.col_height(face, i, j)) as f64 => c.heat,
             // a melted sea's lava rests at lava's pour heat, as a crater's lake at its chamber's (ADR 0437)
-            _ if self.lava_sea(face, i, j).is_some_and(|(sea, _)| z < sea) => lava_pour(),
+            // (in the generated lava only: lava poured or flowed anywhere else under the old level cools)
+            _ if self.melt_sea_col(face, i, j).iter().any(|w| (w.0..w.1).contains(&((z * U as f64) as i64))) => lava_pour(),
             _ => self.rest_heat(face, i, j, z),
         }
     }
