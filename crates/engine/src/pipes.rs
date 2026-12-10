@@ -31,6 +31,8 @@ struct Link {
     v: i32,
     frac: i32,
     out: i32,
+    /// The heat its `out` carries (ADR 0XXX).
+    hout: i64,
 }
 
 /// The pipes of a world and the water in them.
@@ -38,6 +40,9 @@ struct Link {
 pub struct Pipes {
     cells: Vec<Block>,
     water: Vec<i64>,
+    /// Each cell's water's heat, the sum over its units of their C (ADR 0XXX): its temperature is heat / water, an empty
+    /// cell's 0.
+    heat: Vec<i64>,
     /// Whether each cell is a tank rather than a pipe, and whether a lagged pipe.
     tank: Vec<bool>,
     lagged: Vec<bool>,
@@ -74,6 +79,9 @@ pub const BURST_TANK: i64 = 2500;
 /// The pipe blocks, bare and lagged (ADR 0XXX), and the pressure tank.
 static KINDS: LazyLock<[u16; 3]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank")]);
 
+/// The C water enters at from a pump or `add` (ADR 0XXX). A default waiting on play.
+pub const COLD: i64 = 20;
+
 /// Whether `m` is a pipe: the copper pipe or the lagged one.
 pub fn is_pipe(m: u16) -> bool {
     m == KINDS[0] || m == KINDS[1]
@@ -94,6 +102,8 @@ pub const LAGGED: i64 = 4;
 /// Steam that much hotter than its air, C, loses 1/128 of itself a second in a bare pipe: 10 bar (178 C) in 20 C air
 /// loses about what every pipe lost before (ADR 0425, 0XXX). A default waiting on play.
 const DT_REF: i64 = 160;
+/// Water in a bare pipe moves 1/WARM of the way to its air's temperature a second (ADR 0XXX). A default waiting on play.
+const WARM: i64 = 128;
 
 /// The whole C steam boils at under `bar` hundredths of a bar: `boiler::heat_of` in integers, 100 x bar^(1/4).
 fn boils_at(bar: i64) -> i64 {
@@ -117,7 +127,7 @@ impl Pipes {
         for (b, ..) in &cells {
             for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z] {
                 if let Some(&j) = at.get(&Block { pos: b.pos + d, ..*b }) {
-                    links.push(Link { to: j as u32, v: 0, frac: 0, out: 0 });
+                    links.push(Link { to: j as u32, v: 0, frac: 0, out: 0, hout: 0 });
                 }
             }
             first.push(links.len() as u32);
@@ -128,6 +138,7 @@ impl Pipes {
         Pipes {
             was,
             water: cells.iter().map(|c| c.1).collect(),
+            heat: cells.iter().map(|c| c.1 * COLD).collect(),
             tank: cells.iter().map(|c| c.2).collect(),
             lagged: vec![false; cells.len()],
             cells: cells.into_iter().map(|c| c.0).collect(),
@@ -177,12 +188,20 @@ impl Pipes {
                     l.out = (l.out as i64 * wa / total) as i32;
                 }
             }
+            // (each its share of the old heat, taken in turn of what is left, so water that all leaves takes all of it)
+            let (mut w, mut h) = (wa, self.heat[a]);
+            for l in mine.iter_mut() {
+                l.hout = if w > 0 { h * l.out as i64 / w } else { 0 };
+                (w, h) = (w - l.out as i64, h - l.hout);
+            }
         }
         // then moved
         for a in 0..self.cells.len() {
             for l in &self.links[self.first[a] as usize..self.first[a + 1] as usize] {
                 self.water[a] -= l.out as i64;
                 self.water[l.to as usize] += l.out as i64;
+                self.heat[a] -= l.hout;
+                self.heat[l.to as usize] += l.hout;
             }
         }
         if self.hot > 0 {
@@ -218,25 +237,41 @@ impl Pipes {
     /// Once a second: a cell's steam squeezed by the water that came in since the last condenses down to its pressure then
     /// (ADR 0427), and then a share of every cell's (all of it where its water leaves no room), into dew and then whole
     /// units of its water. The share follows how much hotter the steam is than `air` at the cell (whole C; asked only of
-    /// cells that hold steam or water), 1/128 at `DT_REF` C hotter, a lagged pipe a `LAGGED`th of it (ADR 0XXX).
+    /// cells that hold steam or water), 1/128 at `DT_REF` C hotter, a lagged pipe a `LAGGED`th of it (ADR 0XXX). Dew
+    /// joins the water as each whole unit, at its steam's temperature; then the water moves 1/`WARM` of the way to its air,
+    /// a lagged pipe's a `LAGGED`th of that, at least 1 of heat while a degree or more apart.
+    /// shortcut: a pressure tank loses as a bare pipe, though it is bigger; when tanks of other sizes come.
     pub fn cool(&mut self, air: impl Fn(Block) -> i64) {
         for k in 0..self.cells.len() {
             let (room, was) = (self.room_of(k), self.was[k]);
             self.was[k] = room;
             let s = self.steam[k];
-            if s == 0 {
+            if s == 0 && self.water[k] == 0 {
                 continue;
             }
             let lag = if self.lagged[k] { LAGGED } else { 1 };
-            let hotter = if room == 0 { 0 } else { boils_at(s * 125 / (4 * room)) - air(self.cells[k]) };
-            let squeezed = if room < was { s - s * room / was } else { 0 };
-            let lost = if hotter > 0 { ((s - squeezed) * hotter / (DT_REF * 128 * lag)).max(1) } else { 0 };
-            let c = if room == 0 { s } else { (squeezed + lost).min(s) };
-            self.steam[k] -= c;
-            self.hot -= c;
-            self.dew[k] += c;
-            self.water[k] += self.dew[k] / GRAIN;
-            self.dew[k] %= GRAIN;
+            let t_air = air(self.cells[k]);
+            if s > 0 {
+                // (its pressure in the room it had, where it has none left)
+                let r = if room > 0 { room } else { was };
+                let t = if r > 0 { boils_at(s * 125 / (4 * r)) } else { 100 };
+                let squeezed = if room < was { s - s * room / was } else { 0 };
+                let lost = if t > t_air { ((s - squeezed) * (t - t_air) / (DT_REF * 128 * lag)).max(1) } else { 0 };
+                let c = if room == 0 { s } else { (squeezed + lost).min(s) };
+                self.steam[k] -= c;
+                self.hot -= c;
+                self.dew[k] += c;
+                let n = self.dew[k] / GRAIN;
+                (self.water[k], self.heat[k]) = (self.water[k] + n, self.heat[k] + n * t);
+                self.dew[k] %= GRAIN;
+            }
+            let (w, d) = (self.water[k], t_air * self.water[k] - self.heat[k]);
+            if w > 0 && d.abs() >= w {
+                // (at least 1 of heat, so it never stalls a degree or more off its air; 1 a unit would be a degree a second, faster
+                // than the rule itself under 128 C apart)
+                let by = d / (WARM * lag);
+                self.heat[k] += if by == 0 { d.signum() } else { by };
+            }
         }
     }
 
@@ -283,7 +318,7 @@ impl Pipes {
         let grains = self.steam[k] + self.dew[k] + self.loose;
         let w = self.water[k] + grains / GRAIN;
         self.hot -= self.steam[k];
-        (self.water[k], self.steam[k], self.dew[k], self.loose) = (0, 0, 0, grains % GRAIN);
+        (self.water[k], self.heat[k], self.steam[k], self.dew[k], self.loose) = (0, 0, 0, 0, grains % GRAIN);
         w
     }
 
@@ -312,11 +347,31 @@ impl Pipes {
         Some((w - self.water[k]).max(0))
     }
 
-    /// `units` put into the pipe at `b` (taken out, below 0); false where there is none.
+    /// `units` put into the pipe at `b` at `COLD` (taken out, below 0, with their share of its heat); false where there is none.
     pub fn add(&mut self, b: Block, units: i64) -> bool {
         let Some(&k) = self.at.get(&b) else { return false };
+        let w = self.water[k];
+        self.heat[k] += if units >= 0 { units * COLD } else if w > 0 { self.heat[k] * units.max(-w) / w } else { 0 };
         self.water[k] += units;
         true
+    }
+
+    /// The heat of the water in the pipe or tank at `b`, units x C; None where there is none.
+    pub fn heat(&self, b: Block) -> Option<i64> {
+        self.at.get(&b).map(|&k| self.heat[k])
+    }
+
+    /// The heat of the water in the pipe or tank at `b` set (a save's, the network built again); false where there is none.
+    pub fn set_heat(&mut self, b: Block, heat: i64) -> bool {
+        let Some(&k) = self.at.get(&b) else { return false };
+        self.heat[k] = if self.water[k] > 0 { heat } else { 0 };
+        true
+    }
+
+    /// The temperature of the water in the pipe or tank at `b`, whole C; None where there is none or it holds no water.
+    pub fn temp(&self, b: Block) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        (self.water[k] > 0).then(|| self.heat[k].div_euclid(self.water[k]))
     }
 
     /// Every pipe and the units it holds, in their order.
@@ -561,6 +616,91 @@ mod tests {
         assert_eq!(lost(false, 200), 0);
     }
 
+    /// ADR 0XXX: 10 units at 100 C fall into a pipe holding 10 at 20 C: it ends near 60 C, the empty one holds no heat, and the
+    /// heat's sum is the same every step.
+    #[test]
+    fn hot_water_mixes_with_cold() {
+        let (high, low) = (at(0, 0, 4), at(0, 0, 3));
+        let mut p = Pipes::new(&[(high, 10, false, 0), (low, 10, false, 0)]);
+        assert!(p.set_heat(high, 1000));
+        for _ in 0..600 {
+            p.step();
+            assert_eq!(p.heat.iter().sum::<i64>(), 1200);
+        }
+        assert_eq!((p.units(high), p.heat(high)), (Some(0), Some(0)));
+        let t = p.temp(low).unwrap();
+        assert!((58..=62).contains(&t), "{t} C");
+    }
+
+    /// ADR 0XXX: a tangle of pipes with water at many temperatures sloshes for thousands of steps: no heat made or lost.
+    #[test]
+    fn no_heat_is_made_or_lost() {
+        let cells: Vec<(Block, i64, bool, i64)> = (0..24).map(|k| (at(k % 6, (k * k) % 3, k / 6), (k as i64 * 97) % (3 * FULL), k == 7, 0)).collect();
+        let mut p = Pipes::new(&cells);
+        for (k, c) in cells.iter().enumerate() {
+            p.set_heat(c.0, c.1 * (k as i64 * 37 % 180 - 10));
+        }
+        let before: i64 = p.heat.iter().sum();
+        let mut moved = false;
+        for _ in 0..5000 {
+            let was = p.heat.clone();
+            p.step();
+            moved |= p.heat != was;
+            assert_eq!(p.heat.iter().sum::<i64>(), before);
+            assert!(p.water.iter().zip(&p.heat).all(|(w, h)| *w > 0 || *h == 0), "an empty cell holds no heat");
+        }
+        assert!(moved, "the heat moved");
+    }
+
+    /// ADR 0XXX: water at 100 C in 20 C air cools toward it, lagged slower, never under it, and reaches it.
+    #[test]
+    fn hot_water_cools_toward_its_air() {
+        let b = at(0, 0, 3);
+        let after = |lag: bool, secs: u32| {
+            let mut p = Pipes::new(&[(b, 100, false, 0)]);
+            p.set_heat(b, 100 * 100);
+            if lag {
+                p.lag(b);
+            }
+            for _ in 0..secs {
+                p.cool(|_| 20);
+                assert!(p.temp(b).unwrap() >= 20);
+            }
+            p.temp(b).unwrap()
+        };
+        let (bare, lagged) = (after(false, 60), after(true, 60));
+        assert!(bare < 80 && lagged > bare && lagged < 100, "bare {bare}, lagged {lagged}");
+        assert_eq!(after(false, 3000), 20);
+    }
+
+    /// ADR 0XXX: the water steam condenses into is as hot as the steam was.
+    #[test]
+    fn condensed_steam_is_hot_water() {
+        let b = at(0, 0, 3);
+        let mut p = Pipes::new(&[(b, 0, false, 32 * GRAIN)]);
+        for _ in 0..20 {
+            p.cool(|_| 20);
+        }
+        assert!(p.units(b).unwrap() > 0);
+        assert!(p.temp(b).unwrap() > 150, "{:?} C", p.temp(b));
+    }
+
+    /// ADR 0XXX: water taken out takes its share of the heat; water put in comes at `COLD`.
+    #[test]
+    fn water_taken_takes_its_heat() {
+        let b = at(0, 0, 3);
+        let mut p = Pipes::new(&[(b, 100, false, 0)]);
+        p.set_heat(b, 100 * 80);
+        p.add(b, -50);
+        assert_eq!((p.units(b), p.temp(b)), (Some(50), Some(80)));
+        p.add(b, 50);
+        assert_eq!(p.temp(b), Some(50));
+        assert_eq!(p.take(b), 100);
+        assert_eq!(p.heat(b), Some(0));
+        p.add(b, 10);
+        assert_eq!(p.temp(b), Some(COLD));
+    }
+
     /// A pipe full of water takes no steam; steam in a cell whose water rises to full all condenses.
     #[test]
     fn a_full_pipe_holds_no_steam() {
@@ -667,6 +807,14 @@ mod tests {
                 p.step();
             }
             eprintln!("steam {steam}: {:.1} ns a cell a step", t.elapsed().as_nanos() as f64 / 600.0 / 10_000.0);
+            // (and its second's cooling, every cell holding water, ADR 0XXX)
+            p.add(at(0, 0, 3), 10 * FULL);
+            (0..10_000).for_each(|x| _ = p.add(at(x, 0, 3), FULL / 2));
+            let t = std::time::Instant::now();
+            for _ in 0..60 {
+                p.cool(|_| 20);
+            }
+            eprintln!("steam {steam}: cool {:.1} ns a cell a second", t.elapsed().as_nanos() as f64 / 60.0 / 10_000.0);
         }
     }
 }

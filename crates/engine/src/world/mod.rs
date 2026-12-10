@@ -893,7 +893,7 @@ pub struct World {
     pub told_heat: FxMap<Block, u16>,
     /// Each copper pipe's fill, percent, pressure and steam pressure (ADR 0425), hundredths of a bar, as the server told it (`ToClient::Pipes`,
     /// ADR 0418); an empty one is not kept.
-    pub told_pipes: FxMap<Block, (u8, u16, u16)>,
+    pub told_pipes: FxMap<Block, (u8, u16, u16, i16)>,
     /// Each steel boiler's water and demand, percent of its full power, by its heart, as the server told it (`ToClient::Boilers`, ADR
     /// 0430); one at full power is not kept.
     pub told_boilers: FxMap<Block, (u8, u8)>,

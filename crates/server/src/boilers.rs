@@ -147,9 +147,13 @@ impl Server {
                 continue;
             }
             let hot = self.furnaces.get(&k).is_some_and(|f| f.burning() && f.heat >= 100.0);
-            let could = RECIPES.furnace(m).filter(|_| hot).map_or(0, |d| (d.hrr * super::pipes::BOILS as f64 / 300_000.0) as i64);
+            // (hot feed boils more: its inlets' water's temperature, ADR 0XXX)
+            let inlets = boiler::inlets(&self.world, b);
+            let (w, h) = inlets.iter().fold((0, 0), |(w, h), c| (w + self.pipes.net.units(*c).unwrap_or(0), h + self.pipes.net.heat(*c).unwrap_or(0)));
+            let feed = if w > 0 { h.div_euclid(w) } else { engine::pipes::COLD };
+            let could = RECIPES.furnace(m).filter(|_| hot).map_or(0, |d| boiler::boils_fed((d.hrr * super::pipes::BOILS as f64 / 300_000.0) as i64, feed));
             let mut n = 0;
-            for c in boiler::inlets(&self.world, b) {
+            for c in inlets {
                 let take = self.pipes.net.units(c).unwrap_or(0).clamp(0, could - n);
                 self.pipes.net.add(c, -take);
                 n += take;

@@ -839,6 +839,49 @@ fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
     assert_eq!(back.water_ledger(), ledger, "the ledger the same");
 }
 
+/// ADR 0XXX: a steel boiler whose inlets hold water at 100 C boils more in a minute than one fed at 20 C, by about water's heat
+/// (103 to 91 a second).
+#[test]
+fn a_steel_boiler_fed_hot_water_boils_more() {
+    let boiled = |feed: i64| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        steel_boiler(&mut s, heart, true, true, 0);
+        let inlets = engine::boiler::inlets(&s.world, heart);
+        let mut n = 0;
+        for _ in 0..60 {
+            for c in &inlets {
+                let u = s.pipes.net.units(*c).unwrap();
+                s.pipes.net.set_heat(*c, u * feed);
+            }
+            wait(&mut s, 1.0);
+            n += s.boilers.boiled.get(&key(heart)).map_or(0, |r| r.0);
+        }
+        n
+    };
+    let (cold, hot) = (boiled(20), boiled(100));
+    eprintln!("a minute boiled {cold} units fed at 20 C, {hot} at 100 C");
+    assert!(cold > 0 && (hot * 91 - cold * 103).abs() <= cold * 103 / 50, "{cold} cold, {hot} hot");
+}
+
+/// ADR 0XXX: a save keeps the temperature of a pipe's water; one written without it loads its water at `pipes::COLD`.
+#[test]
+fn a_save_keeps_the_heat_of_the_water_in_the_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let pipes = lay_pipes(&mut s, |dj| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air }, 1);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[0], 100) && s.pipes.net.set_heat(pipes[0], 100 * 90));
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.pipes.net.temp(pipes[0]), Some(90));
+    let mut old = s.snapshot();
+    old.pipe_heat.clear();
+    let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.pipes.net.units(pipes[0]), back.pipes.net.temp(pipes[0])), (Some(100), Some(engine::pipes::COLD)));
+    assert_eq!(back.water_ledger(), s.water_ledger());
+}
+
 /// ADR 0430: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
 /// beside a steel boiler fills nothing of it but a pipe.
 #[test]

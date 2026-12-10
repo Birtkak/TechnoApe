@@ -66,6 +66,13 @@ pub fn climbs(heat: f32, used: f32, dry: bool, safe: bool, rise: f32) -> (f32, f
     (if safe { to.min(VALVE) } else { to }, by)
 }
 
+/// The units a fire that boils `cold` units a second of water fed at 20 C boils of water fed at `feed` C (ADR 0XXX), capped to
+/// 20..180 C: water's real heat, 4.19 kJ/kg a degree up to 180 C (10 bar), and steam's latent heat there, 2015 kJ/kg, so
+/// 2685 kJ/kg from 20 C. 91 at 20 C, 103 at 100, 121 at 180.
+pub fn boils_fed(cold: i64, feed: i64) -> i64 {
+    cold * 2685 / (2015 + 419 * (180 - feed.clamp(20, 180)) / 100)
+}
+
 /// The pressure of steam at `t` C, bar (water's vapour pressure by the old engineers' fourth power, within a tenth from 100 to 220 C).
 pub fn bar(t: f32) -> f32 {
     (t.max(0.0) / 100.0).powi(4)

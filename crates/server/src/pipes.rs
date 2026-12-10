@@ -29,8 +29,9 @@ pub(super) struct Pipes {
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
-    /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, as everyone was last told it (`ToClient::Pipes`).
-    pub(super) told: BTreeMap<PileKey, (u8, u16, u16)>,
+    /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, and its water's temperature, C (ADR 0XXX), as
+    /// everyone was last told it (`ToClient::Pipes`).
+    pub(super) told: BTreeMap<PileKey, (u8, u16, u16, i16)>,
     /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
     /// against what came back.
     pub(super) boiled: i64,
@@ -91,22 +92,29 @@ impl Server {
         let p = &mut self.pipes;
         // (a cell's dew is steam again: the grains are the same)
         let cells: Vec<(Block, i64, bool, i64)> = p.cells.iter().map(|(&k, &m)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), !pipes::is_pipe(m), p.net.steam(unkey(k)).unwrap_or(0))).collect();
+        let heat: Vec<Option<i64>> = cells.iter().map(|c| p.net.heat(c.0)).collect();
         let loose = p.net.loose;
         (p.net, p.stale) = (pipes::Pipes::new(&cells), false);
         p.net.loose = loose;
+        for (c, h) in cells.iter().zip(heat) {
+            h.map(|h| p.net.set_heat(c.0, h));
+        }
         for (&k, _) in p.cells.iter().filter(|c| pipes::is_lagged(*c.1)) {
             p.net.lag(unkey(k));
         }
     }
 
-    /// A save's pipes' water and steam put back (after `note_pipes` of its edits); what was in a pipe no longer there
-    /// is booked removed.
-    pub(super) fn restore_pipes(&mut self, saved: &[(Block, i64)], steam: &(Vec<(Block, i64)>, i64)) {
+    /// A save's pipes' water, its heat and steam put back (after `note_pipes` of its edits); what was in a pipe no longer there
+    /// is booked removed. Water with no heat saved (an older save) is at `pipes::COLD`.
+    pub(super) fn restore_pipes(&mut self, saved: &[(Block, i64)], steam: &(Vec<(Block, i64)>, i64), heat: &[(Block, i64)]) {
         self.pipe_net();
         for &(b, u) in saved.iter().filter(|p| p.1 > 0) {
             if !self.pipes.net.add(b, u) {
                 self.removed += u;
             }
+        }
+        for &(b, h) in heat {
+            self.pipes.net.set_heat(b, h);
         }
         // (steam of a pipe gone joins the loose grains, so the grains stay whole units)
         let mut loose = steam.1;
@@ -210,13 +218,14 @@ impl Server {
             let fill = (u * 100 / self.pipes.net.full(b).unwrap_or(FULL)).clamp(0, 100) as u8;
             let bar = (self.pipes.net.head(b).unwrap_or(0) - b.pos.z as i64 * U) as f64 / U as f64 * BAR_A_BLOCK;
             let steam = self.pipes.net.steam_bar(b).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
-            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam);
-            if seen != (0, 0, 0) {
+            let temp = self.pipes.net.temp(b).unwrap_or(0).clamp(i16::MIN as i64, i16::MAX as i64) as i16;
+            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam, temp);
+            if seen != (0, 0, 0, 0) {
                 now.insert(key(b), seen);
             }
         }
-        let mut news: Vec<(Block, u8, u16, u16)> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1, s.2)).collect();
-        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0, 0)));
+        let mut news: Vec<(Block, u8, u16, u16, i16)> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3)).collect();
+        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0, 0, 0)));
         self.pipes.told = now;
         if !news.is_empty() {
             for c in &self.clients {

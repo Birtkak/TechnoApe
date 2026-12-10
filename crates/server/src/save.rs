@@ -62,6 +62,8 @@ const STEAM_BIT: u32 = 1 << 26;
 const CHARGE_BIT: u32 = 1 << 25;
 /// `next`'s bit that says the cables' heat (ADR 0441) follows the stores' charge.
 const CABLE_HEAT_BIT: u32 = 1 << 24;
+/// `next`'s bit that says the heat of the pipes' water (ADR 0XXX) follows the cables' heat.
+const PIPE_HEAT_BIT: u32 = 1 << 23;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
 /// heat; `Save<[u8; 2]>` is a 25, `Save<[u8; 2], ()>` a 24, `Save<[u8; 1], ()>` a 23, `Save<(), ()>` a 22 (`()` is no
@@ -169,6 +171,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// written only when a cable is hot.
     #[serde(skip)]
     pub cable_heat: Vec<(Block, f64)>,
+    /// The heat of the water in the pipes (ADR 0XXX), units x C by cell, after the cables' heat, flagged by `PIPE_HEAT_BIT`;
+    /// written only when a pipe holds water. A save without it loads its pipes' water at `pipes::COLD`.
+    #[serde(skip)]
+    pub pipe_heat: Vec<(Block, i64)>,
 }
 
 /// `Server::dev_heat`'s cells and `Server::dev_owed`.
@@ -188,7 +194,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new(), steam: Default::default(), charge: Vec::new(), cable_heat: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new(), steam: Default::default(), charge: Vec::new(), cable_heat: Vec::new(), pipe_heat: Vec::new() }
     }
 }
 
@@ -460,8 +466,8 @@ impl Save21 {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat }
     }
 }
 
@@ -470,7 +476,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -538,6 +544,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if !self.cable_heat.is_empty() {
                 bodies.next |= CABLE_HEAT_BIT;
             }
+            if !self.pipe_heat.is_empty() {
+                bodies.next |= PIPE_HEAT_BIT;
+            }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -562,6 +571,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if !self.cable_heat.is_empty() {
                 b.extend(postcard::to_allocvec(&self.cable_heat).expect("the cables' heat serialises"));
+            }
+            if !self.pipe_heat.is_empty() {
+                b.extend(postcard::to_allocvec(&self.pipe_heat).expect("the pipes' water's heat serialises"));
             }
         }
         if let Some(l) = &self.land {
@@ -764,6 +776,22 @@ impl Save {
                                                                                                                                                 }
                                                                                                                                                 Err(e) => {
                                                                                                                                                     eprintln!("the save's cables' heat unread, every cable loaded cool: {e}");
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
+                                                                                                                                        // the heat of the pipes' water (ADR 0XXX), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & PIPE_HEAT_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !PIPE_HEAT_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
+                                                                                                                                                Ok((v, land)) => {
+                                                                                                                                                    s.pipe_heat = v;
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's pipes' water's heat unread, their water loaded cold: {e}");
                                                                                                                                                     &[]
                                                                                                                                                 }
                                                                                                                                             }

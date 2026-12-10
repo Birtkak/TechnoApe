@@ -179,7 +179,7 @@ impl Server {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
             if !self.pipes.told.is_empty() {
-                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2)).collect()));
+                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3)).collect()));
             }
             let boilers = self.boilers_told();
             if !boilers.is_empty() {
