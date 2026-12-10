@@ -140,11 +140,24 @@ impl Ground for Solid<'_> {
         let caves = b.col_caves(c.face(), i, j);
         let lo = edits.first().map_or(zs, |e| e.0.min(zs)).min(caves.iter().map(|c| c.0).min().unwrap_or(zs)).max(0);
         let hi = edits.last().map_or(zs, |e| (e.0 + 1).max(zs));
-        let solid = |z: i32| edits.iter().find(|e| e.0 == z).map_or(z < zs && !caves.iter().any(|&(a, b)| (a..b).contains(&z)), |e| e.1);
+        let made = |z: i32| z < zs && !caves.iter().any(|&(a, b)| (a..b).contains(&z));
         let mut out = Vec::new();
         let mut start = None;
+        // (the edits walked with the layers, sorted and one a layer: a find each layer was 0.17 ms a column of 437
+        // edits over 1,900 layers, most of a melted world's s_cool, bugs/2026-12-09_19-45-46)
+        let mut e = edits.iter().peekable();
         for z in lo..hi {
-            match (solid(z), start) {
+            while e.next_if(|x| x.0 < z).is_some() {}
+            let s = match e.peek() {
+                Some(&&(ez, m)) if ez == z => {
+                    e.next();
+                    m
+                }
+                _ => made(z),
+            };
+            #[cfg(test)]
+            assert_eq!(s, edits.iter().find(|e| e.0 == z).map_or(made(z), |e| e.1), "the walked edits as a find's, layer {z}");
+            match (s, start) {
                 (false, None) => start = Some(z),
                 (true, Some(s)) => {
                     out.push((s, z));
