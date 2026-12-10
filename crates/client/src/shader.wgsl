@@ -828,7 +828,7 @@ fn tl_find(key: vec4u, l: ptr<function, Light>) -> bool {
 }
 // whether a pixel's texel goes through the table: lit at the texel's middle, and the light texel two pixels or
 // more across (smaller ones gain little from it and would fill it; the far land, drawn without a depth prepass,
-// never asks, so it does not look either). Where lamps reach (`tl=2`, ADR 0443) one of one to two pixels too: a
+// never asks, so it does not look either). Where lamps reach (`tl=2`, ADR 0444) one of one to two pixels too: a
 // lamp's shadow rays cost more than the table's look-up, which does not pay for the sun's alone
 fn tl_worth(lp: LitPt, fpx: f32) -> bool {
     if (!lp.ok || lp.k <= 0.0) { return false; }

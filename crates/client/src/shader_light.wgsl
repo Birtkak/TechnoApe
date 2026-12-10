@@ -81,7 +81,7 @@ fn ray(p: vec3f, n: vec3f, d: vec3f, body: u32, tmax: f32) -> f32 {
 var<private> ray_tint: vec3f;
 // set while `seen` lights what a ray hit: one shadow ray to the sun and to each lamp is enough there (ADR 0108)
 var<private> one_ray: bool = false;
-// set while the water is lit (`fs_water`, ADR 0443): one shadow ray to each lamp, to its nearest point, as at a
+// set while the water is lit (`fs_water`, ADR 0444): one shadow ray to each lamp, to its nearest point, as at a
 // bounce's hit: a lamp's soft edge on rippled water does not show (`wl=0` the old 2 to 4 rays)
 var<private> lamp_one: bool = false;
 // added to a chunk's index for its stills' instance (rt.rs STILL_INST)

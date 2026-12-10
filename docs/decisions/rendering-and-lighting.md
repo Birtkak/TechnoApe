@@ -565,7 +565,7 @@ waits for its slowest lane, so only fewer warps tracing helps); dropping lamp ra
 the picture).
 Open: the lamps' rays in the bounce's hits and on the water (about 3.4 ms of the same view) are still traced a pixel.
 
-### Small light texels through the table where lamps reach; the water's lamps by one ray [0443, 2026-12-10]
+### Small light texels through the table where lamps reach; the water's lamps by one ray [0444, 2026-12-10]
 Where the lamp grid's cell of a light texel's middle holds a lamp, a texel of one to two pixels goes through 0433's
 table too (`tl_worth`, `lamps_reach`); elsewhere the two-pixel rule holds, since a look-up costs about what the sun's
 rays do (the forest view, no lamp: the wider rule everywhere cost 1.2 ms more than it saved). The table holds 512K
