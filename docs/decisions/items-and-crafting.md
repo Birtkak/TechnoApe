@@ -1508,8 +1508,8 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
   that would level their two pressures (`SPREAD`). No gravity on it, and it does not push the water.
 - **It cools**: once a second a cell's steam loses 1/128 to water in that cell (through `dew`, the grains not yet a
   unit); a cell with no room left condenses all of it. Measured in the tests: a level line held at 10 bar at its first
-  cell keeps about half of it at 30 blocks (4.3 of 8.6 bar) and none at 90. The air's own temperature and lagging do
-  not change it yet.
+  cell keeps about half of it at 30 blocks (4.3 of 8.6 bar) and none at 90. The share follows the air and lagging since
+  0445.
 - **A boiler makes it**: once a second a pipe or tank beside a boiler whose fire burns at 100 C or more takes whole
   units up to the boiler's own pressure, at most what the fire boils (91 units a second at 300 kW: a block in about
   45 s at the steel boiler's full fire), out of the boiler's bucket. The condensed water that reaches the cell
@@ -1520,8 +1520,8 @@ The third line of the power plan's pipes (`docs/plans/power.md` part 2).
 - A cell dug gives back its water and its steam as whole units, the grains left over kept by the network (`loose`).
   The save keeps steam in its own tail; looking at a pipe or tank shows its steam's pressure and temperature (the
   temperature that pressure boils at: `boiler::heat_of`).
-- Not yet: a machine that takes steam; a vent or valve; hot water keeping its heat in a pipe; the boiler's heat and
-  shaft paying for the steam it gives; a pipe that bursts (0427).
+- Not yet: a machine that takes steam; the boiler's heat and shaft paying for the steam it gives; a pipe that bursts
+  (0427). A vent or valve, hot water keeping its heat in a pipe, and the air's own temperature and lagging: built by 0445.
 
 ### A pipe or tank over its pressure bursts [0427, 2026-12-09]
 The last line of the power plan's pipes (`docs/plans/power.md` part 2).
@@ -1541,6 +1541,50 @@ The last line of the power plan's pipes (`docs/plans/power.md` part 2).
   cut from its boiler there and cools.
 - Looking at a pipe or tank that holds steam shows what it holds.
 - Two kinds, two constants; a field of the block's row when a third kind of pipe comes.
+
+### A pipe's heat follows its air and lagging; hot water keeps its heat; a safety valve lets steam out [0445, 2026-12-10]
+The last open line of the power plan's pipes (`docs/plans/power.md` part 2). Every number here is a default waiting on play.
+- **Steam cools by its air**: once a second a cell's steam loses steam x (T - T_air) / (160 x 128) grains (`pipes::DT_REF`), T the
+  whole C its pressure boils at (`boiler::heat_of` in integers), at least a grain while it is hotter than its air, none when the air
+  is as hot or hotter. At 10 bar (177 C) in 20 C air that is about 0.4 grain a hundred under 0425's 1/128, and the line of 0425
+  still keeps about half at 30 blocks (4.41 of 8.53 bar); at -20 C 3.71, at 100 C 6.33. 0427's squeezed steam and "no room left
+  condenses all" are unchanged. The air at a cell is `World::block_temp` there (the weather's air on Terra, the warmth of hot
+  blocks near from the heat map, the rock's in the ground), asked once a second only of cells that hold steam or water warmer than
+  20 C (`COLD`): a line of cold water asks nothing. On a body without air it is its dust's temperature by the sun. shortcut: a pipe in
+  vacuum loses as in air at that temperature; radiation only there, when it matters. The live air comes from the weather's job,
+  whose landing a running server records by tick (`Ev::Air`, `Weather::tick_with`'s `Land::Told`) and a replay lands on the same
+  tick: the pipes read it as the fires, the gas, the snow and the players' felt air already do (`felt_live`, `Weather::here`), in
+  the same standing for replays.
+- **The lagged pipe** (block 831, an item too): three copper pipes under three plant fibre at the workbench give three. A pipe in
+  every other way (same bore, joins the same cells, 16 bar, the same look-at lines) that loses a quarter of a bare pipe's
+  (`pipes::LAGGED` = 4): in the test its line keeps 7.27 bar at 30 blocks where a bare one keeps 4.41. A pressure tank loses as a
+  bare pipe (shortcut, said in `cool`). Every place that meant "a pipe" asks `pipes::is_pipe` or `is_cell` (a pipe or a tank).
+  Its model is the copper pipe's wrapped in woven fibre, its flanges bare (`tools/paint_machines.py`).
+- **Hot water keeps its heat**: every cell holds `heat`, the sum over its units of their C (an empty cell 0); every move of water in
+  a step carries its share of the source's old heat (taken in turn of what is left, so water that all leaves takes all of it), so no
+  heat is made or lost by flowing. Water a pump or `add` puts in is at `pipes::COLD` = 20 C; condensed steam joins as each whole unit
+  at its steam's temperature then (20 C at least); water taken out takes its share. Once a second water warmer than its air and 20 C
+  cools 1/128 of the way to the warmer of them (`WARM`), a lagged pipe's a quarter of that, at least 1 of heat while a degree or more
+  over (1 a unit would be a degree a second, faster than the rule itself under 128 C apart). Water is never colder than 20 C.
+  shortcut: the boiler warms water, the air only cools it (hot air does not warm cold water); no freezing in a pipe.
+- **A steel boiler fed hot water boils more**: its fire's units at 20 C feed x 2685 / (2015 + 419 x (180 - T) / 100), T its inlets'
+  water's temperature (all of them together) capped to 20..180 C (`boiler::boils_fed`): water's real heat to 180 C and the latent heat
+  at 10 bar, 2685 kJ/kg from 20 C. 91 at 20 C, 103 at 100, 121 at 180; a minute in the test 5460 units cold, 6180 at 100 C. The portable
+  boiler's bucket is not changed (shortcut: it has no temperature).
+- The save keeps each cell's water's heat in a tail after the cables' heat (`PIPE_HEAT_BIT`); an older save loads its water at 20 C.
+  As with every new tail, an older build cannot read a save that has it. Looking at a pipe or tank that holds water says its
+  temperature ("water at 96 C"): `ToClient::Pipes` gains it, whole C as an i16 (0 with no water), protocol `0x7A_0010`.
+- **A safety valve on a line**: a `safety valve` face to face with a pipe or tank cell (lagged too) lets out, once a second, the steam
+  over its own pressure (`pipes::VALVE_BAR`, `boiler::bar(boiler::VALVE)`, 13.03 bar, under the pipe's 16), every grain of it, so the
+  cell is at the valve's pressure after: the grains go to the network's `loose`, and the whole units that makes go to the air's water
+  as a steel boiler's unused steam goes, the rest kept in `loose`, so the ledger stays exact; it lets out after the boilers' steam and before the
+  second's look for bursts, and the cell is told at the pressure it blew at. It lets out only its own cell: a line already past 16
+  bar away from it still bursts there, so it goes on the pipe the steam comes in by. A valve beside a boiler does as before. While a
+  pipe on its faces is told over that pressure the valve blows off as the steel boiler's does (its model's `working` state: the `steam blast` effect and
+  `steam.valve`), worked out by each client from the pressures it is told: no new message.
+- Measured: a step of 10,000 pipes with heat, a debug build, 12.8 ns a pipe with no steam and 20.7 with (0425's row: 13.9 and 24.3),
+  and the second's `cool` 2.4 and 26.9 ns a pipe with a fixed air; through the server's own air 10,000 pipes of hot water cost
+  23.9 ms a second on the tick thread, over 5 ms, left for an optimisation batch (`docs/perf-debt.md`, the air cached a column).
 
 ### Multiblocks are rows of data/multiblocks.toml [0429, 2026-12-09]
 Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
@@ -1763,6 +1807,8 @@ out on the client (it has no flows).
 - 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed
   line joined to a wall pipe shares its steam (0430).
 - 0402's steam up or not for the steel boiler's shaft: its torque follows its share of steam (0430).
+- 0425's "a cell's steam loses 1/128 a second", whatever the air: the share follows how much hotter it is than its air, a
+  lagged pipe a quarter (0445); and 0430's 91 units a second at 300 kW, whatever the feed: more with hot feed (0445).
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
   column (0424).
