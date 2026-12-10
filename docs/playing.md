@@ -198,7 +198,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a
   stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):
   `solar panel`, `solar tracker`, `electric flywheel`, `electric lamp`, `copper cable` (and the `thick cable` and `bus bar`, which carry more); put them face to face (or joined by
-  cable) and they are one network: the lamp lights while it has its full 60 W, from the panels by day and the
+  cable) and they are one network: the lamp lights full with 98 % of its 60 W, dim from 20 % (ADR 0YYY), from the panels by day and the
   flywheel by night. No keys: place them as any block (creative or `/give solar_tracker 4`). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
   ingots a rare earth magnet; mare regolith helium-3.
@@ -322,7 +322,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
   (`["WIW", "ISI", "WIW"]`: 4 copper wire, 4 iron plates, a wooden shaft) takes 240 W by shaft and gives up to 200 W by wire: about 90 W straight on a portable boiler's
-  shaft, 165 W behind one step gear. `copper cable` joins it to what it touches: an `electric lamp` (60 W, lit only with all of it) and the `vacuum pump`
+  shaft, 165 W behind one step gear. `copper cable` joins it to what it touches: an `electric lamp` (60 W, full with nearly all of it, dim short of it) and the `vacuum pump`
   (`[" G ", "BCB", "IWI"]`: a pressure gauge, 2 bronze plates, a copper pipe, 2 iron plates, copper wire), which takes 100 W while it has work and turns an `open tube`
   (`["GG", "WI"]`: 2 blown glass, copper wire, an iron plate make 2) into a `vacuum tube`. `["TWT", "WSW", "PPP"]` (2 vacuum tubes, 3 copper wire, solder, 3 planks) makes the
   `circuit`; the world's first is told to everyone. Check: `cargo test -p server dynamo`, `cargo test -p server circuit`.

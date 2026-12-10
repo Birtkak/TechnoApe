@@ -484,3 +484,97 @@ fn a_smoking_cable_sets_a_log_beside_it_alight() {
         }
     }
 }
+
+/// A charged flywheel (it gives at most its 10 kW) touching `n` lamps (60 W each) in rows of ten, and a vacuum pump at
+/// work over it and another beside that if `pumps` (100 W each), over land beside client `l`: the lamps and the pumps.
+fn wheel_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, n: usize, pumps: bool) -> (Vec<Block>, Vec<Block>) {
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((0..n as i32).map(|k| (1 + k / 10, k % 10, 0, "electric lamp")));
+    if pumps {
+        put.extend([(0, 0, 1, "vacuum pump"), (0, 1, 1, "vacuum pump")]);
+    }
+    let b = machines_at(s, l, &put);
+    let pumps = b[1 + n..].to_vec();
+    for p in &pumps {
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("open tube").unwrap(), 8));
+        s.furnaces.insert(key(*p), f);
+    }
+    (b[1..1 + n].to_vec(), pumps)
+}
+
+/// ADR 0YYY: a network short of power lights its lamps by its share: fed at 60 % of its want (278 lamps on a flywheel's
+/// 10 kW) every lamp is dim and the step books 0.6 of the want as used; in full (160 lamps) every lamp is lit; under 20 %
+/// (900 lamps) dark.
+#[test]
+fn lamps_dim_on_short_supply() {
+    for (n, block) in [(278, "electric lamp dim"), (160, "electric lamp lit"), (900, "electric lamp")] {
+        let (mut s, l) = server_with(1);
+        let (lamps, _) = wheel_lamps(&mut s, &l[0], n, false);
+        wait(&mut s, 3.0);
+        assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id(block)), "{n} lamps: not all {block}");
+        let used0 = s.power_ledger().used;
+        wait(&mut s, 1.0);
+        let (used, want) = (s.power_ledger().used - used0, n as f64 * 60.0);
+        eprintln!("{n} lamps: {used} J used of {want} J wanted in a second");
+        assert!((used - want.min(1.0e4)).abs() < 1e-3 * want, "{used} of {want}");
+        if n == 278 {
+            assert!((used / want - 0.6).abs() < 0.01, "{}", used / want);
+        }
+    }
+}
+
+/// ADR 0YYY: a share that wobbles by about 0.01 round the border of full light (0.98: 169 lamps take 0.986 of their want,
+/// 171 0.975) changes no lamp, lit or dim; one past it by more than the hold (174 lamps, 0.958) dims them all.
+#[test]
+fn a_share_wobbling_round_a_border_changes_no_lamp() {
+    let (mut s, l) = server_with(1);
+    let (lamps, _) = wheel_lamps(&mut s, &l[0], 174, false);
+    let (base, more) = lamps.split_at(169);
+    let set = |s: &mut Server, k: usize| {
+        let edits: Vec<(Block, u16)> = more.iter().enumerate().map(|(i, &b)| (b, if i < k { BLOCKS.id("electric lamp") } else { AIR })).collect();
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        s.note_power(&edits);
+    };
+    set(&mut s, 0);
+    wait(&mut s, 3.0);
+    let lit = BLOCKS.id("electric lamp lit");
+    assert!(base.iter().all(|b| s.world.block(*b) == lit), "169 lamps at 0.986 are lit");
+    // each second, how many of the 169 changed their block
+    let wobble = |s: &mut Server| {
+        let mut edits = 0;
+        for k in [2, 0, 2, 0, 2, 0] {
+            set(s, k);
+            for _ in 0..2 {
+                let before: Vec<u16> = base.iter().map(|b| s.world.block(*b)).collect();
+                wait(s, 1.0);
+                edits += base.iter().zip(&before).filter(|(b, m)| s.world.block(**b) != **m).count();
+            }
+        }
+        edits
+    };
+    assert_eq!(wobble(&mut s), 0, "lit: no edit");
+    set(&mut s, 5);
+    wait(&mut s, 2.0);
+    let dim = BLOCKS.id("electric lamp dim");
+    assert!(base.iter().all(|b| s.world.block(*b) == dim), "174 lamps at 0.958 are dim");
+    assert_eq!(wobble(&mut s), 0, "dim: no edit");
+    assert!(base.iter().all(|b| s.world.block(*b) == dim));
+}
+
+/// ADR 0YYY: short of power every machine slows alike: two vacuum pumps at work and 300 lamps on a flywheel's 10 kW
+/// (18.2 kW wanted) each get the network's one share, 0.55, and the lamps at it are dim.
+/// (the vacuum pump is the only machine with works that draws by wire today, so two of them)
+#[test]
+fn machines_short_of_power_slow_alike() {
+    let (mut s, l) = server_with(1);
+    let (lamps, pumps) = wheel_lamps(&mut s, &l[0], 300, true);
+    wait(&mut s, 3.0);
+    let want = 300.0 * 60.0 + 2.0 * 100.0;
+    let (a, b) = (s.elec.share(key(pumps[0])), s.elec.share(key(pumps[1])));
+    eprintln!("the pumps' shares {a} {b}, want {}", 1.0e4 / want);
+    assert!(a == b && (a as f64 - 1.0e4 / want).abs() < 1e-3, "{a} {b}");
+    assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "the lamps at the same share");
+}

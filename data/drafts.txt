@@ -915,3 +915,5 @@ data/models/thick cable.toml
 data/models/thick cable.png
 data/models/bus bar.toml
 data/models/bus bar.png
+data/models/electric lamp dim.toml
+data/models/electric lamp dim.png

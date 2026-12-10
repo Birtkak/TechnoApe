@@ -44,7 +44,7 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] Cable runs as a graph kept between edits; a flow a run; copper's loss; a dynamo asked for a share; the stores' charge saved (ADR 0438)
 - [x] Thick cable and the bus bar beside today's thin cable (ADR 0439)
 - [x] A cable over its limit heats, smokes, melts and can set fire to what burns beside it (ADR 0440)
-- [ ] Short supply: every machine slows alike and lamps dim
+- [x] Short supply: every machine slows alike and lamps dim (ADR 0YYY)
 - [ ] A cable looked at reads its flow, its limit and its loss, in watts
 
 ## 6. The journal and the guides

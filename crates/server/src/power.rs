@@ -1,8 +1,8 @@
 //! Server: electricity in the world (research features 7 and 8, `engine::power`): the machines of
 //! `data/power.toml` by their cells, their networks and each one's graph of cable runs kept between edits and stepped
 //! once a second by the world's clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a
-//! lamp lit while its network gives it its full power, each dynamo asked for a share of its power, and the stores'
-//! charge (saved, ADR 0438).
+//! lamp dark, dim or lit by the share its network gives (ADR 0YYY), each dynamo asked for a share of its power, and the
+//! stores' charge (saved, ADR 0438).
 //! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
 //! waits, left out of every network.
 use super::*;
@@ -22,6 +22,31 @@ const MARGIN: f64 = 0.02;
 const HEATS: f64 = 10.0;
 const COOLS: f64 = 10.0;
 const SMOKES: f64 = 0.5;
+/// A lamp is dark under a share of `DARK`, its last lit block from `FULL`, its dim blocks sharing the span between evenly;
+/// it keeps its block until the share is more than `HOLD` past a border on the far side (ADR 0YYY; taste defaults).
+const DARK: f64 = 0.2;
+const FULL: f64 = 0.98;
+const HOLD: f64 = 0.02;
+
+/// The level a share gives a lamp of `n` lit blocks: 0 dark, k its k-th lit block (n full; with one, dark under `FULL`).
+fn lamp_level(share: f64, n: usize) -> usize {
+    if share >= FULL {
+        n
+    } else if share < DARK || n < 2 {
+        0
+    } else {
+        1 + (((share - DARK) / (FULL - DARK) * (n - 1) as f64) as usize).min(n - 2)
+    }
+}
+
+/// The block a lamp now `m` (`dark` or one of `lit`) is at `share`: its level's, unless its own level is still within
+/// `HOLD` of the share.
+fn lamp_block(share: f64, m: u16, dark: u16, lit: &[u16]) -> u16 {
+    let n = lit.len();
+    let now = lit.iter().position(|&b| b == m).map_or(0, |i| i + 1);
+    let to = if (lamp_level(share - HOLD, n)..=lamp_level(share + HOLD, n)).contains(&now) { now } else { lamp_level(share, n) };
+    if to == 0 { dark } else { lit[to - 1] }
+}
 
 /// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then;
 /// whether it has been stepped since it was built (before that its flows are none yet).
@@ -323,9 +348,9 @@ impl Server {
                     self.elec.asked.remove(&k);
                 }
             }
-            // a lamp is lit only with its full power (shortcut: no dimming)
+            // a lamp dark, dim or lit by the share (ADR 0YYY)
             for (b, m, dark, lit) in lamps {
-                let to = if share >= 1.0 - 1e-9 { lit.unwrap_or(dark) } else { dark };
+                let to = lamp_block(share, m, dark, lit);
                 if to != m {
                     self.world.set_block(b, to);
                     changed.push((b, to));

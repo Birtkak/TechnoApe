@@ -1708,6 +1708,22 @@ The developer's calls of 2026-12-10 on 0440.
 Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
 Replaces: 0440's melted cable left lying as its item, its "a heat is not saved" and its "no sound".
 
+### Short supply: every machine slows alike and lamps dim [0YYY, 2026-12-10]
+Line 5 of part 5 of `docs/plans/power.md`, on 0438's one share a network.
+- A `use` row's `lit` is a list of blocks from dimmest to full: the lamp's is `["electric lamp dim", "electric lamp lit"]`. A
+  list of one block reads (that block from `FULL`, dark under it); the old single name does not (no row has one).
+- By the network's share: under `DARK` = 0.2 the lamp is dark; from `FULL` = 0.98 its last block; between them the dim
+  blocks share the span evenly (with the one dim block: dim from 0.2 to 0.98). A lamp keeps its block until the share is
+  more than `HOLD` = 0.02 past the border on the far side, so a share that hovers at a border changes nothing. The three
+  numbers are taste defaults waiting on play; one dim level, more are rows of the data.
+- `electric lamp dim` (block 830): half the lit lamp's light, drops the lamp, its model the lit one's with a fainter
+  glow (`lamp glow dim`). It is the lamp's machine as the lit block is (`Machines::of`).
+- A lamp draws as before: the network's `used` is its share of the want, dim or not. Every machine with works on the
+  network runs at that same share (as since 0402); a test holds it for two vacuum pumps and the lamps beside them.
+Alternatives rejected: lamps lit only at their full power (0365's); a lamp's light following the share
+smoothly (a block a level keeps the light data as it is).
+Replaces: 0365's lamp lit only at its full power.
+
 ## No longer holds
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
   melted cable is destroyed, the heat saved, a sizzle and a snap played (0XXX).

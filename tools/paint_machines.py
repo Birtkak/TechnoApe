@@ -1681,9 +1681,10 @@ def pressure_tank():
     return m.write("hematite", "a steel drum on end, two bronze bands, a flange on top")
 
 
-def electric_lamp(lit):
-    """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`)."""
-    m = Parts("electric lamp lit" if lit else "electric lamp")
+def electric_lamp(lit, dim=False):
+    """A big glass bulb on a bronze socket, an iron cage of four bars over it; `lit`, full of light (the effect `lamp glow`),
+    or `dim` with a fainter glow (`lamp glow dim`, ADR 0YYY)."""
+    m = Parts("electric lamp dim" if dim else "electric lamp lit" if lit else "electric lamp")
     iron = lambda key: pc.metal(("lamp", key), ramp="wrought iron")
     bronze = lambda key: pc.metal(("lamp", key), ramp="bronze")
     m.box((7, 0, 7), (18, 3, 18), iron("foot"))
@@ -1709,7 +1710,9 @@ at = [4.0, 4.2, 4.0]
 name = "placed"
 effects = [{ effect = "lamp glow", point = "bulb" }]
 """
-    return m.write("copper", "a glass bulb in an iron cage" + (", alight" if lit else ""), more=glow if lit else "")
+    if dim:
+        glow = glow.replace('"lamp glow"', '"lamp glow dim"')
+    return m.write("copper", "a glass bulb in an iron cage" + (", dimly alight" if dim else ", alight" if lit else ""), more=glow if lit or dim else "")
 
 
 def dynamo():
@@ -1810,7 +1813,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
