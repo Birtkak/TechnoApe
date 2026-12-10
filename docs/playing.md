@@ -281,7 +281,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   place of the casing on top of the middle keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
   A `generator` (a casing, 2 dynamos, 2 copper wire; ADR 0XXX) in place of the casing at an end of its shaft (either or both) gives
   2500 W by wire there instead of a shaft end: lay cable from its outer face. As a dynamo, it loads the boiler only while its wires ask;
-  with a full fire and full water it gives all 2500 W, half fed nothing (it cannot start). Looking at it tells its own power.
+  with a full fire and full water it gives all 2500 W, short of steam it turns slower and gives less (half fed about 1100 W). Looking at it tells its own power.
   A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
   layer by layer (a guide drawn from the row). With a piece in hand (a casing, a firebox, a valve), looking at a firebox not yet
   formed, or at a block within its 3 x 3 x 3, outlines in pale blue the cells it still wants.

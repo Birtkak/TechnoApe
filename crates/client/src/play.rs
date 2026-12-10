@@ -157,7 +157,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let power = match engine::shaft::SHAFTS.of(m).map(|p| p.kind) {
                 // (its torque falls evenly to nothing at `speed`, so it gives most at half of it)
                 Some(engine::shaft::Kind::Engine { torque, speed }) => format!("Gives up to {:.0} W by shaft, ", torque * speed / 4.0),
-                Some(engine::shaft::Kind::Load { torque, speed }) => format!("Takes {:.0} W by shaft, ", torque * speed),
+                Some(engine::shaft::Kind::Load { torque, speed, .. }) => format!("Takes {:.0} W by shaft, ", torque * speed),
                 _ => String::new(),
             };
             // (and what a wire carries from it or to it, ADR 0402)
