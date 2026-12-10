@@ -242,22 +242,74 @@ fn a_stores_charge_is_saved() {
 /// `l` (in creative, so it stays near): the flywheel, the cable cell and the lamps. A store gives up to its 10 kW, so
 /// 100 lamps' 6 kW is 1.67 times a thin cable's limit.
 fn wheel_cable_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, wire: &str, n: usize) -> (Block, Block, Vec<Block>) {
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, wire)];
+    put.extend((0..n as i32).map(|k| (2 + k / 10, k % 10, 0, "electric lamp")));
+    let b = machines_at(s, l, &put);
+    (b[0], b[1], b[2..].to_vec())
+}
+
+/// Machines put down at (x, y, z) from a corner in the air over land beside client `l` (in creative, so it stays near),
+/// every flywheel charged: their cells, in order.
+fn machines_at(s: &mut Server, l: &Link<ToServer, ToClient>, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
     let (pole, under) = on_land(s);
-    let at = |x: i32, y: i32| Block { pos: under.pos + glam::IVec3::new(x + 3, y, 5), ..under };
-    let (wheel, cable) = (at(0, 0), at(1, 0));
-    let lamps: Vec<Block> = (0..n as i32).map(|k| at(2 + k / 10, k % 10)).collect();
-    let mut edits = vec![(wheel, BLOCKS.id("electric flywheel")), (cable, BLOCKS.id(wire))];
-    edits.extend(lamps.iter().map(|&b| (b, BLOCKS.id("electric lamp"))));
+    let edits: Vec<(Block, u16)> = put.iter().map(|&(x, y, z, n)| (Block { pos: under.pos + glam::IVec3::new(x + 3, y, z + 5), ..under }, BLOCKS.id(n))).collect();
     for &(b, m) in &edits {
         s.world.set_block(b, m);
     }
     s.note_power(&edits);
-    s.restore_charges(&[(wheel, 9.0e6)]);
+    let wheels: Vec<(Block, f64)> = edits.iter().filter(|e| e.1 == BLOCKS.id("electric flywheel")).map(|e| (e.0, 9.0e6)).collect();
+    s.restore_charges(&wheels);
     l.send(ToServer::Creative(true));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     drain(l);
-    (wheel, cable, lamps)
+    edits.into_iter().map(|e| e.0).collect()
+}
+
+/// ADR 0XXX, the review: a row of thin cable with a lamp beside every cell is all nodes (no run cell); 6 kW into its first
+/// cell still smokes and then melts it.
+#[test]
+fn a_row_of_cable_cells_that_are_all_nodes_still_heats() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=3).flat_map(|x| [(x, 0, 0, "copper cable"), (x, 1, 0, "electric lamp")]));
+    put.extend((0..97).map(|k| (4 + k / 10, 1 + k % 10, 0, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    let first = b[1];
+    let (mut smoked, mut melted) = (None, None);
+    for k in 1..=12 {
+        wait(&mut s, 1.0);
+        let got = cable_events(&l[0]);
+        if smoked.is_none() && got.contains(&(first, false)) {
+            smoked = Some(k);
+        }
+        if got.contains(&(first, true)) {
+            melted = Some(k);
+            break;
+        }
+    }
+    eprintln!("all nodes: smoked from second {smoked:?}, melted in second {melted:?}");
+    assert!(smoked.is_some_and(|a| melted.is_some_and(|b| a < b)), "smoked {smoked:?}, melted {melted:?}");
+    assert_eq!(s.world.block(first), AIR);
+}
+
+/// ADR 0XXX, the review: a thin junction's three edges share it as their weak cell; it heats at its worst edge's rate (the
+/// feed's 6 kW, x = 1.67: 0.178 a second), not the sum of its edges' nor the last's (an arm of 4.8 kW heats, one of 1.2 kW
+/// cools), and smokes once a second.
+#[test]
+fn a_junction_heats_at_its_worst_arm() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, "copper cable")];
+    put.extend((0..80).map(|k| (2 + k / 10, k % 10, 0, "electric lamp")));
+    put.extend((1..=20).map(|z| (1, 0, z, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    let j = b[1];
+    // (the first step only sets the clock: three overloaded steps)
+    wait(&mut s, 4.0);
+    let h = s.elec.heat.get(&key(j)).copied();
+    let want = 3.0 * ((6000.0f64 / 3600.0).powi(2) - 1.0) / 10.0;
+    assert!(h.is_some_and(|h| (h - want).abs() < 0.01) && s.elec.heat.len() == 1, "{h:?}, want {want}");
+    assert_eq!(cable_events(&l[0]), vec![(j, false)], "one smoke a second");
 }
 
 /// The cable events among what `l` was sent: (at, melted).
@@ -350,16 +402,19 @@ fn a_rebuild_keeps_a_runs_heat() {
     let far = Block { pos: wheel.pos - glam::IVec3::X * 3, ..wheel };
     s.world.set_block(far, BLOCKS.id("electric lamp"));
     s.note_power(&[(far, BLOCKS.id("electric lamp"))]);
-    s.draw_power(wheel, 0.0);
-    assert_eq!(s.elec.heat, hot, "built again: the same heat");
-    wait(&mut s, 2.0);
+    // the rebuilt networks' first step: the heat went on from where it was
+    wait(&mut s, 1.0);
+    let (h0, h1) = (hot.values().next().copied().unwrap(), s.elec.heat.values().next().copied().unwrap_or(0.0));
+    assert!(s.elec.heat.keys().eq(hot.keys()) && h1 > h0 + 0.1, "built again: {h0} went to {h1}");
+    wait(&mut s, 1.0);
     assert_eq!(s.world.block(cable), BLOCKS.id("copper cable"));
     wait(&mut s, 1.0);
     assert_eq!(s.world.block(cable), AIR, "melted on time");
 }
 
 /// ADR 0XXX: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets
-/// a log beside it alight; with granite beside it nothing burns.
+/// a log beside it alight; with granite beside it nothing burns. The catching is a roll by seed, tick and cell: the log's
+/// ten seconds hold at this seed, not at every one.
 #[test]
 fn a_smoking_cable_sets_a_log_beside_it_alight() {
     for (beside, burns) in [("log", true), ("granite", false)] {

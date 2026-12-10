@@ -17,8 +17,8 @@ const MAX_SUB: f64 = 128.0;
 const MARGIN: f64 = 0.02;
 /// A run over its limit at x times it heats by (x^2 - 1) / `HEATS` a second, and at or under it cools by 1 / `COOLS`; it
 /// smokes from heat `SMOKES` and melts at 1 (ADR 0XXX; taste defaults: 10 % over melts in about 48 s, twice in 3.3 s).
-/// shortcut: a cable's heat is its own number, not the world's heat map (ADR 0436), and only a run's weak cell smokes and
-/// melts (a cable cell that is a node, a junction or a dead end, never heats); until a cable warms what is round it.
+/// shortcut: a cable's heat is its own number, not the world's heat map (ADR 0436), and only an edge's weak cell
+/// (`Edge::weak`) smokes and melts; until a cable warms what is round it.
 const HEATS: f64 = 10.0;
 const COOLS: f64 = 10.0;
 const SMOKES: f64 = 0.5;
@@ -31,8 +31,6 @@ struct Net {
     flow: Vec<f64>,
     lost: f64,
     solved: bool,
-    /// Each edge's weak cell (ADR 0XXX): its first cell, in its own order, whose limit is the run's; None for an edge of no cell.
-    weak: Vec<Option<Block>>,
 }
 
 /// The electricity the server keeps.
@@ -156,8 +154,7 @@ impl Server {
                 let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
                 let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
                 let graph = power::Graph::new(&cells, &kinds);
-                let weak = graph.edges.iter().map(|e| e.cells.iter().copied().find(|&i| matches!(kinds[i], Kind::Wire { carries, .. } if carries == e.carries)).map(|i| cells[i])).collect();
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, weak, cells, graph }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -345,25 +342,31 @@ impl Server {
     /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
     /// this tick, the cable left lying as its item. Whether any melted.
     fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
+        // each weak cell's worst x over the edges it limits (a junction's arms share it)
+        let mut worst: BTreeMap<PileKey, f64> = BTreeMap::new();
+        for net in nets {
+            for (e, f) in net.graph.edges.iter().zip(&net.flow) {
+                let Some(w) = e.weak.map(|i| net.cells[i]) else { continue };
+                let x = worst.entry(key(w)).or_insert(0.0);
+                *x = x.max(f.abs() / e.carries);
+            }
+        }
         let (mut heat, mut melted) = (BTreeMap::new(), Vec::new());
         self.elec.hot.clear();
-        for net in nets {
-            for ((e, f), w) in net.graph.edges.iter().zip(&net.flow).zip(&net.weak) {
-                let Some(w) = *w else { continue };
-                // (dug by no edit this server saw)
-                if !matches!(MACHINES.of(self.world.block(w)).map(|m| m.kind), Some(Kind::Wire { .. })) {
-                    continue;
-                }
-                let x = f.abs() / e.carries;
-                let h = self.elec.heat.get(&key(w)).copied().unwrap_or(0.0) + secs * if x > 1.0 { (x * x - 1.0) / HEATS } else { -1.0 / COOLS };
-                if h >= 1.0 {
-                    melted.push(w);
-                } else if h > 0.0 {
-                    heat.insert(key(w), h);
-                    if h >= SMOKES {
-                        self.events.push(Event::Cable { at: w, melted: false });
-                        self.elec.hot.push((w, h));
-                    }
+        for (k, x) in worst {
+            let w = unkey(k);
+            // (dug by no edit this server saw)
+            if !matches!(MACHINES.of(self.world.block(w)).map(|m| m.kind), Some(Kind::Wire { .. })) {
+                continue;
+            }
+            let h = self.elec.heat.get(&k).copied().unwrap_or(0.0) + secs * if x > 1.0 { (x * x - 1.0) / HEATS } else { -1.0 / COOLS };
+            if h >= 1.0 {
+                melted.push(w);
+            } else if h > 0.0 {
+                heat.insert(k, h);
+                if h >= SMOKES {
+                    self.events.push(Event::Cable { at: w, melted: false });
+                    self.elec.hot.push((w, h));
                 }
             }
         }

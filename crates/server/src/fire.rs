@@ -11,7 +11,7 @@ pub const LAVA: f64 = 10.0;
 /// and none beside it: leaves hung over it catch in about a minute, planks over it in four, a wall never.
 pub const CAMPFIRE: f64 = 0.05;
 /// A smoking cable sets the cells beside it alight by this many times its heat times their `catches` a second (ADR 0XXX;
-/// taste default): a log beside one in about twenty seconds.
+/// taste default): a log (`catches` 0.05) beside one at heat 0.5 to 1 has a chance of 2.5 to 5 % a second, 20 to 40 s on average.
 pub const CABLE: f64 = 1.0;
 
 fn order(b: &Block) -> (u16, u8, i32, i32, i32) {
@@ -114,6 +114,10 @@ impl Server {
             // a smoking cable (ADR 0XXX, found by the last second's power step) heats what can catch beside it, with air
             for (c, h) in std::mem::take(&mut self.elec.hot) {
                 let w = &self.world;
+                // (dug or melted since)
+                if !engine::power::MACHINES.of(w.block(c)).is_some_and(|m| matches!(m.kind, engine::power::Kind::Wire { .. })) {
+                    continue;
+                }
                 let by: Vec<Block> = fire::beside(w, c).filter(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, &self.gas, b) >= fire::MIN_O2).collect();
                 self.burning.heat(&mut self.world, &by, CABLE * h, seed, tick);
             }

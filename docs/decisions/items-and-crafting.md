@@ -1664,23 +1664,28 @@ Open: the journal and guide lines for the two blocks, the look-at reading, overh
 
 ### A cable over its limit heats, smokes, melts and sets fire beside it [0XXX, 2026-12-10]
 Line 4 of part 5 of `docs/plans/power.md`, on 0438's runs.
-- Each run has a heat, 0 to 1, kept by the server between steps and across the networks' rebuild, by its weak cell: the first
-  cell, in the run's own cell order, whose `carries` is the run's limit. A run built again with the same weak cell keeps its heat;
-  a heat whose cell is no longer a run's weak cell is dropped.
+- Each edge of the graph has a weak cell (`Edge::weak`, set by `Graph::new`): the first cable cell, in the order end a's cable node,
+  the run's cells, end b's cable node, whose `carries` is the edge's limit, so a junction or a dead end that limits an edge, and an
+  edge of node cells only, heat too. None only for an edge with no cable cell, which has no limit. The heat, 0 to 1, is kept by the
+  server between steps and across the networks' rebuild, by that cell; several edges can share one (a junction's arms): its x is
+  the worst of theirs, and it heats once a second and melts once. A heat whose cell is no longer any edge's weak cell is dropped.
 - Once a real second (a time warp does not hurry it: the step's real share, as the dynamos' work), with x = |flow| / limit from the
   step's last solve: over 1 the heat rises by (x^2 - 1) / 10 s a second; at or under 1 it falls by 1 / 10 s a second, to 0 and is
   then forgotten. 10 % over melts in about 48 s, half over in 8 s, twice in 3.3 s; a thin cable at 1.67 times smokes 3 s in and
   melts 6 s in.
 - From heat 0.5 it smokes: an event each second at the weak cell (`Event::Cable { at, melted: false }`, the wire's last kind), which
   the client plays as the `smoke` effect. While it smokes, the cells beside the weak cell that can catch and have air (as lava's) are
-  heated each second through the fires at 1.0 times its heat (`fire::CABLE`; lava's 10): a log in about twenty seconds, in `burn`
-  beside the lava's and the campfires', a second after the power step that found it.
+  heated each second through the fires at 1.0 times its heat (`fire::CABLE`; lava's 10): a log (`catches` 0.05) has a chance of
+  2.5 to 5 % a second at heat 0.5 to 1, 20 to 40 s on average, in `burn` beside the lava's and the campfires', a second after the
+  power step that found it; a cell dug or melted since lights nothing.
 - At heat 1 it melts: the weak cell is air as an edit of that tick, the block left lying as its item (taste default: a cheap fuse,
   the cable is laid again), its heat forgotten, the event sent with `melted` so the client plays `sparks` too. The networks are
   built again, so the machines past it lose their power.
 - The numbers (10 s to heat, 10 s to cool, from half hot to smoke, 1.0 for fire) are taste defaults waiting on play.
-- Shortcuts: a cable's heat is its own number, not the world's heat map (0436); only the weak cell of a run smokes and melts; a
+- Shortcuts: a cable's heat is its own number, not the world's heat map (0436); only an edge's weak cell smokes and melts; a
   heat is not saved, so a load finds every cable cool.
+- Consequences accepted: a heat is dropped when its cell stops being an edge's weak cell, so building beside a hot run can cool a
+  stretch of it; a body that unloads cools its cables.
 - Not done: no sound, no look-at reading of a cable's heat.
 - The wire's version goes up (`PROTOCOL`), as the events' kinds grow.
 Alternatives rejected: a melted cable gone with no item (a fuse that costs copper every time was harsher than needed); every cell of
