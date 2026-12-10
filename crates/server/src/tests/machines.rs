@@ -576,7 +576,8 @@ fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server
 fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     let (watts, work, s, heart, _) = generator_run(50, None, false);
     assert!((watts - 2500.0).abs() < 0.02 * 2500.0, "{watts} W");
-    assert!((s.shaft_speed(heart) - 0.75).abs() < 0.02, "its best point: {} rad/s", s.shaft_speed(heart));
+    // (ADR 0XXX: past its full rate it takes only the power it gives, so it settles a little past its best point)
+    assert!((0.75..0.82).contains(&s.shaft_speed(heart)), "near its best point: {} rad/s", s.shaft_speed(heart));
     assert!(work > 0.0);
     let (watts, work, ..) = generator_run(0, None, false);
     assert_eq!((watts, work), (0.0, 0.0), "nothing asks: no load");
@@ -584,6 +585,50 @@ fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     assert!((900.0..1300.0).contains(&half), "half fed: {half} W");
     let (two, _, s, heart, _) = generator_run(50, None, true);
     assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
+}
+
+/// ADR 0XXX: the network asks its dynamo for a share: with five lamps (300 W) on it, a full steel boiler's generator gives about what
+/// they draw, not its 2500 W, its shaft's work about 6/5 of that, and its shaft turns faster than under full load.
+#[test]
+fn a_generator_asked_for_a_share_gives_what_its_lamps_draw() {
+    let (full, _, s, heart, _) = generator_run(50, None, false);
+    let fast = s.shaft_speed(heart);
+    let (watts, work, s, heart, _) = generator_run(5, None, false);
+    let spin = s.shaft_speed(heart);
+    eprintln!("five lamps: {watts} W by wire, {} W of shaft work, {spin} rad/s (full load {full} W at {fast} rad/s)", work / 10.0);
+    assert!((watts - 300.0).abs() < 10.0, "{watts} W");
+    assert!((work / 10.0 / watts - 1.2).abs() < 0.06, "{} W of shaft work for {watts} W", work / 10.0);
+    assert!(spin > fast + 0.1, "{spin} rad/s against {fast} under full load");
+}
+
+/// ADR 0XXX: the same for a plain dynamo behind a step gear on a portable boiler: one lamp (60 W) asks for less than its 200 W, so it
+/// gives about 60 W, its shaft's work about 6/5 of that, and turns faster than with four lamps (240 W) asking for all of it.
+#[test]
+fn a_dynamo_asked_for_a_share_gives_what_its_lamp_draws() {
+    let run = |lamps: i32| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |i: i32| Block { pos: air.pos + glam::IVec3::new(i, 0, 3), ..air };
+        let mut edits: Vec<(Block, u16)> = [(at(1), "step gear"), (at(2), "dynamo"), (at(3), "copper cable")].map(|(b, n)| (b, BLOCKS.id(n))).to_vec();
+        edits.extend((4..4 + lamps).map(|i| (at(i), BLOCKS.id("electric lamp"))));
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        fired(&mut s, at(0));
+        s.note_shafts(&edits);
+        s.note_power(&edits);
+        wait(&mut s, 30.0);
+        let (made, used) = (s.power_ledger().made, s.shaft_ledger().used);
+        wait(&mut s, 10.0);
+        let (watts, work) = ((s.power_ledger().made - made) / 10.0, (s.shaft_ledger().used - used) / 10.0);
+        eprintln!("{lamps} lamps: {watts} W by wire, {work} W of shaft work, {} rad/s", s.shaft_speed(at(2)));
+        (watts, work, s.shaft_speed(at(2)))
+    };
+    let (_, _, slow) = run(4);
+    let (watts, work, fast) = run(1);
+    assert!((watts - 60.0).abs() < 3.0, "{watts} W");
+    assert!((work / watts - 1.2).abs() < 0.06, "{work} W of shaft work for {watts} W");
+    assert!(fast > slow, "{fast} rad/s against {slow} under full load");
 }
 
 /// ADR 0434: the boiler parted, its generator is a generator piece again, no part of a shaft or the wires: its lamps get nothing.
@@ -1686,7 +1731,7 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     wait(&mut s, 2.0);
     assert!(!s.world.turning.contains_key(&at(4)), "no work, no draw");
     let e = s.power_ledger();
-    assert!(e.used > 1500.0 && (e.made + e.drawn - e.used - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
+    assert!(e.used > 1500.0 && (e.made + e.drawn - e.used - e.lost - e.charged - e.spilled).abs() < 1e-6 * e.made, "{e:?}");
     assert!(e.made < s.shaft_ledger().used, "no more by wire than by shaft");
     // a lamp in the pump's place, and one machine at work beside it: both run off one dynamo
     let pump = [(at(3), BLOCKS.id("vacuum pump"))];

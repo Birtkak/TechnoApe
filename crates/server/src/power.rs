@@ -1,50 +1,62 @@
 //! Server: electricity in the world (research features 7 and 8, `engine::power`): the machines of
-//! `data/power.toml` by their cells, their networks kept between edits and stepped once a second by the world's
-//! clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a lamp lit while its network
-//! gives it its full power, and the stores' charge.
-//! shortcut: the stores' charge is not saved (a restart finds every store empty); the machines are found again
-//! among the edits, as the crops are. A machine on a body that never loads waits, left out of every network.
+//! `data/power.toml` by their cells, their networks and each one's graph of cable runs kept between edits and stepped
+//! once a second by the world's clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a
+//! lamp lit while its network gives it its full power, each dynamo asked for a share of its power, and the stores'
+//! charge (saved, ADR 0XXX).
+//! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
+//! waits, left out of every network.
 use super::*;
-use engine::power::{self, Kind, Store, MACHINES};
+use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
 use std::collections::HashMap;
 
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
 const SUB: f64 = 60.0;
 const MAX_SUB: f64 = 128.0;
+/// How much more than its network needs a dynamo is asked for (ADR 0XXX; taste default).
+const MARGIN: f64 = 0.02;
+
+/// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then.
+struct Net {
+    cells: Vec<Block>,
+    graph: power::Graph,
+    flow: Vec<f64>,
+    lost: f64,
+}
 
 /// The electricity the server keeps.
 pub(super) struct Power {
-    /// Every machine, by its cell; each store's charge, J; each panel's power at its last look, W.
-    machines: BTreeSet<PileKey>,
+    /// Every machine, by its cell, with its row (`Machine::block`); each store's charge, J; each panel's power at its last look, W.
+    machines: BTreeMap<PileKey, u16>,
     stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
     clear: HashMap<PileKey, bool>,
-    /// The dynamos whose network wants power (a load on their shafts until the next step), and the share of its power each machine at work got.
-    wanted: BTreeSet<PileKey>,
+    /// The share of its power each dynamo is asked for (its shaft's load until the next step; none: 0), and the share
+    /// of its power each machine at work got.
+    asked: BTreeMap<PileKey, f64>,
     shares: BTreeMap<PileKey, f32>,
-    /// The networks of the machines on loaded bodies; None after an edit that adds or takes one, a load, or a body
-    /// coming in (`loaded`, how many were in at the last build).
-    nets: Option<Vec<Vec<Block>>>,
+    /// The networks of the machines on loaded bodies; None after an edit that adds, takes or changes one, a load, or a
+    /// body coming in (`loaded`, how many were in at the last build).
+    nets: Option<Vec<Net>>,
     loaded: usize,
     /// The world time of the last step; NaN until the first (after a start or a load), which only sets it.
     pub(super) t: f64,
-    /// Every step's energy summed: made + drawn = used + charged + spilled.
+    /// Every step's energy summed: made + drawn = used + lost + charged + spilled.
     pub ledger: power::Ledger,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), wanted: BTreeSet::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
     }
 }
 
 impl Power {
     /// Cell k is no machine now: its charge is spilled, its look forgotten.
     fn forget(&mut self, k: PileKey) {
-        if self.machines.remove(&k) {
+        if self.machines.remove(&k).is_some() {
             self.nets = None;
         }
         if let Some(j) = self.stored.remove(&k) {
@@ -52,13 +64,13 @@ impl Power {
         }
         self.sun.remove(&k);
         self.clear.remove(&k);
-        self.wanted.remove(&k);
+        self.asked.remove(&k);
         self.shares.remove(&k);
     }
 
-    /// Whether the dynamo at cell k is asked for power.
-    pub fn wanted(&self, k: PileKey) -> bool {
-        self.wanted.contains(&k)
+    /// The share of its power the dynamo at cell k is asked for, 0 to 1 (ADR 0XXX).
+    pub fn asked(&self, k: PileKey) -> f64 {
+        self.asked.get(&k).copied().unwrap_or(0.0)
     }
 
     /// The share of its power the machine at cell k works at (0 with no work or no power): its furnace step's drive.
@@ -74,41 +86,43 @@ impl Power {
 
 impl Server {
     /// What the edits did to the machines (`changed`, or a save's edits): one put down joins, one taken away or
-    /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge. A lamp
-    /// lit or put out stays where it was.
+    /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge, and any
+    /// machine replaced by another row makes the graphs stale. A lamp lit or put out stays where it was.
     pub(super) fn note_power(&mut self, changed: &[(Block, u16)]) {
         let e = &mut self.elec;
         for &(b, m) in changed {
             let k = key(b);
             match MACHINES.of(m) {
                 Some(row) => {
-                    if e.machines.insert(k) {
+                    if e.machines.insert(k, row.block) != Some(row.block) {
                         e.nets = None;
+                        // (another machine in its cell has neither the old one's work nor its want)
+                        e.asked.remove(&k);
+                        e.shares.remove(&k);
                     }
-                    // (another machine in its cell has neither the old one's work nor its want)
-                    e.wanted.remove(&k);
-                    e.shares.remove(&k);
                     if !matches!(row.kind, Kind::Store { .. }) {
                         if let Some(j) = e.stored.remove(&k) {
                             e.ledger.spilled += j;
                         }
                     }
                 }
-                None if e.machines.contains(&k) => e.forget(k),
+                None if e.machines.contains_key(&k) => e.forget(k),
                 None => {}
             }
         }
     }
 
-    /// The networks, built again when an edit, a load or a body coming in made them stale: a cell that is no
-    /// machine now (built over by no edit this server saw) leaves.
+    /// The networks and their graphs, built again when an edit, a load or a body coming in made them stale: a cell
+    /// that is no machine now (built over by no edit this server saw) leaves.
+    /// shortcut: every network is built again whole after any edit to a machine (docs/perf-debt.md); only the
+    /// network an edit touched when that cost shows.
     fn power_nets(&mut self) {
         let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
         if self.elec.nets.is_some() && loaded == self.elec.loaded {
             return;
         }
         let mut cells = Vec::new();
-        for k in self.elec.machines.clone() {
+        for k in self.elec.machines.keys().copied().collect::<Vec<_>>() {
             let b = unkey(k);
             // (a body not loaded yet reads as air: its machines wait for it)
             if !self.world.loaded(b.body as usize) {
@@ -120,21 +134,30 @@ impl Server {
             }
             cells.push(b);
         }
-        self.elec.nets = Some(power::networks(&cells).into_iter().map(|n| n.into_iter().map(|i| cells[i]).collect()).collect());
+        let nets = power::networks(&cells)
+            .into_iter()
+            .map(|n| {
+                let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
+                let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
+                let graph = power::Graph::new(&cells, &kinds);
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, cells, graph }
+            })
+            .collect();
+        self.elec.nets = Some(nets);
         self.elec.loaded = loaded;
     }
 
     /// Every tick a twentieth of the panels look at the sun; once a second every network steps over the world time
-    /// since the last step (a time warp's too): its panels' power, its lamps lit or not by the share it served, its
-    /// stores charged or drawn.
+    /// since the last step (a time warp's too): its panels' and dynamos' power, its lamps lit or not by the share it
+    /// served, its stores charged or drawn, its runs' flows and loss, and the share it asks of its dynamos next.
     pub(super) fn power(&mut self, changed: &mut Vec<(Block, u16)>) {
         if self.elec.machines.is_empty() {
             return;
         }
         self.power_nets();
-        let nets = self.elec.nets.take().unwrap_or_default();
+        let mut nets = self.elec.nets.take().unwrap_or_default();
         let hz = TICK_HZ as u64;
-        for (n, &b) in nets.iter().flatten().enumerate() {
+        for (n, &b) in nets.iter().flat_map(|n| &n.cells).enumerate() {
             if n as u64 % hz == self.tick % hz && MACHINES.of(self.world.block(b)).is_some_and(|m| matches!(m.kind, Kind::Panel { .. })) {
                 self.look(b);
             }
@@ -162,13 +185,21 @@ impl Server {
             return;
         }
         // the share of this step that passed for the shafts and the machines' work, which a time warp does not hurry: past it a dynamo keeps the
-        // lamps lit but charges no store, and a machine draws nothing
+        // machines and the cables served but charges no store, and a machine draws nothing
         let real = (hz as f64 * self.dt / dt).min(1.0);
         let mut stale = false;
-        for net in &nets {
-            let (mut made, mut want, mut stores, mut lamps, mut panels) = (0.0, 0.0, Vec::new(), Vec::new(), Vec::new());
-            let (mut dynamos, mut works, mut turned) = (Vec::new(), Vec::new(), 0.0);
-            for &b in net {
+        for net in &mut nets {
+            let g = &net.graph;
+            // (each machine cell is a node: only cable is ever in a run)
+            let node = |i: usize| match g.at[i] {
+                At::Node(n) => n,
+                _ => 0,
+            };
+            let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
+            let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
+            // by node: the panels' power at their last look, the dynamos' and the machines' want, W
+            let (mut sun_at, mut turned, mut uses) = (vec![0.0; g.nodes], vec![0.0; g.nodes], vec![0.0; g.nodes]);
+            for (i, &b) in net.cells.iter().enumerate() {
                 let m = self.world.block(b);
                 let Some(row) = MACHINES.of(m) else {
                     stale = true;
@@ -176,42 +207,46 @@ impl Server {
                 };
                 match row.kind {
                     Kind::Panel { .. } => {
-                        panels.push(b);
-                        made += match self.elec.sun.get(&key(b)) {
+                        panels.push((node(i), b));
+                        sun_at[node(i)] += match self.elec.sun.get(&key(b)) {
                             Some(&w) => w,
                             None => self.look(b),
                         }
                     }
-                    Kind::Store { capacity, rate } => stores.push((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
-                    // (what its shaft gives it while it is asked: at full rate with nothing asked, it turns free)
+                    Kind::Store { capacity, rate } => stores.push((key(b), node(i), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
+                    // what its shaft gives it at the share it is asked for (ADR 0XXX); what it could give at its shaft's rate now
                     Kind::Dynamo { watts } => {
                         dynamos.push(key(b));
-                        if self.elec.wanted(key(b)) {
-                            // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
-                            let d = self.shafts.drive(key(b)) as f64;
-                            let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
-                            turned += watts * if follows { d * d } else { d };
-                        }
+                        // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
+                        let d = self.shafts.drive(key(b)) as f64;
+                        let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
+                        let can = watts * if follows { d * d } else { d };
+                        full += can;
+                        // (at the share its shaft carried since the last step: a share asked now loads its shaft from the next tick)
+                        turned[node(i)] += can * self.elec.asked(key(b));
                     }
                     // a machine with works draws only while it has one to do
                     Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() => {
                         self.elec.shares.remove(&key(b));
                         if RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) {
                             want += watts * real;
+                            uses[node(i)] += watts * real;
                             works.push(key(b));
                         }
                     }
                     Kind::Use { watts, lit } => {
                         want += watts;
+                        uses[node(i)] += watts;
                         lamps.push((b, m, row.block, lit));
                     }
-                    Kind::Wire => {}
+                    Kind::Wire { .. } => {}
                 }
             }
-            let mut made_k = vec![made; n];
+            // each sub-step's panels' power by node: their last look's, or under a warp the sun through the step
+            let mut made_k = vec![sun_at; n];
             if n > 1 {
-                made_k.fill(0.0);
-                for &b in &panels {
+                made_k.iter_mut().for_each(|m| m.fill(0.0));
+                for &(nd, b) in &panels {
                     let sun = suns.entry(b.body).or_insert_with(|| (0..n).map(|k| power::sun_at(&self.world, b.body as usize, t0 + (k as f64 + 0.5) * h)).collect());
                     let up = power::up_of(&self.world, b);
                     let clear = match self.elec.clear.get(&key(b)) {
@@ -222,32 +257,54 @@ impl Server {
                     let Some(row) = MACHINES.of(self.world.block(b)) else { continue };
                     for (m, (dir, flux)) in made_k.iter_mut().zip(sun.iter()) {
                         let cos = dir.dot(up);
-                        *m += row.watts(*flux, cos, clear && cos > 0.0);
+                        m[nd] += row.watts(*flux, cos, clear && cos > 0.0);
                     }
                 }
             }
-            made_k.iter_mut().for_each(|m| *m += turned.min((want - *m).max(0.0) + turned * real));
-            let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
+            // what the network asks of its dynamos, every one alike: its machines' want, its runs' loss at the last step
+            // and what its stores can still take at their rate in a second, less what its panels make, over what they
+            // could give at their shafts' rate now (at a standing shaft, all of it), for the next step. Their shafts answer
+            // a step late and slow as they take a load, so they are asked `MARGIN` more than that; what is over charges a
+            // store or is spilled.
+            let mut s: Vec<Store> = stores.iter().map(|x| x.2).collect();
+            let room: f64 = s.iter().map(|x| x.rate.min(x.capacity - x.energy).max(0.0)).sum();
+            let need = want + net.lost + room - made_k[0].iter().sum::<f64>();
+            let ask = if need <= 0.0 { 0.0 } else if full > 0.0 { (need * (1.0 + MARGIN) / full).min(1.0) } else { 1.0 };
+            let turned_w: f64 = turned.iter().sum();
             let mut share = 1.0;
-            for &made in &made_k {
-                let (sh, l) = power::step(made, want, &mut s, h);
+            for made_n in &made_k {
+                let panels_w = made_n.iter().sum::<f64>();
+                let cap = turned_w.min((want + net.lost - panels_w).max(0.0) + turned_w * real);
+                let tf = if turned_w > 0.0 { cap / turned_w } else { 0.0 };
+                let made = panels_w + cap;
+                // One solve a sub-step: the pool without the loss (on a copy of the stores) says what each node puts in or
+                // takes out, the graph gives the flows and their loss, and the pool then serves the loss beside the
+                // machines' want at its one share.
+                let mut dry = s.clone();
+                let (sh, l) = power::step(made, want, 0.0, &mut dry, h);
+                let give = if l.made > 0.0 { 1.0 - l.spilled / l.made } else { 0.0 };
+                let mut p: Vec<f64> = (0..g.nodes).map(|j| (made_n[j] + turned[j] * tf) * give - uses[j] * sh).collect();
+                for ((_, nd, _), (a, b)) in stores.iter().zip(s.iter().zip(&dry)) {
+                    p[*nd] += (a.energy - b.energy) / h;
+                }
+                net.flow = g.solve(&p);
+                net.lost = g.edges.iter().zip(&net.flow).map(|(e, f)| e.loss(*f)).sum();
+                let (sh, l) = power::step(made, want, net.lost, &mut s, h);
                 share = sh;
                 let led = &mut self.elec.ledger;
-                for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
+                for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.lost, l.lost), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
                     *a += b;
                 }
             }
-            for ((k, _), st) in stores.iter().zip(&s) {
+            for ((k, ..), st) in stores.iter().zip(&s) {
                 self.elec.stored.insert(*k, st.energy);
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
-            // shortcut: a dynamo is asked for all it can give or nothing, and what no store takes is spilled
-            let asked = want > made || s.iter().any(|s| s.energy < s.capacity);
             for k in dynamos {
-                if asked {
-                    self.elec.wanted.insert(k);
+                if ask > 0.0 {
+                    self.elec.asked.insert(k, ask);
                 } else {
-                    self.elec.wanted.remove(&k);
+                    self.elec.asked.remove(&k);
                 }
             }
             // a lamp is lit only with its full power (shortcut: no dimming)
@@ -280,8 +337,9 @@ impl Server {
     /// at `at` is in, each at most its rate over a second; what was given. 0 where no machine stands.
     pub fn draw_power(&mut self, at: Block, joules: f64) -> f64 {
         self.power_nets();
-        let Some(net) = self.elec.nets.as_ref().and_then(|n| n.iter().find(|n| n.contains(&at))) else { return 0.0 };
+        let Some(net) = self.elec.nets.as_ref().and_then(|n| n.iter().find(|n| n.cells.contains(&at))) else { return 0.0 };
         let stores: Vec<(PileKey, Store)> = net
+            .cells
             .iter()
             .filter_map(|&b| match MACHINES.of(self.world.block(b))?.kind {
                 Kind::Store { capacity, rate } => Some((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
@@ -298,9 +356,40 @@ impl Server {
         given
     }
 
+    /// The run cable cell `b` is in, at the last step (ADR 0XXX): the flow through it, W (unsigned), its limit and its
+    /// loss, W. None for a cell in no run (a machine, a junction, a dead end) or while the networks are stale.
+    pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64)> {
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.cells.contains(&b))?;
+        let At::Run(e) = net.graph.at[net.cells.iter().position(|c| *c == b)?] else { return None };
+        let (f, edge) = (net.flow[e], &net.graph.edges[e]);
+        Some((f.abs(), edge.carries, edge.loss(f)))
+    }
+
     /// The energy every store holds now, J.
     pub fn stored_energy(&self) -> f64 {
         self.elec.stored.values().sum()
+    }
+
+    /// Every store's charge, J, by its cell: what a save keeps (ADR 0XXX).
+    pub(super) fn charges(&self) -> Vec<(Block, f64)> {
+        self.elec.stored.iter().filter(|c| *c.1 > 0.0).map(|(k, j)| (unkey(*k), *j)).collect()
+    }
+
+    /// A save's charges, after its edits are noted: each into its store, at most its capacity; a charge whose cell is
+    /// no store, or past its capacity, is spilled.
+    pub(super) fn restore_charges(&mut self, charge: &[(Block, f64)]) {
+        let e = &mut self.elec;
+        for &(b, j) in charge.iter().filter(|c| c.1.is_finite() && c.1 > 0.0) {
+            let k = key(b);
+            let room = match e.machines.get(&k).and_then(|&m| MACHINES.of(m)).map(|r| r.kind) {
+                Some(Kind::Store { capacity, .. }) => capacity,
+                _ => 0.0,
+            };
+            if room > 0.0 {
+                e.stored.insert(k, j.min(room));
+            }
+            e.ledger.spilled += (j - room).max(0.0);
+        }
     }
 
     /// Every step's energy summed.
