@@ -1388,3 +1388,37 @@ gain = 0.4
 loop = 4.0
 from = [{ base = "base.hiss", gain = 0.25 }, { base = "base.drip", gain = 0.6, delay = 0.2 }, { base = "base.drip", gain = 0.5, delay = 0.7 }, { base = "base.drip", gain = 0.6, delay = 1.3 }, { base = "base.drip", gain = 0.4, delay = 1.9 }, { base = "base.drip", gain = 0.6, delay = 2.4 }, { base = "base.drip", gain = 0.5, delay = 3.1 }, { base = "base.drip", gain = 0.5, delay = 3.6 }, { base = "base.scrape", gain = 0.4, delay = 1.0 }, { base = "base.scrape", gain = 0.35, delay = 3.0 }]
 chain = [{ lowpass = 3000 }, { reverb = 0.3, damping = 0.5, mix = 0.25 }]
+
+# a cable over its limit (ADR 0440, 0441): a short quiet electric crackle with each smoke, and a sharp snap with a short fizz
+# as it melts; over a 100 Hz buzz, the mains' (taste defaults, waiting on play)
+[[sound]]
+name = "cable.sizzle"
+bus = "world"
+reach = 16
+gain = 0.25
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "noise", freq = [5200, 4200], q = 2.5, decay = 0.012 },
+  { wave = "noise", freq = [3800, 3000], q = 2.0, decay = 0.01, gain = 0.6, delay = 0.05 },
+  { wave = "noise", freq = [6000, 5000], q = 2.5, decay = 0.008, gain = 0.5, delay = 0.11 },
+  { wave = "noise", freq = [7000, 6000], q = 0.7, attack = 0.02, decay = 0.25, gain = 0.25 },
+  { wave = "square", freq = [100, 100], decay = 0.15, gain = 0.15 },
+]
+chain = [{ highpass = 200 }]
+
+[[sound]]
+name = "cable.melt"
+bus = "world"
+reach = 40
+gain = 0.6
+variants = 2
+pitch = 0.05
+layer = [
+  { wave = "noise", freq = [4000, 1500], q = 0.9, decay = 0.03 },
+  { wave = "noise", freq = [7000, 5000], q = 0.8, decay = 0.006, gain = 0.8 },
+  { wave = "sine", freq = [220, 80], decay = 0.04, gain = 0.4 },
+  { wave = "noise", freq = [6000, 3000], q = 1.0, attack = 0.01, decay = 0.4, gain = 0.35, delay = 0.03 },
+  { wave = "square", freq = [100, 100], decay = 0.2, gain = 0.12, delay = 0.02 },
+]
+chain = [{ highpass = 120 }]

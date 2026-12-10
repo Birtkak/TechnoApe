@@ -97,7 +97,7 @@ mod tests {
         let id = |n: &str| BLOCKS.id(n);
         for d in [IVec3::X, -IVec3::Y, IVec3::Z, -IVec3::Z] {
             for w in ["copper cable", "thick cable", "bus bar"] {
-                for m in ["copper cable", "thick cable", "bus bar", "electric lamp", "electric lamp lit", "dynamo", "vacuum pump"] {
+                for m in ["copper cable", "thick cable", "bus bar", "electric lamp", "electric lamp dim", "electric lamp lit", "dynamo", "vacuum pump"] {
                     assert!(linked(id(w), id(m), d), "{w} {m}");
                 }
                 assert!(!linked(id(w), id("granite"), d) && !linked(id("dynamo"), id(w), d));

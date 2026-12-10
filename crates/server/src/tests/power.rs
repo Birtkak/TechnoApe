@@ -318,12 +318,13 @@ fn cable_events(l: &Link<ToServer, ToClient>) -> Vec<(Block, bool)> {
 }
 
 /// ADR 0440: a thin cable carrying 1.67 times its limit heats by (x^2 - 1) / 10 s a second: it smokes from half
-/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable lies there as itself, and the
-/// lamps past it go out.
+/// hot, about three seconds in, and melts about six seconds in. Its cell is air, the cable is destroyed (ADR 0441: nothing
+/// lies there, nothing is booked to the items), and the lamps past it go out.
 #[test]
 fn an_overloaded_cable_smokes_then_melts() {
     let (mut s, l) = server_with(1);
     let (_, cable, lamps) = wheel_cable_lamps(&mut s, &l[0], "copper cable", 100);
+    let made = s.item_made.clone();
     let (mut smoked, mut melted) = (None, None);
     for k in 1..=20 {
         wait(&mut s, 1.0);
@@ -342,7 +343,8 @@ fn an_overloaded_cable_smokes_then_melts() {
     assert!(smoked + 2 <= melted && (6..=8).contains(&melted), "smoked {smoked}, melted {melted}");
     assert_eq!(s.world.block(cable), AIR, "melted");
     assert!(s.elec.heat.is_empty(), "its heat forgotten");
-    assert_eq!(loose_at(&s).iter().filter(|x| x.2.item == BLOCKS.id("copper cable")).map(|x| x.2.n as u32).sum::<u32>(), 1, "the cable lies as itself");
+    assert_eq!(loose_at(&s).iter().filter(|x| x.2.item == BLOCKS.id("copper cable")).map(|x| x.2.n as u32).sum::<u32>(), 0, "nothing lies there");
+    assert_eq!(s.item_made, made, "no item made");
     wait(&mut s, 2.0);
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp")), "the lamps past it are dark");
 }
@@ -412,6 +414,40 @@ fn a_rebuild_keeps_a_runs_heat() {
     assert_eq!(s.world.block(cable), AIR, "melted on time");
 }
 
+/// ADR 0441: a half-hot cable's heat is kept by a save and found again by its load, kept through the load's first step (which
+/// only sets the clock) and melts it after as many heated steps as without the save; a heat in a cell that is no cable on
+/// loading is dropped; a save without the heat's tail (an older one) loads with every cable cool.
+#[test]
+fn a_cables_heat_is_saved() {
+    let (mut s, l) = server_with(1);
+    let (_, cable, _) = wheel_cable_lamps(&mut s, &l[0], "copper cable", 100);
+    // (three overloaded steps: about 0.53, three more melt it)
+    wait(&mut s, 4.0);
+    let hot = s.elec.heat.clone();
+    assert_eq!(hot.len(), 1);
+    let save = s.snapshot();
+    assert_eq!(save.cable_heat, hot.iter().map(|(k, h)| (unkey(*k), *h)).collect::<Vec<_>>());
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.elec.heat, hot, "the same heat after a load");
+    wait(&mut back, 1.0);
+    assert_eq!(back.elec.heat, hot, "kept through the step that sets the clock");
+    wait(&mut back, 2.0);
+    assert_eq!(back.world.block(cable), BLOCKS.id("copper cable"), "two heated steps: it stands");
+    wait(&mut back, 1.0);
+    assert_eq!(back.world.block(cable), AIR, "the third melts it, on time");
+    // the heat of a cell that is no cable on loading: dropped
+    let mut odd = save.clone();
+    odd.cable_heat.push((Block { pos: cable.pos + glam::IVec3::Z * 9, ..cable }, 0.5));
+    let back = Server::from_save(Save::from_bytes(&odd.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.elec.heat, hot);
+    // an older save: no tail, no bit
+    let mut old = save;
+    old.cable_heat.clear();
+    let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert!(back.elec.heat.is_empty(), "every cable cool");
+    assert_eq!(back.world.block(cable), BLOCKS.id("copper cable"));
+}
+
 /// ADR 0440: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets
 /// a log beside it alight; with granite beside it nothing burns. The catching is a roll by seed, tick and cell: the log's
 /// ten seconds hold at this seed, not at every one.
@@ -447,4 +483,115 @@ fn a_smoking_cable_sets_a_log_beside_it_alight() {
             assert_eq!(s.world.block(cable), AIR, "it melted in the end");
         }
     }
+}
+
+/// A charged flywheel (it gives at most its 10 kW) touching `n` lamps (60 W each) in rows of ten, and a vacuum pump at
+/// work over it and another beside that if `pumps` (100 W each), over land beside client `l`: the lamps and the pumps.
+fn wheel_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, n: usize, pumps: bool) -> (Vec<Block>, Vec<Block>) {
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((0..n as i32).map(|k| (1 + k / 10, k % 10, 0, "electric lamp")));
+    if pumps {
+        put.extend([(0, 0, 1, "vacuum pump"), (0, 1, 1, "vacuum pump")]);
+    }
+    let b = machines_at(s, l, &put);
+    let pumps = b[1 + n..].to_vec();
+    for p in &pumps {
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("open tube").unwrap(), 8));
+        s.furnaces.insert(key(*p), f);
+    }
+    (b[1..1 + n].to_vec(), pumps)
+}
+
+/// ADR 0442: a network short of power lights its lamps by its share: fed at 60 % of its want (278 lamps on a flywheel's
+/// 10 kW) every lamp is dim and the step books 0.6 of the want as used; in full (160 lamps) every lamp is lit; under 20 %
+/// (900 lamps) dark.
+#[test]
+fn lamps_dim_on_short_supply() {
+    for (n, block) in [(278, "electric lamp dim"), (160, "electric lamp lit"), (900, "electric lamp")] {
+        let (mut s, l) = server_with(1);
+        let (lamps, _) = wheel_lamps(&mut s, &l[0], n, false);
+        wait(&mut s, 3.0);
+        assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id(block)), "{n} lamps: not all {block}");
+        let used0 = s.power_ledger().used;
+        wait(&mut s, 1.0);
+        let (used, want) = (s.power_ledger().used - used0, n as f64 * 60.0);
+        eprintln!("{n} lamps: {used} J used of {want} J wanted in a second");
+        assert!((used - want.min(1.0e4)).abs() < 1e-3 * want, "{used} of {want}");
+        if n == 278 {
+            assert!((used / want - 0.6).abs() < 0.01, "{}", used / want);
+        }
+    }
+}
+
+/// ADR 0442, the review: lamps made dim (176 on a flywheel's 10 kW, 0.947) come back to full once the supply is 0.992
+/// (168 lamps), not only at exactly 1.
+#[test]
+fn dim_lamps_light_again_short_of_a_full_share() {
+    let (mut s, l) = server_with(1);
+    let (lamps, _) = wheel_lamps(&mut s, &l[0], 176, false);
+    wait(&mut s, 3.0);
+    assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "176 lamps at 0.947 are dim");
+    let edits: Vec<(Block, u16)> = lamps[168..].iter().map(|&b| (b, AIR)).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    wait(&mut s, 2.0);
+    assert!(lamps[..168].iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp lit")), "168 lamps at 0.992 are lit");
+}
+
+/// ADR 0442: a share that wobbles by about 0.01 round the border of full light (0.97: 171 lamps take 0.975 of their want,
+/// 173 0.963) changes no lamp, lit or dim; one past it by more than the hold (176 lamps, 0.947) dims them all.
+#[test]
+fn a_share_wobbling_round_a_border_changes_no_lamp() {
+    let (mut s, l) = server_with(1);
+    let (lamps, _) = wheel_lamps(&mut s, &l[0], 176, false);
+    let (base, more) = lamps.split_at(171);
+    let set = |s: &mut Server, k: usize| {
+        let edits: Vec<(Block, u16)> = more.iter().enumerate().map(|(i, &b)| (b, if i < k { BLOCKS.id("electric lamp") } else { AIR })).collect();
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        s.note_power(&edits);
+    };
+    set(&mut s, 0);
+    wait(&mut s, 3.0);
+    let lit = BLOCKS.id("electric lamp lit");
+    assert!(base.iter().all(|b| s.world.block(*b) == lit), "171 lamps at 0.975 are lit");
+    // each second, how many of the 171 changed their block
+    let wobble = |s: &mut Server| {
+        let mut edits = 0;
+        for k in [2, 0, 2, 0, 2, 0] {
+            set(s, k);
+            for _ in 0..2 {
+                let before: Vec<u16> = base.iter().map(|b| s.world.block(*b)).collect();
+                wait(s, 1.0);
+                edits += base.iter().zip(&before).filter(|(b, m)| s.world.block(**b) != **m).count();
+            }
+        }
+        edits
+    };
+    assert_eq!(wobble(&mut s), 0, "lit: no edit");
+    set(&mut s, 5);
+    wait(&mut s, 2.0);
+    let dim = BLOCKS.id("electric lamp dim");
+    assert!(base.iter().all(|b| s.world.block(*b) == dim), "176 lamps at 0.947 are dim");
+    assert_eq!(wobble(&mut s), 0, "dim: no edit");
+    assert!(base.iter().all(|b| s.world.block(*b) == dim));
+}
+
+/// ADR 0442: short of power every machine slows alike: two vacuum pumps at work and 300 lamps on a flywheel's 10 kW
+/// (18.2 kW wanted) each get the network's one share, 0.55, and the lamps at it are dim.
+/// (the vacuum pump is the only machine with works that draws by wire today, so two of them)
+#[test]
+fn machines_short_of_power_slow_alike() {
+    let (mut s, l) = server_with(1);
+    let (lamps, pumps) = wheel_lamps(&mut s, &l[0], 300, true);
+    wait(&mut s, 3.0);
+    let want = 300.0 * 60.0 + 2.0 * 100.0;
+    let (a, b) = (s.elec.share(key(pumps[0])), s.elec.share(key(pumps[1])));
+    eprintln!("the pumps' shares {a} {b}, want {}", 1.0e4 / want);
+    assert!(a == b && (a as f64 - 1.0e4 / want).abs() < 1e-3, "{a} {b}");
+    assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "the lamps at the same share");
 }
