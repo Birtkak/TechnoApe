@@ -3013,6 +3013,76 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
+# A boiler intake (ADR 0430): a casing a pipe joins, in one of the two cells over the steel boiler's fire doors. Formed, the
+# boiler inlet is a cell of the pipes that holds a block of water, as a pressure tank does: the water the boiler boils.
+[[block]]
+id = 797
+name = "boiler intake"
+model = "boiler intake"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 798
+name = "boiler inlet"
+model = "boiler inlet"
+drops = "boiler intake"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 799
+name = "boiler inlet 1"
+model = "boiler inlet"
+turn = 1
+drops = "boiler intake"
+alike = "boiler inlet"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+# A generator (ADR 0434): a casing with a dynamo's housing on it, in one of the steel boiler's axle ports. Formed, the boiler
+# generator is a load on the boiler's shaft and a dynamo of its wires (data/shafts.toml, data/power.toml); a load, it lies
+# along the way it is joined, so it needs no turned twin.
+[[block]]
+id = 800
+name = "generator"
+model = "generator"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 801
+name = "boiler generator"
+model = "boiler generator"
+drops = "generator"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
 # The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
 
 [[block]]

@@ -1549,7 +1549,61 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
 - Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, outlines its missing cells.
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
 
+### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
+The first three lines of part 4 of `docs/plans/power.md`.
+- The developer's call: its water comes **by pipe**, not by an intake that lifts water itself (the research note's sketch).
+- A `boiler intake` (a boiler casing over a copper pipe at the workbench) is a port of the steel boiler's row in the two cells of the
+  middle layer across its axle (`"CWC CCC CWC"`, either or both, a casing still fits). Not the bottom layer the plan first named: the
+  formed model draws its fire doors on those two cells' outer faces; the cells over them are free but for the drum and a gauge. Formed
+  it is the `boiler inlet` (two turns), a tank cell of the pipe network (`TANK` units, the head rule, told, saved and in the ledger as
+  any tank's); a pipe on it feeds it. A boiler with no intake forms and stays dry.
+- Once a second a formed boiler whose fire burns at 100 C or more boils `hrr x 91 / 300 kW` units (91 at its 300 kW) out of its inlets
+  in their pattern's order, less when they hold less, whatever its shaft asks: pipes on its walls take steam out of that (0425's rule,
+  up to its pressure), the rest goes to the air's water (`vapour`, as heat's boiling does). The boiler never gives steam at an inlet's
+  face, but joined lines share their steam: a wall pipe joined to the feed line carries steam into the feed pipe and the inlet, where it
+  condenses back to water (a return loop; no flag per cell). It is dry when it boiled nothing for want of water. Its shaft's torque is
+  multiplied by its share of steam: what it boiled less what its wall's pipes took, over what its fire could boil (`Now::Engine { steam }`,
+  0..1; the portable boiler's is 1 or 0). Its fire burns with no work in it, as an open fire does, so a dry boiler over a fire climbs to
+  its burst unless its valve holds it.
+- Its window shows only its fuel slot, its water (per cent of its inlets' room, or "no intake") and the least of its fire (0 or 1), its
+  water (the shaft's share of steam above) and its demand (0402's `4x(1-x)`), named in that order on a tie; the look-at panel the
+  same, short. The client is told the water and demand shares (`ToClient::Boilers`, protocol `0x7A_000C`); its fire it already knows.
+- Old saves: a boiler formed before has no inlet and is dry; a bucket left in it is an item to take out (its in and out slots show
+  while they hold something). A lit one without a safety valve therefore climbs to its burst.
+- `dry` is not saved: a reloaded boiler climbs as a wet one for its first second.
+- Protocol `0x7A_000C` refuses older recordings and replays.
+- The cell picked to burst each second is the worst of those that can burst (copper pipes and pressure tanks): an inlet over its
+  pressure never bursts and hides no pipe that does.
+- Not yet: the portable boiler's bucket following its fire's heat (power.md's Open); the steam taken costing the boiler heat.
+
+### The steel boiler's generator piece gives 2500 W by wire [0434, 2026-12-09]
+The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wire without a dynamo line beside it.
+- A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a second piece of the boiler's
+  axle ports (`A`): either end, or both, may hold one. Formed it is the `boiler generator`, which drops the generator; parted, the
+  generator is a piece again and nothing more.
+- Formed it is no new kind: a `load` on the boiler's shaft (`data/shafts.toml`) and a `dynamo` of the wires (`data/power.toml`,
+  2500 W: the boiler's 3000 W of shaft less a sixth, as the dynamo's 240 W gives 200 W). Like the dynamo, it loads its shaft only
+  while its network asks, and cable joins it on any face.
+- Its load is sized to the boiler: 3960 N m at 0.75 rad/s, with the boiler's friction and its own (20 + 4, and 1 for the other
+  axle end) 3985 N m, which holds a full boiler at 0.753 rad/s, its engine's best point, so it runs at full rate and gives 2500 W.
+- Its load follows its speed (`follows = true` on its shafts row), as a generator's back-EMF does: below its 0.75 rad/s it takes its
+  torque times its rate (nothing standing) and gives 2500 W times its rate squared, so shaft work and wire power keep their 2970 to
+  2500 at every speed and nothing is made from nothing. Short of steam it turns slower and gives less, never nothing: half fed about
+  1100 W at 0.5 rad/s; two generators on one boiler, both asked, about 1100 W each at 0.5 rad/s. The plain `dynamo` keeps its all
+  or nothing load and its numbers (plan part 5 has a dynamo asked for a share).
+- A load formed in a multiblock is joined to that multiblock's formed heart only (`shaft::linked`): its shaft does not run on out of
+  the boiler, not even to a firebox placed past it.
+- The formed block has no turned twin: a load's model turns by the way it is joined (`links::turn`).
+- Looking at a generator cell shows its own power line ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's steam
+  and water.
+- Old saves: nothing to change; a formed boiler's axle ends stay axles.
+
 ## No longer holds
+- The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
+  filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
+- 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed
+  line joined to a wall pipe shares its steam (0430).
+- 0402's steam up or not for the steel boiler's shaft: its torque follows its share of steam (0430).
 - Creative's six tabs (nature, rock, ore, made, lamps, items), all derived but `data/items.toml`'s `made` list, their
   names on them, and the clothes down the grid's right side (0075): twelve categories listed in `[tabs]`, the ape's
   column (0424).

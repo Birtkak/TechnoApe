@@ -122,6 +122,23 @@ look = "square"
 colour = [0.75, 0.86, 0.95]
 then = "splash"
 
+# a bucket poured out (2026-12-09): its block of water falling at Terra's pull (phys::G, twice the Earth's), as the
+# server lands it after sqrt(2h/g), splashing where it meets the ground
+[[effect]]
+name = "pour"
+count = 40
+start = "box"
+box = [0.35, 0.3, 0.35]
+speed = [0.0, 0.4]
+gravity = 2.0
+ground = "die"
+life = [4.0, 4.0]
+size = [0.07, 0.12]
+look = "square"
+face = "flight"
+colour = [0.75, 0.86, 0.95]
+then = "splash"
+
 [[effect]]
 name = "splash"
 count = 3

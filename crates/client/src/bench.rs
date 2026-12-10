@@ -185,6 +185,8 @@ pub(crate) struct Samples {
     pub(crate) capture_stalls: u32,
     /// Particles drawn, summed over the measured frames (ADR 0031).
     pub(crate) fx_live: u64,
+    /// the models' quads drawn, summed over the measured frames
+    pub(crate) model_quads: u64,
 }
 
 pub(crate) fn pct(v: &mut Vec<f32>, p: f64) -> f32 {
@@ -426,7 +428,7 @@ impl App {
                 }
             }
         }
-        stages += &format!("\"fx_live_avg\":{:.0},", s.fx_live as f64 / s.frames.max(1) as f64);
+        stages += &format!("\"fx_live_avg\":{:.0},\"model_quads_avg\":{:.0},", s.fx_live as f64 / s.frames.max(1) as f64, s.model_quads as f64 / s.frames.max(1) as f64);
         stages += &format!("\"job_us_after_load\":{job_us_after:.0},\"jobs_after_load\":{later},\"walks\":{},\"tlas_builds\":{},\"rt_dead_peak\":{},", self.streamer.walks, self.rt.as_ref().map_or(0, |r| r.tlas_builds), self.rt.as_ref().map_or(0, |r| r.dead_peak()));
         // ADR 0025, S: the server's ticks, the workers' jobs and what each holds of the cores over the measured time
         // play drains the ticks for F3, so its line carries no tick numbers

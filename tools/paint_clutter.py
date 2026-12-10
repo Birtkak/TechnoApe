@@ -459,7 +459,18 @@ def fire_kit():
     m.box((9, 0, 12), (14, 5, 6), rock("coal lump", "charcoal"), (0, 20, 0))
     m.box((12, 5, 13), (9, 4, 5), rock("coal lump", "charcoal top"), (0, 50, 0))
     written += m.write("coal", "two charred sticks of wood, black and dull", item=0.4)
-    return written
+    return written + flint_and_steel()
+
+
+def flint_and_steel():
+    """The flint and steel (the developer, 2026-12-09): a C of forged steel, its back the striking bar, and a flint
+    lying against it; one strike lights a fire."""
+    m = Model("flint and steel")
+    m.box((7, 0, 14), (18, 2, 3), metal("striker bar", None, "steel"))
+    m.box((7, 0.2, 11), (3, 2, 3), metal("striker end", None, "steel"))
+    m.box((22, 0.2, 11), (3, 2, 3), metal("striker end 2", None, "steel"))
+    m.box((11, 0, 7), (9, 4, 6), flint("striking flint"), (0, 15, 0))
+    return m.write("hematite", "a C of steel and a flint beside it", item=0.5)
 
 
 def ingot(metal_name, ramp, look):

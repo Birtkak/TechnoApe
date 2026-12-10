@@ -45,7 +45,9 @@ impl Server {
             return;
         }
         let f = self.furnaces.entry(key(at)).or_default();
-        let in_fire = f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder);
+        // (a spark tool's own spark needs no tinder: it is used as if one lay in the fuel)
+        let sparks = items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.sparks());
+        let in_fire = sparks || f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder);
         if !in_fire && items::count(&c.slots, tinder) == 0 {
             return;
         }

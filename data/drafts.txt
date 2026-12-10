@@ -888,3 +888,13 @@ data/models/bedroll foot.toml
 data/models/bedroll foot.png
 data/models/bedroll head.toml
 data/models/bedroll head.png
+data/models/flint and steel.toml
+data/models/flint and steel.png
+data/models/boiler intake.toml
+data/models/boiler intake.png
+data/models/boiler inlet.toml
+data/models/boiler inlet.png
+data/models/generator.toml
+data/models/generator.png
+data/models/boiler generator.toml
+data/models/boiler generator.png

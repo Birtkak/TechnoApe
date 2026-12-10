@@ -371,3 +371,42 @@ fn a_sign_written_where_a_chest_stood_this_tick_keeps_its_things() {
     s.tick();
     assert_eq!(lying(&s).into_iter().flatten().collect::<Vec<_>>(), vec![stick], "the chest's things lie there");
 }
+
+/// Bug (the developer, 2026-12-09): aimed at the side of a shaft or a rail, thin models, the new piece goes in the cell
+/// beside it (`edit::aim`'s cell before), as the client predicts; the server took it back and the item came home.
+#[test]
+fn a_shaft_or_rail_placed_beside_another_stays() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let id = |n: &str| BLOCKS.id(n);
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let at = |dj: i32| Block { pos: under.pos + glam::IVec3::new(2, dj, 1), ..under };
+    for (k, item) in ["wooden shaft", "rail"].into_iter().enumerate() {
+        let (a, b) = (at(3 * k as i32), at(3 * k as i32 + 1));
+        for c in [a, b] {
+            s.world.set_block(under_of(c), id("stone"));
+            s.world.set_block(c, AIR);
+            s.world.set_block(Block { pos: c.pos + glam::IVec3::Z, ..c }, AIR);
+        }
+        l.send(ToServer::Chat(format!("/give {} 2", item.replace(' ', "_"))));
+        s.tick();
+        drain(l);
+        let m = id(item);
+        l.send(ToServer::Edit { seq: 1 + 2 * k as u32, shape: Shape::one(a), material: m, put: None });
+        s.tick();
+        assert_ne!(s.world.block(a), AIR, "{item}: the first");
+        // the client aims at its side: the cell before is the one beside it
+        let eye = s.world.block_centre(b) + (s.world.block_centre(b) - s.world.block_centre(a)) * 1.5;
+        let (hit, before) = edit::aim(&s.world, eye, (s.world.block_centre(a) - eye).normalize(), 5.0).expect("aimed");
+        assert_eq!((hit, before), (a, b), "{item}: aimed at its side");
+        l.send(ToServer::Edit { seq: 2 + 2 * k as u32, shape: Shape::one(before), material: m, put: Some(edit::facing(&s.world, before, m, s.clients[0].phys.fwd, Some(before.pos - hit.pos))) });
+        s.tick();
+        let got = drain(l);
+        assert!(got.contains(&ToClient::Done { seq: 2 + 2 * k as u32, ok: true }), "{item}: refused: {got:?}");
+        assert_eq!(items::count(&s.clients[0].slots, m), 0, "{item}: both used");
+    }
+}

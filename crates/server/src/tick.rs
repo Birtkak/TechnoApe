@@ -181,6 +181,10 @@ impl Server {
             if !self.pipes.told.is_empty() {
                 link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2)).collect()));
             }
+            let boilers = self.boilers_told();
+            if !boilers.is_empty() {
+                link.send(ToClient::Boilers(boilers));
+            }
             link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
@@ -1070,6 +1074,7 @@ impl Server {
             }
         }
         self.send_rigid(&moving);
+        self.land_pours();
         let cols: Vec<Col> = self.world.water.take_changes().into_iter().map(|w| w.0).collect();
         // a flame the water reached (a torch, ADR 0117) pops off as itself, in a message of its own
         // shortcut: every placed model is looked at when any water moved, and once a second; by the changed
@@ -1233,7 +1238,10 @@ impl Server {
                 if self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0 {
                     let d = rel.normalize();
                     let h = w.here(d, b.over_sea(c.phys.pos).unwrap_or(0.0));
-                    c.link.send(ToClient::Air(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)]))));
+                    c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
+                } else {
+                    // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
+                    c.link.send(ToClient::Air(None));
                 }
             }
             let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some(), c.core.shown());

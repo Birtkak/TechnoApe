@@ -3,6 +3,23 @@
 The shared benchmark of `docs/plans/roadmap.md`, measured as ADR 0004 says. Newest first.
 Run it: `bash tools/bench.sh`, then `python -I tools/summarize.py`.
 
+## 2026-12-10: the light texels' table and the models' depth pass (ADR 0433)
+
+The developer's F9 views of 2026-12-09 (8 km planet, seed 848626200, his save, 2560 x 1440, his settings), quick runs
+under `slot.sh measure`, ms. Before: main 1ceeca95, play build. After: play and release builds of the branch.
+
+| View | before p50 / p99 / max (GPU, gbuffer) | after, play | after, release (GPU, gbuffer) |
+|---|---|---|---|
+| 18-53-56, forest, no lamp | 8.85 / 9.59 / 10.18 (8.7, 5.0) | 9.18 / 9.95 / 10.19 | 9.05 / 9.83 / 10.34 (8.96, 5.20) |
+| 18-58-05, base | 12.15 / 14.60 / 14.80 | 9.95 / 10.72 / 11.13 | 10.31 / 12.78 / 13.29 (10.24, 3.43) |
+| 19-03-28, base | 11.29 / 13.55 / 13.96 | 10.07 / 12.37 / 12.78 | 10.41 / 36.06 / 48.30 (one stall; 9.94, 2.91) |
+| 19-17-13, three torches | 20.27 / 22.24 / 23.84 (20.2, 11.4) | 14.03 / 16.37 / 16.96 | 14.25 / 16.58 / 17.09 (14.20, 5.28) |
+| 19-17-37, three torches | 21.07 / 23.02 / 23.56 | 14.25 / 16.80 / 17.08 | 14.56 / 16.71 / 17.47 (14.43, 4.98) |
+
+The gate's runs at 1080p (quick, gen=23), release, after: stand 4.64 / 12.61 / 21.71, fly 4.62 / 175.9 / 219.3 (a stream
+stall early in the run; GPU p50 4.49), sim 5.27 / 7.15 / 7.79, orbit 1.43 / 12.79 / 45.57. Every run's frames are
+GPU-bound (GPU p50 within 0.3 ms of the frame's), the frame thread's own work 1-3.7 ms.
+
 ## 2026-11-28: the bake made faster, its map unchanged to the bit
 
 The `play` build, `BAKE_LAPS=1`, one bake each before and after, seed 1337. The PC was shared, so this was
