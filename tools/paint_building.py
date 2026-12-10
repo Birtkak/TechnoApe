@@ -865,14 +865,14 @@ def scallop(seed):
 # --- family 5: light and furniture. A flame is the torch's small fire at a point, played while placed. ---
 
 class Lit(Built):
-    def write(self, colours, note, flames=()):
+    def write(self, colours, note, flames=(), effect="torch flame"):
         files = super().write(colours, note)
         if flames:
             path = pc.OUT / f"{self.name}.toml"
             lines = ["", "# its flames (ADR 0050): the torch's small fire at each, while it stands placed"]
             for k, (x, y, z) in enumerate(flames):
                 lines += ["[[point]]", f'name = "flame {k}"', 'part = "body"', f"at = [{x / 4}, {y / 4}, {z / 4}]", ""]
-            effects = ", ".join('{ effect = "torch flame", point = "flame %d" }' % k for k in range(len(flames)))
+            effects = ", ".join('{ effect = "%s", point = "flame %d" }' % (effect, k) for k in range(len(flames)))
             lines += ["[[state]]", 'name = "placed"', f"effects = [{effects}]", ""]
             path.write_text(path.read_text(encoding="utf-8") + "\n".join(lines), encoding="utf-8")
         return files
@@ -1070,12 +1070,13 @@ def light_and_furniture():
     for k, x in enumerate((10, 21)):
         m.box((x, 1, 8), (1, 4, 1), iron(("firedog", k)))
         m.box((x, 1, 9), (1, 1, 11), iron(("firedog bar", k)))
+    # (bugs/2026-12-09_18-58-05: the painted flame boxes read as white blocks and the second log as a pale bar; now
+    # two bark logs on the firedogs over a bed of glowing embers, the fire the particles' alone, "hearth flame")
+    m.box((11, 1, 10), (10, 1, 11), plain("ember", "fireplace embers", 5.5))
     m.box((10, 2, 12), (12, 3, 3), bark("fireplace log 0"))
-    m.box((11, 2, 16.5), (10, 3, 3), plain("ember", "fireplace log 1", 4))
-    pts = [(13, 5, 14), (19, 5, 15), (16, 5.5, 17)]
-    for x, y, z in pts:
-        flame(m, x, y + 1, z + 0.3, 1.5)
-    written += m.write("stone", "a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it", pts)
+    m.box((10.5, 2, 16), (11, 3, 3), bark("fireplace log 1"))
+    pts = [(13, 5, 14), (19, 5, 15), (16, 5, 17)]
+    written += m.write("stone", "a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it", pts, "hearth flame")
     m = Built("stool")
     m.box((9, 11, 8), (14, 3, 16), wood("stool seat"))
     m.box((8, 11.1, 9), (16, 3, 14), wood("stool seat across"))
