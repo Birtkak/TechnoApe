@@ -37,7 +37,10 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] The generator piece in an axle port: 2500 W by wire (ADR 0434)
 
 ## 5. Wires (`networks.md` "Wires")
-- [ ] A spike: rings solved by the tree's one pass plus one unknown a ring, against relaxation (`prototypes/wire-tree` has the tree)
+- [x] A spike: rings solved by the tree's one pass plus one unknown a ring, against relaxation (`prototypes/wire-rings`):
+  exact (the dense node equations agree to 1e-9), a solve 20 to 60 us on 10,000 nodes up to 100 rings; the setup after
+  an edit grows with the rings cubed (10 rings 0.3 ms, 100 rings 3 ms, 1000 rings 0.2 s), so a network solves at most 64
+  rings and a loop cable past that carries nothing. Relaxation stops wrong by kilowatts: not used
 - [ ] Cable runs as a graph kept between edits; a flow a run; copper's loss; a dynamo asked for a share; the stores' charge saved
 - [ ] Thick cable and the bus bar beside today's thin cable
 - [ ] A cable over its limit heats, smokes, melts and can set fire to what burns beside it
@@ -50,5 +53,5 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [ ] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
 
 ## Open
-The ring solver's kind; the voltage behind the watts (240 V, never shown); how fast a cable heats and what its fire catches; whether
+The voltage behind the watts (240 V, never shown); how fast a cable heats and what its fire catches; whether
 the portable boiler's bucket follows its fire's heat.
