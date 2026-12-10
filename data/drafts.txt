@@ -897,3 +897,9 @@ data/sounds.toml#wheel.churn
 data/effects.toml#grit
 data/effects.toml#sawdust
 data/effects.toml#wheel spray
+data/models/flint and steel.toml
+data/models/flint and steel.png
+data/models/boiler intake.toml
+data/models/boiler intake.png
+data/models/boiler inlet.toml
+data/models/boiler inlet.png

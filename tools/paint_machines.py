@@ -1049,6 +1049,27 @@ def boiler_wall():
     return m.write("hematite", "nothing, the steel boiler's model fills this cell", more=BLOWS % (4.5, "steam leak", "steam.whistle"))
 
 
+def boiler_intake():
+    """A boiler casing with a copper flange on one side, where a pipe joins it (ADR 0430)."""
+    m = Parts("boiler intake")
+    copper = lambda key: pc.metal(("intake", key), ramp="copper nugget")
+    m.box((0, 0, 0), (32, 32, 29), plates(4.2))
+    m.box((13, 13, 28.5), (6, 6, 2), copper("stub"))
+    m.box((11, 11, 30), (10, 10, 2), copper("flange"))
+    return m.write("hematite", "a riveted steel block with a copper pipe flange on one side")
+
+
+def boiler_inlet():
+    """Formed, the intake is a copper stub across the steel boiler's axle, from the drum out to a flange at the cell's outer face (drawn
+    on both faces across the axle: the inner one stands inside the drum), where a pipe joins it."""
+    m = Parts("boiler inlet", turn=[0, -90, 0])
+    copper = lambda key: pc.metal(("inlet", key), ramp="copper nugget")
+    m.box((13, 13, 0.5), (6, 6, 31), copper("stub"))
+    for n, z in enumerate([0, 30]):
+        m.box((11, 11, z), (10, 10, 2), copper(("flange", n)))
+    return m.write("hematite", "a copper stub out of the boiler's drum, a flange where a pipe joins it")
+
+
 def boiler_axle():
     """The couplings of the steel boiler's shaft, whose model draws the rest."""
     m = Parts("boiler axle", turn=[0, -90, 0])
@@ -1741,7 +1762,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

@@ -1,0 +1,25 @@
+# A draft boiler inlet (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a copper stub out of the boiler's drum, a flange where a pipe joins it); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [13.0, 13.0, 0.5]
+size = [6, 6, 31]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 11.0, 0.0]
+size = [10, 10, 2]
+uv = [74, 0]
+
+[[part.boxes]]
+at = [11.0, 11.0, 30.0]
+size = [10, 10, 2]
+uv = [98, 0]
