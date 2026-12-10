@@ -270,7 +270,7 @@ stays harsh when quiet); a calmer recording for the breeze (not tried yet; the c
 
 ## Recordings in the game (`data/sounds/`)
 
-### Twenty-two Pixabay recordings cut into the rows [0445, 2026-12-10]
+### Fifty-four Pixabay recordings cut into the rows [0445, 2026-12-10]
 The developer's call: Pixabay sound effects come in under the Pixabay Content License (`import::LICENCES`, the
 Studio's licence chips); each file's row in `credits.toml` has its uploader, title, page and id (`id`). The
 licence lets them ship in the game but not be handed out as sound files on their own.
@@ -290,10 +290,18 @@ boiler; the steel and portable boilers' `lit` and `working` in place of `furnace
 ten a second), `step.stone` (concrete), `step.wood`, `step.plant` and `step.grass` (every other step of one walk
 on leaves). The gravel blocks get their own family, `gravel` (`dig.gravel` and `place.gravel` made in code,
 `step.gravel` recorded).
+The second set (32 files): `chime.ring` (a small wind chime, five strikes, in place of the OpenGameArt cut: the
+developer's pick), `step.water` (wading), `step.snow`, `step.metal`, `deer.call` (three bleats, a snort, a grunt),
+`wolf.howl`, `hare.squeak`, `crickets`, `heartbeat` (two beats, about 70 a minute, cut in the quiet before a beat),
+`pant`, `hurt`, `clock.tick` (a tick and a tock), `cart.clack` (three 0.35 s grains of a rolling cart, at 0.3 peak:
+it plays at each joint), `drill` (four 0.5 s grains, a take a hit), `dynamo.hum`, `crusher.grind` (a jackhammer),
+`saw.whine`, `hammer.strike` (four metal clinks, four hammer blows), `open.gate`, `close.gate`, `open.door`,
+`close.door`. The boar's voice is the new `boar.grunt` (a grunt and a squeak) in place of `base.growl`.
 Rows with no code to play them yet, each with a code-made fallback: `wind.dry` (a desert wind; the weather tells
-the wind by strength only), `rustle` (wind in grass), `cave` and `cave.drip`, `torch.light`, `lantern.rattle`.
-Open: all levels and the assignments are taste defaults nobody has heard yet. Playing the six waiting rows needs
-client code.
+the wind by strength only), `rustle` (wind in grass), `cave` and `cave.drip`, `torch.light`, `lantern.rattle`,
+`water.flow` (a river), `water.calm` (a shore), `lava`, `underwater`, `wolf.growl`.
+Open: all levels and the assignments are taste defaults nobody has heard yet. Playing the eleven waiting rows
+needs client code.
 
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own

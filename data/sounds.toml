@@ -907,6 +907,28 @@ chain = [
   { reverb = 0.7, damping = 0.4, mix = 0.35 },
 ]
 
+# the boar's voice (data/creatures.toml): a pig's grunt and squeak (data/sounds/boar.grunt*.wav, 2026-12-10)
+[[sound]]
+name = "boar.grunt"
+bus = "world"
+reach = 32
+gain = 0.6
+variants = 2
+pitch = 0.1
+from = [{ base = "base.growl" }]
+chain = [{ pitch = 3 }]
+
+# a wolf's growl, four takes (data/sounds/wolf.growl*.wav). No code plays it yet: it waits for a wolf that hunts
+[[sound]]
+name = "wolf.growl"
+bus = "world"
+reach = 40
+gain = 0.6
+variants = 4
+pitch = 0.06
+from = [{ base = "base.growl" }]
+chain = [{ pitch = -4 }, { lowpass = 2000 }]
+
 [[sound]]
 name = "hare.squeak"
 bus = "world"
@@ -1022,6 +1044,45 @@ variants = 4
 pitch = 0.15
 from = [{ base = "base.drip" }]
 chain = [{ reverb = 0.7, damping = 0.4, mix = 0.45 }]
+
+# --- water and lava near (2026-12-10): a river's flow, calm water at a shore, lava, and the eye under water; quiet
+# loops, from recordings. No code holds them yet: they wait for the nearest moving water, still water and lava
+# (ADR 0437's seas, an eruption's flows), and the eye's `water_surface` ---
+[[sound]]
+name = "water.flow"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.hiss", gain = 0.3 }, { base = "base.drip", gain = 0.4, delay = 0.7 }]
+chain = [{ lowpass = 1800 }]
+
+[[sound]]
+name = "water.calm"
+bus = "world"
+loop = 8.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.drip", gain = 0.3, delay = 1.3 }, { base = "base.hiss", gain = 0.1 }]
+chain = [{ lowpass = 1200 }]
+
+[[sound]]
+name = "lava"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.rumble" }, { base = "base.pop", gain = 0.4, delay = 2.1 }]
+chain = [{ lowpass = 1500 }]
+
+[[sound]]
+name = "underwater"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.rumble", gain = 0.6 }]
+chain = [{ lowpass = 500 }]
 
 # --- a volcano erupting (bugs/2026-11-25_20-16-52): a deep boom and a roar, played each second its conduit is open,
 # in the head and fainter the further off, as thunder ---

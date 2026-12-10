@@ -124,7 +124,8 @@ def takes(row, x, starts, length, fout, src, peak=0.708, stops=None):
     for st in starts:
         ends = [st + s(length)] + [o - s(0.01) for o in (stops or starts) if o > st]
         y = x[st:min(ends + [len(x)])]
-        cut.append(fade(y[:tail(y)], 0.002, min(fout, len(y) / RATE / 2)))
+        y = y[:tail(y)]
+        cut.append(fade(y, 0.002, min(fout, len(y) / RATE / 2)))
     want = float(np.median([loudest(y) * peak / np.abs(y).max() for y in cut]))
     for j, y in enumerate(cut):
         y = y * (want / loudest(y))
@@ -202,5 +203,89 @@ steps = onsets(leaves, 0.4, 16, floor_db=-36.0)
 # the leaves: the plants' step and the grass's, eight steps each, every other one (both spread over the walk)
 takes("step.plant", leaves, steps[0::2], 0.4, 0.12, "musicholder-walking-on-leaves-260279", stops=steps)
 takes("step.grass", leaves, steps[1::2], 0.4, 0.12, "musicholder-walking-on-leaves-260279", stops=steps)
+
+# ===== the second set (2026-12-10) =====
+
+
+def beats(x, a, n, xf=0.06):
+    """A loop of `n` beats from the onset of the one about `a` s in: cut just before onsets, so the seam's
+    crossfade lies in the quiet before a beat."""
+    on = [o for o in onsets(x, 0.3, 400, floor_db=-20.0) if o >= s(a)]
+    st, en = on[0] - s(xf + 0.02), on[n] - s(xf + 0.02)
+    return loop(x, st / RATE, en / RATE, xf, search=0.01)
+
+
+def grains(row, stem, starts, length, fout, peak=0.708):
+    x = load(stem)
+    takes(row, x, [s(t) for t in starts], length, fout, stem, peak=peak)
+
+
+def calls(row, parts, gap, floor_db=-24.0, length=3.0):
+    """Takes of `row` from several sources: (stem, how many) each, cut at their onsets."""
+    j = 0
+    for stem, n in parts:
+        x = load(stem)
+        st = onsets(x, gap, n, floor_db=floor_db)
+        before = len(written)
+        takes(row, x, st, length, 0.3, stem)
+        for w in written[before:]:
+            new = f"{row}.wav" if j == 0 else f"{row}.{j}.wav"
+            os.replace(os.path.join(OUT, w["file"]), os.path.join(OUT, "_" + new))
+            w["file"] = new
+            j += 1
+    for w in written:
+        if os.path.exists(os.path.join(OUT, "_" + w["file"])):
+            os.replace(os.path.join(OUT, "_" + w["file"]), os.path.join(OUT, w["file"]))
+
+
+# --- the wind chime (the developer's own pick, in place of the OpenGameArt strikes) ---
+x = load("freesound_community-wind-chime-small-64660")
+takes("chime.ring", x, onsets(x, 2.0, 5, floor_db=-12.0), 2.4, 0.6, "freesound_community-wind-chime-small-64660")
+
+# --- water and lava: ambience loops near them, and under water (kept quiet) ---
+write("lava.wav", loop(load("freesound_community-lava-loop-3-28887"), 2.0, 26.0, 1.0), "lava", "loop", "freesound_community-lava-loop-3-28887", level=0.05, gain=1.0)
+write("water.flow.wav", loop(load("loswin23-flowing-river-water-459071"), 10.0, 34.0, 1.5), "water.flow", "loop", "loswin23-flowing-river-water-459071", level=0.04, gain=1.0)
+write("water.calm.wav", loop(load("alex_jauk-water-flow-ambience-196397"), 0.5, 7.6, 1.0, search=0.4), "water.calm", "loop", "alex_jauk-water-flow-ambience-196397", level=0.03, gain=1.0)
+write("underwater.wav", loop(load("freesound_community-underwater-ambience-6201"), 4.0, 28.0, 1.5), "underwater", "loop", "freesound_community-underwater-ambience-6201", level=0.05, gain=1.0)
+for row, stem, gap, n, length in [
+    ("step.water", "freesound_community-wading-in-a-shallow-river-32234", 0.45, 8, 0.5),
+    ("step.snow", "dragon-studio-footsteps-in-the-snow-499652", 0.35, 8, 0.4),
+    ("step.metal", "freesound_community-metal-footsteps-14727", 0.35, 8, 0.4),
+]:
+    x = load(stem)
+    takes(row, x, onsets(x, gap, n), length, 0.12, stem)
+
+# --- animals: single calls ---
+calls("boar.grunt", [("freesound_community-pig-grunt-100272", 1), ("freesound_community-pig-squeak-47166", 1)], 0.5, length=1.0)
+calls("wolf.growl", [("alice_soundz-scary-wolf-growling-224086", 4)], 4.0, floor_db=-12.0, length=4.0)
+one("wolf.howl", "freeeverythingxx-wolf-howl-268619", 1.0)
+calls("deer.call", [("freesound_community-deer-meewing-01-31634", 3), ("dragon-studio-deer-snort-472365", 1), ("dragon-studio-deer-grunt-472371", 1)], 1.2, floor_db=-18.0, length=1.8)
+calls("hare.squeak", [("freesound_community-rabbit-oinks-and-squeaks-71608", 5)], 1.0, floor_db=-18.0, length=1.0)
+write("crickets.wav", loop(load("freesound_community-crickets-17862"), 30.0, 54.0, 1.5), "crickets", "loop", "freesound_community-crickets-17862", level=0.025, gain=0.25)
+
+# --- the player ---
+write("heartbeat.wav", beats(load("soundreality-heartbeat-549797"), 0.5, 4), "heartbeat", "loop", "soundreality-heartbeat-549797", level=0.07, gain=0.9)
+x = load("freesound_community-panting-7108")
+takes("pant", x, onsets(x, 0.5, 4, floor_db=-20.0), 0.7, 0.25, "freesound_community-panting-7108")
+one("hurt", "driken5482-retro-hurt-2-236675", 0.05)
+
+# --- machines and the clock ---
+x = load("freesound_community-clock-tick-76039")
+takes("clock.tick", x, onsets(x, 0.5, 2, floor_db=-12.0), 0.15, 0.04, "freesound_community-clock-tick-76039")
+# (a cart clacks at each joint it rolls over, up to eight a second: short grains of its rolling)
+grains("cart.clack", "freesound_community-orecart_move_1-100470", [0.3, 1.5, 2.9], 0.35, 0.15, peak=0.3)
+write("dynamo.hum.wav", loop(load("creatorarts-water-engine-dynamo-noisy-sound-323367"), 2.0, 14.0, 1.0), "dynamo.hum", "loop", "creatorarts-water-engine-dynamo-noisy-sound-323367", level=0.05, gain=0.25)
+# (the drill plays a take a hit: half-second grains of its running)
+grains("drill", "freesound_community-drill-86224", [0.3, 1.6, 3.0, 4.4], 0.5, 0.15)
+write("crusher.grind.wav", loop(load("jackhammer-or-crusher-sound-562174"), 0.5, 6.5, 0.5, search=0.4), "crusher.grind", "loop", "jackhammer-or-crusher-sound-562174", level=0.08, gain=0.45)
+write("saw.whine.wav", loop(load("freesound_community-saw-running-82131"), 0.4, 5.6, 0.5, search=0.3), "saw.whine", "loop", "freesound_community-saw-running-82131", level=0.035, gain=0.35)
+calls("hammer.strike", [("freesound_community-metal-hammer-clink-94604", 4), ("freesound_community-hammer-6145", 4)], 0.5, floor_db=-12.0, length=0.9)
+
+# --- doors and gates ---
+one("open.gate", "dobcommunications-creaky-wooden-gate-opens-170210", 0.15)
+one("close.gate", "dobcommunications-wood-gate-closes-170209", 0.15)
+one("open.door", "dragon-studio-opening-door-sfx-454240", 0.1)
+one("close.door", "spyderst-door-shut-586825", 0.15, peak=0.5)
+
 
 print(json.dumps(written))

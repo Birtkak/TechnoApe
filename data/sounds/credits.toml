@@ -85,40 +85,8 @@ author = "felix.blume"
 title = "Volcano Mount Yasur, Tanna Island, from the bottom"
 
 
-[[credit]]
-name = "chime.ring.wav"
-source = "https://opengameart.org/node/97378"
-licence = "CC0"
-author = "pmiller"
-title = "Wind Chimes (one strike cut from the loops, faded)"
 
-[[credit]]
-name = "chime.ring.1.wav"
-source = "https://opengameart.org/node/97378"
-licence = "CC0"
-author = "pmiller"
-title = "Wind Chimes (one strike cut from the loops, faded)"
 
-[[credit]]
-name = "chime.ring.2.wav"
-source = "https://opengameart.org/node/97378"
-licence = "CC0"
-author = "pmiller"
-title = "Wind Chimes (one strike cut from the loops, faded)"
-
-[[credit]]
-name = "chime.ring.3.wav"
-source = "https://opengameart.org/node/97378"
-licence = "CC0"
-author = "pmiller"
-title = "Wind Chimes (one strike cut from the loops, faded)"
-
-[[credit]]
-name = "chime.ring.4.wav"
-source = "https://opengameart.org/node/97378"
-licence = "CC0"
-author = "pmiller"
-title = "Wind Chimes (one strike cut from the loops, faded)"
 
 # Pixabay's sound effects, downloaded by the developer and cut by tools/cut-sounds.py, 2026-12-10. The Pixabay
 # Content License: free to use in a game, no credit required (given here anyway); not to be sold or shared on
@@ -667,3 +635,651 @@ licence = "Pixabay Content License"
 author = "musicholder"
 title = "walking on leaves"
 id = "260279"
+
+[[credit]]
+name = "chime.ring.wav"
+source = "https://pixabay.com/sound-effects/wind-chime-small-64660/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wind chime small"
+id = "64660"
+
+[[credit]]
+name = "chime.ring.1.wav"
+source = "https://pixabay.com/sound-effects/wind-chime-small-64660/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wind chime small"
+id = "64660"
+
+[[credit]]
+name = "chime.ring.2.wav"
+source = "https://pixabay.com/sound-effects/wind-chime-small-64660/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wind chime small"
+id = "64660"
+
+[[credit]]
+name = "chime.ring.3.wav"
+source = "https://pixabay.com/sound-effects/wind-chime-small-64660/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wind chime small"
+id = "64660"
+
+[[credit]]
+name = "chime.ring.4.wav"
+source = "https://pixabay.com/sound-effects/wind-chime-small-64660/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wind chime small"
+id = "64660"
+
+[[credit]]
+name = "lava.wav"
+source = "https://pixabay.com/sound-effects/lava-loop-3-28887/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "lava loop 3"
+id = "28887"
+
+[[credit]]
+name = "water.flow.wav"
+source = "https://pixabay.com/sound-effects/flowing-river-water-459071/"
+licence = "Pixabay Content License"
+author = "loswin23"
+title = "flowing river water"
+id = "459071"
+
+[[credit]]
+name = "water.calm.wav"
+source = "https://pixabay.com/sound-effects/water-flow-ambience-196397/"
+licence = "Pixabay Content License"
+author = "alex_jauk"
+title = "water flow ambience"
+id = "196397"
+
+[[credit]]
+name = "underwater.wav"
+source = "https://pixabay.com/sound-effects/underwater-ambience-6201/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "underwater ambience"
+id = "6201"
+
+[[credit]]
+name = "step.water.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.1.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.2.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.3.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.4.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.5.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.6.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.water.7.wav"
+source = "https://pixabay.com/sound-effects/wading-in-a-shallow-river-32234/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "wading in a shallow river"
+id = "32234"
+
+[[credit]]
+name = "step.snow.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.1.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.2.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.3.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.4.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.5.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.6.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.snow.7.wav"
+source = "https://pixabay.com/sound-effects/footsteps-in-the-snow-499652/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "footsteps in the snow"
+id = "499652"
+
+[[credit]]
+name = "step.metal.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.1.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.2.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.3.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.4.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.5.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.6.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "step.metal.7.wav"
+source = "https://pixabay.com/sound-effects/metal-footsteps-14727/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal footsteps"
+id = "14727"
+
+[[credit]]
+name = "boar.grunt.wav"
+source = "https://pixabay.com/sound-effects/pig-grunt-100272/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "pig grunt"
+id = "100272"
+
+[[credit]]
+name = "boar.grunt.1.wav"
+source = "https://pixabay.com/sound-effects/pig-squeak-47166/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "pig squeak"
+id = "47166"
+
+[[credit]]
+name = "wolf.growl.wav"
+source = "https://pixabay.com/sound-effects/scary-wolf-growling-224086/"
+licence = "Pixabay Content License"
+author = "alice_soundz"
+title = "scary wolf growling"
+id = "224086"
+
+[[credit]]
+name = "wolf.growl.1.wav"
+source = "https://pixabay.com/sound-effects/scary-wolf-growling-224086/"
+licence = "Pixabay Content License"
+author = "alice_soundz"
+title = "scary wolf growling"
+id = "224086"
+
+[[credit]]
+name = "wolf.growl.2.wav"
+source = "https://pixabay.com/sound-effects/scary-wolf-growling-224086/"
+licence = "Pixabay Content License"
+author = "alice_soundz"
+title = "scary wolf growling"
+id = "224086"
+
+[[credit]]
+name = "wolf.growl.3.wav"
+source = "https://pixabay.com/sound-effects/scary-wolf-growling-224086/"
+licence = "Pixabay Content License"
+author = "alice_soundz"
+title = "scary wolf growling"
+id = "224086"
+
+[[credit]]
+name = "wolf.howl.wav"
+source = "https://pixabay.com/sound-effects/wolf-howl-268619/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "wolf howl"
+id = "268619"
+
+[[credit]]
+name = "deer.call.wav"
+source = "https://pixabay.com/sound-effects/deer-meewing-01-31634/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "deer meewing 01"
+id = "31634"
+
+[[credit]]
+name = "deer.call.1.wav"
+source = "https://pixabay.com/sound-effects/deer-meewing-01-31634/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "deer meewing 01"
+id = "31634"
+
+[[credit]]
+name = "deer.call.2.wav"
+source = "https://pixabay.com/sound-effects/deer-meewing-01-31634/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "deer meewing 01"
+id = "31634"
+
+[[credit]]
+name = "deer.call.3.wav"
+source = "https://pixabay.com/sound-effects/deer-snort-472365/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "deer snort"
+id = "472365"
+
+[[credit]]
+name = "deer.call.4.wav"
+source = "https://pixabay.com/sound-effects/deer-grunt-472371/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "deer grunt"
+id = "472371"
+
+[[credit]]
+name = "hare.squeak.wav"
+source = "https://pixabay.com/sound-effects/rabbit-oinks-and-squeaks-71608/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rabbit oinks and squeaks"
+id = "71608"
+
+[[credit]]
+name = "hare.squeak.1.wav"
+source = "https://pixabay.com/sound-effects/rabbit-oinks-and-squeaks-71608/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rabbit oinks and squeaks"
+id = "71608"
+
+[[credit]]
+name = "hare.squeak.2.wav"
+source = "https://pixabay.com/sound-effects/rabbit-oinks-and-squeaks-71608/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rabbit oinks and squeaks"
+id = "71608"
+
+[[credit]]
+name = "hare.squeak.3.wav"
+source = "https://pixabay.com/sound-effects/rabbit-oinks-and-squeaks-71608/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rabbit oinks and squeaks"
+id = "71608"
+
+[[credit]]
+name = "hare.squeak.4.wav"
+source = "https://pixabay.com/sound-effects/rabbit-oinks-and-squeaks-71608/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rabbit oinks and squeaks"
+id = "71608"
+
+[[credit]]
+name = "crickets.wav"
+source = "https://pixabay.com/sound-effects/crickets-17862/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "crickets"
+id = "17862"
+
+[[credit]]
+name = "heartbeat.wav"
+source = "https://pixabay.com/sound-effects/heartbeat-549797/"
+licence = "Pixabay Content License"
+author = "soundreality"
+title = "heartbeat"
+id = "549797"
+
+[[credit]]
+name = "pant.wav"
+source = "https://pixabay.com/sound-effects/panting-7108/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "panting"
+id = "7108"
+
+[[credit]]
+name = "pant.1.wav"
+source = "https://pixabay.com/sound-effects/panting-7108/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "panting"
+id = "7108"
+
+[[credit]]
+name = "pant.2.wav"
+source = "https://pixabay.com/sound-effects/panting-7108/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "panting"
+id = "7108"
+
+[[credit]]
+name = "pant.3.wav"
+source = "https://pixabay.com/sound-effects/panting-7108/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "panting"
+id = "7108"
+
+[[credit]]
+name = "hurt.wav"
+source = "https://pixabay.com/sound-effects/retro-hurt-2-236675/"
+licence = "Pixabay Content License"
+author = "driken5482"
+title = "retro hurt 2"
+id = "236675"
+
+[[credit]]
+name = "clock.tick.wav"
+source = "https://pixabay.com/sound-effects/clock-tick-76039/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "clock tick"
+id = "76039"
+
+[[credit]]
+name = "clock.tick.1.wav"
+source = "https://pixabay.com/sound-effects/clock-tick-76039/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "clock tick"
+id = "76039"
+
+[[credit]]
+name = "cart.clack.wav"
+source = "https://pixabay.com/sound-effects/orecart_move_1-100470/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "orecart move 1"
+id = "100470"
+
+[[credit]]
+name = "cart.clack.1.wav"
+source = "https://pixabay.com/sound-effects/orecart_move_1-100470/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "orecart move 1"
+id = "100470"
+
+[[credit]]
+name = "cart.clack.2.wav"
+source = "https://pixabay.com/sound-effects/orecart_move_1-100470/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "orecart move 1"
+id = "100470"
+
+[[credit]]
+name = "dynamo.hum.wav"
+source = "https://pixabay.com/sound-effects/water-engine-dynamo-noisy-sound-323367/"
+licence = "Pixabay Content License"
+author = "creatorarts"
+title = "water engine dynamo noisy sound"
+id = "323367"
+
+[[credit]]
+name = "drill.wav"
+source = "https://pixabay.com/sound-effects/drill-86224/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "drill"
+id = "86224"
+
+[[credit]]
+name = "drill.1.wav"
+source = "https://pixabay.com/sound-effects/drill-86224/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "drill"
+id = "86224"
+
+[[credit]]
+name = "drill.2.wav"
+source = "https://pixabay.com/sound-effects/drill-86224/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "drill"
+id = "86224"
+
+[[credit]]
+name = "drill.3.wav"
+source = "https://pixabay.com/sound-effects/drill-86224/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "drill"
+id = "86224"
+
+[[credit]]
+name = "crusher.grind.wav"
+source = "https://pixabay.com/sound-effects/jackhammer-or-crusher-sound-562174/"
+licence = "Pixabay Content License"
+author = ""
+title = "jackhammer or crusher sound"
+id = "562174"
+
+[[credit]]
+name = "saw.whine.wav"
+source = "https://pixabay.com/sound-effects/saw-running-82131/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "saw running"
+id = "82131"
+
+[[credit]]
+name = "hammer.strike.wav"
+source = "https://pixabay.com/sound-effects/metal-hammer-clink-94604/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal hammer clink"
+id = "94604"
+
+[[credit]]
+name = "hammer.strike.1.wav"
+source = "https://pixabay.com/sound-effects/metal-hammer-clink-94604/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal hammer clink"
+id = "94604"
+
+[[credit]]
+name = "hammer.strike.2.wav"
+source = "https://pixabay.com/sound-effects/metal-hammer-clink-94604/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal hammer clink"
+id = "94604"
+
+[[credit]]
+name = "hammer.strike.3.wav"
+source = "https://pixabay.com/sound-effects/metal-hammer-clink-94604/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "metal hammer clink"
+id = "94604"
+
+[[credit]]
+name = "hammer.strike.4.wav"
+source = "https://pixabay.com/sound-effects/hammer-6145/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "hammer"
+id = "6145"
+
+[[credit]]
+name = "hammer.strike.5.wav"
+source = "https://pixabay.com/sound-effects/hammer-6145/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "hammer"
+id = "6145"
+
+[[credit]]
+name = "hammer.strike.6.wav"
+source = "https://pixabay.com/sound-effects/hammer-6145/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "hammer"
+id = "6145"
+
+[[credit]]
+name = "hammer.strike.7.wav"
+source = "https://pixabay.com/sound-effects/hammer-6145/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "hammer"
+id = "6145"
+
+[[credit]]
+name = "open.gate.wav"
+source = "https://pixabay.com/sound-effects/creaky-wooden-gate-opens-170210/"
+licence = "Pixabay Content License"
+author = "dobcommunications"
+title = "creaky wooden gate opens"
+id = "170210"
+
+[[credit]]
+name = "close.gate.wav"
+source = "https://pixabay.com/sound-effects/wood-gate-closes-170209/"
+licence = "Pixabay Content License"
+author = "dobcommunications"
+title = "wood gate closes"
+id = "170209"
+
+[[credit]]
+name = "open.door.wav"
+source = "https://pixabay.com/sound-effects/opening-door-sfx-454240/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "opening door sfx"
+id = "454240"
+
+[[credit]]
+name = "close.door.wav"
+source = "https://pixabay.com/sound-effects/door-shut-586825/"
+licence = "Pixabay Content License"
+author = "spyderst"
+title = "door shut"
+id = "586825"
