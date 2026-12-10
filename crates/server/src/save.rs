@@ -58,7 +58,7 @@ const MELTS_BIT: u32 = 1 << 28;
 const PIPES_BIT: u32 = 1 << 27;
 /// `next`'s bit that says the pipes' steam (ADR 0425) follows their water.
 const STEAM_BIT: u32 = 1 << 26;
-/// `next`'s bit that says the stores' charge (ADR 0XXX) follows the pipes' steam.
+/// `next`'s bit that says the stores' charge (ADR 0438) follows the pipes' steam.
 const CHARGE_BIT: u32 = 1 << 25;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
@@ -159,7 +159,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// flagged by `STEAM_BIT`; written only when there is any.
     #[serde(skip)]
     pub steam: (Vec<(Block, i64)>, i64),
-    /// The electric stores' charge (ADR 0XXX), J by cell, after the pipes' steam, flagged by `CHARGE_BIT`; written
+    /// The electric stores' charge (ADR 0438), J by cell, after the pipes' steam, flagged by `CHARGE_BIT`; written
     /// only when a store holds any.
     #[serde(skip)]
     pub charge: Vec<(Block, f64)>,
@@ -726,7 +726,7 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the stores' charge (ADR 0XXX), flagged in `next`
+                                                                                                                                        // the stores' charge (ADR 0438), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & CHARGE_BIT != 0 {
                                                                                                                                             s.rigid.next &= !CHARGE_BIT;
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, f64)>>(land) {

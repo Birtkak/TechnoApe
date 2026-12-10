@@ -128,6 +128,14 @@ impl Body {
     /// The sheet fills the layer the surface lies in, an eighth of a block proud of the sea; its block is the ice
     /// biome's top as on land (snow, patches of bare ice), so the cap reads white from orbit.
     pub(crate) fn ice_sheet(&self, face: usize, i: i32, j: i32) -> Option<(i32, u16)> {
+        // a melted sea's lava crusts over by the melt's clock (ADR 0437): a sheet of glowing crust, then of cold rock
+        if let Some((sea, stage)) = self.lava_sea(face as u8, i, j) {
+            let [_, crust, basalt] = *MOLTEN;
+            let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+            let z = sea.floor() as i32;
+            let open = self.height_at(face, ci, cj, self.dir(face, ci, cj), 0) < self.layer_r(z as f64);
+            return (stage > 0 && open).then_some((z, if stage == 1 { crust } else { basalt }));
+        }
         let b = self.baked.as_ref()?;
         // maps before the caps (and Luna's) keep their ground to the bit: no sheet on an old map's icy lakes
         if !(7..100).contains(&b.map.version) {

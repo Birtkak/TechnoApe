@@ -184,7 +184,7 @@ impl Server {
                         let share = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()) as u8 as f64,
                             None if self.blows(b, m) || self.pumps_now(b) || self.digs_now(b) => 1.0,
-                            // a dynamo: the share of its power its network asks for (ADR 0XXX); turned past its full rate it takes only
+                            // a dynamo: the share of its power its network asks for (ADR 0438); turned past its full rate it takes only
                             // the power it gives, its torque falling as it speeds up (its speed a tick old)
                             None => self.elec.asked(k) * (speed / self.shafts.speed.get(&k).copied().unwrap_or(0.0)).min(1.0),
                         };

@@ -2,7 +2,7 @@
 //! `data/power.toml` by their cells, their networks and each one's graph of cable runs kept between edits and stepped
 //! once a second by the world's clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a
 //! lamp lit while its network gives it its full power, each dynamo asked for a share of its power, and the stores'
-//! charge (saved, ADR 0XXX).
+//! charge (saved, ADR 0438).
 //! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
 //! waits, left out of every network.
 use super::*;
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
 const SUB: f64 = 60.0;
 const MAX_SUB: f64 = 128.0;
-/// How much more than its network needs a dynamo is asked for (ADR 0XXX; taste default).
+/// How much more than its network needs a dynamo is asked for (ADR 0438; taste default).
 const MARGIN: f64 = 0.02;
 
 /// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then;
@@ -70,7 +70,7 @@ impl Power {
         self.shares.remove(&k);
     }
 
-    /// The share of its power the dynamo at cell k is asked for, 0 to 1 (ADR 0XXX).
+    /// The share of its power the dynamo at cell k is asked for, 0 to 1 (ADR 0438).
     pub fn asked(&self, k: PileKey) -> f64 {
         self.asked.get(&k).copied().unwrap_or(0.0)
     }
@@ -216,7 +216,7 @@ impl Server {
                         }
                     }
                     Kind::Store { capacity, rate } => stores.push((key(b), node(i), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
-                    // what its shaft gives it at the share it is asked for (ADR 0XXX); what it could give at its shaft's rate now
+                    // what its shaft gives it at the share it is asked for (ADR 0438); what it could give at its shaft's rate now
                     Kind::Dynamo { watts } => {
                         dynamos.push(key(b));
                         // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
@@ -361,7 +361,7 @@ impl Server {
         given
     }
 
-    /// The run cable cell `b` is in, at the last step (ADR 0XXX): the flow through it, W (unsigned), its limit and its
+    /// The run cable cell `b` is in, at the last step (ADR 0438): the flow through it, W (unsigned), its limit and its
     /// loss, W. None for a cell in no run (a machine, a junction, a dead end), while the networks are stale, or before
     /// its network is stepped once since it was built.
     pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64)> {
@@ -376,7 +376,7 @@ impl Server {
         self.elec.stored.values().sum()
     }
 
-    /// Every store's charge, J, by its cell: what a save keeps (ADR 0XXX).
+    /// Every store's charge, J, by its cell: what a save keeps (ADR 0438).
     pub(super) fn charges(&self) -> Vec<(Block, f64)> {
         self.elec.stored.iter().filter(|c| *c.1 > 0.0).map(|(k, j)| (unkey(*k), *j)).collect()
     }

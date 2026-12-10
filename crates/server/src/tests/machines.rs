@@ -581,7 +581,7 @@ fn generator_line(lamps: i32, cable: i32, feed: Option<i64>, both: bool) -> (f64
 fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     let (watts, work, s, heart, _) = generator_run(50, None, false);
     assert!((watts - 2500.0).abs() < 0.02 * 2500.0, "{watts} W");
-    // (ADR 0XXX: past its full rate it takes only the power it gives, so it settles a little past its best point)
+    // (ADR 0438: past its full rate it takes only the power it gives, so it settles a little past its best point)
     assert!((s.shaft_speed(heart) - 0.79).abs() < 0.02, "near its best point: {} rad/s", s.shaft_speed(heart));
     assert!(work > 0.0);
     let (watts, work, ..) = generator_run(0, None, false);
@@ -592,7 +592,7 @@ fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
 }
 
-/// The review of ADR 0XXX: a generator lighting 38 lamps (2280 W) through 100 m of thin cable (about 100 W lost, more than the
+/// The review of ADR 0438: a generator lighting 38 lamps (2280 W) through 100 m of thin cable (about 100 W lost, more than the
 /// share's margin) keeps them lit through the seconds after a machine is put down elsewhere, which builds every network again.
 #[test]
 fn a_rebuild_elsewhere_leaves_a_long_lines_lamps_lit() {
@@ -610,7 +610,7 @@ fn a_rebuild_elsewhere_leaves_a_long_lines_lamps_lit() {
     }
 }
 
-/// ADR 0XXX: the network asks its dynamo for a share: with five lamps (300 W) on it, a full steel boiler's generator gives about what
+/// ADR 0438: the network asks its dynamo for a share: with five lamps (300 W) on it, a full steel boiler's generator gives about what
 /// they draw, not its 2500 W, its shaft's work about 6/5 of that, and its shaft turns faster than under full load.
 #[test]
 fn a_generator_asked_for_a_share_gives_what_its_lamps_draw() {
@@ -624,7 +624,7 @@ fn a_generator_asked_for_a_share_gives_what_its_lamps_draw() {
     assert!(spin > fast + 0.1, "{spin} rad/s against {fast} under full load");
 }
 
-/// ADR 0XXX: the same for a plain dynamo behind a step gear on a portable boiler: one lamp (60 W) asks for less than its 200 W, so it
+/// ADR 0438: the same for a plain dynamo behind a step gear on a portable boiler: one lamp (60 W) asks for less than its 200 W, so it
 /// gives about 60 W, its shaft's work about 6/5 of that, and turns faster than with four lamps (240 W) asking for all of it.
 #[test]
 fn a_dynamo_asked_for_a_share_gives_what_its_lamp_draws() {

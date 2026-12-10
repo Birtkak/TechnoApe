@@ -164,7 +164,7 @@ fn a_warped_step_of_200_panels_is_cheap() {
     assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
 }
 
-/// ADR 0XXX: a tracker in the sun over 20 m of cable down to a lamp: the run carries the lamp's 60 W and loses copper's
+/// ADR 0438: a tracker in the sun over 20 m of cable down to a lamp: the run carries the lamp's 60 W and loses copper's
 /// (60 / 240)^2 x 20 m of thin cable; the loss is booked, so made + drawn = used + lost + charged + spilled exactly, and
 /// the lamp still has its full power. A cable cell reads its run's flow, limit and loss; a machine's cell reads none.
 #[test]
@@ -207,7 +207,7 @@ fn a_cable_run_carries_and_loses_and_the_ledger_holds() {
     assert!(s.cable_flow(down(10)).is_some_and(|f| (f.0 - 60.0).abs() < 1e-6), "solved again");
 }
 
-/// ADR 0XXX: a flywheel's charge is kept by a save and found again by its load; a charge in a cell that is no store on
+/// ADR 0438: a flywheel's charge is kept by a save and found again by its load; a charge in a cell that is no store on
 /// loading is dropped, booked nowhere (the ledger counts from the load, and holds after it); a save without the charge's
 /// tail (an older one) loads with every store empty.
 #[test]

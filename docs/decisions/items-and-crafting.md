@@ -1606,7 +1606,7 @@ The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wi
   and water.
 - Old saves: nothing to change; a formed boiler's axle ends stay axles.
 
-### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0XXX, 2026-12-10]
+### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
 Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).
 - A `wire` row of `data/power.toml` has `copper` (mm2) and `carries` (W); `copper cable` is 1.5 mm2 and 3600 W. Its ohm a metre is
   copper's 1.72e-8 ohm m over its area. One voltage, 240 V (`power::VOLTS`), never shown.
@@ -1651,7 +1651,7 @@ Open: dimming lamps and every machine slowing alike, thick cable and the bus bar
 ## No longer holds
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
-  saved (0XXX).
+  saved (0438).
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
   filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
 - 0425's "any pipe with room beside a hot boiler takes steam, its feed pipe too": not at a steel boiler's inlet's face, though a feed

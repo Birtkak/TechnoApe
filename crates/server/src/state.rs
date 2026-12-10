@@ -257,7 +257,7 @@ impl Server {
         s.note_crops(&formed);
         s.note_shafts(&formed);
         s.note_pipes(&formed);
-        // the stores' charge (ADR 0XXX), into the stores the edits made
+        // the stores' charge (ADR 0438), into the stores the edits made
         s.restore_charges(&save.charge);
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once

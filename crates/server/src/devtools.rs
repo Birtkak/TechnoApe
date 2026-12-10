@@ -511,6 +511,10 @@ impl Server {
             return;
         }
         let (r, n) = (HOT_FIND, w.bodies[at.body as usize].n);
+        // (a point far off the body's cells, as a player out in space, lies at the ends of the i32 range: nothing hot)
+        if at.pos.max_element() > i32::MAX - r - 1 || at.pos.min_element() < i32::MIN + r + 1 {
+            return;
+        }
         let mut found = Vec::new();
         for d in (-r..=r).flat_map(|i| (-r..=r).flat_map(move |j| (-r..=r).map(move |l| glam::IVec3::new(i, j, l)))) {
             let b = Block { pos: at.pos + d, ..at };

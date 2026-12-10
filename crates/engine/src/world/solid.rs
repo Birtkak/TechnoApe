@@ -184,6 +184,9 @@ impl Ground for Solid<'_> {
         let b = &self.bodies[c.body() as usize];
         let mut out = b.lava_col(c.face(), c.i(), c.j());
         if out.is_empty() {
+            out = b.melt_sea_col(c.face(), c.i(), c.j());
+        }
+        if out.is_empty() {
             out = b.ground_water_col(c.face(), c.i(), c.j());
         }
         out

@@ -3,7 +3,7 @@
 //! dynamos what their shafts turn out of them (ADR 0402), its
 //! lamps take what they need first, what is left charges its stores, and when the panels give too little the stores
 //! give it back; what no store can take is not made (a panel with nowhere to send it idles). Each network is a graph of
-//! its cable runs (`Graph`, ADR 0XXX): a flow a run at one voltage, and copper's loss a demand beside the machines'.
+//! its cable runs (`Graph`, ADR 0438): a flow a run at one voltage, and copper's loss a demand beside the machines'.
 //! Energy is conserved: made + drawn = used + lost + charged + spilled. No voltage tiers (ADR 0303).
 //! shortcut: no overloads, no network across a face seam of the grid; both when wires are a game of their own
 //! (progression.md "Power, quite real").
@@ -25,11 +25,11 @@ pub enum Kind {
     Store { capacity: f64, rate: f64 },
     /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the block it is while it has its full power.
     Use { watts: f64, lit: Option<u16> },
-    /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0XXX).
+    /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0438).
     Wire { ohm: f64, carries: f64 },
 }
 
-/// The one voltage of every network (ADR 0XXX, research E3's taste default), never shown: a run's current is its watts over it.
+/// The one voltage of every network (ADR 0438, research E3's taste default), never shown: a run's current is its watts over it.
 pub const VOLTS: f64 = 240.0;
 /// Copper's resistivity, ohm m.
 const COPPER: f64 = 1.72e-8;
@@ -242,7 +242,7 @@ pub fn draw(stores: &mut [Store], joules: f64, dt: f64) -> f64 {
 }
 
 /// One network's step of `dt` s: its panels making `made_w`, its machines wanting `want_w` and its cables losing
-/// `lost_w` (a demand beside the machines', ADR 0XXX). The machines and the cables first, the rest into the stores;
+/// `lost_w` (a demand beside the machines', ADR 0438). The machines and the cables first, the rest into the stores;
 /// short, the stores make up what they can, and the machines and the cables get one share alike. Returns the share
 /// served (1 with no want) and the ledger.
 pub fn step(made_w: f64, want_w: f64, lost_w: f64, stores: &mut [Store], dt: f64) -> (f64, Ledger) {
@@ -322,7 +322,7 @@ impl Edge {
     }
 }
 
-/// One network's cables as a graph (ADR 0XXX), kept between edits: its nodes (machines that touch face to face are
+/// One network's cables as a graph (ADR 0438), kept between edits: its nodes (machines that touch face to face are
 /// one; a cable cell that is a dead end or a junction is one), its edges (the runs of cable between them), a spanning
 /// tree from the node of its first cell that is a node, and the rings the other edges close, set up once (the ring
 /// matrix and its Cholesky factor, `prototypes/wire-rings`) so a solve is two passes along the tree and a small
