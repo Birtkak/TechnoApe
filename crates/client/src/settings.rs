@@ -125,6 +125,7 @@ settings! {
     VolMusic "volume_music" "Music" VOLUME, 60.0;
     MuteBack "mute_in_background" "Mute in the background" Kind::Choice(OFF_ON), 1.0;
     SpaceSound "sound_in_space" "Sound in space" Kind::Choice(&["realistic", "softened", "full"]), 0.0;
+    WeatherSound "weather_sound" "Weather sound" Kind::Choice(&["soft", "strong"]), 0.0;
 }
 
 /// A key or a mouse button, by where it is on the board (a KeyCode), so WASD stays under the same fingers on
@@ -325,7 +326,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         3 => Settings::default().key_rows(""),
         4 => vec![
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
-            Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound),
+            Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
         _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }

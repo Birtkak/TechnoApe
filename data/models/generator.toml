@@ -1,0 +1,23 @@
+# A draft generator (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted steel block with a dynamo's iron housing on one side); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 25]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 7.0, 24.5]
+size = [18, 18, 7]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [6.0, 6.0, 26.5]
+size = [20, 20, 3]
+uv = [50, 57]

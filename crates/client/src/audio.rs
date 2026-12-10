@@ -249,7 +249,8 @@ pub fn thump(drop: f64) -> Option<(f32, f32)> {
 /// How loud the wind blows (the held row `wind`): by the metres over the ground, the body's own speed (only
 /// past a run's, so a walk or a sprint adds nothing: bug report 2026-11-26_14-44-11) and the weather's wind.
 pub fn wind(over_air: f64, speed: f64, blow: f64) -> f32 {
-    (0.03 + over_air.clamp(0.0, 400.0) / 400.0 * 0.2 + (speed - 8.0).max(0.0) / 150.0 + blow / 45.0).min(1.0) as f32
+    // (the weather's share by the square of its speed: a breeze barely there, a storm loud; the developer, 2026-12-09)
+    (0.005 + over_air.clamp(0.0, 400.0) / 400.0 * 0.15 + (speed - 8.0).max(0.0) / 150.0 + (blow / 30.0).powi(2)).min(1.0) as f32
 }
 
 /// The wind's level split into `(breeze, wind)` rows: the soft code-made breeze up to 0.3, the recorded
@@ -268,6 +269,11 @@ pub fn wind_mix(level: f32) -> (f32, f32) {
 
 /// A splash (the row `splash`) for feet that go into water `sink` metres a second: none for stepping or
 /// sinking in, louder and lower the faster. `(gain, pitch)`.
+/// How loud the rain heard is at `rain` mm an hour, 0 to 1 (`rain_level`'s curve: soft below a downpour).
+pub fn rain_level(rain: f32) -> f32 {
+    (rain.max(0.0) / 20.0).powf(0.75).min(1.0)
+}
+
 pub fn splash(sink: f64) -> Option<(f32, f32)> {
     let over = (sink - 2.5) as f32;
     (over >= 0.0).then(|| ((0.3 + over * 0.1).min(1.5), 1.1 - (over * 0.025).min(0.4)))
@@ -2066,6 +2072,16 @@ mod tests {
         assert_eq!(wind_mix(storm), (0.0, storm), "a storm: the recording alone");
         let (b, g) = wind_mix(0.45);
         assert!(b > 0.0 && g > 0.0 && ((b * b + g * g).sqrt() - 0.45).abs() < 1e-4, "between, both by equal power: {b} {g}");
+    }
+
+    /// The developer, 2026-12-09: the weather sounds were mostly too loud. Calm and a light breeze are barely
+    /// there, a storm is loud; light rain a whisper, a cloudburst full.
+    #[test]
+    fn calm_and_a_breeze_are_barely_heard_and_a_storm_is_loud() {
+        let (calm, light, storm) = (wind(0.0, 0.0, 0.0), wind(0.0, 0.0, 4.0), wind(0.0, 0.0, 25.0));
+        assert!(calm < 0.02 && light < 0.05 && storm > 0.6, "{calm} {light} {storm}");
+        assert!(rain_level(0.5) < 0.1 && rain_level(3.0) < 0.35 && rain_level(30.0) > 0.9, "{} {} {}", rain_level(0.5), rain_level(3.0), rain_level(30.0));
+        assert_eq!(rain_level(0.0), 0.0);
     }
 
     /// Bug report 2026-11-26_14-48-01: a splash by how fast the feet hit the water.

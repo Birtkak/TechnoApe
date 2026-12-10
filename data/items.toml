@@ -50,7 +50,7 @@ lights = ["electric lamp"]
 machines = [
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "conveyor", "portable boiler", "boiler casing", "steel firebox", "safety valve", "gauge", "vent fan",
+    "chute", "conveyor", "portable boiler", "boiler casing", "steel firebox", "safety valve", "boiler intake", "generator", "gauge", "vent fan",
     "pump", "vacuum pump", "copper pipe", "pressure tank", "steam digger", "rail", "driven rail", "dynamo",
     "copper cable", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
 ]
@@ -325,12 +325,14 @@ name = "bucket"
 stack = 1
 look = "copper"
 melts = 1085.0
+tip = ["yellow: Hold right click on water to scoop it", "yellow: Shift and right click pours it out"]
 
 [[item]]
 name = "water bucket"
 stack = 1
 look = "ice"
 full = ["water", "bucket"]
+tip = ["yellow: Shift and right click pours it out", "yellow: Hold right click on water to fill it up"]
 
 # The telescope (bugs/2026-11-30_19-20-07): held, the place button held looks through it, the player's own view
 # narrowed 8x wherever it looks, the sky too; the wheel zooms it 2x to 64x.
@@ -648,6 +650,22 @@ look = "log"
 tool = "fire"
 head = "drill wood"
 tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
+
+# The flint and steel (the developer, 2026-12-09): a spark tool (`tool = "spark"`), a flint and an iron ingot by hand;
+# struck on a fire with fuel or on anything that burns it lights at once, no tinder needed, a use worn.
+[[material]]
+name = "striker steel"
+speed = 1.5
+grade = 1
+uses = 64
+
+[[item]]
+name = "flint and steel"
+stack = 1
+look = "iron"
+tool = "spark"
+head = "striker steel"
+tip = ["A C of steel and a flint", "yellow: Strike it on a fire with fuel, or on wood, to light it at once"]
 
 # Charcoal (ADR 0284): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
 # hotter than coal, the bloomery's (data/recipes.toml).

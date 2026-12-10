@@ -302,6 +302,12 @@ pub(crate) fn gb_alpha(body: u16) -> f32 {
 pub(crate) const MOON_LIGHT: Vec3 = Vec3::new(0.12, 0.14, 0.18);
 /// The lamps the GPU holds: the nearest to the camera within LAMP_REACH metres (ADR 0022; 1024 since ADR 0025, H).
 pub(crate) const MAX_LAMPS: usize = 1024;
+/// The light texels' table (shader.wgsl `tl_request`, ADR 0433): its hash slots (a power of two) and the texels it
+/// holds; as shader.wgsl's TL_SLOTS and TL_TEXELS
+pub(crate) const TL_SLOTS: usize = 1 << 20;
+pub(crate) const TL_TEXELS: usize = 1 << 18;
+/// A texel's place in the table: key, point, normal, tilt, light (shader.wgsl `TlEnt`)
+const TL_ENT_BYTES: usize = 80;
 /// The clouds' map's side in texels (clouds.wgsl CL_TEX): the most air columns a face edge.
 pub(crate) const SKY_TEX: u32 = 128;
 pub(crate) const LAMP_REACH: f64 = 48.0;
@@ -745,6 +751,17 @@ mod eclipse_tests {
         }
         assert!(rows_match_the_full_test(&g) > 0, "some piece shaded another");
     }
+}
+
+/// The light texels' table (ADR 0433): the shader's sizes are the buffers', its entry the bytes kept for one, and
+/// the lit pass reads the table only when this frame filled it.
+#[test]
+fn light_texels_table_matches_its_buffers() {
+    let src = include_str!("shader.wgsl");
+    assert!(src.contains(&format!("const TL_SLOTS: u32 = {}u;", TL_SLOTS)) && src.contains(&format!("const TL_TEXELS: u32 = {}u;", TL_TEXELS)));
+    assert!(TL_SLOTS.is_power_of_two());
+    assert!(src.contains("struct TlEnt { key: vec4u, at: vec4f, ln: vec4f, bn: vec4f, r: vec4f };") && TL_ENT_BYTES == 5 * 16);
+    assert!(src.contains("g.n_lamps.w != 0u && tl_worth(lp, fpx) && tl_find("));
 }
 
 /// `refl_share=` reaches the shader's `REFL_SHARE`, and without subgroups no quad op is left and none is shared.
@@ -1352,7 +1369,10 @@ pub(crate) struct Gpu {
     pub still: std::sync::Arc<engine::clutter::Still>,
     pub(crate) still_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) still_pipeline: wgpu::RenderPipeline,
+    pub(crate) model_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) model_pipeline: wgpu::RenderPipeline,
+    /// the models in one pass, as before the depth pass (`prepass=0`, to measure against)
+    pub(crate) model_pipeline_one: wgpu::RenderPipeline,
     pub(crate) bind: wgpu::BindGroup,
     /// `bind`'s layout, for a new TLAS (`rebind`)
     pub(crate) bgl: wgpu::BindGroupLayout,
@@ -1361,6 +1381,12 @@ pub(crate) struct Gpu {
     pub(crate) chunks: wgpu::Buffer,
     pub(crate) lamps: wgpu::Buffer,
     pub(crate) lamp_cells: wgpu::Buffer,
+    /// the light texels' table (ADR 0433): hashes (cleared each frame), slots, texels
+    pub(crate) tl_h: wgpu::Buffer,
+    pub(crate) tl_idx: wgpu::Buffer,
+    pub(crate) tl_ent: wgpu::Buffer,
+    pub(crate) land_request_pipeline: wgpu::RenderPipeline,
+    pub(crate) tl_pipeline: wgpu::ComputePipeline,
     /// The still faces and paintings: the bounce pass's rays read them too (ADR 0091).
     pub(crate) sfaces: wgpu::Buffer,
     pub(crate) spaint: wgpu::Buffer,
@@ -1437,8 +1463,8 @@ const TEX_LAYERS: u32 = 2048;
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
 /// paintings, model quads, model pieces, globe, still faces, still paintings, far points
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
-    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf] = b;
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 19], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
+    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: bgl,
@@ -1470,6 +1496,9 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 26, resource: wgpu::BindingResource::TextureView(&air.depth) },
             wgpu::BindGroupEntry { binding: 27, resource: wgpu::BindingResource::TextureView(sky.2) },
             wgpu::BindGroupEntry { binding: 28, resource: wgpu::BindingResource::TextureView(&air.mirror) },
+            wgpu::BindGroupEntry { binding: 29, resource: tl_h.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 30, resource: tl_idx.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 31, resource: tl_ent.as_entire_binding() },
         ],
     })
 }
@@ -1626,7 +1655,7 @@ impl Gpu {
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
-        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf];
+        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf, &self.tl_h, &self.tl_idx, &self.tl_ent];
         self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp, &self.cloud_noise), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
     }
 }
@@ -1935,7 +1964,7 @@ impl Gpu {
         );
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
         // the quad ops that share a metal's reflection ray (`refl_share`)
-        let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP;
+        let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP | wgpu::Features::SHADER_EARLY_DEPTH_TEST;
         let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
@@ -1996,6 +2025,9 @@ impl Gpu {
         let chunks = buf("chunks", (MAX_CHUNKS * std::mem::size_of::<ChunkGpu>()) as u64, U::STORAGE | U::COPY_DST);
         let lamps = buf("lamps", (MAX_LAMPS * std::mem::size_of::<LampGpu>()) as u64, U::STORAGE | U::COPY_DST);
         let lamp_cells = buf("lamp cells", (LAMP_GRID_LEN * 4) as u64, U::STORAGE | U::COPY_DST);
+        let tl_h = buf("light texels' hashes", (TL_SLOTS as u64 + 1) * 4, U::STORAGE | U::COPY_DST);
+        let tl_idx = buf("light texels' slots", TL_SLOTS as u64 * 4, U::STORAGE);
+        let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);
         // the draws, in the regions IND_SEA .. IND_FLUFF
         let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST);
         // the terrain's quads are drawn indexed (ADR 0103): quad q's corners are vertices 4q .. 4q + 3 (shader.wgsl
@@ -2081,7 +2113,7 @@ impl Gpu {
                 include_str!("shader_models.wgsl"),
                 include_str!("clouds.wgsl"),
                 include_str!("atmo.wgsl")
-            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).into()),
+            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).replace("@early_depth_test(force)", if feats.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST) { "@early_depth_test(force)" } else { "" }).into()),
         });
         let storage = |b| wgpu::BindGroupLayoutEntry {
             binding: b,
@@ -2091,6 +2123,12 @@ impl Gpu {
                 has_dynamic_offset: false,
                 min_binding_size: None,
             },
+            count: None,
+        };
+        let rw = |b| wgpu::BindGroupLayoutEntry {
+            binding: b,
+            visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: false }, has_dynamic_offset: false, min_binding_size: None },
             count: None,
         };
         // (compute too: the volumetric fog's march binds the whole group, ADR 0275)
@@ -2180,11 +2218,15 @@ impl Gpu {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
                     count: None,
                 },
+                // the light texels' table (ADR 0433): written by the land's requests and `tl_light`, read by `fs`
+                rw(29),
+                rw(30),
+                rw(31),
             ],
         });
         let air = AirTable::new(&device, pc);
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf, &tl_h, &tl_idx, &tl_ent], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -2282,8 +2324,21 @@ impl Gpu {
         // still models: either way round (`fs_still` drops the face turned away); depth first, then lit where it is
         let still_depth_pipeline = gbuffer_pass("vs_still", "fs_still_depth", None, false, wgpu::CompareFunction::Greater);
         let still_pipeline = gbuffer_pass("vs_still", "fs_still", None, true, wgpu::CompareFunction::Equal);
-        // the models (ADR 0047): into the G-buffer with the terrain
-        let model_pipeline = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
+        // the models (ADR 0047): into the G-buffer with the terrain; depth first, so `fs_model`'s light runs once a
+        // pixel and not once a covered face (a machine's many boxes stack deep)
+        let model_depth_pipeline = gbuffer_pass("vs_model", "fs_model_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let model_pipeline = gbuffer_pass("vs_model", "fs_model", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let model_pipeline_one = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
+        // the light texels (ADR 0433): the land's seen pixels ask for theirs, then each is lit once
+        let land_request_pipeline = gbuffer_pass("vs", "fs_land_request", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
+        let tl_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("tl_light"),
+            layout: Some(&layout),
+            module: &shader,
+            entry_point: Some("tl_light"),
+            compilation_options: Default::default(),
+            cache: pc,
+        });
         // water: blended over the terrain, tested against its depth but not writing it, seen from both sides; `depth`
         // writes the depth alone
         let liquid = |vs, fs, cull, depth: bool, compare| {
@@ -2505,7 +2560,9 @@ impl Gpu {
             still,
             still_depth_pipeline,
             still_pipeline,
+            model_depth_pipeline,
             model_pipeline,
+            model_pipeline_one,
             ghost_pipeline,
             ghost_buf,
             gas_pipeline,
@@ -2519,6 +2576,11 @@ impl Gpu {
             chunks,
             lamps,
             lamp_cells,
+            tl_h,
+            tl_idx,
+            tl_ent,
+            land_request_pipeline,
+            tl_pipeline,
             sfaces,
             spaint,
             indirect,

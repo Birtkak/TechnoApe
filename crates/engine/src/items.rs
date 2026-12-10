@@ -347,6 +347,8 @@ pub struct Tool {
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
 pub const FIRE: &str = "fire";
+/// The kind of a spark tool (the flint and steel, 2026-12-09): a fire tool that needs no tinder.
+pub const SPARK: &str = "spark";
 /// The kind of a hoe (simple farming, ADR 0285): no block names it either; the place button tills with it.
 pub const HOE: &str = "hoe";
 /// The item a fire tool's light uses up.
@@ -375,7 +377,12 @@ impl Tool {
 
     /// It lights fires (the bow drill, ADR 0283): the place button on a furnace with fuel kindles it.
     pub fn kindles(&self) -> bool {
-        self.kind.as_deref() == Some(FIRE)
+        matches!(self.kind.as_deref(), Some(FIRE | SPARK))
+    }
+
+    /// Its own spark lights the fire (the flint and steel): no tinder is used.
+    pub fn sparks(&self) -> bool {
+        self.kind.as_deref() == Some(SPARK)
     }
 
     /// It tills dirt and grass into farmland (a hoe, `farm::tills`).
@@ -532,8 +539,8 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == HOE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
                     Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws })
                 }

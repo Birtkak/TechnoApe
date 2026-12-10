@@ -85,3 +85,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+sound = "gear.creak"
