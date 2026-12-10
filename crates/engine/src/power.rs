@@ -2,10 +2,11 @@
 //! face to face (copper cable between them) are one network. Each second its panels make the sunlight on them, its
 //! dynamos what their shafts turn out of them (ADR 0402), its
 //! lamps take what they need first, what is left charges its stores, and when the panels give too little the stores
-//! give it back; what no store can take is not made (a panel with nowhere to send it idles). Energy is conserved:
-//! made + drawn = used + charged + spilled. No voltage tiers (ADR 0303).
-//! shortcut: no wire losses or overloads, no network across a face seam of the grid; both when wires are a game of
-//! their own (progression.md "Power, quite real").
+//! give it back; what no store can take is not made (a panel with nowhere to send it idles). Each network is a graph of
+//! its cable runs (`Graph`, ADR 0XXX): a flow a run at one voltage, and copper's loss a demand beside the machines'.
+//! Energy is conserved: made + drawn = used + lost + charged + spilled. No voltage tiers (ADR 0303).
+//! shortcut: no overloads, no network across a face seam of the grid; both when wires are a game of their own
+//! (progression.md "Power, quite real").
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::{Block, World};
 use glam::{DVec3, IVec3};
@@ -24,8 +25,14 @@ pub enum Kind {
     Store { capacity: f64, rate: f64 },
     /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the block it is while it has its full power.
     Use { watts: f64, lit: Option<u16> },
-    Wire,
+    /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0XXX).
+    Wire { ohm: f64, carries: f64 },
 }
+
+/// The one voltage of every network (ADR 0XXX, research E3's taste default), never shown: a run's current is its watts over it.
+pub const VOLTS: f64 = 240.0;
+/// Copper's resistivity, ohm m.
+const COPPER: f64 = 1.72e-8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
@@ -61,6 +68,8 @@ struct Row {
     rate: Option<f64>,
     watts: Option<f64>,
     lit: Option<String>,
+    copper: Option<f64>,
+    carries: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -84,18 +93,19 @@ impl Machines {
             };
             let none = |v: &[bool]| v.iter().all(|x| !x);
             let (area, eff, cap, rate, watts) = (r.area.is_some(), r.efficiency.is_some(), r.capacity.is_some(), r.rate.is_some(), r.watts.is_some());
+            let wired = r.copper.is_some() || r.carries.is_some();
             let kind = match r.kind.as_str() {
-                "panel" if none(&[cap, rate, watts, r.lit.is_some()]) => {
+                "panel" if none(&[cap, rate, watts, r.lit.is_some(), wired]) => {
                     let efficiency = pos(r.efficiency, "efficiency")?;
                     if efficiency > 1.0 {
                         return Err(format!("{who}: an efficiency is at most 1"));
                     }
                     Kind::Panel { area: pos(r.area, "area")?, efficiency, tracks: r.tracks }
                 }
-                "dynamo" if none(&[area, eff, r.tracks, cap, rate, r.lit.is_some()]) => Kind::Dynamo { watts: pos(r.watts, "watts")? },
-                "store" if none(&[area, eff, r.tracks, watts, r.lit.is_some()]) => Kind::Store { capacity: pos(r.capacity, "capacity")?, rate: pos(r.rate, "rate")? },
-                "use" if none(&[area, eff, r.tracks, cap, rate]) => Kind::Use { watts: pos(r.watts, "watts")?, lit: r.lit.as_ref().map(|n| block(&who, n)).transpose()? },
-                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire,
+                "dynamo" if none(&[area, eff, r.tracks, cap, rate, r.lit.is_some(), wired]) => Kind::Dynamo { watts: pos(r.watts, "watts")? },
+                "store" if none(&[area, eff, r.tracks, watts, r.lit.is_some(), wired]) => Kind::Store { capacity: pos(r.capacity, "capacity")?, rate: pos(r.rate, "rate")? },
+                "use" if none(&[area, eff, r.tracks, cap, rate, wired]) => Kind::Use { watts: pos(r.watts, "watts")?, lit: r.lit.as_ref().map(|n| block(&who, n)).transpose()? },
+                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire { ohm: COPPER / (pos(r.copper, "copper")? * 1e-6), carries: pos(r.carries, "carries")? },
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
@@ -196,13 +206,14 @@ pub struct Store {
     pub rate: f64,
 }
 
-/// One step's energy, J: made by the panels and drawn from the stores, used by the machines, charged into the stores
-/// and spilled (made with nowhere to go). made + drawn = used + charged + spilled.
+/// One step's energy, J: made by the panels and drawn from the stores, used by the machines, lost in the cables,
+/// charged into the stores and spilled (made with nowhere to go). made + drawn = used + lost + charged + spilled.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger {
     pub made: f64,
     pub drawn: f64,
     pub used: f64,
+    pub lost: f64,
     pub charged: f64,
     pub spilled: f64,
 }
@@ -230,17 +241,21 @@ pub fn draw(stores: &mut [Store], joules: f64, dt: f64) -> f64 {
     joules.max(0.0) - left
 }
 
-/// One network's step of `dt` s: its panels making `made_w`, its machines wanting `want_w`. The machines first, the
-/// rest into the stores; short, the stores make up what they can. Returns the share of the want served (1 with none)
-/// and the ledger.
-pub fn step(made_w: f64, want_w: f64, stores: &mut [Store], dt: f64) -> (f64, Ledger) {
-    let (made, want) = (made_w * dt, want_w * dt);
-    if made >= want {
-        let charged = charge(stores, made - want, dt);
-        return (1.0, Ledger { made, drawn: 0.0, used: want, charged, spilled: made - want - charged });
+/// One network's step of `dt` s: its panels making `made_w`, its machines wanting `want_w` and its cables losing
+/// `lost_w` (a demand beside the machines', ADR 0XXX). The machines and the cables first, the rest into the stores;
+/// short, the stores make up what they can, and the machines and the cables get one share alike. Returns the share
+/// served (1 with no want) and the ledger.
+pub fn step(made_w: f64, want_w: f64, lost_w: f64, stores: &mut [Store], dt: f64) -> (f64, Ledger) {
+    let (made, want, lost) = (made_w * dt, want_w * dt, lost_w * dt);
+    if made >= want + lost {
+        let charged = charge(stores, made - want - lost, dt);
+        return (1.0, Ledger { made, drawn: 0.0, used: want, lost, charged, spilled: made - want - lost - charged });
     }
-    let drawn = draw(stores, want - made, dt);
-    (((made + drawn) / want).min(1.0), Ledger { made, drawn, used: made + drawn, charged: 0.0, spilled: 0.0 })
+    let drawn = draw(stores, want + lost - made, dt);
+    let share = ((made + drawn) / (want + lost)).min(1.0);
+    // (the cables' part is what is left of the machines', so the ledger holds exactly)
+    let used = (share * want).min(made + drawn);
+    (share, Ledger { made, drawn, used, lost: made + drawn - used, charged: 0.0, spilled: 0.0 })
 }
 
 /// The networks of `cells` (the cells of machines): groups that touch face to face, on one body's face, as indices
@@ -272,6 +287,258 @@ pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
     out
 }
 
+/// The most rings a network solves (`Graph`), in their fixed order; a ring's cable past them carries nothing.
+/// shortcut: the setup after an edit grows with the rings cubed (prototypes/wire-rings: 10 rings 0.3 ms, 100 rings
+/// 3 ms, 1000 rings 0.2 s), so a mesh of cable solves only its first 64; a sparse or incremental factor when players
+/// build bigger meshes.
+pub const RINGS: usize = 64;
+
+/// Where a cell of a network lies in its graph: in a node, in the run that is an edge, or in no edge (a run from a
+/// node back to itself, or a loop of cable with no node on it: they carry nothing).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum At {
+    Node(usize),
+    Run(usize),
+    Idle,
+}
+
+/// A cable run between two nodes: its resistance, ohm, the least of its cells' limits, W, and its cells (indices
+/// into the network's cells, from `a` to `b`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edge {
+    pub a: usize,
+    pub b: usize,
+    pub ohm: f64,
+    pub carries: f64,
+    pub cells: Vec<usize>,
+}
+
+impl Edge {
+    /// The power this run loses carrying `flow` W: its current squared times its resistance, the current capped at
+    /// its limit's (far past it, a cable at one fixed voltage would book more loss than the supply; overheating is a
+    /// later rule).
+    pub fn loss(&self, flow: f64) -> f64 {
+        (flow.abs().min(self.carries) / VOLTS).powi(2) * self.ohm
+    }
+}
+
+/// One network's cables as a graph (ADR 0XXX), kept between edits: its nodes (machines that touch face to face are
+/// one; a cable cell that is a dead end or a junction is one), its edges (the runs of cable between them), a spanning
+/// tree from the node of its first cell that is a node, and the rings the other edges close, set up once (the ring
+/// matrix and its Cholesky factor, `prototypes/wire-rings`) so a solve is two passes along the tree and a small
+/// triangular solve.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Graph {
+    /// Each cell's place.
+    pub at: Vec<At>,
+    pub nodes: usize,
+    pub edges: Vec<Edge>,
+    /// The nodes, each after its parent; each node's tree edge up and its parent (a root: None, itself).
+    order: Vec<usize>,
+    up: Vec<Option<usize>>,
+    parent: Vec<usize>,
+    /// The edges whose rings are solved, and the factor L of their matrix, row by row.
+    pub rings: Vec<usize>,
+    l: Vec<f64>,
+}
+
+impl Graph {
+    /// The graph of one network's `cells` (sorted, as `networks` gives them) and their machines' kinds. A cable cell
+    /// with exactly two neighbours in the network is in a run; a run is one edge, of 1 m a cell, and a cable cell that
+    /// is a node gives half its metre to each edge at it (a machine gives none). Two node cells side by side, one a
+    /// cable, are an edge of their halves. Everything in a fixed order: cells, then the six sides.
+    pub fn new(cells: &[Block], kinds: &[Kind]) -> Graph {
+        let n = cells.len();
+        let at_cell: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
+        let sides = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+        let near: Vec<Vec<usize>> = cells.iter().map(|c| sides.iter().filter_map(|d| at_cell.get(&Block { pos: c.pos + *d, ..*c }).copied()).collect()).collect();
+        let wire = |i: usize| match kinds[i] {
+            Kind::Wire { ohm, carries } => Some((ohm, carries)),
+            _ => None,
+        };
+        let run = |i: usize| wire(i).is_some() && near[i].len() == 2;
+        // the nodes: touching machines one, each cable cell that is not in a run its own
+        let mut node = vec![usize::MAX; n];
+        let mut nodes = 0;
+        for i in 0..n {
+            if run(i) || node[i] != usize::MAX {
+                continue;
+            }
+            node[i] = nodes;
+            let mut todo = vec![i];
+            while let Some(k) = todo.pop() {
+                if wire(k).is_some() {
+                    continue;
+                }
+                for &j in &near[k] {
+                    if wire(j).is_none() && node[j] == usize::MAX {
+                        node[j] = nodes;
+                        todo.push(j);
+                    }
+                }
+            }
+            nodes += 1;
+        }
+        let mut at: Vec<At> = node.iter().map(|&k| if k == usize::MAX { At::Idle } else { At::Node(k) }).collect();
+        let half = |i: usize| wire(i).map_or(0.0, |w| 0.5 * w.0);
+        let limit = |i: usize| wire(i).map_or(f64::INFINITY, |w| w.1);
+        let mut edges = Vec::new();
+        let mut walked = vec![false; n];
+        for i in (0..n).filter(|&i| node[i] != usize::MAX) {
+            for &j in &near[i] {
+                if node[j] != usize::MAX {
+                    if i < j && node[i] != node[j] {
+                        edges.push(Edge { a: node[i], b: node[j], ohm: half(i) + half(j), carries: limit(i).min(limit(j)), cells: Vec::new() });
+                    }
+                    continue;
+                }
+                if walked[j] {
+                    continue;
+                }
+                // a run, walked from i to the node at its other end
+                let (mut prev, mut cur) = (i, j);
+                let (mut ohm, mut carries, mut run_cells) = (half(i), limit(i), Vec::new());
+                while node[cur] == usize::MAX {
+                    walked[cur] = true;
+                    run_cells.push(cur);
+                    let (o, c) = wire(cur).expect("a run is cable");
+                    (ohm, carries) = (ohm + o, carries.min(c));
+                    let next = if near[cur][0] == prev { near[cur][1] } else { near[cur][0] };
+                    (prev, cur) = (cur, next);
+                }
+                if node[cur] == node[i] {
+                    continue;
+                }
+                for &c in &run_cells {
+                    at[c] = At::Run(edges.len());
+                }
+                edges.push(Edge { a: node[i], b: node[cur], ohm: ohm + half(cur), carries: carries.min(limit(cur)), cells: run_cells });
+            }
+        }
+        Graph::link(at, nodes, edges)
+    }
+
+    /// The graph of `nodes` and `edges` (none from a node to itself, every resistance over 0): its spanning tree, a
+    /// breadth-first walk from node 0 (and from each node it misses), the edges in their order; every other edge closes a
+    /// ring, the first `RINGS` solved; their matrix set up and factored.
+    pub fn link(at: Vec<At>, nodes: usize, edges: Vec<Edge>) -> Graph {
+        let mut by: Vec<Vec<usize>> = vec![Vec::new(); nodes];
+        for (e, x) in edges.iter().enumerate() {
+            by[x.a].push(e);
+            by[x.b].push(e);
+        }
+        let (mut order, mut up, mut parent, mut tree) = (Vec::with_capacity(nodes), vec![None; nodes], (0..nodes).collect::<Vec<_>>(), vec![false; edges.len()]);
+        let mut seen = vec![false; nodes];
+        for r in 0..nodes {
+            if seen[r] {
+                continue;
+            }
+            seen[r] = true;
+            order.push(r);
+            let mut q = order.len() - 1;
+            while q < order.len() {
+                let u = order[q];
+                q += 1;
+                for &e in &by[u] {
+                    let v = if edges[e].a == u { edges[e].b } else { edges[e].a };
+                    if !seen[v] {
+                        (seen[v], parent[v], up[v], tree[e]) = (true, u, Some(e), true);
+                        order.push(v);
+                    }
+                }
+            }
+        }
+        let rings: Vec<usize> = (0..edges.len()).filter(|&e| !tree[e]).take(RINGS).collect();
+        let mut g = Graph { at, nodes, edges, order, up, parent, rings, l: Vec::new() };
+        // A[d][c]: the potential across ring d's edge (b less a) from a unit current round ring c through the tree, plus
+        // ring c's own resistance on the diagonal; then its Cholesky factor
+        let k = g.rings.len();
+        let mut a = vec![0.0; k * k];
+        let (mut w, mut phi) = (vec![0.0; nodes], vec![0.0; nodes]);
+        for c in 0..k {
+            w.fill(0.0);
+            let e = &g.edges[g.rings[c]];
+            (w[e.b], w[e.a]) = (w[e.b] + 1.0, w[e.a] - 1.0);
+            g.sum_up(&mut w);
+            g.down(&w, &mut phi);
+            for d in 0..k {
+                let x = &g.edges[g.rings[d]];
+                a[d * k + c] = phi[x.b] - phi[x.a];
+            }
+            a[c * k + c] += e.ohm;
+        }
+        for j in 0..k {
+            for i in j..k {
+                let mut s = a[i * k + j];
+                for m in 0..j {
+                    s -= a[i * k + m] * a[j * k + m];
+                }
+                a[i * k + j] = if i == j { s.max(f64::MIN_POSITIVE).sqrt() } else { s / a[j * k + j] };
+            }
+        }
+        g.l = a;
+        g
+    }
+
+    /// In place: w[v] becomes the flow from node v to its parent along the tree, all that is put in at v and beyond
+    /// it (a root keeps what is left over).
+    fn sum_up(&self, w: &mut [f64]) {
+        for &v in self.order.iter().rev() {
+            if self.up[v].is_some() {
+                w[self.parent[v]] += w[v];
+            }
+        }
+    }
+
+    /// Each node's potential from the tree's flows, each root at 0: a flow runs from high to low.
+    fn down(&self, w: &[f64], phi: &mut [f64]) {
+        for &v in &self.order {
+            phi[v] = match self.up[v] {
+                Some(e) => phi[self.parent[v]] + self.edges[e].ohm * w[v],
+                None => 0.0,
+            };
+        }
+    }
+
+    /// Each edge's flow, W, from its `a` to its `b`, for each node's `power`, W (made less used; what does not sum
+    /// to 0 ends at the root): the tree's pass, the rings' flows from the potentials round them, the pass again with
+    /// those put in. An edge whose ring is past `RINGS` carries nothing.
+    pub fn solve(&self, power: &[f64]) -> Vec<f64> {
+        let mut w = power.to_vec();
+        let mut phi = vec![0.0; self.nodes];
+        self.sum_up(&mut w);
+        self.down(&w, &mut phi);
+        let k = self.rings.len();
+        let mut x: Vec<f64> = self.rings.iter().map(|&e| phi[self.edges[e].a] - phi[self.edges[e].b]).collect();
+        let l = &self.l;
+        for i in 0..k {
+            let s = x[i] - (0..i).map(|m| l[i * k + m] * x[m]).sum::<f64>();
+            x[i] = s / l[i * k + i];
+        }
+        for i in (0..k).rev() {
+            x[i] /= l[i * k + i];
+            for m in 0..i {
+                x[m] -= l[i * k + m] * x[i];
+            }
+        }
+        w.copy_from_slice(power);
+        for (c, &e) in self.rings.iter().enumerate() {
+            (w[self.edges[e].a], w[self.edges[e].b]) = (w[self.edges[e].a] - x[c], w[self.edges[e].b] + x[c]);
+        }
+        self.sum_up(&mut w);
+        let mut flow = vec![0.0; self.edges.len()];
+        for v in 0..self.nodes {
+            if let Some(e) = self.up[v] {
+                flow[e] = if self.edges[e].a == v { w[v] } else { -w[v] };
+            }
+        }
+        for (c, &e) in self.rings.iter().enumerate() {
+            flow[e] = x[c];
+        }
+        flow
+    }
+}
+
 /// The sun's direction in body `bi`'s frame now (for a test to stand a panel under it).
 pub fn to_sun(w: &World, bi: usize) -> DVec3 {
     let (pose, sun) = (w.pose(bi, w.time), w.sky.sun(w.time));
@@ -296,7 +563,8 @@ mod tests {
         assert_eq!(m.of(id("electric flywheel")).map(|m| m.kind), Some(Kind::Store { capacity: 9.0e6, rate: 1.0e4 }));
         let lamp = m.of(id("electric lamp lit")).unwrap();
         assert_eq!((lamp.block, lamp.kind), (id("electric lamp"), Kind::Use { watts: 60.0, lit: Some(id("electric lamp lit")) }));
-        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire));
+        // the thin cable: 1.5 mm2 of copper, 3.6 kW
+        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (1.5 * 1e-6), carries: 3600.0 }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
         // the lamp gives light only lit
         assert!(BLOCKS.get(id("electric lamp lit")).unwrap().light != [0.0; 3] && BLOCKS.get(id("electric lamp")).unwrap().light == [0.0; 3]);
@@ -309,9 +577,13 @@ mod tests {
             (row("store", "capacity = -1.0\nrate = 1.0"), "capacity"),
             (row("use", "watts = 1.0\nlit = \"spoon\""), "no block 'spoon'"),
             (row("wire", "rate = 1.0"), "another kind"),
+            (row("wire", ""), "copper"),
+            (row("wire", "copper = 1.5"), "carries"),
+            (row("wire", "copper = 0.0\ncarries = 3600.0"), "copper"),
+            (row("panel", "area = 1.0\nefficiency = 0.2\ncopper = 1.5"), "another kind"),
             (row("motor", ""), "no kind 'motor'"),
-            (format!("{}{}", row("wire", ""), row("wire", "")), "twice"),
-            ("[[machine]]\nblock = \"spoon\"\nkind = \"wire\"\n".to_string(), "no block 'spoon'"),
+            (format!("{}{}", row("wire", "copper = 1.5\ncarries = 1.0"), row("wire", "copper = 1.5\ncarries = 1.0")), "twice"),
+            ("[[machine]]\nblock = \"spoon\"\nkind = \"wire\"\ncopper = 1.5\ncarries = 1.0\n".to_string(), "no block 'spoon'"),
         ] {
             let e = Machines::parse(&text, &BLOCKS).err().unwrap_or_default();
             assert!(e.contains(says), "{text}: {e}");
@@ -393,8 +665,8 @@ mod tests {
             for k in 0..(3.0 * day) as usize {
                 // the sun from noon at t = 0
                 let cos = (std::f64::consts::TAU * k as f64 / day).cos();
-                let (share, l) = step(panel.watts(1361.0, cos, cos > 0.0), lamp, &mut stores, 1.0);
-                assert!((l.made + l.drawn - l.used - l.charged - l.spilled).abs() < 1e-6, "second {k}: {l:?}");
+                let (share, l) = step(panel.watts(1361.0, cos, cos > 0.0), lamp, 0.0, &mut stores, 1.0);
+                assert!((l.made + l.drawn - l.used - l.lost - l.charged - l.spilled).abs() < 1e-6, "second {k}: {l:?}");
                 for (a, b) in [(&mut sum.made, l.made), (&mut sum.drawn, l.drawn), (&mut sum.used, l.used), (&mut sum.charged, l.charged), (&mut sum.spilled, l.spilled)] {
                     *a += b;
                 }
@@ -458,6 +730,223 @@ mod tests {
         let b = |x: i32, y: i32, z: i32| Block { body: 1, face: 0, pos: IVec3::new(x, y, z) };
         let cells = [b(0, 0, 0), b(1, 0, 0), b(1, 1, 0), b(3, 0, 0), b(1, 1, 1), Block { face: 1, ..b(2, 0, 0) }];
         assert_eq!(networks(&cells), vec![vec![0, 1, 2, 4], vec![3], vec![5]]);
+    }
+
+    /// A network's cells on one face, at (x, y), each a machine by name: the cells and the graph.
+    fn graph_of(at: &[(i32, i32, &str)]) -> (Vec<Block>, Graph) {
+        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let g = Graph::new(&cells, &kinds);
+        (cells, g)
+    }
+
+    /// The thin cable's ohm a metre.
+    fn thin() -> f64 {
+        match MACHINES.of(id("copper cable")).unwrap().kind {
+            Kind::Wire { ohm, .. } => ohm,
+            k => panic!("{k:?}"),
+        }
+    }
+
+    /// How far each node is from the current law: what it puts in less what its edges carry away.
+    fn unbalanced(g: &Graph, power: &[f64], flow: &[f64]) -> Vec<f64> {
+        let mut left = power.to_vec();
+        for (e, f) in g.edges.iter().zip(flow) {
+            (left[e.a], left[e.b]) = (left[e.a] - f, left[e.b] + f);
+        }
+        left
+    }
+
+    /// The cables' loss is a demand beside the machines': with enough it is booked whole, short it gets the machines'
+    /// share; the ledger holds exactly either way.
+    #[test]
+    fn a_step_books_the_cables_loss() {
+        let (share, l) = step(100.0, 60.0, 10.0, &mut [], 1.0);
+        assert_eq!((share, l.used, l.lost, l.spilled), (1.0, 60.0, 10.0, 30.0));
+        let (share, l) = step(50.0, 60.0, 15.0, &mut [], 2.0);
+        assert!((share - 50.0 / 75.0).abs() < 1e-12 && (l.used - 80.0).abs() < 1e-9 && (l.lost - 20.0).abs() < 1e-9, "{share} {l:?}");
+        for l in [l, step(10.0, 60.0, 15.0, &mut [Store { energy: 1e5, capacity: 1e6, rate: 30.0 }], 1.0).1] {
+            assert_eq!(l.made + l.drawn, l.used + l.lost + l.charged + l.spilled, "{l:?}");
+        }
+    }
+
+    /// A line with a junction: each run carries what lies beyond it, and is the sum of its cells' metres plus half the
+    /// junction's.
+    #[test]
+    fn a_line_sums_what_lies_beyond_each_run() {
+        let c = "copper cable";
+        let (_, g) = graph_of(&[(0, 0, "solar panel"), (1, 0, c), (2, 0, c), (3, 0, c), (4, 0, c), (5, 0, c), (6, 0, "electric lamp"), (4, 1, c), (4, 2, c), (4, 3, "electric lamp")]);
+        assert_eq!((g.nodes, g.edges.len(), g.rings.len()), (4, 3, 0));
+        assert_eq!((g.at[0], g.at[2], g.at[4], g.at[8]), (At::Node(0), At::Run(0), At::Node(1), At::Run(2)));
+        let r = thin();
+        for (e, m) in g.edges.iter().zip([3.5, 1.5, 2.5]) {
+            assert!((e.ohm - m * r).abs() < 1e-15 && e.carries == 3600.0, "{e:?}");
+        }
+        assert_eq!(g.edges[0].cells, vec![1, 2, 3]);
+        let flow = g.solve(&[120.0, 0.0, -60.0, -60.0]);
+        for (f, want) in flow.iter().zip([120.0, 60.0, 60.0]) {
+            assert!((f - want).abs() < 1e-9, "{flow:?}");
+        }
+    }
+
+    /// Two paths of 3 m and 7 m between a panel and a lamp share 100 W as 70 and 30, by their resistance.
+    #[test]
+    fn two_paths_share_the_flow_by_their_resistance() {
+        let c = "copper cable";
+        let mut at = vec![(0, 0, "solar panel"), (4, 0, "electric lamp"), (1, 0, c), (2, 0, c), (3, 0, c)];
+        at.extend([(0, 1), (0, 2), (1, 2), (2, 2), (3, 2), (4, 2), (4, 1)].map(|(x, y)| (x, y, c)));
+        let (_, g) = graph_of(&at);
+        assert_eq!((g.nodes, g.edges.len(), g.rings.len()), (2, 2, 1));
+        let flow = g.solve(&[100.0, -100.0]);
+        let (short, long) = if g.edges[0].cells.len() == 3 { (flow[0], flow[1]) } else { (flow[1], flow[0]) };
+        assert!((short - 70.0).abs() < 1e-9 && (long - 30.0).abs() < 1e-9, "{flow:?}");
+    }
+
+    /// The dense node equations (node 0 at 0 V, Gaussian elimination): each edge's flow, the spike's reference.
+    fn dense(g: &Graph, power: &[f64]) -> Vec<f64> {
+        let m = g.nodes - 1;
+        let mut a = vec![vec![0.0; m + 1]; m];
+        for e in &g.edges {
+            let y = 1.0 / e.ohm;
+            for (p, q) in [(e.a, e.b), (e.b, e.a)] {
+                if p > 0 {
+                    a[p - 1][p - 1] += y;
+                    if q > 0 {
+                        a[p - 1][q - 1] -= y;
+                    }
+                }
+            }
+        }
+        for i in 0..m {
+            a[i][m] = power[i + 1];
+        }
+        for c in 0..m {
+            let p = (c..m).max_by(|&x, &y| a[x][c].abs().total_cmp(&a[y][c].abs())).unwrap();
+            a.swap(c, p);
+            for r in c + 1..m {
+                let f = a[r][c] / a[c][c];
+                for k in c..=m {
+                    a[r][k] -= f * a[c][k];
+                }
+            }
+        }
+        let mut phi = vec![0.0; g.nodes];
+        for c in (0..m).rev() {
+            let s: f64 = (c + 1..m).map(|k| a[c][k] * phi[k + 1]).sum();
+            phi[c + 1] = (a[c][m] - s) / a[c][c];
+        }
+        g.edges.iter().map(|e| (phi[e.a] - phi[e.b]) / e.ohm).collect()
+    }
+
+    fn rnd(s: &mut u64) -> f64 {
+        *s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// A random graph of 40 nodes with 15 rings agrees with the dense node equations to 1e-9.
+    #[test]
+    fn a_graph_with_rings_agrees_with_the_node_equations() {
+        let mut s = 7u64;
+        let n = 40;
+        let mut edges = Vec::new();
+        let edge = |a: usize, b: usize, s: &mut u64| {
+            let (a, b) = if rnd(s) < 0.5 { (a, b) } else { (b, a) };
+            Edge { a, b, ohm: 0.01 + rnd(s) * 0.3, carries: f64::INFINITY, cells: Vec::new() }
+        };
+        for i in 1..n {
+            let p = (rnd(&mut s) * i as f64) as usize;
+            edges.push(edge(i, p, &mut s));
+        }
+        while edges.len() < n - 1 + 15 {
+            let (a, b) = ((rnd(&mut s) * n as f64) as usize, (rnd(&mut s) * n as f64) as usize);
+            if a != b {
+                edges.push(edge(a, b, &mut s));
+            }
+        }
+        // (the edges shuffled, so the tree is not the order they were made in)
+        for i in (1..edges.len()).rev() {
+            edges.swap(i, (rnd(&mut s) * (i + 1) as f64) as usize);
+        }
+        let g = Graph::link(Vec::new(), n, edges);
+        assert_eq!(g.rings.len(), 15);
+        let power: Vec<f64> = (0..n).map(|_| rnd(&mut s) * 2000.0 - 1000.0).collect();
+        let (got, want) = (g.solve(&power), dense(&g, &power));
+        let big = want.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        for (e, (a, b)) in got.iter().zip(&want).enumerate() {
+            assert!((a - b).abs() <= 1e-9 * big, "edge {e}: {a} against {b}");
+        }
+    }
+
+    /// A field of touching panels is one node, not a mesh of rings.
+    #[test]
+    fn touching_machines_are_one_node() {
+        let mut at: Vec<(i32, i32, &str)> = (0..9).map(|k| (k % 3, k / 3, "solar panel")).collect();
+        at.extend([(3, 1, "copper cable"), (4, 1, "electric lamp")]);
+        let (_, g) = graph_of(&at);
+        assert_eq!((g.nodes, g.edges.len(), g.rings.len()), (2, 1, 0));
+        assert!(g.at[..9].iter().all(|a| *a == At::Node(0)) && g.at[9] == At::Run(0));
+    }
+
+    /// A 12 x 12 mesh of cable closes more rings than are solved: nothing panics, the first `RINGS` are solved, the
+    /// rest carry nothing, and the current law holds at every node.
+    #[test]
+    fn more_rings_than_the_cap_still_balance() {
+        let mut at: Vec<(i32, i32, &str)> = (0..144).map(|k| (k % 12, k / 12, "copper cable")).collect();
+        (at[0].2, at[143].2) = ("solar panel", "electric lamp");
+        let (_, g) = graph_of(&at);
+        assert!(g.edges.len() + 1 - g.nodes > RINGS && g.rings.len() == RINGS, "{} edges, {} nodes", g.edges.len(), g.nodes);
+        let mut s = 3u64;
+        let mut power: Vec<f64> = (0..g.nodes).map(|_| rnd(&mut s) * 200.0 - 100.0).collect();
+        power[0] -= power.iter().sum::<f64>();
+        let flow = g.solve(&power);
+        let worst = unbalanced(&g, &power, &flow).iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        assert!(worst < 1e-9, "{worst} W unbalanced");
+        let solved: std::collections::BTreeSet<usize> = g.rings.iter().copied().collect();
+        let idle = (0..g.edges.len()).filter(|e| !solved.contains(e) && !g.up.contains(&Some(*e))).count();
+        assert!(idle > 0 && (0..g.edges.len()).filter(|e| !solved.contains(e) && !g.up.contains(&Some(*e))).all(|e| flow[e] == 0.0));
+    }
+
+    /// 100 m of thin cable carrying 3 kW loses about 179 W (6 %, research E3); far past its limit no more than at it.
+    #[test]
+    fn a_hundred_metres_of_thin_cable_lose_six_percent() {
+        let mut at = vec![(0, 0, "solar panel"), (101, 0, "electric lamp")];
+        at.extend((1..=100).map(|x| (x, 0, "copper cable")));
+        let (_, g) = graph_of(&at);
+        assert_eq!((g.nodes, g.edges.len()), (2, 1));
+        let flow = g.solve(&[3000.0, -3000.0]);
+        let loss = g.edges[0].loss(flow[0]);
+        eprintln!("100 m at {:.0} W: {loss:.1} W lost", flow[0]);
+        assert!((flow[0] - 3000.0).abs() < 1e-9 && (loss - 179.2).abs() < 0.5, "{loss} W");
+        assert_eq!(g.edges[0].loss(-10_000.0), g.edges[0].loss(3600.0));
+    }
+
+    /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by
+    /// five rungs, a lamp at every tenth metre, a panel at the corner: found, its graph set up, one solve. Printed.
+    #[test]
+    fn a_network_of_1000_cables_costs_what_perf_debt_says() {
+        let mut at: Vec<(i32, i32, &str)> = Vec::new();
+        for y in (0..20).step_by(2) {
+            at.extend((0..100).map(|x| (x, y, if x % 10 == 5 { "electric lamp" } else { "copper cable" })));
+        }
+        for y in (1..19).step_by(2) {
+            at.extend([0, 24, 49, 74, 99].map(|x| (x, y, "copper cable")));
+        }
+        at[0].2 = "solar panel";
+        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let t = std::time::Instant::now();
+        let nets = networks(&cells);
+        let found = t.elapsed().as_secs_f64() * 1e6;
+        let t = std::time::Instant::now();
+        let g = Graph::new(&cells, &kinds);
+        let built = t.elapsed().as_secs_f64() * 1e6;
+        let power: Vec<f64> = (0..g.nodes).map(|k| if k == 0 { 6000.0 } else { -60.0 }).collect();
+        let t = std::time::Instant::now();
+        let flow = g.solve(&power);
+        let solved = t.elapsed().as_secs_f64() * 1e6;
+        let lost: f64 = g.edges.iter().zip(&flow).map(|(e, f)| e.loss(*f)).sum();
+        eprintln!("{} cells, {} nodes, {} edges, {} rings: {found:.0} us found, {built:.0} us the graph, {solved:.0} us a solve, {lost:.1} W lost", cells.len(), g.nodes, g.edges.len(), g.rings.len());
+        assert!(nets.len() == 1 && g.rings.len() == 36 && built < 200_000.0);
     }
 
     /// The cost of a field of 200 trackers on Luna (docs/perf-debt.md): each one's look at the sun, and their network
