@@ -8320,6 +8320,10 @@ fn a_saved_worlds_tick_parts() {
     eprintln!("edits sent a tick: {:?}", &edits[edits.len().min(5)..]);
     total.sort_by(f64::total_cmp);
     eprintln!("ticks {n}: median {:.1} ms, max {:.1}; gas cells {}, edits {}", total[n / 2], total[n - 1], s.gas.len(), s.world.edit_count);
+    let r = &s.world.rigid;
+    let awake: Vec<_> = r.list.iter().filter(|b| !b.asleep).collect();
+    let big = awake.iter().map(|b| b.shape.as_ref().map_or(0, |s| s.count)).max().unwrap_or(0);
+    eprintln!("bodies {}, awake {}, loose awake {}, most blocks in one awake {big}", r.list.len(), awake.len(), awake.iter().filter(|b| b.loose.is_some()).count());
     // (a part's mean over the ticks over `SLOW_MS`, the only ones whose parts are kept)
     let mut top: Vec<_> = parts.into_iter().map(|(k, v)| (k, v.iter().sum::<f32>() / v.len() as f32, v.iter().copied().fold(0.0, f32::max), v.len())).collect();
     top.sort_by(|a, b| b.1.total_cmp(&a.1));
