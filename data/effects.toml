@@ -307,6 +307,27 @@ glow = 1.5
 noise = { strength = 0.6, scale = 0.1, speed = 2.0 }
 spin = 2.0
 
+# a fireplace's fire (bugs/2026-12-09_18-58-05): the torch's flame over the logs, wider, held in the hearth's lee
+# (drag 0: the wind outside does not carry it out of the fireplace)
+[[effect]]
+name = "hearth flame"
+rate = 40
+start = "box"
+box = [0.1, 0.02, 0.05]
+speed = [0.0, 0.05]
+up = 0.15
+gravity = 0.0
+rise = 0.6
+drag = 0.0
+life = [0.3, 0.5]
+size = [0.07, 0.12]
+size_curve = [[0.0, 0.7], [0.2, 1.0], [1.0, 0.1]]
+look = "square"
+gradient = [[0.0, "lamp"], [0.35, "copper"], [0.8, "copper dark"], [1.0, "stone dark"]]
+glow = 1.5
+noise = { strength = 0.6, scale = 0.1, speed = 2.0 }
+spin = 2.0
+
 # an electric lamp's bulb alight (ADR 0402): a steady white glow in its glass
 [[effect]]
 name = "lamp glow"

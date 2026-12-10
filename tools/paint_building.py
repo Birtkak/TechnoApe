@@ -865,14 +865,14 @@ def scallop(seed):
 # --- family 5: light and furniture. A flame is the torch's small fire at a point, played while placed. ---
 
 class Lit(Built):
-    def write(self, colours, note, flames=()):
+    def write(self, colours, note, flames=(), effect="torch flame"):
         files = super().write(colours, note)
         if flames:
             path = pc.OUT / f"{self.name}.toml"
             lines = ["", "# its flames (ADR 0050): the torch's small fire at each, while it stands placed"]
             for k, (x, y, z) in enumerate(flames):
                 lines += ["[[point]]", f'name = "flame {k}"', 'part = "body"', f"at = [{x / 4}, {y / 4}, {z / 4}]", ""]
-            effects = ", ".join('{ effect = "torch flame", point = "flame %d" }' % k for k in range(len(flames)))
+            effects = ", ".join('{ effect = "%s", point = "flame %d" }' % (effect, k) for k in range(len(flames)))
             lines += ["[[state]]", 'name = "placed"', f"effects = [{effects}]", ""]
             path.write_text(path.read_text(encoding="utf-8") + "\n".join(lines), encoding="utf-8")
         return files
@@ -950,31 +950,29 @@ def chain(m, x, z, y0, y1, name):
         y, k = y + 1.8, k + 1
 
 
-def rug_paint(seed):
-    """A woven rug: a red field, a pale border two pixels in, an indigo guard line, a pale lozenge at its middle with
-    an indigo heart, small stars in the field."""
+def rug_field(seed):
+    """A rug's field alone, to lie beside another's (a carpet): red with small stars, a pale lozenge with an indigo heart
+    in a cell's middle."""
     def p(face, x, y, w, h):
         n = (pc.rnd(seed, face, x, y) - 0.5) * 0.6 - 0.35 * ((x + y) % 2)
         if face != "top":
             return pc.R("red petal", 2.5 + n)
-        ring_ = min(x, w - 1 - x, y, h - 1 - y)
-        diamond = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2)
-        if ring_ == 0 and (x + y) % 3 == 0:
+        diamond = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2) if w > 4 and h > 4 else 99
+        if 6 <= diamond < 8:
             return pc.R("hare pale", 5 + n)
-        if ring_ in (2, 3) or 6 <= diamond < 8:
-            return pc.R("hare pale", 5 + n)
-        if ring_ == 4 or diamond < 2.5:
+        if diamond < 2.5:
             return pc.R("indigo", 3.5 + n)
-        if ring_ > 5 and diamond > 9 and (x % 6, y % 6) in ((2, 3), (3, 2), (3, 3), (4, 3), (3, 4)):
+        if diamond > 9 and (x % 6, y % 6) in ((2, 3), (3, 2), (3, 3), (4, 3), (3, 4)):
             return pc.R("yellow petal", 4.5 + n)
         return pc.R("red petal", (3.2 if diamond < 6 else 4.2) + n)
     return p
 
 
-def fringe(seed):
-    """A rug's fringe: pale threads with gaps between."""
+def rug_border(seed):
+    """A rug's border band: pale with a darker thread every third pixel."""
     def p(face, x, y, w, h):
-        return pc.R("hare pale", 4.6 + (pc.rnd(seed, x, y) - 0.5)) if x % 2 == 0 else None
+        n = (pc.rnd(seed, face, x, y) - 0.5) * 0.5
+        return pc.R("hare pale", (4.2 if (x + y) % 3 == 0 else 5.0) + n)
     return p
 
 
@@ -1070,12 +1068,13 @@ def light_and_furniture():
     for k, x in enumerate((10, 21)):
         m.box((x, 1, 8), (1, 4, 1), iron(("firedog", k)))
         m.box((x, 1, 9), (1, 1, 11), iron(("firedog bar", k)))
+    # (bugs/2026-12-09_18-58-05: the painted flame boxes read as white blocks and the second log as a pale bar; now
+    # two bark logs on the firedogs over a bed of glowing embers, the fire the particles' alone, "hearth flame")
+    m.box((11, 1, 10), (10, 1, 11), plain("ember", "fireplace embers", 5.5))
     m.box((10, 2, 12), (12, 3, 3), bark("fireplace log 0"))
-    m.box((11, 2, 16.5), (10, 3, 3), plain("ember", "fireplace log 1", 4))
-    pts = [(13, 5, 14), (19, 5, 15), (16, 5.5, 17)]
-    for x, y, z in pts:
-        flame(m, x, y + 1, z + 0.3, 1.5)
-    written += m.write("stone", "a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it", pts)
+    m.box((10.5, 2, 16), (11, 3, 3), bark("fireplace log 1"))
+    pts = [(13, 5, 14), (19, 5, 15), (16, 5, 17)]
+    written += m.write("stone", "a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it", pts, "hearth flame")
     m = Built("stool")
     m.box((9, 11, 8), (14, 3, 16), wood("stool seat"))
     m.box((8, 11.1, 9), (16, 3, 14), wood("stool seat across"))
@@ -1123,11 +1122,17 @@ def light_and_furniture():
             m.box((x, y, 8 + pc.rnd("book in", row, x)), (w, h, 13), spine(spines[int(pc.rnd("book c", row, x) * len(spines))], ("book", row, x)))
             x += w
     written += m.write("log", "a walnut case, crowned, of three shelves of books with gilt bands, its back to the wall it was placed facing")
+    # a carpet (the developer, 2026-12-09): rugs side by side join (`carpet`, engine::links), the cell filled to its
+    # edges; a side's pale border is drawn while it is open, the field carried to the edge while it is joined (laid a
+    # tenth of a pixel lower, so at a corner an open side's border lies over a joined side's field)
     m = Built("rug")
-    m.box((1, 0, 2), (30, 1, 28), rug_paint("rug"))
-    for k, z in enumerate((0, 30)):
-        m.box((2, 0.2, z), (28, 0, 2), fringe(("rug fringe", k)))
-    written += m.write("hematite", "a woven rug: a red field with stars, pale borders, an indigo-hearted lozenge, fringed ends")
+    m.box((2, 0, 2), (28, 1, 28), rug_field("rug"))
+    for side, (dx, dz) in SIDES.items():
+        lo = 30 if dx + dz > 0 else 0
+        for name, y, paint in ((f"open{side}", 0.02 if dx else 0.0, rug_border((side, "border"))), (f"link{side}", -0.1, rug_field((side, "field")))):
+            m.part(name, [4, 4, 4])
+            m.box((lo, y, 0) if dx else (0, y, lo), (2, 1, 32) if dx else (32, 1, 2), paint)
+    written += m.write("hematite", "a woven rug: a red field with stars and an indigo-hearted lozenge, a pale border round a carpet of them")
     m = Built("side table")
     m.box((5.5, 13, 5.5), (21, 2, 21), walnut("side table top"))
     m.box((7, 10, 7), (18, 3, 18), walnut("side table apron"))

@@ -647,6 +647,31 @@ mod tests {
         }
     }
 
+    /// The fibre bedroll is two cells long as the bed is (the developer, 2026-12-09), each way, and lies low: its
+    /// seat point well under a bed's.
+    #[test]
+    fn a_bedroll_is_two_cells_and_low() {
+        use super::*;
+        use crate::phys;
+        let mut w = World::new(256, 32, 1337);
+        let foot = w.block_at(w.bodies[0].spawn_point());
+        let roll = BLOCKS.id("fibre bedroll");
+        let c = w.block_centre(foot);
+        for (k, [i, j]) in TURNS.into_iter().enumerate() {
+            let next = Block { pos: foot.pos + IVec3::new(i, j, 0), ..foot };
+            let put = facing(&w, foot, roll, (w.block_centre(next) - c).normalize(), None);
+            assert!(turns_into(roll, put), "the server takes it");
+            let (head, hid) = other_half(&w, foot, put).expect("a head half");
+            assert_eq!((head, BLOCKS.get(put).unwrap().turn as usize, BLOCKS.get(hid).unwrap().drops), (next, k, Some(roll)));
+            w.set_block(foot, put);
+            w.set_block(head, hid);
+            let s = phys::seat_at(&w, foot);
+            assert!((s - w.block_centre(head)).dot(phys::up(&w, s)) < -0.3, "lain on low");
+            w.set_block(foot, AIR);
+            w.set_block(head, AIR);
+        }
+    }
+
     /// Lain on a bed (the review of lying, 2026-11-28) the eye is in the bed's own cell: that is no buried eye,
     /// and the aim goes past the bed to the block beside it or over it, not the bed under the player.
     #[test]

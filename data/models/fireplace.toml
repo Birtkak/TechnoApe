@@ -68,44 +68,19 @@ size = [1, 1, 11]
 uv = [92, 139]
 
 [[part.boxes]]
-at = [10.0, 2.0, 12.0]
-size = [12, 3, 3]
+at = [11.0, 1.0, 10.0]
+size = [10, 1, 11]
 uv = [0, 154]
 
 [[part.boxes]]
-at = [11.0, 2.0, 16.5]
-size = [10, 3, 3]
-uv = [30, 154]
+at = [10.0, 2.0, 12.0]
+size = [12, 3, 3]
+uv = [42, 154]
 
 [[part.boxes]]
-at = [11.5, 4.0, 12.8]
-size = [3, 4, 3]
-uv = [56, 154]
-
-[[part.boxes]]
-at = [12.5, 8.0, 13.8]
-size = [1, 2, 1]
-uv = [68, 154]
-
-[[part.boxes]]
-at = [17.5, 4.0, 13.8]
-size = [3, 4, 3]
+at = [10.5, 2.0, 16.0]
+size = [11, 3, 3]
 uv = [72, 154]
-
-[[part.boxes]]
-at = [18.5, 8.0, 14.8]
-size = [1, 2, 1]
-uv = [84, 154]
-
-[[part.boxes]]
-at = [14.5, 4.5, 15.8]
-size = [3, 4, 3]
-uv = [88, 154]
-
-[[part.boxes]]
-at = [15.5, 8.5, 16.8]
-size = [1, 2, 1]
-uv = [100, 154]
 
 # its flames (ADR 0050): the torch's small fire at each, while it stands placed
 [[point]]
@@ -121,8 +96,8 @@ at = [4.75, 1.25, 3.75]
 [[point]]
 name = "flame 2"
 part = "body"
-at = [4.0, 1.375, 4.25]
+at = [4.0, 1.25, 4.25]
 
 [[state]]
 name = "placed"
-effects = [{ effect = "torch flame", point = "flame 0" }, { effect = "torch flame", point = "flame 1" }, { effect = "torch flame", point = "flame 2" }]
+effects = [{ effect = "hearth flame", point = "flame 0" }, { effect = "hearth flame", point = "flame 1" }, { effect = "hearth flame", point = "flame 2" }]

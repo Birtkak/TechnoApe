@@ -143,6 +143,10 @@ fn a_heat_gun_boils_water_at_high_power() {
     let ms = t0.elapsed().as_secs_f64() * 1000.0 / TICK_HZ;
     let boiled = (vapour(&s) - v0) as f64 / U as f64;
     println!("heat gun on water at 10,000x: {ms:.1} ms a tick");
+    // its steam seen (bugs/2026-12-09_19-03-28: "barely steam coming from water"): the client told of the boil, in
+    // many cells, not one
+    let steam: std::collections::BTreeSet<_> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().filter_map(|e| if let engine::events::Event::Boil { at, .. } = e { Some((at.face, at.pos.to_array())) } else { None }).collect();
+    assert!(steam.len() >= 8, "{} cells of steam", steam.len());
     // 100 GW for a second: some 38 m3, as `boil`'s rule reckons it
     assert!(boiled > 30.0 && boiled < 45.0, "{boiled} m3 boiled");
     let _ = down;
@@ -896,4 +900,64 @@ fn a_player_is_told_the_cells_its_heat_gun_warmed() {
         s.tick();
     }
     assert_eq!(told(&links[0]), None);
+}
+
+/// ADR 0436 (a molten world's magma against -180 C sea ice, neither changing): magma beside ice near a player joins
+/// the heat map at its own heat, warms the ice through their shared face until it melts, and is the cooler for it.
+#[test]
+fn magma_beside_ice_melts_it_and_gives_its_heat() {
+    let (mut s, links) = server_with(1);
+    let (pole, ground) = on_land(&s);
+    links[0].send(ToServer::hello("ape".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // (sea ice in a pocket of a magma sea: magma under it and round it, a body of it under that)
+    let ice = Block { pos: ground.pos + glam::IVec3::Z, ..ground };
+    for d in (-2..=2).flat_map(|i| (-2..=2).flat_map(move |j| (-2..=1).map(move |l| glam::IVec3::new(i, j, l)))) {
+        s.world.set_block(Block { pos: ground.pos + d, ..ground }, BLOCKS.id("magma"));
+    }
+    s.world.set_block(ice, BLOCKS.id("ice"));
+    // (what a player's look round costs, on a server with nothing held yet)
+    let t0 = std::time::Instant::now();
+    s.find_hot(pole);
+    eprintln!("find_hot: {:.2} ms, {} cells taken", t0.elapsed().as_secs_f64() * 1000.0, s.dev_heat.len());
+    s.dev_heat.clear();
+    let mut melted = false;
+    for k in 0..900 * TICK_HZ as u32 {
+        s.tick();
+        if s.world.block(ice) != BLOCKS.id("ice") {
+            eprintln!("melted in {} s, magma {} C", k / TICK_HZ as u32, s.dev_heat_at(ground));
+            melted = true;
+            break;
+        }
+    }
+    assert!(melted, "the ice melted");
+    assert!(s.dev_heat.contains_key(&ground), "the magma is held");
+    assert!(s.dev_heat_at(ground) < 1099.0, "the magma gave heat: {}", s.dev_heat_at(ground));
+    // (the review of 8694d53d: magma beside held magma joined as rock at rest, its 1100 C lost, and crusted over)
+    let cold: Vec<_> = s.dev_heat.keys().filter(|b| s.dev_heat_at(**b) < 900.0 && (b.pos - ground.pos).abs().max_element() <= 2).map(|b| (b.pos - ground.pos, s.dev_heat_at(*b))).collect();
+    assert!(cold.iter().all(|c| c.0.z > 1 || c.0 == glam::IVec3::Z), "the pocket's magma kept its heat: {cold:?}");
+}
+
+/// ADR 0436: held magma cooled under lava's freeze point is a glowing crust, and under 400 C basalt; its heat kept.
+#[test]
+fn held_magma_cools_into_crust_then_basalt() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    s.world.set_block(ground, BLOCKS.id("magma"));
+    let c = crate::devtools::cap_of(BLOCKS.id("magma"));
+    let rest = s.world.rest_temp(ground, None);
+    s.dev_heat.insert(ground, c * (1000.5 - rest));
+    let mut changed = Vec::new();
+    for _ in 0..600 {
+        s.dev_conduct(1.0, &mut changed);
+        if s.world.block(ground) == BLOCKS.id("basalt") {
+            break;
+        }
+        if s.world.block(ground) == BLOCKS.id("glowing crust") {
+            assert!(s.dev_heat_at(ground) < 1000.0 && s.dev_heat_at(ground) > 400.0, "{}", s.dev_heat_at(ground));
+        }
+    }
+    assert!(changed.contains(&(ground, BLOCKS.id("glowing crust"))) && changed.contains(&(ground, BLOCKS.id("basalt"))), "{changed:?}");
+    assert!(s.dev_heat_at(ground) < 400.0);
 }

@@ -884,6 +884,10 @@ data/models/hazard plate.toml
 data/models/hazard plate.png
 data/models/pendulum clock.toml
 data/models/pendulum clock.png
+data/models/bedroll foot.toml
+data/models/bedroll foot.png
+data/models/bedroll head.toml
+data/models/bedroll head.png
 data/sounds.toml#dig.wood
 data/sounds.toml#place.wood
 data/sounds.toml#step.wood
