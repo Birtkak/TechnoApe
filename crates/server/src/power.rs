@@ -23,9 +23,11 @@ const HEATS: f64 = 10.0;
 const COOLS: f64 = 10.0;
 const SMOKES: f64 = 0.5;
 /// A lamp is dark under a share of `DARK`, its last lit block from `FULL`, its dim blocks sharing the span between evenly;
-/// it keeps its block until the share is more than `HOLD` past a border on the far side (ADR 0YYY; taste defaults).
+/// it keeps its block until the share is more than `HOLD` past a border on the far side (ADR 0YYY; taste defaults). With one
+/// dim block: dark to dim from 0.22, dim to lit from 0.99, lit to dim under 0.95, dim to dark under 0.18 (the review: with
+/// `FULL` at 0.98 a dim lamp was lit again only at a share of exactly 1).
 const DARK: f64 = 0.2;
-const FULL: f64 = 0.98;
+const FULL: f64 = 0.97;
 const HOLD: f64 = 0.02;
 
 /// The level a share gives a lamp of `n` lit blocks: 0 dark, k its k-th lit block (n full; with one, dark under `FULL`).

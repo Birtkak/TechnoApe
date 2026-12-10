@@ -524,13 +524,30 @@ fn lamps_dim_on_short_supply() {
     }
 }
 
-/// ADR 0YYY: a share that wobbles by about 0.01 round the border of full light (0.98: 169 lamps take 0.986 of their want,
-/// 171 0.975) changes no lamp, lit or dim; one past it by more than the hold (174 lamps, 0.958) dims them all.
+/// ADR 0YYY, the review: lamps made dim (176 on a flywheel's 10 kW, 0.947) come back to full once the supply is 0.992
+/// (168 lamps), not only at exactly 1.
+#[test]
+fn dim_lamps_light_again_short_of_a_full_share() {
+    let (mut s, l) = server_with(1);
+    let (lamps, _) = wheel_lamps(&mut s, &l[0], 176, false);
+    wait(&mut s, 3.0);
+    assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "176 lamps at 0.947 are dim");
+    let edits: Vec<(Block, u16)> = lamps[168..].iter().map(|&b| (b, AIR)).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    wait(&mut s, 2.0);
+    assert!(lamps[..168].iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp lit")), "168 lamps at 0.992 are lit");
+}
+
+/// ADR 0YYY: a share that wobbles by about 0.01 round the border of full light (0.97: 171 lamps take 0.975 of their want,
+/// 173 0.963) changes no lamp, lit or dim; one past it by more than the hold (176 lamps, 0.947) dims them all.
 #[test]
 fn a_share_wobbling_round_a_border_changes_no_lamp() {
     let (mut s, l) = server_with(1);
-    let (lamps, _) = wheel_lamps(&mut s, &l[0], 174, false);
-    let (base, more) = lamps.split_at(169);
+    let (lamps, _) = wheel_lamps(&mut s, &l[0], 176, false);
+    let (base, more) = lamps.split_at(171);
     let set = |s: &mut Server, k: usize| {
         let edits: Vec<(Block, u16)> = more.iter().enumerate().map(|(i, &b)| (b, if i < k { BLOCKS.id("electric lamp") } else { AIR })).collect();
         for &(b, m) in &edits {
@@ -541,8 +558,8 @@ fn a_share_wobbling_round_a_border_changes_no_lamp() {
     set(&mut s, 0);
     wait(&mut s, 3.0);
     let lit = BLOCKS.id("electric lamp lit");
-    assert!(base.iter().all(|b| s.world.block(*b) == lit), "169 lamps at 0.986 are lit");
-    // each second, how many of the 169 changed their block
+    assert!(base.iter().all(|b| s.world.block(*b) == lit), "171 lamps at 0.975 are lit");
+    // each second, how many of the 171 changed their block
     let wobble = |s: &mut Server| {
         let mut edits = 0;
         for k in [2, 0, 2, 0, 2, 0] {
@@ -559,7 +576,7 @@ fn a_share_wobbling_round_a_border_changes_no_lamp() {
     set(&mut s, 5);
     wait(&mut s, 2.0);
     let dim = BLOCKS.id("electric lamp dim");
-    assert!(base.iter().all(|b| s.world.block(*b) == dim), "174 lamps at 0.958 are dim");
+    assert!(base.iter().all(|b| s.world.block(*b) == dim), "176 lamps at 0.947 are dim");
     assert_eq!(wobble(&mut s), 0, "dim: no edit");
     assert!(base.iter().all(|b| s.world.block(*b) == dim));
 }

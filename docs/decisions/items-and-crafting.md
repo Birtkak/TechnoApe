@@ -1701,7 +1701,8 @@ The developer's calls of 2026-12-10 on 0440.
   `next`, heat by weak cell, written only when a cable is hot, restored after the edits are noted. A heat whose cell is no
   cable on loading is dropped; a save without the tail loads with every cable cool. The load's first step only sets the
   clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
-  melts after as many heated steps as it would have without the save.
+  melts after as many heated steps as it would have without the save. A saved heat of a cable on a body that is not
+  loaded at the first step after the load is lost, as a body that unloads cools its cables (0440).
 - Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
   100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
   defaults, not heard by their maker; waiting on play.
@@ -1712,10 +1713,13 @@ Replaces: 0440's melted cable left lying as its item, its "a heat is not saved" 
 Line 5 of part 5 of `docs/plans/power.md`, on 0438's one share a network.
 - A `use` row's `lit` is a list of blocks from dimmest to full: the lamp's is `["electric lamp dim", "electric lamp lit"]`. A
   list of one block reads (that block from `FULL`, dark under it); the old single name does not (no row has one).
-- By the network's share: under `DARK` = 0.2 the lamp is dark; from `FULL` = 0.98 its last block; between them the dim
-  blocks share the span evenly (with the one dim block: dim from 0.2 to 0.98). A lamp keeps its block until the share is
-  more than `HOLD` = 0.02 past the border on the far side, so a share that hovers at a border changes nothing. The three
-  numbers are taste defaults waiting on play; one dim level, more are rows of the data.
+- By the network's share: under `DARK` = 0.2 the lamp is dark; from `FULL` = 0.97 its last block; between them the dim
+  blocks share the span evenly (with the one dim block: dim from 0.2 to 0.97). A lamp keeps its block until the share is
+  more than `HOLD` = 0.02 past the border on the far side, so a share that hovers at a border changes nothing: inside a
+  hold band a lamp shows what it showed before. With the one dim block the borders are, both ways: dark to dim from 0.22,
+  dim to lit from 0.99, lit to dim under 0.95, dim to dark under 0.18. (`FULL` is 0.97, not 0.98, the review: a dim lamp
+  then lit again only at a share of exactly 1, so a network steady at 0.99 showed dim and lit lamps mixed by their
+  history.) The three numbers are taste defaults waiting on play; one dim level, more are rows of the data.
 - `electric lamp dim` (block 830): half the lit lamp's light, drops the lamp, its model the lit one's with a fainter
   glow (`lamp glow dim`). It is the lamp's machine as the lit block is (`Machines::of`).
 - A lamp draws as before: the network's `used` is its share of the want, dim or not. Every machine with works on the
