@@ -3511,6 +3511,33 @@ want {want:?}");
         assert_eq!(linked_sides(&w, b, crusher), 1 << 2 | 1 << 0, "driven both ways: in line with the one, the other at its side");
     }
 
+    /// A carpet is one rug (the developer, 2026-12-09): rugs side by side join as a fence's rails do (ADR 0419), so a
+    /// border shows only on the outer edges: a 3 x 3 rug's middle cell has none, an edge cell's only on its open side.
+    #[test]
+    fn a_three_by_three_rugs_middle_has_no_border() {
+        let rug = BLOCKS.id("rug");
+        let l = shipped("rug");
+        let mut w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: glam::IVec3::new(10, 10, 20) };
+        let at = |i: i32, j: i32| Block { pos: b.pos + glam::IVec3::new(i, j, 0), ..b };
+        for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
+            w.set_block(at(i, j), rug);
+        }
+        // the borders a cell shows: its parts drawn only while a side is open
+        let borders = |w: &World, c: Block| -> Vec<String> {
+            let joined = linked_sides(w, c, rug);
+            (0..l.model.parts.len()).filter(|&k| link_of(&l.model, k) & OPEN != 0 && shows(link_of(&l.model, k), joined)).map(|k| l.model.parts[k].name.clone()).collect()
+        };
+        assert!(l.model.parts.iter().filter(|p| p.name.starts_with("open")).count() >= 4, "a border a side");
+        assert_eq!(borders(&w, at(0, 0)), Vec::<String>::new(), "the middle: no border");
+        // (the cell's x is the grid's j: the cell at j - 1 is open on its -x side only)
+        assert_eq!(borders(&w, at(0, -1)), ["open-x"]);
+        assert_eq!(borders(&w, at(-1, -1)).len(), 2, "a corner: two sides");
+        // a lone rug: every border
+        w.set_block(at(5, 5), rug);
+        assert_eq!(borders(&w, at(5, 5)).len(), 4);
+    }
+
     /// A lone chute shows its funnel and its spout; stacked, the funnel is on the top one only, the spout on the bottom one
     /// only, and a pipe runs up between; a chest or a machine over or under it changes nothing.
     #[test]

@@ -1,5 +1,5 @@
 # A draft rug (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a woven rug: a red field with stars, pale borders, an indigo-hearted lozenge, fringed ends); made by tools/paint_building.py.
+# boxes at 32 px a metre (a woven rug: a red field with stars and an indigo-hearted lozenge, a pale border round a carpet of them); made by tools/paint_building.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,16 +8,110 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [1.0, 0.0, 2.0]
-size = [30, 1, 28]
+at = [2.0, 0.0, 2.0]
+size = [28, 1, 28]
 uv = [0, 0]
 
-[[part.boxes]]
-at = [2.0, 0.2, 0.0]
-size = [28, 0, 2]
-uv = [0, 29]
+[[part]]
+name = "open+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [2.0, 0.2, 30.0]
-size = [28, 0, 2]
-uv = [60, 29]
+at = [30.0, 0.02, 0.0]
+size = [2, 1, 32]
+uv = [0, 29]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [30.0, -0.1, 0.0]
+size = [2, 1, 32]
+uv = [0, 62]
+
+[[part]]
+name = "open-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.02, 0.0]
+size = [2, 1, 32]
+uv = [0, 95]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.1, 0.0]
+size = [2, 1, 32]
+uv = [0, 128]
+
+[[part]]
+name = "open+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 30.0]
+size = [32, 1, 2]
+uv = [0, 161]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.1, 30.0]
+size = [32, 1, 2]
+uv = [0, 164]
+
+[[part]]
+name = "open-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 1, 2]
+uv = [0, 167]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.1, 0.0]
+size = [32, 1, 2]
+uv = [0, 170]

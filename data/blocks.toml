@@ -4811,6 +4811,7 @@ pattern = "planks"
 id = 772
 name = "rug"
 decor = true
+carpet = true
 model = "rug"
 see = "cutout"
 solid = false
