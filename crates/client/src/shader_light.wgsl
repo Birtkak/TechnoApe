@@ -81,6 +81,9 @@ fn ray(p: vec3f, n: vec3f, d: vec3f, body: u32, tmax: f32) -> f32 {
 var<private> ray_tint: vec3f;
 // set while `seen` lights what a ray hit: one shadow ray to the sun and to each lamp is enough there (ADR 0108)
 var<private> one_ray: bool = false;
+// set while the water is lit (`fs_water`, ADR 0443): one shadow ray to each lamp, to its nearest point, as at a
+// bounce's hit: a lamp's soft edge on rippled water does not show (`wl=0` the old 2 to 4 rays)
+var<private> lamp_one: bool = false;
 // added to a chunk's index for its stills' instance (rt.rs STILL_INST)
 const STILL_INST: u32 = 8388608u;
 // added to a player's place in the list for its body's instance (rt.rs PROXY_INST, ADR 0119): shadow and lamp
@@ -508,7 +511,7 @@ fn lamp_target(lp: Lamp, o: vec3f, j: vec3f) -> vec3f {
 fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
     let ro = ray_origin(p, n);
     var js = array<vec3f, 4>(vec3f(0.6), vec3f(-0.6), vec3f(0.6, -0.6, 0.0), vec3f(-0.6, 0.6, 0.0));
-    if (one_ray) { js[0] = vec3f(0.0); }
+    if (one_ray || lamp_one) { js[0] = vec3f(0.0); }
     var ends = array<vec3f, 4>(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
     var got = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
     var tints = array<vec3f, 4>(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
@@ -516,7 +519,7 @@ fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
     var k = 0.0;
     var tint = vec3f(0.0);
     for (var i = 0u; i < 4u; i++) {
-        if ((i == 1u && one_ray) || (i == 2u && (v == 0.0 || v == 2.0))) { break; }
+        if ((i == 1u && (one_ray || lamp_one)) || (i == 2u && (v == 0.0 || v == 2.0))) { break; }
         // aimed from where the ray starts: from p, the 2 cm offset carried its end into the lamp by its corners
         // (bug 2026-11-10_19-45-23)
         ends[i] = lamp_target(lp, ro, js[i]);
