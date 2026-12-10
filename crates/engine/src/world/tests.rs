@@ -1078,3 +1078,24 @@ fn a_flat_world_is_one_height_in_layers_with_nothing_in_the_way() {
     let sea = b.sea.unwrap_or(f64::NEG_INFINITY);
     assert!((top as f64) > sea + 8.0, "the ground {top} well over the sea {sea}");
 }
+
+/// A column's gaps (`Ground::gaps`) with many edits in it, cell by cell as the blocks are: holes dug under its floor
+/// and blocks set over it, every other layer (the walk over the sorted edits that replaced a find a layer, perf of
+/// bugs/2026-12-09_19-45-46; under cfg(test) each layer is also checked against the find).
+#[test]
+fn a_column_with_many_edits_has_its_blocks_gaps() {
+    let mut w = World::new(768, 32, 1);
+    let c = Col::new(0, 2, 40, 70);
+    let floor = w.ground().gaps(c).last().unwrap().0;
+    let at = |z: i32| Block { body: 0, face: 2, pos: IVec3::new(40, 70, z) };
+    let stone = BLOCKS.id("stone");
+    for k in 1..=25 {
+        w.set_block(at(floor - 2 * k), AIR);
+        w.set_block(at(floor + 2 * k), stone);
+    }
+    let gaps = w.ground().gaps(c);
+    for z in floor - 55..floor + 55 {
+        let open = gaps.iter().any(|&(lo, hi)| (lo..hi).contains(&z));
+        assert_eq!(open, !BLOCKS.solid(w.block(at(z))), "layer {z} (floor {floor}): gaps {gaps:?}");
+    }
+}
