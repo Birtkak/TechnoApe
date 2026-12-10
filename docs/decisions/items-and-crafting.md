@@ -1648,7 +1648,7 @@ beside the flow).
 Replaces: 0365's "the stores' charge is not saved" and "no wire losses"; 0402's and 0434's dynamo loading its shaft all or nothing.
 Open: dimming lamps and every machine slowing alike, thick cable and the bus bar, overheating, the look-at reading (part 5, lines 3 to 6).
 
-### Thick cable and the bus bar: two more wires, 16 and 150 mm2 [0XXX, 2026-12-10]
+### Thick cable and the bus bar: two more wires, 16 and 150 mm2 [0439, 2026-12-10]
 Line 3 of part 5 of `docs/plans/power.md`; content on 0438's wire rows, no new rule.
 - `thick cable` (block 828): 16 mm2, 18000 W (real copper's about 75 A at the one 240 V). 100 m at 3 kW loses about 17 W (0.6 %), against
   179 W in the thin cable. Black cloth like the thin cable, arms 8 px thick, a bigger copper clamp.

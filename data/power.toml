@@ -52,14 +52,14 @@ kind = "wire"
 copper = 1.5
 carries = 3600.0
 
-# The thick cable (ADR 0XXX): 16 mm2, real copper's 75 A at the one 240 V is 18 kW. 100 m of it at 3 kW loses 0.6 %.
+# The thick cable (ADR 0439): 16 mm2, real copper's 75 A at the one 240 V is 18 kW. 100 m of it at 3 kW loses 0.6 %.
 [[machine]]
 block = "thick cable"
 kind = "wire"
 copper = 16.0
 carries = 18000.0
 
-# The bus bar (ADR 0XXX): 150 mm2 of bare copper, about 300 A, 72 kW. 100 m of it at 3 kW loses about 1.8 W.
+# The bus bar (ADR 0439): 150 mm2 of bare copper, about 300 A, 72 kW. 100 m of it at 3 kW loses about 1.8 W.
 [[machine]]
 block = "bus bar"
 kind = "wire"

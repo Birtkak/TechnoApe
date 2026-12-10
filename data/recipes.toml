@@ -380,14 +380,14 @@ key = { C = "copper wire", R = "rubber" }
 out = ["copper cable", 3]
 
 [[recipe]]
-# (a taste default, ADR 0XXX: four thin cables twisted into one thick)
+# (a taste default, ADR 0439: four thin cables twisted into one thick)
 name = "thick cable"
 grid = ["CC", "CC"]
 key = { C = "copper cable" }
 out = ["thick cable", 1]
 
 [[recipe]]
-# (a taste default, ADR 0XXX: bare copper, no rubber)
+# (a taste default, ADR 0439: bare copper, no rubber)
 name = "bus bar"
 grid = ["PPP", "PPP", "PPP"]
 key = { P = "copper plate" }
