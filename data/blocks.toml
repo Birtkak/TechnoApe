@@ -3619,6 +3619,9 @@ size = 3
 amount = 0.45
 light = [1.0, 0.36, 0.07]
 radiates = 1100.0
+# where the server's heat map holds its cell (ADR 0436): under lava's freeze point it is a crust, under 400 C basalt
+cools = "glowing crust"
+cools_at = 1000.0
 
 [[block]]
 id = 418
@@ -3637,6 +3640,8 @@ size = 2
 amount = 0.4
 light = [0.35, 0.10, 0.02]
 radiates = 500.0
+cools = "basalt"
+cools_at = 400.0
 
 # The fibre bedroll (the developer, 2026-12-09): the first place to sleep, six plant fibre bundled at a workbench,
 # before the saw makes planks for a bed. One cell; lain on (the place button) it is Home, as a bed is. Its model
