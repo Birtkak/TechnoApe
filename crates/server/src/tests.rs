@@ -8009,6 +8009,26 @@ fn gas_beside_a_player_is_sent_for_the_overlay() {
     assert!(sent.len() < 2000, "not the release's pressure wave: {} cells", sent.len());
 }
 
+/// bugs/2026-12-09_19-36-03: steam from lava meeting the sea far from every player made gas cells all over the
+/// planet each tick, and the store's step grew to seconds a tick (the dev laser barely dug, the camera jittered).
+/// Gas let out farther than `gas::KEEP` from every player is given to the air at rest: no cell is made.
+#[test]
+fn gas_let_out_far_from_every_player_makes_no_cell() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies[0].clone();
+    let (f, i, j) = b.locate(b.spawn);
+    let (f, i, j) = (f as u8, i as i32, j as i32);
+    l.send(ToServer::hello("ape".into()));
+    let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, b.first_air(b.col_height(f, i, j))) });
+    l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let far = Block { body: 0, face: f, pos: glam::IVec3::new(i + 60, j, b.first_air(b.col_height(f, i + 60, j))) };
+    s.gas_due.push((far, engine::gas::CO2, 2.0, 300.0));
+    s.tick();
+    assert_eq!(s.gas.len(), 0, "a cell made {} m from the player", s.world.block_centre(far).distance(stand));
+}
+
 /// ADR 0341 review: a loose stack over a body whose ground is not in yet (Mars before anyone goes) is held where it
 /// is, not let fall through the missing ground; and a player walks through loose stacks.
 #[test]

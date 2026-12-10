@@ -804,11 +804,12 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
+        lap.mark("gas");
         // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
         self.atmos_tick();
         // stored lava gives its heat to the air and rock round it, and what froze through is basalt (lava basics, draft
         // decision): through the edits as any other block, so the clients and the save see it
-        lap.mark("gas");
+        lap.mark("atmos");
         // a twentieth of the liquids' heat a tick (`cool_fluids_turn`), each node still stepped once a second by the
         // second's time (a scar's lava pool stepped whole once a second was a 40-75 ms hitch); the rest once a second
         {

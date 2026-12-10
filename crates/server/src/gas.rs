@@ -42,7 +42,10 @@ impl Server {
         gas.key(key);
         // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space)
-        for (b, s, kg, t) in gas_due.drain(..) {
+        // (none farther than `KEEP` from every player: the store follows players, and steam off a sea of lava far
+        // from anyone made cells over the whole planet each tick, the step seconds long, bugs/2026-12-09_19-36-03)
+        let near = |b: Block| clients.iter().any(|c| (world.block_centre(b) - c.phys.pos).length() < KEEP);
+        for (b, s, kg, t) in gas_due.drain(..).filter(|d| near(d.0)) {
             let c = engine::world::World::col(b);
             let _ = (b.pos.z..b.pos.z + 4).any(|z| gas.release(&g, c, z, s, kg, t));
         }
