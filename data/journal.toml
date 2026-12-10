@@ -297,7 +297,7 @@ name = "portable-boiler"
 age = "steam"
 title = "Portable boiler"
 question = "Fire under water, and the lid lifts."
-text = "Three bronze ingots, a bucket and three stone rubble make a boiler. Put a water bucket and fuel in it and light it: in about 20 seconds it has steam up and turns a shaft, enough for one or two small machines. A full bucket lasts 10 minutes, and run dry it stops."
+text = "Three bronze ingots, a bucket and three stone rubble make a boiler. Put a water bucket and fuel in it and light it: in about 20 seconds it has steam up and turns a shaft, enough for one or two small machines. A log burns 8 minutes under it, a coal lump 13. A full bucket lasts 10 minutes, and run dry it stops."
 known_by = ["have:portable boiler"]
 points_at = ["shafts"]
 group = "power"
@@ -345,7 +345,7 @@ name = "wire-drawer"
 age = "steam"
 title = "Wire drawer"
 question = "A plate pulled through a hole becomes a thread."
-text = "On a shaft, the wire drawer turns a copper plate into two coils of copper wire in 4 seconds. Wire winds the dynamo and the circuit, three coils make three copper cable, and one coil with glass makes an electric lamp."
+text = "On a shaft, the wire drawer turns a copper plate into two coils of copper wire in 4 seconds. Wire winds the dynamo and the circuit, three coils over a rubber make three copper cable, and one coil with glass makes an electric lamp."
 known_by = ["have:wire drawer", "have:copper wire"]
 points_at = ["dynamo", "copper-cable"]
 group = "machines"
@@ -393,7 +393,7 @@ name = "steel-boiler"
 age = "steam"
 title = "The steel boiler"
 question = "A boiler as big as a room would give far more."
-text = "A steel firebox on a portable boiler, in the middle of the bottom layer of a 3 by 3 by 3 block of 26 boiler casings, becomes a boiler of 3000 W by shaft. Its water comes by pipe: a boiler intake, a casing and a copper pipe, goes in a casing's place in the middle layer over a fire door and holds a block of water, which its fire boils in 45 seconds. Unused steam raises its pressure and it bursts at 20 bar, so a safety valve goes in a casing's place on top. A generator, a casing and two dynamos, in an end of its axle gives 2500 W by wire in place of that end's shaft."
+text = "A steel firebox on a portable boiler, in the middle of the bottom layer of a 3 by 3 by 3 block of 26 boiler casings, becomes a boiler of 3000 W by shaft. Its water comes by pipe: a boiler intake, a casing and a copper pipe, goes in a casing's place in the middle layer over a fire door and holds a block of water, which its fire boils in 45 seconds. That fire burns a log in 2 minutes and a coal lump in 3. Unused steam raises its pressure and it bursts at 20 bar, so a safety valve goes in a casing's place on top. A generator, a casing and two dynamos, in an end of its axle gives 2500 W by wire in place of that end's shaft."
 known_by = ["have:steel firebox", "have:boiler casing", "have:safety valve", "have:boiler intake", "have:generator", "have:steel boiler"]
 group = "power"
 main = true
@@ -404,7 +404,7 @@ name = "dynamo"
 age = "steam"
 title = "Dynamo"
 question = "A wire moved past iron twitches. Could a shaft do it without end?"
-text = "Iron plates wound with copper wire, on a turning shaft: a dynamo. Cable carries what it makes to lamps and to the vacuum pump. The faster it turns the more it gives."
+text = "Iron plates wound with copper wire, on a turning shaft: a dynamo. Cable carries what it makes to lamps and to the vacuum pump. At full speed it gives 200 W, slower less, and it loads its shaft only by what its network asks of it."
 known_by = ["have:dynamo"]
 points_at = ["vacuum-pump"]
 group = "power"
@@ -641,13 +641,25 @@ group = "machines"
 at = [9, 10]
 
 [[entry]]
+name = "rubber"
+age = "electric"
+title = "Rubber"
+question = "Bare wire bites. What keeps the power in?"
+text = "Rubber trees grow in the rain forest. Strike a knife on a standing rubber log and it gives a latex, one every 2 seconds, and the tree stays. Two latex cure in any fire to one rubber, the coat of a copper cable."
+known_by = ["have:rubber", "have:latex"]
+points_at = ["copper-cable"]
+group = "power"
+main = true
+at = [0, 1]
+
+[[entry]]
 name = "copper-cable"
 age = "electric"
 title = "Copper cable"
 question = "How does the power get from here to there?"
-text = "Three coils of copper wire make three copper cable. Machines that touch face to face, or through cable, form one network: power goes first to its lamps, what is left into its stores, and at night the stores give it back."
+text = "Three coils of copper wire over a rubber make three copper cable. Machines that touch face to face, or through cable, form one network: power goes first to its lamps, what is left into its stores, and at night the stores give it back. A cable loses some of what it carries, more the longer the run and the harder it is loaded: 100 m carrying 3000 W lose 179 W. It carries 3600 W. Over that it heats, smokes and melts away, the faster the more it is over, and while it smokes it can set fire to wood beside it. Look at a cable to read its load, its limit and its loss."
 known_by = ["have:copper cable"]
-points_at = ["electric-lamp"]
+points_at = ["electric-lamp", "thick-cable"]
 group = "power"
 main = true
 at = [0, 0]
@@ -657,12 +669,22 @@ name = "electric-lamp"
 age = "electric"
 title = "Electric lamp"
 question = "Light with no flame to feed."
-text = "A glass over a coil of copper wire makes an electric lamp. It draws 60 W and lights only while it has all of it."
+text = "A glass over a coil of copper wire makes an electric lamp. It draws 60 W. On a network short of power it dims, and with less than a fifth of what it wants it goes dark. Every machine on that network slows by the same share."
 known_by = ["have:electric lamp"]
 points_at = ["electric-flywheel"]
 group = "power"
 main = true
 at = [1, 0]
+
+[[entry]]
+name = "thick-cable"
+age = "electric"
+title = "Thick cable and bus bar"
+question = "One thin cable cannot feed a whole workshop."
+text = "Four copper cable make a thick cable, which carries 18000 W. Nine copper plates make two bus bars of bare copper, which carry 72000 W. Thicker copper loses less too: 100 m carrying 3000 W lose 179 W in copper cable, 17 W in thick cable and 2 W in bus bar. A run of mixed cable carries only what its thinnest piece does."
+known_by = ["have:thick cable", "have:bus bar"]
+group = "power"
+at = [1, 1]
 
 [[entry]]
 name = "electric-flywheel"
