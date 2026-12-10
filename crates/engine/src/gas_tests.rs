@@ -346,6 +346,6 @@ fn a_batch_of_releases_asks_each_column_once() {
     for k in 0..40 {
         assert!(gas.release_in(&g, col(4 + k % 4, 4 + (k / 4) % 4), 4 + k / 16, H2O, 0.01, t, &mut runs));
     }
-    // (the patch and the ring round it: 8 x 8 less the corners)
+    // (the patch and the ring round it: 6 x 6 less the corners)
     assert!(g.gaps_asked.get() <= 32, "{} column runs asked for 40 releases", g.gaps_asked.get());
 }

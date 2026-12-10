@@ -8222,7 +8222,7 @@ fn a_scar_buries_the_loose_stacks_near_it() {
 fn a_saved_worlds_tick_parts() {
     let (tx, rx) = channel();
     let p = std::env::var("LAG_SAVE").expect("LAG_SAVE");
-    let n: usize = std::env::var("LAG_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    let n: usize = std::env::var("LAG_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(60).max(1);
     std::env::set_current_dir("../..").unwrap();
     let save = Save::read(std::path::Path::new(&p)).unwrap();
     let name = save.players.first().map_or("a".to_string(), |p| p.name.clone());
@@ -8254,10 +8254,11 @@ fn a_saved_worlds_tick_parts() {
     eprintln!("edits sent a tick: {:?}", &edits[edits.len().min(5)..]);
     total.sort_by(f64::total_cmp);
     eprintln!("ticks {n}: median {:.1} ms, max {:.1}; gas cells {}, edits {}", total[n / 2], total[n - 1], s.gas.len(), s.world.edit_count);
-    let mut top: Vec<_> = parts.into_iter().map(|(k, v)| (k, v.iter().sum::<f32>() / n as f32, v.iter().copied().fold(0.0, f32::max))).collect();
+    // (a part's mean over the ticks over `SLOW_MS`, the only ones whose parts are kept)
+    let mut top: Vec<_> = parts.into_iter().map(|(k, v)| (k, v.iter().sum::<f32>() / v.len() as f32, v.iter().copied().fold(0.0, f32::max), v.len())).collect();
     top.sort_by(|a, b| b.1.total_cmp(&a.1));
-    for (k, mean, max) in top.iter().take(8) {
-        eprintln!("  {k}: {mean:.1} ms a tick (slow ticks only), max {max:.1}");
+    for (k, mean, max, slow) in top.iter().take(8) {
+        eprintln!("  {k}: {mean:.1} ms mean of {slow} slow ticks, max {max:.1}");
     }
 }
 
