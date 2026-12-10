@@ -275,5 +275,5 @@ sound = "wheel.churn"
 # where its work shows (docs/plans/model-polish.md)
 [[point]]
 name = "paddles"
-part = "body"
-at = [4, 1, 4]
+part = "wheel"
+at = [4, 13, 4]

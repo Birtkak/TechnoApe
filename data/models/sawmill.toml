@@ -329,4 +329,4 @@ sound = "saw.whine"
 [[point]]
 name = "cut"
 part = "body"
-at = [4, 6, 4]
+at = [4, 8.5, 4]

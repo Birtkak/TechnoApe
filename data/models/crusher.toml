@@ -411,4 +411,4 @@ sound = "crusher.grind"
 [[point]]
 name = "jaws"
 part = "body"
-at = [4, 5, 4]
+at = [4, 8.5, 4]
