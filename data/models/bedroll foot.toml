@@ -1,0 +1,23 @@
+# A draft bedroll foot (Claude's, listed in data/drafts.txt): a block's model, ADR 2026-12-09 bug reports. Painted
+# boxes at 32 px a metre (a fibre bedroll's foot half: a thin woven mat, two ties); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 0.0]
+size = [28, 4, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.5, 0.02, 6.0]
+size = [29, 4, 2]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [1.5, 0.02, 22.0]
+size = [29, 4, 2]
+uv = [62, 36]

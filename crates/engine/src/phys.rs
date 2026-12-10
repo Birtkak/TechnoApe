@@ -644,7 +644,8 @@ pub fn seat_at(world: &World, b: Block) -> DVec3 {
         _ => b,
     };
     let c = world.block_centre(head);
-    c + up(world, c) * (SEAT_H - 0.5) - lie_dir(world, b).unwrap_or(DVec3::ZERO) * LIE_HEAD
+    let h = BLOCKS.get(m).and_then(|d| d.seat_h).unwrap_or(SEAT_H);
+    c + up(world, c) * (h - 0.5) - lie_dir(world, b).unwrap_or(DVec3::ZERO) * LIE_HEAD
 }
 
 /// The way from head to feet of one lying on the block `b` (unit, level), or None for a seat sat on. Along the

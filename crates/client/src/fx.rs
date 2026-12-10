@@ -2163,6 +2163,24 @@ mod tests {
         assert!(young > 0.0 && (old / young - 5.0).abs() < 1e-3 && old < 1.0, "{young} {old}");
     }
 
+    /// A fireplace's fire stays in its hearth in a gale (bugs/2026-12-09_18-58-05: it blew out of the fireplace).
+    #[test]
+    fn a_hearth_flame_stays_in_the_hearth_in_wind() {
+        let w = world();
+        let p0 = w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0;
+        let at = At::point(0, p0, glam::DVec3::ZERO, 0.0);
+        let mut fx = Fx::new(true, 4096, 1.0, 7);
+        fx.wind = Vec3::new(12.0, 0.0, 0.0);
+        fx.start("hearth flame", &at).unwrap();
+        for _ in 0..30 {
+            fx.step(&w, 0.05);
+        }
+        let c = (p0 - w.bodies[0].centre).as_vec3();
+        let up = c.normalize();
+        let off = fx.pool.iter().map(|q| { let d = q.p - c; (d - up * d.dot(up)).length() }).fold(0.0, f32::max);
+        assert!(!fx.pool.is_empty() && off < 0.25, "{off} m sideways");
+    }
+
     /// Gas is blended over the frame: it lies last, far to near, and what a full buffer cuts is the farthest of it.
     #[test]
     fn gas_lies_last_far_to_near() {

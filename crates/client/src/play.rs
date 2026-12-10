@@ -264,18 +264,30 @@ pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block,
     None
 }
 
-/// The box a block with a model of its own is drawn in, in the cell of a one-cell shape (bugs/2026-12-06_15-05-21:
-/// the outline of an aimed coal torch was its whole cell, fifteen times the torch): the model's bounds at rest,
-/// None for a multi-cell shape or a model that fills its cell (its box is the cell's own then).
-fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<[glam::Vec3; 2]> {
+/// The boxes a block with a model of its own is drawn in, in the cell of a one-cell shape (bugs/2026-12-06_15-05-21:
+/// the outline of an aimed coal torch was its whole cell, fifteen times the torch): a BlockCutter's piece its shape's
+/// boxes (`piece_boxes`), any other model its bounds at rest, the cell's own box past them (bugs/2026-12-09_19-17-37: a
+/// piece's and a decoration's outline did not fit it). None for a multi-cell shape or a model that is its cell's box.
+fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<Vec<[glam::Vec3; 2]>> {
     if s.min != s.max {
         return None;
     }
     let b = Block { body: s.body, face: s.face, pos: s.min };
     let id = world.models.get(&b).copied()?;
-    let name = BLOCKS.get(id)?.model.as_deref()?;
-    let [lo, hi] = models.bounds(name)?;
-    ((hi - lo).min_element() < 0.9).then_some([lo, hi])
+    if let Some(boxes) = piece_boxes(world, id) {
+        return Some(boxes);
+    }
+    let [lo, hi] = models.bounds(BLOCKS.get(id)?.model.as_deref()?)?;
+    // (within a twentieth of the cell's own on every side: the cell's box)
+    (lo.abs().max_element().max((hi - glam::Vec3::ONE).abs().max_element()) > 0.05).then(|| vec![[lo, hi]])
+}
+
+/// A BlockCutter's piece's boxes in its cell (ADR 0420): its shape turned as it lies, in small cubes of a sixteenth;
+/// None for any other block or a piece not in the world's table.
+fn piece_boxes(world: &World, id: u16) -> Option<Vec<[glam::Vec3; 2]>> {
+    let c = world.cuts.get(id).filter(|_| engine::cut::is(id))?;
+    let n = engine::cut::N as f32;
+    Some(c.shape.turned(c.turn).boxes().into_iter().map(|(at, size)| { let at = glam::Vec3::from(at.map(f32::from)); [at / n, (at + glam::Vec3::from(size.map(f32::from))) / n] }).collect())
 }
 
 /// Whether block `name` in hand is the HUD's flat cube: only one with neither a model nor a painting, which the hand
@@ -3088,7 +3100,7 @@ impl App {
                             // a block drawn as a model smaller than its cell (a torch, a shaft): the outline is the
                             // model's box, not the cell's (bugs/2026-12-06_15-05-21)
                             None => match drawn_box(&self.world, &self.models, &s) {
-                                Some(bounds) => hud::model_ghost(&self.world, Block { body: s.body, face: s.face, pos: s.min }, bounds, c),
+                                Some(boxes) => boxes.into_iter().flat_map(|bounds| hud::model_ghost(&self.world, Block { body: s.body, face: s.face, pos: s.min }, bounds, c)).collect(),
                                 None => hud::ghost(&self.world, &s, c),
                             },
                         }
@@ -3937,6 +3949,25 @@ mod looked_tests {
         w.snow.apply(&[(World::col(at), Some(snow))]);
         let l = looked(&w, edit::Look::Block(at), Some(-3.0));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Snow", "3 eighths deep, on granite"));
+    }
+
+    /// bugs/2026-12-09_19-17-37: the outline of a BlockCutter's slab was its whole cell. A piece's outline is its
+    /// shape's boxes as it lies: a slab the lower half, stairs two boxes, turned with the piece.
+    #[test]
+    fn a_pieces_outline_is_its_shapes_boxes() {
+        use glam::Vec3;
+        let mut w = World::new(256, 32, 1);
+        let granite = BLOCKS.id("granite");
+        let put = |w: &mut World, k: u16, shape: &str, turn: u8| w.cuts.put(engine::cut::BASE + k, engine::cut::Cut { block: granite, turn, shape: engine::cut::Shape::preset(shape).unwrap() });
+        put(&mut w, 0, "slab", 0);
+        put(&mut w, 1, "stairs", 0);
+        put(&mut w, 2, "stairs", 1);
+        assert_eq!(super::piece_boxes(&w, engine::cut::BASE), Some(vec![[Vec3::ZERO, Vec3::new(1.0, 0.5, 1.0)]]));
+        let (a, b) = (super::piece_boxes(&w, engine::cut::BASE + 1).unwrap(), super::piece_boxes(&w, engine::cut::BASE + 2).unwrap());
+        assert_eq!(a.len(), 2, "{a:?}");
+        assert_ne!(a, b, "turned with the piece");
+        assert!(a.iter().all(|[lo, hi]| lo.min_element() >= 0.0 && hi.max_element() <= 1.0));
+        assert_eq!(super::piece_boxes(&w, granite), None, "a block is no piece");
     }
 }
 

@@ -510,7 +510,7 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
 /// a small cube a model pixel (drawn at scale 2: 16 to the cell), each box's net of its own painted where its faces
 /// lie in the block (the top's painting on the tops, the side's on the sides), so the cut faces carry on the block's
 /// pattern. None for a block with no painting (the plain cut model, data/models/cut.toml, draws it).
-pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
+pub fn cut_model(id: u16, c: &engine::cut::Cut, pics: impl FnOnce(&Loaded, &Painting) -> [Option<crate::sprite::Sprite>; 2]) -> Option<Loaded> {
     let [top, side] = crate::gpu::painting(BLOCKS.get(c.block)?);
     let top = top?;
     let side = side.unwrap_or(top);
@@ -537,7 +537,8 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
     }
     let model = Model {
         colours: Vec::new(),
-        item: None,
+        // (in hand at a block's size)
+        item: Some(BLOCK_M),
         parts: vec![Part { name: "piece".into(), parent: String::new(), at: [0; 3], pivot: [0.0; 3], size: [1, 1, 1], voxels: ".".into(), turn: [0.0; 3], boxes: bxs, cells: vec![0] }],
         points: Vec::new(),
         clips: Vec::new(),
@@ -545,7 +546,11 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
         up: vec![None],
     };
     let paint = Painting { w: 64, h: 32 * boxes.len() as u32, px };
-    Some(Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint)))
+    let mut l = Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint));
+    // its slot's picture (bugs/2026-12-09_19-17-13: a piece in a slot was the plain grey cube, not its shape), made
+    // once a piece (`Models::cut_pics`): an id names one piece for the world's life
+    l.pictures = pics(&l, &paint);
+    Some(l)
 }
 
 /// The name prefix of a piece's model in `want_held` (`cut_model`).
@@ -827,6 +832,10 @@ pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
 /// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
 /// bucket's `<name> 1` to `3` (`fill_band`; tools/paint_buckets.py).
 pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, str> {
+    // a BlockCutter's piece is drawn as its own shape, in hand, in a slot and in a pile (bugs/2026-12-09_19-17-13)
+    if engine::cut::is(s.item) {
+        return format!("{HELD}{CUT}{}", s.item).into();
+    }
     let n: &'static str = engine::items::ITEMS.name(s.item);
     match fill_band(s) {
         0 => n.into(),
@@ -1082,6 +1091,8 @@ pub struct Models {
     held_built: Vec<String>,
     /// The pieces `want_held` names, with their entries (`want_cuts`).
     cut_defs: Vec<(u16, engine::cut::Cut)>,
+    /// Each piece's slot pictures, made once (`cut_model`): the held models are built again at every change of hand.
+    cut_pics: std::cell::RefCell<std::collections::HashMap<u16, [Option<crate::sprite::Sprite>; 2]>>,
     base_len: usize,
     base_used: usize,
     held_gen: u64,
@@ -1172,6 +1183,7 @@ impl Models {
             gen: 0,
             want_held: Vec::new(),
             cut_defs: Vec::new(),
+            cut_pics: Default::default(),
             held_built: Vec::new(),
             base_len: 0,
             base_used: 0,
@@ -1434,12 +1446,14 @@ impl Models {
     /// reload; a block with no painting has none (the HUD's cube draws it).
     fn sync_held(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
         let defs = std::mem::take(&mut self.cut_defs);
+        let pics = std::mem::take(&mut self.cut_pics);
         let cube = |n: &str| match n.strip_prefix(CUT) {
-            Some(id) => defs.iter().find(|d| id.parse() == Ok(d.0)).and_then(|d| cut_model(d.0, &d.1)),
+            Some(id) => defs.iter().find(|d| id.parse() == Ok(d.0)).and_then(|d| cut_model(d.0, &d.1, |l, p| pics.borrow_mut().entry(d.0).or_insert_with(|| pictures(l, Some(p))).clone())),
             None => held_block(n),
         };
         let built = self.build_held(crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed), cube);
         self.cut_defs = defs;
+        self.cut_pics = pics;
         if built {
             write_quads(&self.list[self.base_len..], queue, buf);
         }
@@ -1927,6 +1941,9 @@ impl Models {
             let off = (right * (bob[0] + h.sway[0] as f64) + up * (bob[1] + h.sway[1] as f64)) * k2 + mouth;
             DMat4::from_translation(off) * DMat4::from_translation(roll_at) * DMat4::from_axis_angle(fwd, roll * k2) * DMat4::from_translation(-roll_at) * k.turn(h.swing as f64, h.kind, fwd, right, up)
         };
+        // the eye's own frame turned to the camera's; none in the inertial frame between bodies, which has no
+        // camera of its own (bugs/2026-12-09_19-19-24-crash)
+        let eye_turn = DMat4::from_mat3(cams.get(cf).map_or(DMat3::IDENTITY, |c| c.1));
         if let Some(h) = hand {
             let (_, fwd, up) = eye;
             let right = fwd.cross(up).normalize();
@@ -1951,7 +1968,7 @@ impl Models {
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
-                    let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
+                    let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
                     let place = (turn * x).as_mat4() * hold * l.held();
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, place, cf as u32, 1.0));
@@ -1971,7 +1988,7 @@ impl Models {
                         let o = hand_at - (ax * 0.5 + az) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
-                        let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
+                        let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
                         bare = Some((m, a, (turn * x * rest.inverse()).as_mat4()));
                     }
                 }
@@ -1993,7 +2010,7 @@ impl Models {
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
             // the offhand does not swing: its own swing is at rest, but it bobs and lags with the hand
             let still = Hand { item: Some(n), swing: 0.0, kind: engine::hand::Swing::Dig, mouth: 0.0, off: None, gait: hand.unwrap().gait, t: hand.unwrap().t, sway: hand.unwrap().sway, bob: hand.unwrap().bob };
-            let turn = DMat4::from_mat3(cams[cf].1) * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
+            let turn = eye_turn * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
             let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
             let place = (turn * x).as_mat4() * hold * l.held();
             held_off = Some((m, inst[m].len()));
@@ -2675,6 +2692,16 @@ mod tests {
         // (the model's middle is held there: a box of several lies within the model's half size of it)
         assert!((at(mid) - hold).length() < 0.03 + if n == 1 { 0.0 } else { half }, "{} against {hold}", at(mid));
         assert!(at(Vec4::Z).normalize().dot(-fwd.as_vec3()) > 0.6, "its painted front to the eye: {}", at(Vec4::Z));
+    }
+
+    /// bugs/2026-12-09_19-17-13: a BlockCutter's piece in a slot and in hand was the plain grey cube; it is drawn by
+    /// its own model's name (`cut_model`, built for the pieces in the pack too), each piece its own.
+    #[test]
+    fn a_piece_in_a_slot_or_hand_is_its_own_model() {
+        use engine::items::Stack;
+        let (a, b) = (engine::cut::BASE, engine::cut::BASE + 7);
+        assert_eq!(stack_name(Stack::new(a, 1)), format!("{HELD}{CUT}{a}"));
+        assert_ne!(stack_name(Stack::new(a, 1)), stack_name(Stack::new(b, 1)));
     }
 
     /// A part-filled bucket is drawn at its fill, everywhere by one name; each name has its model, with its water in a
@@ -3388,6 +3415,24 @@ want {want:?}");
         }
     }
 
+    /// bugs/2026-12-09_19-19-24-crash: the eye in the inertial frame (between bodies, `frame_at` gives
+    /// `INERTIAL`) still draws the hand, the offhand and the bare arm; it indexed the bodies' cameras by it.
+    #[test]
+    fn the_hand_draws_with_the_eye_between_bodies() {
+        let w = World::new(768, 256, 1);
+        let cams = vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()];
+        let eye = (engine::world::INERTIAL_AT, DVec3::X, DVec3::Z);
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        m.list = ["torch", FIGURE].iter().map(|n| { let l = shipped(n); let p = l.quads.iter().map(|q| (0, q.len() as u32)).collect(); (l, p) }).collect();
+        m.look = FIGURE.to_string();
+        let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+        for item in [Some("torch"), None] {
+            let h = Hand { item, swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: Some("torch") };
+            m.frame(&w, &cams, engine::world::INERTIAL, eye, 1.0, Some(h), &[], &mut fx, &mut audio);
+            assert!(m.pieces.len() > 0, "{item:?}: the hand is drawn");
+        }
+    }
+
     /// A placed shaft or wheel is drawn along the axle it joins on (`shaft::axis`): the shaft longest along it,
     /// the wheel thinnest, at both of its turns, in the cell's axes (x the grid's j, z its i).
     #[test]
@@ -3508,6 +3553,33 @@ want {want:?}");
         assert_eq!(linked_sides(&w, b, crusher), 1 << 2, "the crusher's coupling on its shaft's end, where the shaft is");
         w.set_block(next, shaft);
         assert_eq!(linked_sides(&w, b, crusher), 1 << 2 | 1 << 0, "driven both ways: in line with the one, the other at its side");
+    }
+
+    /// A carpet is one rug (the developer, 2026-12-09): rugs side by side join as a fence's rails do (ADR 0419), so a
+    /// border shows only on the outer edges: a 3 x 3 rug's middle cell has none, an edge cell's only on its open side.
+    #[test]
+    fn a_three_by_three_rugs_middle_has_no_border() {
+        let rug = BLOCKS.id("rug");
+        let l = shipped("rug");
+        let mut w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: glam::IVec3::new(10, 10, 20) };
+        let at = |i: i32, j: i32| Block { pos: b.pos + glam::IVec3::new(i, j, 0), ..b };
+        for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
+            w.set_block(at(i, j), rug);
+        }
+        // the borders a cell shows: its parts drawn only while a side is open
+        let borders = |w: &World, c: Block| -> Vec<String> {
+            let joined = linked_sides(w, c, rug);
+            (0..l.model.parts.len()).filter(|&k| link_of(&l.model, k) & OPEN != 0 && shows(link_of(&l.model, k), joined)).map(|k| l.model.parts[k].name.clone()).collect()
+        };
+        assert!(l.model.parts.iter().filter(|p| p.name.starts_with("open")).count() >= 4, "a border a side");
+        assert_eq!(borders(&w, at(0, 0)), Vec::<String>::new(), "the middle: no border");
+        // (the cell's x is the grid's j: the cell at j - 1 is open on its -x side only)
+        assert_eq!(borders(&w, at(0, -1)), ["open-x"]);
+        assert_eq!(borders(&w, at(-1, -1)).len(), 2, "a corner: two sides");
+        // a lone rug: every border
+        w.set_block(at(5, 5), rug);
+        assert_eq!(borders(&w, at(5, 5)).len(), 4);
     }
 
     /// A lone chute shows its funnel and its spout; stacked, the funnel is on the top one only, the spout on the bottom one

@@ -139,6 +139,8 @@ struct Raw {
     seat: bool,
     #[serde(default)]
     lie: bool,
+    #[serde(default)]
+    seat_h: Option<f64>,
     /// A block that lies on its side (a log's twin turned along the ground, `turn` 0 along i and 1 along j):
     /// placed so by `edit::facing` when the look crosses the ground, and its upright row when the look is down or up.
     #[serde(default)]
@@ -153,6 +155,8 @@ struct Raw {
     faces: Option<u16>,
     #[serde(default)]
     fence: bool,
+    #[serde(default)]
+    carpet: bool,
     #[serde(default)]
     decor: bool,
     swing: Option<String>,
@@ -387,6 +391,8 @@ pub struct Def {
     pub seat: bool,
     /// A seat lain on, not sat on (a bed, the developer 2026-11-28): `phys::lie_dir`.
     pub lie: bool,
+    /// The seat's height in its cell, metres, when not `phys::SEAT_H` (a bedroll lies low, 2026-12-09).
+    pub seat_h: Option<f64>,
     /// A block that lies on its side (a log's twin): `edit::facing` puts it down when the look crosses the ground,
     /// `turn` 0 its length along the grid's i and 1 along its j. It is solid and lain on as its upright row.
     pub lays: bool,
@@ -399,6 +405,9 @@ pub struct Def {
     /// A fence, a wall, a railing (ADR 0419): it joins sideways to another of these and to a whole solid block
     /// (`links::linked`), and is no ledge an animal or an ape hops onto (`phys::ledge`).
     pub fence: bool,
+    /// A carpet (a rug, the developer 2026-12-09): it joins sideways to its own row (`links::linked`), its model's
+    /// border drawn only on the sides not joined, so rugs side by side are one.
+    pub carpet: bool,
     /// Building and decoration (ADR 0419): the journal has no page for it, not its recipe's either (`journal`).
     pub decor: bool,
     /// Its swing's sounds (a gate, a hatch; `opens`): `open.<swing>` and `close.<swing>` in data/sounds.toml. None:
@@ -623,7 +632,10 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            if r.seat_h.is_some_and(|h| !(0.0..=1.0).contains(&h)) || r.seat_h.is_some() && !r.seat {
+                return Err(format!("block '{}': seat_h is 0..1 m in its cell, on a seat", r.name));
+            }
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -1093,7 +1105,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some() && !d.decor && !(d.faces.is_some() && d.turn != 0)).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll", "spruce sapling", "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling", "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "copper pipe", "pressure tank", "cut block", "blockcutter", "boiler intake", "boiler inlet", "boiler inlet 1", "generator", "boiler generator"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel firebox", "steel firebox 1", "safety valve", "steel boiler", "steel boiler 1", "boiler wall", "boiler axle", "boiler axle 1", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "steam digger", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll", "spruce sapling", "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling", "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "copper pipe", "pressure tank", "cut block", "blockcutter", "boiler intake", "boiler inlet", "boiler inlet 1", "generator", "boiler generator", "bedroll foot", "bedroll head", "bedroll foot 1", "bedroll head 1", "bedroll foot 2", "bedroll head 2", "bedroll foot 3", "bedroll head 3"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
