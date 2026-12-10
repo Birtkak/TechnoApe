@@ -242,3 +242,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+sound = "pump.chug"

@@ -404,3 +404,11 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "grit", point = "jaws" }]
+sound = "crusher.grind"
+
+# where its work shows (docs/plans/model-polish.md)
+[[point]]
+name = "jaws"
+part = "body"
+at = [4, 5, 4]

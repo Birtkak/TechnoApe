@@ -322,3 +322,11 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "sawdust", point = "cut" }]
+sound = "saw.whine"
+
+# where its work shows (docs/plans/model-polish.md)
+[[point]]
+name = "cut"
+part = "body"
+at = [4, 6, 4]

@@ -468,4 +468,11 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "steam", point = "top" }]
 sound = "digger"
+
+# where its work shows (docs/plans/model-polish.md)
+[[point]]
+name = "top"
+part = "body"
+at = [4, 9, 4]

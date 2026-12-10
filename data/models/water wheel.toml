@@ -269,3 +269,11 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "wheel spray", point = "paddles" }]
+sound = "wheel.churn"
+
+# where its work shows (docs/plans/model-polish.md)
+[[point]]
+name = "paddles"
+part = "body"
+at = [4, 1, 4]
