@@ -959,13 +959,36 @@ pub struct Fx {
     /// What `show` plays for the Studio.
     shown: Option<Handle>,
     /// The fine cells lying chips hold, kept between steps for its room (ADR 0078).
-    held: std::collections::HashSet<FineCell>,
+    held: FineSet,
     /// A lying chip ended this step: the next looks for chips left over nothing.
     ended: bool,
 }
 
 /// A fine cell over a column's floor: (body, the column's frame, (across, along, cells up)).
 type FineCell = (u16, [u32; 6], IVec3);
+/// The lying chips' fine cells, rebuilt every step a chip may come to lie (12,000 lying chips of the many pool: SipHash
+/// made the rebuild 1.1-1.3 ms a step, 0.7-0.8 hashed a word at a time by `Words`).
+type FineSet = std::collections::HashSet<FineCell, std::hash::BuildHasherDefault<Words>>;
+
+/// FxHash a word at a time: the engine's `Fx` takes a slice byte by byte (which keeps its maps' order); this set is
+/// only asked, never walked, so its order is no one's.
+#[derive(Default)]
+struct Words(u64);
+impl std::hash::Hasher for Words {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, b: &[u8]) {
+        for c in b.chunks(8) {
+            let mut w = [0u8; 8];
+            w[..c.len()].copy_from_slice(c);
+            self.write_u64(u64::from_le_bytes(w));
+        }
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
 
 impl Column {
     /// The column's identity for the fine cells: its whole frame, so no two columns share a key.
@@ -983,10 +1006,10 @@ impl P {
 
     /// A chip come to rest lies in the fine cell under it, on the chips already there (`held`); over one, it
     /// rolls to a side cell lower down, as the loose blocks slide (ADR 0079), within its column.
-    fn pile(&mut self, held: &mut std::collections::HashSet<FineCell>) {
+    fn pile(&mut self, held: &mut FineSet) {
         let (s, t, r) = (self.col.s, self.col.t, self.p.length());
         let (body, frame) = (self.body, self.col.key());
-        let level = |held: &std::collections::HashSet<FineCell>, a: i32, b: i32| (0..8).find(|k| !held.contains(&(body, frame, IVec3::new(a, b, *k)))).unwrap_or(8);
+        let level = |held: &FineSet, a: i32, b: i32| (0..8).find(|k| !held.contains(&(body, frame, IVec3::new(a, b, *k)))).unwrap_or(8);
         let n = [(self.col.w[0] * r / FINE).floor() as i32, (self.col.w[1] * r / FINE).floor() as i32];
         if n[0] < 1 || n[1] < 1 {
             return; // no column under it (`Column::NONE`) or one narrower than a fine cell: it lies where it fell

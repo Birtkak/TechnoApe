@@ -20,6 +20,47 @@ The gate's runs at 1080p (quick, gen=23), release, after: stand 4.64 / 12.61 / 2
 stall early in the run; GPU p50 4.49), sim 5.27 / 7.15 / 7.79, orbit 1.43 / 12.79 / 45.57. Every run's frames are
 GPU-bound (GPU p50 within 0.3 ms of the frame's), the frame thread's own work 1-3.7 ms.
 
+## 2026-12-10: an optimisation batch on a new world, the LOD fill and the particles
+
+Main at 2ef10165, the `play` build, every timed run under `slot.sh measure`, one run each.
+
+**A new world** (the title's Create world): the maps of all bodies side by side (`a_new_worlds_bake`), then
+Terra's caves walked once (kept in `saves/bakes/caves-*.bin` after), then the load.
+
+| planet | maps | of it Terra's climate year | Terra's caves (first load only) | the rest of the load |
+|---|---|---|---|---|
+| 4 km (6144), seed 4243 | 32.3 s | 13.4 s | not timed | - |
+| 8 km (12288), seed 4242 | 77.4 s (in the game; 78.0 s as the test) | 45.1 s (37.6 as the test) | 15.6 s | 2.2 s maps read, 1.1 ore ledger, 0.8 weather, 3.2 to the first frame |
+
+The 49 s and 267 s of CLAUDE.md are old: the bake is already 32 s and 78 s. Of the 8 km world's 98 s, the
+climate year is 46 % and the caves 16 %. The year is 44,000 steps of the air on 13,824 columns, 1.28 ms a step on
+the pool (8.4 ms on one thread, so the pool already gives 6.5 times), its sweeps on one thread: the column winds
+2.0 ms, the carry 2.4, the lift and rain with the sun 2.5, the edges 0.95, the give caps 0.5. Nothing was cut: every
+sweep is the same float operations as its reference to the bit. The caves are 86 s of work on one thread for 15 s
+on the pool (karst cave and rock shelter faces up to 7.9 and 10.1 s each): the pool is full, so finding the
+hillside and sea caves' feet on the pool (tried: the slowest face 10.1 -> 5.3 s) left the walk at 15-17 s and was
+dropped. The cost is the ground's height asked at fractional points (`Body::ground_r`, up to 15 a step of a start).
+
+**LOD fill** (`stream_log=1`): no regression found. Every run filled with no visible chunk missing and no time drawn
+too coarse (`coarse_slow_s` 0.00), with the developer's settings (2560 x 1440, detail 4, render scale 77 %):
+
+| run | loaded in | the stream's backlog gone | frame p99 | CPU p50 / GPU p50 |
+|---|---|---|---|---|
+| `run=play` 8 km, seed 4242, spawn | 3.93 s | 4.3 s | - | 8.7 / 8.9 ms |
+| `run=stand eye=150` over the developer's forest (bug 2026-12-08_21-04-14's place, seed 686131100) | 3.43 s | - | 10.4 ms | 9.3 / 9.5 ms |
+| the same `eye=400` | 3.15 s | - | 9.6 ms | 8.5 / 8.6 ms |
+| `run=fly` there, full length | 3.42 s | backlog under 125 chunks through the flight | 11.6 ms (max 27.3) | 7.5 / 7.4 ms |
+
+**Particles** (`run=fx quick=1`, the 8 km planet, 1920 x 1080):
+
+| pool | frame thread `fx` p50 / p99 before | after | GPU `fx` p50 |
+|---|---|---|---|
+| normal, fx_n 4096 | 0.52 / 0.71 ms | 0.30 / 0.43 ms | 0.17 ms |
+| many, fx_n 16384 | 2.17 / 3.05 ms | 1.51 / 2.12 ms | 0.60 -> 0.58 ms |
+
+The step was the lying chips' fine cells rebuilt every step (1.1-1.3 ms of 1.7 with 12,000 chips lying), hashed by
+SipHash; a word-at-a-time FxHash makes it 0.7-0.8 (b2248a9a). Filmstrips before and after read the same.
+
 ## 2026-11-28: the bake made faster, its map unchanged to the bit
 
 The `play` build, `BAKE_LAPS=1`, one bake each before and after, seed 1337. The PC was shared, so this was
