@@ -701,13 +701,17 @@ impl Server {
         if took == 0 {
             return joules.min(j_unit);
         }
+        *water.vapour.entry(engine::fluids::WATER).or_default() += took;
+        self.gas_due.push((hit.before, engine::gas::H2O, took as f64 * kg_unit, tb));
         // its steam seen over the whole ball the beam heats, every half second (the client's "steam" lasts 1.5 s), as
         // lava's boil is (bugs/2026-12-09_19-03-28: "barely steam": the one or two cells scooped a tick showed it)
         if self.tick % (TICK_HZ as u64 / 2) == 0 {
-            self.events.extend(cells.into_iter().map(|at| Event::Boil { at, kind: engine::fluids::WATER }));
+            // (the water's top cells: steam rises off the surface, not out of the sea under it)
+            let g = self.world.ground();
+            let top: Vec<Block> = cells.into_iter().filter(|b| self.world.water.kind_in(&g, World::col(*b), b.pos.z + 1).is_none() && !BLOCKS.solid(self.world.block(Block { pos: b.pos + glam::IVec3::Z, ..*b }))).collect();
+            drop(g);
+            self.events.extend(top.into_iter().map(|at| Event::Boil { at, kind: engine::fluids::WATER }));
         }
-        *water.vapour.entry(engine::fluids::WATER).or_default() += took;
-        self.gas_due.push((hit.before, engine::gas::H2O, took as f64 * kg_unit, tb));
         // (what the water ran short of is owed no more than a unit, as with none: else it grows a tick's worth a tick)
         (joules - took as f64 * j_unit).min(j_unit)
     }

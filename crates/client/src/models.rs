@@ -510,7 +510,7 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
 /// a small cube a model pixel (drawn at scale 2: 16 to the cell), each box's net of its own painted where its faces
 /// lie in the block (the top's painting on the tops, the side's on the sides), so the cut faces carry on the block's
 /// pattern. None for a block with no painting (the plain cut model, data/models/cut.toml, draws it).
-pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
+pub fn cut_model(id: u16, c: &engine::cut::Cut, pics: impl FnOnce(&Loaded, &Painting) -> [Option<crate::sprite::Sprite>; 2]) -> Option<Loaded> {
     let [top, side] = crate::gpu::painting(BLOCKS.get(c.block)?);
     let top = top?;
     let side = side.unwrap_or(top);
@@ -537,7 +537,8 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
     }
     let model = Model {
         colours: Vec::new(),
-        item: None,
+        // (in hand at a block's size)
+        item: Some(BLOCK_M),
         parts: vec![Part { name: "piece".into(), parent: String::new(), at: [0; 3], pivot: [0.0; 3], size: [1, 1, 1], voxels: ".".into(), turn: [0.0; 3], boxes: bxs, cells: vec![0] }],
         points: Vec::new(),
         clips: Vec::new(),
@@ -546,9 +547,9 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut) -> Option<Loaded> {
     };
     let paint = Painting { w: 64, h: 32 * boxes.len() as u32, px };
     let mut l = Loaded::new(format!("{HELD}{CUT}{id}"), model, Life::default(), Some(&paint));
-    // its slot's picture (bugs/2026-12-09_19-17-13: a piece in a slot was the plain grey cube, not its shape)
-    // shortcut: made on the frame thread when the pieces wanted change; a few pieces, each a small picture
-    l.pictures = pictures(&l, Some(&paint));
+    // its slot's picture (bugs/2026-12-09_19-17-13: a piece in a slot was the plain grey cube, not its shape), made
+    // once a piece (`Models::cut_pics`): an id names one piece for the world's life
+    l.pictures = pics(&l, &paint);
     Some(l)
 }
 
@@ -1090,6 +1091,8 @@ pub struct Models {
     held_built: Vec<String>,
     /// The pieces `want_held` names, with their entries (`want_cuts`).
     cut_defs: Vec<(u16, engine::cut::Cut)>,
+    /// Each piece's slot pictures, made once (`cut_model`): the held models are built again at every change of hand.
+    cut_pics: std::cell::RefCell<std::collections::HashMap<u16, [Option<crate::sprite::Sprite>; 2]>>,
     base_len: usize,
     base_used: usize,
     held_gen: u64,
@@ -1180,6 +1183,7 @@ impl Models {
             gen: 0,
             want_held: Vec::new(),
             cut_defs: Vec::new(),
+            cut_pics: Default::default(),
             held_built: Vec::new(),
             base_len: 0,
             base_used: 0,
@@ -1442,12 +1446,14 @@ impl Models {
     /// reload; a block with no painting has none (the HUD's cube draws it).
     fn sync_held(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
         let defs = std::mem::take(&mut self.cut_defs);
+        let pics = std::mem::take(&mut self.cut_pics);
         let cube = |n: &str| match n.strip_prefix(CUT) {
-            Some(id) => defs.iter().find(|d| id.parse() == Ok(d.0)).and_then(|d| cut_model(d.0, &d.1)),
+            Some(id) => defs.iter().find(|d| id.parse() == Ok(d.0)).and_then(|d| cut_model(d.0, &d.1, |l, p| pics.borrow_mut().entry(d.0).or_insert_with(|| pictures(l, Some(p))).clone())),
             None => held_block(n),
         };
         let built = self.build_held(crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed), cube);
         self.cut_defs = defs;
+        self.cut_pics = pics;
         if built {
             write_quads(&self.list[self.base_len..], queue, buf);
         }
