@@ -10,6 +10,9 @@ pub const LAVA: f64 = 10.0;
 /// A burning open fire (a campfire) sets the cell right over it alight by this many times its `catches` a second,
 /// and none beside it: leaves hung over it catch in about a minute, planks over it in four, a wall never.
 pub const CAMPFIRE: f64 = 0.05;
+/// A smoking cable sets the cells beside it alight by this many times its heat times their `catches` a second (ADR 0XXX;
+/// taste default): a log beside one in about twenty seconds.
+pub const CABLE: f64 = 1.0;
 
 fn order(b: &Block) -> (u16, u8, i32, i32, i32) {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
@@ -108,6 +111,12 @@ impl Server {
             over.sort_by_key(order);
             over.retain(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, &self.gas, b) >= fire::MIN_O2);
             self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick);
+            // a smoking cable (ADR 0XXX, found by the last second's power step) heats what can catch beside it, with air
+            for (c, h) in std::mem::take(&mut self.elec.hot) {
+                let w = &self.world;
+                let by: Vec<Block> = fire::beside(w, c).filter(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, &self.gas, b) >= fire::MIN_O2).collect();
+                self.burning.heat(&mut self.world, &by, CABLE * h, seed, tick);
+            }
         }
         let Server { world, weather, burning, force, gas, .. } = self;
         let air = |w: &World, b: Block| -> (f64, DVec3) {

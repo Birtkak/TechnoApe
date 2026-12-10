@@ -15,6 +15,13 @@ const SUB: f64 = 60.0;
 const MAX_SUB: f64 = 128.0;
 /// How much more than its network needs a dynamo is asked for (ADR 0438; taste default).
 const MARGIN: f64 = 0.02;
+/// A run over its limit at x times it heats by (x^2 - 1) / `HEATS` a second, and at or under it cools by 1 / `COOLS`; it
+/// smokes from heat `SMOKES` and melts at 1 (ADR 0XXX; taste defaults: 10 % over melts in about 48 s, twice in 3.3 s).
+/// shortcut: a cable's heat is its own number, not the world's heat map (ADR 0436), and only a run's weak cell smokes and
+/// melts (a cable cell that is a node, a junction or a dead end, never heats); until a cable warms what is round it.
+const HEATS: f64 = 10.0;
+const COOLS: f64 = 10.0;
+const SMOKES: f64 = 0.5;
 
 /// One network: its cells (in key order), its graph, each edge's flow at the last step, W, and its runs' loss then;
 /// whether it has been stepped since it was built (before that its flows are none yet).
@@ -24,6 +31,8 @@ struct Net {
     flow: Vec<f64>,
     lost: f64,
     solved: bool,
+    /// Each edge's weak cell (ADR 0XXX): its first cell, in its own order, whose limit is the run's; None for an edge of no cell.
+    weak: Vec<Option<Block>>,
 }
 
 /// The electricity the server keeps.
@@ -47,11 +56,16 @@ pub(super) struct Power {
     pub(super) t: f64,
     /// Every step's energy summed: made + drawn = used + lost + charged + spilled.
     pub ledger: power::Ledger,
+    /// Each hot run's heat, 0 to 1, by its weak cell (ADR 0XXX).
+    /// shortcut: not saved, a load finds every cable cool; until a cable's heat lasts long enough to matter.
+    pub(super) heat: BTreeMap<PileKey, f64>,
+    /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
+    pub(super) hot: Vec<(Block, f64)>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new() }
     }
 }
 
@@ -142,7 +156,8 @@ impl Server {
                 let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
                 let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
                 let graph = power::Graph::new(&cells, &kinds);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph }
+                let weak = graph.edges.iter().map(|e| e.cells.iter().copied().find(|&i| matches!(kinds[i], Kind::Wire { carries, .. } if carries == e.carries)).map(|i| cells[i])).collect();
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, weak, cells, graph }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -321,8 +336,47 @@ impl Server {
                 }
             }
         }
-        // (a machine gone by no edit this server saw: the networks are built again next tick)
-        self.elec.nets = if stale { None } else { Some(nets) };
+        let melted = self.heat_cables(&nets, real * dt, changed);
+        // (a machine gone by no edit this server saw, or a cable melted: the networks are built again next tick)
+        self.elec.nets = if stale || melted { None } else { Some(nets) };
+    }
+
+    /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0XXX): kept by its weak cell, one whose cell
+    /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
+    /// this tick, the cable left lying as its item. Whether any melted.
+    fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
+        let (mut heat, mut melted) = (BTreeMap::new(), Vec::new());
+        self.elec.hot.clear();
+        for net in nets {
+            for ((e, f), w) in net.graph.edges.iter().zip(&net.flow).zip(&net.weak) {
+                let Some(w) = *w else { continue };
+                // (dug by no edit this server saw)
+                if !matches!(MACHINES.of(self.world.block(w)).map(|m| m.kind), Some(Kind::Wire { .. })) {
+                    continue;
+                }
+                let x = f.abs() / e.carries;
+                let h = self.elec.heat.get(&key(w)).copied().unwrap_or(0.0) + secs * if x > 1.0 { (x * x - 1.0) / HEATS } else { -1.0 / COOLS };
+                if h >= 1.0 {
+                    melted.push(w);
+                } else if h > 0.0 {
+                    heat.insert(key(w), h);
+                    if h >= SMOKES {
+                        self.events.push(Event::Cable { at: w, melted: false });
+                        self.elec.hot.push((w, h));
+                    }
+                }
+            }
+        }
+        self.elec.heat = heat;
+        for &w in &melted {
+            let m = self.world.block(w);
+            self.world.set_block(w, AIR);
+            changed.push((w, AIR));
+            self.knock_off(w, m);
+            self.elec.forget(key(w));
+            self.events.push(Event::Cable { at: w, melted: true });
+        }
+        !melted.is_empty()
     }
 
     /// Panel b looks at the sun now (`power::sunlight`): its power kept, W, and returned; its shade kept while the
