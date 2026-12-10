@@ -11,8 +11,8 @@ pub const FADE_MS: f32 = 5.0;
 /// A one-shot longer than this is warned of (a sound that long is music or a loop).
 pub const LONG_S: f32 = 10.0;
 pub const CREDITS: &str = "data/sounds/credits.toml";
-/// The licences a recording may have (the developer, 2026-11-12); anything else is refused.
-pub const LICENCES: [&str; 3] = ["own", "CC0", "CC BY"];
+/// The licences a recording may have (the developer, 2026-11-12; Pixabay's 2026-12-10, ADR 0445); anything else is refused.
+pub const LICENCES: [&str; 4] = ["own", "CC0", "CC BY", "Pixabay Content License"];
 /// The takes a row may have beside `<row>.wav` (the game's `Bank::build` reads `.1` to `.8`).
 pub const TAKES: u32 = 8;
 
@@ -227,7 +227,7 @@ impl Credit {
     /// Why it cannot be kept, if it cannot.
     pub fn refused(&self) -> Option<String> {
         if !LICENCES.contains(&self.licence.as_str()) {
-            return Some(if self.licence.is_empty() { "pick its licence".into() } else { format!("licence '{}': only own, CC0 and CC BY are taken", self.licence) });
+            return Some(if self.licence.is_empty() { "pick its licence".into() } else { format!("licence '{}': only own, CC0, CC BY and Pixabay's are taken", self.licence) });
         }
         if self.licence != "own" && self.source.trim().is_empty() {
             return Some("say where it came from (a URL)".into());
@@ -236,7 +236,7 @@ impl Credit {
     }
 }
 
-const HEAD: &str = "# Where each recording under data/sounds/ came from (ADR 0066): `name` its path there, `source` a URL,\n# `licence` own, CC0 or CC BY (`check=1` refuses any other, and a recording with no row). Before any public\n# release every CC BY row must be shown on a credits screen (author, title, source, licence).\n";
+const HEAD: &str = "# Where each recording under data/sounds/ came from (ADR 0066): `name` its path there, `source` a URL,\n# `licence` own, CC0, CC BY or Pixabay Content License (`check=1` refuses any other, and a recording with no row). Before any public\n# release every CC BY row must be shown on a credits screen (author, title, source, licence).\n";
 
 /// The credits file's text with `c`'s row put in (a new file starts with its header).
 pub fn put_credit(text: &str, c: &Credit) -> String {
@@ -287,7 +287,7 @@ pub fn check_credits(dir: &Path) -> Vec<String> {
                 Some(r) => {
                     let l = s(r, "licence");
                     if !LICENCES.contains(&l.as_str()) {
-                        Some(format!("{shown}: licence '{l}' in {CREDITS}: only own, CC0 and CC BY are taken"))
+                        Some(format!("{shown}: licence '{l}' in {CREDITS}: only own, CC0, CC BY and Pixabay's are taken"))
                     } else {
                         // the release duty: a credits screen shows these for CC BY
                         let missing: Vec<&str> = ["source", "author", "title"].into_iter().filter(|k| l == "CC BY" && s(r, k).trim().is_empty()).collect();
@@ -391,7 +391,7 @@ mod tests {
         text = put_credit(&text, &Credit { file: "a.b.wav".into(), licence: "own".into(), ..Default::default() });
         text = put_credit(&text, &Credit { file: "base/knock.wav".into(), source: "https://y".into(), licence: "other".into(), ..Default::default() });
         std::fs::write(dir.join("credits.toml"), &text).unwrap();
-        assert_eq!(check_credits(&dir), vec!["data/sounds/base/knock.wav: licence 'other' in data/sounds/credits.toml: only own, CC0 and CC BY are taken".to_string()]);
+        assert_eq!(check_credits(&dir), vec!["data/sounds/base/knock.wav: licence 'other' in data/sounds/credits.toml: only own, CC0, CC BY and Pixabay's are taken".to_string()]);
         // a row put again replaces itself
         text = put_credit(&text, &Credit { file: "base/knock.wav".into(), source: "https://y".into(), licence: "CC BY".into(), ..Default::default() });
         std::fs::write(dir.join("credits.toml"), &text).unwrap();
@@ -399,6 +399,10 @@ mod tests {
         text = put_credit(&text, &Credit { file: "base/knock.wav".into(), source: "https://y".into(), licence: "CC BY".into(), author: "Someone".into(), title: "Knock".into() });
         std::fs::write(dir.join("credits.toml"), &text).unwrap();
         assert!(check_credits(&dir).is_empty());
+        // Pixabay's own licence is taken too (the developer, 2026-12-10), with no credit asked
+        text = put_credit(&text, &Credit { file: "base/knock.wav".into(), source: "https://pixabay.com/sound-effects/knock-1/".into(), licence: "Pixabay Content License".into(), ..Default::default() });
+        std::fs::write(dir.join("credits.toml"), &text).unwrap();
+        assert!(check_credits(&dir).is_empty(), "{:?}", check_credits(&dir));
         assert_eq!(text.matches("[[credit]]").count(), 10);
         assert!(text.starts_with("# Where each recording"));
         // a row taken out and put back: the file as it was, byte for byte

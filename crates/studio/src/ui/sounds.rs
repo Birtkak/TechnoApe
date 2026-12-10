@@ -581,11 +581,12 @@ impl Sounds {
             ui.end_row();
             ui.label("licence");
             ui.horizontal(|ui| {
-                for l in ["own", "CC0", "CC BY", "other"] {
+                for l in ["own", "CC0", "CC BY", "Pixabay Content License", "other"] {
                     let help = match l {
                         "own" => "Made or recorded by you",
                         "CC0" => "Free for anything, no credit needed",
                         "CC BY" => "Free with credit: the author and title go on the credits screen",
+                        "Pixabay Content License" => "Pixabay's: free in the game, no credit needed; never shared as sound files on their own",
                         _ => "Any other licence: the check refuses it, so it cannot be kept",
                     };
                     let r = look::tip(look::chip(ui, im.credit.licence == l, l), help, "");
