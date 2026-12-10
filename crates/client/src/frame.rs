@@ -693,7 +693,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
-                Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
+                Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
@@ -759,6 +759,16 @@ impl App {
                             self.world.told_pipes.remove(&b);
                         } else {
                             self.world.told_pipes.insert(b, (fill, bar, steam));
+                        }
+                    }
+                }
+                // the steel boilers' water and demand (ADR 0430): what holds one back, in its window and the look-at panel
+                Recv::Msg(ToClient::Boilers(v)) => {
+                    for (b, water, used) in v {
+                        if (water, used) == (100, 100) {
+                            self.world.told_boilers.remove(&b);
+                        } else {
+                            self.world.told_boilers.insert(b, (water, used));
                         }
                     }
                 }
@@ -1433,7 +1443,9 @@ impl App {
         let room = self.audio.room.0;
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
-        let (breeze, wind) = audio::wind_mix(wind);
+        // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
+        let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];
+        let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
         self.audio.hold("wind", wind);
         // a fire near crackles, louder the nearer and the more of it (2026-11-28)
@@ -1461,7 +1473,7 @@ impl App {
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
         let cloud_k = b0.sea.map_or(1.0, |s| crate::weather::from_cloud(from - b0.layer_r(s), here.rain)) as f32;
-        let wet = (here.rain / 6.0).sqrt().min(1.0) * air * cloud_k;
+        let wet = (audio::rain_level(here.rain) * loud).min(1.0) * air * cloud_k;
         let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
         let open = self.fall.open;
         self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
@@ -1873,7 +1885,7 @@ impl App {
             .filter(|_| self.args.get("lamps", 1) != 0)
             .collect();
         g.n_lamps[0] = lamps.len() as u32;
-        // the light texels' table this frame (ADR 0430), with the land's depth prepass; `tl=0` lights every pixel
+        // the light texels' table this frame (ADR 0433), with the land's depth prepass; `tl=0` lights every pixel
         // itself. The shader looks in the table only when it was filled this frame (n_lamps.w)
         let tl = self.args.get("tl", 1) == 1 && self.args.get("prepass", 1) == 1 && !self.view.as_ref().is_some_and(|v| v.bare);
         g.n_lamps[3] = tl as u32;

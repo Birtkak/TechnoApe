@@ -550,7 +550,7 @@ own, ten across, and twenty billows over one another were a blur.
 - The shadows fall by the same cubes.
 Replaces: 0395's grid of 10 x 10 x 10 a billow, and 0397's way through every cube of it.
 
-## The light texels' table: a land texel lit once a frame [0430, 2026-12-10]
+## The light texels' table: a land texel lit once a frame [0433, 2026-12-10]
 Every pixel of a light texel works out the same light from the texel's middle (0108), and near the ground at 1440p a
 texel covers tens to hundreds of pixels, each tracing the same sun and lamp shadow rays (three torches in view cost about
 9 ms of a 20 ms GPU frame). So, after the land's depth prepass, its seen pixels whose light texel is two pixels or more

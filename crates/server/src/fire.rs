@@ -146,7 +146,9 @@ impl Server {
     pub(super) fn strike_alight(&mut self, i: usize, at: Block) {
         let Some(tinder) = ITEMS.named(items::TINDER) else { return };
         let c = &self.clients[i];
-        if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || items::count(&c.slots, tinder) == 0 {
+        // (a spark tool's own spark needs no tinder)
+        let sparks = items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.sparks());
+        if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || !sparks && items::count(&c.slots, tinder) == 0 {
             return;
         }
         // no flame where the air holds too little oxygen (Luna, Mars, a room burnt out): nothing is used
@@ -157,9 +159,11 @@ impl Server {
             return;
         }
         let c = &mut self.clients[i];
-        items::take(&mut c.slots, tinder, 1);
-        *self.item_made.entry(tinder).or_default() -= 1;
-        *self.matter_out.entry("fire").or_default() += engine::recipes::mass(tinder);
+        if !sparks {
+            items::take(&mut c.slots, tinder, 1);
+            *self.item_made.entry(tinder).or_default() -= 1;
+            *self.matter_out.entry("fire").or_default() += engine::recipes::mass(tinder);
+        }
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
         if !c.creative && items::wear(&mut c.slots[k]) {

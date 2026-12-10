@@ -36,7 +36,7 @@ struct Globals {
     moon_col: vec4f,
     sky: vec4f,
     n_lamps: vec4u, // x: lamps in `lamps`, y: the frame number (the bounce rays' seed); z: the far points in
-                    // `farp` (shader_sky_fx.wgsl, ADR 0359); w: 1 when the light texels' table was filled this frame (ADR 0430)
+                    // `farp` (shader_sky_fx.wgsl, ADR 0359); w: 1 when the light texels' table was filled this frame (ADR 0433)
     // the camera's frame turned into the inertial one (the stars'), as columns; x.w the air around the
     // camera (0 in space .. 1), y.w the sun's height over the horizon (sine)
     stars: array<vec4f, 3>,

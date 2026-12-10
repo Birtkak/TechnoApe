@@ -447,7 +447,7 @@ impl Bot {
                     }
                     self.journal.retain(|_, s| *s != engine::journal::State::Unknown);
                 }
-                Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
+                Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Kinds(k)) => self.kinds = k,
                 Recv::Msg(ToClient::Defs { blocks, items }) => {
                     if let Err(e) = engine::live::apply(&blocks, &items) {
@@ -500,7 +500,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_)) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_)) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));

@@ -3,7 +3,7 @@
 The shared benchmark of `docs/plans/roadmap.md`, measured as ADR 0004 says. Newest first.
 Run it: `bash tools/bench.sh`, then `python -I tools/summarize.py`.
 
-## 2026-12-10: the light texels' table and the models' depth pass (ADR 0430)
+## 2026-12-10: the light texels' table and the models' depth pass (ADR 0433)
 
 The developer's F9 views of 2026-12-09 (8 km planet, seed 848626200, his save, 2560 x 1440, his settings), quick runs
 under `slot.sh measure`, ms. Before: main 1ceeca95, play build. After: play and release builds of the branch.

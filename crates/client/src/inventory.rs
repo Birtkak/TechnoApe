@@ -108,6 +108,8 @@ pub(crate) enum Pot {
     Driven,
     /// No crucible, but works that mix two inputs (the bloomery's glass): the second input shows.
     Two,
+    /// A formed steel boiler: its fuel only, its water comes by pipe (ADR 0430).
+    Steel,
 }
 
 /// Whether the driven machine `d` runs by wire, not off a shaft (the vacuum pump).
@@ -117,12 +119,13 @@ fn by_wire(d: &engine::recipes::FurnaceDef) -> bool {
 
 /// The slots the window of the furnace `f` (its row `d`) shows.
 fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
-    use engine::furnace::{IN2, MOULD};
+    use engine::furnace::{IN, IN2, MOULD, OUT};
     // a slot that holds something always shows, so nothing is ever out of reach (the review: the crucible
     // taken out, or a save from before ADR 0324 with things there)
     let held = f.slots[IN2].is_some() || f.slots[MOULD].is_some();
     match (d.crucible.is_some(), f.crucible(d)) {
         _ if d.driven => Pot::Driven,
+        _ if engine::boiler::formed(d.block) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
         (true, true) => Pot::Full,
         (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
         _ if held => Pot::Full,
@@ -253,7 +256,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
             // and the mould under it (the second input and the mould only with a crucible in: ADR 0324)
             let full = pot == Pot::Full;
-            for (k, at, shown) in [(IN, [x, y0], true), (IN2, [x + step, y0], full || pot == Pot::Two), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::Two)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], true)] {
+            for (k, at, shown) in [(IN, [x, y0], pot != Pot::Steel), (IN2, [x + step, y0], full || pot == Pot::Two), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::Two | Pot::Steel)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], pot != Pot::Steel)] {
                 if shown {
                     l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
                 }
@@ -842,8 +845,9 @@ pub(crate) enum Cat {
 
 /// The furnaces (indexes of `RECIPES.furnaces`) from the coolest to the hottest.
 pub(crate) fn fires() -> Vec<usize> {
-    // (a machine is no fire: it runs only its own works, which have a category of their own: `machines`)
-    let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).filter(|&i| !RECIPES.machine(RECIPES.furnaces[i].block)).collect();
+    // (a machine is no fire: it runs only its own works, which have a category of their own: `machines`; nor is the steel boiler, which
+    // runs none, ADR 0430)
+    let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).filter(|&i| !RECIPES.machine(RECIPES.furnaces[i].block) && !engine::boiler::formed(RECIPES.furnaces[i].block)).collect();
     f.sort_by(|a, b| RECIPES.furnaces[*a].top.total_cmp(&RECIPES.furnaces[*b].top));
     f
 }
@@ -980,7 +984,7 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump and the two boilers, which run only their own works)
-    let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block)).count();
+    let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
     assert!(machines == 8 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
@@ -1010,8 +1014,8 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(n, s.cards().len());
     // the copper pick by hand (two tall), the bucket at the bench (three wide)
     assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
-    // (and one boiled empty in either boiler)
-    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_), Cat::Machine(_)]));
+    // (and one boiled empty in the portable boiler: the steel boiler drinks by pipe, ADR 0430)
+    assert!(matches!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>()[..], [Cat::Bench, Cat::Machine(_)]));
     assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
 }
 
@@ -2797,21 +2801,26 @@ impl App {
         let (small, dim, faint) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9], [0.55, 0.62, 0.7, 0.6]);
         let (Some((_, f)), Some(def)) = (self.furnace.as_ref(), self.furnace_def()) else { return };
         let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map(|s| s.2);
-        let (i, u) = (spot(IN).unwrap_or_default(), spot(FUEL).unwrap_or_default());
+        // (a steel boiler shows no input: its lines start at the window's top)
+        let (i, u) = (spot(IN).unwrap_or([l.craft[0], l.craft[1] - SIZE - 8.0, SIZE, SIZE]), spot(FUEL).unwrap_or_default());
         // the slots a crucible opens (ADR 0324): the arrow starts after the second input when it shows
         let j = spot(IN2).unwrap_or(i);
-        head(p, i[0], i[1], match (spot(IN2), spot(MOULD)) {
-            (Some(_), Some(_)) => "In (two to alloy)",
-            (Some(_), None) => "In (two to mix)",
-            _ => "In",
-        });
+        if spot(IN).is_some() {
+            head(p, i[0], i[1], match (spot(IN2), spot(MOULD)) {
+                (Some(_), Some(_)) => "In (two to alloy)",
+                (Some(_), None) => "In (two to mix)",
+                _ => "In",
+            });
+        }
         if let Some(m) = spot(MOULD) {
             head(p, m[0], m[1], "Mould");
         }
         if let Some(c) = spot(CRUCIBLE) {
             head(p, c[0], c[1], "Crucible");
         }
-        head(p, l.out[0], l.out[1], "Out");
+        if spot(engine::furnace::OUT).is_some() {
+            head(p, l.out[0], l.out[1], "Out");
+        }
         let want = f.wants(def, &RECIPES);
         // a shaft's machine (the crusher, the sawmill): no fuel or heat, its shaft turning or not
         if def.driven {
@@ -2838,15 +2847,21 @@ impl App {
         }
         head(p, u[0], u[1], "Fuel");
         // the arrow from the second input to what comes out, filling with the work's seconds
-        let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
+        let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, (l.out[0] - 22.0 - (j[0] + SIZE + 12.0)) * spot(IN).is_some() as u8 as f32);
         p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
         // a boiler's work is its water, the share of a full bucket left
         let boiler = engine::shaft::SHAFTS.of(def.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }));
+        // (a steel boiler's is what its inlets hold, ADR 0430: none with no intake)
+        let at = self.furnace.as_ref().unwrap().0;
+        let steel = engine::boiler::formed(def.block).then(|| crate::play::boiler_water(&self.world, at));
         // (a bucket `/give` made holds no units: its work's time)
-        let water = f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) });
-        let done = want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0));
+        let water = match steel {
+            Some(w) => w.map_or(0.0, |n| n as f32 / 100.0),
+            None => f.slots[IN].or(f.slots[IN2]).map_or(0.0, |s| if s.payload > 0 { s.payload as f32 / engine::liquid::U as f32 } else { want.map_or(0.0, |w| 1.0 - f.work / w.secs) }),
+        };
+        let done = if steel.is_some() { 1.0 - water } else { want.map_or(0.0, |w| if boiler { 1.0 - water } else { f.work / w.secs }.clamp(0.0, 1.0)) };
         p.rect(ax, ay - 2.0, aw * done, 4.0, [1.0, 0.6, 0.25, 0.95], 0);
-        for k in 0..5 {
+        for k in 0..5 * spot(IN).is_some() as u8 {
             let k = k as f32;
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
@@ -2857,6 +2872,8 @@ impl App {
         // what its fire burns at by itself, the next fuel's when it is out
         let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };
         let doing = match want {
+            _ if steel == Some(None) => "No intake: no water".into(),
+            _ if steel.is_some() => format!("Water {} %", steel.flatten().unwrap_or(0)),
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
@@ -2873,6 +2890,7 @@ impl App {
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
         // working: green; too cold for the work: red
         let doing_c = match want {
+            _ if steel.is_some() => if water > 0.0 { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.55, 0.45, 1.0] },
             Some(w) if f.heat >= w.heat => [0.55, 0.9, 0.5, 1.0],
             Some(_) => [1.0, 0.55, 0.45, 1.0],
             None => dim,
@@ -2891,6 +2909,11 @@ impl App {
         p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), glow_colour(f.heat), small);
         // the heat's bar, marked at what the work needs
         let h = l.heat;
+        // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0430)
+        if steel.is_some() {
+            let holds = crate::play::boiler_holds(&self.world, at, false);
+            p.text_px(h[0], h[1] + h[3] + 6.0, &holds, if holds == "At full power" { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.7, 0.35, 1.0] }, small);
+        }
         p.rect(h[0], h[1], h[2], h[3], [1.0, 1.0, 1.0, 0.08], 0);
         let share = |c: f32| ((c - engine::furnace::AIR_C) / (f.top(def) - engine::furnace::AIR_C)).clamp(0.0, 1.0);
         p.rect(h[0], h[1], h[2] * share(f.heat), h[3], [1.0, 0.45 + 0.25 * share(f.heat), 0.2, 0.95], 0);

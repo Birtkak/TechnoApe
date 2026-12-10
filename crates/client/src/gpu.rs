@@ -302,7 +302,7 @@ pub(crate) fn gb_alpha(body: u16) -> f32 {
 pub(crate) const MOON_LIGHT: Vec3 = Vec3::new(0.12, 0.14, 0.18);
 /// The lamps the GPU holds: the nearest to the camera within LAMP_REACH metres (ADR 0022; 1024 since ADR 0025, H).
 pub(crate) const MAX_LAMPS: usize = 1024;
-/// The light texels' table (shader.wgsl `tl_request`, ADR 0430): its hash slots (a power of two) and the texels it
+/// The light texels' table (shader.wgsl `tl_request`, ADR 0433): its hash slots (a power of two) and the texels it
 /// holds; as shader.wgsl's TL_SLOTS and TL_TEXELS
 pub(crate) const TL_SLOTS: usize = 1 << 20;
 pub(crate) const TL_TEXELS: usize = 1 << 18;
@@ -753,7 +753,7 @@ mod eclipse_tests {
     }
 }
 
-/// The light texels' table (ADR 0430): the shader's sizes are the buffers', its entry the bytes kept for one, and
+/// The light texels' table (ADR 0433): the shader's sizes are the buffers', its entry the bytes kept for one, and
 /// the lit pass reads the table only when this frame filled it.
 #[test]
 fn light_texels_table_matches_its_buffers() {
@@ -1381,7 +1381,7 @@ pub(crate) struct Gpu {
     pub(crate) chunks: wgpu::Buffer,
     pub(crate) lamps: wgpu::Buffer,
     pub(crate) lamp_cells: wgpu::Buffer,
-    /// the light texels' table (ADR 0430): hashes (cleared each frame), slots, texels
+    /// the light texels' table (ADR 0433): hashes (cleared each frame), slots, texels
     pub(crate) tl_h: wgpu::Buffer,
     pub(crate) tl_idx: wgpu::Buffer,
     pub(crate) tl_ent: wgpu::Buffer,
@@ -2218,7 +2218,7 @@ impl Gpu {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
                     count: None,
                 },
-                // the light texels' table (ADR 0430): written by the land's requests and `tl_light`, read by `fs`
+                // the light texels' table (ADR 0433): written by the land's requests and `tl_light`, read by `fs`
                 rw(29),
                 rw(30),
                 rw(31),
@@ -2329,7 +2329,7 @@ impl Gpu {
         let model_depth_pipeline = gbuffer_pass("vs_model", "fs_model_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
         let model_pipeline = gbuffer_pass("vs_model", "fs_model", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
         let model_pipeline_one = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
-        // the light texels (ADR 0430): the land's seen pixels ask for theirs, then each is lit once
+        // the light texels (ADR 0433): the land's seen pixels ask for theirs, then each is lit once
         let land_request_pipeline = gbuffer_pass("vs", "fs_land_request", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
         let tl_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("tl_light"),

@@ -766,7 +766,7 @@ fn lit_point(i: VOut, fpx: f32) -> LitPt {
     return o;
 }
 
-// ---- the light texels' table (ADR 0430) ----
+// ---- the light texels' table (ADR 0433) ----
 // Every pixel of one light texel works out the same light (ADR 0108), and near the ground a texel covers tens to
 // hundreds of pixels, each tracing the same shadow and lamp rays. So the land's pixels first ask for their texel
 // (`fs_land_request`, after the depth prepass, where they are seen): the first to ask puts it in the table, and

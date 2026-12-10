@@ -492,6 +492,10 @@ pub struct Server {
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
     made: i64,
     removed: i64,
+    /// Fluid poured from a bucket that is still falling (bug 2026-12-09: it was on the ground at once): the tick it
+    /// lands, the cell poured into, its units and kind. Water in the air is booked as `removed` until it lands.
+    /// shortcut: a save or a stop while it falls loses it (booked, so the ledger holds); kept in the save if that is felt
+    pub(crate) pours: Vec<(u64, Block, i64, u8)>,
     /// Water steps skipped to keep to WATER_BUDGET, and bytes of water sent, since the start.
     pub water_skipped: u64,
     pub water_bytes: u64,
