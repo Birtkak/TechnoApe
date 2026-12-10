@@ -1,6 +1,6 @@
 # The dynamo's guide (ADR 0402; its numbers data/shafts.toml and data/power.toml). The line lies at turn 0, along z.
 title = "Dynamo"
-of = ["dynamo", "copper cable", "electric lamp", "vacuum pump", "vacuum tube", "circuit"]
+of = ["dynamo", "copper cable", "thick cable", "bus bar", "electric lamp", "vacuum pump", "vacuum tube", "circuit"]
 size = [4, 3, 4]
 floor = "grass"
 
@@ -15,7 +15,7 @@ place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block 
 callout = [{ at = [1, 0, 1], text = "twice as fast" }]
 
 [[step]]
-text = "Copper cable carries its power to what it touches. A lamp takes 60 W and lights only with all of it. The dynamo loads its shaft only while something wants power."
+text = "Copper cable carries its power to what it touches. A lamp takes 60 W and dims when the network is short. The dynamo loads its shaft only by what is asked of it."
 place = [{ at = [2, 0, 2], block = "copper cable" }, { at = [2, 1, 2], block = "electric lamp lit" }]
 state = [
     { at = [1, 0, 0], state = "working" },
@@ -23,6 +23,11 @@ state = [
     { at = [1, 0, 2], state = "working" },
 ]
 callout = [{ at = [2, 1, 2], text = "60 W" }]
+
+[[step]]
+text = "A copper cable carries 3600 W. Over that it heats, smokes and melts: look at a cable to read its load. A thick cable carries 18000 W and a bus bar 72000 W."
+highlight = [[2, 0, 2]]
+callout = [{ at = [2, 0, 2], text = "up to 3600 W" }]
 
 [[step]]
 text = "The vacuum pump runs by wire. Right click it: an open tube in, a vacuum tube out. Two of them, solder and wire on planks make the first circuit."

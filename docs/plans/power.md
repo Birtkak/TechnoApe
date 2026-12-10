@@ -48,9 +48,9 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] A cable looked at reads its flow, its limit and its loss, in watts (ADR 0443)
 
 ## 6. The journal and the guides
-- [ ] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the
+- [x] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the
       generator piece, the two new cables
-- [ ] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
+- [x] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
 
 ## Open
 The voltage behind the watts (240 V, never shown); whether

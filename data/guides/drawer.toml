@@ -15,7 +15,7 @@ place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block 
 callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
 
 [[step]]
-text = "Right click it: a copper plate in, 2 coils of wire out. Wire makes copper cable and the electric lamp."
+text = "Right click it: a copper plate in, 2 coils of wire out. Wire over rubber makes copper cable, wire under glass the electric lamp."
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },
