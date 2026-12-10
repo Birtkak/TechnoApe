@@ -1576,6 +1576,28 @@ The first three lines of part 4 of `docs/plans/power.md`.
   pressure never bursts and hides no pipe that does.
 - Not yet: the portable boiler's bucket following its fire's heat (power.md's Open); the steam taken costing the boiler heat.
 
+### The steel boiler's generator piece gives 2500 W by wire [0434, 2026-12-09]
+The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wire without a dynamo line beside it.
+- A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a second piece of the boiler's
+  axle ports (`A`): either end, or both, may hold one. Formed it is the `boiler generator`, which drops the generator; parted, the
+  generator is a piece again and nothing more.
+- Formed it is no new kind: a `load` on the boiler's shaft (`data/shafts.toml`) and a `dynamo` of the wires (`data/power.toml`,
+  2500 W: the boiler's 3000 W of shaft less a sixth, as the dynamo's 240 W gives 200 W). Like the dynamo, it loads its shaft only
+  while its network asks, and cable joins it on any face.
+- Its load is sized to the boiler: 3960 N m at 0.75 rad/s, with the boiler's friction and its own (20 + 4, and 1 for the other
+  axle end) 3985 N m, which holds a full boiler at 0.753 rad/s, its engine's best point, so it runs at full rate and gives 2500 W.
+- Its load follows its speed (`follows = true` on its shafts row), as a generator's back-EMF does: below its 0.75 rad/s it takes its
+  torque times its rate (nothing standing) and gives 2500 W times its rate squared, so shaft work and wire power keep their 2970 to
+  2500 at every speed and nothing is made from nothing. Short of steam it turns slower and gives less, never nothing: half fed about
+  1100 W at 0.5 rad/s; two generators on one boiler, both asked, about 1100 W each at 0.5 rad/s. The plain `dynamo` keeps its all
+  or nothing load and its numbers (plan part 5 has a dynamo asked for a share).
+- A load formed in a multiblock is joined to that multiblock's formed heart only (`shaft::linked`): its shaft does not run on out of
+  the boiler, not even to a firebox placed past it.
+- The formed block has no turned twin: a load's model turns by the way it is joined (`links::turn`).
+- Looking at a generator cell shows its own power line ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's steam
+  and water.
+- Old saves: nothing to change; a formed boiler's axle ends stay axles.
+
 ## No longer holds
 - The steel boiler's water bucket and its work "boil water for the steel boiler" (a bucket in 300 s, 0402), and a pump beside its wall
   filling that bucket (0402, 0418): it drinks by pipe through its intakes and boils by its fire (0430).
