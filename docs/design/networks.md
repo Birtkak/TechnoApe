@@ -66,8 +66,10 @@ them. The earlier design here (a voltage per node, tiers, burn-out by the wrong 
   can start a fire. Short supply is one share a network: every machine slows alike and lamps dim. **Rings are
   solved**, not forbidden and not left idle.
 - The solver, measured in `prototypes/wire-tree` on 10,000 nodes: flows summed along a tree in one pass take under
-  50 us; a relaxed voltage a node takes 170 to 300 ms from cold. So the plan is the tree's pass plus one unknown
-  a ring (the current round it, a small dense solve), spiked against relaxation before it is built.
+  50 us; a relaxed voltage a node takes 170 to 300 ms from cold. So the solver is the tree's pass plus one unknown
+  a ring (the current round it, a small dense solve). Spiked in `prototypes/wire-rings` (2026-12-10): exact, a solve
+  20 to 60 us up to 100 rings, the setup after an edit growing with the rings cubed (100 rings 3 ms), relaxation
+  wrong by kilowatts when it stops. A network solves at most 64 rings; a loop cable past that carries nothing.
 - Integer units. A network re-solves only when a source or load changed.
 - Conserves: power generated = power used + cable loss + charge into storage.
 
