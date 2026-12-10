@@ -344,6 +344,28 @@ fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
     (under, density, fall(t1) + fall(t2))
 }
 
+/// Whether either body's centre is in a solid cell of the other. Such a pair is deep however shallow its faces say it
+/// is: two alike at one point (a death's stacks let go under a low roof, bugs/2026-12-09_19-45-46) touch face to face
+/// both ways at no depth, the pushes cancel and they never part.
+fn inside(a: &Rigid, b: &Rigid) -> bool {
+    let at = |x: &Rigid, p: DVec3| x.solid(x.to_local(p).floor().as_ivec3());
+    at(b, a.pos) || at(a, b.pos)
+}
+
+/// The way a deep pair whose centres are one point parts: a direction of its own by the two ids (splitmix64), so a
+/// heap of them spreads rather than all pairs pushing along one axis. No trigonometry: a recording replays alike on
+/// another platform's libm (sqrt is exact).
+fn apart(a: u32, b: u32) -> DVec3 {
+    let mut z = (a as u64) << 32 | b as u64;
+    let mut next = || {
+        z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+    };
+    DVec3::new(next(), next(), next()).try_normalize().unwrap_or(DVec3::Z)
+}
+
 fn outer(a: DVec3, b: DVec3) -> DMat3 {
     DMat3::from_cols(a * b.x, a * b.y, a * b.z)
 }
@@ -780,20 +802,30 @@ impl Bodies {
         let touching: BTreeSet<(u32, u32)> = deep.keys().map(|&(a, b)| (self.list[a].id, self.list[b].id)).collect();
         // a pair apart (or gone) leaves the set, so it never grows and a pair that meets again starts on its faces
         self.deep.retain(|k| touching.contains(k));
+        // (the pairs in each other, by index, with the depth their contacts are held at least)
+        let mut floor: BTreeMap<(usize, usize), f64> = BTreeMap::new();
         for (&(a, b), &d) in &deep {
             let k = (self.list[a].id, self.list[b].id);
             // (a thin stack is deep at half its thickness)
             let thin = self.list[a].thin().min(self.list[b].thin());
-            if d > DEEP.min(0.5 * thin) {
+            if inside(&self.list[a], &self.list[b]) {
+                floor.insert((a, b), DEEP.min(0.5 * thin));
+                self.deep.insert(k);
+            } else if d > DEEP.min(0.5 * thin) {
                 self.deep.insert(k);
             } else if d < 0.01f64.min(0.1 * thin) {
                 self.deep.remove(&k);
             }
         }
         for r in &mut raw {
-            if let Some(b) = r.b {
-                if self.deep.contains(&(self.list[r.a].id, self.list[b].id)) {
-                    r.n = (self.list[r.a].pos - self.list[b].pos).normalize_or(DVec3::Z);
+            if let Some(bi) = r.b {
+                let (a, b) = (&self.list[r.a], &self.list[bi]);
+                if self.deep.contains(&(a.id, b.id)) {
+                    let d = a.pos.distance(b.pos);
+                    r.n = (a.pos - b.pos).try_normalize().filter(|_| d > 1e-6).unwrap_or_else(|| apart(a.id, b.id));
+                    if let Some(&f) = floor.get(&(r.a, bi)) {
+                        r.depth = r.depth.max(f);
+                    }
                     r.key.2 += 2;
                 }
             }
@@ -1356,6 +1388,33 @@ mod tests {
         assert!(top < 0.8, "a heap, not a tower: {top}");
         assert!(spread > 0.3, "spread: {spread}");
         assert_eq!(awake, 0, "all asleep");
+    }
+
+    /// bugs/2026-12-09_19-45-46: a death's 18 stacks let go under a low roof start at one point, their centres alike to
+    /// the bit. Parted along one fixed axis they never parted: the heap slid on as one, awake, every pair deep (88
+    /// contacts a pair, 99 % of the save's) and the rigid step 90 ms a tick. They part, and sleep, as a heap does.
+    #[test]
+    fn stacks_let_go_at_one_point_part_and_sleep() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let p = w.block_centre(over) + up * 0.3;
+        // each turned its own way, and all turned alike (the save's: poses alike to the bit)
+        for twist in [0.37, 0.0] {
+            let mut bodies = Bodies::default();
+            for k in 0..18 {
+                let rot = turn * DQuat::from_rotation_z(k as f64 * twist);
+                loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, p, rot, DVec3::ZERO);
+            }
+            run(&mut bodies, &w, 8.0);
+            let near = |i: usize| (0..18).filter(|&j| j != i).map(|j| bodies.list[i].pos.distance(bodies.list[j].pos)).fold(f64::MAX, f64::min);
+            let closest = (0..18).map(near).fold(f64::MAX, f64::min);
+            let far = bodies.list.iter().map(|b| b.pos.distance(p)).fold(0.0, f64::max);
+            eprintln!("18 stacks from one point, twist {twist}: closest pair {closest:.3} m, the farthest {far:.2} m from it, {} awake", bodies.awake());
+            assert!(closest > 0.02, "parted: the closest pair's centres {closest} m apart");
+            assert!(far < 3.0, "a heap round the point, not scattered: {far} m");
+            assert_eq!(bodies.awake(), 0, "all asleep");
+        }
     }
 
     /// ADR 0341: in a column of water a log's 20 cm cube let go under the surface comes up and floats there, an iron
