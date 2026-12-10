@@ -781,7 +781,8 @@ impl App {
                     // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the
                     // pressure it let steam out at (ADR 0XXX)
                     for n in valves {
-                        let blows = near(n).iter().any(|p| self.world.told_pipes.get(p).is_some_and(|t| t.2 as i64 > engine::pipes::VALVE_BAR));
+                        // (a pipe or tank only: a boiler's inlet is never vented)
+                        let blows = near(n).iter().any(|p| engine::pipes::is_cell(self.world.block(*p)) && self.world.told_pipes.get(p).is_some_and(|t| t.2 as i64 > engine::pipes::VALVE_BAR));
                         self.models.set_state(n, blows.then_some("working"));
                     }
                 }

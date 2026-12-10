@@ -305,7 +305,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `cargo test -p server burst`.
   Heat in pipes (ADR 0XXX): steam cools faster in cold air and slower in warm, none in air as hot as it. The `lagged pipe` (3 from
   3 plant fibre over 3 copper pipes, at the workbench) is a pipe in every other way and loses a quarter. The water in a pipe keeps
-  its heat (pumped water comes in at 20 C, condensed steam as hot as the steam) and cools toward the air; looking at a pipe or tank
+  its heat (pumped water comes in at 20 C, condensed steam as hot as the steam) and cools toward the air, never under 20 C; looking at a pipe or tank
   with water says its temperature. A steel boiler whose inlets hold hot water boils more: 103 units a second at 100 C, 121 at 180.
   A `safety valve` set face to face with a pipe or tank lets out that cell's steam over 13 bar and blows off as the boiler's
   does: put it on the pipe beside a boiler with no valve of its own and that line stays under 16 bar. Check: `cargo test -p engine pipes::`, `cargo test -p server lagged`,

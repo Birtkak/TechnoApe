@@ -243,16 +243,18 @@ impl Pipes {
     /// Once a second: a cell's steam squeezed by the water that came in since the last condenses down to its pressure then
     /// (ADR 0427), and then a share of every cell's (all of it where its water leaves no room), into dew and then whole
     /// units of its water. The share follows how much hotter the steam is than `air` at the cell (whole C; asked only of
-    /// cells that hold steam or water), 1/128 at `DT_REF` C hotter, a lagged pipe a `LAGGED`th of it (ADR 0XXX). Dew
-    /// joins the water as each whole unit, at its steam's temperature; then the water moves 1/`WARM` of the way to its air,
-    /// a lagged pipe's a `LAGGED`th of that, at least 1 of heat while a degree or more apart.
+    /// cells that hold steam or water warmer than `COLD`), 1/128 at `DT_REF` C hotter, a lagged pipe a `LAGGED`th of it
+    /// (ADR 0XXX). Dew joins the water as each whole unit, at its steam's temperature (`COLD` at least); then water warmer
+    /// than its air and `COLD` cools 1/`WARM` of the way to the warmer of them, a lagged pipe's a `LAGGED`th of that, at
+    /// least 1 of heat while a degree or more over.
     /// shortcut: a pressure tank loses as a bare pipe, though it is bigger; when tanks of other sizes come.
     pub fn cool(&mut self, air: impl Fn(Block) -> i64) {
         for k in 0..self.cells.len() {
             let (room, was) = (self.room_of(k), self.was[k]);
             self.was[k] = room;
             let s = self.steam[k];
-            if s == 0 && self.water[k] == 0 {
+            // (the air asked only of steam, or of water warmer than `COLD`: cold water does not change)
+            if s == 0 && self.heat[k] <= COLD * self.water[k] {
                 continue;
             }
             let lag = if self.lagged[k] { LAGGED } else { 1 };
@@ -268,15 +270,15 @@ impl Pipes {
                 self.hot -= c;
                 self.dew[k] += c;
                 let n = self.dew[k] / GRAIN;
-                (self.water[k], self.heat[k]) = (self.water[k] + n, self.heat[k] + n * t);
+                (self.water[k], self.heat[k]) = (self.water[k] + n, self.heat[k] + n * t.max(COLD));
                 self.dew[k] %= GRAIN;
             }
-            let (w, d) = (self.water[k], t_air * self.water[k] - self.heat[k]);
-            if w > 0 && d.abs() >= w {
-                // (at least 1 of heat, so it never stalls a degree or more off its air; 1 a unit would be a degree a second, faster
+            // shortcut: the boiler warms water, the air only cools it, never under `COLD`; no freezing in a pipe, until frost matters
+            let (w, d) = (self.water[k], self.heat[k] - t_air.max(COLD) * self.water[k]);
+            if w > 0 && d >= w {
+                // (at least 1 of heat, so it never stalls a degree or more over its air; 1 a unit would be a degree a second, faster
                 // than the rule itself under 128 C apart)
-                let by = d / (WARM * lag);
-                self.heat[k] += if by == 0 { d.signum() } else { by };
+                self.heat[k] -= (d / (WARM * lag)).max(1);
             }
         }
     }
@@ -312,15 +314,15 @@ impl Pipes {
         true
     }
 
-    /// The steam over `bar` (hundredths) in the pipe or tank at `b` let out through a safety valve (ADR 0XXX), in whole units so
-    /// `held` stays exact: the units let out.
+    /// The steam over `bar` (hundredths) in the pipe or tank at `b` let out through a safety valve (ADR 0XXX), every grain of it,
+    /// into `loose`: the whole units `loose` then holds, taken out of it (the rest kept, as a dug cell's), so `held` stays exact.
     pub fn vent(&mut self, b: Block, bar: i64) -> i64 {
         let Some(&k) = self.at.get(&b) else { return 0 };
-        // (enough whole units to bring it to `bar` or under, of the whole units it holds)
-        let over = self.steam[k] - bar * 4 * self.room_of(k) / 125;
-        let n = ((over.max(0) + GRAIN - 1) / GRAIN).min(self.steam[k] / GRAIN);
-        self.steam[k] -= n * GRAIN;
-        self.hot -= n * GRAIN;
+        let over = (self.steam[k] - bar * 4 * self.room_of(k) / 125).max(0);
+        self.steam[k] -= over;
+        self.hot -= over;
+        let n = (self.loose + over) / GRAIN;
+        self.loose = (self.loose + over) % GRAIN;
         n
     }
 
@@ -656,7 +658,7 @@ mod tests {
         let cells: Vec<(Block, i64, bool, i64)> = (0..24).map(|k| (at(k % 6, (k * k) % 3, k / 6), (k as i64 * 97) % (3 * FULL), k == 7, 0)).collect();
         let mut p = Pipes::new(&cells);
         for (k, c) in cells.iter().enumerate() {
-            p.set_heat(c.0, c.1 * (k as i64 * 37 % 180 - 10));
+            p.set_heat(c.0, c.1 * (k as i64 * 37 % 160 + COLD));
         }
         let before: i64 = p.heat.iter().sum();
         let mut moved = false;
@@ -689,6 +691,70 @@ mod tests {
         let (bare, lagged) = (after(false, 60), after(true, 60));
         assert!(bare < 80 && lagged > bare && lagged < 100, "bare {bare}, lagged {lagged}");
         assert_eq!(after(false, 3000), 20);
+    }
+
+    /// ADR 0XXX: water at 90 C in -20 C air cools to `COLD` and no lower.
+    #[test]
+    fn water_is_never_colder_than_cold() {
+        let b = at(0, 0, 3);
+        let mut p = Pipes::new(&[(b, 100, false, 0)]);
+        p.set_heat(b, 100 * 90);
+        for _ in 0..3000 {
+            p.cool(|_| -20);
+            assert!(p.temp(b).unwrap() >= COLD);
+        }
+        assert_eq!(p.temp(b), Some(COLD));
+    }
+
+    /// ADR 0XXX: a network of cold water and no steam asks the air of no cell; one cell of hot water asks it once.
+    #[test]
+    fn cold_water_asks_no_air() {
+        let cells: Vec<(Block, i64, bool, i64)> = (0..50).map(|x| (at(x, 0, 3), FULL / 2, x == 7, 0)).collect();
+        let mut p = Pipes::new(&cells);
+        let asked = std::cell::Cell::new(0);
+        p.cool(|_| {
+            asked.set(asked.get() + 1);
+            20
+        });
+        assert_eq!(asked.get(), 0);
+        p.set_heat(at(3, 0, 3), FULL / 2 * 60);
+        p.cool(|_| {
+            asked.set(asked.get() + 1);
+            20
+        });
+        assert_eq!(asked.get(), 1);
+    }
+
+    /// ADR 0XXX: half a unit of steam squeezed over 13 bar in a nearly full pipe, with a valve: it drops to the valve's pressure
+    /// and is not over its burst, the grains let out kept in `loose` until they are a whole unit; no unit made or lost.
+    #[test]
+    fn a_valve_lets_out_the_grains_over_its_pressure() {
+        let b = at(0, 0, 3);
+        let mut p = Pipes::new(&[(b, FULL - 2, false, GRAIN / 2)]);
+        assert!(p.over(b).is_some(), "{:?}", p.steam_bar(b));
+        let held = p.held();
+        assert_eq!(p.vent(b, VALVE_BAR), 0);
+        let bar = p.steam_bar(b).unwrap();
+        assert!(bar <= VALVE_BAR && bar > VALVE_BAR - 125 / 8, "{bar}");
+        assert!(p.over(b).is_none());
+        assert_eq!(p.held(), held);
+    }
+
+    /// ADR 0XXX: a unit of steam a second into a pipe with room for four, vented each second: the pipe stays at the valve's
+    /// pressure, and the units let out and those held are every unit fed.
+    #[test]
+    fn small_vents_lose_no_unit() {
+        let b = at(0, 0, 3);
+        let mut p = Pipes::new(&[(b, FULL - 4, false, 0)]);
+        let (mut fed, mut out) = (0, 0);
+        for _ in 0..300 {
+            p.add_steam(b, GRAIN);
+            fed += 1;
+            out += p.vent(b, VALVE_BAR);
+            assert!(p.steam_bar(b).unwrap() >= VALVE_BAR - 125 / 16 && p.over(b).is_none(), "{:?}", p.steam_bar(b));
+            assert_eq!(p.held() + out, FULL - 4 + fed);
+        }
+        assert!(out > 0);
     }
 
     /// ADR 0XXX: the water steam condenses into is as hot as the steam was.
@@ -745,7 +811,7 @@ mod tests {
             assert_eq!(over, top == 2000 && !valve, "{top} bar, valve {valve}");
             assert_eq!(out > 0, top == 2000 && valve, "{top} bar, valve {valve}: {out} let out");
         }
-        assert_eq!(VALVE_BAR, (crate::boiler::bar(crate::boiler::VALVE) * 100.0) as i64);
+        assert_eq!(VALVE_BAR, (crate::boiler::bar(crate::boiler::VALVE) * 100.0).round() as i64);
     }
 
     /// A pipe full of water takes no steam; steam in a cell whose water rises to full all condenses.

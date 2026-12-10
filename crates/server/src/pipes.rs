@@ -173,6 +173,14 @@ impl Server {
         }
     }
 
+    /// The pipes' second of cooling (`pipes::Pipes::cool`), by the air at each cell that holds steam or warm water as the look-at panel
+    /// reads it (ADR 0XXX): the weather's, the warmth of hot blocks near, the rock's in the ground; on a body without air its dust's.
+    /// shortcut: a pipe in vacuum loses as in air at that temperature; radiation only there, when it matters.
+    pub(super) fn cool_pipes(&mut self) {
+        let (world, weather) = (&self.world, self.weather.as_ref());
+        self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, weather, world.block_centre(b))).round() as i64);
+    }
+
     /// Once a second, after the boilers' steam and before the look for bursts, each pipe or tank holding steam with a safety valve
     /// face to face lets out what is over the valve's pressure (`pipes::VALVE_BAR`, ADR 0XXX) to the air's water, as a steel boiler's
     /// unused steam goes. Returns the pressure each one let out at, hundredths of a bar.
@@ -184,12 +192,10 @@ impl Server {
             if !pipes::is_cell(self.world.block(b)) || !FACES.iter().any(|d| self.world.block(Block { pos: b.pos + *d, ..b }) == valve) {
                 continue;
             }
-            let bar = self.pipes.net.steam_bar(b).unwrap_or(0);
+            // (every grain over it out; the whole units the network's loose grains now make go to the air)
+            vented.insert(key(b), self.pipes.net.steam_bar(b).unwrap_or(0));
             let n = self.pipes.net.vent(b, pipes::VALVE_BAR);
-            if n > 0 {
-                self.book_steam(n);
-                vented.insert(key(b), bar);
-            }
+            self.book_steam(n);
         }
         vented
     }
@@ -208,10 +214,7 @@ impl Server {
         if self.tick % TICK_HZ as u64 != 0 {
             return;
         }
-        // (the air at each cell as the look-at panel reads it, ADR 0XXX: the weather's, the warmth of fires near, the rock's in the ground; on
-        // a body without air its dust's. shortcut: a pipe in vacuum loses as in air at that temperature; radiation only there, when it matters)
-        let (world, weather) = (&self.world, self.weather.as_ref());
-        self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, weather, world.block_centre(b))).round() as i64);
+        self.cool_pipes();
         let mut left = self.boil();
         self.steam_up(&mut left);
         for (k, &n) in &left {

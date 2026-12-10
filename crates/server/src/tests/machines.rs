@@ -691,6 +691,34 @@ fn the_boil_costs() {
     eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
+/// Timing, by hand (ADR 0XXX): 10,000 pipes of hot water in the open on a baked Terra with its weather, a second's cooling through the
+/// server's own air (`cool_pipes`, `World::block_temp` with the live air), ms.
+/// `cargo test -p server --lib --release -- machines::the_pipes_cooling_costs --ignored --nocapture`
+#[test]
+#[ignore]
+fn the_pipes_cooling_costs() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    assert!(s.weather.is_some());
+    let (_, air) = on_land(&s);
+    let edits: Vec<(Block, u16)> = (0..10_000).map(|k| (Block { pos: air.pos + glam::IVec3::new(k % 100 - 50, k / 100 - 50, 20), ..air }, BLOCKS.id("copper pipe"))).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&edits);
+    s.pipe_net();
+    for &(b, _) in &edits {
+        s.pipes.net.add(b, engine::pipes::FULL / 2);
+        s.pipes.net.set_heat(b, engine::pipes::FULL / 2 * 90);
+    }
+    let n = 20;
+    let t = std::time::Instant::now();
+    for _ in 0..n {
+        s.cool_pipes();
+    }
+    eprintln!("cooling 10,000 pipes of hot water: {:.2} ms a second", t.elapsed().as_secs_f64() * 1e3 / n as f64);
+}
+
 /// ADR 0430: a steel boiler with empty inlets, or with no intake, boils nothing and is dry: it climbs as fast as a dry one did, and its
 /// shaft gets no steam; with water it climbs as a wet one.
 #[test]
