@@ -31,7 +31,7 @@ meets it and how flat it feels; **Added** is this round's work.
 | 12 | Wire drawer | turns | window | dirt / ui / **-** | - | wood family; whir loop |
 | 13 | Bellows | folds | blows the furnace | dirt / n/a / puff (event) | - | wood family |
 | 14 | Steam digger | turns | digs | metal / n/a / loop | **-** | steam over it |
-| 15 | Lantern, hanging lantern | static | hangs | stone / n/a / n/a | **-** (a candle and a sconce burn, a lantern not) | a wick's flame behind the panes (`placed`) |
+| 15 | Lantern, hanging lantern | static | hangs | stone / n/a / n/a | n/a (its lit panes are painted on a solid core; a flame inside would be hidden) | - |
 | 16 | Campfire, bloomery, blast furnace, portable and steel boiler | fire, smoke, light, heat glow | lit, heat | stone, metal / ui / burn | fire, smoke, steam | - (complete) |
 | 17 | Torch, coal torch, candle, sconce, chandelier | flame | out under water | dirt, stone / n/a / - | flame | torches: wood family |
 | 18 | Banner, flag, curtain, awning, bunting | sway (wind) | wind | grass / curtain's / - | n/a | - (wind: another agent) |

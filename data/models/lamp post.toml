@@ -86,13 +86,3 @@ uv = [80, 62]
 at = [15.0, 60.0, 15.0]
 size = [2, 1, 2]
 uv = [100, 62]
-
-# its wick behind the panes, burning while near (docs/plans/model-polish.md; as the candle's, ADR 0117)
-[[point]]
-name = "flame 0"
-part = "body"
-at = [4.0, 13.0, 4.0]
-
-[[state]]
-name = "placed"
-effects = [{ effect = "torch flame", point = "flame 0" }]
