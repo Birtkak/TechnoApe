@@ -1693,7 +1693,44 @@ a run heating (one number a run is what the flow gives).
 Replaces: 0438's "overheating is a later line" for a run past its limit (the loss is still capped at the limit).
 Open: the look-at reading (part 5, line 6), a sound for the smoke and the melt.
 
+### A melted cable is destroyed, its heat is saved, and it sizzles and snaps [0441, 2026-12-10]
+The developer's calls of 2026-12-10 on 0440.
+- A cable that melts is destroyed: its weak cell is air and nothing is left lying. A block in the world is in no ledger of
+  the items (one placed was booked out of them then), so nothing is booked, as for a block a fire burns away.
+- The save keeps the cables' heat: a tail after the stores' charge with `CABLE_HEAT_BIT` (1 << 24) in the rigid bodies'
+  `next`, heat by weak cell, written only when a cable is hot, restored after the edits are noted. A heat whose cell is no
+  cable on loading is dropped; a save without the tail loads with every cable cool. The load's first step only sets the
+  clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
+  melts after as many heated steps as it would have without the save. A saved heat of a cable on a body that is not
+  loaded at the first step after the load is lost, as a body that unloads cools its cables (0440).
+- Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
+  100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
+  defaults, not heard by their maker; waiting on play.
+Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
+Replaces: 0440's melted cable left lying as its item, its "a heat is not saved" and its "no sound".
+
+### Short supply: every machine slows alike and lamps dim [0442, 2026-12-10]
+Line 5 of part 5 of `docs/plans/power.md`, on 0438's one share a network.
+- A `use` row's `lit` is a list of blocks from dimmest to full: the lamp's is `["electric lamp dim", "electric lamp lit"]`. A
+  list of one block reads (that block from `FULL`, dark under it); the old single name does not (no row has one).
+- By the network's share: under `DARK` = 0.2 the lamp is dark; from `FULL` = 0.97 its last block; between them the dim
+  blocks share the span evenly (with the one dim block: dim from 0.2 to 0.97). A lamp keeps its block until the share is
+  more than `HOLD` = 0.02 past the border on the far side, so a share that hovers at a border changes nothing: inside a
+  hold band a lamp shows what it showed before. With the one dim block the borders are, both ways: dark to dim from 0.22,
+  dim to lit from 0.99, lit to dim under 0.95, dim to dark under 0.18. (`FULL` is 0.97, not 0.98, the review: a dim lamp
+  then lit again only at a share of exactly 1, so a network steady at 0.99 showed dim and lit lamps mixed by their
+  history.) The three numbers are taste defaults waiting on play; one dim level, more are rows of the data.
+- `electric lamp dim` (block 830): half the lit lamp's light, drops the lamp, its model the lit one's with a fainter
+  glow (`lamp glow dim`). It is the lamp's machine as the lit block is (`Machines::of`).
+- A lamp draws as before: the network's `used` is its share of the want, dim or not. Every machine with works on the
+  network runs at that same share (as since 0402); a test holds it for two vacuum pumps and the lamps beside them.
+Alternatives rejected: lamps lit only at their full power (0365's); a lamp's light following the share
+smoothly (a block a level keeps the light data as it is).
+Replaces: 0365's lamp lit only at its full power.
+
 ## No longer holds
+- 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
+  melted cable is destroyed, the heat saved, a sizzle and a snap played (0441).
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing
   (a load on its shaft only while its network wants power): a run loses copper's loss, a dynamo is asked for a share, the charge is
   saved (0438).

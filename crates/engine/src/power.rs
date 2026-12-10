@@ -23,8 +23,9 @@ pub enum Kind {
     Dynamo { watts: f64 },
     /// Holds up to `capacity` J, taking or giving `rate` W at most.
     Store { capacity: f64, rate: f64 },
-    /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the block it is while it has its full power.
-    Use { watts: f64, lit: Option<u16> },
+    /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the blocks it is while it has power,
+    /// from dimmest to full (ADR 0442; none for a furnace row).
+    Use { watts: f64, lit: &'static [u16] },
     /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0438).
     Wire { ohm: f64, carries: f64 },
 }
@@ -67,7 +68,7 @@ struct Row {
     capacity: Option<f64>,
     rate: Option<f64>,
     watts: Option<f64>,
-    lit: Option<String>,
+    lit: Option<Vec<String>>,
     copper: Option<f64>,
     carries: Option<f64>,
 }
@@ -104,17 +105,21 @@ impl Machines {
                 }
                 "dynamo" if none(&[area, eff, r.tracks, cap, rate, r.lit.is_some(), wired]) => Kind::Dynamo { watts: pos(r.watts, "watts")? },
                 "store" if none(&[area, eff, r.tracks, watts, r.lit.is_some(), wired]) => Kind::Store { capacity: pos(r.capacity, "capacity")?, rate: pos(r.rate, "rate")? },
-                "use" if none(&[area, eff, r.tracks, cap, rate, wired]) => Kind::Use { watts: pos(r.watts, "watts")?, lit: r.lit.as_ref().map(|n| block(&who, n)).transpose()? },
+                "use" if none(&[area, eff, r.tracks, cap, rate, wired]) => {
+                    let lit = r.lit.as_deref().unwrap_or_default().iter().map(|n| block(&who, n)).collect::<Result<Vec<u16>, String>>()?;
+                    if r.lit.is_some() && lit.is_empty() {
+                        return Err(format!("{who}: lit names at least one block"));
+                    }
+                    // (a few rows, read once: kept for the program's life so a kind stays Copy)
+                    Kind::Use { watts: pos(r.watts, "watts")?, lit: Box::leak(lit.into_boxed_slice()) }
+                }
                 "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire { ohm: COPPER / (pos(r.copper, "copper")? * 1e-6), carries: pos(r.carries, "carries")? },
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
             let m = Machine { block: block(&who, &r.block)?, kind };
-            let lit = match kind {
-                Kind::Use { lit, .. } => lit,
-                _ => None,
-            };
-            if rows.iter().any(|o| [Some(o.block), o.lit()].contains(&Some(m.block)) || lit.is_some_and(|l| [Some(o.block), o.lit()].contains(&Some(l)))) || lit == Some(m.block) {
+            let mine: Vec<u16> = m.blocks().collect();
+            if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
             }
             rows.push(m);
@@ -122,18 +127,20 @@ impl Machines {
         Ok(Machines { rows })
     }
 
-    /// The machine block `id` is (its own or its lit block).
+    /// The machine block `id` is (its own or one of its lit blocks).
     pub fn of(&self, id: u16) -> Option<&Machine> {
-        self.rows.iter().find(|m| m.block == id || m.lit() == Some(id))
+        self.rows.iter().find(|m| m.blocks().any(|b| b == id))
     }
 }
 
 impl Machine {
-    fn lit(&self) -> Option<u16> {
-        match self.kind {
+    /// Its block and its lit blocks.
+    fn blocks(&self) -> impl Iterator<Item = u16> {
+        let lit: &'static [u16] = match self.kind {
             Kind::Use { lit, .. } => lit,
-            _ => None,
-        }
+            _ => &[],
+        };
+        std::iter::once(self.block).chain(lit.iter().copied())
     }
 }
 
@@ -569,8 +576,15 @@ mod tests {
         assert_eq!(m.of(id("solar panel")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: false }));
         assert_eq!(m.of(id("solar tracker")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: true }));
         assert_eq!(m.of(id("electric flywheel")).map(|m| m.kind), Some(Kind::Store { capacity: 9.0e6, rate: 1.0e4 }));
+        // the lamp's lit blocks from dimmest to full (ADR 0442), each the lamp's
         let lamp = m.of(id("electric lamp lit")).unwrap();
-        assert_eq!((lamp.block, lamp.kind), (id("electric lamp"), Kind::Use { watts: 60.0, lit: Some(id("electric lamp lit")) }));
+        assert!(lamp.block == id("electric lamp") && matches!(lamp.kind, Kind::Use { watts, lit } if watts == 60.0 && lit == [id("electric lamp dim"), id("electric lamp lit")]), "{lamp:?}");
+        assert_eq!(m.of(id("electric lamp dim")), Some(lamp));
+        // the dim block gives about half the lit one's light
+        let (dim, full) = (BLOCKS.get(id("electric lamp dim")).unwrap().light, BLOCKS.get(id("electric lamp lit")).unwrap().light);
+        assert!((0..3).all(|k| (dim[k] / full[k] - 0.5).abs() < 0.1), "{dim:?} {full:?}");
+        // a list of one block reads; the old single name does not, nor an empty list
+        assert!(Machines::parse("[[machine]]\nblock = \"stone\"\nkind = \"use\"\nwatts = 1.0\nlit = [\"granite\"]\n", &BLOCKS).is_ok_and(|m| matches!(m.rows[0].kind, Kind::Use { lit, .. } if lit == [id("granite")])));
         // the thin cable: 1.5 mm2 of copper, 3.6 kW
         assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (1.5 * 1e-6), carries: 3600.0 }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
@@ -583,7 +597,10 @@ mod tests {
             (row("panel", "area = 1.0\nefficiency = 0.2\nwatts = 3.0"), "another kind"),
             (row("store", "capacity = 1.0"), "rate"),
             (row("store", "capacity = -1.0\nrate = 1.0"), "capacity"),
-            (row("use", "watts = 1.0\nlit = \"spoon\""), "no block 'spoon'"),
+            (row("use", "watts = 1.0\nlit = [\"spoon\"]"), "no block 'spoon'"),
+            (row("use", "watts = 1.0\nlit = \"granite\""), "sequence"),
+            (row("use", "watts = 1.0\nlit = []"), "at least one"),
+            (row("use", "watts = 1.0\nlit = [\"granite\", \"granite\"]"), "twice"),
             (row("wire", "rate = 1.0"), "another kind"),
             (row("wire", ""), "copper"),
             (row("wire", "copper = 1.5"), "carries"),

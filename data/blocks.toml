@@ -2330,7 +2330,8 @@ colour2 = [0.30, 0.30, 0.31]
 pattern = "rings"
 metal = 0.6
 
-# The electric lamp, dark; lit while its network gives it its full power (the server swaps the two).
+# The electric lamp, dark; dim while its network gives it part of its power, lit with nearly all of it (the server swaps
+# the three, ADR 0442).
 
 [[block]]
 id = 343
@@ -2354,6 +2355,19 @@ loose = true
 sound = "glass"
 colour = [1.0, 0.95, 0.85]
 light = [1.0, 0.92, 0.80]
+joins = true
+
+[[block]]
+id = 830
+name = "electric lamp dim"
+drops = "electric lamp"
+model = "electric lamp dim"
+hardness = 0.45
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.90, 0.84, 0.74]
+light = [0.5, 0.46, 0.40]
 joins = true
 
 # Copper cable: joins machines into one network.
