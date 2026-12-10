@@ -121,6 +121,8 @@ pub(crate) struct Sensed {
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
+    /// The cable cell the server was last told this player looks at (`ToServer::Look`, ADR 0443).
+    pub(crate) cable: Option<Block>,
 }
 
 /// A set of rays begun farther than this from the eye, m, is begun again; a whole set from farther than `FORGET_M`
@@ -164,6 +166,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
                 Some(engine::power::Kind::Dynamo { watts }) => format!("gives up to {watts:.0} W by wire, "),
                 Some(engine::power::Kind::Use { watts, .. }) => format!("Takes {watts:.0} W by wire, "),
+                // (a cable: its reading when the server sent one for this cell, ADR 0443)
+                Some(engine::power::Kind::Wire { carries, .. }) => match w.told_cable.filter(|c| c.0 == b) {
+                    Some((_, flow, limit, loss, heat)) => format!("Carries {flow:.0} of {limit:.0} W by wire, loses {loss:.0} W, {}", if heat >= 50 { "smoking, " } else if heat > 0 { "warming, " } else { "" }),
+                    None => format!("Carries up to {carries:.0} W by wire, "),
+                },
                 _ => String::new(),
             };
             // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
@@ -425,6 +432,15 @@ impl App {
         if r.done == engine::world::RAYS {
             s.done = Some((*at, *r));
             s.rays = None;
+        }
+        // the cable cell aimed at, sent as it changes (ADR 0443); a reading of another cell forgotten
+        let cable = self.aim.map(|(b, _)| b).filter(|b| matches!(engine::power::MACHINES.of(self.world.block(*b)).map(|m| m.kind), Some(engine::power::Kind::Wire { .. })));
+        if cable != s.cable {
+            s.cable = cable;
+            self.link.send(ToServer::Look(cable));
+            if self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_cable = None;
+            }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
@@ -3855,10 +3871,33 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("boiler generator", "Takes 2970 W by shaft, gives up to 2500 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp dim", "Takes 60 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("boiler generator", "Takes 2970 W by shaft, gives up to 2500 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp dim", "Takes 60 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", "Carries up to 3600 W by wire, "),("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
+        }
+    }
+
+    /// ADR 0443: a cable tells its limit until the server reads it; then its flow of its run's limit, its loss, and warming
+    /// or smoking by its heat. A reading for another cell is not shown.
+    #[test]
+    fn the_panel_reads_a_cable() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("copper cable"));
+        let note = |w: &World| looked(w, edit::Look::Block(at), Some(21.5)).note;
+        for (told, says) in [
+            (None, "Carries up to 3600 W by wire, "),
+            (Some((Block { pos: at.pos + IVec3::X, ..at }, 2100.0, 1800.0, 84.0, 0)), "Carries up to 3600 W by wire, "),
+            (Some((at, 2100.4, 1800.0, 84.3, 0)), "Carries 2100 of 1800 W by wire, loses 84 W, "),
+            (Some((at, 2100.4, 1800.0, 84.3, 20)), "Carries 2100 of 1800 W by wire, loses 84 W, warming, "),
+            (Some((at, 2100.4, 1800.0, 84.3, 60)), "Carries 2100 of 1800 W by wire, loses 84 W, smoking, "),
+        ] {
+            w.told_cable = told;
+            let n = note(&w);
+            assert!(n.starts_with(&format!("{says}21.5 °C, hardness")), "{told:?}: {n}");
         }
     }
 

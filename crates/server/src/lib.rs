@@ -319,6 +319,9 @@ struct Client {
     entered: DVec3,
     /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
     watch: Option<DVec3>,
+    /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
+    look: Option<Block>,
+    told_cable: Option<(f32, f32, f32, u8)>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
