@@ -403,15 +403,21 @@ fn a_grapple_gun_pulls_its_player_on_steam() {
 /// The steel boiler's 27 pieces placed by edits round `heart`, its firebox turned `turn`, the last one by the server's own tick; a
 /// safety valve with `valve`; with `intakes` its two intakes (ADR 0430), each inlet holding a full block of water. Its fire burns logs at 170 C.
 fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: usize) {
-    // (its row's ports take a casing first, a safety valve or an intake second)
+    let (v, i) = (BLOCKS.id("safety valve"), BLOCKS.id("boiler intake"));
+    steel_boiler_with(s, heart, turn, |_, m| m == v && valve || m == i && intakes);
+}
+
+/// The steel boiler of `steel_boiler`, each port's cell (its step from the heart) taking the piece `take` says, else a casing.
+fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
+    // (its row's ports take a casing first, a safety valve, an intake or a generator second)
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
-    let pick = |ps: &[engine::multiblocks::Piece]| if ps.iter().any(|q| q.placed(turn) == BLOCKS.id("safety valve")) { valve } else { intakes };
-    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps[if pick(ps) { ps.len() - 1 } else { 0 }].placed(turn))).collect();
+    let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps.iter().rev().find(|q| take(d, q.placed(turn))).unwrap_or(&ps[0]).placed(turn))).collect();
     let mut changed = place.clone();
     for (b, m) in place {
         s.world.set_block(b, m);
     }
     s.boilers(&mut changed);
+    s.note_power(&changed);
     s.note_shafts(&changed);
     s.note_pipes(&changed);
     assert!(engine::boiler::formed(s.world.block(heart)), "formed");
@@ -522,6 +528,80 @@ fn a_steel_boiler_short_of_steam_turns_its_shaft_slower() {
     assert!((45..=55).contains(&told), "told {told} % of its steam");
     let (piped, told) = run(None, true);
     assert!(piped < full && told < 100, "a pipe line on its wall: {piped} rad/s, full {full}, told {told} %");
+}
+
+/// ADR 0434: a steel boiler with a generator in one axle port (with `both`, in each), `lamps` electric lamps on a cable at each one's outer
+/// face; each second for 40 s its inlets topped up to `feed` units (the first, the other empty; None: both full). The watts all gave by wire
+/// over the last 10 s, and the work its shaft's loads took; the server and its boiler's heart and first generator's cells after. Over the
+/// whole run the wire never got more than the shaft gave its generators, less a sixth (2500 of 2970 W).
+fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server, Block, Block) {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    let a = engine::shaft::axis(BLOCKS.id("steel boiler")).unwrap();
+    let (gen, v, i) = (BLOCKS.id("generator"), BLOCKS.id("safety valve"), BLOCKS.id("boiler intake"));
+    steel_boiler_with(&mut s, heart, 0, |d, m| m == gen && (d == a || both && d == -a) || m == v || m == i);
+    let at = |k: i32| Block { pos: heart.pos + a * k, ..heart };
+    assert_eq!(s.world.block(at(1)), BLOCKS.id("boiler generator"), "formed");
+    let sides: &[i32] = if both { &[1, -1] } else { &[1] };
+    let edits: Vec<(Block, u16)> = sides.iter().flat_map(|&sd| (2..3 + lamps).map(move |k| (at(sd * k), BLOCKS.id(if k == 2 { "copper cable" } else { "electric lamp" })))).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    let (mut made, mut used) = (0.0, 0.0);
+    for k in 0..40 {
+        s.pipe_net();
+        for (n, c) in inlets.iter().enumerate() {
+            let u = s.pipes.net.units(*c).unwrap();
+            s.pipes.net.add(*c, feed.map_or(engine::pipes::TANK, |f| if n == 0 { f } else { 0 }) - u);
+        }
+        if k == 30 {
+            (made, used) = (s.power_ledger().made, s.shaft_ledger().used);
+        }
+        wait(&mut s, 1.0);
+    }
+    let (watts, work) = ((s.power_ledger().made - made) / 10.0, s.shaft_ledger().used - used);
+    eprintln!("lamps {lamps} feed {feed:?} both {both}: {watts} W by wire, {} rad/s, shaft loads took {work} J in 10 s", s.shaft_speed(heart));
+    let (wire, shaft) = (s.power_ledger().made, s.shaft_ledger().used);
+    assert!(wire <= shaft * 2500.0 / 2970.0 * 1.005 + 10.0, "{wire} J by wire of {shaft} J by shaft");
+    (watts, work, s, heart, at(1))
+}
+
+/// ADR 0434: a full steel boiler's generator with 50 lamps (3000 W) asking gives its 2500 W, its boiler at its best point (half its
+/// speed); with only a cable on it nothing asks, and it is no load on the shaft. Its load follows its speed, so fed half its water it
+/// still turns and gives a share (about 1100 W at 0.5 rad/s), and a generator at each end, both asked, share the boiler.
+#[test]
+fn a_steel_boilers_generator_gives_2500_w_by_wire() {
+    let (watts, work, s, heart, _) = generator_run(50, None, false);
+    assert!((watts - 2500.0).abs() < 0.02 * 2500.0, "{watts} W");
+    assert!((s.shaft_speed(heart) - 0.75).abs() < 0.02, "its best point: {} rad/s", s.shaft_speed(heart));
+    assert!(work > 0.0);
+    let (watts, work, ..) = generator_run(0, None, false);
+    assert_eq!((watts, work), (0.0, 0.0), "nothing asks: no load");
+    let (half, ..) = generator_run(50, Some(45), false);
+    assert!((900.0..1300.0).contains(&half), "half fed: {half} W");
+    let (two, _, s, heart, _) = generator_run(50, None, true);
+    assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
+}
+
+/// ADR 0434: the boiler parted, its generator is a generator piece again, no part of a shaft or the wires: its lamps get nothing.
+#[test]
+fn a_parted_boiler_leaves_its_generator_and_no_power() {
+    let (_, _, mut s, heart, gen) = generator_run(50, None, false);
+    let corner = Block { pos: heart.pos + glam::IVec3::new(1, 1, 0), ..heart };
+    s.world.set_block(corner, AIR);
+    let mut changed = vec![(corner, AIR)];
+    s.boilers(&mut changed);
+    s.note_power(&changed);
+    s.note_shafts(&changed);
+    s.note_pipes(&changed);
+    assert_eq!(s.world.block(gen), BLOCKS.id("generator"));
+    wait(&mut s, 2.0);
+    let made = s.power_ledger().made;
+    wait(&mut s, 5.0);
+    assert_eq!(s.power_ledger().made, made, "no power");
 }
 
 /// What a steel boiler's second of boiling costs (`boil`: its pattern's cells looked at, its inlets taken from, its shares told), a call.

@@ -40,8 +40,9 @@ pub enum Kind {
     Rail,
     /// A portable boiler's piston: with steam up, `torque` N m standing, falling evenly to nothing at `speed` rad/s.
     Engine { torque: f64, speed: f64 },
-    /// Takes `torque` N m while it works; full rate at `speed` rad/s.
-    Load { torque: f64, speed: f64 },
+    /// Takes `torque` N m while it works; full rate at `speed` rad/s. One that `follows` its speed (a generator's back-EMF, ADR 0434)
+    /// takes its torque times its rate, nothing standing.
+    Load { torque: f64, speed: f64, follows: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +95,7 @@ struct Row {
     torque: Option<f64>,
     speed: Option<f64>,
     ratio: Option<f64>,
+    follows: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +118,9 @@ impl Parts {
                 _ => Err(format!("{who}: {what} is a number over 0")),
             };
             let (wheel, load) = (r.radius.is_some() || r.width.is_some() || r.dip.is_some(), r.torque.is_some() || r.speed.is_some());
+            if r.follows.is_some() && r.kind != "load" {
+                return Err(format!("{who}: only a load follows its speed"));
+            }
             if r.ratio.is_some() != (r.kind == "step") {
                 return Err(format!("{who}: a step gear has a ratio, and no other part"));
             }
@@ -128,7 +133,7 @@ impl Parts {
                 "rail" if !load && !wheel => Kind::Rail,
                 "step" if !load && !wheel => Kind::Step { ratio: pos(r.ratio, "ratio")? },
                 "engine" if !wheel => Kind::Engine { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
-                "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")? },
+                "load" if !wheel => Kind::Load { torque: pos(r.torque, "torque")?, speed: pos(r.speed, "speed")?, follows: r.follows.unwrap_or(false) },
                 "wheel" | "shaft" | "upright" | "gearbox" | "belt" | "rail" | "step" | "engine" | "load" => return Err(format!("{who}: a number another kind of part has")),
                 k => return Err(format!("{who}: no kind '{k}' (wheel, shaft, upright, gearbox, belt, rail, step, engine, load)")),
             };
@@ -183,7 +188,9 @@ pub fn joins(id: u16, d: IVec3) -> bool {
 /// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
 /// nothing). The networks' rule, and `links::linked`'s for shafts.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    joins(a, d) && joins(b, -d)
+    // (a load formed in a multiblock, the steel boiler's generator, is joined to the heart only: no shaft runs on out of it, ADR 0434)
+    let inner = |x: u16, y: u16| !(SHAFTS.of(x).is_some_and(Part::load) && crate::multiblocks::formed(x).is_some()) || crate::multiblocks::heart(y).is_some_and(|h| h.2);
+    joins(a, d) && joins(b, -d) && inner(a, b) && inner(b, a)
 }
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
@@ -278,7 +285,7 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
         _ => 0.0,
     }).sum();
     let load: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
-        (Kind::Load { torque, .. }, Now::Load { working: true }) => torque,
+        (Kind::Load { torque, speed, follows }, Now::Load { working: true }) => if follows { torque * (omega * r / speed).min(1.0) } else { torque },
         _ => 0.0,
     }).sum();
     let friction: f64 = parts.iter().map(|p| p.0.friction * p.2).sum();
@@ -477,6 +484,39 @@ mod tests {
         let nets = networks(&cells);
         assert_eq!(nets[0], [0, 1, 2, 3, 5].map(|k| (k, 1.0)), "{nets:?}");
         assert_eq!(nets.len(), 4, "{nets:?}");
+    }
+
+    /// ADR 0434: the steel boiler's generator is a load joined to the boiler's heart only: its shaft does not run on out of the boiler,
+    /// to a shaft in line past it or beside it; a dynamo, no multiblock's piece, still takes a shaft on any of its four sides.
+    #[test]
+    fn the_boilers_generator_is_joined_to_its_heart_only() {
+        let id = |n: &str| BLOCKS.id(n);
+        let a = axis(id("steel boiler")).unwrap();
+        let shaft = if axis(id("wooden shaft")) == Some(a) { "wooden shaft" } else { "wooden shaft 1" };
+        let g = id("boiler generator");
+        assert!(part("boiler generator").load());
+        assert!(linked(g, id("steel boiler"), -a) && linked(id("steel boiler"), g, a), "the heart's axle");
+        assert!(!linked(g, id(shaft), a) && !linked(id(shaft), g, -a), "no shaft past it");
+        // (a firebox not formed is a heart placed, no boiler: no more than a shaft)
+        let firebox = if axis(id("steel firebox")) == Some(a) { "steel firebox" } else { "steel firebox 1" };
+        assert!(!linked(g, id(firebox), a) && !linked(id(firebox), g, -a), "no lone firebox past it");
+        assert!(linked(id("dynamo"), id(shaft), a));
+    }
+
+    /// ADR 0434: the boiler's generator follows its speed (its torque times its rate, nothing standing), so a boiler at 40 % of its
+    /// steam, whose 3200 N m standing never passes a plain load of its 3960 N m, starts it and turns it at a share of its speed.
+    #[test]
+    fn a_following_load_starts_under_a_weak_engine() {
+        let (b, g) = (part("steel boiler"), part("boiler generator"));
+        let Kind::Load { torque, speed, .. } = g.kind else { panic!("{g:?}") };
+        let plain = Part { kind: Kind::Load { torque, speed, follows: false }, ..g.clone() };
+        let run = |load: &Part| {
+            let parts = [(b, Now::Engine { steam: 0.4 }, 1.0), (load, Now::Load { working: true }, 1.0)];
+            (0..2000).fold(0.0, |w, _| step(w, &parts, 0.05).0)
+        };
+        assert_eq!(run(&plain), 0.0, "a plain load holds it still");
+        let w = run(g);
+        assert!(w > 0.2 && w < speed, "following: {w} rad/s");
     }
 
     /// A gearbox joins a shaft's end on each of its four sides, so a line goes round a corner and branches: what is

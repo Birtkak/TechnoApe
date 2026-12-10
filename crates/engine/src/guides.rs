@@ -365,7 +365,7 @@ wait = 1.0
         assert!(g.of.contains(&"steel firebox".to_string()) && g.of.contains(&"safety valve".to_string()));
         assert!(g.steps[0].text.contains("8 x boiler casing") && g.steps[0].text.contains("1 x steel firebox"), "{}", g.steps[0].text);
         let ports: Vec<&str> = g.steps[3].callouts.iter().map(|c| c.text.as_str()).collect();
-        assert!(ports.contains(&"boiler casing or safety valve") && ports.contains(&"boiler casing or boiler intake"), "{ports:?}");
+        assert!(ports.contains(&"boiler casing or safety valve") && ports.contains(&"boiler casing or boiler intake") && ports.contains(&"boiler casing or generator"), "{ports:?}");
         let last = g.scene(g.steps.len() - 1, f32::INFINITY);
         assert_eq!(last.cells.len(), 27);
         assert_eq!(last.cells[&[1, 0, 1]].0, BLOCKS.id("steel boiler"));

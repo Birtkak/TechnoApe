@@ -149,15 +149,15 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     }
     match look {
         edit::Look::Block(b) => {
-            // (any cell of a steel boiler is the boiler)
-            let b = engine::multiblocks::of(w, b).unwrap_or(b);
+            // (any cell of a steel boiler is the boiler, but its generator, which tells its own power, ADR 0434)
+            let b = if engine::power::MACHINES.of(w.block(b)).is_some() { b } else { engine::multiblocks::of(w, b).unwrap_or(b) };
             let m = w.block(b);
             let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
             let power = match engine::shaft::SHAFTS.of(m).map(|p| p.kind) {
                 // (its torque falls evenly to nothing at `speed`, so it gives most at half of it)
                 Some(engine::shaft::Kind::Engine { torque, speed }) => format!("Gives up to {:.0} W by shaft, ", torque * speed / 4.0),
-                Some(engine::shaft::Kind::Load { torque, speed }) => format!("Takes {:.0} W by shaft, ", torque * speed),
+                Some(engine::shaft::Kind::Load { torque, speed, .. }) => format!("Takes {:.0} W by shaft, ", torque * speed),
                 _ => String::new(),
             };
             // (and what a wire carries from it or to it, ADR 0402)
@@ -3843,7 +3843,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("boiler generator", "Takes 2970 W by shaft, gives up to 2500 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", ""), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
@@ -3883,6 +3883,10 @@ mod looked_tests {
         assert_eq!(boiler_water(&w, b), Some(60));
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.contains("water 60 %, at full power, "), "{note}");
+        // (a generator in its axle port tells its own power, not the boiler's, ADR 0434)
+        let a = engine::shaft::axis(w.block(b)).unwrap();
+        let note = looked(&w, edit::Look::Block(Block { pos: b.pos + a, ..b }), Some(21.5)).note;
+        assert!(note.starts_with("Takes 2970 W by shaft, gives up to 2500 W by wire, "), "{note}");
         w.set_block(inlets[0], BLOCKS.id("boiler wall"));
         w.set_block(inlets[1], BLOCKS.id("boiler wall"));
         assert_eq!(boiler_water(&w, b), None, "no intake");

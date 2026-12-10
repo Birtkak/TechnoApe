@@ -1559,6 +1559,13 @@ grid = ["P", "C"]
 key = { P = "copper pipe", C = "boiler casing" }
 out = ["boiler intake", 1]
 
+# The steel boiler's generator (ADR 0434): two dynamos on a casing, wired together (taste default).
+[[recipe]]
+name = "generator"
+grid = ["DCD", "W W"]
+key = { D = "dynamo", C = "boiler casing", W = "copper wire" }
+out = ["generator", 1]
+
 [[recipe]]
 name = "pump"
 grid = ["BGB", "PKP", " P "]

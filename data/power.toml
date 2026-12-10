@@ -52,6 +52,12 @@ block = "dynamo"
 kind = "dynamo"
 watts = 200.0
 
+# The steel boiler's generator (ADR 0434): its shaft's 3000 W less a sixth, as the dynamo's.
+[[machine]]
+block = "boiler generator"
+kind = "dynamo"
+watts = 2500.0
+
 # The vacuum pump (ADR 0402): draws only while it has a tube to empty, and works at the share of this it gets. A dynamo behind one step gear
 # (about 165 W) runs it and a lamp (taste default).
 [[machine]]

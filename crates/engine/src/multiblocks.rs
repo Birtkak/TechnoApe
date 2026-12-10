@@ -372,15 +372,17 @@ mod tests {
         }
     }
 
-    /// A port takes each of its pieces: the steel boiler's two cells over its fire doors a casing or an intake (ADR 0430), its top middle
-    /// a casing or a safety valve, each formed into its own block.
+    /// A port takes each of its pieces: the steel boiler's axle ends a casing or a generator (ADR 0434), its two cells over its fire doors a
+    /// casing or an intake (ADR 0430), its top middle a casing or a safety valve, each formed into its own block.
     #[test]
     fn a_port_takes_each_of_its_pieces() {
         let p = MULTIBLOCKS.named("steel boiler").unwrap();
         let name = |m: u16| BLOCKS.get(m).unwrap().name.as_str();
         let ports: Vec<(IVec3, Vec<(&str, &str)>)> = p.cells(0).filter(|c| c.1.len() > 1).map(|(d, ps)| (d, ps.iter().map(|q| (name(q.placed(0)), name(q.formed(0)))).collect())).collect();
         let (intake, valve) = (vec![("boiler casing", "boiler wall"), ("boiler intake", "boiler inlet")], vec![("boiler casing", "boiler wall"), ("safety valve", "boiler valve")]);
-        assert_eq!(ports, [(IVec3::new(0, -1, 1), intake.clone()), (IVec3::new(0, 1, 1), intake), (IVec3::new(0, 0, 2), valve)]);
+        let generator = vec![("boiler casing", "boiler axle"), ("generator", "boiler generator")];
+        let want = [(IVec3::new(-1, 0, 0), generator.clone()), (IVec3::new(1, 0, 0), generator), (IVec3::new(0, -1, 1), intake.clone()), (IVec3::new(0, 1, 1), intake), (IVec3::new(0, 0, 2), valve)];
+        assert_eq!(ports, want);
         for (d, ps) in p.cells(0).filter(|c| c.1.len() > 1) {
             for k in 0..ps.len() {
                 let (mut w, b) = small();
@@ -517,7 +519,7 @@ mod tests {
         assert!(bad("placed = \"steel firebox\"", "plaed = \"steel firebox\"").contains("plaed"), "an unknown key is an error");
         assert!(bad("heart = \"H\"", "hearth = \"H\"").contains("hearth"));
         assert!(bad("formed = \"boiler axle\"", "formed = \"boiler casing\"").contains("does not drop"));
-        assert!(bad("A = { placed", "B = { placed").contains("letter 'A'"));
+        assert!(bad("A = [{ placed", "B = [{ placed").contains("letter 'A'"));
         let twice = format!("{text}\n{}", &text[text.find("[[multiblock]]").unwrap()..].replace("name = \"steel boiler\"", "name = \"other\""));
         assert!(Multiblocks::parse(&twice, &BLOCKS).err().unwrap_or_default().contains("is in 'steel boiler' too"), "no formed block in two patterns");
         let hearts = "[[multiblock]]\nname = \"x\"\nheart = \"H\"\nlayers = [\"HC\"]\n[multiblock.key]\nH = { placed = \"boiler casing\", formed = \"boiler wall\" }\nC = { placed = \"boiler casing\", formed = \"boiler axle\" }\n";
