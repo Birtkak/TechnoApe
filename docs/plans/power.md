@@ -45,12 +45,12 @@ a time writes in the server and the engine's world, so the parts are not built s
 - [x] Thick cable and the bus bar beside today's thin cable (ADR 0439)
 - [x] A cable over its limit heats, smokes, melts and can set fire to what burns beside it (ADR 0440)
 - [x] Short supply: every machine slows alike and lamps dim (ADR 0442)
-- [ ] A cable looked at reads its flow, its limit and its loss, in watts
+- [x] A cable looked at reads its flow, its limit and its loss, in watts (ADR 0443)
 
 ## 6. The journal and the guides
-- [ ] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the
+- [x] `steel-boiler`, `pipes-gauges-pumps`, `portable-boiler`, `copper-cable`, `electric-lamp`, `dynamo`; entries for pipes, the
       generator piece, the two new cables
-- [ ] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
+- [x] `copper-cable` and `wire-drawer` name the rubber the cable takes since ADR 0412 (wrong today, apart from this list)
 
 ## Open
 The voltage behind the watts (240 V, never shown); whether

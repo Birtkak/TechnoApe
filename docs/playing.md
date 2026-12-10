@@ -199,7 +199,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):
   `solar panel`, `solar tracker`, `electric flywheel`, `electric lamp`, `copper cable` (and the `thick cable` and `bus bar`, which carry more); put them face to face (or joined by
   cable) and they are one network: the lamp lights full with nearly all of its 60 W, dim from about a fifth (ADR 0442), from the panels by day and the
-  flywheel by night. No keys: place them as any block (creative or `/give solar_tracker 4`). In the bloomery:
+  flywheel by night. A cable looked at reads what it carries of its limit and what it loses, and warming or smoking when hot
+  (`Carries 2100 of 3600 W by wire, loses 84 W, `; ADR 0443); a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
   ingots a rare earth magnet; mare regolith helium-3.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,

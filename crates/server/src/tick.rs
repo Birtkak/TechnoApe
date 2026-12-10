@@ -203,6 +203,8 @@ impl Server {
                 spectator: false,
                 entered: DVec3::ZERO,
                 watch: None,
+                look: None,
+                told_cable: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -536,6 +538,7 @@ impl Server {
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
+                    Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
                     // each map once a connection: asked again while (or after) it goes, the ask is ignored
@@ -760,6 +763,7 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
+        self.tell_cables();
         self.note_pipes(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
