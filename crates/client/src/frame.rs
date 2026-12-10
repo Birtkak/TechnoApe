@@ -2084,9 +2084,10 @@ impl App {
                                     g[k].push(*x as f32);
                                 }
                             }
-                            if gbsplit {
-                                // the G-buffer's draw groups: from its start (1) through slots 8..19 to its end (2)
-                                let at: Vec<u64> = [v[1]].into_iter().chain(v[8..8 + crate::gpu::GB_STAGES.len() - 1].iter().copied()).chain([v[2]]).collect();
+                            // the G-buffer's draw groups: from its start (1) through slots 8..18 to its end (2); a slot never
+                            // written (the Studio's bare view draws no land) reads 0
+                            let at: Vec<u64> = if gbsplit { [v[1]].into_iter().chain(v[8..8 + crate::gpu::GB_STAGES.len() - 1].iter().copied()).chain([v[2]]).collect() } else { Vec::new() };
+                            if gbsplit && !at.contains(&0) {
                                 let gb = &mut self.samples.gb_st;
                                 gb.resize(crate::gpu::GB_STAGES.len(), Vec::new());
                                 for k in 0..crate::gpu::GB_STAGES.len() {
@@ -2108,7 +2109,8 @@ impl App {
         // (its own handle of the query set: `gpu` is taken again below when the TLAS grows)
         let ts_qs = gpu.ts.as_ref().map(|t| t.0.clone());
         let stamp = |enc: &mut wgpu::CommandEncoder, k: usize| {
-            if let (Some(i), Some(qs)) = (ts_use, &ts_qs) {
+            // (slots 8.. are `gbsplit=1`'s alone)
+            if let (Some(i), Some(qs), true) = (ts_use, &ts_qs, k < 8 || gbsplit) {
                 enc.write_timestamp(qs, (i * TS_N + k) as u32);
             }
         };
@@ -2459,8 +2461,10 @@ impl App {
         }
         stamp(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
-            enc.resolve_query_set(qs, (i * TS_N) as u32..((i + 1) * TS_N) as u32, resolve, (i * 256) as u64);
-            enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (TS_N * 8) as u64);
+            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
+            let n = if gbsplit { 8 + crate::gpu::GB_STAGES.len() - 1 } else { 8 };
+            enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
+            enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
             self.ts_frames[i] = self.streamer.frame;
         }
         // a shot waits exactly SHOT_FRAMES frames after loading, whatever the clock says: the bounce light settles

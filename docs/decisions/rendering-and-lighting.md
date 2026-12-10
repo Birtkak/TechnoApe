@@ -565,6 +565,17 @@ waits for its slowest lane, so only fewer warps tracing helps); dropping lamp ra
 the picture).
 Open: the lamps' rays in the bounce's hits and on the water (about 3.4 ms of the same view) are still traced a pixel.
 
+### Small light texels through the table where lamps reach; the water's lamps by one ray [0443, 2026-12-10]
+Where the lamp grid's cell of a light texel's middle holds a lamp, a texel of one to two pixels goes through 0433's
+table too (`tl_worth`, `lamps_reach`); elsewhere the two-pixel rule holds, since a look-up costs about what the sun's
+rays do (the forest view, no lamp: the wider rule everywhere cost 1.2 ms more than it saved). The table holds 512K
+texels in 2M slots (57 MB). The water lights each lamp with one shadow ray to its nearest point, as a bounce's hit does
+(`lamp_one`): a lamp's soft edge does not show on rippled water. `tl=1` and `wl=0` keep the old paths. Measured with
+`gbsplit=1`, which cuts the G-buffer pass after each draw group and times it (`gb_p50`).
+Alternatives rejected: the cutout blocks' and the fluff's texels asked for too (sim: their request pass cost 0.4 ms for
+0.15 saved); a depth prepass and the table for the far land (forest: +0.4 ms).
+Open: the bounce's lamp rays (one a lamp already) and the models' light (1.4 ms on the torch view) are a pixel each.
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
