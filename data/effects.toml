@@ -1034,3 +1034,57 @@ look = "square"
 face = "puff"
 gradient = [[0.0, "snow light"], [1.0, "stone light"]]
 noise = { strength = 1.0, scale = 0.6, speed = 0.8 }
+
+# ---- the machines at work (docs/plans/model-polish.md): lasting rows a model's `working` state plays ----
+# the crusher's jaws: stone dust puffing out of its hopper and drifting off
+# (from the top of its cell, and no `ground`: a particle born in a solid cell dies at once)
+[[effect]]
+name = "grit"
+rate = 10
+start = "box"
+box = [0.5, 0.1, 0.5]
+speed = [0.1, 0.4]
+up = 0.3
+gravity = 0.05
+drag = 1.5
+life = [1.0, 1.8]
+size = [0.08, 0.16]
+size_curve = [[0.0, 0.5], [1.0, 1.8]]
+shrink = 0.5
+look = "square"
+face = "puff"
+gradient = [[0.0, "stone light"], [1.0, "stone"]]
+noise = { strength = 0.4, scale = 0.5, speed = 0.5 }
+
+# the sawmill's blade: sawdust thrown off the cut, falling
+[[effect]]
+name = "sawdust"
+rate = 24
+start = "cone"
+angle = 35
+dir = [0.0, 0.3, 1.0]
+speed = [0.6, 1.4]
+gravity = 0.6
+drag = 1.2
+ground = "die"
+life = [0.6, 1.2]
+size = [0.02, 0.04]
+shrink = 0.5
+look = "square"
+gradient = [[0.0, "oak wood lit"], [1.0, "oak wood"]]
+
+# a water wheel's paddles: drops thrown off the top of the wheel, splashing where they land
+[[effect]]
+name = "wheel spray"
+rate = 18
+start = "box"
+box = [0.8, 0.1, 0.8]
+speed = [0.5, 1.2]
+up = 0.8
+ground = "die"
+life = [1.0, 1.5]
+size = [0.03, 0.05]
+look = "square"
+face = "flight"
+gradient = [[0.0, "blue lamp light"], [1.0, "blue lamp"]]
+then = "splash"

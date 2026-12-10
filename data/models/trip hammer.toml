@@ -321,7 +321,7 @@ key = [
   { part = "helve", t = 3.887, turn = [0.0, 0, 0] },
   { part = "helve", t = 4.0, turn = [0.0, 0, 0] },
 ]
-event = [{ t = 1.22, sound = "hammer.strike", point = "anvil" }, { t = 2.553, sound = "hammer.strike", point = "anvil" }, { t = 3.887, sound = "hammer.strike", point = "anvil" }]
+event = [{ t = 1.22, sound = "hammer.strike", effect = "sparks", point = "anvil" }, { t = 2.553, sound = "hammer.strike", effect = "sparks", point = "anvil" }, { t = 3.887, sound = "hammer.strike", effect = "sparks", point = "anvil" }]
 
 [[state]]
 name = "working"
