@@ -643,7 +643,10 @@ impl Registry {
             if r.seat_h.is_some_and(|h| !(0.0..=1.0).contains(&h)) || r.seat_h.is_some() && !r.seat {
                 return Err(format!("block '{}': seat_h is 0..1 m in its cell, on a seat", r.name));
             }
-            if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 || r.cools.is_some() && (r.radiates <= 0.0 || !(r.cools_at < r.radiates)) {
+            if r.cools.is_some() != (r.cools_at != 0.0) || r.cools.is_some() && !(r.cools_at < r.radiates) {
+                return Err(format!("block '{}': cools and cools_at together, under what it radiates", r.name));
+            }
+            if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
             if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || (!r.solid && r.hardness == 0.0) || r.falls) {

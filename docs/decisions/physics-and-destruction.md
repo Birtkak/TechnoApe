@@ -176,6 +176,8 @@ physics for every cell, the server's heat map (0361's, no longer the heat gun's 
   under `cools_at` becomes its `cools` block, its heat kept: magma under lava's freeze point (1000 C) a glowing crust,
   a crust under 400 C basalt (a taste default).
 - A cell that passes nothing on (ice at its melt taking latent heat) is kept, not forgotten as near its rest.
+- shortcut: a hot block's phase change gives off no latent heat; a cooled crust forgotten from a full map is found again
+  at its own heat. Heat saved before this is read over the place's rest, not the ambient (a few kelvin).
 Open: the developer asked for oceans of real lava and stone that becomes magma on a melted world; 0404 leaves no sea
 and melts the top two layers. Lava seas are a change to 0404 (a generated lava column over each melted sea floor, as a
 crater's lake) and wait for the developer's word. Heat between a fluid and a solid (lava on ice) is not conducted:

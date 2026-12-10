@@ -934,6 +934,9 @@ fn magma_beside_ice_melts_it_and_gives_its_heat() {
     assert!(melted, "the ice melted");
     assert!(s.dev_heat.contains_key(&ground), "the magma is held");
     assert!(s.dev_heat_at(ground) < 1099.0, "the magma gave heat: {}", s.dev_heat_at(ground));
+    // (the review of 8694d53d: magma beside held magma joined as rock at rest, its 1100 C lost, and crusted over)
+    let cold: Vec<_> = s.dev_heat.keys().filter(|b| s.dev_heat_at(**b) < 900.0 && (b.pos - ground.pos).abs().max_element() <= 2).map(|b| (b.pos - ground.pos, s.dev_heat_at(*b))).collect();
+    assert!(cold.iter().all(|c| c.0.z > 1 || c.0 == glam::IVec3::Z), "the pocket's magma kept its heat: {cold:?}");
 }
 
 /// ADR 0436: held magma cooled under lava's freeze point is a glowing crust, and under 400 C basalt; its heat kept.

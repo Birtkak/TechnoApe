@@ -382,7 +382,6 @@ impl Server {
         // (each block's asked once a step)
         let mut props: FxMap<u16, (f64, f64, f64)> = FxMap::default();
         let mut of = |m: u16| *props.entry(m).or_insert_with(|| heat_props(m));
-        let amb = engine::liquid::AMBIENT as f64;
         let mut cells: Vec<(Block, f64)> = self.dev_heat.iter().filter(|(b, _)| part.is_none_or(|p| heat_part(**b) == p)).map(|(b, e)| (*b, *e)).collect();
         cells.sort_unstable_by_key(|c| key(c.0));
         let w = &self.world;
@@ -396,19 +395,24 @@ impl Server {
             }
             solid
         });
-        // a hot block beside a held cell of another temperature joins the map at its own heat (ADR 0436): it is
-        // stepped from the next step on
-        let mut joins: Vec<(Block, f64)> = Vec::new();
+        // a hot block beside a held cell of another temperature joins the map at its own heat (ADR 0436), before
+        // the step, so it flows by it at once; one within `SPREAD_K` of it passes nothing and is left out
+        let mut joins: FxMap<Block, f64> = FxMap::default();
         for &(a, e) in &cells {
             let t = w.rest_temp(a, None) + e / of(w.block(a)).1;
             for b in beside(w, a) {
                 let mb = w.block(b);
-                if self.dev_heat.contains_key(&b) || joins.iter().any(|j| j.0 == b) {
+                if self.dev_heat.contains_key(&b) || joins.contains_key(&b) {
                     continue;
                 }
                 if let Some(eb) = hot_heat(w, b, mb).filter(|&eb| (w.rest_temp(b, None) + eb / of(mb).1 - t).abs() > SPREAD_K) {
-                    joins.push((b, eb));
+                    joins.insert(b, eb);
                 }
+            }
+        }
+        for (b, e) in joins {
+            if self.dev_heat.len() < HEAT_CELLS * 9 / 10 {
+                self.dev_heat.insert(b, e);
             }
         }
         let mut delta: FxMap<Block, f64> = FxMap::default();
@@ -418,8 +422,10 @@ impl Server {
             for b in beside(w, a) {
                 let mb = w.block(b);
                 let q = if !BLOCKS.solid(mb) {
-                    // (through half a block of itself to its open face)
-                    let lost = engine::liquid::surface(amb + t, amb, 0.5 / (ka * HEAT_PACE), ROCK_E) * LIGHT * dt;
+                    // (through half a block of itself to its open face; from the place's own rest, the air's at a
+                    // top cell: magma in -180 C air radiates as 1100 C into -180 C, ADR 0436)
+                    let ra = w.rest_temp(a, None);
+                    let lost = engine::liquid::surface(ra + t, ra, 0.5 / (ka * HEAT_PACE), ROCK_E) * LIGHT * dt;
                     *delta.entry(a).or_default() -= lost;
                     faces += lost;
                     continue;
@@ -430,6 +436,9 @@ impl Server {
                     }
                     let (kb, cb, mb_most) = of(mb);
                     conductance(ka, ca, kb, cb, dt) * (t - (eb / cb).min(mb_most + chill(w, b))) * dt
+                } else if hot_heat(w, b, mb).is_some() {
+                    // (a hot block not joined is within `SPREAD_K` of this one: nothing passes)
+                    continue;
                 } else {
                     let (kb, cb, _) = of(mb);
                     let q = conductance(ka, ca, kb, cb, dt) * t * dt;
@@ -447,11 +456,6 @@ impl Server {
         }
         let mut delta: Vec<(Block, f64)> = delta.into_iter().collect();
         delta.sort_unstable_by_key(|c| key(c.0));
-        for (b, e) in joins {
-            if self.dev_heat.len() < HEAT_CELLS {
-                self.dev_heat.insert(b, e);
-            }
-        }
         let mut melted = 0.0;
         // (each block's melt asked once a step)
         let mut melts: FxMap<u16, f64> = FxMap::default();
