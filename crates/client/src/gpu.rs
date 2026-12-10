@@ -306,8 +306,8 @@ pub(crate) const MOON_LIGHT: Vec3 = Vec3::new(0.12, 0.14, 0.18);
 pub(crate) const MAX_LAMPS: usize = 1024;
 /// The light texels' table (shader.wgsl `tl_request`, ADR 0433): its hash slots (a power of two) and the texels it
 /// holds; as shader.wgsl's TL_SLOTS and TL_TEXELS
-pub(crate) const TL_SLOTS: usize = 1 << 20;
-pub(crate) const TL_TEXELS: usize = 1 << 18;
+pub(crate) const TL_SLOTS: usize = 1 << 21;
+pub(crate) const TL_TEXELS: usize = 1 << 19;
 /// A texel's place in the table: key, point, normal, tilt, light (shader.wgsl `TlEnt`)
 const TL_ENT_BYTES: usize = 80;
 /// The clouds' map's side in texels (clouds.wgsl CL_TEX): the most air columns a face edge.

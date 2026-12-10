@@ -1903,8 +1903,9 @@ impl App {
         g.n_lamps[0] = lamps.len() as u32;
         // the light texels' table this frame (ADR 0433), with the land's depth prepass; `tl=0` lights every pixel
         // itself. The shader looks in the table only when it was filled this frame (n_lamps.w)
-        let tl = self.args.get("tl", 1) == 1 && self.args.get("prepass", 1) == 1 && !self.view.as_ref().is_some_and(|v| v.bare);
-        g.n_lamps[3] = tl as u32;
+        let tlv = self.args.get("tl", 2);
+        let tl = tlv >= 1 && self.args.get("prepass", 1) == 1 && !self.view.as_ref().is_some_and(|v| v.bare);
+        g.n_lamps[3] = if tl { tlv as u32 } else { 0 };
         g.n_lamps[1] = self.gi.as_ref().unwrap().frame() as u32;
         // the far points `fs_sky` loops (ADR 0359)
         g.n_lamps[2] = far_points.len() as u32;

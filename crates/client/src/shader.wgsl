@@ -778,8 +778,8 @@ fn lit_point(i: VOut, fpx: f32) -> LitPt {
 struct TlEnt { key: vec4u, at: vec4f, ln: vec4f, bn: vec4f, r: vec4f };
 @group(0) @binding(31) var<storage, read_write> tl_ent: array<TlEnt>;
 // slots (a power of two) and texels; gpu.rs TL_SLOTS and TL_TEXELS
-const TL_SLOTS: u32 = 1048576u;
-const TL_TEXELS: u32 = 262144u;
+const TL_SLOTS: u32 = 2097152u;
+const TL_TEXELS: u32 = 524288u;
 // the slots tried from a texel's own on
 const TL_PROBE: u32 = 8u;
 fn tl_hash(k: vec4u) -> u32 {
@@ -828,8 +828,19 @@ fn tl_find(key: vec4u, l: ptr<function, Light>) -> bool {
 }
 // whether a pixel's texel goes through the table: lit at the texel's middle, and the light texel two pixels or
 // more across (smaller ones gain little from it and would fill it; the far land, drawn without a depth prepass,
-// never asks, so it does not look either)
-fn tl_worth(lp: LitPt, fpx: f32) -> bool { return lp.ok && lp.k > 0.0 && lp.k * fpx < 0.5; }
+// never asks, so it does not look either). Where lamps reach (`tl=2`, ADR 0443) one of one to two pixels too: a
+// lamp's shadow rays cost more than the table's look-up, which does not pay for the sun's alone
+fn tl_worth(lp: LitPt, fpx: f32) -> bool {
+    if (!lp.ok || lp.k <= 0.0) { return false; }
+    return lp.k * fpx < 0.5 || (g.n_lamps.w >= 2u && lamps_reach(lp.at));
+}
+// any lamp in the lamp grid's cell of a point (`light`'s own test, before its distance and side tests)
+fn lamps_reach(p: vec3f) -> bool {
+    let gc = vec3i(floor(p / LAMP_CELL)) + LAMP_G / 2;
+    if (g.n_lamps.x == 0u || any(gc < vec3i(0)) || any(gc >= vec3i(LAMP_G))) { return false; }
+    let ci = u32((gc.z * LAMP_G + gc.y) * LAMP_G + gc.x);
+    return lamp_cells[ci + 1u] > lamp_cells[ci];
+}
 // a land pixel asks for its texel; after the depth prepass, so only what is seen asks
 @fragment
 @early_depth_test(force)
