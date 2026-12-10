@@ -8232,7 +8232,7 @@ fn a_saved_worlds_tick_parts() {
     s.tick();
     c.send(ToServer::hello(name));
     let mut parts: BTreeMap<&'static str, Vec<f32>> = BTreeMap::new();
-    let mut total = Vec::new();
+    let (mut total, mut edits) = (Vec::new(), Vec::new());
     for _ in 0..n {
         let t0 = std::time::Instant::now();
         s.tick();
@@ -8242,8 +8242,16 @@ fn a_saved_worlds_tick_parts() {
                 parts.entry(k).or_default().push(ms);
             }
         }
-        while let Recv::Msg(_) = c.try_recv() {}
+        // the edits sent a tick after the join's (a melt that never settles sends some every tick)
+        let mut sent = 0;
+        while let Recv::Msg(m) = c.try_recv() {
+            if let ToClient::Edits(e) = m {
+                sent += e.len();
+            }
+        }
+        edits.push(sent);
     }
+    eprintln!("edits sent a tick: {:?}", &edits[edits.len().min(5)..]);
     total.sort_by(f64::total_cmp);
     eprintln!("ticks {n}: median {:.1} ms, max {:.1}; gas cells {}, edits {}", total[n / 2], total[n - 1], s.gas.len(), s.world.edit_count);
     let mut top: Vec<_> = parts.into_iter().map(|(k, v)| (k, v.iter().sum::<f32>() / n as f32, v.iter().copied().fold(0.0, f32::max))).collect();

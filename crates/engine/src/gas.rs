@@ -163,6 +163,8 @@ const UP: usize = 4;
 const DOWN: usize = 5;
 
 type Pos = (Col, i32);
+/// Columns' air runs (`Ground::gaps`) asked once and kept while nothing is edited: a batch's.
+pub type Runs = FxMap<Col, Vec<(i32, i32)>>;
 
 #[derive(Clone, Debug)]
 pub struct Cell {
@@ -266,7 +268,13 @@ impl Gas {
     /// Puts `kg` of species `s` at `t` K into layer z of column c (made a cell if it is not), booked as made; false
     /// where it cannot be (solid, no air at rest).
     pub fn release(&mut self, g: &dyn Ground, c: Col, z: i32, s: usize, kg: f64, t: f64) -> bool {
-        let Some(i) = self.activate(g, (c, z)) else { return false };
+        self.release_in(g, c, z, s, kg, t, &mut Runs::default())
+    }
+    /// `release`, the columns' air runs kept in `runs` for a batch of releases while nothing is edited (a melted
+    /// world's second of steam, a thousand releases, asked some 0.3 ms a scarred column seven times each).
+    #[allow(clippy::too_many_arguments)]
+    pub fn release_in(&mut self, g: &dyn Ground, c: Col, z: i32, s: usize, kg: f64, t: f64, runs: &mut Runs) -> bool {
+        let Some(i) = self.activate_in(g, (c, z), runs) else { return false };
         let units = (kg * MU_PER_KG as f64).round() as i64;
         let e = (kg * SPECIES[s].cp * t * 1000.0).round() as i64;
         let cell = &mut self.cells[i as usize];
@@ -437,11 +445,11 @@ impl Gas {
 
     /// Makes the open place p a cell (it takes the air at rest there), or finds it.
     fn activate(&mut self, g: &dyn Ground, p: Pos) -> Option<u32> {
-        self.activate_in(g, p, &mut FxMap::default())
+        self.activate_in(g, p, &mut Runs::default())
     }
     /// `activate`, each column's air runs asked of the world once and kept in `runs` (while nothing is edited: a
     /// scarred column's runs were some 0.3 ms, and a cell made asked seven, bugs/2026-12-09_19-45-46).
-    fn activate_in(&mut self, g: &dyn Ground, p: Pos, runs: &mut FxMap<Col, Vec<(i32, i32)>>) -> Option<u32> {
+    fn activate_in(&mut self, g: &dyn Ground, p: Pos, runs: &mut Runs) -> Option<u32> {
         if let Some(&i) = self.at.get(&p) {
             return Some(i);
         }
@@ -540,14 +548,9 @@ impl Gas {
             self.amb.clear();
             self.amb_stand.clear();
         }
-        let t0 = std::time::Instant::now();
-        let n0 = self.amb.len();
         let ca = self.fill_amb(g);
-        let t1 = t0.elapsed().as_secs_f64()*1e3;
         self.transport(g, &ca);
-        let t2 = t0.elapsed().as_secs_f64()*1e3;
         self.rest(g, &ca);
-        eprintln!("DBG keep {keep} key {key:?} amb {n0}->{} fill {t1:.1} transport {t2:.1} rest {:.1} cells {}", self.amb.len(), t0.elapsed().as_secs_f64()*1e3, self.cells.len());
         self.steps += 1;
     }
 
@@ -875,7 +878,7 @@ impl Gas {
         }
         // (a full store grows nothing: `activate` finds what is there or is refused)
         if self.cells.len() < self.most() {
-            let mut runs = FxMap::default();
+            let mut runs = Runs::default();
             for q in grow {
                 self.activate_in(g, q, &mut runs);
             }

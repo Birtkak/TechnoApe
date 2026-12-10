@@ -333,3 +333,19 @@ fn a_growing_plume_asks_each_column_once_a_step() {
     // (each made cell asked its own column three times and its four neighbours once: 7 a cell)
     assert!(asked <= 2 * made, "{asked} column runs asked for {made} cells made");
 }
+
+/// A batch of releases (a second's steam off a melted world) asks each column's air runs once: 40 releases over a
+/// 4 x 4 patch, each into its own cell.
+#[test]
+fn a_batch_of_releases_asks_each_column_once() {
+    let mut g = Box3::new(12, 12, 16);
+    g.fill(0..12, 0..12, 0..4, true);
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    let mut runs = Runs::default();
+    for k in 0..40 {
+        assert!(gas.release_in(&g, col(4 + k % 4, 4 + (k / 4) % 4), 4 + k / 16, H2O, 0.01, t, &mut runs));
+    }
+    // (the patch and the ring round it: 8 x 8 less the corners)
+    assert!(g.gaps_asked.get() <= 32, "{} column runs asked for 40 releases", g.gaps_asked.get());
+}

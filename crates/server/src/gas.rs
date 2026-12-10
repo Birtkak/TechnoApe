@@ -16,12 +16,10 @@ impl Server {
     /// back; every tick the surfaces' free convection put in and the store stepped.
     pub(crate) fn gas_tick(&mut self) {
         let second = self.tick % TICK_HZ as u64 == 0;
-        let t0 = std::time::Instant::now();
         if second {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
         }
-        eprintln!("DBG near {:.1} ms, {} sources {} fires {} due", t0.elapsed().as_secs_f64()*1e3, self.gas_sources.len(), self.gas_fires.len(), self.gas_due.len());
         if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
             return;
         }
@@ -44,16 +42,15 @@ impl Server {
         gas.key(key);
         // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space)
+        let mut runs = engine::gas::Runs::default();
         for (b, s, kg, t) in gas_due.drain(..) {
             let c = engine::world::World::col(b);
-            let _ = (b.pos.z..b.pos.z + 4).any(|z| gas.release(&g, c, z, s, kg, t));
+            let _ = (b.pos.z..b.pos.z + 4).any(|z| gas.release_in(&g, c, z, s, kg, t, &mut runs));
         }
         for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }
-        eprintln!("DBG sources {:.1} ms", t0.elapsed().as_secs_f64()*1e3);
         gas.step_keyed(&g, key);
-        eprintln!("DBG step {:.1} ms", t0.elapsed().as_secs_f64()*1e3);
         if !second {
             return;
         }
