@@ -136,7 +136,8 @@ worked out from, with nothing to simulate:
   player's death pile stays (0369). It still throws 160 blocks that land.
 - **One past the energy that would break the body** (0362's threshold, Leinhardt and Stewart's, kept for this) melts all of
   its surface. The crater is at most 0.3 of the radius wide, and a front of fire runs round the body in 40 s (`FRONT_S`),
-  a step a second: it burns every animal, plant and build, boils the stored water, and leaves no sea, lake or river. What
+  a step a second: it burns every animal, plant and build, boils the stored water, and leaves no lake or river (its
+  sea is lava since 0437). What
   lies 8 blocks deep or more lasts (`SAFE_M`), water under a roof there too. The blocks it throws are only drawn. The body stays one and keeps its orbit and
   its moons.
 - **It cools by the clock:** magma (it burns the feet), after 15 minutes a crust of basalt with glowing rivers and
@@ -178,10 +179,28 @@ physics for every cell, the server's heat map (0361's, no longer the heat gun's 
 - A cell that passes nothing on (ice at its melt taking latent heat) is kept, not forgotten as near its rest.
 - shortcut: a hot block's phase change gives off no latent heat; a cooled crust forgotten from a full map is found again
   at its own heat. Heat saved before this is read over the place's rest, not the ambient (a few kelvin).
-Open: the developer asked for oceans of real lava and stone that becomes magma on a melted world; 0404 leaves no sea
-and melts the top two layers. Lava seas are a change to 0404 (a generated lava column over each melted sea floor, as a
-crater's lake) and wait for the developer's word. Heat between a fluid and a solid (lava on ice) is not conducted:
-a fluid's face is air to the map.
+Open: heat between a fluid and a solid (lava on ice) is not conducted: a fluid's face is air to the map. (The
+developer's oceans of real lava are 0437.)
+
+### A melted sea is a sea of lava [0437, 2026-12-10]
+The developer's call ("make it so stone becomes magma and oceans real lava"), after a planet killer melted the world:
+where a melt (`world::Melt`, 0404's records) took the sea, the sea floor holds lava up to the old sea's mean level.
+- **Generated, as a crater's lake is** (`Body::melt_sea_col`, beside `lava_col` in `Ground::generated_other`): one fluid
+  of the liquids, lava's row, from the column's floor to the level, worked out per column where it is asked and
+  nothing of it stored or simulated until a column is touched; every column's head is the one level, so it lies still.
+  Water is not there (`sea_tide` stays none under a melt).
+- **It is lava's pour heat (1150 C) at rest** (`Body::fluid_heat`), as a live crater's lake is its chamber's: what flows
+  out of it, into a pit or onto the shore, is held hot over its new place's rest and cools and freezes by lava's own
+  rules (0436, the liquids' `cool`).
+- **It crusts by 0404's clock:** open magma while the melt is at stage 0; from the crust's 15 minutes a sheet of
+  `glowing crust` fills the layer its surface lies in (laid as the polar sea's ice is, `ice_sheet`, so the far tiles
+  draw it too), the lava under it; from 90 minutes the sheet is basalt, still molten under (a taste call: a sea of lava
+  that deep does not freeze through in hours). Near a player the glowing sheet goes to basalt by its own `cools_at`
+  as any crust does (0436).
+- The sea only: a melted lake or river stays dry, boiled off (0404). A sea-struck crater's melt is the sea's, so lava.
+- shortcut: the lava sea has no tide; at stage 0 the far tiles show the glowing sea floor under the level, not the
+  lava's surface (only near columns draw the fluid). Upgrade with a far lava surface if it is seen from orbit.
+- Replaces: 0404's "leaves no sea" for the sea.
 
 ### A crater past the blocks' limit reshapes the land [0351, 2026-12-02]
 Stage 4a of 0340 (the developer: reshape the land past the block limit; the planet breaks into pieces past its
@@ -479,6 +498,7 @@ Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so
 
 ## No longer holds
 
+- 0404's melted world with "no sea": its sea is lava to the old level since 0437 (lakes and rivers stay dry).
 - Planets that break into pieces [0362, 0370, 0372] and the colour of a piece [0371]: a strike that large melts the
   surface since 0404. (0371's round billows for a meteor's head and trail hold.)
 - 0369's 180,000 m3 of live lava from a reshaping strike: its melt is glowing ground since 0404.
