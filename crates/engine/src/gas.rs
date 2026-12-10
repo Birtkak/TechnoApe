@@ -437,10 +437,16 @@ impl Gas {
 
     /// Makes the open place p a cell (it takes the air at rest there), or finds it.
     fn activate(&mut self, g: &dyn Ground, p: Pos) -> Option<u32> {
+        self.activate_in(g, p, &mut FxMap::default())
+    }
+    /// `activate`, each column's air runs asked of the world once and kept in `runs` (while nothing is edited: a
+    /// scarred column's runs were some 0.3 ms, and a cell made asked seven, bugs/2026-12-09_19-45-46).
+    fn activate_in(&mut self, g: &dyn Ground, p: Pos, runs: &mut FxMap<Col, Vec<(i32, i32)>>) -> Option<u32> {
         if let Some(&i) = self.at.get(&p) {
             return Some(i);
         }
-        if self.cells.len() >= self.most() || !open(&g.gaps(p.0), p.1) {
+        let mut open_at = |q: Pos| open(runs.entry(q.0).or_insert_with(|| g.gaps(q.0)), q.1);
+        if self.cells.len() >= self.most() || !open_at(p) {
             return None;
         }
         let a = self.amb_at(g, p)?;
@@ -460,7 +466,7 @@ impl Gas {
                 // o's face to the air at rest here is ours now, turned
                 (c.nb[d], c.back[d], c.v[d]) = (o, b as u8, -oc.v[b]);
                 (oc.nb[b], oc.back[b]) = (n, d as u8);
-            } else if open(&g.gaps(q.0), q.1) {
+            } else if open_at(q) {
                 c.nb[d] = BG;
             }
         }
@@ -869,8 +875,9 @@ impl Gas {
         }
         // (a full store grows nothing: `activate` finds what is there or is refused)
         if self.cells.len() < self.most() {
+            let mut runs = FxMap::default();
             for q in grow {
-                self.activate(g, q);
+                self.activate_in(g, q, &mut runs);
             }
         }
     }
