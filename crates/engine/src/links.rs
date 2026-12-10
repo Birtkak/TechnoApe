@@ -23,7 +23,7 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     let boiler = |id: u16| {
         crate::boiler::part(id) || crate::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, crate::shaft::Kind::Engine { .. })) && crate::recipes::RECIPES.furnace(id).is_some()
     };
-    let pipe = named(a, "copper pipe") && (named(b, "copper pipe") || named(b, "pressure tank") || named(b, "pump") || boiler(b));
+    let pipe = crate::pipes::is_pipe(a) && (crate::pipes::is_cell(b) || named(b, "pump") || boiler(b));
     crate::shaft::linked(a, b, d) || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
@@ -110,9 +110,8 @@ mod tests {
     #[test]
     fn a_pipe_links_to_pipes_pumps_and_boilers() {
         let id = |n: &str| BLOCKS.id(n);
-        let pipe = id("copper pipe");
-        for d in [IVec3::X, -IVec3::Y, IVec3::Z, -IVec3::Z] {
-            for m in ["copper pipe", "pressure tank", "pump", "portable boiler"] {
+        for (pipe, d) in [id("copper pipe"), id("lagged pipe")].into_iter().flat_map(|p| [IVec3::X, -IVec3::Y, IVec3::Z, -IVec3::Z].map(|d| (p, d))) {
+            for m in ["copper pipe", "lagged pipe", "pressure tank", "pump", "portable boiler"] {
                 assert!(linked(pipe, id(m), d), "{m}");
             }
             for m in ["granite", "wooden shaft", "copper cable", "water wheel"] {

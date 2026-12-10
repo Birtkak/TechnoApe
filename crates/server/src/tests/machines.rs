@@ -691,6 +691,34 @@ fn the_boil_costs() {
     eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
+/// Timing, by hand (ADR 0445): 10,000 pipes of hot water in the open on a baked Terra with its weather, a second's cooling through the
+/// server's own air (`cool_pipes`, `World::block_temp` with the live air), ms.
+/// `cargo test -p server --lib --release -- machines::the_pipes_cooling_costs --ignored --nocapture`
+#[test]
+#[ignore]
+fn the_pipes_cooling_costs() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    assert!(s.weather.is_some());
+    let (_, air) = on_land(&s);
+    let edits: Vec<(Block, u16)> = (0..10_000).map(|k| (Block { pos: air.pos + glam::IVec3::new(k % 100 - 50, k / 100 - 50, 20), ..air }, BLOCKS.id("copper pipe"))).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&edits);
+    s.pipe_net();
+    for &(b, _) in &edits {
+        s.pipes.net.add(b, engine::pipes::FULL / 2);
+        s.pipes.net.set_heat(b, engine::pipes::FULL / 2 * 90);
+    }
+    let n = 20;
+    let t = std::time::Instant::now();
+    for _ in 0..n {
+        s.cool_pipes();
+    }
+    eprintln!("cooling 10,000 pipes of hot water: {:.2} ms a second", t.elapsed().as_secs_f64() * 1e3 / n as f64);
+}
+
 /// ADR 0430: a steel boiler with empty inlets, or with no intake, boils nothing and is dry: it climbs as fast as a dry one did, and its
 /// shaft gets no steam; with water it climbs as a wet one.
 #[test]
@@ -837,6 +865,49 @@ fn a_steel_boilers_inlets_keep_their_water_through_a_save() {
     back.pipe_net();
     assert_eq!(units(&back), held, "each inlet holds what it did");
     assert_eq!(back.water_ledger(), ledger, "the ledger the same");
+}
+
+/// ADR 0445: a steel boiler whose inlets hold water at 100 C boils more in a minute than one fed at 20 C, by about water's heat
+/// (103 to 91 a second).
+#[test]
+fn a_steel_boiler_fed_hot_water_boils_more() {
+    let boiled = |feed: i64| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        steel_boiler(&mut s, heart, true, true, 0);
+        let inlets = engine::boiler::inlets(&s.world, heart);
+        let mut n = 0;
+        for _ in 0..60 {
+            for c in &inlets {
+                let u = s.pipes.net.units(*c).unwrap();
+                s.pipes.net.set_heat(*c, u * feed);
+            }
+            wait(&mut s, 1.0);
+            n += s.boilers.boiled.get(&key(heart)).map_or(0, |r| r.0);
+        }
+        n
+    };
+    let (cold, hot) = (boiled(20), boiled(100));
+    eprintln!("a minute boiled {cold} units fed at 20 C, {hot} at 100 C");
+    assert!(cold > 0 && (hot * 91 - cold * 103).abs() <= cold * 103 / 50, "{cold} cold, {hot} hot");
+}
+
+/// ADR 0445: a save keeps the temperature of a pipe's water; one written without it loads its water at `pipes::COLD`.
+#[test]
+fn a_save_keeps_the_heat_of_the_water_in_the_pipes() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let pipes = lay_pipes(&mut s, |dj| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air }, 1);
+    s.pipe_net();
+    assert!(s.pipes.net.add(pipes[0], 100) && s.pipes.net.set_heat(pipes[0], 100 * 90));
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.pipes.net.temp(pipes[0]), Some(90));
+    let mut old = s.snapshot();
+    old.pipe_heat.clear();
+    let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.pipes.net.units(pipes[0]), back.pipes.net.temp(pipes[0])), (Some(100), Some(engine::pipes::COLD)));
+    assert_eq!(back.water_ledger(), s.water_ledger());
 }
 
 /// ADR 0430: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
@@ -994,7 +1065,12 @@ fn a_pump_keeps_a_boiler_full() {
 
 /// Copper pipes at `at(1)` to `at(n)`, set and noted.
 fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
-    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id("copper pipe"))).collect();
+    lay(s, at, n, "copper pipe")
+}
+
+/// `n` pipes of block `kind` at `at(1)..=at(n)`, noted.
+fn lay(s: &mut Server, at: impl Fn(i32) -> Block, n: i32, kind: &str) -> Vec<Block> {
+    let pipes: Vec<(Block, u16)> = (1..=n).map(|k| (at(k), BLOCKS.id(kind))).collect();
     for &(b, m) in &pipes {
         s.world.set_block(b, m);
     }
@@ -1183,6 +1259,28 @@ fn a_boiler_fills_pipes_with_steam_and_drinks_it_back() {
     assert!(back > 0, "the water came back to the boiler: {} boiled, {} in the pipes", s.pipes.boiled, s.pipes.net.held());
 }
 
+/// ADR 0445: a line of lagged pipe from a burning boiler holds more steam at its far end than the same line bare, after the same
+/// seconds; the ledger exact.
+#[test]
+fn a_lagged_line_holds_more_steam_at_its_far_end() {
+    let far = |kind: &str| {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 4), ..air };
+        boiler_burning(&mut s, at(0), engine::liquid::U / 2);
+        let pipes = lay(&mut s, at, 20, kind);
+        let ledger = s.water_ledger();
+        for _ in 0..60 {
+            wait(&mut s, 1.0);
+        }
+        assert_eq!(s.water_ledger(), ledger, "{kind}: no unit made or lost");
+        s.pipes.net.steam_bar(pipes[19]).unwrap()
+    };
+    let (bare, lagged) = (far("copper pipe"), far("lagged pipe"));
+    eprintln!("far end: bare {bare}, lagged {lagged} hundredths of a bar");
+    assert!(lagged > bare + 50, "bare {bare}, lagged {lagged}");
+}
+
 /// ADR 0425: a pipe between two burning boilers takes steam from the one that has water to give, whichever face it is on.
 #[test]
 fn a_pipe_takes_steam_from_the_boiler_that_has_some() {
@@ -1294,6 +1392,32 @@ fn pipes_over_sixteen_bar_burst() {
         assert!(pipes.iter().all(|p| told.contains(&Event::Burst { at: *p })), "{told:?}");
         assert_eq!(pipes_lying(&s), 3);
         assert_eq!(s.pipes.net.held(), 0);
+    }
+}
+
+/// ADR 0445: three pipes of steam at about 15 bar with a safety valve beside the middle one: the valve lets out what is over 13
+/// bar to the air, the line stands, the ledger exact, everyone told the pressure it blew at. At about
+/// 12 bar it lets nothing out. (A valve lets out only its own cell's steam: a line already past 16 bar bursts at its far cells.)
+#[test]
+fn a_safety_valve_on_a_line_lets_steam_out() {
+    for (units, lets) in [(150, true), (116, false)] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(0, dj, 1), ..air };
+        let valve = Block { pos: at(2).pos + glam::IVec3::X, ..at(2) };
+        s.world.set_block(valve, BLOCKS.id("safety valve"));
+        let pipes = steamed_pipes(&mut s, at, units);
+        let (ledger, steam) = (s.water_ledger(), in_the_air(&s));
+        let mut told = 0;
+        for _ in 0..5 {
+            wait(&mut s, 1.0);
+            assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+            told = told.max(s.pipes.told.get(&key(pipes[1])).map_or(0, |t| t.2));
+        }
+        assert!(pipes.iter().all(|p| s.world.block(*p) == BLOCKS.id("copper pipe")), "{units} units: none burst");
+        assert!(pipes.iter().all(|p| s.pipes.net.over(*p).is_none()));
+        assert_eq!(in_the_air(&s) > steam, lets, "{units} units: let out to the air");
+        assert_eq!(told as i64 > engine::pipes::VALVE_BAR, lets, "told {told}");
     }
 }
 

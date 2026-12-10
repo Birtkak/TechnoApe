@@ -1032,7 +1032,8 @@ def safety_valve():
     m = Parts("safety valve")
     m.box((0, 0, 0), (32, 28, 32), plates(4.2))
     valve(m, 28)
-    return m.write("hematite", "a riveted steel block with a weighted bronze safety valve on it")
+    # (it blows off as the boiler's does when a pipe beside it lets steam out through it, ADR 0445)
+    return m.write("hematite", "a riveted steel block with a weighted bronze safety valve on it", more=BLOWS % (10, "steam blast", "steam.valve"))
 
 
 def boiler_valve():
@@ -1667,6 +1668,27 @@ def copper_pipe():
     return m.write("copper", "a copper pipe, a flange where it meets the next")
 
 
+def lagged_pipe():
+    """The copper pipe's shape (ADR 0445) wrapped in plant fibre: its joint and its arms bound in woven reed, the copper flanges bare."""
+    m = Parts("lagged pipe")
+    copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
+    def fibre(face, x, y, w, h):
+        return pc.R("reed", 4.2 + (0.6 if (x + y) % 2 else -0.4) - (1.4 if y % 3 == 2 else 0.0) + (0.8 if face == "top" else 0.0))
+    m.box((11, 11, 11), (10, 10, 10), fibre)
+    for side, at, size, ring, broad, wrap, wide in [
+            ("+x", (19.5, 13, 13), (13, 6, 6), (28, 12, 12), (3, 8, 8), (20.5, 12.5, 12.5), (7, 7, 7)),
+            ("-x", (-0.5, 13, 13), (13, 6, 6), (1, 12, 12), (3, 8, 8), (4.5, 12.5, 12.5), (7, 7, 7)),
+            ("+y", (13, 19.5, 13), (6, 13, 6), (12, 28, 12), (8, 3, 8), (12.5, 20.5, 12.5), (7, 7, 7)),
+            ("-y", (13, -0.5, 13), (6, 13, 6), (12, 1, 12), (8, 3, 8), (12.5, 4.5, 12.5), (7, 7, 7)),
+            ("+z", (13, 13, 19.5), (6, 6, 13), (12, 12, 28), (8, 8, 3), (12.5, 12.5, 20.5), (7, 7, 7)),
+            ("-z", (13, 13, -0.5), (6, 6, 13), (12, 12, 1), (8, 8, 3), (12.5, 12.5, 4.5), (7, 7, 7))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, copper(side))
+        m.box(ring, broad, copper(("flange", side)))
+        m.box(wrap, wide, fibre)
+    return m.write("copper", "a copper pipe wrapped in plant fibre, its flanges bare")
+
+
 def pressure_tank():
     """A steel drum on end that fills most of its cell ([number at merge]), two bronze bands, a short flange on top. Pipes join
     it on any face; it grows no arms of its own."""
@@ -1813,7 +1835,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

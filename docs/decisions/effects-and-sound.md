@@ -10,7 +10,7 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
   the effects' break burst is one look, cubes of the block's texels, with no second candidate [0031; built
   by 0034, see survival docs].
 - Only the developer's own sounds, CC0, CC BY and Pixabay's sound effects (the Pixabay Content License) may
-  come in as recordings [0066, 0445].
+  come in as recordings [0066, 0446].
 - The game is not planned for public release. Before any public release every CC BY row must be shown on a
   credits screen (author, title, source, licence) and a release check must refuse to ship without it [0066].
 - Music plays at the title in place of wind (a loop may hold notes; a fourth bus and slider, Music) [0032].
@@ -270,7 +270,7 @@ stays harsh when quiet); a calmer recording for the breeze (not tried yet; the c
 
 ## Recordings in the game (`data/sounds/`)
 
-### Fifty-four Pixabay recordings cut into the rows [0445, 2026-12-10]
+### Fifty-four Pixabay recordings cut into the rows [0446, 2026-12-10]
 The developer's call: Pixabay sound effects come in under the Pixabay Content License (`import::LICENCES`, the
 Studio's licence chips); each file's row in `credits.toml` has its uploader, title, page and id (`id`). The
 licence lets them ship in the game but not be handed out as sound files on their own.

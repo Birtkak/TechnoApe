@@ -11,7 +11,7 @@ pub const FADE_MS: f32 = 5.0;
 /// A one-shot longer than this is warned of (a sound that long is music or a loop).
 pub const LONG_S: f32 = 10.0;
 pub const CREDITS: &str = "data/sounds/credits.toml";
-/// The licences a recording may have (the developer, 2026-11-12; Pixabay's 2026-12-10, ADR 0445); anything else is refused.
+/// The licences a recording may have (the developer, 2026-11-12; Pixabay's 2026-12-10, ADR 0446); anything else is refused.
 pub const LICENCES: [&str; 4] = ["own", "CC0", "CC BY", "Pixabay Content License"];
 /// The takes a row may have beside `<row>.wav` (the game's `Bank::build` reads `.1` to `.8`).
 pub const TAKES: u32 = 8;

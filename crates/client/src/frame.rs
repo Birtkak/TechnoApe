@@ -767,12 +767,23 @@ impl App {
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
                 Recv::Msg(ToClient::Pipes(v)) => {
-                    for (b, fill, bar, steam) in v {
+                    let valve = engine::blocks::BLOCKS.id("safety valve");
+                    let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
+                    let mut valves = Vec::new();
+                    for (b, fill, bar, steam, temp) in v {
                         if (fill, bar, steam) == (0, 0, 0) {
                             self.world.told_pipes.remove(&b);
                         } else {
-                            self.world.told_pipes.insert(b, (fill, bar, steam));
+                            self.world.told_pipes.insert(b, (fill, bar, steam, temp));
                         }
+                        valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
+                    }
+                    // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the
+                    // pressure it let steam out at (ADR 0445)
+                    for n in valves {
+                        // (a pipe or tank only: a boiler's inlet is never vented)
+                        let blows = near(n).iter().any(|p| engine::pipes::is_cell(self.world.block(*p)) && self.world.told_pipes.get(p).is_some_and(|t| t.2 as i64 > engine::pipes::VALVE_BAR));
+                        self.models.set_state(n, blows.then_some("working"));
                     }
                 }
                 // the steel boilers' water and demand (ADR 0430): what holds one back, in its window and the look-at panel
