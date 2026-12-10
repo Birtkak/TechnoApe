@@ -8214,6 +8214,45 @@ fn a_scar_buries_the_loose_stacks_near_it() {
     assert!(far.iter().all(|id| s.world.rigid.get(*id).is_some()), "the stacks round the planet left");
 }
 
+/// A saved world's tick, part by part (bugs/2026-12-09_19-45-46, "insane lag" in a melted world): `LAG_SAVE=<save>`
+/// (its bake read from the repository's root), its first saved player joined where it stood, `LAG_TICKS=` ticks (60).
+/// Run: `cargo test --profile play -p server saved_worlds_tick -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn a_saved_worlds_tick_parts() {
+    let (tx, rx) = channel();
+    let p = std::env::var("LAG_SAVE").expect("LAG_SAVE");
+    let n: usize = std::env::var("LAG_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    std::env::set_current_dir("../..").unwrap();
+    let save = Save::read(std::path::Path::new(&p)).unwrap();
+    let name = save.players.first().map_or("a".to_string(), |p| p.name.clone());
+    let mut s = Server::from_save(save, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello(name));
+    let mut parts: BTreeMap<&'static str, Vec<f32>> = BTreeMap::new();
+    let mut total = Vec::new();
+    for _ in 0..n {
+        let t0 = std::time::Instant::now();
+        s.tick();
+        total.push(t0.elapsed().as_secs_f64() * 1000.0);
+        for (_, lap) in s.slow.drain(..) {
+            for (k, ms) in lap.parts {
+                parts.entry(k).or_default().push(ms);
+            }
+        }
+        while let Recv::Msg(_) = c.try_recv() {}
+    }
+    total.sort_by(f64::total_cmp);
+    eprintln!("ticks {n}: median {:.1} ms, max {:.1}; gas cells {}, edits {}", total[n / 2], total[n - 1], s.gas.len(), s.world.edit_count);
+    let mut top: Vec<_> = parts.into_iter().map(|(k, v)| (k, v.iter().sum::<f32>() / n as f32, v.iter().copied().fold(0.0, f32::max))).collect();
+    top.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (k, mean, max) in top.iter().take(8) {
+        eprintln!("  {k}: {mean:.1} ms a tick (slow ticks only), max {max:.1}");
+    }
+}
+
 /// The cost of a scar's iron laid over ticks (bugs/2026-12-05_23-04-35: 100 m of iron-nickel at 1000 m/s held the
 /// tick at 1.5 s for 30 ticks: each edit asked its scarred column's height for nothing): the strike's ticks timed
 /// until its iron is in and its melt poured. Run: `cargo test --profile play -p server scar_iron_cost -- --ignored --nocapture`.

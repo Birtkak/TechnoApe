@@ -534,9 +534,14 @@ impl Gas {
             self.amb.clear();
             self.amb_stand.clear();
         }
+        let t0 = std::time::Instant::now();
+        let n0 = self.amb.len();
         let ca = self.fill_amb(g);
+        let t1 = t0.elapsed().as_secs_f64()*1e3;
         self.transport(g, &ca);
+        let t2 = t0.elapsed().as_secs_f64()*1e3;
         self.rest(g, &ca);
+        eprintln!("DBG keep {keep} key {key:?} amb {n0}->{} fill {t1:.1} transport {t2:.1} rest {:.1} cells {}", self.amb.len(), t0.elapsed().as_secs_f64()*1e3, self.cells.len());
         self.steps += 1;
     }
 

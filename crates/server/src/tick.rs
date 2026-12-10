@@ -804,8 +804,10 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
+        let t1 = std::time::Instant::now();
         // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
         self.atmos_tick();
+        eprintln!("DBG atmos {:.1} ms", t1.elapsed().as_secs_f64()*1e3);
         // stored lava gives its heat to the air and rock round it, and what froze through is basalt (lava basics, draft
         // decision): through the edits as any other block, so the clients and the save see it
         lap.mark("gas");
