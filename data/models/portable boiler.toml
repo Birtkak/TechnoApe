@@ -351,7 +351,7 @@ key = [
 [[state]]
 name = "lit"
 effects = [{ effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
+sound = "boiler.run"
 light = { point = "door", colour = "lamp", strength = 0.8 }
 
 [[state]]
@@ -362,5 +362,5 @@ clip = "turn"
 name = "working"
 clip = "turn"
 effects = [{ effect = "smoke", point = "chimney" }, { effect = "steam", point = "steam" }]
-sound = "furnace.burn"
+sound = "boiler.run"
 light = { point = "door", colour = "lamp", strength = 0.8 }

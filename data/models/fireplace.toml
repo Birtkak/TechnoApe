@@ -101,3 +101,4 @@ at = [4.0, 1.25, 4.25]
 [[state]]
 name = "placed"
 effects = [{ effect = "hearth flame", point = "flame 0" }, { effect = "hearth flame", point = "flame 1" }, { effect = "hearth flame", point = "flame 2" }]
+sound = "hearth"

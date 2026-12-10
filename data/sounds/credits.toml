@@ -57,20 +57,6 @@ author = "vero.marengere"
 title = "Water Splash in Lake 05.wav"
 
 [[credit]]
-name = "wind.wav"
-source = "https://freesound.org/people/kyles/sounds/454092/"
-licence = "CC0"
-author = "kyles"
-title = "mountain wind heavy strong gusts Swiss Alps.flac"
-
-[[credit]]
-name = "wind.1.wav"
-source = "https://freesound.org/people/kyles/sounds/454092/"
-licence = "CC0"
-author = "kyles"
-title = "mountain wind heavy strong gusts Swiss Alps.flac"
-
-[[credit]]
 name = "eruption.wav"
 source = "https://freesound.org/people/felix.blume/sounds/663040/"
 licence = "CC0"
@@ -133,3 +119,551 @@ source = "https://opengameart.org/node/97378"
 licence = "CC0"
 author = "pmiller"
 title = "Wind Chimes (one strike cut from the loops, faded)"
+
+# Pixabay's sound effects, downloaded by the developer and cut by tools/cut-sounds.py, 2026-12-10. The Pixabay
+# Content License: free to use in a game, no credit required (given here anyway); not to be sold or shared on
+# their own, as sound files apart from the game.
+
+[[credit]]
+name = "breeze.wav"
+source = "https://pixabay.com/sound-effects/soft-wind-318856/"
+licence = "Pixabay Content License"
+author = "storegraphic"
+title = "soft wind"
+id = "318856"
+
+[[credit]]
+name = "wind.wav"
+source = "https://pixabay.com/sound-effects/winter-wind-402331/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "winter wind"
+id = "402331"
+
+[[credit]]
+name = "wind.dry.wav"
+source = "https://pixabay.com/sound-effects/desert-wind-1-350398/"
+licence = "Pixabay Content License"
+author = "tanweraman"
+title = "desert wind 1"
+id = "350398"
+
+[[credit]]
+name = "rustle.wav"
+source = "https://pixabay.com/sound-effects/wind-rustling-grass-339094/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "wind rustling grass"
+id = "339094"
+
+[[credit]]
+name = "rain.wav"
+source = "https://pixabay.com/sound-effects/rain-sound-188158/"
+licence = "Pixabay Content License"
+author = "boons_freak"
+title = "rain sound"
+id = "188158"
+
+[[credit]]
+name = "rain.in.wav"
+source = "https://pixabay.com/sound-effects/rain-sound-188158/"
+licence = "Pixabay Content License"
+author = "boons_freak"
+title = "rain sound"
+id = "188158"
+
+[[credit]]
+name = "thunder.wav"
+source = "https://pixabay.com/sound-effects/single-lightning-bolt_1-640538/"
+licence = "Pixabay Content License"
+author = "hiqeui"
+title = "single lightning bolt 1"
+id = "640538"
+
+[[credit]]
+name = "cave.wav"
+source = "https://pixabay.com/sound-effects/deep-cave-159876/"
+licence = "Pixabay Content License"
+author = "mavopix"
+title = "deep cave"
+id = "159876"
+
+[[credit]]
+name = "cave.drip.wav"
+source = "https://pixabay.com/sound-effects/cave-water-dripping-625149/"
+licence = "Pixabay Content License"
+author = "zenosounds"
+title = "cave water dripping"
+id = "625149"
+
+[[credit]]
+name = "cave.drip.1.wav"
+source = "https://pixabay.com/sound-effects/cave-water-dripping-625149/"
+licence = "Pixabay Content License"
+author = "zenosounds"
+title = "cave water dripping"
+id = "625149"
+
+[[credit]]
+name = "cave.drip.2.wav"
+source = "https://pixabay.com/sound-effects/cave-water-dripping-625149/"
+licence = "Pixabay Content License"
+author = "zenosounds"
+title = "cave water dripping"
+id = "625149"
+
+[[credit]]
+name = "cave.drip.3.wav"
+source = "https://pixabay.com/sound-effects/cave-water-dripping-625149/"
+licence = "Pixabay Content License"
+author = "zenosounds"
+title = "cave water dripping"
+id = "625149"
+
+[[credit]]
+name = "fire.wav"
+source = "https://pixabay.com/sound-effects/fire-sound-efftect-21991/"
+licence = "Pixabay Content License"
+author = "maxhammarback"
+title = "fire sound efftect"
+id = "21991"
+
+[[credit]]
+name = "hearth.wav"
+source = "https://pixabay.com/sound-effects/fire-crackling-sound-499636/"
+licence = "Pixabay Content License"
+author = "soundreality"
+title = "fire crackling sound"
+id = "499636"
+
+[[credit]]
+name = "flint.strike.wav"
+source = "https://pixabay.com/sound-effects/flint-strike-38491/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "flint strike"
+id = "38491"
+
+[[credit]]
+name = "torch.light.wav"
+source = "https://pixabay.com/sound-effects/fire-torch-whoosh-2-186586/"
+licence = "Pixabay Content License"
+author = "floraphonic"
+title = "fire torch whoosh 2"
+id = "186586"
+
+[[credit]]
+name = "lantern.rattle.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "lantern.rattle.1.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "lantern.rattle.2.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "lantern.rattle.3.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "lantern.rattle.4.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "lantern.rattle.5.wav"
+source = "https://pixabay.com/sound-effects/oil-lantern-rattle-65109/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "oil lantern rattle"
+id = "65109"
+
+[[credit]]
+name = "boiler.run.wav"
+source = "https://pixabay.com/sound-effects/gas-boiler-456323/"
+licence = "Pixabay Content License"
+author = "spinopel"
+title = "gas boiler"
+id = "456323"
+
+[[credit]]
+name = "steam.valve.wav"
+source = "https://pixabay.com/sound-effects/steam-hissing-2-386162/"
+licence = "Pixabay Content License"
+author = "dragon-studio"
+title = "steam hissing 2"
+id = "386162"
+
+[[credit]]
+name = "gear.creak.wav"
+source = "https://pixabay.com/sound-effects/rusty-gears-62898/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "rusty gears"
+id = "62898"
+
+[[credit]]
+name = "eat.wav"
+source = "https://pixabay.com/sound-effects/eat-323883/"
+licence = "Pixabay Content License"
+author = "nahtt"
+title = "eat"
+id = "323883"
+
+[[credit]]
+name = "jet.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "jet.1.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "jet.2.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "jet.3.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "jet.4.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "jet.5.wav"
+source = "https://pixabay.com/sound-effects/good-jetpack-sound-loop-96693/"
+licence = "Pixabay Content License"
+author = "freesound_community"
+title = "good jetpack sound loop"
+id = "96693"
+
+[[credit]]
+name = "step.stone.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.1.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.2.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.3.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.4.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.5.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.6.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.stone.7.wav"
+source = "https://pixabay.com/sound-effects/walking-on-concrete-ver-2-268513/"
+licence = "Pixabay Content License"
+author = "freeeverythingxx"
+title = "walking on concrete ver 2"
+id = "268513"
+
+[[credit]]
+name = "step.wood.wav"
+source = "https://pixabay.com/sound-effects/walking-on-wood-363349/"
+licence = "Pixabay Content License"
+author = "soumages"
+title = "walking on wood"
+id = "363349"
+
+[[credit]]
+name = "step.wood.1.wav"
+source = "https://pixabay.com/sound-effects/walking-on-wood-363349/"
+licence = "Pixabay Content License"
+author = "soumages"
+title = "walking on wood"
+id = "363349"
+
+[[credit]]
+name = "step.wood.2.wav"
+source = "https://pixabay.com/sound-effects/walking-on-wood-363349/"
+licence = "Pixabay Content License"
+author = "soumages"
+title = "walking on wood"
+id = "363349"
+
+[[credit]]
+name = "step.wood.3.wav"
+source = "https://pixabay.com/sound-effects/walking-on-wood-363349/"
+licence = "Pixabay Content License"
+author = "soumages"
+title = "walking on wood"
+id = "363349"
+
+[[credit]]
+name = "step.gravel.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.1.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.2.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.3.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.4.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.5.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.6.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.gravel.7.wav"
+source = "https://pixabay.com/sound-effects/walking-on-a-gravel-169409/"
+licence = "Pixabay Content License"
+author = "kokoreli777"
+title = "walking on a gravel"
+id = "169409"
+
+[[credit]]
+name = "step.plant.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.1.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.2.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.3.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.4.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.5.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.6.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.plant.7.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.1.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.2.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.3.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.4.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.5.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.6.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"
+
+[[credit]]
+name = "step.grass.7.wav"
+source = "https://pixabay.com/sound-effects/walking-on-leaves-260279/"
+licence = "Pixabay Content License"
+author = "musicholder"
+title = "walking on leaves"
+id = "260279"

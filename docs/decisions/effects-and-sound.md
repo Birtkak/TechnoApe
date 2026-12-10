@@ -9,7 +9,8 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
 - Blocks take time to dig in survival, as in Minecraft (hardness and tool, cracks while dug, creative instant);
   the effects' break burst is one look, cubes of the block's texels, with no second candidate [0031; built
   by 0034, see survival docs].
-- Only the developer's own sounds, CC0 and CC BY may come in as recordings [0066].
+- Only the developer's own sounds, CC0, CC BY and Pixabay's sound effects (the Pixabay Content License) may
+  come in as recordings [0066, 0445].
 - The game is not planned for public release. Before any public release every CC BY row must be shown on a
   credits screen (author, title, source, licence) and a release check must refuse to ship without it [0066].
 - Music plays at the title in place of wind (a loop may hold notes; a fourth bus and slider, Music) [0032].
@@ -266,6 +267,33 @@ weather's wind, gusts, shelter) between two held rows: `breeze`, the code-made a
 row's layers), alone up to 0.3; `wind`, the recording, alone from 0.6; between, by equal power. Standing in a
 light wind is about 0.07, a fast flight 0.25, a 30 m/s storm 0.7. Rejected: one row turned down (the recording
 stays harsh when quiet); a calmer recording for the breeze (not tried yet; the code-made air is the one already tuned).
+
+## Recordings in the game (`data/sounds/`)
+
+### Twenty-two Pixabay recordings cut into the rows [0445, 2026-12-10]
+The developer's call: Pixabay sound effects come in under the Pixabay Content License (`import::LICENCES`, the
+Studio's licence chips); each file's row in `credits.toml` has its uploader, title, page and id (`id`). The
+licence lets them ship in the game but not be handed out as sound files on their own.
+`tools/cut-sounds.py` cuts them from the downloads (decoded 48 kHz mono) into `data/sounds/`, 16-bit mono at 48 kHz.
+A loop runs from a start to the end point within 1 s of the one asked that matches the start's loudness, and its
+first 1 to 1.5 s (0.2 s for the steam) crossfades, equal power, from the end's continuation. `tools/sound-seams.py`
+holds every looped recording to its own sample steps and its own 50 ms loudness changes across the seam (a
+`selftest` catches a click and a level jump). Loops are levelled by mean loudness as heard (after the row's
+`gain`), a peak kept under 0.98. One-shot takes are levelled alike by their loudest 100 ms, the middle one's
+peak at -3 dB, from their onset to their tail with a short fade. The weather's levels are low (the developer:
+"too loud mostly"): breeze 0.12 (times the breeze's level, at most 0.3), wind 0.18, rain 0.056, rain.in 0.045.
+Where each goes: `breeze` a soft wind, `wind` a winter wind (kyles' recording out), `rain` and `rain.in` (the
+same low-passed at 950 Hz round its seam), `thunder`, `fire` (a roaring fire: the campfire and the world's
+fires), `hearth` (a crackle, its peaks held 10 dB down; the fireplace's `placed` state), `boiler.run` (a gas
+boiler; the steel and portable boilers' `lit` and `working` in place of `furnace.burn`), `steam.valve`,
+`gear.creak` (rusty gears), `flint.strike`, `eat`, `jet` (six 0.3 s grains of the jetpack loop, since a push plays
+ten a second), `step.stone` (concrete), `step.wood`, `step.plant` and `step.grass` (every other step of one walk
+on leaves). The gravel blocks get their own family, `gravel` (`dig.gravel` and `place.gravel` made in code,
+`step.gravel` recorded).
+Rows with no code to play them yet, each with a code-made fallback: `wind.dry` (a desert wind; the weather tells
+the wind by strength only), `rustle` (wind in grass), `cave` and `cave.drip`, `torch.light`, `lantern.rattle`.
+Open: all levels and the assignments are taste defaults nobody has heard yet. Playing the six waiting rows needs
+client code.
 
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own

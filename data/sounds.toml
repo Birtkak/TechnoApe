@@ -510,7 +510,9 @@ layer = [
 # slow gusts and a quick flutter, a thin howl over the strongest. Three of them at different rates and bands, 24 s
 # round, so no gust lines up with another the same way twice and the ear cannot hear the round come back. Low: no more
 # of it is over 1 kHz than of the wind before (`the_wind_is_no_hiss_and_no_surf`), the last gain makes up for the low-pass.
-# --- the breeze: the code-made air heard most of the time; `wind` (a recording) only when it blows hard (audio::wind_mix) ---
+# --- the breeze: the air heard most of the time; `wind` only when it blows hard (audio::wind_mix) ---
+# (2026-12-10: both recordings, data/sounds/breeze.wav a soft wind and wind.wav a winter wind, cut to loops by
+# tools/cut-sounds.py and kept low; these layers play only when the files are gone)
 [[sound]]
 name = "breeze"
 bus = "world"
@@ -526,7 +528,7 @@ layer = [
 ]
 chain = [{ highpass = 45, q = 0.7 }, { lowpass = 1100, q = 0.6 }, { gain = 1.25 }]
 
-# --- the wind in high wind: these layers are heard only when data/sounds/wind*.wav (a recording, CC0) is gone ---
+# --- the wind in high wind: these layers are heard only when data/sounds/wind.wav (a recording) is gone ---
 [[sound]]
 name = "wind"
 bus = "world"
@@ -541,6 +543,28 @@ layer = [
   { wave = "air", freq = [350, 1000], q = 5.0, rate = 0.13, depth = 1.0, wander = 0.8, gain = 0.2 },
 ]
 chain = [{ highpass = 45, q = 0.7 }, { lowpass = 1100, q = 0.6 }, { gain = 1.25 }]
+
+# a dry wind, for hot and dry places (data/sounds/wind.dry.wav, a desert wind). No code holds it yet: the weather
+# tells the wind only by its strength (audio::wind_mix); a climate's share of it waits for that
+[[sound]]
+name = "wind.dry"
+bus = "world"
+loop = 24.0
+gain = 2.0
+reach = 1
+from = [{ base = "wind" }]
+chain = [{ highpass = 120 }]
+
+# grass and leaves in the wind (data/sounds/rustle.wav). No code holds it yet: it waits for the ground's plants
+# under a breeze (ambience.rs knows them, `feel`)
+[[sound]]
+name = "rustle"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "breeze" }]
+chain = [{ highpass = 900 }, { gain = 0.5 }]
 
 # --- a fire near: a low roar with crackles and pops through it, its loudness the nearer and more (fx.rs `fire_loud`) ---
 # (bugs/2026-11-29_15-25-00: the old 3 s round was heard coming back.) An 8 s round: a soft roar that flickers as
@@ -617,6 +641,17 @@ from = [
   { base = "base.fire.tick", gain = 0.35, delay = 7.7 },
 ]
 chain = [{ reverb = 0.15, damping = 0.7, mix = 0.12 }]
+
+# a fire in a fireplace (its `placed` state): the crackle of data/sounds/hearth.wav; fire.wav, the roar of an open
+# fire, is the campfire's and the world's fires' (2026-12-10)
+[[sound]]
+name = "hearth"
+bus = "world"
+reach = 14
+loop = 8.0
+gain = 0.8
+from = [{ base = "fire" }]
+chain = [{ lowpass = 5000 }]
 
 # --- the hurt ape's heart: lub-dub, 0.9 s round (play.rs `HEART_S`), its loudness how hurt (2026-11-28) ---
 [[sound]]
@@ -967,6 +1002,27 @@ layer = [
 spread = { lowpass = 400 }
 chain = [{ lowpass = 2500 }]
 
+# --- caves (2026-12-10): a deep cave's air going round, and water dripping in it. No code plays them yet: they wait
+# for the head's room (audio::room, 1 in a cave) to hold `cave` and drop `cave.drip` now and then ---
+[[sound]]
+name = "cave"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.rumble", gain = 0.5 }]
+chain = [{ lowpass = 600 }, { reverb = 0.8, mix = 0.5 }]
+
+[[sound]]
+name = "cave.drip"
+bus = "world"
+reach = 24
+gain = 0.4
+variants = 4
+pitch = 0.15
+from = [{ base = "base.drip" }]
+chain = [{ reverb = 0.7, damping = 0.4, mix = 0.45 }]
+
 # --- a volcano erupting (bugs/2026-11-25_20-16-52): a deep boom and a roar, played each second its conduit is open,
 # in the head and fainter the further off, as thunder ---
 [[sound]]
@@ -1005,6 +1061,27 @@ variants = 3
 pitch = 0.15
 from = [{ base = "base.crack", gain = 1.0 }, { base = "base.click", gain = 0.6, delay = 0.02 }]
 chain = [{ pitch = 5 }, { highpass = 1500 }]
+
+# a torch lit or placed, a whoosh of flame (data/sounds/torch.light.wav), and an oil lantern's rattle
+# (lantern.rattle.wav, six takes). No code plays them yet: they wait for a torch's lighting and a lantern carried
+[[sound]]
+name = "torch.light"
+bus = "world"
+reach = 16
+gain = 0.5
+pitch = 0.08
+from = [{ base = "base.whoosh" }]
+chain = [{ lowpass = 3000 }]
+
+[[sound]]
+name = "lantern.rattle"
+bus = "world"
+reach = 12
+gain = 0.35
+variants = 6
+pitch = 0.08
+from = [{ base = "base.click" }, { base = "base.click", gain = 0.7, delay = 0.09 }, { base = "base.ring", gain = 0.3, delay = 0.04 }]
+chain = [{ pitch = 4 }, { highpass = 600 }]
 
 [[sound]]
 name = "tool.break"
@@ -1086,6 +1163,17 @@ variants = 2
 pitch = 0.05
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { lowpass = 3000 }]
+
+# a boiler's burner at work (the steel and the portable boiler's `lit` and `working` states): the roar of
+# data/sounds/boiler.run.wav, a gas boiler (2026-12-10)
+[[sound]]
+name = "boiler.run"
+bus = "world"
+reach = 16
+gain = 0.5
+loop = 4.0
+from = [{ base = "furnace.burn" }]
+chain = [{ lowpass = 2400 }]
 
 # The steam digger at work (ADR 0402): stone ground far down under a turning table.
 [[sound]]
@@ -1317,6 +1405,40 @@ pitch = 0.12
 from = [{ base = "base.thud" }, { base = "base.click", gain = 0.3 }, { base = "base.thud", gain = 0.5, delay = 0.09 }]
 chain = [{ pitch = 7 }, { lowpass = 1600 }, { reverb = 0.1, damping = 0.8, mix = 0.2 }]
 spread = { pitch = 1.5, lowpass = 300 }
+
+# --- gravel (2026-12-10): loose stones, its own step (data/sounds/step.gravel*.wav, eight steps on gravel); its dig
+# and place a crunch over stone's knock ---
+[[sound]]
+name = "dig.gravel"
+bus = "world"
+reach = 30
+gain = 0.65
+variants = 4
+pitch = 0.1
+from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.6 }, { base = "base.click", gain = 0.4, delay = 0.02 }]
+chain = [{ lowpass = 4000 }]
+spread = { pitch = 1.5 }
+
+[[sound]]
+name = "place.gravel"
+bus = "world"
+reach = 30
+gain = 0.55
+variants = 3
+pitch = 0.08
+from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.7 }]
+chain = [{ pitch = -2 }, { lowpass = 3000 }]
+
+[[sound]]
+name = "step.gravel"
+bus = "steps"
+reach = 16
+gain = 0.3
+variants = 8
+pitch = 0.12
+from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.4 }]
+chain = [{ pitch = -3 }, { lowpass = 3000 }]
+spread = { pitch = 1.5 }
 
 # --- the machines' working loops (docs/plans/model-polish.md): held while a model's `working` state plays ---
 # wooden gearing turning: a slow creak and the teeth's knock
