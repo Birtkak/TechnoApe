@@ -104,6 +104,11 @@ pub struct Snow {
     touched: BTreeSet<Col>,
     /// Columns whose `seen` changed since the last `changes`.
     dirty: BTreeSet<Col>,
+    /// This second's snow is stepped, a turn a tick (the server's: decided at the second's first tick, not saved).
+    /// shortcut: a world replaced in the middle of a second (a load or a body change while the tick counter runs on)
+    /// keeps `due` false until the next turn 0, so the columns whose turn is still ahead wait up to a second more,
+    /// once (a replay the same); save it, or decide it at the replacement, if a second's wait is ever seen.
+    pub due: bool,
 }
 
 /// The cell a column's snow lies in: its open gap's floor, None where generation puts water there.
@@ -232,9 +237,18 @@ impl Snow {
     /// the packed block under it. Returns the cells to set, (column, cell, block), None: back to generation's (the plant
     /// it buried grows there again).
     pub fn step(&mut self, g: &impl Ground, dt: f64, live: &BTreeSet<Col>, here: &dyn Fn(Col, i32) -> Option<Here>, ph: &Phases, vapour: &mut i64) -> Vec<(Col, i32, Option<u16>)> {
+        self.step_of(g, dt, live, here, ph, vapour, &|_| true)
+    }
+    /// `step` for the columns of turn k of n alone (`turn`; `live` holds only those): run for each k of a second, every
+    /// column is stepped once with the second's `dt`. Equal to `step` but for the order the columns of one air column
+    /// ask it for what it can still give (`left`), which counts only where that binds.
+    pub fn step_turn(&mut self, g: &impl Ground, dt: f64, live: &BTreeSet<Col>, here: &dyn Fn(Col, i32) -> Option<Here>, ph: &Phases, vapour: &mut i64, k: u32, n: u32) -> Vec<(Col, i32, Option<u16>)> {
+        self.step_of(g, dt, live, here, ph, vapour, &|c| turn(c, n) == k)
+    }
+    fn step_of(&mut self, g: &impl Ground, dt: f64, live: &BTreeSet<Col>, here: &dyn Fn(Col, i32) -> Option<Here>, ph: &Phases, vapour: &mut i64, mine: &dyn Fn(Col) -> bool) -> Vec<(Col, i32, Option<u16>)> {
         let snow = BLOCKS.id("snow");
         let mut edits = Vec::new();
-        let gone: Vec<Col> = self.cols.keys().filter(|c| !live.contains(c)).copied().collect();
+        let gone: Vec<Col> = self.cols.keys().filter(|c| mine(**c) && !live.contains(c)).copied().collect();
         for c in gone {
             let l = self.cols.remove(&c).expect("listed");
             self.take(l.cell, -l.units);
@@ -257,7 +271,9 @@ impl Snow {
             self.cols.insert(c, lay);
             self.reshow(c);
         }
-        for c in std::mem::take(&mut self.touched) {
+        let (now, later): (BTreeSet<Col>, BTreeSet<Col>) = std::mem::take(&mut self.touched).into_iter().partition(|c| mine(*c));
+        self.touched = later;
+        for c in now {
             let Some(mut l) = self.cols.get(&c).copied() else { continue };
             if l.floor == NOWHERE {
                 // (it holds nothing: it joins again at the next step, from the formula)
@@ -277,7 +293,8 @@ impl Snow {
             self.cols.insert(c, l);
             self.reshow(c);
         }
-        let cols: Vec<Col> = self.cols.keys().copied().collect();
+        // (the columns of the turn are `live` now, less those just found to hold no place: no pass over every column)
+        let cols: Vec<Col> = live.iter().copied().filter(|c| self.cols.contains_key(c)).collect();
         for c in cols {
             let mut l = self.cols[&c];
             if l.floor == NOWHERE {
@@ -381,12 +398,38 @@ pub fn near(world: &crate::world::World, players: &[glam::DVec3]) -> BTreeSet<Co
     out
 }
 
+/// A column's turn of n (`Snow::step_turn`): fixed by the column alone, so one joining or leaving moves no other's.
+pub fn turn(c: Col, n: u32) -> u32 {
+    (7 * c.i() as i64 + c.j() as i64).rem_euclid(n as i64) as u32
+}
+
+/// `near`'s columns of turn k of n alone.
+pub fn near_turn(world: &crate::world::World, players: &[glam::DVec3], k: u32, n: u32) -> BTreeSet<Col> {
+    let mut out = BTreeSet::new();
+    let edge = world.bodies[0].n;
+    for &p in players {
+        let b = world.block_at(p);
+        if b.body != 0 {
+            continue;
+        }
+        let lo = (b.pos.y - LIVE).max(0);
+        for i in (b.pos.x - LIVE).max(0)..=(b.pos.x + LIVE).min(edge - 1) {
+            // the first j of turn k from lo, then every n-th
+            let j0 = lo + (k as i64 - 7 * i as i64 - lo as i64).rem_euclid(n as i64) as i32;
+            for j in (j0..=(b.pos.y + LIVE).min(edge - 1)).step_by(n as usize) {
+                out.insert(Col::new(0, b.face, i, j));
+            }
+        }
+    }
+    out
+}
+
 impl crate::world::World {
-    /// `dt` seconds of the snow on the live columns `live` (`Snow::step`), the air's temperature at a place given by
-    /// `temp` as `cool_fluids_in` takes it, the snow's air by `here`; every cell eight eighths packed (or a melt took
-    /// back) is set through the edits, as (cell, what was there, the block; None: its edit taken away, generation's
-    /// again, `put_edit`). Then the ice and rock the liquids hold short of a block are shown.
-    pub fn step_snow(&mut self, dt: f64, live: &BTreeSet<Col>, temp: Option<&dyn Fn(Col, f64) -> Option<f64>>, here: &dyn Fn(Col, i32) -> Option<Here>) -> Vec<(crate::world::Block, u16, Option<u16>)> {
+    /// `dt` seconds of the snow on the live columns `live` of turn k of n (`Snow::step_turn`), the air's temperature at
+    /// a place given by `temp` as `cool_fluids_in` takes it, the snow's air by `here`; every cell eight eighths packed (or
+    /// a melt took back) is set through the edits, as (cell, what was there, the block; None: its edit taken away,
+    /// generation's again, `put_edit`). The ice and rock short of a block are shown apart (`show_frozen`).
+    pub fn step_snow(&mut self, dt: f64, live: &BTreeSet<Col>, temp: Option<&dyn Fn(Col, f64) -> Option<f64>>, here: &dyn Fn(Col, i32) -> Option<Here>, (k, n): (u32, u32)) -> Vec<(crate::world::Block, u16, Option<u16>)> {
         let ph = Phases::water();
         let water = crate::fluids::WATER;
         let cells = {
@@ -395,7 +438,7 @@ impl crate::world::World {
             g.gases = gases;
             g.air = Some(crate::world::Air { sky, t: *time, temp, humid: None });
             let mut vap = 0;
-            let cells = snow.step(&g, dt, live, here, &ph, &mut vap);
+            let cells = snow.step_turn(&g, dt, live, here, &ph, &mut vap, k, n);
             if vap != 0 {
                 *liquids.vapour.entry(water).or_default() += vap;
             }
@@ -409,13 +452,11 @@ impl crate::world::World {
             self.regap(b);
             out.push((b, was, m));
         }
-        let shown = self.shown_layers();
-        self.snow.show(shown);
         out
     }
 
-    /// `step_snow`'s last part alone: the ice and rock the liquids hold short of a block, shown (a second with no
-    /// snow to step still shows a pond freezing or a lava crust growing).
+    /// The ice and rock the liquids hold short of a block, shown, once a second (with no snow to step too: a pond
+    /// freezing, a lava crust growing).
     pub fn show_frozen(&mut self) {
         let shown = self.shown_layers();
         self.snow.show(shown);

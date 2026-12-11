@@ -229,6 +229,85 @@ fn only_water_open_to_the_sky_keeps_the_snow_off() {
     assert!(w.open_water(col(0, 0)), "a pond on the ground");
 }
 
+/// The second's snow a turn a tick (`step_turn`, 20 turns) against the whole second in one call (`step`, the
+/// reference): under the same constant air that never binds (`has` far over what is taken), through columns joining,
+/// leaving, under water a while, touched, packing blocks and melting them back, the store, the edits and the vapour are
+/// the same to the bit at the end of every second.
+#[test]
+fn the_snow_a_turn_a_tick_is_the_whole_second_at_once() {
+    let ph = Phases::water();
+    let mut g = Box3::new(12, 12, 6);
+    g.fill(0..12, 0..12, 0..1, true);
+    g.air = (-8.0, ATM);
+    let (mut a, mut b, mut va, mut vb) = (Snow::default(), Snow::default(), 0, 0);
+    let all: Vec<Col> = (0..12).flat_map(|i| (0..12).map(move |j| col(i, j))).collect();
+    for s in 0..40 {
+        if s == 25 {
+            g.air = (5.0, ATM);
+        }
+        let live: BTreeSet<Col> = all.iter().copied().filter(|c| !(s >= 10 && s < 15 && c.i() < 3) && !(s >= 30 && c.j() > 9)).collect();
+        let here = move |c: Col, _: i32| {
+            (!(s >= 3 && s < 6 && c.i() == 4)).then(|| Here { cell: (c.i() / 4 + 3 * (c.j() / 4)) as u32, formula: 30.0 + c.i() as f64, fall: 37.3 + c.j() as f64 * 0.11, has: 1 << 40, room: c.j() != 7, fresh: c.i() % 2 == 0 })
+        };
+        if s == 17 {
+            for c in [col(1, 1), col(6, 2), col(11, 11)] {
+                a.touch(c);
+                b.touch(c);
+            }
+        }
+        let mut ea = a.step(&g, 1.0, &live, &here, &ph, &mut va);
+        let mut eb = Vec::new();
+        for k in 0..20 {
+            let part: BTreeSet<Col> = live.iter().copied().filter(|c| turn(*c, 20) == k).collect();
+            eb.extend(b.step_turn(&g, 1.0, &part, &here, &ph, &mut vb, k, 20));
+        }
+        ea.sort();
+        eb.sort();
+        assert_eq!((&ea, va), (&eb, vb), "second {s}: the edits and the vapour");
+        assert!(a == b, "second {s}: the store");
+        a.changes();
+        b.changes();
+    }
+    assert!(!a.packed.is_empty() || va > 0 || a.owed.values().any(|o| o.1 < 0), "it packed or melted");
+}
+
+/// Each live column is stepped once a second by the turns (counted by its asks of the air in a second when none joins),
+/// and `near_turn`'s 20 slices are `near`'s square, each column in one.
+#[test]
+fn every_live_column_is_stepped_once_a_second_by_its_turn() {
+    let (g, ph) = (ground(-8.0, ATM), Phases::water());
+    let (mut s, mut vap) = (Snow::default(), 0);
+    let live: BTreeSet<Col> = (0..3).flat_map(|i| (0..3).map(move |j| col(i, j))).collect();
+    let asked = std::cell::RefCell::new(BTreeMap::<Col, u32>::new());
+    let here = |c: Col, _: i32| {
+        *asked.borrow_mut().entry(c).or_default() += 1;
+        Some(Here { cell: 1, formula: 10.0, fall: 0.2, has: 1 << 40, room: true, fresh: true })
+    };
+    for second in 0..3 {
+        asked.borrow_mut().clear();
+        for k in 0..20 {
+            let part: BTreeSet<Col> = live.iter().copied().filter(|c| turn(*c, 20) == k).collect();
+            s.step_turn(&g, 1.0, &part, &here, &ph, &mut vap, k, 20);
+        }
+        if second > 0 {
+            assert_eq!(asked.borrow().len(), 9);
+            assert!(asked.borrow().values().all(|&n| n == 1), "second {second}: {:?}", asked.borrow());
+        }
+    }
+    let w = crate::world::World::new(256, 32, 1);
+    let at = |face: u8, i: i32, j: i32| w.block_centre(crate::world::Block { body: 0, face, pos: glam::IVec3::new(i, j, 40) });
+    let players = [at(0, 3, 250), at(0, 100, 100), at(0, 110, 95), at(2, 255, 0)];
+    let whole = near(&w, &players);
+    let mut parts = BTreeSet::new();
+    for k in 0..20 {
+        for c in near_turn(&w, &players, k, 20) {
+            assert_eq!(turn(c, 20), k);
+            assert!(parts.insert(c), "{c:?} in two turns");
+        }
+    }
+    assert_eq!(parts, whole);
+}
+
 /// One layer shown a column, the topmost: an underground puddle's ice never hides the surface pond's.
 #[test]
 fn the_topmost_layer_of_a_column_is_shown() {
