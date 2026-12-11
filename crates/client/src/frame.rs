@@ -1485,10 +1485,13 @@ impl App {
         // gusting, and mostly kept out by a cave or a roof (ADR 0268)
         let t = self.start.elapsed().as_secs_f64();
         let room = self.audio.room.0;
-        // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447)
+        // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447), a ring
+        // of the look round a frame (`ambience::Scan`: the whole of it took up to 0.7 ms of one frame)
         let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
-        if !title && cf == 0 && (t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
-            self.ambience.near_at = t;
+        if !title && cf == 0 && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
+            if !self.ambience.scan.busy() {
+                self.ambience.near_at = t;
+            }
             let t0 = Instant::now();
             let w = &self.world;
             let cell = |q: DVec3| {
@@ -1503,13 +1506,15 @@ impl App {
                     crate::ambience::Cell::Air
                 }
             };
-            self.ambience.near = crate::ambience::near(p.pos, p.up, p.fwd, &cell);
-            let b = w.block_at(p.pos);
-            let body = &w.bodies[b.body as usize];
-            self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
-            let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
-            let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
-            self.ambience.cave = crate::ambience::cave(depth, covered, room);
+            if let Some(near) = self.ambience.scan.step(p.pos, p.up, p.fwd, &cell) {
+                self.ambience.near = near;
+                let b = w.block_at(p.pos);
+                let body = &w.bodies[b.body as usize];
+                self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
+                let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
+                let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
+                self.ambience.cave = crate::ambience::cave(depth, covered, room);
+            }
             self.ambience.near_us = self.ambience.near_us.max(t0.elapsed().as_micros() as u32);
         }
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
@@ -2161,6 +2166,15 @@ impl App {
                             // the G-buffer's draw groups: from its start (1) through slots 8..18 to its end (2); a slot never
                             // written (the Studio's bare view draws no land) reads 0
                             let at: Vec<u64> = if gbsplit { [v[1]].into_iter().chain(v[8..8 + crate::gpu::GB_STAGES.len() - 1].iter().copied()).chain([v[2]]).collect() } else { Vec::new() };
+                            // the screen's parts: from its start (6) through slots 19.. to its end (7)
+                            let sc: Vec<u64> = if gbsplit { [v[6]].into_iter().chain(v[19..19 + crate::gpu::SC_STAGES.len() - 1].iter().copied()).chain([v[7]]).collect() } else { Vec::new() };
+                            if gbsplit && !sc.contains(&0) {
+                                let st = &mut self.samples.sc_st;
+                                st.resize(crate::gpu::SC_STAGES.len(), Vec::new());
+                                for k in 0..crate::gpu::SC_STAGES.len() {
+                                    st[k].push(ms(sc[k], sc[k + 1]) as f32);
+                                }
+                            }
                             if gbsplit && !at.contains(&0) {
                                 let gb = &mut self.samples.gb_st;
                                 gb.resize(crate::gpu::GB_STAGES.len(), Vec::new());
@@ -2398,6 +2412,12 @@ impl App {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
             stamp(&mut enc, 6);
+            // `gbsplit=1`: the screen's stage cut into its parts too (slot 19 + k, gpu.rs SC_STAGES)
+            let sc = |enc: &mut wgpu::CommandEncoder, k: usize| {
+                if gbsplit {
+                    stamp(enc, 19 + k);
+                }
+            };
             // the clouds' march at half resolution (ADR 0206), counted in the screen's stage as the full march is;
             // `clouds_res=full` keeps the march per pixel to compare,
             // `clouds_res=half` that of every half-resolution pixel each frame
@@ -2405,11 +2425,14 @@ impl App {
             if clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
             }
+            sc(&mut enc, 0);
             // (where `fs_water` reads it; from under the sea's level too, in a low pool)
             if clouds_on && cl[7][3] > 0.0 && cf == 0 && air > 0.5 && (!sea_args.is_empty() || self.wquad_n > 0) {
                 gi.clouds_mirror(&mut enc);
             }
+            sc(&mut enc, 1);
             gi.composite_pass(&mut enc);
+            sc(&mut enc, 2);
             // the sea, the water and the glass, each by its pipeline (with no background the sea goes with the land); of the
             // sea, finely cut far out, only the chunks nearer than `till` when given
             let bare = in_lava || self.view.as_ref().is_some_and(|v| v.bare);
@@ -2455,6 +2478,7 @@ impl App {
                 rp.set_bind_group(0, &gpu.bind, &[]);
                 clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
             }
+            sc(&mut enc, 3);
             // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
             // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2467,13 +2491,40 @@ impl App {
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &gpu.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }),
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
                     stencil_ops: None,
                 }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            // (`gbsplit=1`: the screen's pass cut after a part and timed, then opened again over what it drew)
+            macro_rules! sc_cut {
+                ($k:expr) => {
+                    if gbsplit {
+                        drop(rp);
+                        stamp(&mut enc, 19 + $k);
+                        rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("screen"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: gpu.up.as_ref().map_or(&fview, |u| &u.scene),
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                            })],
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                view: &gpu.depth,
+                                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                                stencil_ops: None,
+                            }),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        rp.set_bind_group(0, &gpu.bind, &[]);
+                    }
+                };
+            }
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
             let sky = |rp: &mut wgpu::RenderPass<'_>| {
@@ -2497,9 +2548,11 @@ impl App {
             if veiled {
                 gi.gas(&mut rp, true, gas.clone());
             }
+            sc_cut!(4);
             // glass over the water (ADR 0081; shortcut: glass under the water's surface draws over it; when
             // anyone builds under water, sort the two by chunk)
             clear(&mut rp, [&gpu.sea_pipeline, &gpu.water_pipeline, &gpu.glass_pipeline], None);
+            sc_cut!(5);
             if vfog.is_some() {
                 gi.fog_up(&mut rp);
                 rp.set_bind_group(0, &gpu.bind, &[]);
@@ -2507,6 +2560,7 @@ impl App {
             if !under {
                 sky(&mut rp);
             }
+            sc_cut!(6);
             // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them (those before
             // them are in their own light, `cs_puff`)
             if !gas.is_empty() {
@@ -2536,7 +2590,7 @@ impl App {
         stamp(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
             // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
-            let n = if gbsplit { 8 + crate::gpu::GB_STAGES.len() - 1 } else { 8 };
+            let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
             enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
             self.ts_frames[i] = self.streamer.frame;

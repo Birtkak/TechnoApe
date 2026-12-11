@@ -174,8 +174,13 @@ pub(crate) fn sea_grid(dist: f32, px: f64, radius: f64, level: u8, big: u32) -> 
 pub(crate) const TS_RING: usize = 8;
 /// Timestamps a frame writes (ADR 0025): before the ray-tracing builds, after them, after the G-buffer, after
 /// the effects (ADR 0031), after `gi_trace`, after `temporal`, after the `atrous` passes, after the screen pass.
-/// Slots 8.. are `gbsplit=1`'s: the G-buffer pass cut after each draw group (`GB_STAGES`), timed apart.
-pub(crate) const TS_N: usize = 20;
+/// Slots 8.. are `gbsplit=1`'s: the G-buffer pass cut after each draw group (`GB_STAGES`), timed apart, and from 19
+/// the screen's stage cut into its parts (`SC_STAGES`). 32 slots of 8 bytes: a frame's 256 in the resolve buffer.
+pub(crate) const TS_N: usize = 32;
+/// The screen stage's parts under `gbsplit=1`: the clouds' half-resolution march, their mirror for the water, the
+/// composite's compute pass, the gas's veil, the composite's draw (with the clouds from under them and the veiled gas),
+/// the sea, water and glass, the clouds' upsample (with the fog), and the rest (gas, upscale, overlays).
+pub(crate) const SC_STAGES: [&str; 8] = ["cl_half", "cl_mirror", "composite", "veil", "comp_draw", "fluids", "clouds_up", "rest"];
 pub(crate) const GB_STAGES: [&str; 12] = ["land_depth", "cut_depth", "fluff_depth", "still_depth", "request", "tl", "land_lit", "far_land", "cut_lit", "fluff_lit", "still_lit", "models"];
 /// The GPU's stages between those timestamps; `gap` is the GPU idle from the last frame's end to this one's start.
 pub(crate) const GPU_STAGES: [&str; 9] = ["rt", "gbuffer", "fx", "trace", "temporal", "atrous", "screen", "total", "gap"];

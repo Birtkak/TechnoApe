@@ -182,6 +182,8 @@ pub(crate) struct Samples {
     pub(crate) gpu_st: Vec<Vec<f32>>,
     /// `gbsplit=1`: per draw group of the G-buffer (`gpu::GB_STAGES`)
     pub(crate) gb_st: Vec<Vec<f32>>,
+    /// `gbsplit=1`: per part of the screen's stage (`gpu::SC_STAGES`)
+    pub(crate) sc_st: Vec<Vec<f32>>,
     /// A frame over budget: its frame number, the CPU part, and the GPU stages once they are read back.
     pub(crate) spikes: Vec<(u64, String, Option<String>)>,
     pub(crate) capture_stalls: u32,
@@ -415,6 +417,10 @@ impl App {
         if !s.gb_st.is_empty() {
             let f: Vec<String> = crate::gpu::GB_STAGES.iter().zip(s.gb_st.iter_mut()).map(|(n, x)| format!("\"{n}\":{:.3}", pct(x, 0.5))).collect();
             stages += &format!("\"gb_p50\":{{{}}},", f.join(","));
+        }
+        if !s.sc_st.is_empty() {
+            let f: Vec<String> = crate::gpu::SC_STAGES.iter().zip(s.sc_st.iter_mut()).map(|(n, x)| format!("\"{n}\":{:.3}", pct(x, 0.5))).collect();
+            stages += &format!("\"sc_p50\":{{{}}},", f.join(","));
         }
         // the shot's and the feel report's fields go in before the spikes
         // what wgpu itself holds at the end, finer than the driver's 256 MB blocks in vram_mb (ADR 0025, G)

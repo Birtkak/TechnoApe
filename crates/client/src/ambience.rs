@@ -92,34 +92,69 @@ const RINGS: [f64; 9] = [0.0, 1.5, 3.0, 5.0, 7.0, 10.0, 14.0, 19.0, 24.0];
 const HEIGHTS: [f64; 4] = [1.0, -1.0, -2.5, -5.0];
 
 /// The water, lava and plants round the eye (`cell` says what a point holds), looked at once a second: 97 columns
-/// out to 24 m, four heights each. Plants are counted out to 10 m.
+/// out to 24 m, four heights each. Plants are counted out to 10 m. The game takes it a ring a frame (`Scan`); this
+/// whole look at once is the reference it is tested against.
+#[cfg(test)]
 pub fn near(eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> Near {
-    let (fwd, side) = level(fwd, up);
     let (mut n, mut plants, mut looked) = (Near::default(), 0u32, 0u32);
-    for (k, r) in RINGS.iter().enumerate() {
-        let dirs = if k == 0 { 1 } else { 12 };
-        for a in 0..dirs {
-            let t = a as f64 / dirs as f64 * std::f64::consts::TAU;
-            let q = eye + (fwd * t.cos() + side * t.sin()) * *r;
-            for h in HEIGHTS {
-                let p = q + up * h;
-                let d = (p - eye).length();
-                let c = cell(p);
-                match c {
-                    Cell::Flow => n.flow = n.flow.min(d),
-                    Cell::Calm => n.calm = n.calm.min(d),
-                    Cell::Lava => n.lava = n.lava.min(d),
-                    Cell::Plant | Cell::Air => {}
-                }
-                if *r <= 10.0 {
-                    looked += 1;
-                    plants += (c == Cell::Plant) as u32;
-                }
-            }
-        }
+    for k in 0..RINGS.len() {
+        ring(k, eye, up, fwd, cell, &mut n, &mut plants, &mut looked);
     }
     n.plants = plants as f32 / looked as f32;
     n
+}
+
+/// One ring of `near` (the k-th of `RINGS`) into what is found so far.
+#[allow(clippy::too_many_arguments)]
+fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell, n: &mut Near, plants: &mut u32, looked: &mut u32) {
+    let (fwd, side) = level(fwd, up);
+    let r = RINGS[k];
+    let dirs = if k == 0 { 1 } else { 12 };
+    for a in 0..dirs {
+        let t = a as f64 / dirs as f64 * std::f64::consts::TAU;
+        let q = eye + (fwd * t.cos() + side * t.sin()) * r;
+        for h in HEIGHTS {
+            let p = q + up * h;
+            let d = (p - eye).length();
+            let c = cell(p);
+            match c {
+                Cell::Flow => n.flow = n.flow.min(d),
+                Cell::Calm => n.calm = n.calm.min(d),
+                Cell::Lava => n.lava = n.lava.min(d),
+                Cell::Plant | Cell::Air => {}
+            }
+            if r <= 10.0 {
+                *looked += 1;
+                *plants += (c == Cell::Plant) as u32;
+            }
+        }
+    }
+}
+
+/// `near` a ring a call (principle 8: the whole look round took up to 0.7 ms of one frame): its answer after the
+/// last ring, then it starts again. Each ring is taken round the eye of its own frame.
+#[derive(Default)]
+pub struct Scan {
+    ring: usize,
+    n: Near,
+    plants: u32,
+    looked: u32,
+}
+
+impl Scan {
+    /// Whether a look round is under way (rings left).
+    pub fn busy(&self) -> bool {
+        self.ring != 0
+    }
+
+    pub fn step(&mut self, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> Option<Near> {
+        if self.ring == 0 {
+            *self = Scan::default();
+        }
+        ring(self.ring, eye, up, fwd, cell, &mut self.n, &mut self.plants, &mut self.looked);
+        self.ring = (self.ring + 1) % RINGS.len();
+        (self.ring == 0).then(|| Near { plants: self.plants as f32 / self.looked as f32, ..self.n })
+    }
 }
 
 /// The look `fwd` laid flat on the ground's plane at `up`, and the head's side: rings round the head stay level
@@ -211,6 +246,8 @@ pub struct Ambience {
     pub arid: f32,
     pub near_at: f64,
     pub near_us: u32,
+    /// the look round under way, a ring a frame
+    pub scan: Scan,
 }
 
 impl Ambience {
@@ -372,6 +409,19 @@ mod tests {
         let lake = |d: f64| look(move |p| if p.x > d && p.z < 0.5 { Cell::Calm } else { Cell::Air });
         assert!(beds(&lake(3.0), false)[1] > 0.1);
         assert_eq!(beds(&lake(20.0), false)[1], 0.0);
+    }
+
+    #[test]
+    fn the_scan_spread_over_frames_finds_what_the_whole_scan_does() {
+        // (principle 8: the whole look round took up to 0.64 ms of one frame; a ring a frame finds the same)
+        let world = |p: DVec3| if p.x > 6.0 && p.z < 0.5 { Cell::Flow } else if p.y < -13.0 && p.z < 0.0 { Cell::Lava } else if p.z < 0.0 && p.y > 2.0 { Cell::Plant } else { Cell::Air };
+        let (eye, fwd) = (DVec3::new(0.0, 0.0, 1.6), DVec3::new(0.6, 0.8, 0.0));
+        let whole = near(eye, DVec3::Z, fwd, &world);
+        let mut s = Scan::default();
+        for round in 0..2 {
+            let got: Vec<Near> = (0..RINGS.len()).filter_map(|_| s.step(eye, DVec3::Z, fwd, &world)).collect();
+            assert_eq!(got, vec![whole], "round {round}: one answer after the last ring, the whole scan's");
+        }
     }
 
     #[test]
