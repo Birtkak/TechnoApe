@@ -222,10 +222,29 @@ impl Marks for FxMap<u32, ()> {
 }
 
 /// Column c's generated water (`Ground::generated`) from the part kept across moments: the generator is asked
-/// once a column, the tide every time (cheap).
-fn gen_of(gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> (i64, i64) {
-    let s = *gen_at.entry(c).or_insert_with(|| g.still(c));
-    g.at_tide(c, s)
+/// once a column, the tide once a step (`GenAt::step`; outside a step every time).
+fn gen_of(gen_at: &mut GenAt, g: &impl Ground, c: Col) -> (i64, i64) {
+    let step = gen_at.step;
+    let e = gen_at.map.entry(c).or_insert_with(|| (g.still(c), 0, (0, 0)));
+    if step != 0 && e.1 == step {
+        #[cfg(test)]
+        assert_eq!(e.2, g.at_tide(c, e.0), "the tide kept for the step as asked again");
+        return e.2;
+    }
+    let r = g.at_tide(c, e.0);
+    (e.1, e.2) = (step, r);
+    r
+}
+
+/// `gen_of`'s columns: what no tide moves, and the tide's answer with the step it was asked in. Within a step the
+/// ground is one (`Liquids::step` takes it once), so `open_ends` before and after the flows, the runoff and the settle
+/// ask the tide of a column once (the tide was a third of `open_ends`, which was 40 % of a 50 bot soak's water).
+#[derive(Default)]
+struct GenAt {
+    map: FxMap<Col, (Still, u64, (i64, i64))>,
+    /// The step under way, counted from 1; 0 outside a step (and under `slow_walks`): nothing kept is read.
+    step: u64,
+    steps: u64,
 }
 
 pub trait Ground {
@@ -483,7 +502,7 @@ fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Gro
 
 /// The account water given to the open water at column `c` goes to: its reach's (`Ground::reach`), or in the water cycle
 /// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
-fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> u32 {
+fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut GenAt, g: &impl Ground, c: Col) -> u32 {
     if g.cycle() {
         // (cleared each second for the tide: generation's part of it is kept, `gen_at`)
         *coarse.entry(c).or_insert_with(|| g.coarse_of(c, gen_of(gen_at, g, c)))
@@ -740,7 +759,7 @@ pub struct Liquids {
     /// `Ground::generated` of the columns next to awake ones, kept: it samples the terrain noise, and a shore
     /// that trades with the sea asks for the same columns every step. Pruned to the stored columns by `relay` when
     /// grown to twice their number.
-    gen_at: FxMap<Col, Still>,
+    gen_at: GenAt,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
@@ -925,7 +944,7 @@ impl Liquids {
     /// Body `body`'s ground was put in or taken out (`World::put`, `unload`): what generation gave its columns
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
-        self.gen_at.retain(|c, _| c.body() != body);
+        self.gen_at.map.retain(|c, _| c.body() != body);
     }
     pub fn stored(&self) -> usize {
         self.cols.len()
@@ -2981,6 +3000,12 @@ impl Liquids {
 
     /// One step of 1/60 s for every awake node.
     pub fn step(&mut self, g: &impl Ground) {
+        self.gen_at.steps += 1;
+        self.gen_at.step = self.gen_at.steps;
+        #[cfg(test)]
+        if self.slow_walks {
+            self.gen_at.step = 0;
+        }
         if g.moment() != self.moment {
             self.moment = g.moment();
             self.relay(g);
@@ -3224,6 +3249,7 @@ impl Liquids {
         if self.steps % 60 == 0 && !g.cycle() {
             self.run_reaches(g);
         }
+        self.gen_at.step = 0;
     }
 
     /// Step 1b and 2: what each link lets out (`outs`, the awake nodes' links in order; `runs`, those with any flow or
@@ -3484,9 +3510,9 @@ impl Liquids {
     fn relay(&mut self, g: &impl Ground) {
         // (`gen_at` is kept: what the tide moves is worked out from it every time; grown to twice the stored
         // columns, it keeps only theirs, and the dry ones beside them are asked again, once)
-        if self.gen_at.len() > 2 * self.cols.len() + 4096 {
+        if self.gen_at.map.len() > 2 * self.cols.len() + 4096 {
             let cols = &self.cols;
-            self.gen_at.retain(|c, _| cols.contains_key(c));
+            self.gen_at.map.retain(|c, _| cols.contains_key(c));
         }
         self.coarse_at.clear();
         self.river_at.clear();
