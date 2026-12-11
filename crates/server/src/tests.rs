@@ -6772,6 +6772,11 @@ fn snow_buries_a_plant_through_a_save_and_melts_back_to_the_same_plant() {
         t += 1;
         assert_eq!((s.air_ledger(), s.water_ledger()), (Some(0), 0), "tick {}", s.tick);
     }
+    // (and a second on: each column steps at its own turn of the second, `snow::turn`)
+    for _ in 0..TICK_HZ as u64 {
+        s.tick();
+        assert_eq!((s.air_ledger(), s.water_ledger()), (Some(0), 0), "tick {}", s.tick);
+    }
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Unedit(v) if v.contains(&green_b))), "the client is told the cell is generation's again");
     assert_eq!((s.world.block(green_b), s.world.edit(green_b), plant(&s, green_b)), (AIR, None, grows), "melted back, the same plant there");
     assert_eq!((s.world.block(lit_b), s.world.snow.cols[&lit].units), (torch, 0), "the torch still there, its snow melted");
