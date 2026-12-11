@@ -311,6 +311,25 @@ copy kept from `ToClient::Rigid` by `Bodies::news`, so the server's step and the
   while held. Shortcuts: a tool wears no use on a body; a body broken in two stays one.
 Amends: 0227's "Not yet" on standing (pushing and walking in moving bodies are still not done).
 
+### Each island of bodies takes only the substeps it needs [0449, 2026-12-11]
+The developer's call. A step (`Bodies::step`) first parts the bodies into islands (`Bodies::islands`, a union-find
+over a sort and sweep on x): two bodies are in one when their bounding spheres, each grown by how far it can go in
+`DT` plus a slack, come within `MARGIN`. The slack of an awake body is `(MAX_PUSH + 1.2 belt::MOST + (2 + lift) g DT)
+DT`: an overlap's push, a belt's top, gravity and a liquid's slope, and for a loose stack the lift of the densest
+liquid (its density over the stack's). A body moves at its own speed (`|v| + |w| r`), a sleeper not at all; then each
+body is grown by its island's fastest and largest slack (a body struck by a faster one, or a sleeper woken, can go as
+fast as it), until the islands stop joining, 8 rounds at most (`GROW_ROUNDS`): past them every body is one island at
+the fastest's count, the step before the islands. Limit: a loose stack snapped onto a gas body's cloud top jumps, not
+bounded; a contact so missed is found one step late by the next step's islands. Each
+island with an awake body takes `ceil(vmax DT / 0.25)` substeps clamped to 4..8 from its own fastest, and is stepped
+alone, in order of its lowest index; no contact spans two islands, so none is solved at two rates. Where every
+island needs the count of the fastest of all, the step is the old one to the bit (`step_ref` in the tests).
+Why: on the developer's melted save (26 awake ejecta) one fast tumbler set up to 8 substeps for all and `r_step`
+cost 21 ms a tick; per island the bodies take 71 % of the substeps and it costs 16.5 ms.
+Cost: results differ from before wherever bodies of different speeds are awake (still deterministic: a slow body
+far from a fast one now steps as if alone).
+Replaces: 0226's one substep count for every awake body, from the fastest.
+
 ## The meteorite
 
 ### A meteorite digs its crater by the scaling law, throws and lays what it dug [0230, 2026-11-26]
@@ -501,6 +520,9 @@ look-at panel (800 C, an open fire its furnace's top), not the air's (bugs/2026-
 Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so it needs a spark again.
 
 ## No longer holds
+
+- 0226's step of one substep count (4 to 8) for every awake body, from the fastest of all: each island of bodies
+  that could touch takes its own since 0449.
 
 - 0404's melted world with "no sea": its sea is lava to the old level since 0437 (lakes and rivers stay dry).
 - Planets that break into pieces [0362, 0370, 0372] and the colour of a piece [0371]: a strike that large melts the
