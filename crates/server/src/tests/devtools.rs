@@ -939,6 +939,42 @@ fn magma_beside_ice_melts_it_and_gives_its_heat() {
     assert!(cold.iter().all(|c| c.0.z > 1 || c.0 == glam::IVec3::Z), "the pocket's magma kept its heat: {cold:?}");
 }
 
+/// A melted world's magma joined the heat map cell by cell over the whole surface, up to its 59,000 cells, and the tick was
+/// 95 ms (the home server, 2026-12-12): it joins within `HOT_SPREAD` of a player only, and is forgotten once every player
+/// is `HOT_KEEP` away.
+#[test]
+fn magma_joins_the_heat_map_only_near_a_player() {
+    use crate::devtools::{HOT_KEEP, HOT_SPREAD};
+    let (mut s, links) = server_with(1);
+    let (pole, ground) = on_land(&s);
+    links[0].send(ToServer::hello("ape".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // (a strip of magma under the player and off along i, rock under it)
+    for d in (0..=HOT_SPREAD as i32 + 12).flat_map(|i| (-1..=1).map(move |j| glam::IVec3::new(i, j, 0))) {
+        s.world.set_block(Block { pos: ground.pos + d, ..ground }, BLOCKS.id("magma"));
+        s.world.set_block(Block { pos: ground.pos + d - glam::IVec3::Z, ..ground }, BLOCKS.id("granite"));
+    }
+    for _ in 0..150 * TICK_HZ as u32 {
+        s.tick();
+    }
+    let at = s.clients[0].phys.pos;
+    let magma = |s: &Server| s.dev_heat.keys().filter(|b| s.world.block(**b) == BLOCKS.id("magma")).map(|b| (s.world.block_centre(*b) - at).length()).fold(0.0, f64::max);
+    let far = magma(&s);
+    assert!(far > HOT_SPREAD - 4.0 && far < HOT_SPREAD + 1.0, "the furthest magma held is {far} m off");
+    // the player gone, none of it is held
+    let up = phys::up(&s.world, at);
+    s.clients[0].phys.pos = at + up * (2.0 * HOT_KEEP + HOT_SPREAD);
+    s.clients[0].creative = true;
+    s.dev_conduct_part(1.0, None, &mut { usize::MAX }, &mut Vec::new());
+    let left = s.dev_heat.keys().filter(|b| BLOCKS.get(s.world.block(**b)).is_some_and(|d| d.radiates > 0.0 && d.cools.is_some())).count();
+    assert!(left > 0, "a whole step (the tests') forgets none");
+    for part in 0..TICK_HZ as u64 {
+        s.dev_conduct_part(1.0, Some(part), &mut { usize::MAX }, &mut Vec::new());
+    }
+    assert_eq!(s.dev_heat.keys().filter(|b| s.world.block(**b) == BLOCKS.id("magma")).count(), 0);
+}
+
 /// ADR 0436: held magma cooled under lava's freeze point is a glowing crust, and under 400 C basalt; its heat kept.
 #[test]
 fn held_magma_cools_into_crust_then_basalt() {

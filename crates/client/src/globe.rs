@@ -193,7 +193,9 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             let (c, z) = (cells[k], height[k]);
             if mode != Mode::Terrain {
                 let (lat, lon) = texel_geo(x, y, size);
-                return pack(field_colour(mode, map, c, z, dir(lat, lon, zero), &air, &heights, dust), 1 + ((ground[k] - lo) / span * 254.0).round() as u32);
+                let molten = melt[k].filter(|_| mode == Mode::Heat && dust.is_some()).and_then(|s| MELT_HEAT.get(s as usize));
+                let rgb = molten.map_or_else(|| field_colour(mode, map, c, z, dir(lat, lon, zero), &air, &heights, dust), |m| m.1);
+                return pack(rgb, 1 + ((ground[k] - lo) / span * 254.0).round() as u32);
             }
             let mut rgb = if let Some(stage) = melt[k] {
                 MELT[(stage as usize).min(2)]
@@ -300,6 +302,9 @@ pub const CLOUD: [f32; 3] = [205.0, 205.0, 210.0];
 /// The rock provinces (`bake::rock::NAMES`, in id order).
 pub const ROCK: [[f32; 3]; 9] =
     [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0]];
+/// Melted ground on an airless body's heat map, past `DUST_HEAT`'s end, by its stage (`engine::world::Melt::stage`; the blocks'
+/// `radiates`): a cold one is the dust's again.
+pub const MELT_HEAT: [(&str, [f32; 3]); 2] = [("magma 1100 C", [255.0, 240.0, 180.0]), ("crust 500 C", [245.0, 130.0, 30.0])];
 /// The map's grey where a mode has nothing to show (no air, no provinces).
 pub const NONE: [f32; 3] = [110.0, 110.0, 115.0];
 fn rgb_stop((v, c): (f32, [u8; 3])) -> (f32, [f32; 3]) {
@@ -1819,6 +1824,21 @@ mod tests {
         };
         let (sea, hot, cold) = (rgb(vec![]), rgb(vec![whole]), rgb(vec![engine::world::Melt { stage: 2, ..whole }]));
         assert!(sea[2] > sea[0] && hot[0] > 2 * hot[2] && cold[0] < 80, "{sea:?} {hot:?} {cold:?}");
+    }
+
+    /// Luna's heat map read -180 C over her magma (bugs/2026-12-11_23-28-06): melted ground is at its own heat until it is cold.
+    #[test]
+    fn melted_ground_is_hot_on_an_airless_heat_map() {
+        let luna = Map { version: engine::bake::luna::VERSION, n: 64, m: 8, h: vec![0.0; 6 * 64], biome: vec![engine::bake::luna::HIGHLAND; 6 * 64], ..Map::empty() };
+        let size = (64, 32);
+        let dust = engine::world::Dust { to_sun: -DVec3::Y, sign: 1.0, s: 1361.0, cycle: None };
+        let whole = engine::world::Melt::sheet(DVec3::Y, 200.0, 0.0);
+        let at = |melts| picture(&luna, DVec3::Y, size, 10.0, Mode::Heat, None, Some(&dust), &Scars { melts, radius: 40.0, ..Default::default() }).0[texel(0.0, 0.0, size)] & 0xff_ffff;
+        let night = at(vec![]);
+        for stage in 0..2u8 {
+            assert_eq!(at(vec![engine::world::Melt { stage, ..whole }]), pack(MELT_HEAT[stage as usize].1, 1) & 0xff_ffff);
+        }
+        assert_eq!(at(vec![engine::world::Melt { stage: 2, ..whole }]), night, "cold again");
     }
 
     #[test]

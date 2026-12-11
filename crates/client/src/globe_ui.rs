@@ -319,7 +319,7 @@ impl App {
         let (title, bar, unit, swatches): (&str, Vec<(f32, [f32; 3])>, &str, Vec<(String, [f32; 3])>) = match g.mode {
             Mode::Terrain => return,
             Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
-            Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", Vec::new()),
+            Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", globe::MELT_HEAT.iter().enumerate().filter(|(s, _)| w.bodies[b].melts().iter().any(|m| m.stage as usize == *s)).map(|(_, m)| (m.0.to_string(), m.1)).collect()),
             Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
             Mode::Wind => ("Surface wind, now", globe::WIND.to_vec(), "m/s", Vec::new()),
             Mode::Rain => (
