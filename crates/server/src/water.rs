@@ -134,6 +134,11 @@ impl Server {
     }
 
     pub(super) fn send_water(&mut self) {
+        self.send_water_until(WATER_BYTES)
+    }
+
+    /// `send_water` with `cap` for WATER_BYTES (a test's small one reaches it).
+    fn send_water_until(&mut self, cap: usize) {
         // each tile built and measured once a tick, however many clients get it, and how many get it: the last takes it
         // (a tile is a list of lists, and its copies were most of this pass)
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize, usize)> = FxMap::default();
@@ -154,7 +159,7 @@ impl Server {
                     });
                     (bytes, *uses) = (bytes + *n, *uses + 1);
                     ts.push(t);
-                    if bytes >= WATER_BYTES {
+                    if bytes >= cap {
                         break;
                     }
                 }
@@ -180,7 +185,7 @@ impl Server {
 
     /// `send_water` as first written, each tile copied for every client (tests: its reference).
     #[cfg(test)]
-    pub(super) fn send_water_ref(&mut self) {
+    pub(super) fn send_water_ref(&mut self, cap: usize) {
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize)> = FxMap::default();
         // what each client lacks, nearest first: the tiles of the 27 cells round it. On this thread: a pass side by
         // side waited on rayon's global pool, which in a game's own server is the client's, full of chunk jobs and
@@ -201,7 +206,7 @@ impl Server {
                 c.tiles.insert(t, self.tiles[&t].0);
                 c.far.remove(&t);
                 msg.push((t, cols.clone()));
-                if bytes >= WATER_BYTES {
+                if bytes >= cap {
                     break;
                 }
             }
@@ -570,7 +575,9 @@ mod tests {
                 })
                 .collect()
         };
-        let (mut msgs, mut shared) = (0, 0);
+        // (a cap a tile or two long, so a client's message is cut where the reference cuts it)
+        const CAP: usize = 300;
+        let (mut msgs, mut shared, mut capped) = (0, 0, 0);
         for tick in 0..240u32 {
             if tick % 8 == 0 && tick < 120 {
                 links[(tick / 8) as usize % 4].send(ToServer::Bucket { seq: tick + 1, at, fill: false });
@@ -582,18 +589,20 @@ mod tests {
             }
             let was: Vec<_> = s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect();
             let bytes = s.water_bytes;
-            s.send_water_ref();
+            s.send_water_ref(CAP);
             let a = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
             for (c, (tiles, far)) in s.clients.iter_mut().zip(was) {
                 (c.tiles, c.far) = (tiles, far);
             }
             s.water_bytes = bytes;
-            s.send_water();
+            s.send_water_until(CAP);
             let b = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
             assert!(a == b, "tick {tick}: the messages, the tiles held or the bytes differ");
             // (the tiles sent, and those sent to two or more clients in the same pass)
-            let mut sent: Vec<Col> = (a.0.iter().flatten())
-                .filter_map(|m| if let ToClient::Water(v) = postcard::from_bytes::<ToClient>(m).unwrap() { Some(v) } else { None })
+            let water: Vec<Vec<(Col, Vec<engine::liquid::ColWater>)>> =
+                (a.0.iter().flatten()).filter_map(|m| if let ToClient::Water(v) = postcard::from_bytes::<ToClient>(m).unwrap() { Some(v) } else { None }).collect();
+            capped += water.iter().filter(|v| v.iter().map(|t| postcard::experimental::serialized_size(t).unwrap()).sum::<usize>() >= CAP).count();
+            let mut sent: Vec<Col> = (water.into_iter())
                 .flatten()
                 .filter(|(_, cols)| !cols.is_empty())
                 .map(|(t, _)| t)
@@ -602,6 +611,6 @@ mod tests {
             sent.sort_unstable();
             shared += sent.windows(2).filter(|w| w[0] == w[1]).count();
         }
-        assert!(msgs > 20 && shared > 20, "{msgs} tiles sent, {shared} tiles shared: the run shows too little");
+        assert!(msgs > 20 && shared > 20 && capped > 5, "{msgs} tiles sent, {shared} tiles shared, {capped} messages cut at the cap: the run shows too little");
     }
 }

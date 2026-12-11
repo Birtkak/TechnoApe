@@ -11,7 +11,6 @@
 //! water costs nothing, and untouched sea is not stored at all: it is generated from the seed like terrain.
 use crate::interior::{HEAT_PACE, LIGHT};
 use crate::world::FxMap;
-
 /// A byte of `drops`' answers, read and written by the flows' threads at once: a race can only lose an answer kept
 /// (it is worked out again), never keep a wrong one, as every byte written is one that was read with bits added.
 #[derive(Default)]
@@ -25,12 +24,10 @@ impl Kept {
     }
 }
 /// Awake nodes from which a step's flows are worked out on the liquids' own pool (`Liquids::pool`), in chunks of
-/// PAR_CHUNK, on PAR_THREADS threads.
+/// PAR_CHUNK (16 in tests, so a small flow is many chunks), on PAR_THREADS threads.
 const PAR_MIN: usize = 4096;
-// (small in tests, so a small flow is many chunks)
 const PAR_CHUNK: usize = if cfg!(test) { 16 } else { 1024 };
 const PAR_THREADS: usize = 4;
-
 
 pub mod phases;
 
@@ -6033,6 +6030,7 @@ mod tests {
                 assert!(x == y, "ground {seed}, step {s}: the nodes, the awake or the heats differ");
                 assert!(x == z, "ground {seed}, step {s}: the flows on the pool differ");
             }
+            assert!(c.iter().any(|s| s.1.len() > 4 * PAR_CHUNK), "ground {seed}: the pool's steps were a chunk or less");
             for n in a.iter().flat_map(|s| &s.0) {
                 layers += (n.3 > 1) as u32;
                 films += (n.0 >= MIN && n.0 < SPREAD && n.2 != u16::MAX) as u32;
