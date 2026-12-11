@@ -226,6 +226,9 @@ impl World {
             g.gases = gases;
             g.suns = &suns;
             g.air = Some(Air { sky, t: *time, temp, humid });
+            // (a column's gaps kept for the call: a node's heat asks its four neighbours', a melted lake's some 11 us
+            // each, and its neighbours' nodes ask them again)
+            g.kept = Some(Default::default());
             // ground water at the same pace (ADR 0190): wells and caves trade with their cells
             if k == 0 {
                 water.seep(&g, dt);
