@@ -106,6 +106,7 @@ fn main() {
     let step = Duration::from_secs_f64(1.0 / TICK_HZ);
     let mut next = Instant::now();
     let mut report = Instant::now();
+    let mut reports = 0u64;
     server.air_ready = true;
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
@@ -119,6 +120,11 @@ fn main() {
         server.tick();
         if report.elapsed() >= Duration::from_secs(5) {
             report = Instant::now();
+            // TICK_LAPS=1: the tick's parts so far, every 30 s
+            reports += 1;
+            if let Some(l) = server.laps.as_ref().filter(|_| reports % 6 == 0) {
+                eprintln!("{}", l.line());
+            }
             let w = &server.world.water;
             println!(
                 "{{\"tick\":{},\"players\":{},\"edits\":{},\"water\":{{\"stored\":{},\"awake\":{},\"skipped\":{},\"bytes\":{}}},\"air\":{}}}",

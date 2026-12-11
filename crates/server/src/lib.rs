@@ -519,6 +519,8 @@ pub struct Server {
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
     /// The last ticks over SLOW_MS with their parts (tick, parts), at most SLOW_KEEP (not saved).
     pub slow: VecDeque<(u64, Lap)>,
+    /// TICK_LAPS=1: every tick's parts summed (`Laps`), printed when the server is dropped.
+    pub laps: Option<Laps>,
     /// The baked maps as `ToClient::Map` pieces by hash, each made on its first request (18 MB for the 4 km
     /// planet, 21 for its Luna).
     map_pieces: HashMap<u64, Vec<ToClient>>,
@@ -697,6 +699,62 @@ impl Lap {
         self.parts.iter().map(|p| p.1).sum()
     }
 }
+/// TICK_LAPS=1: each part of the tick's calls, total and worst (ms), and every tick's length, to tell where a tick's
+/// time goes; one JSON line on stderr (`line`) when the server is dropped, and every 30 s from the dedicated server.
+/// shortcut: every tick's length is kept for the p99 (7 MB a day at 20 Hz); a histogram if a server runs for weeks with it.
+#[derive(Default)]
+pub struct Laps {
+    ticks: Vec<f32>,
+    parts: Vec<(&'static str, u64, f64, f32)>,
+}
+impl Laps {
+    pub fn add(&mut self, lap: &Lap) {
+        self.ticks.push(lap.total());
+        for (k, &(name, ms)) in lap.parts.iter().enumerate() {
+            // (the parts come in the same order nearly every tick: a part that runs once a second shifts the rest)
+            let i = match self.parts.get(k) {
+                Some(p) if p.0 == name => k,
+                _ => self.parts.iter().position(|p| p.0 == name).unwrap_or_else(|| {
+                    self.parts.push((name, 0, 0.0, 0.0));
+                    self.parts.len() - 1
+                }),
+            };
+            let p = &mut self.parts[i];
+            (p.1, p.2, p.3) = (p.1 + 1, p.2 + ms as f64, p.3.max(ms));
+        }
+    }
+    /// `{"tick_laps":{"ticks","mean_ms","p99_ms","max_ms","systems":[{"name","calls","mean_us","max_us","share"}]}}`, the
+    /// systems by their total, the most first; a system's mean is over all ticks, its share of all the ticks' time.
+    pub fn line(&self) -> String {
+        let n = self.ticks.len().max(1) as f64;
+        let all: f64 = self.ticks.iter().map(|&t| t as f64).sum();
+        let mut sorted = self.ticks.clone();
+        sorted.sort_by(f32::total_cmp);
+        let p99 = sorted.get((sorted.len() * 99 / 100).min(sorted.len().saturating_sub(1))).copied().unwrap_or(0.0);
+        let mut parts = self.parts.clone();
+        parts.sort_by(|a, b| b.2.total_cmp(&a.2));
+        let systems: Vec<String> = parts
+            .iter()
+            .map(|p| format!("{{\"name\":\"{}\",\"calls\":{},\"mean_us\":{:.1},\"max_us\":{:.0},\"share\":{:.4}}}", p.0, p.1, p.2 * 1000.0 / n, p.3 * 1000.0, p.2 / all.max(1e-9)))
+            .collect();
+        format!(
+            "{{\"tick_laps\":{{\"ticks\":{},\"mean_ms\":{:.3},\"p99_ms\":{:.3},\"max_ms\":{:.3},\"systems\":[{}]}}}}",
+            self.ticks.len(),
+            all / n,
+            p99,
+            sorted.last().copied().unwrap_or(0.0),
+            systems.join(",")
+        )
+    }
+}
+impl Drop for Laps {
+    fn drop(&mut self) {
+        if !self.ticks.is_empty() {
+            eprintln!("{}", self.line());
+        }
+    }
+}
+
 /// A tick longer than this (ms) keeps its parts in `Server::slow`.
 pub const SLOW_MS: f32 = 20.0;
 

@@ -1950,3 +1950,160 @@ fn a_warped_step_makes_no_free_power() {
     let (_, used) = warp(&mut s);
     assert!((60.0 * 1801.0 - 1.0..60.0 * 1801.0 + 110.0).contains(&used), "the lamp's all night, the pump's a second: {used}");
 }
+
+/// The tick's parts in a working base (TICK_LAPS, `Laps`): 20 campfires smelting, a steel boiler with a generator at each axle and
+/// 200 m of cable in two networks to 40 lamps and 4 vacuum pumps at work, a pump on a wheel's shaft into 200 pipes and a burning
+/// boiler's steam in 100 more, four wheel-driven lines of 7 shaft parts with their crushers fed by chutes and a fifth chute into a
+/// fire, 20 piles and 2 survival players among it: 600 ticks, the `tick_laps` line on stderr. Run:
+/// `cargo test --profile play -p server the_ticks_cost_in_a_base -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn the_ticks_cost_in_a_base() {
+    let (mut s, _l) = server_with(2);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, dz), ..air };
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut edits: Vec<(Block, u16)> = Vec::new();
+    // the campfires, smelting crushed ore in a crucible
+    let fires: Vec<Block> = (0..20).map(|k| at(2 * k - 20, -12, 2)).collect();
+    for &b in &fires {
+        edits.push((b, BLOCKS.id("campfire")));
+        let mut f = Furnace { heat: 1100.0, ..Default::default() };
+        f.slots[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
+        f.slots[FUEL] = Some(Stack::new(id("charcoal"), 64));
+        f.slots[IN] = Some(Stack::new(id("crushed chalcopyrite"), 16));
+        s.furnaces.insert(key(b), f);
+    }
+    // a chute feeding the first one charcoal from a chest
+    edits.extend([(at(-20, -12, 3), BLOCKS.id("chute")), (at(-20, -12, 4), BLOCKS.id("chest"))]);
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    chest[0] = Some(Stack::new(id("charcoal"), 64));
+    s.chests.insert(key(at(-20, -12, 4)), chest);
+    // four lines: a crusher, five shafts and a wheel along +i, a chute from a chest of rubble over the crusher
+    let mut crushers = Vec::new();
+    for n in 0..4 {
+        let j = -20 - 3 * n;
+        crushers.push(at(-20, j, 2));
+        edits.push((at(-20, j, 2), BLOCKS.id("crusher")));
+        edits.extend((1..6).map(|i| (at(-20 + i, j, 2), BLOCKS.id("wooden shaft"))));
+        edits.extend([(at(-14, j, 2), BLOCKS.id("water wheel")), (at(-20, j, 3), BLOCKS.id("chute")), (at(-20, j, 4), BLOCKS.id("chest"))]);
+        let mut chest = vec![None; items::CHEST_SLOTS];
+        chest[0] = Some(Stack::new(id("malachite rubble"), 64));
+        s.chests.insert(key(at(-20, j, 4)), chest);
+    }
+    // a pump on a wheel's shaft over a pool, into 200 pipes laid in rows joined at their ends
+    let pump = at(-20, 12, 4);
+    edits.extend([(pump, BLOCKS.id("pump")), (at(-19, 12, 4), BLOCKS.id("wooden shaft")), (at(-18, 12, 4), BLOCKS.id("water wheel"))]);
+    let rows = |di: i32, dj: i32, dz: i32, len: i32, n: usize| -> Vec<Block> {
+        let mut v = Vec::new();
+        for r in 0.. {
+            let row: Vec<i32> = if r % 2 == 0 { (0..len).collect() } else { (0..len).rev().collect() };
+            v.extend(row.iter().map(|&i| at(di + i, dj + 2 * r, dz)));
+            v.push(at(di + if r % 2 == 0 { len - 1 } else { 0 }, dj + 2 * r + 1, dz));
+            if v.len() >= n {
+                break;
+            }
+        }
+        v.truncate(n);
+        v
+    };
+    let water_pipes = rows(-20, 13, 4, 40, 200);
+    edits.extend(water_pipes.iter().map(|&b| (b, BLOCKS.id("copper pipe"))));
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    let pool = Block { pos: pump.pos - glam::IVec3::Z * 3, ..pump };
+    for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+        s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
+    }
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * engine::liquid::U, engine::fluids::WATER));
+    }
+    s.note_shafts(&edits);
+    s.note_chutes(&edits);
+    s.note_pipes(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    for &b in &crushers {
+        let mut c = Furnace::default();
+        c.slots[IN] = Some(Stack::new(id("malachite rubble"), 64));
+        s.furnaces.insert(key(b), c);
+    }
+    // a burning boiler's steam in 100 pipes
+    boiler_burning(&mut s, at(0, 30, 4), engine::liquid::U);
+    let steam: Vec<(Block, u16)> = rows(0, 31, 4, 25, 100).into_iter().map(|b| (b, BLOCKS.id("copper pipe"))).collect();
+    for &(b, m) in &steam {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&steam);
+    // the steel boiler, a generator at each axle, each with 25 m of cable and 25 branches of 3 m: 20 lamps and 2 pumps at their ends
+    let heart = at(0, 0, 8);
+    let a = engine::shaft::axis(BLOCKS.id("steel boiler")).unwrap();
+    let (gen, v, i) = (BLOCKS.id("generator"), BLOCKS.id("safety valve"), BLOCKS.id("boiler intake"));
+    steel_boiler_with(&mut s, heart, 0, |d, m| m == gen && (d == a || d == -a) || m == v || m == i);
+    let p = if a.x != 0 { glam::IVec3::Y } else { glam::IVec3::X };
+    let mut wires = Vec::new();
+    let mut pumps = Vec::new();
+    for sd in [1, -1] {
+        for k in 2..27 {
+            let c = heart.pos + a * sd * k;
+            wires.push((Block { pos: c, ..heart }, BLOCKS.id("copper cable")));
+            wires.extend((1..4).map(|q| (Block { pos: c + p * q, ..heart }, BLOCKS.id("copper cable"))));
+            let end = Block { pos: c + p * 4, ..heart };
+            match k {
+                2..22 => wires.push((end, BLOCKS.id("electric lamp"))),
+                22 | 23 => {
+                    wires.push((end, BLOCKS.id("vacuum pump")));
+                    pumps.push(end);
+                }
+                _ => {}
+            }
+        }
+    }
+    for &(b, m) in &wires {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&wires);
+    for &b in &pumps {
+        let mut f = Furnace::default();
+        f.slots[IN] = Some(Stack::new(id("open tube"), 64));
+        s.furnaces.insert(key(b), f);
+    }
+    // 20 piles of logs, and the two players standing among it all
+    for k in 0..20 {
+        s.piles.insert(key(at(2 * k - 20, -5, 0)), Pile { slots: vec![Some(Stack::new(id("log"), 5))], wait: (0, 0) });
+    }
+    for n in 0..2 {
+        assert!(!s.clients[n].creative);
+        s.clients[n].phys.pos = s.world.block_centre(at(-4 + 8 * n as i32, -8, 1));
+    }
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    let top = |s: &mut Server| {
+        s.pipe_net();
+        for c in &inlets {
+            let u = s.pipes.net.units(*c).unwrap();
+            s.pipes.net.add(*c, engine::pipes::TANK - u);
+        }
+    };
+    // (the networks found and the steam up first)
+    for _ in 0..10 {
+        top(&mut s);
+        wait(&mut s, 1.0);
+    }
+    s.laps = Some(Laps::default());
+    for t in 0..600 {
+        if t % 20 == 0 {
+            top(&mut s);
+        }
+        s.tick();
+    }
+    let lit = wires.iter().filter(|w| s.world.block(w.0) == BLOCKS.id("electric lamp lit")).count();
+    let burning = fires.iter().filter(|f| s.furnaces.get(&key(**f)).is_some_and(|f| f.burning())).count();
+    let steamed = steam.iter().filter(|p| s.pipes.net.steam_bar(p.0).is_some_and(|b| b > 0)).count();
+    let watered = water_pipes.iter().filter(|p| s.pipes.net.units(**p).is_some_and(|u| u > 0)).count();
+    let turning = edits.iter().filter(|e| s.shaft_speed(e.0) > 0.0).count();
+    let working = pumps.iter().chain(&crushers).filter(|b| s.world.turning.contains_key(*b)).count();
+    eprintln!("lamps lit {lit} of 40, fires burning {burning} of 20, pipes with steam {steamed} of 100, with water {watered} of 200, shaft parts turning {turning}, pumps and crushers told working {working} of 8, piles {}, players {}", s.piles.len(), s.clients.len());
+    drop(s.laps.take());
+}

@@ -8317,6 +8317,8 @@ fn a_saved_worlds_tick_parts() {
     tx.send(sv).unwrap();
     s.tick();
     c.send(ToServer::hello(name));
+    // (and every tick's parts, not only the slow ones: the `tick_laps` line on stderr at the end)
+    s.laps = Some(Laps::default());
     let mut parts: BTreeMap<&'static str, Vec<f32>> = BTreeMap::new();
     let (mut total, mut edits) = (Vec::new(), Vec::new());
     for _ in 0..n {
@@ -8350,6 +8352,23 @@ fn a_saved_worlds_tick_parts() {
     for (k, mean, max, slow) in top.iter().take(8) {
         eprintln!("  {k}: {mean:.1} ms mean of {slow} slow ticks, max {max:.1}");
     }
+}
+
+/// TICK_LAPS (`Laps`): a few ticks give one line whose parts are named once each and add up to no more than the ticks.
+#[test]
+fn the_tick_laps_name_each_part_once_and_add_up() {
+    let (mut s, _l) = server_with(1);
+    s.laps = Some(Laps::default());
+    wait(&mut s, 0.5);
+    let l = s.laps.take().unwrap();
+    assert_eq!(l.ticks.len(), 10);
+    let names: BTreeSet<&str> = l.parts.iter().map(|p| p.0).collect();
+    assert_eq!(names.len(), l.parts.len(), "{:?}", l.parts);
+    assert!(names.contains("water") && names.contains("send_events"));
+    let (all, parts) = (l.ticks.iter().map(|&t| t as f64).sum::<f64>(), l.parts.iter().map(|p| p.2).sum::<f64>());
+    assert!(parts <= all * 1.0001 + 1e-6, "{parts} ms of parts in {all} ms of ticks");
+    let line = l.line();
+    assert!(line.starts_with("{\"tick_laps\":{\"ticks\":10,") && line.matches("\"name\"").count() == l.parts.len(), "{line}");
 }
 
 /// The cost of a scar's iron laid over ticks (bugs/2026-12-05_23-04-35: 100 m of iron-nickel at 1000 m/s held the
