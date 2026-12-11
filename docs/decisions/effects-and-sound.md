@@ -310,6 +310,7 @@ of twelve at 1.5 to 24 m, level whatever the look's pitch) at four heights (+1, 
 (`World::stream`), still water and lava (`lava_at`, the seas of 0437 included), and the share of plant or grass
 blocks out to 10 m; the same second takes the climate at the eye (`clutter::climate`) and whether a solid cell
 lies within 24 m over the head, with the depth under the column's generated top (`first_air`).
+The look round is spread over nine frames, one ring each (`ambience::Scan`, ADR 0448).
 - `water.flow`, `water.calm`, `lava`: held at `0.6 (1 - d / reach)²` by the nearest cell (reach 24, 16, 24 m),
   as `fire_loud` falls off; times the air. With the eye under water `water.flow` and `water.calm` stop and
   `underwater` holds at 0.6; the rest of the world was already dulled there (`Audio::dull` 0.8, about 1.5 kHz), so

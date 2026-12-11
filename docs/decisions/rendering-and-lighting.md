@@ -576,6 +576,17 @@ Alternatives rejected: the cutout blocks' and the fluff's texels asked for too (
 0.15 saved); a depth prepass and the table for the far land (forest: +0.4 ms).
 Open: the bounce's lamp rays (one a lamp already) and the models' light (1.4 ms on the torch view) are a pixel each.
 
+### The clouds' mirror in 32 strips; `gbsplit=1` times the screen stage's parts [0448, 2026-12-11]
+The water's mirror of the clouds (`gi.rs` `STRIPS`) is marched one strip of 32 a frame, so the whole map is new every
+32 frames instead of 16 (a quarter of a second at 140 fps; the clouds drift under one of its texels meanwhile, and a jump
+or a change of the clouds draws it whole). Sim quick, three interleaved runs each: the mirror 0.30 -> 0.19 ms, GPU 6.88 -> 6.65.
+`gbsplit=1` also cuts the screen stage (`sc_p50`: cl_half, cl_mirror, composite, veil, comp_draw, fluids, clouds_up, rest;
+`gpu.rs` `SC_STAGES`) by reopening the composite pass; off, the passes are as before. The ambience's look round (0447) is
+spread over nine frames, one ring each (`ambience::Scan`), still one answer a second: 0.7 ms on one frame's thread became 0.1.
+Alternatives rejected: the players' bodies in a TLAS of their own, asked by the shadow rays that miss the land (sim: frame
+thread -0.47 ms, but the lit passes +0.2 ms GPU for the second query, with a box round the bodies too; sim is GPU-bound);
+a nearer depth prepass for the models (`prepass_m=200`: +0.4 ms GPU).
+
 ## Open
 
 - A wider smoothing or a separate sun-visibility target if the 3x3 is
