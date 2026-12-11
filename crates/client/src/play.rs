@@ -2937,7 +2937,13 @@ impl App {
         }
         let (what, id) = if now == AIR || engine::edit::breaks(was, now) { ("dig", was) } else { ("place", now) };
         match BLOCKS.get(id).filter(|_| was != now) {
-            Some(d) => self.audio.play(&format!("{what}.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch),
+            Some(d) => {
+                // a torch placed catches with a whoosh over its place sound (ADR 0447)
+                if crate::ambience::lit(was, now) {
+                    self.audio.play("torch.light", Some(self.world.block_centre(b)), 1.0, 1.0, touch);
+                }
+                self.audio.play(&format!("{what}.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch)
+            }
             None => false,
         }
     }

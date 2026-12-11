@@ -311,6 +311,11 @@ impl App {
                             let speed = (self.me.pos - self.prev).length() / phys::DT;
                             let gain = if land { 1.3 } else { crate::ambience::step_gain(speed) };
                             self.audio.play(&format!("step.{step}"), Some(feet), gain, 1.0, true);
+                            // a lantern in a hand rattles every other step (ADR 0447)
+                            let lantern = [self.slot, engine::items::OFFHAND].into_iter().any(|k| self.slot_block(k).and_then(|m| BLOCKS.get(m)).is_some_and(|d| d.name.contains("lantern")));
+                            if !land && self.ambience.rattle(lantern) {
+                                self.audio.play("lantern.rattle", Some(feet + phys::up(&self.world, feet)), 0.8, 1.0, true);
+                            }
                             self.ground_step(feet, under, &d.sound, step == "water", land);
                             if let Some((gain, pitch)) = thump {
                                 self.audio.play("land", Some(feet), gain, pitch, true);
@@ -501,8 +506,11 @@ impl App {
                         // a new call plays its voice where it stands
                         if was.is_some_and(|o| o.call != a.call) {
                             if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                if !voice.is_empty() {
-                                    self.audio.play(voice, Some(DVec3::from_array(a.pos)), 1.0, 1.0, false);
+                                // a hunter's call as it charges is its growl (ADR 0447)
+                                let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
+                                let row = crate::ambience::call_row(voice, &growl, a.act, |r| self.audio.has(r));
+                                if !row.is_empty() {
+                                    self.audio.play(row, Some(DVec3::from_array(a.pos)), 1.0, 1.0, false);
                                 }
                             }
                         }
@@ -863,11 +871,15 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Fires(v)) => {
+                    let mut whoosh = false;
                     for (b, on) in v {
                         self.models.set_machine(b, on, self.world.turning.contains_key(&b));
                         // (what the felt temperature's rays see burn, ADR 0251)
                         if on {
-                            self.world.fires.insert(b);
+                            // a fireplace or furnace kindled catches with a whoosh, once a message (ADR 0447)
+                            if self.world.fires.insert(b) && !whoosh && engine::recipes::RECIPES.furnace(self.world.block(b)).is_some() {
+                                whoosh = self.audio.play("torch.light", Some(self.world.block_centre(b)), 0.8, 1.0, false);
+                            }
                         } else {
                             self.world.fires.remove(&b);
                         }
@@ -1473,15 +1485,59 @@ impl App {
         // gusting, and mostly kept out by a cave or a roof (ADR 0268)
         let t = self.start.elapsed().as_secs_f64();
         let room = self.audio.room.0;
+        // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447)
+        let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
+        if !title && cf == 0 && (t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
+            self.ambience.near_at = t;
+            let t0 = Instant::now();
+            let w = &self.world;
+            let cell = |q: DVec3| {
+                let b = w.block_at(q);
+                if BLOCKS.get(w.block(b)).is_some_and(|d| d.sound == "plant" || d.sound == "grass") {
+                    crate::ambience::Cell::Plant
+                } else if w.lava_at(q) {
+                    crate::ambience::Cell::Lava
+                } else if w.water_surface(q).is_some() {
+                    if w.stream(b).is_some() { crate::ambience::Cell::Flow } else { crate::ambience::Cell::Calm }
+                } else {
+                    crate::ambience::Cell::Air
+                }
+            };
+            self.ambience.near = crate::ambience::near(p.pos, p.up, p.fwd, &cell);
+            let b = w.block_at(p.pos);
+            let body = &w.bodies[b.body as usize];
+            self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
+            let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
+            let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
+            self.ambience.cave = crate::ambience::cave(depth, covered, room);
+            self.ambience.near_us = self.ambience.near_us.max(t0.elapsed().as_micros() as u32);
+        }
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
         // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
         let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];
         let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
+        // the recorded wind a desert's in hot dry places (ADR 0447)
+        let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
         self.audio.hold("wind", wind);
+        self.audio.hold("wind.dry", wind_dry);
         // a fire near crackles, louder the nearer and the more of it (2026-11-28)
         self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
+        // a river, a shore, lava, the eye under water, leaves in the wind and a cave's air (ADR 0447); none in a vacuum
+        let under = !title && self.world.water_surface(p.pos).is_some();
+        let near = if title || cf != 0 { crate::ambience::Near::default() } else { self.ambience.near };
+        let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
+        self.audio.hold("water.flow", flow * air);
+        self.audio.hold("water.calm", calm * air);
+        self.audio.hold("lava", lava * air);
+        self.audio.hold("underwater", underwater * air);
+        self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) });
+        let cave = if title || cf != 0 { 0.0 } else { self.ambience.cave * air };
+        self.audio.hold("cave", cave);
+        if let Some(at) = self.ambience.drip(cave, dt, p.pos, p.up, p.fwd, &solid) {
+            self.audio.play("cave.drip", Some(at), 1.0, 1.0, false);
+        }
         // birds by day and crickets on warm nights where things grow (ADR 0268)
         // (none heard by the dead, a spectator or a head under water: the review of 0268)
         let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();

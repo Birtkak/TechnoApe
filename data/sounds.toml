@@ -544,8 +544,8 @@ layer = [
 ]
 chain = [{ highpass = 45, q = 0.7 }, { lowpass = 1100, q = 0.6 }, { gain = 1.25 }]
 
-# a dry wind, for hot and dry places (data/sounds/wind.dry.wav, a desert wind). No code holds it yet: the weather
-# tells the wind only by its strength (audio::wind_mix); a climate's share of it waits for that
+# a dry wind, for hot and dry places (data/sounds/wind.dry.wav, a desert wind). It takes the recorded wind's share
+# by how arid the climate at the eye is (ambience::wind_dry, ADR 0447)
 [[sound]]
 name = "wind.dry"
 bus = "world"
@@ -555,8 +555,8 @@ reach = 1
 from = [{ base = "wind" }]
 chain = [{ highpass = 120 }]
 
-# grass and leaves in the wind (data/sounds/rustle.wav). No code holds it yet: it waits for the ground's plants
-# under a breeze (ambience.rs knows them, `feel`)
+# grass and leaves in the wind (data/sounds/rustle.wav). Held by the plants near and the real wind
+# (ambience::rustle, ADR 0447)
 [[sound]]
 name = "rustle"
 bus = "world"
@@ -918,7 +918,7 @@ pitch = 0.1
 from = [{ base = "base.growl" }]
 chain = [{ pitch = 3 }]
 
-# a wolf's growl, four takes (data/sounds/wolf.growl*.wav). No code plays it yet: it waits for a wolf that hunts
+# a wolf's growl, four takes (data/sounds/wolf.growl*.wav). A wolf's call as it charges (ambience::call_row, ADR 0447)
 [[sound]]
 name = "wolf.growl"
 bus = "world"
@@ -1024,8 +1024,8 @@ layer = [
 spread = { lowpass = 400 }
 chain = [{ lowpass = 2500 }]
 
-# --- caves (2026-12-10): a deep cave's air going round, and water dripping in it. No code plays them yet: they wait
-# for the head's room (audio::room, 1 in a cave) to hold `cave` and drop `cave.drip` now and then ---
+# --- caves (2026-12-10): a deep cave's air going round, and water dripping in it. Held under a ceiling at depth,
+# drips under it now and then (ambience::cave, Ambience::drip, ADR 0447) ---
 [[sound]]
 name = "cave"
 bus = "world"
@@ -1046,8 +1046,8 @@ from = [{ base = "base.drip" }]
 chain = [{ reverb = 0.7, damping = 0.4, mix = 0.45 }]
 
 # --- water and lava near (2026-12-10): a river's flow, calm water at a shore, lava, and the eye under water; quiet
-# loops, from recordings. No code holds them yet: they wait for the nearest moving water, still water and lava
-# (ADR 0437's seas, an eruption's flows), and the eye's `water_surface` ---
+# loops, from recordings. Held by the nearest river, still water and lava, and the eye under
+# water (ambience::near and beds, ADR 0447) ---
 [[sound]]
 name = "water.flow"
 bus = "world"
@@ -1124,7 +1124,7 @@ from = [{ base = "base.crack", gain = 1.0 }, { base = "base.click", gain = 0.6, 
 chain = [{ pitch = 5 }, { highpass = 1500 }]
 
 # a torch lit or placed, a whoosh of flame (data/sounds/torch.light.wav), and an oil lantern's rattle
-# (lantern.rattle.wav, six takes). No code plays them yet: they wait for a torch's lighting and a lantern carried
+# (lantern.rattle.wav, six takes). A torch placed or a fire kindled; every other step with a lantern in hand (ADR 0447)
 [[sound]]
 name = "torch.light"
 bus = "world"

@@ -1300,6 +1300,8 @@ pub struct Audio {
     pub stats: Arc<Stats>,
     /// How often each row was played, for the run's JSON: a check without ears.
     pub played: BTreeMap<String, u32>,
+    /// The loudest each held row was asked to be (`hold`), for the run's JSON: an ambience checked without ears.
+    pub held: BTreeMap<String, f32>,
     seed: u32,
     levels: (f32, [f32; 4]),
     /// The take each row played last (`next_take`).
@@ -1341,7 +1343,7 @@ impl Audio {
             eprintln!("[technoape] {e}");
         }
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None }
+        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None }
     }
 
     /// The cave's reverb: four times a second the rays of `room` from the head (`ear`) through the world's
@@ -1439,6 +1441,12 @@ impl Audio {
     /// A row that goes round (the wind): how loud it is now. Called every frame, so it is also where a
     /// lost card (unplugged, or none yet) is tried again, every two seconds.
     pub fn hold(&mut self, name: &str, gain: f32) {
+        if gain > 0.0 {
+            match self.held.get_mut(name) {
+                Some(g) => *g = g.max(gain),
+                None => _ = self.held.insert(name.to_string(), gain),
+            }
+        }
         if !self.open {
             return;
         }
@@ -1501,8 +1509,9 @@ impl Audio {
     pub fn json(&self) -> String {
         let s = &self.stats;
         let played: Vec<String> = self.played.iter().map(|(k, n)| format!("\"{k}\":{n}")).collect();
+        let held: Vec<String> = self.held.iter().map(|(k, g)| format!("\"{k}\":{g:.3}")).collect();
         format!(
-            "\"audio\":{{\"device\":\"{}\",\"devices\":[{}],\"rate\":{},\"delay_ms\":{:.1},\"voices_peak\":{},\"mix_us_max\":{},\"room\":{{\"wet\":{:.2},\"size\":{:.1},\"us_max\":{}}},\"played\":{{{}}}}},",
+            "\"audio\":{{\"device\":\"{}\",\"devices\":[{}],\"rate\":{},\"delay_ms\":{:.1},\"voices_peak\":{},\"mix_us_max\":{},\"room\":{{\"wet\":{:.2},\"size\":{:.1},\"us_max\":{}}},\"played\":{{{}}},\"held\":{{{}}}}},",
             s.device.lock().unwrap().replace(['"', '\\'], ""),
             s.devices.lock().unwrap().iter().map(|d| format!("\"{}\"", d.replace(['"', '\\'], ""))).collect::<Vec<_>>().join(","),
             s.rate.load(Relaxed),
@@ -1512,7 +1521,8 @@ impl Audio {
             self.room.0,
             self.room.1,
             self.room_us,
-            played.join(",")
+            played.join(","),
+            held.join(",")
         )
     }
 }

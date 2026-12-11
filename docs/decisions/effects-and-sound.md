@@ -301,7 +301,34 @@ Rows with no code to play them yet, each with a code-made fallback: `wind.dry` (
 the wind by strength only), `rustle` (wind in grass), `cave` and `cave.drip`, `torch.light`, `lantern.rattle`,
 `water.flow` (a river), `water.calm` (a shore), `lava`, `underwater`, `wolf.growl`.
 Open: all levels and the assignments are taste defaults nobody has heard yet. Playing the eleven waiting rows
-needs client code.
+needs client code (0447).
+
+### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
+All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame.rs`'s sound block and
+`play.rs` `heard`; no wire, no server. Once a second `ambience::near` looks at 97 columns round the eye (rings
+of twelve at 1.5 to 24 m) at four heights (+1, -1, -2.5, -5 m) and keeps the nearest river water
+(`World::stream`), still water and lava (`lava_at`, the seas of 0437 included), and the share of plant or grass
+blocks out to 10 m; the same second takes the climate at the eye (`clutter::climate`) and whether a solid cell
+lies within 24 m over the head, with the depth under the column's generated top (`first_air`).
+- `water.flow`, `water.calm`, `lava`: held at `0.6 (1 - d / reach)²` by the nearest cell (reach 24, 16, 24 m),
+  as `fire_loud` falls off; times the air. With the eye under water `water.flow` and `water.calm` stop and
+  `underwater` holds at 0.6; the rest of the world was already dulled there (`Audio::dull` 0.8, about 1.5 kHz), so
+  no new muffling.
+- `rustle`: `0.5 min(1, 3 plants) ramp(wind 1..12 m/s) air`, the weather's real wind (0431), none under water.
+- `wind.dry`: `arid = ramp(heat 0.5..0.7) (1 - ramp(wet 0.25..0.4))` (about 15 to 23 C, under about 1 mm of
+  rain a day); the recorded wind's share of `wind_mix` splits between `wind` and `wind.dry` by equal power. The
+  breeze stays the breeze: a desert is heard only in a wind past 0.3 of the level, as the winter wind is.
+- `cave`: `0.4 ramp(depth 3..12 m) (0.6 + 0.4 room)` under a ceiling, times the air; `cave.drip` at 0.2 a second
+  while `cave` is over 0.05, half a metre under the first solid cell over a point 2 to 8 m round the head.
+- `torch.light`: a `flame` block placed (`ambience::lit`, own and others' edits), and a furnace or fireplace told
+  burning anew (`ToClient::Fires`), one a message.
+- `lantern.rattle`: every other footstep while a block named `lantern` is in the hand or the offhand, at 0.8.
+- `wolf.growl`: an animal's new call while its `act` (the `herds::Mind` already on the wire) is `Charge` plays
+  `<kind>.growl` when the bank has that row, its voice otherwise; a wolf calls once as it starts to hunt.
+- The run's `audio` JSON has `held`: the loudest each held row was asked to be.
+Rejected: muffling more under water (already done); a whoosh for every cell of a spreading fire (a forest fire
+would hiss without end). Open: falling water that is not a river (stored water moving) is heard as calm; a
+hanging lantern swaying in the wind; all levels are taste defaults nobody has heard.
 
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own
