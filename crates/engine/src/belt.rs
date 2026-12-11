@@ -7,7 +7,7 @@ use crate::world::{Block, World};
 use glam::{DVec3, IVec3};
 
 /// m/s at most, however fast its line turns: what a stack still stops from before a chest, and rounds a corner at.
-const MOST: f64 = 2.0;
+pub const MOST: f64 = 2.0;
 /// How far along the belt a stack stops, 0..1, when a chest, a machine or a rail is at its end: there the server puts it in, or it waits for a cart.
 pub const STOP: f64 = 0.7;
 

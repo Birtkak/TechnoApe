@@ -39,6 +39,8 @@ const MU: f64 = 0.6;
 const ITERS: usize = 4;
 const RELAX: usize = 3;
 const SUBSTEPS: usize = 4;
+/// The islands of a step grow by their fastest at most this many rounds (ADR 0XXX); past it every body is one.
+const GROW_ROUNDS: usize = 8;
 const SLEEP_V: f64 = 0.05;
 const SLEEP_T: f64 = 0.5;
 /// A body whose centre stayed this close (m) to where its still spell began, and turned less than CREEP_TURN
@@ -689,12 +691,28 @@ impl Bodies {
     /// of their lowest index; an island of sleepers alone is left out. Two bodies are in one island when their bounding
     /// spheres, each grown by how far it can go in `DT`, come within `MARGIN`. A body struck by a faster one of its
     /// island can go as fast as that one, and a sleeper struck wakes: each is grown by its island's fastest, until the
-    /// islands stop joining.
+    /// islands stop joining. Past `GROW_ROUNDS` rounds every body is one island at the fastest's count (the step
+    /// before the islands).
     fn islands(&self, world: &World) -> Vec<(Vec<usize>, usize)> {
         let n = self.list.len();
         let speed: Vec<f64> = self.list.iter().map(|b| if b.asleep { 0.0 } else { b.v.length() + b.w.length() * b.sh().radius }).collect();
-        // (and what gravity, a liquid's slope and an overlap's push add within the step)
-        let slack: Vec<f64> = self.list.iter().map(|b| (MAX_PUSH + 2.0 * world.gravity(b.pos).length() * DT) * DT).collect();
+        let densest = crate::fluids::FLUIDS.now().rows.iter().map(|f| f.density as f64).fold(0.0, f64::max);
+        // what may speed a body up within the step, as distance: an overlap's push, a belt's top (along and towards its
+        // middle), gravity and a liquid's slope, and a liquid's lift (a loose stack in the densest liquid); a sleeper
+        // does not move unless struck, and then takes its island's. shortcut: a loose stack snapped onto a gas body's
+        // cloud top jumps, not bounded here: a contact so missed is found by the next step's islands; bound the jump
+        // if cloud tops come to hold heaps.
+        let slack: Vec<f64> = self
+            .list
+            .iter()
+            .map(|b| {
+                if b.asleep {
+                    return 0.0;
+                }
+                let lift = if b.loose.is_some() { densest * b.sh().volume * b.sh().inv_mass } else { 0.0 };
+                (MAX_PUSH + 1.2 * crate::belt::MOST + (2.0 + lift) * world.gravity(b.pos).length() * DT) * DT
+            })
+            .collect();
         let mut reach: Vec<f64> = (0..n).map(|i| speed[i] * DT + slack[i]).collect();
         fn find(root: &mut [usize], mut i: usize) -> usize {
             while root[i] != i {
@@ -704,7 +722,7 @@ impl Bodies {
             i
         }
         let mut count = n + 1;
-        loop {
+        for _ in 0..GROW_ROUNDS {
             // (a set's root is its lowest index)
             let mut root: Vec<usize> = (0..n).collect();
             let r = |i: usize| self.list[i].sh().radius + reach[i];
@@ -722,10 +740,11 @@ impl Bodies {
                     }
                 }
             }
-            let mut vmax = vec![0.0f64; n];
+            let (mut vmax, mut smax) = (vec![0.0f64; n], vec![0.0f64; n]);
             for i in 0..n {
                 let k = find(&mut root, i);
                 vmax[k] = vmax[k].max(speed[i]);
+                smax[k] = smax[k].max(slack[i]);
             }
             let roots = (0..n).filter(|&i| root[i] == i).count();
             if roots == count {
@@ -744,9 +763,13 @@ impl Bodies {
             }
             count = roots;
             for i in 0..n {
-                reach[i] = vmax[find(&mut root, i)] * DT + slack[i];
+                let k = find(&mut root, i);
+                reach[i] = vmax[k] * DT + smax[k];
             }
         }
+        // (a long row joining one a round: all as one, always safe)
+        let vmax = speed.iter().copied().fold(0.0, f64::max);
+        vec![((0..n).collect(), ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8))]
     }
 
     fn gather(&self, ground: &Ground, m: &[usize]) -> Vec<Raw> {
@@ -873,6 +896,14 @@ impl Bodies {
             }
         }
         let mut raw = self.gather(ground, m);
+        // (the islands' bound held: no body outside this island is near enough to one in it for a contact)
+        #[cfg(test)]
+        for (j, o) in self.list.iter().enumerate().filter(|(j, _)| m.binary_search(j).is_err()) {
+            for &i in m {
+                let a = &self.list[i];
+                assert!((a.asleep && o.asleep) || (a.pos - o.pos).length() > a.sh().radius + o.sh().radius + MARGIN, "bodies {i} and {j} of two islands touch");
+            }
+        }
         // a pair deeper than DEEP has face normals that disagree and fight for ever: it parts along the line
         // between its centres until it is out of itself
         let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
@@ -1948,5 +1979,70 @@ mod tests {
         alike_to_the_reference(&relay, &w, 1, "struck through a rod");
         r.step(&w);
         assert!(!r.list[2].asleep && r.list[2].v.dot(x) > 1.0, "the cube beyond struck: {}", r.list[2].v);
+    }
+
+    /// ADR 0XXX: a fast body at the end of a long row of sleepers would grow its island one round a few sleepers;
+    /// past `GROW_ROUNDS` every body is one island (a lone sleeper far off too), the step before the islands.
+    #[test]
+    fn a_long_row_of_sleepers_is_one_island_past_the_rounds() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let (x, at) = (turn * DVec3::X, w.block_centre(over) + up * 30.0);
+        let (d, c) = cube(1);
+        let mut row = Bodies::default();
+        row.spawn(d, c.clone(), at, turn, false);
+        row.list[0].v = x * 120.0;
+        for k in 1..=30 {
+            row.spawn(d, c.clone(), at + x * (k as f64 * 2.33), turn, false);
+        }
+        row.spawn(d, c, at - x * 100.0, turn, false);
+        for b in &mut row.list {
+            b.shape();
+        }
+        for b in &mut row.list[1..] {
+            b.asleep = true;
+        }
+        let is = row.islands(&w);
+        assert!(is.len() == 1 && is[0].0.len() == 32, "one island of all 32: {:?}", is.iter().map(|i| i.0.len()).collect::<Vec<_>>());
+        alike_to_the_reference(&row, &w, 4, "a long row");
+    }
+
+    /// ADR 0XXX: a seeded heap of mixed speeds (fast ones thrown into slow ones, some asleep) stepped for 300 steps
+    /// with `substep`'s check live: no body of one island ever near enough to one of another for a contact.
+    #[test]
+    fn a_heap_of_mixed_speeds_never_touches_across_islands() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mid = w.block_centre(over);
+        let mut r = 987654321u64;
+        let mut rnd = || {
+            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (r >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let mut heap = Bodies::default();
+        let (d, c) = cube(1);
+        for k in 0..30 {
+            let p = mid + turn * DVec3::new(rnd() * 7.0, rnd() * 7.0, 0.0) + up * (0.6 + (k % 4) as f64 * 1.1);
+            let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, rnd() * 3.0, rnd() * 3.0, rnd() * 3.0);
+            let id = if k % 3 == 0 { heap.spawn(d, c.clone(), p, rot, false) } else { loose(&mut heap, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.1), 3.0, p, rot, DVec3::ZERO) };
+            let b = heap.list.iter_mut().find(|b| b.id == id).unwrap();
+            // a fifth thrown fast at the middle, a fifth asleep, the rest slow
+            match k % 5 {
+                0 => b.v = (mid + up * 0.5 - p).normalize() * (80.0 + rnd() * 80.0),
+                1 => b.asleep = true,
+                _ => b.v = turn * DVec3::new(rnd(), rnd(), rnd()) * 4.0,
+            }
+        }
+        let mut counts = BTreeSet::new();
+        for _ in 0..300 {
+            for b in &mut heap.list {
+                b.shape();
+            }
+            counts.extend(heap.islands(&w).iter().map(|i| i.1));
+            heap.step(&w);
+        }
+        assert!(counts.len() > 1, "islands at more than one count: {counts:?}");
     }
 }
