@@ -945,6 +945,8 @@ impl Server {
                 }
                 lap.mark("s_snow");
                 // a column is sent when it passes an eighth: a snowfall sends a few a second, never the whole view
+                // (each tick: a column can be sent twice in a second, its own step at its turn and `show_frozen` at
+                // turn 0; nothing is lost)
                 let layers = world.snow.changes();
                 if !layers.is_empty() {
                     for c in &self.clients {

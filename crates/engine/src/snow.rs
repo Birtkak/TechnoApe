@@ -105,6 +105,9 @@ pub struct Snow {
     /// Columns whose `seen` changed since the last `changes`.
     dirty: BTreeSet<Col>,
     /// This second's snow is stepped, a turn a tick (the server's: decided at the second's first tick, not saved).
+    /// shortcut: a world replaced in the middle of a second (a load or a body change while the tick counter runs on)
+    /// keeps `due` false until the next turn 0, so the columns whose turn is still ahead wait up to a second more,
+    /// once (a replay the same); save it, or decide it at the replacement, if a second's wait is ever seen.
     pub due: bool,
 }
 
