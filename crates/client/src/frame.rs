@@ -1532,7 +1532,7 @@ impl App {
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);
-        self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) });
+        self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) * crate::ambience::shelter(room) });
         let cave = if title || cf != 0 { 0.0 } else { self.ambience.cave * air };
         self.audio.hold("cave", cave);
         if let Some(at) = self.ambience.drip(cave, dt, p.pos, p.up, p.fwd, &solid) {

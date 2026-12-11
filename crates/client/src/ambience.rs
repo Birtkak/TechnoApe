@@ -83,6 +83,8 @@ impl Default for Near {
     }
 }
 
+/// shortcut: water or lava more than about 3.4 m under the feet (a cliff over the sea) is not heard; add a deeper
+/// height if that is missed.
 /// How far round the head `near` looks, metres: rings of twelve, and the head's own column.
 const RINGS: [f64; 9] = [0.0, 1.5, 3.0, 5.0, 7.0, 10.0, 14.0, 19.0, 24.0];
 /// The heights looked at in each column, metres from the eye (the feet are 1.6 under it): leaves over the head,
@@ -92,7 +94,7 @@ const HEIGHTS: [f64; 4] = [1.0, -1.0, -2.5, -5.0];
 /// The water, lava and plants round the eye (`cell` says what a point holds), looked at once a second: 97 columns
 /// out to 24 m, four heights each. Plants are counted out to 10 m.
 pub fn near(eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> Near {
-    let side = fwd.cross(up).normalize_or_zero();
+    let (fwd, side) = level(fwd, up);
     let (mut n, mut plants, mut looked) = (Near::default(), 0u32, 0u32);
     for (k, r) in RINGS.iter().enumerate() {
         let dirs = if k == 0 { 1 } else { 12 };
@@ -118,6 +120,13 @@ pub fn near(eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> 
     }
     n.plants = plants as f32 / looked as f32;
     n
+}
+
+/// The look `fwd` laid flat on the ground's plane at `up`, and the head's side: rings round the head stay level
+/// whatever the pitch (the review of 0447).
+fn level(fwd: DVec3, up: DVec3) -> (DVec3, DVec3) {
+    let f = (fwd - up * fwd.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+    (f, f.cross(up).normalize_or_zero())
 }
 
 /// A bed heard from its nearest cell `d` metres off: full at the cell, nothing from `reach` (as `fx::fire_loud`).
@@ -165,7 +174,8 @@ pub fn cave(depth: f64, covered: bool, room: f32) -> f32 {
 /// Whether a cell's change from `was` to `now` is a fire placed (a torch, ADR 0117: a `flame` block): it plays
 /// `torch.light` with its place sound.
 pub fn lit(was: u16, now: u16) -> bool {
-    was != now && !engine::edit::swings(was, now) && !engine::edit::breaks(was, now) && engine::blocks::BLOCKS.get(now).is_some_and(|d| d.flame)
+    // (not the spreading fire's own block: a forest fire would whoosh a cell at a time, the review)
+    was != now && now != engine::fire::id() && !engine::edit::swings(was, now) && !engine::edit::breaks(was, now) && engine::blocks::BLOCKS.get(now).is_some_and(|d| d.flame)
 }
 
 /// The row an animal's new call plays: its kind's growl (`<kind>.growl`) when the call comes as it charges
@@ -222,7 +232,7 @@ impl Ambience {
             return None;
         }
         let a = self.rnd() * std::f64::consts::TAU;
-        let side = fwd.cross(up).normalize_or_zero();
+        let (fwd, side) = level(fwd, up);
         let d = 10.0 + 20.0 * self.rnd();
         Some(ear + (fwd * a.cos() + side * a.sin()) * d + up * (2.0 + 6.0 * self.rnd()))
     }
@@ -255,7 +265,7 @@ impl Ambience {
             return None;
         }
         let a = self.rnd() * std::f64::consts::TAU;
-        let side = fwd.cross(up).normalize_or_zero();
+        let (fwd, side) = level(fwd, up);
         let foot = ear + (fwd * a.cos() + side * a.sin()) * (2.0 + 6.0 * self.rnd()) + up * 0.5;
         if solid(foot) {
             return None;
@@ -365,6 +375,20 @@ mod tests {
     }
 
     #[test]
+    fn the_look_up_or_down_does_not_move_what_is_near() {
+        // (the review of 0447: the camera's fwd carries its pitch)
+        let river = |p: DVec3| if p.x > 6.0 && p.z < 0.5 { Cell::Flow } else if p.z < 0.0 { Cell::Plant } else { Cell::Air };
+        let eye = DVec3::new(0.0, 0.0, 1.6);
+        let level = near(eye, DVec3::Z, DVec3::X, &river);
+        let down = near(eye, DVec3::Z, DVec3::new(0.5, 0.0, -0.866), &river);
+        assert_eq!(level, down);
+        let roof = |p: DVec3| p.z > 6.0 || p.z < 0.0;
+        let mut a = Ambience::default();
+        let n = (0..60 * 300).filter_map(|_| a.drip(0.3, 1.0 / 60.0, eye, DVec3::Z, DVec3::new(0.3, 0.0, -0.954), &roof)).inspect(|p| assert!(p.z > 5.0 && p.z <= 6.0, "{p}")).count();
+        assert!(n > 30, "looking down still drips: {n}");
+    }
+
+    #[test]
     fn lava_near_and_the_eye_under_water() {
         let sea = look(|p| if p.y > 8.0 && p.z < 0.0 { Cell::Lava } else { Cell::Air });
         assert!(sea.lava < 12.0, "{sea:?}");
@@ -432,6 +456,7 @@ mod tests {
         assert!(!lit(id("torch"), engine::blocks::AIR), "dug");
         assert!(!lit(id("torch"), id("torch")), "no change");
         assert!(!lit(engine::blocks::AIR, id("dirt")));
+        assert!(!lit(id("oak leaves"), engine::fire::id()), "a spreading fire's cells: no whoosh each (the review)");
     }
 
     #[test]

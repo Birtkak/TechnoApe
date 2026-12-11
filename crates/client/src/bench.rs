@@ -475,6 +475,8 @@ impl App {
             frame_busy / secs.max(1e-9)
         );
         stages += &self.audio.json();
+        // (the once-a-second look round the head for the ambience's beds, ADR 0447: its longest, us)
+        stages += &format!("\"ambience\":{{\"near_us\":{},\"cave\":{:.2},\"arid\":{:.2}}},", self.ambience.near_us, self.ambience.cave, self.ambience.arid);
         let line = line.replacen("\"spikes\":", &format!("{}{}{}\"spikes\":", self.shot_json, self.feel(), stages), 1);
         println!("{}", line);
         if let Some(path) = a.0.get("out") {
