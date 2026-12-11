@@ -15,6 +15,9 @@ pub struct Solid<'a> {
     /// Each body without air's sun now (`World::suns`): its direction in the body's frame and S, W/m2; empty, or
     /// None for a body: no sun asked (`Ground::sun` none).
     pub suns: &'a [Option<(DVec3, f64)>],
+    /// Each column's gaps once asked (`Ground::gaps`), where the caller keeps them (`World::cool_fluids_turn`): the
+    /// world is borrowed for as long as this lives, so they cannot change. None: made at every ask.
+    pub kept: Option<std::cell::RefCell<FxMap<Col, Vec<(i32, i32)>>>>,
 }
 
 /// How far down a hollow the open air's reach runs, m: the air there is 1 - exp(-depth / this) the rock's (2 m down
@@ -41,7 +44,7 @@ impl<'a> Solid<'a> {
     pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, sky: &Sky, t: f64) -> Solid<'a> {
         let s = t.floor();
         let tide = bodies.first().filter(|b| b.sea.is_some()).map(|b| (s as i64, sky.tide(s, &b.ocean)));
-        Solid { bodies, edits, tide, air: None, gases: &[], suns: &[] }
+        Solid { bodies, edits, tide, air: None, gases: &[], suns: &[], kept: None }
     }
     /// The air at layer z of column c, C and Pa (`Ground::air`): over the ground the weather's (`open_air`); in a
     /// hollow under it the rock's round it (`Body::heat`), blended from the open air's by depth under the column's
@@ -113,8 +116,9 @@ impl Solid<'_> {
     }
 }
 
-impl Ground for Solid<'_> {
-    fn gaps(&self, c: Col) -> Vec<(i32, i32)> {
+impl Solid<'_> {
+    /// Column c's gaps (`Ground::gaps`) made afresh.
+    pub(super) fn gaps_made(&self, c: Col) -> Vec<(i32, i32)> {
         let zs = self.gen_floor(c);
         let b = &self.bodies[c.body() as usize];
         let (i, j) = (c.i(), c.j());
@@ -168,6 +172,18 @@ impl Ground for Solid<'_> {
         }
         out.push((start.unwrap_or(hi), OPEN));
         out
+    }
+}
+
+impl Ground for Solid<'_> {
+    fn gaps(&self, c: Col) -> Vec<(i32, i32)> {
+        let Some(kept) = &self.kept else { return self.gaps_made(c) };
+        if let Some(g) = kept.borrow().get(&c) {
+            return g.clone();
+        }
+        let g = self.gaps_made(c);
+        kept.borrow_mut().insert(c, g.clone());
+        g
     }
     fn generated(&self, c: Col) -> (i64, i64) {
         // the floor found only under water: a dry column (no lake, no sea) holds none whatever it is, and a scarred
