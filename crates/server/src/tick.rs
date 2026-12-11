@@ -576,6 +576,7 @@ impl Server {
         self.debt += self.dt;
         let steps = ((self.debt + 1e-9) / phys::DT) as u32;
         self.debt -= steps as f64 * phys::DT;
+        STEP_LAPS.set((0.0, 0.0));
         for c in &mut self.clients {
             // flight is creative's (ADR 0023); a dead player's input moves nothing (ADR 0040)
             let (creative, dead) = (c.creative, c.vitals.dead.is_some());
@@ -597,9 +598,12 @@ impl Server {
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
                     let inp = jet(c, &self.world, inp);
                     let before = c.phys;
+                    let t0 = std::time::Instant::now();
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
+                    let t1 = std::time::Instant::now();
                     live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
+                    STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
@@ -625,6 +629,12 @@ impl Server {
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
         lap.mark("steps");
+        // (the walking players' physics and `live` apart, out of `steps`)
+        let (st_phys, st_live) = STEP_LAPS.get();
+        if let Some(p) = lap.parts.last_mut() {
+            p.1 -= st_phys + st_live;
+        }
+        lap.parts.extend([("st_phys", st_phys), ("st_live", st_live)]);
         self.steam_gear();
         lap.mark("steam_gear");
         for line in deaths {
@@ -712,16 +722,19 @@ impl Server {
         // the crops grow, or die (simple farming, ADR 0285)
         lap.mark("rigid");
         self.grow(&mut changed);
+        lap.mark("g_crops");
         // leaves no wood holds fall a few seconds on (leaf decay), before the falls: what hung from one drops
         self.note_leaves(&changed);
+        lap.mark("g_note_leaves");
         self.drop_leaves(&mut changed);
+        lap.mark("g_drop_leaves");
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
             self.falls.wake(&self.world, *b);
         }
         let mine = changed.len();
-        lap.mark("grow");
+        lap.mark("g_wake");
         if self.falls.awake() > 0 {
             self.falls.step(&mut self.world, self.tick, &mut changed);
             self.rock_hits(&changed[mine..]);
@@ -856,7 +869,10 @@ impl Server {
                 self.events.push(Event::Edit { at: b, was, now: m, by: None });
             }
             lap.mark("s_cool");
-            if self.tick % TICK_HZ as u64 == 0 {
+            // (a twentieth of the live columns a tick, `snow::turn`, each stepped once a second by the second's time: the
+            // whole square of 50 players in one tick was a 36 ms hitch; whether it is due is asked at the second's start)
+            let turn = (self.tick % TICK_HZ as u64) as u32;
+            {
                 // snow in eighths on the columns round the players (ADR 0189) by the same air and clock: the live
                 // air's snowfall where it is under freezing at the column's height, from the air column's account; eight
                 // eighths a block of snow through the edits; the ice and rock short of a block shown with it
@@ -867,7 +883,7 @@ impl Server {
                 // (the air cools 0.1 C a metre: a player in a mine reads the surface over it, not its own depth). The
                 // live columns are then made when it can snow, as when a player walks into the cold: with the cell's
                 // lying snow as they join, where the full step's columns, live since it was warm, had none (the review).
-                let snow_due = self.snow_always || force.is_some() || !world.snow.bare() || weather.as_ref().is_some_and(|w| {
+                world.snow.due = if turn > 0 { world.snow.due } else { self.snow_always || force.is_some() || !world.snow.bare() || weather.as_ref().is_some_and(|w| {
                     let reach = engine::snow::LIVE as f64 + 1.0;
                     feet.iter().filter(|p| world.frame_at(**p) == 0).any(|p| {
                         let (_, f, g) = world.grid_at(*p);
@@ -877,9 +893,10 @@ impl Server {
                             w.lying(w.column(d)) > 0.0 || w.here(d, feet_r.max(b0.height(d)) - sea_r + 40.0).temp < 2.0
                         })
                     })
-                });
+                }) };
+                let snow_due = world.snow.due;
                 lap.mark("s_snow_due");
-                let near = if snow_due { engine::snow::near(world, &feet) } else { Default::default() };
+                let near = if snow_due { engine::snow::near_turn(world, &feet, turn, TICK_HZ as u32) } else { Default::default() };
                 lap.mark("s_near");
                 let wet: std::collections::BTreeSet<Col> = near.iter().copied().filter(|&c| world.water.open_water(c)).collect();
                 // a layer's floor cell a block of snow may be set in: empty air no player stands in (a plant, a torch or a
@@ -914,10 +931,7 @@ impl Server {
                     Some(t - w.view().theta[cell] as f64 + ft as f64)
                 };
                 lap.mark("s_room");
-                if !snow_due {
-                    world.show_frozen();
-                }
-                for (b, was, m) in if snow_due { world.step_snow(self.warp as f64, &near, Some(&snow_air), &here) } else { Vec::new() } {
+                for (b, was, m) in if snow_due { world.step_snow(self.warp as f64, &near, Some(&snow_air), &here, (turn, TICK_HZ as u32)) } else { Vec::new() } {
                     match m {
                         Some(m) => {
                             changed.push((b, m));
@@ -926,8 +940,13 @@ impl Server {
                         None => unset.push(b),
                     }
                 }
+                if turn == 0 {
+                    world.show_frozen();
+                }
                 lap.mark("s_snow");
                 // a column is sent when it passes an eighth: a snowfall sends a few a second, never the whole view
+                // (each tick: a column can be sent twice in a second, its own step at its turn and `show_frozen` at
+                // turn 0; nothing is lost)
                 let layers = world.snow.changes();
                 if !layers.is_empty() {
                     for c in &self.clients {
@@ -935,6 +954,8 @@ impl Server {
                     }
                 }
                 lap.mark("s_layers");
+            }
+            if self.tick % TICK_HZ as u64 == 0 {
                 // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
                 // and its steam into the near gas (ADR 0332), at its boil
                 for (at, kind, units) in self.world.take_boils() {
@@ -1162,6 +1183,7 @@ impl Server {
         });
         self.storm_phase = Some(phase);
         let hour = engine::sky::DAY / 24.0;
+        let (mut t_rad, mut t_march, mut t_felt_of) = (0f32, 0f32, 0f32);
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
@@ -1175,6 +1197,7 @@ impl Server {
                 }
             } else {
                 if (self.tick + i as u64).is_multiple_of(TICK_HZ as u64) {
+                    let _t = Tally(std::time::Instant::now(), &mut t_rad);
                     let up = phys::up(&self.world, c.phys.pos);
                     let eye = c.phys.pos + up * phys::EYE;
                     let at = self.world.block_at(eye);
@@ -1206,12 +1229,15 @@ impl Server {
             if c.spectator {
                 (c.core, c.felt, c.rays) = (vitals::Core::default(), None, Default::default());
             } else if !c.creative && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
+                let t0 = std::time::Instant::now();
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
+                let t1 = std::time::Instant::now();
                 if c.rays.done >= engine::world::RAYS {
                     c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, self.weather.as_ref(), c.phys.pos), &c.rays).temp);
                     c.rays = Default::default();
                 }
+                (t_march, t_felt_of) = (t_march + (t1 - t0).as_secs_f32() * 1000.0, t_felt_of + t1.elapsed().as_secs_f32() * 1000.0);
             }
             if !c.spectator && !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
@@ -1322,6 +1348,11 @@ impl Server {
             }
         }
         lap.mark("clients_rad_felt");
+        // (radiation's once a second, the felt rays' march and the felt temperature apart, out of it)
+        if let Some(p) = lap.parts.last_mut() {
+            p.1 -= t_rad + t_march + t_felt_of;
+        }
+        lap.parts.extend([("c_rad", t_rad), ("c_march", t_march), ("c_felt_of", t_felt_of)]);
         self.send_near();
         lap.mark("send_near");
         self.tick += 1;
@@ -1480,6 +1511,19 @@ impl Server {
     }
 }
 
+thread_local! {
+    /// The walking players' `phys` steps and `live`, ms, this tick (`steps`'s two parts in the laps).
+    static STEP_LAPS: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// Adds the time from its start to its drop to a lap's part, ms.
+struct Tally<'a>(std::time::Instant, &'a mut f32);
+impl Drop for Tally<'_> {
+    fn drop(&mut self) {
+        *self.1 += self.0.elapsed().as_secs_f32() * 1000.0;
+    }
+}
+
 /// After one physics step of client `c` from `before` with `inp` (ADR 0040): the impact it took, if it hit
 /// something solid hard enough, and a step of hunger. Creative has neither: nothing drains, nothing hurts.
 /// A death's line for everyone goes to `deaths`.
@@ -1507,9 +1551,12 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
     let inp = jet(c, world, inp);
     let before = c.phys;
+    let t0 = std::time::Instant::now();
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
+    let t1 = std::time::Instant::now();
     live(c, world, gas, &before, &inp, sprinted, deaths);
+    STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }

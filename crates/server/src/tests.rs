@@ -6772,6 +6772,11 @@ fn snow_buries_a_plant_through_a_save_and_melts_back_to_the_same_plant() {
         t += 1;
         assert_eq!((s.air_ledger(), s.water_ledger()), (Some(0), 0), "tick {}", s.tick);
     }
+    // (and a second on: each column steps at its own turn of the second, `snow::turn`)
+    for _ in 0..TICK_HZ as u64 {
+        s.tick();
+        assert_eq!((s.air_ledger(), s.water_ledger()), (Some(0), 0), "tick {}", s.tick);
+    }
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Unedit(v) if v.contains(&green_b))), "the client is told the cell is generation's again");
     assert_eq!((s.world.block(green_b), s.world.edit(green_b), plant(&s, green_b)), (AIR, None, grows), "melted back, the same plant there");
     assert_eq!((s.world.block(lit_b), s.world.snow.cols[&lit].units), (torch, 0), "the torch still there, its snow melted");
@@ -6781,7 +6786,8 @@ fn snow_buries_a_plant_through_a_save_and_melts_back_to_the_same_plant() {
 /// freezing) the snow's second is passed over: no live columns are made, and the rest of the world is the one
 /// the full step leaves, to the hash (bare snow is in no hash: this proves a warm second does nothing else, not
 /// that a skipped stretch and then a cold one ends as the full step would; it does not, see `snow_due`).
-/// It was 54,000 columns a second with 50 players, 5 ms of one tick in twenty.
+/// It is 54,000 columns a second with 50 players, each stepped once a second at its turn (`snow::turn`), a
+/// twentieth of them a tick.
 #[test]
 fn the_snows_second_is_passed_over_in_warm_air_to_the_same_hash() {
     let run = |always: bool| {
