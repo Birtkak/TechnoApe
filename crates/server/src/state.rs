@@ -119,6 +119,8 @@ impl Server {
             near: FxMap::default(),
             tick_ms: None,
             slow: VecDeque::new(),
+            // TICK_LAPS=1: where a tick's time goes, by its parts (`Laps`), as WORLD_LAPS does for a load
+            laps: std::env::var_os("TICK_LAPS").map(|_| Laps::default()),
             map_pieces: HashMap::new(),
             ore_open,
             herds: engine::herds::compiled(seed),
@@ -685,6 +687,9 @@ impl Server {
 
     /// Keeps a slow tick's parts (`slow`).
     pub(super) fn lap_done(&mut self, lap: Lap) {
+        if let Some(l) = &mut self.laps {
+            l.add(&lap);
+        }
         if lap.total() > SLOW_MS {
             if self.slow.len() >= 64 {
                 self.slow.pop_front();
