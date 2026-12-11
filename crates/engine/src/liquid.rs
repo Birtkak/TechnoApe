@@ -11,7 +11,23 @@
 //! water costs nothing, and untouched sea is not stored at all: it is generated from the seed like terrain.
 use crate::interior::{HEAT_PACE, LIGHT};
 use crate::world::FxMap;
-use std::cell::Cell as Kept;
+/// A byte of `drops`' answers, read and written by the flows' threads at once: a race can only lose an answer kept
+/// (it is worked out again), never keep a wrong one, as every byte written is one that was read with bits added.
+#[derive(Default)]
+struct Kept(std::sync::atomic::AtomicU8);
+impl Kept {
+    fn get(&self) -> u8 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    fn set(&self, v: u8) {
+        self.0.store(v, std::sync::atomic::Ordering::Relaxed)
+    }
+}
+/// Awake nodes from which a step's flows are worked out on the liquids' own pool (`Liquids::pool`), in chunks of
+/// PAR_CHUNK (16 in tests, so a small flow is many chunks), on PAR_THREADS threads.
+const PAR_MIN: usize = 4096;
+const PAR_CHUNK: usize = if cfg!(test) { 16 } else { 1024 };
+const PAR_THREADS: usize = 4;
 
 pub mod phases;
 
@@ -110,12 +126,12 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
 /// ground only from SPREAD deep: a puddle's edge stops instead of crawling on. Not where that ground leads to a drop
 /// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
 /// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
-fn spreads(nodes: &[Node], near: &[Kept<u8>], a: u32, b: u32) -> bool {
+fn spreads(nodes: &[Node], near: &[Kept], a: u32, b: u32) -> bool {
     let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
     y.floor < x.floor || x.water >= SPREAD || x.water >= MIN && (y.water != 0 && y.kind == x.kind || y.floor == x.floor && nearer(nodes, near, a, b))
 }
 /// Whether a drop lies within DROP blocks of b, and nearer to it than to a: water runs to the edge, not along it or back.
-fn nearer(nodes: &[Node], near: &[Kept<u8>], a: u32, b: u32) -> bool {
+fn nearer(nodes: &[Node], near: &[Kept], a: u32, b: u32) -> bool {
     (1..=DROP).find(|&k| drops(nodes, near, b, k)).is_some_and(|k| !drops(nodes, near, a, k))
 }
 /// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
@@ -124,7 +140,7 @@ const DROP: u32 = 4;
 /// by stored them). `near` keeps the answers while no link changes, a byte a node: bit k - 1 set once `far` = k was
 /// asked, bit k + 3 its answer; empty, nothing is kept. (A film over a wide floor asked the same ground a million times
 /// a step.)
-fn drops(nodes: &[Node], near: &[Kept<u8>], b: u32, far: u32) -> bool {
+fn drops(nodes: &[Node], near: &[Kept], b: u32, far: u32) -> bool {
     let kept = near.get(b as usize);
     if let Some(m) = kept.map(Kept::get).filter(|m| m >> (far - 1) & 1 != 0) {
         return m >> (far + 3) & 1 != 0;
@@ -222,10 +238,29 @@ impl Marks for FxMap<u32, ()> {
 }
 
 /// Column c's generated water (`Ground::generated`) from the part kept across moments: the generator is asked
-/// once a column, the tide every time (cheap).
-fn gen_of(gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> (i64, i64) {
-    let s = *gen_at.entry(c).or_insert_with(|| g.still(c));
-    g.at_tide(c, s)
+/// once a column, the tide once a step (`GenAt::step`; outside a step every time).
+fn gen_of(gen_at: &mut GenAt, g: &impl Ground, c: Col) -> (i64, i64) {
+    let step = gen_at.step;
+    let e = gen_at.map.entry(c).or_insert_with(|| (g.still(c), 0, (0, 0)));
+    if step != 0 && e.1 == step {
+        #[cfg(test)]
+        assert_eq!(e.2, g.at_tide(c, e.0), "the tide kept for the step as asked again");
+        return e.2;
+    }
+    let r = g.at_tide(c, e.0);
+    (e.1, e.2) = (step, r);
+    r
+}
+
+/// `gen_of`'s columns: what no tide moves, and the tide's answer with the step it was asked in. Within a step the
+/// ground is one (`Liquids::step` takes it once), so `open_ends` before and after the flows, the runoff and the settle
+/// ask the tide of a column once (the tide was a third of `open_ends`, which was 40 % of a 50 bot soak's water).
+#[derive(Default)]
+struct GenAt {
+    map: FxMap<Col, (Still, u64, (i64, i64))>,
+    /// The step under way, counted from 1; 0 outside a step (and under `slow_walks`): nothing kept is read.
+    step: u64,
+    steps: u64,
 }
 
 pub trait Ground {
@@ -483,7 +518,7 @@ fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Gro
 
 /// The account water given to the open water at column `c` goes to: its reach's (`Ground::reach`), or in the water cycle
 /// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
-fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> u32 {
+fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut GenAt, g: &impl Ground, c: Col) -> u32 {
     if g.cycle() {
         // (cleared each second for the tide: generation's part of it is kept, `gen_at`)
         *coarse.entry(c).or_insert_with(|| g.coarse_of(c, gen_of(gen_at, g, c)))
@@ -723,6 +758,11 @@ pub struct Liquids {
     /// Nodes fallen asleep since the last `forget_matching`: a body that slept before it matched generation
     /// is tried once more.
     slept: Vec<u32>,
+    /// The threads that work out a big step's flows (PAR_MIN), made at the first.
+    pool: Option<std::sync::Arc<rayon::ThreadPool>>,
+    /// The flows on the pool (true) or the caller's thread whatever their number (tests: both against each other).
+    #[cfg(test)]
+    pub(crate) par: Option<bool>,
     /// The walks of the water by a map of the nodes seen, `forget_matching_ref` in its place (tests: the reference).
     #[cfg(test)]
     pub(crate) slow_walks: bool,
@@ -740,7 +780,7 @@ pub struct Liquids {
     /// `Ground::generated` of the columns next to awake ones, kept: it samples the terrain noise, and a shore
     /// that trades with the sea asks for the same columns every step. Pruned to the stored columns by `relay` when
     /// grown to twice their number.
-    gen_at: FxMap<Col, Still>,
+    gen_at: GenAt,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
@@ -891,7 +931,7 @@ struct Push {
     dens: Vec<i64>,
     most: usize,
     /// `drops`' answers, kept for a step (empty elsewhere: the links may change between two looks).
-    near: Vec<Kept<u8>>,
+    near: Vec<Kept>,
 }
 
 /// Whether node a's fluid would move into b across their link (step 3's test, and `lay`'s shore): a thick fluid only
@@ -925,7 +965,7 @@ impl Liquids {
     /// Body `body`'s ground was put in or taken out (`World::put`, `unload`): what generation gave its columns
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
-        self.gen_at.retain(|c, _| c.body() != body);
+        self.gen_at.map.retain(|c, _| c.body() != body);
     }
     pub fn stored(&self) -> usize {
         self.cols.len()
@@ -2981,6 +3021,12 @@ impl Liquids {
 
     /// One step of 1/60 s for every awake node.
     pub fn step(&mut self, g: &impl Ground) {
+        self.gen_at.steps += 1;
+        self.gen_at.step = self.gen_at.steps;
+        #[cfg(test)]
+        if self.slow_walks {
+            self.gen_at.step = 0;
+        }
         if g.moment() != self.moment {
             self.moment = g.moment();
             self.relay(g);
@@ -3024,12 +3070,19 @@ impl Liquids {
         // 1: speeds and outflows from the old state: each node reads only its own links and its neighbours'
         // water, so all are worked out before any is written back
         self.at.resize(self.nodes.len(), 0);
+        let par = awake.len() >= PAR_MIN;
+        #[cfg(test)]
+        let par = self.par.unwrap_or(par);
+        if par && self.pool.is_none() {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(PAR_THREADS).thread_name(|i| format!("water {i}")).build();
+            self.pool = pool.ok().map(std::sync::Arc::new);
+        }
         let nodes = &self.nodes;
         // each body's pull (`fall_cap`), and what a level difference needs to move fluid
         let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
         let mut pu = self.push(g);
         if !awake.is_empty() {
-            pu.near = vec![Kept::new(0); nodes.len()];
+            pu.near = (0..nodes.len()).map(|_| Kept::default()).collect();
         }
         #[cfg(test)]
         if self.slow_walks {
@@ -3157,10 +3210,30 @@ impl Liquids {
                 }
             }
         };
-        // on the caller's thread: side by side on rayon's global pool, a server tick waited behind the client's chunk
-        // jobs and cave walks there; alone a step of 54,000 awake nodes took 12 ms so, 8 ms side by side
+        // not on rayon's global pool: side by side there, a server tick waited behind the client's chunk jobs and cave
+        // walks; on the liquids' own pool in chunks of PAR_CHUNK nodes, joined in order (whatever the threads, the
+        // same lists), else on the caller's thread (the reference: `a_step_by_its_flowing_links_is_the_one_by_every_link`)
         let (mut outs, mut runs) = (Vec::with_capacity(awake.len() * 4), Vec::with_capacity(awake.len() * 3));
-        awake.iter().for_each(|&a| flows(a, &mut outs, &mut runs));
+        match self.pool.as_ref().filter(|_| par) {
+            Some(pool) => {
+                use rayon::prelude::*;
+                let parts: Vec<(Vec<Out>, Vec<Run>)> = pool.install(|| {
+                    (awake.par_chunks(PAR_CHUNK))
+                        .map(|ch| {
+                            let (mut o, mut r) = (Vec::with_capacity(ch.len() * 4), Vec::with_capacity(ch.len() * 3));
+                            ch.iter().for_each(|&a| flows(a, &mut o, &mut r));
+                            (o, r)
+                        })
+                        .collect()
+                });
+                for (o, r) in parts {
+                    let base = outs.len() as u32;
+                    runs.extend(r.into_iter().map(|r| Run { at: r.at + base, ..r }));
+                    outs.extend(o);
+                }
+            }
+            None => awake.iter().for_each(|&a| flows(a, &mut outs, &mut runs)),
+        }
         let Moved { touched, moving, foreign } = self.carry_out(g, &awake, outs, &runs, &pulls);
         // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
         // difference would move
@@ -3224,6 +3297,7 @@ impl Liquids {
         if self.steps % 60 == 0 && !g.cycle() {
             self.run_reaches(g);
         }
+        self.gen_at.step = 0;
     }
 
     /// Step 1b and 2: what each link lets out (`outs`, the awake nodes' links in order; `runs`, those with any flow or
@@ -3484,9 +3558,9 @@ impl Liquids {
     fn relay(&mut self, g: &impl Ground) {
         // (`gen_at` is kept: what the tide moves is worked out from it every time; grown to twice the stored
         // columns, it keeps only theirs, and the dry ones beside them are asked again, once)
-        if self.gen_at.len() > 2 * self.cols.len() + 4096 {
+        if self.gen_at.map.len() > 2 * self.cols.len() + 4096 {
             let cols = &self.cols;
-            self.gen_at.retain(|c, _| cols.contains_key(c));
+            self.gen_at.map.retain(|c, _| cols.contains_key(c));
         }
         self.coarse_at.clear();
         self.river_at.clear();
@@ -5910,12 +5984,13 @@ mod tests {
     /// A step that follows only the links with flow in them and keeps `drops`' answers (`carry_out`) is the one that
     /// follows every link in each pass and asks each time (`carry_out_ref`), to the bit: water and lava poured off a
     /// plateau onto a wide floor with pillars, a pit and a tunnel, its films run to the edges, a block set and dug in the
-    /// flow, and a heat step each second, on several grounds.
+    /// flow, and a heat step each second, on several grounds. The flows worked out on the liquids' pool in chunks
+    /// (`Liquids::pool`) are those of the caller's thread too.
     #[test]
     fn a_step_by_its_flowing_links_is_the_one_by_every_link() {
         let (mut layers, mut films, mut closed, mut slept) = (0, 0, 0, 0);
         for seed in 1..=4u32 {
-            let run = |slow: bool| {
+            let run = |slow: bool, par: bool| {
                 let mut g = Box3::new(20, 20, 16);
                 g.fill(0..20, 0..20, 0..4, true);
                 g.fill(0..5, 0..20, 4..9, true); // the plateau
@@ -5928,7 +6003,7 @@ mod tests {
                     g.set(5 + (x >> 8) as i32 % 12, (x >> 20) as i32 % 20, 4, true);
                 }
                 let mut w = stored(&g);
-                w.slow_walks = slow;
+                (w.slow_walks, w.par) = (slow, Some(par));
                 let mut seen = Vec::new();
                 for s in 0..900 {
                     if s < 200 && s % 20 == 0 {
@@ -5950,10 +6025,12 @@ mod tests {
                 }
                 seen
             };
-            let (a, b) = (run(true), run(false));
-            for (s, (x, y)) in a.iter().zip(&b).enumerate() {
+            let (a, b, c) = (run(true, false), run(false, false), run(false, true));
+            for (s, ((x, y), z)) in a.iter().zip(&b).zip(&c).enumerate() {
                 assert!(x == y, "ground {seed}, step {s}: the nodes, the awake or the heats differ");
+                assert!(x == z, "ground {seed}, step {s}: the flows on the pool differ");
             }
+            assert!(c.iter().any(|s| s.1.len() > 4 * PAR_CHUNK), "ground {seed}: the pool's steps were a chunk or less");
             for n in a.iter().flat_map(|s| &s.0) {
                 layers += (n.3 > 1) as u32;
                 films += (n.0 >= MIN && n.0 < SPREAD && n.2 != u16::MAX) as u32;
