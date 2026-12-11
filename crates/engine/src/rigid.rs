@@ -7,9 +7,11 @@
 //! Contacts are points probed against a grid: a body's surface lattice corners and its convex edges' quarters
 //! against the planet's cells (through `World::grid_at`, metres by the cell's own axes) and against other bodies'
 //! grids, both ways; the planet's lattice corners against a body of 27 blocks or more. Sequential impulses, soft
-//! contacts (Box2D v3's soft step), warm starting gated on an unchanged normal, speculative contacts, 4 substeps of 4
-//! iterations, deep pairs parted along their centres, sleeping, waking on approach only. Deterministic: f64, ordered
-//! maps, a fixed order, the same on every run.
+//! contacts (Box2D v3's soft step), warm starting gated on an unchanged normal, speculative contacts, 4 iterations a
+//! substep, deep pairs parted along their centres, sleeping, waking on approach only. A step parts the bodies into
+//! islands that could touch within it (ADR 0XXX); each island takes 4 to 8 substeps, as many as its own fastest body
+//! needs to move no more than a quarter block one. Deterministic: f64, ordered maps, a fixed order, the same on every
+//! run.
 //!
 //! A loose stack (ADR 0341) is a body of one cell that is a dropped stack of items: its box `Loose::size` metres, its
 //! mass its own, so stacks tumble, heap on each other, orbit and float as any body does. In a liquid every body is
@@ -636,15 +638,27 @@ impl Bodies {
             b.shape();
         }
         let ground = Ground::new(world);
-        let vmax = self.list.iter().filter(|b| !b.asleep).map(|b| b.v.length() + b.w.length() * b.sh().radius).fold(0.0, f64::max);
-        // no body moves more than a quarter block a substep
-        let subs = ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8);
-        let h = DT / subs as f64;
         // a loose stack at a body whose ground is not in yet (Luna before anyone goes) would fall through it: held
         // where it is, its motion kept, until the ground comes in (ADR 0341 review)
         let held: Vec<(usize, DVec3, DQuat, DVec3, DVec3)> = self.list.iter().enumerate().filter(|(_, b)| !b.asleep && b.loose.is_some() && unloaded_under(world, b.pos)).map(|(i, b)| (i, b.pos, b.rot, b.v, b.w)).collect();
-        for _ in 0..subs {
-            self.substep(&ground, h);
+        // each island of bodies that could touch takes the substeps its own fastest needs (ADR 0XXX); no contact
+        // spans two, so none is solved at two rates
+        let islands = self.islands(world);
+        let mut stepped: Vec<u32> = islands.iter().flat_map(|(m, _)| m.iter().map(|&i| self.list[i].id)).collect();
+        stepped.sort_unstable();
+        // (a pair no island steps is apart: dropped, as a substep over every body did)
+        self.deep.retain(|k| stepped.binary_search(&k.0).is_ok());
+        let old = std::mem::take(&mut self.warm);
+        let n = self.list.len();
+        let (mut inv, mut vel) = (vec![(0.0, DMat3::ZERO); n], vec![(DVec3::ZERO, DVec3::ZERO); n]);
+        for (m, subs) in &islands {
+            let mut ids: Vec<u32> = m.iter().map(|&i| self.list[i].id).collect();
+            ids.sort_unstable();
+            let mut warm = None;
+            for _ in 0..*subs {
+                warm = Some(self.substep(&ground, DT / *subs as f64, m, &ids, warm.as_ref().unwrap_or(&old), &mut inv, &mut vel));
+            }
+            self.warm.extend(warm.into_iter().flatten());
         }
         for &(i, pos, rot, v, w) in &held {
             let b = &mut self.list[i];
@@ -671,9 +685,74 @@ impl Bodies {
         }
     }
 
-    fn gather(&self, ground: &Ground) -> Vec<Raw> {
+    /// The bodies in islands (ADR 0XXX), each with its substeps (no body moves more than a quarter block one), in order
+    /// of their lowest index; an island of sleepers alone is left out. Two bodies are in one island when their bounding
+    /// spheres, each grown by how far it can go in `DT`, come within `MARGIN`. A body struck by a faster one of its
+    /// island can go as fast as that one, and a sleeper struck wakes: each is grown by its island's fastest, until the
+    /// islands stop joining.
+    fn islands(&self, world: &World) -> Vec<(Vec<usize>, usize)> {
+        let n = self.list.len();
+        let speed: Vec<f64> = self.list.iter().map(|b| if b.asleep { 0.0 } else { b.v.length() + b.w.length() * b.sh().radius }).collect();
+        // (and what gravity, a liquid's slope and an overlap's push add within the step)
+        let slack: Vec<f64> = self.list.iter().map(|b| (MAX_PUSH + 2.0 * world.gravity(b.pos).length() * DT) * DT).collect();
+        let mut reach: Vec<f64> = (0..n).map(|i| speed[i] * DT + slack[i]).collect();
+        fn find(root: &mut [usize], mut i: usize) -> usize {
+            while root[i] != i {
+                root[i] = root[root[i]];
+                i = root[i];
+            }
+            i
+        }
+        let mut count = n + 1;
+        loop {
+            // (a set's root is its lowest index)
+            let mut root: Vec<usize> = (0..n).collect();
+            let r = |i: usize| self.list[i].sh().radius + reach[i];
+            let lo = |i: usize| self.list[i].pos.x - r(i);
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by(|&i, &j| lo(i).total_cmp(&lo(j)).then(i.cmp(&j)));
+            for (oi, &i) in order.iter().enumerate() {
+                for &j in &order[oi + 1..] {
+                    if lo(j) > self.list[i].pos.x + r(i) + MARGIN {
+                        break;
+                    }
+                    if (self.list[i].pos - self.list[j].pos).length() <= r(i) + r(j) + MARGIN {
+                        let (a, b) = (find(&mut root, i), find(&mut root, j));
+                        root[a.max(b)] = a.min(b);
+                    }
+                }
+            }
+            let mut vmax = vec![0.0f64; n];
+            for i in 0..n {
+                let k = find(&mut root, i);
+                vmax[k] = vmax[k].max(speed[i]);
+            }
+            let roots = (0..n).filter(|&i| root[i] == i).count();
+            if roots == count {
+                let mut out: Vec<(Vec<usize>, usize)> = vec![];
+                let mut slot = vec![usize::MAX; n];
+                for i in 0..n {
+                    let k = find(&mut root, i);
+                    if slot[k] == usize::MAX {
+                        slot[k] = out.len();
+                        out.push((vec![], ((vmax[k] * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8)));
+                    }
+                    out[slot[k]].0.push(i);
+                }
+                out.retain(|(m, _)| m.iter().any(|&i| !self.list[i].asleep));
+                return out;
+            }
+            count = roots;
+            for i in 0..n {
+                reach[i] = vmax[find(&mut root, i)] * DT + slack[i];
+            }
+        }
+    }
+
+    fn gather(&self, ground: &Ground, m: &[usize]) -> Vec<Raw> {
         let mut out = vec![];
-        for (ai, a) in self.list.iter().enumerate() {
+        for &ai in m {
+            let a = &self.list[ai];
             if a.asleep {
                 continue;
             }
@@ -689,7 +768,7 @@ impl Bodies {
             }
         }
         // broadphase: sort and sweep on x by bounding spheres
-        let mut order: Vec<usize> = (0..self.list.len()).collect();
+        let mut order: Vec<usize> = m.to_vec();
         let lo = |b: &Rigid| b.pos.x - b.sh().radius;
         order.sort_by(|&i, &j| lo(&self.list[i]).total_cmp(&lo(&self.list[j])).then(i.cmp(&j)));
         for (oi, &i) in order.iter().enumerate() {
@@ -761,8 +840,12 @@ impl Bodies {
         }
     }
 
-    fn substep(&mut self, ground: &Ground, h: f64) {
-        for b in &mut self.list {
+    /// One substep of island `m` (indices, `ids` their ids sorted), warm started from `warm`; its contacts' warm starts.
+    /// `inv` and `vel` are scratch by index, only the island's read.
+    #[allow(clippy::too_many_arguments)]
+    fn substep(&mut self, ground: &Ground, h: f64, m: &[usize], ids: &[u32], warm: &BTreeMap<Key, (DVec3, f64, [f64; 2])>, inv: &mut [(f64, DMat3)], vel: &mut [(DVec3, DVec3)]) -> BTreeMap<Key, (DVec3, f64, [f64; 2])> {
+        for &i in m {
+            let b = &mut self.list[i];
             if !b.asleep {
                 let g = ground.world.gravity(b.pos);
                 b.v += g * h;
@@ -789,7 +872,7 @@ impl Bodies {
                 }
             }
         }
-        let mut raw = self.gather(ground);
+        let mut raw = self.gather(ground, m);
         // a pair deeper than DEEP has face normals that disagree and fight for ever: it parts along the line
         // between its centres until it is out of itself
         let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
@@ -801,7 +884,7 @@ impl Bodies {
         }
         let touching: BTreeSet<(u32, u32)> = deep.keys().map(|&(a, b)| (self.list[a].id, self.list[b].id)).collect();
         // a pair apart (or gone) leaves the set, so it never grows and a pair that meets again starts on its faces
-        self.deep.retain(|k| touching.contains(k));
+        self.deep.retain(|k| touching.contains(k) || ids.binary_search(&k.0).is_err());
         // (the pairs in each other, by index, with the depth their contacts are held at least)
         let mut floor: BTreeMap<(usize, usize), f64> = BTreeMap::new();
         for (&(a, b), &d) in &deep {
@@ -844,7 +927,11 @@ impl Bodies {
                 }
             }
         }
-        let inv: Vec<(f64, DMat3)> = self.list.iter().map(|b| if b.asleep { (0.0, DMat3::ZERO) } else { (b.sh().inv_mass, b.inv_i()) }).collect();
+        for &i in m {
+            let b = &self.list[i];
+            inv[i] = if b.asleep { (0.0, DMat3::ZERO) } else { (b.sh().inv_mass, b.inv_i()) };
+        }
+        let inv = &*inv;
         let mut cs: Vec<Contact> = Vec::with_capacity(raw.len());
         for r in raw {
             if self.list[r.a].asleep && r.b.is_none_or(|b| self.list[b].asleep) {
@@ -858,15 +945,17 @@ impl Bodies {
                 if x > 0.0 { 1.0 / x } else { 0.0 }
             };
             let (t1, t2) = r.n.any_orthonormal_pair();
-            let (ln, lt) = match self.warm.get(&r.key) {
+            let (ln, lt) = match warm.get(&r.key) {
                 Some(&(n, ln, lt)) if n.dot(r.n) > 0.99 => (ln, lt),
                 _ => (0.0, [0.0; 2]),
             };
             cs.push(Contact { a: r.a, b: r.b, n: r.n, depth: r.depth, key: r.key, ra, rb, t: [t1, t2], kn: k(r.n), kt: [k(t1), k(t2)], ln, lt, top: if r.b.is_none() { crate::belt::touched(ground.world, r.p, r.n) } else { DVec3::ZERO } });
         }
-        let mut vel: Vec<(DVec3, DVec3)> = self.list.iter().map(|b| (b.v, b.w)).collect();
+        for &i in m {
+            vel[i] = (self.list[i].v, self.list[i].w);
+        }
         for c in &cs {
-            apply(&mut vel, &inv, c, c.n * c.ln + c.t[0] * c.lt[0] + c.t[1] * c.lt[1]);
+            apply(vel, inv, c, c.n * c.ln + c.t[0] * c.lt[0] + c.t[1] * c.lt[1]);
         }
         let soft = {
             let omega = 2.0 * std::f64::consts::PI * HERTZ.min(0.25 / h);
@@ -876,24 +965,26 @@ impl Bodies {
             (omega / a1, a2 * a3, a3)
         };
         for _ in 0..ITERS {
-            solve(&mut cs, &mut vel, &inv, Some(soft), h);
+            solve(&mut cs, vel, inv, Some(soft), h);
         }
-        for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+        for &i in m {
+            let (b, (v, w)) = (&mut self.list[i], vel[i]);
             if !b.asleep {
                 b.pos += v * h;
                 b.rot = (b.rot + DQuat::from_xyzw(w.x, w.y, w.z, 0.0) * b.rot * (0.5 * h)).normalize();
             }
         }
         for _ in 0..RELAX {
-            solve(&mut cs, &mut vel, &inv, None, h);
+            solve(&mut cs, vel, inv, None, h);
         }
-        for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+        for &i in m {
+            let (b, (v, w)) = (&mut self.list[i], vel[i]);
             if !b.asleep {
                 b.v = v;
                 b.w = w;
             }
         }
-        self.warm = cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect();
+        cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect()
     }
 
     /// Debris asleep goes back into the grid: each of its blocks into the nearest open cell round its middle, or the
@@ -1085,6 +1176,239 @@ pub fn cell_turn(world: &World, b: Block) -> (DQuat, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Today's step before the islands (ADR 0XXX), kept as the reference: one substep count for every awake body,
+    /// from the fastest.
+    impl Bodies {
+        /// One step (`DT`): every awake body falls, collides and moves; bodies at rest long enough fall asleep.
+        fn step_ref(&mut self, world: &World) {
+            if self.list.iter().all(|b| b.asleep) {
+                return;
+            }
+            for b in &mut self.list {
+                b.shape();
+            }
+            let ground = Ground::new(world);
+            let vmax = self.list.iter().filter(|b| !b.asleep).map(|b| b.v.length() + b.w.length() * b.sh().radius).fold(0.0, f64::max);
+            // no body moves more than a quarter block a substep
+            let subs = ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8);
+            let h = DT / subs as f64;
+            // a loose stack at a body whose ground is not in yet (Luna before anyone goes) would fall through it: held
+            // where it is, its motion kept, until the ground comes in (ADR 0341 review)
+            let held: Vec<(usize, DVec3, DQuat, DVec3, DVec3)> = self.list.iter().enumerate().filter(|(_, b)| !b.asleep && b.loose.is_some() && unloaded_under(world, b.pos)).map(|(i, b)| (i, b.pos, b.rot, b.v, b.w)).collect();
+            for _ in 0..subs {
+                self.substep_ref(&ground, h);
+            }
+            for &(i, pos, rot, v, w) in &held {
+                let b = &mut self.list[i];
+                (b.pos, b.rot, b.v, b.w) = (pos, rot, v, w);
+            }
+            for (i, b) in self.list.iter_mut().enumerate() {
+                // (one held is not at rest: asleep it would hang in the air once its ground is in)
+                if b.asleep || held.iter().any(|h| h.0 == i) {
+                    continue;
+                }
+                let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;
+                let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
+                if slow || on_the_spot {
+                    b.idle += DT;
+                    if b.idle > SLEEP_T {
+                        b.asleep = true;
+                        b.v = DVec3::ZERO;
+                        b.w = DVec3::ZERO;
+                        b.wet = wetted(world, b).0 > 0.0;
+                    }
+                } else {
+                    (b.idle, b.rest) = (0.0, (b.pos, b.rot));
+                }
+            }
+        }
+
+        fn gather_ref(&self, ground: &Ground) -> Vec<Raw> {
+            let mut out = vec![];
+            for (ai, a) in self.list.iter().enumerate() {
+                if a.asleep {
+                    continue;
+                }
+                let s = a.sh();
+                for (k, &lp) in s.points.iter().enumerate() {
+                    let wp = a.to_world(lp);
+                    if let Some((n, depth)) = ground.probe(wp) {
+                        out.push(Raw { a: ai, b: None, p: wp, n, depth, key: (a.id, WORLD, 0, k as u64) });
+                    }
+                }
+                if s.count >= WORLD_POINTS_FROM {
+                    self.world_points(ground, ai, &mut out);
+                }
+            }
+            // broadphase: sort and sweep on x by bounding spheres
+            let mut order: Vec<usize> = (0..self.list.len()).collect();
+            let lo = |b: &Rigid| b.pos.x - b.sh().radius;
+            order.sort_by(|&i, &j| lo(&self.list[i]).total_cmp(&lo(&self.list[j])).then(i.cmp(&j)));
+            for (oi, &i) in order.iter().enumerate() {
+                let a = &self.list[i];
+                for &j in &order[oi + 1..] {
+                    let b = &self.list[j];
+                    if lo(b) > a.pos.x + a.sh().radius + MARGIN {
+                        break;
+                    }
+                    if (a.asleep && b.asleep) || (a.pos - b.pos).length() > a.sh().radius + b.sh().radius + MARGIN {
+                        continue;
+                    }
+                    let (ai, bi) = (i.min(j), i.max(j));
+                    let (a, b) = (&self.list[ai], &self.list[bi]);
+                    for (k, &lp) in a.sh().points.iter().enumerate() {
+                        let wp = a.to_world(lp);
+                        if let Some((n, depth)) = probe_body(b, b.to_local(wp)) {
+                            out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, key: (a.id, b.id, 0, k as u64) });
+                        }
+                    }
+                    for (k, &lp) in b.sh().points.iter().enumerate() {
+                        let wp = b.to_world(lp);
+                        if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
+                            out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, key: (a.id, b.id, 1, k as u64) });
+                        }
+                    }
+                }
+            }
+            out
+        }
+
+        fn substep_ref(&mut self, ground: &Ground, h: f64) {
+            for b in &mut self.list {
+                if !b.asleep {
+                    let g = ground.world.gravity(b.pos);
+                    b.v += g * h;
+                    // in a liquid: held up by the weight of what it puts aside, slowed, and pushed down the surface
+                    let (under, density, slope) = wetted(ground.world, b);
+                    if under > 0.0 {
+                        let sh = b.sh();
+                        b.v -= g * (density * sh.volume * under * sh.inv_mass) * h;
+                        b.v += slope * g.length() * under * h;
+                        let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
+                        (b.v, b.w) = (b.v * keep, b.w * keep);
+                    }
+                    // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
+                    if b.loose.is_some() {
+                        let bi = ground.world.nearest(b.pos);
+                        let body = &ground.world.bodies[bi];
+                        let d = b.pos - body.centre;
+                        let top = body.radius + b.sh().radius;
+                        if body.gas && d.length() < top {
+                            let up = d.normalize_or(DVec3::Z);
+                            b.pos = body.centre + up * top;
+                            b.v -= up * b.v.dot(up).min(0.0);
+                        }
+                    }
+                }
+            }
+            let mut raw = self.gather_ref(ground);
+            // a pair deeper than DEEP has face normals that disagree and fight for ever: it parts along the line
+            // between its centres until it is out of itself
+            let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+            for r in &raw {
+                if let Some(b) = r.b {
+                    let d = deep.entry((r.a, b)).or_insert(0.0);
+                    *d = d.max(r.depth);
+                }
+            }
+            let touching: BTreeSet<(u32, u32)> = deep.keys().map(|&(a, b)| (self.list[a].id, self.list[b].id)).collect();
+            // a pair apart (or gone) leaves the set, so it never grows and a pair that meets again starts on its faces
+            self.deep.retain(|k| touching.contains(k));
+            // (the pairs in each other, by index, with the depth their contacts are held at least)
+            let mut floor: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+            for (&(a, b), &d) in &deep {
+                let k = (self.list[a].id, self.list[b].id);
+                // (a thin stack is deep at half its thickness)
+                let thin = self.list[a].thin().min(self.list[b].thin());
+                if inside(&self.list[a], &self.list[b]) {
+                    floor.insert((a, b), DEEP.min(0.5 * thin));
+                    self.deep.insert(k);
+                } else if d > DEEP.min(0.5 * thin) {
+                    self.deep.insert(k);
+                } else if d < 0.01f64.min(0.1 * thin) {
+                    self.deep.remove(&k);
+                }
+            }
+            for r in &mut raw {
+                if let Some(bi) = r.b {
+                    let (a, b) = (&self.list[r.a], &self.list[bi]);
+                    if self.deep.contains(&(a.id, b.id)) {
+                        let d = a.pos.distance(b.pos);
+                        r.n = (a.pos - b.pos).try_normalize().filter(|_| d > 1e-6).unwrap_or_else(|| apart(a.id, b.id));
+                        if let Some(&f) = floor.get(&(r.a, bi)) {
+                            r.depth = r.depth.max(f);
+                        }
+                        r.key.2 += 2;
+                    }
+                }
+            }
+            // a sleeping body wakes when an awake one strikes it, never from resting depth
+            for r in &raw {
+                if let Some(bi) = r.b {
+                    let (a, b) = (&self.list[r.a], &self.list[bi]);
+                    if a.asleep != b.asleep {
+                        let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
+                        if dv.dot(r.n) < -0.1 {
+                            let s = if a.asleep { r.a } else { bi };
+                            self.list[s].asleep = false;
+                            self.list[s].idle = 0.0;
+                        }
+                    }
+                }
+            }
+            let inv: Vec<(f64, DMat3)> = self.list.iter().map(|b| if b.asleep { (0.0, DMat3::ZERO) } else { (b.sh().inv_mass, b.inv_i()) }).collect();
+            let mut cs: Vec<Contact> = Vec::with_capacity(raw.len());
+            for r in raw {
+                if self.list[r.a].asleep && r.b.is_none_or(|b| self.list[b].asleep) {
+                    continue;
+                }
+                let ra = r.p - self.list[r.a].pos;
+                let rb = r.b.map_or(DVec3::ZERO, |b| r.p - self.list[b].pos);
+                let (ia, ib) = (inv[r.a], r.b.map_or((0.0, DMat3::ZERO), |b| inv[b]));
+                let k = |d: DVec3| {
+                    let x = ia.0 + ib.0 + (ia.1 * ra.cross(d)).cross(ra).dot(d) + (ib.1 * rb.cross(d)).cross(rb).dot(d);
+                    if x > 0.0 { 1.0 / x } else { 0.0 }
+                };
+                let (t1, t2) = r.n.any_orthonormal_pair();
+                let (ln, lt) = match self.warm.get(&r.key) {
+                    Some(&(n, ln, lt)) if n.dot(r.n) > 0.99 => (ln, lt),
+                    _ => (0.0, [0.0; 2]),
+                };
+                cs.push(Contact { a: r.a, b: r.b, n: r.n, depth: r.depth, key: r.key, ra, rb, t: [t1, t2], kn: k(r.n), kt: [k(t1), k(t2)], ln, lt, top: if r.b.is_none() { crate::belt::touched(ground.world, r.p, r.n) } else { DVec3::ZERO } });
+            }
+            let mut vel: Vec<(DVec3, DVec3)> = self.list.iter().map(|b| (b.v, b.w)).collect();
+            for c in &cs {
+                apply(&mut vel, &inv, c, c.n * c.ln + c.t[0] * c.lt[0] + c.t[1] * c.lt[1]);
+            }
+            let soft = {
+                let omega = 2.0 * std::f64::consts::PI * HERTZ.min(0.25 / h);
+                let a1 = 2.0 * ZETA + h * omega;
+                let a2 = h * omega * a1;
+                let a3 = 1.0 / (1.0 + a2);
+                (omega / a1, a2 * a3, a3)
+            };
+            for _ in 0..ITERS {
+                solve(&mut cs, &mut vel, &inv, Some(soft), h);
+            }
+            for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+                if !b.asleep {
+                    b.pos += v * h;
+                    b.rot = (b.rot + DQuat::from_xyzw(w.x, w.y, w.z, 0.0) * b.rot * (0.5 * h)).normalize();
+                }
+            }
+            for _ in 0..RELAX {
+                solve(&mut cs, &mut vel, &inv, None, h);
+            }
+            for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+                if !b.asleep {
+                    b.v = v;
+                    b.w = w;
+                }
+            }
+            self.warm = cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect();
+        }
+    }
 
     /// A world with a stone floor 9 x 9 a dozen layers over the ground (`fall`'s test place), and the cell over its
     /// middle.
@@ -1466,5 +1790,163 @@ mod tests {
         eprintln!("after a quarter turn ({quarter:.0} s at {v:.1} m/s) {r:.1} m from the centre, of {r0:.1}");
         assert!((r / r0 - 1.0).abs() < 0.01, "{r} of {r0}");
         assert!((b.pos - c).normalize().dot(DVec3::Y) > 0.97, "a quarter of the way round");
+    }
+
+    /// ADR 0XXX: the islands part the bodies (each once, in index order), are in order of their lowest index, and
+    /// each holds an awake body.
+    fn islands_ordered(b: &Bodies, w: &World) -> usize {
+        let is = b.islands(w);
+        let all: Vec<usize> = is.iter().flat_map(|(m, _)| m.iter().copied()).collect();
+        let mut sorted = all.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), all.len(), "a body in two islands");
+        assert!(is.iter().all(|(m, _)| m.windows(2).all(|p| p[0] < p[1]) && m.iter().any(|&i| !b.list[i].asleep)));
+        assert!(is.windows(2).all(|p| p[0].0[0] < p[1].0[0]), "islands in order of their lowest index");
+        is.len()
+    }
+
+    /// ADR 0XXX: `steps` steps of the islands' step and of today's (one count for every body) from one state, alike to
+    /// the bit after each (every body's pose, motion, sleep, the warm starts and the deep pairs); the most islands seen.
+    fn alike_to_the_reference(start: &Bodies, w: &World, steps: usize, what: &str) -> usize {
+        let (mut a, mut b) = (start.clone(), start.clone());
+        let mut most = 0;
+        for k in 0..steps {
+            for x in [&mut a, &mut b] {
+                for r in &mut x.list {
+                    r.shape();
+                }
+            }
+            most = most.max(islands_ordered(&a, w));
+            a.step(w);
+            b.step_ref(w);
+            assert!(format!("{a:?}") == format!("{b:?}"), "{what}: the islands' step differs from the reference after step {k}");
+        }
+        most
+    }
+
+    /// ADR 0XXX: wherever every island needs the count the fastest body gives them all, the islands' step is today's to
+    /// the bit: all slow, all fast, a heap, sleepers struck.
+    #[test]
+    fn the_islands_step_is_the_reference_where_every_island_takes_its_count() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mid = w.block_centre(over);
+        let (d, c) = cube(1);
+        // all slow: four cubes apart and a stack, dropped
+        let mut slow = Bodies::default();
+        for (x, y) in [(-3.0, -3.0), (3.0, -3.0), (-3.0, 3.0), (3.0, 3.0)] {
+            slow.spawn(d, c.clone(), mid + turn * DVec3::new(x, y, 0.0) + up * 1.2, turn * DQuat::from_rotation_x(0.3), false);
+        }
+        loose(&mut slow, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, mid + up * 0.6, turn, DVec3::ZERO);
+        assert!(alike_to_the_reference(&slow, &w, 150, "all slow") > 1);
+        // all fast: far over the planet, 150 m/s each (8 substeps), two side by side as one
+        let mut fast = Bodies::default();
+        let (c0, r0) = (w.bodies[0].centre, w.bodies[0].radius + 300.0);
+        for (k, dir) in [DVec3::X, DVec3::Y, DVec3::NEG_Z, DVec3::Z].into_iter().enumerate() {
+            let id = fast.spawn(d, c.clone(), c0 + dir * r0, DQuat::from_rotation_y(k as f64), false);
+            let b = fast.list.iter_mut().find(|b| b.id == id).unwrap();
+            (b.v, b.w) = (dir.any_orthonormal_vector() * 150.0, DVec3::new(3.0, -2.0, 1.0));
+        }
+        fast.spawn(d, c.clone(), c0 + DVec3::X * r0 + DVec3::X * 1.02, DQuat::IDENTITY, false);
+        fast.list[4].v = fast.list[0].v;
+        assert!(alike_to_the_reference(&fast, &w, 30, "all fast") > 1);
+        // a heap: twelve stacks let go at one place and a stack of three
+        let mut heap = Bodies::default();
+        for k in 0..3 {
+            heap.spawn(d, c.clone(), mid + turn * DVec3::new(2.5, 0.0, 0.0) + up * (k as f64 * 1.01 + 0.52), turn, false);
+        }
+        for k in 0..12 {
+            let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, k as f64 * 0.7, k as f64 * 0.3, 0.0);
+            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.05), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
+        }
+        alike_to_the_reference(&heap, &w, 240, "a heap");
+        // sleepers struck: three cubes at rest, one thrown at them
+        let mut struck = Bodies::default();
+        for x in [-1.0, 0.0, 1.0] {
+            struck.spawn(d, c.clone(), mid + turn * DVec3::new(x * 1.05, 0.0, 0.0) + up * 0.52, turn, false);
+        }
+        for _ in 0..240 {
+            struck.step_ref(&w);
+        }
+        assert_eq!(struck.awake(), 0, "the three asleep");
+        struck.spawn(d, c.clone(), mid + turn * DVec3::new(-3.6, 0.0, 0.0) + up * 0.6, turn, false);
+        struck.list[3].v = turn * DVec3::X * 8.0;
+        alike_to_the_reference(&struck, &w, 90, "sleepers struck");
+        assert!(struck.list.len() == 4);
+    }
+
+    /// ADR 0XXX: a slow body steps the same to the bit whether or not a fast one tumbles on the planet's far side
+    /// (today's one count for all gave it the fast one's substeps).
+    #[test]
+    fn a_slow_body_steps_alike_beside_a_fast_one_far_away() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let go = |fast: bool, step: fn(&mut Bodies, &World)| {
+            let mut bodies = Bodies::default();
+            let (d, c) = cube(1);
+            bodies.spawn(d, c.clone(), w.block_centre(over) + up * 1.5, turn * DQuat::from_rotation_x(0.4), false);
+            if fast {
+                bodies.spawn(d, c, w.bodies[0].centre - up * (w.bodies[0].radius + 50.0), DQuat::IDENTITY, false);
+                (bodies.list[1].v, bodies.list[1].w) = (-up * 150.0, DVec3::new(20.0, 5.0, -3.0));
+            }
+            for _ in 0..60 {
+                step(&mut bodies, &w);
+            }
+            let b = &bodies.list[0];
+            format!("{:?}", (b.pos, b.rot, b.v, b.w, b.asleep, b.idle))
+        };
+        assert_eq!(go(true, Bodies::step), go(false, Bodies::step));
+        // (the reference does see it: one count for all)
+        assert_ne!(go(true, Bodies::step_ref), go(false, Bodies::step_ref));
+    }
+
+    /// ADR 0XXX: a fast body flying at a sleeper from outside its reach strikes it within the step as today's step
+    /// does, and a rod it strikes carries the blow on to a sleeper beyond both their reaches (the islands grow by
+    /// their fastest).
+    #[test]
+    fn a_fast_body_strikes_across_the_islands_bounds() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mid = w.block_centre(over);
+        let x = turn * DVec3::X;
+        let (d, c) = cube(1);
+        // a sleeper on the floor, a cube at 100 m/s 1.5 m from it: through the gap within one step
+        let mut gap = Bodies::default();
+        gap.spawn(d, c.clone(), mid + up * 0.5, turn, false);
+        for _ in 0..240 {
+            gap.step_ref(&w);
+        }
+        assert_eq!(gap.awake(), 0);
+        gap.spawn(d, c.clone(), mid - x * 1.5 + up * 0.5, turn, false);
+        gap.list[1].v = x * 100.0;
+        let mut r = gap.clone();
+        alike_to_the_reference(&gap, &w, 1, "struck across a gap");
+        r.step(&w);
+        assert!(!r.list[0].asleep && r.list[0].v.dot(x) > 1.0, "struck: {}", r.list[0].v);
+        assert!((r.list[1].pos - r.list[0].pos).dot(x) < 0.0, "not through it");
+        // in the air: a 2 m cube at 120 m/s, a rod 4 m long asleep along its way, a cube asleep 1 m past the rod's end
+        let mut relay = Bodies::default();
+        let at = mid + up * 30.0;
+        let (d2, c2) = cube(2);
+        relay.spawn(d2, c2, at - x * 3.1, turn, false);
+        relay.spawn(IVec3::new(4, 1, 1), vec![BLOCKS.id("stone"); 4], at, turn, false);
+        relay.spawn(d, c, at + x * 3.5, turn, false);
+        relay.list[0].v = x * 120.0;
+        for b in &mut relay.list[1..] {
+            b.asleep = true;
+        }
+        for b in &mut relay.list {
+            b.shape();
+        }
+        // (the cube beyond is out of the fast one's own reach and of the rod's: only the island's growth takes it in)
+        assert_eq!(relay.islands(&w).len(), 1);
+        let mut r = relay.clone();
+        alike_to_the_reference(&relay, &w, 1, "struck through a rod");
+        r.step(&w);
+        assert!(!r.list[2].asleep && r.list[2].v.dot(x) > 1.0, "the cube beyond struck: {}", r.list[2].v);
     }
 }
