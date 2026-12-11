@@ -3649,7 +3649,9 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     assert!(ended, "a tick waited on the global pool while Mars loaded");
     let got = drain(&c);
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "going to Mars: its ground is loading")), "{got:?}");
-    assert!(s.clients[0].phys.pos.distance(before) < 1.0, "the player waits where it was");
+    // (the ground loads on its own thread, not the gated pool: a fast load can land within these ticks and send the
+    // player on, so "waits" holds only while Mars is still out)
+    assert!(s.world.loaded(2) || s.clients[0].phys.pos.distance(before) < 1.0, "the player waits where it was");
     let t0 = std::time::Instant::now();
     while !s.world.loaded(2) {
         assert!(t0.elapsed().as_secs() < 120, "Mars never came in");
@@ -3659,7 +3661,8 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     for _ in 0..60 {
         s.tick();
     }
-    let got = drain(&c);
+    // (a fast load sends "gone" within the first ticks, in the drain above)
+    let got: Vec<_> = got.into_iter().chain(drain(&c)).collect();
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "gone to Mars")), "{got:?}");
     let (w, me) = (&s.world, s.clients[0].phys);
     let m = &w.bodies[2];
