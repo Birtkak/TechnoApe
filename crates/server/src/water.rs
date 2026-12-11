@@ -134,7 +134,53 @@ impl Server {
     }
 
     pub(super) fn send_water(&mut self) {
-        // each tile built and measured once a tick, however many clients get it
+        // each tile built and measured once a tick, however many clients get it, and how many get it: the last takes it
+        // (a tile is a list of lists, and its copies were most of this pass)
+        let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize, usize)> = FxMap::default();
+        // what each client lacks, nearest first: the tiles of the 27 cells round it. On this thread: a pass side by
+        // side waited on rayon's global pool, which in a game's own server is the client's, full of chunk jobs and
+        // world builds' cave walks (a sim's 50 bots' held ticks 100 to 600 ms)
+        let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| wanted(&self.tiles, &self.near, DVec3::from_array(c.player.pos), &c.tiles)).collect();
+        // first what each gets (until WATER_BYTES), then the messages
+        let gets: Vec<(Vec<Col>, usize)> = wants
+            .into_iter()
+            .map(|want| {
+                let (mut ts, mut bytes) = (Vec::new(), 0);
+                for (_, t) in want {
+                    let (_, n, uses) = built.entry(t).or_insert_with(|| {
+                        let cols = self.world.water.tile_sent(t);
+                        let n = postcard::experimental::serialized_size(&(t, &cols)).unwrap_or(0);
+                        (cols, n, 0)
+                    });
+                    (bytes, *uses) = (bytes + *n, *uses + 1);
+                    ts.push(t);
+                    if bytes >= WATER_BYTES {
+                        break;
+                    }
+                }
+                (ts, bytes)
+            })
+            .collect();
+        for (c, (ts, bytes)) in self.clients.iter_mut().zip(gets) {
+            if ts.is_empty() {
+                continue;
+            }
+            let mut msg = Vec::with_capacity(ts.len());
+            for t in ts {
+                let (cols, _, uses) = built.get_mut(&t).expect("a tile built for each that gets it");
+                *uses -= 1;
+                c.tiles.insert(t, self.tiles[&t].0);
+                c.far.remove(&t);
+                msg.push((t, if *uses == 0 { std::mem::take(cols) } else { cols.clone() }));
+            }
+            self.water_bytes += bytes as u64;
+            c.link.send(ToClient::Water(msg));
+        }
+    }
+
+    /// `send_water` as first written, each tile copied for every client (tests: its reference).
+    #[cfg(test)]
+    pub(super) fn send_water_ref(&mut self) {
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize)> = FxMap::default();
         // what each client lacks, nearest first: the tiles of the 27 cells round it. On this thread: a pass side by
         // side waited on rayon's global pool, which in a game's own server is the client's, full of chunk jobs and
@@ -467,5 +513,95 @@ impl Server {
         s.fits(&self.world)
             && BLOCKS.get(m).is_some()
             && s.cells().all(|b| self.world.block_centre(b).distance(at) <= REACH)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::net::{Link, Recv, ToServer, local};
+
+    /// `send_water` sends every client what `send_water_ref` does, byte for byte, and leaves each client's tiles, far
+    /// copies and the bytes counted as it does: four players by a pit creative's bucket pours into, every other one's
+    /// tiles forgotten now and then so it wants them all again, the same tiles going to several.
+    #[test]
+    fn each_client_is_sent_the_water_the_reference_sends() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+        let links: Vec<Link<ToServer, ToClient>> = (0..4)
+            .map(|_| {
+                let (c, sv) = local();
+                tx.send(sv).unwrap();
+                c
+            })
+            .collect();
+        s.tick();
+        let b = s.world.bodies[0].clone();
+        let sea = b.radius - engine::world::SEA_DEPTH;
+        let d = (0..2000)
+            .map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
+                let t = k as f64 * 2.4;
+                DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+            })
+            .find(|&d| b.height(d) > sea + 3.0)
+            .expect("the planet has land");
+        let top = s.world.air_over_ground(0, d);
+        for (di, dj, dz) in (-2..=2).flat_map(|i| (-2..=2).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
+            let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+            s.world.set_block(c, 0);
+            s.world.regap(c);
+        }
+        let at = Block { pos: top.pos + glam::IVec3::new(0, 0, -2), ..top };
+        for (k, l) in links.iter().enumerate() {
+            l.send(ToServer::hello(format!("ape{k}")));
+            let p = Block { pos: top.pos + glam::IVec3::new(k as i32 - 2, 3, 0), ..top };
+            l.send(ToServer::Move { pos: s.world.block_centre(p).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+            l.send(ToServer::Creative(true));
+        }
+        let heard = |links: &[Link<ToServer, ToClient>]| -> Vec<Vec<Vec<u8>>> {
+            (links.iter())
+                .map(|l| {
+                    let mut v = Vec::new();
+                    while let Recv::Msg(m) = l.try_recv() {
+                        v.push(postcard::to_allocvec(&m).unwrap());
+                    }
+                    v
+                })
+                .collect()
+        };
+        let (mut msgs, mut shared) = (0, 0);
+        for tick in 0..240u32 {
+            if tick % 8 == 0 && tick < 120 {
+                links[(tick / 8) as usize % 4].send(ToServer::Bucket { seq: tick + 1, at, fill: false });
+            }
+            s.tick();
+            heard(&links);
+            if tick % 5 == 2 {
+                s.clients.iter_mut().skip((tick / 5) as usize % 2).step_by(2).for_each(|c| c.tiles.clear());
+            }
+            let was: Vec<_> = s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect();
+            let bytes = s.water_bytes;
+            s.send_water_ref();
+            let a = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
+            for (c, (tiles, far)) in s.clients.iter_mut().zip(was) {
+                (c.tiles, c.far) = (tiles, far);
+            }
+            s.water_bytes = bytes;
+            s.send_water();
+            let b = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
+            assert!(a == b, "tick {tick}: the messages, the tiles held or the bytes differ");
+            // (the tiles sent, and those sent to two or more clients in the same pass)
+            let mut sent: Vec<Col> = (a.0.iter().flatten())
+                .filter_map(|m| if let ToClient::Water(v) = postcard::from_bytes::<ToClient>(m).unwrap() { Some(v) } else { None })
+                .flatten()
+                .filter(|(_, cols)| !cols.is_empty())
+                .map(|(t, _)| t)
+                .collect();
+            msgs += sent.len();
+            sent.sort_unstable();
+            shared += sent.windows(2).filter(|w| w[0] == w[1]).count();
+        }
+        assert!(msgs > 20 && shared > 20, "{msgs} tiles sent, {shared} tiles shared: the run shows too little");
     }
 }
