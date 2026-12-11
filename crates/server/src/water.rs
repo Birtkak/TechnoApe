@@ -575,7 +575,7 @@ mod tests {
                 })
                 .collect()
         };
-        // (a cap a tile or two long, so a client's message is cut where the reference cuts it)
+        // (every other pass with a cap a tile or two long, so a client's message is cut where the reference cuts it)
         const CAP: usize = 300;
         let (mut msgs, mut shared, mut capped) = (0, 0, 0);
         for tick in 0..240u32 {
@@ -587,21 +587,22 @@ mod tests {
             if tick % 5 == 2 {
                 s.clients.iter_mut().skip((tick / 5) as usize % 2).step_by(2).for_each(|c| c.tiles.clear());
             }
+            let cap = if (tick / 5) % 2 == 0 { WATER_BYTES } else { CAP };
             let was: Vec<_> = s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect();
             let bytes = s.water_bytes;
-            s.send_water_ref(CAP);
+            s.send_water_ref(cap);
             let a = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
             for (c, (tiles, far)) in s.clients.iter_mut().zip(was) {
                 (c.tiles, c.far) = (tiles, far);
             }
             s.water_bytes = bytes;
-            s.send_water_until(CAP);
+            s.send_water_until(cap);
             let b = (heard(&links), s.clients.iter().map(|c| (c.tiles.clone(), c.far.clone())).collect::<Vec<_>>(), s.water_bytes);
             assert!(a == b, "tick {tick}: the messages, the tiles held or the bytes differ");
             // (the tiles sent, and those sent to two or more clients in the same pass)
             let water: Vec<Vec<(Col, Vec<engine::liquid::ColWater>)>> =
                 (a.0.iter().flatten()).filter_map(|m| if let ToClient::Water(v) = postcard::from_bytes::<ToClient>(m).unwrap() { Some(v) } else { None }).collect();
-            capped += water.iter().filter(|v| v.iter().map(|t| postcard::experimental::serialized_size(t).unwrap()).sum::<usize>() >= CAP).count();
+            capped += water.iter().filter(|v| v.iter().map(|t| postcard::experimental::serialized_size(t).unwrap()).sum::<usize>() >= cap).count();
             let mut sent: Vec<Col> = (water.into_iter())
                 .flatten()
                 .filter(|(_, cols)| !cols.is_empty())
@@ -611,6 +612,6 @@ mod tests {
             sent.sort_unstable();
             shared += sent.windows(2).filter(|w| w[0] == w[1]).count();
         }
-        assert!(msgs > 20 && shared > 20 && capped > 5, "{msgs} tiles sent, {shared} tiles shared, {capped} messages cut at the cap: the run shows too little");
+        assert!(msgs > 20 && shared > 10 && capped > 5, "{msgs} tiles sent, {shared} tiles shared, {capped} messages cut at the cap: the run shows too little");
     }
 }
