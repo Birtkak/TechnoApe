@@ -49,8 +49,10 @@ struct CloudView {
     sky: [[f32; 4]; 9],
 }
 
-/// The strips the mirror's map is drawn in, one a frame.
-const STRIPS: u64 = 16;
+/// The strips the mirror's map is drawn in, one a frame: the whole map every 32 frames (a quarter of a second at
+/// 140 fps; 16 until 2026-12-11, 0.30 ms of the sim run's GPU frame, now 0.19). The clouds drift under a texel of it
+/// in that time, and a jump draws it whole (`Mirrored::all`).
+const STRIPS: u64 = 32;
 
 /// How the mirror's map was last drawn: in which frame and by what view, and the last frame that drew all of it.
 #[derive(Clone, Copy)]
