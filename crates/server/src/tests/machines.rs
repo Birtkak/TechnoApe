@@ -2098,12 +2098,13 @@ fn the_ticks_cost_in_a_base() {
         }
         s.tick();
     }
-    let lit = wires.iter().filter(|w| s.world.block(w.0) == BLOCKS.id("electric lamp lit")).count();
+    let lit = wires.iter().filter(|w| [BLOCKS.id("electric lamp lit"), BLOCKS.id("electric lamp dim")].contains(&s.world.block(w.0))).count();
     let burning = fires.iter().filter(|f| s.furnaces.get(&key(**f)).is_some_and(|f| f.burning())).count();
     let steamed = steam.iter().filter(|p| s.pipes.net.steam_bar(p.0).is_some_and(|b| b > 0)).count();
     let watered = water_pipes.iter().filter(|p| s.pipes.net.units(**p).is_some_and(|u| u > 0)).count();
     let turning = edits.iter().filter(|e| s.shaft_speed(e.0) > 0.0).count();
     let working = pumps.iter().chain(&crushers).filter(|b| s.world.turning.contains_key(*b)).count();
-    eprintln!("lamps lit {lit} of 40, fires burning {burning} of 20, pipes with steam {steamed} of 100, with water {watered} of 200, shaft parts turning {turning}, pumps and crushers told working {working} of 8, piles {}, players {}", s.piles.len(), s.clients.len());
+    eprintln!("power made {:.0} J, near gas cells {}", s.power_ledger().made, s.gas.len());
+    eprintln!("lamps lit or dim {lit} of 40, fires burning {burning} of 20, pipes with steam {steamed} of 100, with water {watered} of 200, shaft parts turning {turning}, pumps and crushers told working {working} of 8, piles {}, players {}", s.piles.len(), s.clients.len());
     drop(s.laps.take());
 }
