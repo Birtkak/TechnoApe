@@ -263,6 +263,7 @@ impl Server {
                 last: Input::default(),
             });
         }
+        lap.mark("joins");
         let mut changed: Vec<(Block, u16)> = Vec::new();
         // cells generation's again (a snow block over a plant gone, ADR 0189): sent as `Unedit` after the edits
         let mut unset: Vec<Block> = Vec::new();
@@ -623,8 +624,9 @@ impl Server {
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
-        self.steam_gear();
         lap.mark("steps");
+        self.steam_gear();
+        lap.mark("steam_gear");
         for line in deaths {
             self.died(&line);
             self.say(line);
@@ -758,15 +760,19 @@ impl Server {
         changed.extend(forming);
         lap.mark("falls");
         self.boilers(&mut changed);
+        lap.mark("boilers");
         self.rails(&mut changed);
+        lap.mark("rails");
         self.note_crops(&changed);
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
         self.tell_cables();
+        lap.mark("power");
         self.note_pipes(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
+        lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;
@@ -1028,16 +1034,22 @@ impl Server {
         lap.mark("changed");
         // the shafts turn (the first machines): each crusher's drive for its furnace step
         self.pumps();
+        lap.mark("pumps");
         // the pipes' water, stepped as often as the water's (ADR 0418)
         self.pipes(steps);
+        lap.mark("pipes");
         self.shafts();
+        lap.mark("shafts");
         self.furnaces();
+        lap.mark("furnaces");
         self.carts();
+        lap.mark("carts");
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
         self.conveyors();
+        lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick % TICK_HZ as u64 == 0 {
             let mut rigid = std::mem::take(&mut self.world.rigid);
@@ -1050,7 +1062,7 @@ impl Server {
             let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
             self.world.store_falls(&at);
         }
-        lap.mark("furnaces_chests");
+        lap.mark("pick_up_store_falls");
         if !self.still_water {
             self.world.work_falls(engine::world::FALL_WORK);
         }
@@ -1066,6 +1078,7 @@ impl Server {
         lap.mark("water");
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
+        lap.mark("send_events");
         // the falls' moves in messages of their own, so no move's two edits are split between two
         for part in changed[..mine].chunks(EDITS_PART).chain(changed[mine..].chunks(EDITS_PART)) {
             for c in &self.clients {
@@ -1077,7 +1090,9 @@ impl Server {
                 c.link.send(ToClient::Unedit(part.to_vec()));
             }
         }
+        lap.mark("send_edits");
         self.send_rigid(&moving);
+        lap.mark("send_rigid");
         self.land_pours();
         let cols: Vec<Col> = self.world.water.take_changes().into_iter().map(|w| w.0).collect();
         // a flame the water reached (a torch, ADR 0117) pops off as itself, in a message of its own
@@ -1099,7 +1114,7 @@ impl Server {
         }
         self.water_changed(&cols);
         self.send_water();
-        lap.mark("sends");
+        lap.mark("send_water");
         self.build_far();
         lap.mark("build_far");
         // a still view holds its sea too: the rest state's spin-up lands after as many ticks as a load took
@@ -1109,9 +1124,11 @@ impl Server {
         if self.tick % FAR_TICKS == FAR_TICKS / 2 && !self.still_water {
             self.send_waves();
         }
+        lap.mark("waves");
         if self.tick % FAR_TICKS == 0 {
             self.send_far();
         }
+        lap.mark("send_far");
         if !self.taken_changed.is_empty() {
             let taken = std::mem::take(&mut self.taken_changed);
             for c in &self.clients {
@@ -1127,7 +1144,7 @@ impl Server {
                 c.link.send(ToClient::Piles(piles.clone()));
             }
         }
-        lap.mark("far");
+        lap.mark("send_piles");
         // the solar storms (`radiation::storm`, the seed's and the clock's): a change of phase is said to every player
         // whose sky lets one through
         let storm = radiation::storm(self.seed, self.world.time);
@@ -1304,7 +1321,7 @@ impl Server {
                 c.link.send(ToClient::Looks(worn.iter().filter(|(ghost, id, _)| !ghost || *id == c.player.id).map(|(_, id, l)| (*id, (*l).clone())).collect()));
             }
         }
-        lap.mark("learn_clients");
+        lap.mark("clients_rad_felt");
         self.send_near();
         lap.mark("send_near");
         self.tick += 1;
