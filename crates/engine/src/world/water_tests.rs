@@ -27,7 +27,7 @@ fn tide_cost() {
     let solid_ns = t.elapsed().as_secs_f64() * 1e9 / 100_000.0;
     // sea columns: the face's columns under the sea, every 37th
     let cols: Vec<Col> = (0..b.n).step_by(37).flat_map(|i| (0..b.n).step_by(37).map(move |j| Col::new(0, 2, i, j))).filter(|c| b.col_height(2, c.i(), c.j()) < b.layer_r(b.sea.unwrap()) - 3.0).collect();
-    let (mean, tidal) = (Solid { bodies: &w.bodies, edits: &w.edits, tide: None, air: None, gases: &[], suns: &[] }, w.ground());
+    let (mean, tidal) = (Solid { bodies: &w.bodies, edits: &w.edits, tide: None, air: None, gases: &[], suns: &[], kept: None }, w.ground());
     let time = |g: &Solid| {
         let t = Instant::now();
         for _ in 0..20 {
@@ -106,6 +106,31 @@ fn gaps_follow_terrain_and_edits() {
     }
     w.set_block(Block { pos: IVec3::new(700, 700, zs + 3), ..b0 }, BLOCKS.id("stone"));
     assert_eq!(w.ground().gaps(c), vec![(zs - 6, zs - 4), (zs, zs + 3), (zs + 4, OPEN)]);
+}
+
+/// A ground that keeps its columns' gaps (`Solid::kept`, `cool_fluids_turn`'s) answers as one that makes them at
+/// every ask (the reference): columns with edits dug and placed in them, each asked several times in a shuffled order.
+#[test]
+fn kept_gaps_are_the_made_ones() {
+    let mut w = World::with_grid(1536, 512, 1337, None, None, 0.0, 0);
+    let col = |k: i32| Col::new(0, 2, 700 + k % 7, 700 + k / 7);
+    for k in 0..49 {
+        let c = col(k);
+        let zs = w.ground().gen_floor(c);
+        for d in 0..k % 5 {
+            let b = Block { body: 0, face: 2, pos: IVec3::new(c.i(), c.j(), zs - 2 - 3 * d) };
+            w.set_block(b, AIR);
+            w.set_block(Block { pos: b.pos + IVec3::Z * (4 + 3 * d + k % 3), ..b }, BLOCKS.id("stone"));
+        }
+    }
+    let made = w.ground();
+    let mut kept = w.ground();
+    kept.kept = Some(Default::default());
+    for n in 0..49 * 4 {
+        let c = col((n * 31) % 49);
+        assert_eq!(kept.gaps(c), made.gaps(c), "ask {n}, {c:?}");
+    }
+    assert_eq!(kept.kept.as_ref().unwrap().borrow().len(), 49, "every column kept once");
 }
 
 /// The sea: a low column is water up to sea level from generation, and a point in it is under water.
