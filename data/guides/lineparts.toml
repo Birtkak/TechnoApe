@@ -6,7 +6,7 @@ size = [4, 3, 7]
 floor = "grass"
 
 [[step]]
-text = "A step gear changes a line's speed. The end its arrow points to turns twice as fast, with half the force."
+text = "A step gear doubles speed and halves force in the arrow direction."
 place = [
     { at = [1, 0, 0], block = "portable boiler" },
     { at = [1, 0, 1], block = "wooden shaft" },
@@ -15,22 +15,22 @@ place = [
 callout = [{ at = [1, 0, 2], text = "step gear" }]
 
 [[step]]
-text = "Turned round it gives half the speed and twice the force, so a boiler too weak for a machine can start it."
+text = "Reverse it to halve speed and double force."
 state = [{ at = [1, 0, 0], state = "working" }, { at = [1, 0, 1], state = "working" }, { at = [1, 0, 2], state = "working" }]
 highlight = [[1, 0, 2]]
 
 [[step]]
-text = "A clutch parts the line and joins it again: {place} on it with an empty hand throws its lever."
+text = "Use {place} on a clutch with an empty hand to join or split the shaft line."
 place = [{ at = [1, 0, 3], block = "clutch" }]
 callout = [{ at = [1, 0, 3], text = "clutch" }]
 
 [[step]]
-text = "A flywheel stores spin. It is slow to start, and it carries the machines on for a while when the power drops."
+text = "A flywheel stores rotation and keeps machines turning briefly when power drops."
 place = [{ at = [1, 0, 4], block = "flywheel" }, { at = [1, 0, 5], block = "wooden shaft" }, { at = [1, 0, 6], block = "crusher" }]
 callout = [{ at = [1, 0, 4], text = "flywheel" }]
 
 [[step]]
-text = "All of it turns as one line. Two gears that ask one shaft for two speeds jam it."
+text = "One shaft line has one speed. Gears demanding different speeds will jam it."
 state = [
     { at = [1, 0, 3], state = "working" },
     { at = [1, 0, 4], state = "working" },

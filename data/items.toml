@@ -62,18 +62,21 @@ machines = [
 
 [[item]]
 name = "basket"
+tip = ["A light pack with 9 slots"]
 stack = 1
 pack = 9
 look = "savanna grass"
 
 [[item]]
 name = "hide pack"
+tip = ["A leather pack with 18 slots"]
 stack = 1
 pack = 18
 look = "mud"
 
 [[item]]
 name = "frame pack"
+tip = ["A large frame pack with 27 slots"]
 stack = 1
 pack = 27
 look = "log"
@@ -81,11 +84,13 @@ look = "log"
 # The first age's pick-ups (ADR 0082): they lie on the ground as clutter (data/clutter.toml) and are taken by hand.
 [[item]]
 name = "stick"
+tip = ["A wooden shaft for tools and crafting"]
 mass = 0.5
 look = "log"
 
 [[item]]
 name = "loose stone"
+tip = ["A hand-sized stone for early crafting"]
 mass = 2.0
 look = "stone"
 
@@ -115,6 +120,7 @@ prospect = 16
 
 [[item]]
 name = "flint pick"
+tip = ["Mines stone and ore with a flint tool"]
 stack = 1
 look = "slate"
 tool = "pick"
@@ -123,6 +129,7 @@ leaves = "stick"
 
 [[item]]
 name = "flint axe"
+tip = ["Chops trees and wooden blocks with a flint tool"]
 stack = 1
 look = "slate"
 tool = "axe"
@@ -131,6 +138,7 @@ leaves = "stick"
 
 [[item]]
 name = "flint shovel"
+tip = ["Digs loose ground with a flint tool"]
 stack = 1
 look = "slate"
 tool = "shovel"
@@ -139,6 +147,7 @@ leaves = "stick"
 
 [[item]]
 name = "flint knife"
+tip = ["Cuts plants and prepares hides with a flint tool"]
 stack = 1
 look = "slate"
 tool = "knife"
@@ -149,12 +158,14 @@ leaves = "stick"
 # button with one in hand eats it. Raw forage feeds little (needs.md "Food").
 [[item]]
 name = "mushroom"
+tip = ["Foraged food: restores 3 hunger"]
 mass = 0.1
 look = "coral"
 feeds = 3
 
 [[item]]
 name = "berries"
+tip = ["Foraged food: restores 2 hunger"]
 mass = 0.05
 look = "coral"
 feeds = 2
@@ -162,6 +173,7 @@ feeds = 2
 # What a killed animal leaves (data/creatures.toml `meat`, ADR 0211); raw it feeds little.
 [[item]]
 name = "raw meat"
+tip = ["Raw food: restores 3 hunger; cook it for more"]
 mass = 1.0
 look = "clay"
 feeds = 3
@@ -169,6 +181,7 @@ feeds = 3
 # Raw meat cooked at a fire (a `melt` of data/recipes.toml, ADR 0251): about twice the food (needs.md "Food").
 [[item]]
 name = "cooked meat"
+tip = ["Cooked food: restores 6 hunger"]
 mass = 0.7
 look = "mud"
 feeds = 6
@@ -177,6 +190,7 @@ feeds = 6
 # tools (docs/design/crafting.md).
 [[item]]
 name = "plant fibre"
+tip = ["Gathered from small plants; used for cord and tool hafts"]
 density = 500
 mass = 0.05
 look = "grass"
@@ -187,11 +201,13 @@ look = "grass"
 # (vitals::COMFORT, 10 C bare): the fibre set 6, the leather set 12.
 [[item]]
 name = "hide"
+tip = ["Dropped by animals; scrape it with a knife to make leather"]
 mass = 1.0
 look = "mud"
 
 [[item]]
 name = "leather"
+tip = ["Scraped hide used to make warm clothing"]
 look = "mud"
 
 [[item]]
@@ -264,35 +280,41 @@ tip = ["blue: Worn: 2 C warmer against the cold"]
 # (no mass: a ninth of the ingot's, from the grid that splits one)
 [[item]]
 name = "copper nugget"
+tip = ["A small copper sample; 9 make 1 copper ingot"]
 stack = 16
 look = "copper"
 
 [[item]]
 name = "tin pebble"
+tip = ["Tin ore sample; smelt it to recover tin"]
 mass = 0.3
 stack = 16
 look = "cassiterite"
 
 [[item]]
 name = "iron pebble"
+tip = ["Iron ore sample for iron smelting"]
 mass = 0.3
 stack = 16
 look = "hematite"
 
 [[item]]
 name = "coal lump"
+tip = ["A lump of coal used as furnace fuel"]
 mass = 0.3
 stack = 16
 look = "coal"
 
 [[item]]
 name = "lead pebble"
+tip = ["Lead ore sample for lead smelting"]
 mass = 0.3
 stack = 16
 look = "galena"
 
 [[item]]
 name = "gold nugget"
+tip = ["A small piece of native gold"]
 density = 19300
 mass = 0.05
 stack = 16
@@ -300,6 +322,7 @@ look = "gold quartz"
 
 [[item]]
 name = "pitchblende pebble"
+tip = ["Uranium ore sample"]
 mass = 0.3
 stack = 16
 look = "pitchblende"
@@ -317,6 +340,7 @@ prospect = 24
 
 [[item]]
 name = "copper ingot"
+tip = ["Refined copper for casting tools and machinery"]
 density = 8960
 mass = 1.0
 look = "copper"
@@ -365,31 +389,37 @@ tip = ["purple: Dev tool", "yellow: Hold a mouse button to heat what it points a
 
 [[item]]
 name = "copper pick head"
+tip = ["Cast pick part; combine with a stick to make a copper pick"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper axe head"
+tip = ["Cast axe part; combine with a stick to make a copper axe"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper shovel head"
+tip = ["Cast shovel part; combine with a stick to make a copper shovel"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper knife blade"
+tip = ["Cast knife part; combine with a stick to make a copper knife"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper hammer head"
+tip = ["Cast hammer part; combine with a stick to make a copper hammer"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper pick"
+tip = ["Mines stone and ore with a copper tool"]
 stack = 1
 look = "copper"
 tool = "pick"
@@ -398,6 +428,7 @@ leaves = "stick"
 
 [[item]]
 name = "copper axe"
+tip = ["Chops trees and wooden blocks with a copper tool"]
 stack = 1
 look = "copper"
 tool = "axe"
@@ -406,6 +437,7 @@ leaves = "stick"
 
 [[item]]
 name = "copper shovel"
+tip = ["Digs loose ground with a copper tool"]
 stack = 1
 look = "copper"
 tool = "shovel"
@@ -414,6 +446,7 @@ leaves = "stick"
 
 [[item]]
 name = "copper knife"
+tip = ["Cuts plants and prepares hides with a copper tool"]
 stack = 1
 look = "copper"
 tool = "knife"
@@ -423,6 +456,7 @@ leaves = "stick"
 # shortcut: no block names `tool = "hammer"`, so it digs as bare hands and never wears; it waits for smithing
 [[item]]
 name = "copper hammer"
+tip = ["Used for hammering and prospecting with a copper tool"]
 stack = 1
 look = "copper"
 tool = "hammer"
@@ -433,11 +467,13 @@ leaves = "stick"
 # the hammer); at the grid it stays in its cell and cuts a log into planks, worn a use a cut.
 [[item]]
 name = "copper saw blade"
+tip = ["Cast saw part; combine with a stick to make a copper saw"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper saw"
+tip = ["Cuts logs into planks at a workbench"]
 stack = 1
 look = "copper"
 tool = "saw"
@@ -449,6 +485,7 @@ leaves = "stick"
 # shortcut: bronze's items are drawn in copper's colours until their models are painted.
 [[item]]
 name = "tin ingot"
+tip = ["Refined tin; combine with copper to make bronze"]
 density = 7290
 mass = 1.0
 look = "cassiterite"
@@ -462,37 +499,44 @@ prospect = 32
 
 [[item]]
 name = "bronze ingot"
+tip = ["Copper and tin alloy used for tools"]
 density = 8800
 mass = 1.0
 look = "copper"
 
 [[item]]
 name = "bronze pick head"
+tip = ["Cast pick part; combine with a stick to make a bronze pick"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze axe head"
+tip = ["Cast axe part; combine with a stick to make a bronze axe"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze shovel head"
+tip = ["Cast shovel part; combine with a stick to make a bronze shovel"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze knife blade"
+tip = ["Cast knife part; combine with a stick to make a bronze knife"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze hammer head"
+tip = ["Cast hammer part; combine with a stick to make a bronze hammer"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze pick"
+tip = ["Mines stone and ore with a bronze tool"]
 stack = 1
 look = "copper"
 tool = "pick"
@@ -501,6 +545,7 @@ leaves = "stick"
 
 [[item]]
 name = "bronze axe"
+tip = ["Chops trees and wooden blocks with a bronze tool"]
 stack = 1
 look = "copper"
 tool = "axe"
@@ -509,6 +554,7 @@ leaves = "stick"
 
 [[item]]
 name = "bronze shovel"
+tip = ["Digs loose ground with a bronze tool"]
 stack = 1
 look = "copper"
 tool = "shovel"
@@ -517,6 +563,7 @@ leaves = "stick"
 
 [[item]]
 name = "bronze knife"
+tip = ["Cuts plants and prepares hides with a bronze tool"]
 stack = 1
 look = "copper"
 tool = "knife"
@@ -525,6 +572,7 @@ leaves = "stick"
 
 [[item]]
 name = "bronze hammer"
+tip = ["Used for hammering and prospecting with a bronze tool"]
 stack = 1
 look = "copper"
 tool = "hammer"
@@ -726,12 +774,14 @@ draws = 0.1
 
 [[item]]
 name = "iron ingot"
+tip = ["Refined iron for making durable tools"]
 density = 7874
 mass = 1.0
 look = "hematite"
 
 [[item]]
 name = "iron pick"
+tip = ["Mines stone and ore with a iron tool"]
 stack = 1
 look = "hematite"
 tool = "pick"
@@ -740,6 +790,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron axe"
+tip = ["Chops trees and wooden blocks with a iron tool"]
 stack = 1
 look = "hematite"
 tool = "axe"
@@ -748,6 +799,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron shovel"
+tip = ["Digs loose ground with a iron tool"]
 stack = 1
 look = "hematite"
 tool = "shovel"
@@ -756,6 +808,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron knife"
+tip = ["Cuts plants and prepares hides with a iron tool"]
 stack = 1
 look = "hematite"
 tool = "knife"
@@ -764,6 +817,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron hammer"
+tip = ["Used for hammering and prospecting with a iron tool"]
 stack = 1
 look = "hematite"
 tool = "hammer"
@@ -804,6 +858,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "copper hoe head"
+tip = ["Cast hoe part; combine with a stick to make a copper hoe"]
 stack = 1
 look = "copper"
 
@@ -818,6 +873,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "bronze hoe head"
+tip = ["Cast hoe part; combine with a stick to make a bronze hoe"]
 stack = 1
 look = "copper"
 
@@ -834,12 +890,14 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 # cooked at a fire as meat is.
 [[item]]
 name = "raw fish"
+tip = ["Raw food: cook it over a fire"]
 mass = 0.4
 look = "clay"
 feeds = 2
 
 [[item]]
 name = "cooked fish"
+tip = ["Cooked food ready to eat"]
 mass = 0.3
 look = "mud"
 feeds = 5
@@ -918,12 +976,14 @@ tip = ["blue: 800 kg of oxygen", "yellow: Use it to fill the suit worn"]
 # Ilmenite reduced by hydrogen (FeTiO3 + H2 -> Fe + TiO2 + H2O): metallic iron through rutile, 6.25 kmol of each
 [[item]]
 name = "reduced ilmenite"
+tip = ["Processed titanium ore for further refining"]
 mass = 848.19
 look = "hematite"
 
 # Molten regolith's silicon (SiO2 -> Si + O2 in the electrolyser), 12.5 kmol
 [[item]]
 name = "silicon"
+tip = ["Refined material used in advanced crafting"]
 mass = 351.06
 look = "anorthosite"
 
@@ -951,21 +1011,25 @@ tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill
 
 [[item]]
 name = "crushed chalcopyrite"
+tip = ["Crushed copper ore ready for smelting"]
 mass = 30.0
 look = "chalcopyrite"
 
 [[item]]
 name = "crushed malachite"
+tip = ["Crushed copper ore ready for smelting"]
 mass = 30.0
 look = "malachite"
 
 [[item]]
 name = "crushed cassiterite"
+tip = ["Crushed tin ore ready for smelting"]
 mass = 30.0
 look = "cassiterite"
 
 [[item]]
 name = "crushed hematite"
+tip = ["Crushed iron ore ready for smelting"]
 mass = 30.0
 look = "hematite"
 
@@ -1028,6 +1092,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "steel pick"
+tip = ["Mines stone and ore with a steel tool"]
 stack = 1
 look = "iron"
 tool = "pick"
@@ -1036,6 +1101,7 @@ leaves = "stick"
 
 [[item]]
 name = "steel axe"
+tip = ["Chops trees and wooden blocks with a steel tool"]
 stack = 1
 look = "iron"
 tool = "axe"
@@ -1044,6 +1110,7 @@ leaves = "stick"
 
 [[item]]
 name = "steel shovel"
+tip = ["Digs loose ground with a steel tool"]
 stack = 1
 look = "iron"
 tool = "shovel"
@@ -1052,6 +1119,7 @@ leaves = "stick"
 
 [[item]]
 name = "steel knife"
+tip = ["Cuts plants and prepares hides with a steel tool"]
 stack = 1
 look = "iron"
 tool = "knife"
@@ -1060,6 +1128,7 @@ leaves = "stick"
 
 [[item]]
 name = "steel hammer"
+tip = ["Used for hammering and prospecting with a steel tool"]
 stack = 1
 look = "iron"
 tool = "hammer"
@@ -1185,12 +1254,14 @@ tip = ["Goes on a rail: carries 27 stacks", "Chutes and conveyors fill and empty
 
 [[item]]
 name = "lead ingot"
+tip = ["Refined lead for casting and machinery"]
 density = 11340
 mass = 1.0
 look = "galena"
 
 [[item]]
 name = "crushed galena"
+tip = ["Crushed lead ore ready for smelting"]
 mass = 30.0
 look = "galena"
 

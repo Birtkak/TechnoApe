@@ -9,7 +9,7 @@ size = [3, 2, 7]
 floor = "dirt"
 
 [[step]]
-text = "A water wheel turns a shaft, and the shaft turns a machine: the first is the crusher. All three are made at a workbench."
+text = "A water wheel powers a shaft; the crusher uses that rotation to process ore."
 place = [
     { at = [0, 0, 1], to = [2, 0, 1], block = "water" },
     { at = [0, 0, 0], to = [2, 0, 0], block = "grass" },
@@ -18,22 +18,22 @@ place = [
 callout = [{ at = [1, 0, 1], text = "a stream" }]
 
 [[step]]
-text = "Set the wheel over flowing water, its axle across the stream: the current pushes the paddles dipping under it. Faster and deeper water turns it harder."
+text = "Place the wheel across flowing water, with its paddles dipping into the stream."
 place = [{ at = [1, 1, 1], block = "water wheel" }]
 callout = [{ at = [1, 1, 1], text = "water wheel" }]
 
 [[step]]
-text = "Shafts join end to end along their axle, never from the side; a coupling shows where they are joined. A place lays a wheel or a shaft along the way you look."
+text = "Join shafts end-to-end along their axle. Place them in the direction you face."
 place = [{ at = [1, 1, 2], to = [1, 1, 4], block = "wooden shaft" }]
 callout = [{ at = [1, 1, 3], text = "wooden shaft" }]
 
 [[step]]
-text = "The crusher has a shaft of its own through it: set it beside one, on any of its four sides, and it lines up, joins and turns with it. Everything joined turns together at one speed."
+text = "Place the crusher beside a shaft; it joins automatically on any side."
 place = [{ at = [1, 1, 5], block = "crusher" }]
 callout = [{ at = [1, 1, 5], text = "crusher" }]
 
 [[step]]
-text = "{place} on the crusher: three ore rubble in, four crushed ore out, and each melts into an ingot. The faster the shaft turns, the faster it works."
+text = "Feed 3 ore rubble for 4 crushed ore. Faster shaft rotation speeds up crushing."
 state = [
     { at = [1, 1, 1], state = "working" },
     { at = [1, 1, 2], state = "working" },

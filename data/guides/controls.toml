@@ -6,28 +6,28 @@ size = [5, 3, 5]
 floor = "grass"
 
 [[step]]
-text = "Walk with {forward} {left} {back} {right}, jump with {jump}, sprint holding {sprint}."
+text = "Move: {forward} {left} {back} {right}. Jump: {jump}. Hold {sprint} to sprint."
 place = [{ at = [0, 0, 0], to = [1, 0, 4], block = "dirt" }, { at = [0, 1, 0], to = [0, 1, 4], block = "dirt" }]
 
 [[step]]
-text = "Hold {dig} on the block you look at to dig it. Harder blocks take longer; some want a tool."
+text = "Hold {dig} while aiming at a block. Tough blocks may need a tool."
 place = [{ at = [3, 0, 2], block = "stone" }]
 highlight = [[3, 0, 2]]
 callout = [{ at = [3, 0, 2], text = "hold {dig}" }]
 
 [[step]]
-text = "Dug: what it dropped goes into your slots."
+text = "Dug blocks and drops go into your inventory."
 remove = [[3, 0, 2]]
 
 [[step]]
-text = "{place} puts the block in hand where you look. {slot1} to {slot9} choose the hand's slot."
+text = "Place with {place}. Select a hotbar slot with {slot1} to {slot9}."
 place = [{ at = [3, 0, 2], to = [3, 1, 2], block = "planks" }]
 callout = [{ at = [3, 1, 2], text = "{place}" }]
 
 [[step]]
-text = "{inventory}: your slots and crafting. {journal}: the journal. {map}: the globe map."
+text = "Open inventory: {inventory}. Journal: {journal}. Globe map: {map}."
 
 [[step]]
-text = "Hold {guide} over a thing, in the inventory or looking at it, to ponder it. Over anything else it opens this list."
+text = "Hold {guide} over an item or block to ponder it; elsewhere opens the guide list."
 place = [{ at = [3, 0, 4], block = "crucible" }]
 callout = [{ at = [3, 0, 4], text = "hold {guide}" }]

@@ -40,7 +40,7 @@ const STRIP_H: f32 = 24.0;
 const PAGE_MIN: f32 = 288.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
-const HINT_PONDER: &str = "Click: play this guide";
+const HINT_PONDER: &str = "Click: open this guide";
 const HINT_TRACK: &str = "Click: keep this goal on the HUD";
 /// How long the goal's card on the HUD shows an entry just done before it names the next goal.
 pub(crate) const FRESH_S: f32 = 5.0;
@@ -264,6 +264,50 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
         }
     }
     v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
+}
+
+/// A short recipe generated from the same rows the crafting and furnace windows use: its ingredients stay current
+/// when a recipe changes. The item icons alongside it open their own recipe/uses pages.
+fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
+    let amount = |n: u16, name: &str| if n == 1 { name.to_string() } else { format!("{n} x {name}") };
+    if let Some(r) = RECIPES.making(item) {
+        let mut groups: Vec<(Vec<u16>, bool, u16)> = Vec::new();
+        for (cell, kept) in r.cells.iter().zip(&r.kept) {
+            let Some(ids) = cell.as_ref().filter(|ids| !ids.is_empty()) else { continue };
+            if let Some(group) = groups.iter_mut().find(|g| g.0 == *ids && g.1 == *kept) {
+                group.2 += 1;
+            } else {
+                groups.push((ids.clone(), *kept, 1));
+            }
+        }
+        let ids = groups.iter().flat_map(|(ids, _, _)| ids.iter().copied()).fold(Vec::new(), |mut all, id| { if !all.contains(&id) { all.push(id); } all });
+        let ingredients = groups.into_iter().map(|(ids, kept, n)| {
+            let names = ids.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or ");
+            format!("{}{}", amount(n, &names), if kept { " (keep)" } else { "" })
+        }).collect::<Vec<_>>().join(" + ");
+        return Some((ids, format!("{}: {ingredients}{}", if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
+    }
+    let w = RECIPES.work_making(item)?;
+    let mut inputs = vec![w.input.0];
+    let mut words = vec![amount(w.input.1, ITEMS.name(w.input.0))];
+    if let Some((id, n)) = w.with {
+        inputs.push(id);
+        words.push(amount(n, ITEMS.name(id)));
+    }
+    if let Some(id) = w.mould {
+        inputs.push(id);
+        words.push(format!("keep {}", ITEMS.name(id)));
+    }
+    let station = if let Some(id) = w.machine {
+        ITEMS.name(id)
+    } else if w.crucible {
+        "campfire crucible"
+    } else {
+        RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).min_by(|a, b| a.top.total_cmp(&b.top)).map_or("furnace", |f| ITEMS.name(f.block))
+    };
+    let mut text = format!("{station}: {} C, {}", w.heat as u32, words.join(" + "));
+    if w.out.1 > 1 { text.push_str(&format!(" -> {} x {}", w.out.1, ITEMS.name(item))); }
+    Some((inputs, text))
 }
 
 /// Whether `item` is made (in the grid or a furnace) rather than found.
@@ -563,7 +607,13 @@ impl Book {
             }
             v.push(Part::Gap);
         }
+        v.push(Part::Label("HOW TO"));
         v.extend(text(&e.text));
+        if let Some((items, formula)) = made.iter().find_map(|item| live_recipe(*item)) {
+            v.extend([Part::Gap, Part::Label("RECIPE")]);
+            v.extend(slots(&items));
+            v.extend(text(&formula));
+        }
         for (label, items) in [("THE ITEM", &made), ("LOOK FOR", &found)] {
             if !items.is_empty() && !(goal && label == "THE ITEM") {
                 v.extend([Part::Gap, Part::Label(label)]);
@@ -1192,7 +1242,7 @@ mod tests {
         b.select(k("copper"));
         let parts = b.parts(&l, &gs);
         let text: Vec<&str> = parts.iter().filter_map(|x| if let Part::Text(t) = x { Some(t.as_str()) } else { None }).collect();
-        assert!(text.join(" ").contains("The green stone holds copper"), "{text:?}");
+        assert!(text.join(" ").contains("Smelt malachite rubble"), "{text:?}");
         assert!(text.iter().all(|t| t.chars().count() <= l.cols), "wrapped to the page");
         let items: Vec<u16> = parts.iter().filter_map(|x| if let Part::Items(v) = x { Some(v.clone()) } else { None }).flatten().collect();
         assert_eq!(items[0], item("copper ingot"), "what it makes first");

@@ -6,22 +6,22 @@ size = [5, 3, 3]
 floor = "grass"
 
 [[step]]
-text = "A pipe beside a boiler fills with steam once the boiler is hot."
+text = "A pipe connected to a hot boiler fills with steam."
 place = [{ at = [0, 0, 1], block = "portable boiler" }, { at = [1, 0, 1], to = [3, 0, 1], block = "copper pipe" }]
 state = [{ at = [0, 0, 1], state = "working" }]
 callout = [{ at = [2, 0, 1], text = "steam" }]
 
 [[step]]
-text = "The steam cools along the way and turns back to water. A lagged pipe keeps its heat longer."
+text = "Steam cools into water along a pipe. Lagged pipes retain heat longer."
 place = [{ at = [1, 0, 1], to = [3, 0, 1], block = "lagged pipe" }]
 callout = [{ at = [2, 0, 1], text = "lagged pipe" }]
 
 [[step]]
-text = "A copper pipe bursts over 16 bar, a pressure tank over 25."
+text = "Burst limits: copper pipe 16 bar; pressure tank 25 bar."
 place = [{ at = [4, 0, 1], block = "pressure tank" }]
 callout = [{ at = [4, 0, 1], text = "25 bar" }, { at = [2, 0, 1], text = "16 bar" }]
 
 [[step]]
-text = "A safety valve touching the pipe lets steam out at 13 bar, so the line stays whole."
+text = "Place a safety valve on the line. It releases steam at 13 bar."
 place = [{ at = [2, 1, 1], block = "safety valve" }]
 callout = [{ at = [2, 1, 1], text = "safety valve" }]

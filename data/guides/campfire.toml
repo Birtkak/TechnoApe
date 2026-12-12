@@ -6,25 +6,25 @@ size = [5, 2, 5]
 floor = "grass"
 
 [[step]]
-text = "Two loose stones and two sticks, laid crosswise in the inventory's own grid, make a campfire. Put it down with {place}."
+text = "Make: 2 loose stones + 2 sticks in the inventory grid. Place the fire."
 place = [{ at = [2, 0, 2], block = "campfire" }]
 callout = [{ at = [2, 0, 2], from = ["2 loose stone", "2 stick"], to = ["campfire"] }]
 
 [[step]]
-text = "{place} on it opens it. Put fuel in: sticks, or better a log."
+text = "Open it and add fuel: logs burn longer than sticks."
 highlight = [[2, 0, 2]]
 callout = [{ at = [2, 0, 2], from = ["log"], text = "burns for half an hour" }]
 
 [[step]]
-text = "Light it with a bow drill in hand: three sticks and a plant fibre. Each try uses a tinder, two plant fibres side by side."
+text = "Use a bow drill to light it. Each attempt consumes tinder (2 plant fibre)."
 state = [{ at = [2, 0, 2], state = "working" }]
 callout = [{ at = [2, 0, 2], from = ["bow drill", "tinder"], text = "{place}" }]
 
 [[step]]
-text = "It cooks raw meat and fish, chars logs into charcoal, and fires clay. Stand by it to get warm."
+text = "Cook food, make charcoal, fire clay or warm up beside the fire."
 callout = [{ at = [2, 0, 2], from = ["raw meat"], to = ["cooked meat"] }, { at = [2, 0, 2], from = ["log"], to = ["charcoal"] }]
 
 [[step]]
-text = "Fire spreads. Keep wood and leaves from hanging over it, and put it out with water."
+text = "Fire spreads to nearby wood and leaves. Keep them clear; water puts it out."
 place = [{ at = [4, 0, 2], block = "log" }]
 callout = [{ at = [4, 0, 2], text = "beside it, not over it" }]

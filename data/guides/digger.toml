@@ -5,7 +5,7 @@ of = ["steam digger"]
 size = [5, 4, 5]
 
 [[step]]
-text = "The steam digger mines by itself. Put it on the ground you want dug, on the end of a turning shaft."
+text = "Place the steam digger over the area to mine and connect it to a turning shaft."
 place = [
     { at = [0, 0, 0], to = [4, 2, 4], block = "stone" },
     { at = [2, 3, 2], block = "steam digger" },
@@ -13,7 +13,7 @@ place = [
 callout = [{ at = [2, 3, 2], text = "steam digger" }]
 
 [[step]]
-text = "One portable boiler is enough to run it. A chest beside it takes what it digs."
+text = "Connect one portable boiler. Put a chest beside the digger to collect output."
 place = [
     { at = [2, 3, 0], block = "portable boiler" },
     { at = [2, 3, 1], block = "wooden shaft" },
@@ -22,7 +22,7 @@ place = [
 callout = [{ at = [2, 3, 0], text = "300 W" }, { at = [3, 3, 2], text = "chest" }]
 
 [[step]]
-text = "It bores a shaft 3 by 3 blocks wide straight down, up to 64 blocks deep. It stops when the chest is full, or when it meets a machine or a chest."
+text = "It mines a 3x3 shaft, up to 64 blocks deep. It stops at a full chest or obstruction."
 state = [
     { at = [2, 3, 0], state = "working" },
     { at = [2, 3, 1], state = "working" },

@@ -7,22 +7,22 @@ size = [4, 3, 3]
 floor = "grass"
 
 [[step]]
-text = "Steel is iron melted: 1540 C, hotter than charcoal burns by itself. A blast furnace holds that heat. A bloomery, six stone rubble and two iron plates make one at a workbench."
+text = "Steel needs 1540 C. Build a blast furnace from a bloomery, stone rubble and iron plates."
 place = [{ at = [2, 0, 2], block = "blast furnace" }]
 callout = [{ at = [2, 0, 2], text = "blast furnace, to 1600 C" }]
 
 [[step]]
-text = "Bellows beside it blow its fire hotter. They are made of planks, leather, an iron plate, a wooden shaft and a copper pipe."
+text = "Place bellows beside the furnace. Make them from planks, leather, iron plate, shaft and pipe."
 place = [{ at = [1, 0, 2], block = "bellows" }]
 callout = [{ at = [1, 0, 2], text = "bellows" }]
 
 [[step]]
-text = "Turn them: a shaft in line with the bellows, from a boiler or a wheel. The furnace goes at their side, not in line with the shaft."
+text = "Drive the bellows with a shaft. The furnace sits beside them, off the shaft line."
 place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block = "wooden shaft" }]
 callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
 
 [[step]]
-text = "Iron ingots in, charcoal in the fuel, light it with the bow drill: each ingot comes out as steel. A trip hammer beats it into plates."
+text = "Add iron ingots and charcoal, then light the furnace. Hammer steel into plates."
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },
@@ -33,6 +33,6 @@ highlight = [[2, 0, 2]]
 callout = [{ at = [2, 0, 2], from = ["iron ingot", "charcoal"], to = ["steel ingot"] }]
 
 [[step]]
-text = "A chute over the furnace feeds it and stands in its stack's place. Without bellows the furnace still does all a bloomery does."
+text = "Without driven bellows, the furnace works as a bloomery."
 place = [{ at = [2, 1, 2], block = "chute" }]
 callout = [{ at = [2, 1, 2], text = "chute" }]

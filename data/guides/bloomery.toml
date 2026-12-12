@@ -6,28 +6,28 @@ size = [5, 2, 4]
 floor = "grass"
 
 [[step]]
-text = "The bloomery is the iron furnace: 1400 C, hot enough to win iron from its ore, though not to melt it."
+text = "The bloomery smelts iron at 1400 C; charcoal reaches the required heat."
 place = [{ at = [0, 0, 2], block = "workbench" }]
 callout = [{ at = [0, 0, 2], text = "a workbench: 3 x 3 crafting" }]
 
 [[step]]
-text = "At a workbench, a row of three clay, two loose stones under its ends and three under them make one."
+text = "Build: 3 clay over a loose-stone base at a workbench."
 place = [{ at = [3, 0, 2], block = "bloomery" }]
 callout = [{ at = [3, 0, 2], from = ["3 clay", "5 loose stone"], to = ["bloomery"] }]
 
 [[step]]
-text = "Its fuel is charcoal: a log put in a lit campfire chars into one. Logs and coal fall short of 1400 C."
+text = "Burn a log in a lit fire to make charcoal. Logs and coal are not hot enough."
 highlight = [[3, 0, 2]]
 callout = [{ at = [3, 0, 2], from = ["log"], to = ["charcoal"], text = "in a campfire" }]
 
 [[step]]
-text = "Bog iron, haematite rubble or four iron pebbles in, charcoal in the fuel, light it with the bow drill: iron ingots come out."
+text = "Add iron ore and charcoal, then light with a bow drill. Collect iron ingots."
 callout = [{ at = [3, 0, 2], from = ["hematite rubble", "charcoal"], to = ["iron ingot"] }]
 
 [[step]]
-text = "It melts glass too: four sand in one input and one limestone rubble in the other give three blocks of glass."
+text = "Smelt 4 sand + 1 limestone rubble for 3 glass."
 callout = [{ at = [3, 0, 2], from = ["4 sand", "limestone rubble"], to = ["3 glass"] }]
 
 [[step]]
-text = "Iron does not melt here, so it is not cast: ingots and sticks under a hammer at the workbench make the iron tools."
+text = "Iron cannot be cast here. Hammer ingots onto sticks at a workbench."
 callout = [{ at = [0, 0, 2], text = "pick, axe, shovel, knife, hammer" }]

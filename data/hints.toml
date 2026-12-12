@@ -7,24 +7,24 @@
 
 [[hint]]
 trigger = "flint"
-text = "Flint! Two over two logs in the inventory's grid make a workbench, where flint makes tools."
+text = "Got flint? Craft 2 flint over 2 logs for a workbench, then make tools."
 
 [[hint]]
 trigger = "cold"
-text = "You are getting cold: stand by a fire, get out of the wind, or wear clothes."
+text = "Cold? Wear clothes, get out of the wind or warm up beside a fire."
 
 [[hint]]
 trigger = "heat"
-text = "You are getting hot: find shade or water and slow down."
+text = "Hot? Find shade or water and slow down."
 
 [[hint]]
 trigger = "night"
-text = "Night falls: a torch or a fire lights the dark, a fibre bedroll, a bed or leaves by a torch is a place to sleep."
+text = "Night: light a torch or fire. Sleep in a bedroll, bed or leaves under a torch."
 
 [[hint]]
 trigger = "death"
-text = "What you carried lies where you died: follow the Death waypoint to take it back."
+text = "Your items stay where you died. Follow the Death waypoint to retrieve them."
 
 [[hint]]
 trigger = "inventory"
-text = "Drag items into the grid to craft; the list on the right shows every recipe."
+text = "Arrange items in the grid to craft. Hover items for tips; use the recipe list for more."
