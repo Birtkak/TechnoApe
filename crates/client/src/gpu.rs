@@ -135,7 +135,8 @@ pub(crate) const SEA_STRIDE: u32 = 2048;
 pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<(u32, u8)> {
     let mut out = Vec::new();
     let mut big = 0;
-    for (i, w) in q.iter().enumerate().rev() {
+    // (kind 7 is no quad but a river column's heights, engine `river_quads`)
+    for (i, w) in q.iter().enumerate().rev().filter(|(_, w)| w[0] >> 28 != 7) {
         let side = ((w[0] >> 18) & 31).max((w[0] >> 23) & 31) as u8 + 1;
         if side > big {
             big = side;

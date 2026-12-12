@@ -298,7 +298,7 @@ fn the_metal_shows_only_down_a_hole_in_the_floor() {
     let w = World::with_grid(1536, 32, 1, None, None, 0.0, 1);
     let mut got: Vec<(u32, u32, u32, u32, u32)> = quads(&w, 0).iter().map(|q| (q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63, q[0] >> 28, q[1])).collect();
     got.sort();
-    let mut want: Vec<_> = open.iter().map(|&(u, v)| (u as u32 - 1, v as u32 - 1, 1, 6, 8)).collect();
+    let mut want: Vec<_> = open.iter().map(|&(u, v)| (u as u32 - 1, v as u32 - 1, 1, 6, FINE / 8)).collect();
     want.sort();
     assert_eq!(got, want);
     assert!(quads(&w, 1).is_empty(), "a chunk over the floor");
@@ -376,7 +376,7 @@ fn a_pool_is_drawn_once_and_only_over_its_water() {
         let gen = generate_raw(b, key, &[]);
         let base = key.base();
         let cols = |q: Vec<[u32; 2]>| -> Vec<(i32, i32)> {
-            q.iter().flat_map(|q| {
+            q.iter().filter(|q| q[0] >> 28 != 7).flat_map(|q| {
                 let (x, y, w, h) = (q[0] & 63, (q[0] >> 6) & 63, ((q[0] >> 18) & 31) + 1, ((q[0] >> 23) & 31) + 1);
                 (x..x + w).flat_map(move |u| (y..y + h).map(move |v| (base.x + u as i32, base.y + v as i32)))
             }).collect()
