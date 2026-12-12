@@ -7927,3 +7927,528 @@ ramp = "glaze green rich"
 name = "glaze green r8"
 rgb = "#86b979"
 ramp = "glaze green rich"
+
+[[colour]]
+name = "rubber leaves r2"
+rgb = "#0a2d19"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r3"
+rgb = "#0f4a20"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r4"
+rgb = "#126a21"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r5"
+rgb = "#1a871e"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r6"
+rgb = "#30a323"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r7"
+rgb = "#4fbe2f"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber leaves r8"
+rgb = "#77cc47"
+ramp = "rubber leaves rich"
+
+[[colour]]
+name = "rubber bark r2"
+rgb = "#322f29"
+ramp = "rubber bark rich"
+
+[[colour]]
+name = "rubber bark r3"
+rgb = "#454137"
+ramp = "rubber bark rich"
+
+[[colour]]
+name = "rubber bark r4"
+rgb = "#595447"
+ramp = "rubber bark rich"
+
+[[colour]]
+name = "rubber bark r5"
+rgb = "#6d6757"
+ramp = "rubber bark rich"
+
+[[colour]]
+name = "rubber bark r6"
+rgb = "#817b69"
+ramp = "rubber bark rich"
+
+[[colour]]
+name = "rubber wood r1"
+rgb = "#615033"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "rubber wood r2"
+rgb = "#77623b"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "rubber wood r3"
+rgb = "#8f7644"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "rubber wood r5"
+rgb = "#b79f64"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "rubber wood r6"
+rgb = "#c1b080"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "rubber wood r7"
+rgb = "#ccc09b"
+ramp = "rubber wood rich"
+
+[[colour]]
+name = "scoria dark"
+rgb = "#2e1816"
+ramp = "scoria"
+
+[[colour]]
+name = "scoria shade"
+rgb = "#3d1f1a"
+ramp = "scoria"
+
+[[colour]]
+name = "scoria"
+rgb = "#4c261f"
+ramp = "scoria"
+
+[[colour]]
+name = "scoria lit"
+rgb = "#6d4c42"
+ramp = "scoria"
+
+[[colour]]
+name = "scoria light"
+rgb = "#927767"
+ramp = "scoria"
+
+[[colour]]
+name = "ilmenite dark"
+rgb = "#1f2028"
+ramp = "ilmenite"
+
+[[colour]]
+name = "ilmenite shade"
+rgb = "#292930"
+ramp = "ilmenite"
+
+[[colour]]
+name = "ilmenite"
+rgb = "#333338"
+ramp = "ilmenite"
+
+[[colour]]
+name = "ilmenite lit"
+rgb = "#575756"
+ramp = "ilmenite"
+
+[[colour]]
+name = "ilmenite light"
+rgb = "#817f76"
+ramp = "ilmenite"
+
+[[colour]]
+name = "merrillite dark"
+rgb = "#5f5851"
+ramp = "merrillite"
+
+[[colour]]
+name = "merrillite shade"
+rgb = "#7e7263"
+ramp = "merrillite"
+
+[[colour]]
+name = "merrillite"
+rgb = "#9e8c73"
+ramp = "merrillite"
+
+[[colour]]
+name = "merrillite lit"
+rgb = "#b2a185"
+ramp = "merrillite"
+
+[[colour]]
+name = "merrillite light"
+rgb = "#c9b998"
+ramp = "merrillite"
+
+[[colour]]
+name = "red dust shade"
+rgb = "#864b2c"
+ramp = "red dust"
+
+[[colour]]
+name = "red dust"
+rgb = "#a85c33"
+ramp = "red dust"
+
+[[colour]]
+name = "red dust lit"
+rgb = "#bb7952"
+ramp = "red dust"
+
+[[colour]]
+name = "red dust light"
+rgb = "#d09a73"
+ramp = "red dust"
+
+[[colour]]
+name = "mars regolith dark"
+rgb = "#472b1f"
+ramp = "mars regolith"
+
+[[colour]]
+name = "mars regolith shade"
+rgb = "#5d3825"
+ramp = "mars regolith"
+
+[[colour]]
+name = "mars regolith"
+rgb = "#75452b"
+ramp = "mars regolith"
+
+[[colour]]
+name = "mars regolith lit"
+rgb = "#90664c"
+ramp = "mars regolith"
+
+[[colour]]
+name = "breccia dark"
+rgb = "#44322d"
+ramp = "breccia"
+
+[[colour]]
+name = "breccia shade"
+rgb = "#594037"
+ramp = "breccia"
+
+[[colour]]
+name = "breccia"
+rgb = "#704f40"
+ramp = "breccia"
+
+[[colour]]
+name = "breccia lit"
+rgb = "#8b6e5c"
+ramp = "breccia"
+
+[[colour]]
+name = "breccia light"
+rgb = "#aa917a"
+ramp = "breccia"
+
+[[colour]]
+name = "gypsum shade"
+rgb = "#aea69a"
+ramp = "gypsum"
+
+[[colour]]
+name = "gypsum"
+rgb = "#dbccb2"
+ramp = "gypsum"
+
+[[colour]]
+name = "gypsum lit"
+rgb = "#e6d7b8"
+ramp = "gypsum"
+
+[[colour]]
+name = "gypsum light"
+rgb = "#f2e3be"
+ramp = "gypsum"
+
+[[colour]]
+name = "dusty ice shade"
+rgb = "#9e9595"
+ramp = "dusty ice"
+
+[[colour]]
+name = "dusty ice"
+rgb = "#c7b8ad"
+ramp = "dusty ice"
+
+[[colour]]
+name = "dusty ice lit"
+rgb = "#d5c6b4"
+ramp = "dusty ice"
+
+[[colour]]
+name = "dusty ice light"
+rgb = "#e4d6bb"
+ramp = "dusty ice"
+
+[[colour]]
+name = "frost shade"
+rgb = "#bbbac3"
+ramp = "frost"
+
+[[colour]]
+name = "frost"
+rgb = "#ebe6e3"
+ramp = "frost"
+
+[[colour]]
+name = "frost lit"
+rgb = "#f3ecde"
+ramp = "frost"
+
+[[colour]]
+name = "frost light"
+rgb = "#fcf3da"
+ramp = "frost"
+
+[[colour]]
+name = "basalt sand dark"
+rgb = "#262324"
+ramp = "basalt sand"
+
+[[colour]]
+name = "basalt sand shade"
+rgb = "#332e2c"
+ramp = "basalt sand"
+
+[[colour]]
+name = "basalt sand"
+rgb = "#403833"
+ramp = "basalt sand"
+
+[[colour]]
+name = "basalt sand lit"
+rgb = "#625b52"
+ramp = "basalt sand"
+
+[[colour]]
+name = "basalt sand light"
+rgb = "#8a8273"
+ramp = "basalt sand"
+
+[[colour]]
+name = "dark lag dark"
+rgb = "#3a3636"
+ramp = "dark lag"
+
+[[colour]]
+name = "dark lag shade"
+rgb = "#4d4642"
+ramp = "dark lag"
+
+[[colour]]
+name = "dark lag"
+rgb = "#61574c"
+ramp = "dark lag"
+
+[[colour]]
+name = "dark lag lit"
+rgb = "#7e7467"
+ramp = "dark lag"
+
+[[colour]]
+name = "ash dark"
+rgb = "#404248"
+ramp = "ash"
+
+[[colour]]
+name = "ash shade"
+rgb = "#555558"
+ramp = "ash"
+
+[[colour]]
+name = "ash"
+rgb = "#6b6966"
+ramp = "ash"
+
+[[colour]]
+name = "ash lit"
+rgb = "#87837b"
+ramp = "ash"
+
+[[colour]]
+name = "ash light"
+rgb = "#a7a291"
+ramp = "ash"
+
+[[colour]]
+name = "planks dark"
+rgb = "#5f4a32"
+ramp = "planks"
+
+[[colour]]
+name = "planks shade"
+rgb = "#7e5f3d"
+ramp = "planks"
+
+[[colour]]
+name = "planks"
+rgb = "#9e7547"
+ramp = "planks"
+
+[[colour]]
+name = "planks lit"
+rgb = "#b28e63"
+ramp = "planks"
+
+[[colour]]
+name = "tin dark"
+rgb = "#727689"
+ramp = "tin"
+
+[[colour]]
+name = "tin shade"
+rgb = "#9699a7"
+ramp = "tin"
+
+[[colour]]
+name = "tin"
+rgb = "#bdbdc2"
+ramp = "tin"
+
+[[colour]]
+name = "tin lit"
+rgb = "#c8c6c4"
+ramp = "tin"
+
+[[colour]]
+name = "tin light"
+rgb = "#ddd9c7"
+ramp = "tin"
+
+[[colour]]
+name = "bronze dark"
+rgb = "#6f5332"
+ramp = "bronze"
+
+[[colour]]
+name = "bronze shade"
+rgb = "#926c3d"
+ramp = "bronze"
+
+[[colour]]
+name = "bronze"
+rgb = "#b88547"
+ramp = "bronze"
+
+[[colour]]
+name = "bronze lit"
+rgb = "#c39559"
+ramp = "bronze"
+
+[[colour]]
+name = "bronze light"
+rgb = "#dab47f"
+ramp = "bronze"
+
+[[colour]]
+name = "iron dark"
+rgb = "#4a4b53"
+ramp = "iron"
+
+[[colour]]
+name = "iron shade"
+rgb = "#616165"
+ramp = "iron"
+
+[[colour]]
+name = "iron"
+rgb = "#7a7875"
+ramp = "iron"
+
+[[colour]]
+name = "iron lit"
+rgb = "#8c8981"
+ramp = "iron"
+
+[[colour]]
+name = "iron light"
+rgb = "#b1ac9a"
+ramp = "iron"
+
+[[colour]]
+name = "steel dark"
+rgb = "#596275"
+ramp = "steel"
+
+[[colour]]
+name = "steel shade"
+rgb = "#767e8f"
+ramp = "steel"
+
+[[colour]]
+name = "steel"
+rgb = "#949ca6"
+ramp = "steel"
+
+[[colour]]
+name = "steel lit"
+rgb = "#a3a9ab"
+ramp = "steel"
+
+[[colour]]
+name = "steel light"
+rgb = "#c2c3b6"
+ramp = "steel"
+
+[[colour]]
+name = "lead dark"
+rgb = "#40485e"
+ramp = "lead"
+
+[[colour]]
+name = "lead shade"
+rgb = "#555d72"
+ramp = "lead"
+
+[[colour]]
+name = "lead"
+rgb = "#6b7385"
+ramp = "lead"
+
+[[colour]]
+name = "lead light"
+rgb = "#a7a9a3"
+ramp = "lead"
+
+[[colour]]
+name = "solar cell"
+rgb = "#1a2457"
+ramp = "solar cell"
+
+[[colour]]
+name = "solar cell lit"
+rgb = "#424a6f"
+ramp = "solar cell"
+
+[[colour]]
+name = "cell water"
+rgb = "#408cc7"
+ramp = "cell water"
+
+[[colour]]
+name = "cell water lit"
+rgb = "#62a1c8"
+ramp = "cell water"
+
+[[colour]]
+name = "cell water light"
+rgb = "#8ab9ca"
+ramp = "cell water"

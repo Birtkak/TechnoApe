@@ -2,10 +2,11 @@
 # The wheel and the shafts lie at turn 0, their axles along z (the grid's i, as a turn-0 axle joins); the stream runs
 # along x at z = 1 under the wheel, between two low grass banks the shaft and the crusher stand on. Where they join,
 # their connected parts show (the couplings).
-title = "Water wheel, shafts and crusher"
+title = "Water wheel"
+group = "Machines"
 of = ["water wheel", "wooden shaft", "crusher"]
 size = [3, 2, 7]
-floor = "grass"
+floor = "dirt"
 
 [[step]]
 text = "A water wheel turns a shaft, and the shaft turns a machine: the first is the crusher. All three are made at a workbench."
@@ -19,20 +20,20 @@ callout = [{ at = [1, 0, 1], text = "a stream" }]
 [[step]]
 text = "Set the wheel over flowing water, its axle across the stream: the current pushes the paddles dipping under it. Faster and deeper water turns it harder."
 place = [{ at = [1, 1, 1], block = "water wheel" }]
-callout = [{ at = [1, 1, 1], text = "water wheel: planks round sticks" }]
+callout = [{ at = [1, 1, 1], text = "water wheel" }]
 
 [[step]]
 text = "Shafts join end to end along their axle, never from the side; a coupling shows where they are joined. A place lays a wheel or a shaft along the way you look."
 place = [{ at = [1, 1, 2], to = [1, 1, 4], block = "wooden shaft" }]
-callout = [{ at = [1, 1, 3], text = "wooden shaft: two planks make two" }]
+callout = [{ at = [1, 1, 3], text = "wooden shaft" }]
 
 [[step]]
 text = "The crusher has a shaft of its own through it: set it beside one, on any of its four sides, and it lines up, joins and turns with it. Everything joined turns together at one speed."
 place = [{ at = [1, 1, 5], block = "crusher" }]
-callout = [{ at = [1, 1, 5], text = "crusher: planks, copper, stone rubble" }]
+callout = [{ at = [1, 1, 5], text = "crusher" }]
 
 [[step]]
-text = "Right click the crusher: ore rubble in, twice its weight of crushed ore out, faster the faster the shaft turns. One good wheel in a brisk stream runs one at full rate."
+text = "{place} on the crusher: three ore rubble in, four crushed ore out, and each melts into an ingot. The faster the shaft turns, the faster it works."
 state = [
     { at = [1, 1, 1], state = "working" },
     { at = [1, 1, 2], state = "working" },
@@ -41,4 +42,4 @@ state = [
     { at = [1, 1, 5], state = "working" },
 ]
 highlight = [[1, 1, 5]]
-callout = [{ at = [1, 1, 5], text = "1 rubble: 2 crushed ore" }]
+callout = [{ at = [1, 1, 5], from = ["3 malachite rubble"], to = ["4 crushed malachite"] }]

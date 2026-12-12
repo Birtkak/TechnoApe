@@ -920,3 +920,110 @@ data/models/bus bar.png
 data/models/electric lamp dim.toml
 data/models/electric lamp dim.png
 data/textures/boiler wall.png
+data/models/shaft outlet.toml
+data/models/shaft outlet.png
+data/models/boiler outlet.toml
+data/models/boiler outlet.png
+data/textures/hd/oak leaves.png
+data/textures/hd/oak leaves@spring.png
+data/textures/hd/oak leaves@autumn.png
+data/textures/hd/oak leaves@winter.png
+data/textures/hd/birch leaves.png
+data/textures/hd/birch leaves@spring.png
+data/textures/hd/birch leaves@autumn.png
+data/textures/hd/birch leaves@winter.png
+data/textures/hd/willow leaves.png
+data/textures/hd/willow leaves@spring.png
+data/textures/hd/willow leaves@autumn.png
+data/textures/hd/willow leaves@winter.png
+data/textures/hd/pine leaves.png
+data/textures/hd/palm leaves.png
+data/textures/hd/rubber leaves.png
+data/textures/hd/rubber log_side.png
+data/textures/hd/rubber log.png
+data/textures/hd/bamboo leaves.png
+data/textures/scoria.png
+data/textures/ilmenite.png
+data/textures/merrillite.png
+data/textures/red dust_side.png
+data/textures/red dust.png
+data/textures/mars regolith.png
+data/textures/breccia.png
+data/textures/gypsum.png
+data/textures/dusty ice.png
+data/textures/frost.png
+data/textures/basalt sand.png
+data/textures/dark lag.png
+data/textures/ash.png
+data/textures/planks.png
+data/textures/tin.png
+data/textures/bronze.png
+data/textures/iron.png
+data/textures/steel.png
+data/textures/lead.png
+data/textures/solar panel_top.png
+data/textures/solar panel_side.png
+data/textures/solar tracker_top.png
+data/textures/solar tracker_side.png
+data/textures/electric flywheel.png
+data/textures/electric flywheel_top.png
+data/textures/electrolyser.png
+data/textures/electrolyser_top.png
+data/textures/hd/far/oak leaves.png
+data/textures/hd/far/oak leaves@spring.png
+data/textures/hd/far/oak leaves@autumn.png
+data/textures/hd/far/oak leaves@winter.png
+data/textures/hd/far/birch leaves.png
+data/textures/hd/far/birch leaves@spring.png
+data/textures/hd/far/birch leaves@autumn.png
+data/textures/hd/far/birch leaves@winter.png
+data/textures/hd/far/willow leaves.png
+data/textures/hd/far/willow leaves@spring.png
+data/textures/hd/far/willow leaves@autumn.png
+data/textures/hd/far/willow leaves@winter.png
+data/textures/hd/far/pine leaves.png
+data/textures/hd/far/palm leaves.png
+data/textures/hd/far/rubber leaves.png
+data/textures/hd/far/bamboo leaves.png
+data/models/crushed chalcopyrite.toml
+data/models/crushed chalcopyrite.png
+data/models/crushed malachite.toml
+data/models/crushed malachite.png
+data/models/crushed cassiterite.toml
+data/models/crushed cassiterite.png
+data/models/crushed hematite.toml
+data/models/crushed hematite.png
+data/models/crushed galena.toml
+data/models/crushed galena.png
+data/models/rare earth oxide.toml
+data/models/rare earth oxide.png
+data/models/thorium oxide.toml
+data/models/thorium oxide.png
+data/models/reduced ilmenite.toml
+data/models/reduced ilmenite.png
+data/models/empty tank.toml
+data/models/empty tank.png
+data/models/water tank.toml
+data/models/water tank.png
+data/models/hydrogen tank.toml
+data/models/hydrogen tank.png
+data/models/oxygen tank.toml
+data/models/oxygen tank.png
+data/models/latex.toml
+data/models/latex.png
+data/models/rubber.toml
+data/models/rubber.png
+data/models/rare earth magnet.toml
+data/models/rare earth magnet.png
+data/models/helium-3.toml
+data/models/helium-3.png
+data/models/silicon.toml
+data/models/silicon.png
+data/models/rocket propellant.toml
+data/models/rocket propellant.png
+data/models/telescope.toml
+data/models/telescope.png
+data/models/space suit.toml
+data/models/space suit.png
+data/models/steel boiler interface.toml
+data/models/steel boiler interface.png

@@ -1,0 +1,25 @@
+# The BlockCutter's guide (ADR 0453; the cutter ADR 0420).
+title = "BlockCutter"
+group = "Basics"
+of = ["blockcutter"]
+size = [5, 2, 3]
+floor = "grass"
+
+[[step]]
+text = "The BlockCutter cuts a block into any shape. A copper saw blade over three loose stones makes one at a workbench."
+place = [{ at = [1, 0, 1], block = "blockcutter" }]
+callout = [{ at = [1, 0, 1], text = "BlockCutter" }]
+
+[[step]]
+text = "{place} on it and put a block in. Take a ready shape such as a slab or stairs, or one you saved before."
+place = [{ at = [3, 0, 1], block = "planks" }]
+callout = [{ at = [3, 0, 1], text = "any full, solid block" }]
+highlight = [[3, 0, 1]]
+
+[[step]]
+text = "Or carve your own: a click takes one small cube away, shift and a click its whole layer. Turn it, mirror it, undo, and save it by name."
+highlight = [[1, 0, 1]]
+
+[[step]]
+text = "Craft gives one piece for one block; what was cut away is lost. Set down, a piece turns to face you."
+callout = [{ at = [3, 0, 1], text = "1 block: 1 piece" }]

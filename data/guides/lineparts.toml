@@ -1,0 +1,39 @@
+# The parts of a shaft's line (ADR 0453; the parts ADR 0402; numbers data/shafts.toml). The line lies at turn 0, along z.
+title = "Gears and clutch"
+group = "Machines"
+of = ["step gear", "clutch", "flywheel"]
+size = [4, 3, 7]
+floor = "grass"
+
+[[step]]
+text = "A step gear changes a line's speed. The end its arrow points to turns twice as fast, with half the force."
+place = [
+    { at = [1, 0, 0], block = "portable boiler" },
+    { at = [1, 0, 1], block = "wooden shaft" },
+    { at = [1, 0, 2], block = "step gear" },
+]
+callout = [{ at = [1, 0, 2], text = "step gear" }]
+
+[[step]]
+text = "Turned round it gives half the speed and twice the force, so a boiler too weak for a machine can start it."
+state = [{ at = [1, 0, 0], state = "working" }, { at = [1, 0, 1], state = "working" }, { at = [1, 0, 2], state = "working" }]
+highlight = [[1, 0, 2]]
+
+[[step]]
+text = "A clutch parts the line and joins it again: {place} on it with an empty hand throws its lever."
+place = [{ at = [1, 0, 3], block = "clutch" }]
+callout = [{ at = [1, 0, 3], text = "clutch" }]
+
+[[step]]
+text = "A flywheel stores spin. It is slow to start, and it carries the machines on for a while when the power drops."
+place = [{ at = [1, 0, 4], block = "flywheel" }, { at = [1, 0, 5], block = "wooden shaft" }, { at = [1, 0, 6], block = "crusher" }]
+callout = [{ at = [1, 0, 4], text = "flywheel" }]
+
+[[step]]
+text = "All of it turns as one line. Two gears that ask one shaft for two speeds jam it."
+state = [
+    { at = [1, 0, 3], state = "working" },
+    { at = [1, 0, 4], state = "working" },
+    { at = [1, 0, 5], state = "working" },
+    { at = [1, 0, 6], state = "working" },
+]

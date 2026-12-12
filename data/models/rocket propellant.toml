@@ -1,0 +1,59 @@
+# A draft rocket propellant (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a hydrogen and an oxygen bottle on one valve); made by tools/paint_clutter.py.
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 11.0]
+size = [10, 22, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 22.0, 12.0]
+size = [8, 2, 8]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [3.5, 14.0, 10.5]
+size = [11, 4, 11]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [8.0, 24.0, 15.0]
+size = [2, 3, 2]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [18.0, 0.0, 11.0]
+size = [10, 22, 10]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [19.0, 22.0, 12.0]
+size = [8, 2, 8]
+uv = [40, 32]
+
+[[part.boxes]]
+at = [17.5, 14.0, 10.5]
+size = [11, 4, 11]
+uv = [72, 32]
+
+[[part.boxes]]
+at = [22.0, 24.0, 15.0]
+size = [2, 3, 2]
+uv = [116, 32]
+
+[[part.boxes]]
+at = [9.0, 26.0, 15.2]
+size = [14, 2, 2]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [13.5, 6.0, 10.2]
+size = [5, 3, 12]
+uv = [32, 64]

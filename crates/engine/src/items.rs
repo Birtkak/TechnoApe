@@ -319,6 +319,9 @@ struct File {
     /// A tab of `TABS` and the blocks or items it lists, in the order shown.
     #[serde(default)]
     tabs: std::collections::BTreeMap<String, Vec<String>>,
+    /// Blocks that are no item to take, though they drop no other block: a crop's stages, the bare cut shape.
+    #[serde(default)]
+    hidden: Vec<String>,
     #[serde(default)]
     material: Vec<Material>,
     #[serde(default)]
@@ -497,6 +500,9 @@ pub struct Items {
     pub defs: Vec<Def>,
     /// Each of `TABS` and the items it shows, blocks in id order, then the items in their rows' order.
     pub tabs: Vec<Vec<u16>>,
+    /// What the tabs hold together, in id order: each thing there is to take, once. Searches and the recipe
+    /// viewer list these (`all` has every state of a block too: an open door, a bed's halves).
+    pub shown: Vec<u16>,
     /// Over the file's text and the blocks' hash: a client of another build refuses to play (`Welcome`).
     pub hash: u64,
 }
@@ -622,6 +628,9 @@ impl Items {
                 defs[k].breathes = Some((to, *kg));
             }
         }
+        if let Some(n) = f.hidden.iter().find(|n| !BLOCKS.placeable().any(|d| d.name == **n && d.drops.is_none())) {
+            return Err(format!("hidden: no block '{n}' that would be listed"));
+        }
         let tab = |n: &str| TABS.iter().position(|t| *t == n);
         // a block or an item the file lists is in that tab, in the list's order, after the tab's derived ones
         let mut listed: Vec<(u16, usize)> = Vec::new();
@@ -644,7 +653,7 @@ impl Items {
         let rocks: Vec<u16> = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0)).collect();
         let mut tabs = vec![Vec::new(); TABS.len()];
         // (a block that drops another, an open door or a door's top half, is no item to take: never listed)
-        for d in BLOCKS.placeable().filter(|d| d.drops.is_none() && listed.iter().all(|l| l.0 != d.id)) {
+        for d in BLOCKS.placeable().filter(|d| d.drops.is_none() && !f.hidden.contains(&d.name) && listed.iter().all(|l| l.0 != d.id)) {
             // (a rock's or an ore's rubble stands with what it fell from)
             let of = d.rubble_of.unwrap_or(d.id);
             let t = if d.light != [0.0; 3] {
@@ -672,9 +681,14 @@ impl Items {
             tabs[tab(t).unwrap()].push(d.id);
         }
         for (id, t) in listed {
+            if f.hidden.iter().any(|n| *n == BLOCKS.get(id).map_or("", |d| d.name.as_str())) {
+                return Err(format!("tabs.{}: a hidden block is listed", TABS[t]));
+            }
             tabs[t].push(id);
         }
-        Ok(Items { defs, tabs, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
+        let mut shown = tabs.concat();
+        shown.sort_unstable();
+        Ok(Items { defs, tabs, shown, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
     }
 
     /// An item's row; None for a block or an unknown id.
@@ -717,7 +731,7 @@ impl Items {
         self.get(id).map_or(id, |d| d.look)
     }
 
-    /// Every block then every item: what creative's grid holds.
+    /// Every block, in all its states, then every item. A list to pick from is `shown`.
     pub fn all(&self) -> impl Iterator<Item = u16> + '_ {
         BLOCKS.placeable().map(|d| d.id).chain(self.defs.iter().map(|d| d.id))
     }
@@ -1099,22 +1113,43 @@ mod tests {
         // every block and item is in exactly one tab
         let mut tabbed: Vec<u16> = ITEMS.tabs.concat();
         tabbed.sort_unstable();
-        let mut want: Vec<u16> = all.iter().copied().filter(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).collect();
-        want.sort_unstable();
-        assert_eq!(tabbed, want);
+        assert_eq!(tabbed, ITEMS.shown);
+        // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
+        let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
+        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block"]);
+        assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();
         assert_eq!(door, ["wooden door", "iron door", "sliding door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
         // the tabs sort the blocks by what they are for (the developer, 2026-12-09: 218 blocks stood under nature)
         let tab_of = |n: &str| TABS[ITEMS.tabs.iter().position(|t| t.contains(&ITEMS.named(n).unwrap())).unwrap()];
-        for (n, t) in [("grass", "nature"), ("oak log", "plants"), ("ripe carrot", "plants"), ("granite", "rocks"), ("malachite", "ores"), ("planks", "building"), ("iron door", "building"), ("armchair", "decoration"), ("electric lamp", "lights"), ("torch", "lights"), ("crusher", "machines"), ("stick", "materials"), ("copper ingot", "materials"), ("flint pick", "tools"), ("bucket", "tools"), ("berries", "food"), ("hide pack", "gear"), ("copper helmet", "gear"), ("oxygen tank", "gear")] {
+        for (n, t) in [("grass", "nature"), ("oak log", "plants"), ("cactus", "plants"), ("granite", "rocks"), ("malachite", "ores"), ("planks", "building"), ("iron door", "building"), ("armchair", "decoration"), ("electric lamp", "lights"), ("torch", "lights"), ("crusher", "machines"), ("stick", "materials"), ("copper ingot", "materials"), ("flint pick", "tools"), ("bucket", "tools"), ("berries", "food"), ("hide pack", "gear"), ("copper helmet", "gear"), ("oxygen tank", "gear")] {
             assert_eq!(tab_of(n), t, "{n}");
         }
         // a block with a model is a made thing or a plant: one left out of the lists would stand under nature
         let stray: Vec<&str> = ITEMS.tabs[0].iter().filter(|&&i| BLOCKS.get(i).is_some_and(|d| d.model.is_some())).map(|&i| ITEMS.name(i)).collect();
         assert!(stray.is_empty(), "in no tab of data/items.toml's [tabs]: {stray:?}");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));
+    }
+
+    /// Everything there is to take has a look of its own (ADR 0452): a model, or a painting of its block. Left to the
+    /// shader: the glass, which is clear, and fire, which is drawn moving.
+    #[test]
+    fn everything_listed_has_a_model_or_a_painting() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let there = |f: String| dir.join(f).exists();
+        let bare: Vec<&str> = (ITEMS.shown.iter())
+            .filter(|&&i| match BLOCKS.get(i) {
+                Some(d) if i < ITEM_BASE => d.model.is_none() && d.rubble_of.is_none() && d.see != crate::blocks::See::Glass && !["", "_top", "_side"].iter().any(|s| there(format!("textures/{}{s}.png", d.name)) || there(format!("textures/hd/{}{s}.png", d.name))),
+                _ => !there(format!("models/{}.toml", ITEMS.name(i))),
+            })
+            .map(|&i| ITEMS.name(i))
+            .collect();
+        assert_eq!(bare, ["fire"]);
+        // (and none is a state of another: "rail 1", a turned twin)
+        let states: Vec<&str> = ITEMS.shown.iter().map(|&i| ITEMS.name(i)).filter(|n| n.rsplit(' ').next().is_some_and(|w| w.parse::<u8>().is_ok())).collect();
+        assert!(states.is_empty(), "{states:?}");
     }
 
     /// A row's name is looked up folded in case and with '_' for a space (`named`), so rows that fold to one name

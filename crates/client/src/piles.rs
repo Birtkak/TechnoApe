@@ -12,6 +12,9 @@ pub(crate) const PILE_DRAWN: f64 = 64.0;
 /// A block lying in a pile: its edge in cells (about metres).
 const BLOCK_M: f32 = 0.2;
 
+/// A block still to place, its edge of a whole block's: smaller, so it is told from one that stands.
+const PLAN_SIZE: f32 = 0.8;
+
 /// A stack drawn as a model (`Models::frame`): the model's name, whether an item's (a tool is laid down flat), its
 /// place on the floor in its body's frame from the body's centre, the cell's up and ground axes, and its turn
 /// about up in radians.
@@ -114,6 +117,25 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
     (models, still, shades)
 }
 
+/// The blocks still to place of a machine's plan (ADR 0455), each whole and solid in its empty cell, `PLAN_SIZE` of a block: a model's as
+/// its model (`scale`: the one it lies in a pile at), any other as a cube of its look.
+pub(crate) fn planned(world: &World, plan: &[(Block, u16, engine::multiblocks::Holds)], scale: &dyn Fn(&str) -> Option<f32>) -> (Vec<Lying>, Vec<FxGpu>) {
+    let (mut models, mut cubes) = (Vec::new(), Vec::new());
+    for &(b, m, _) in plan.iter().filter(|c| c.2 == engine::multiblocks::Holds::Nothing) {
+        let Some(d) = engine::blocks::BLOCKS.get(m) else { continue };
+        if let Some((name, s)) = d.model.as_deref().and_then(|n| Some((n, scale(n)?))) {
+            let at = fx::At::floor_of(world, b);
+            let p = at.p + at.axes[0] * at.half.x * (1.0 - PLAN_SIZE);
+            models.push(Lying { name: name.to_string(), item: false, tool: false, body: b.body, p, axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
+            continue;
+        }
+        let info = fx::block_bits(m) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
+        let (a, code) = fx::cell_code(fx::gpu_cell(world, b));
+        cubes.push(FxGpu { p: [0.0; 3], size: PLAN_SIZE, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
+    }
+    (models, cubes)
+}
+
 /// The nearest pile within `reach` of `me`: one lying on the ground, never what a holder shows under its own cell
 /// (ADR 0419, family 3: that is told as a pile's slots, and is no pile to open).
 pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Vec<Slot>>, me: DVec3, reach: f64) -> Option<Block> {
@@ -211,9 +233,12 @@ impl App {
         // and the loose stacks (ADR 0341)
         let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(loose);
+        let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
+        lying.extend(wanted);
         self.models.piles = lying;
         self.fx.lay(still);
         self.fx.lay(cubes);
+        self.fx.lay(want_cubes);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));

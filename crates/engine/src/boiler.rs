@@ -1,6 +1,6 @@
 //! The steel boiler (ADR 0402), the first machine built of many blocks: its shape is its row of data/multiblocks.toml (ADR 0429),
 //! formed and parted by `multiblocks`; here is what is its own. Its heat over `STEAM` is its pressure: steam made and not used
-//! raises it, and at `BURST` it bursts, unless its port on top holds a safety valve.
+//! raises it, and at `BURST` it bursts, unless one of its casings is a safety valve.
 use crate::blocks::BLOCKS;
 use crate::multiblocks;
 use crate::world::{Block, World};
@@ -24,15 +24,20 @@ pub fn formed(m: u16) -> bool {
     multiblocks::heart(m).is_some_and(|(p, _, f)| f && std::ptr::eq(p, *ROW))
 }
 
-/// Whether `m` is any formed block of a steel boiler: the boiler, a wall, an axle or its blowing valve.
+/// Whether `m` is any formed block of a steel boiler: the boiler, a wall, a part of it or its blowing valve.
 pub fn part(m: u16) -> bool {
     multiblocks::formed(m).is_some_and(|p| std::ptr::eq(p, *ROW))
 }
 
-/// The cell of the steel boiler whose heart, placed or formed, is at `b` that may hold its safety valve: its pattern's port for one.
+/// The cell the steel boiler whose heart, placed or formed, is at `b` blows off at: its highest safety valve (ADR 0452: one goes in any
+/// casing's place), or with none the middle of its top.
 pub fn valve_cell(w: &World, b: Block) -> Option<Block> {
     let (p, t, _) = multiblocks::heart(w.edit(b)?).filter(|h| std::ptr::eq(h.0, *ROW))?;
-    p.cells(t).find(|(_, ps)| ps.iter().any(|q| q.formed.contains(&BLOWING))).map(|(d, _)| Block { pos: b.pos + d, ..b })
+    let at = |d: glam::IVec3| Block { pos: b.pos + d, ..b };
+    // (twice its middle, whole)
+    let mid = p.cells(t).fold((glam::IVec3::MAX, glam::IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
+    let off = |d: glam::IVec3| (2 * d - mid.0 - mid.1).truncate().abs().element_sum();
+    p.cells(t).map(|(d, _)| d).max_by_key(|d| (w.edit(at(*d)) == Some(*BLOWING), d.z, -off(*d))).map(at)
 }
 
 /// Whether the formed boiler at `b` has a safety valve.
@@ -87,30 +92,26 @@ pub fn heat_of(bar: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// The formed steel boiler is the one formed heart it names, a safety valve in its port makes it safe, and its shaft runs out of
-    /// it along the firebox's axle; it is a furnace and a shaft's engine.
+    /// The formed steel boiler is the one formed heart it names, in each of its turns; a safety valve makes it safe, wherever it stands, and
+    /// with none it whistles at the middle of its top; it is a furnace and a shaft's engine.
     #[test]
     fn a_formed_steel_boiler_is_a_furnace_an_engine_and_safe_with_its_valve() {
         let p = multiblocks::MULTIBLOCKS.named(NAME).unwrap();
-        for (t, k) in [(0, 0), (1, 1)] {
+        for (t, k) in (0..4).flat_map(|t| [(t, false), (t, true)]) {
             let mut w = World::new(768, 256, 7);
             let b = w.block_at(w.bodies[0].centre + glam::DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
             let at = |d: glam::IVec3| Block { pos: b.pos + d, ..b };
+            let ahead = glam::IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0);
+            let (valve, intake) = (glam::IVec3::new(-ahead.y, ahead.x, 0) + glam::IVec3::Z, 2 * ahead + glam::IVec3::Z);
             for (d, ps) in p.cells(t) {
-                w.set_block(at(d), ps[k.min(ps.len() - 1)].placed(t));
+                w.set_block(at(d), if k && d == valve { BLOCKS.id("safety valve") } else if k && d == intake { BLOCKS.id("boiler intake") } else { ps[0].placed(t) });
             }
             for (c, m) in multiblocks::settle(&w, b) {
                 w.set_block(c, m);
             }
-            assert!(formed(w.block(b)) && part(w.block(at(glam::IVec3::Z))) && !formed(w.block(at(glam::IVec3::Z))));
-            assert_eq!((safe(&w, b), valve_cell(&w, b)), (k == 1, Some(at(glam::IVec3::new(0, 0, 2)))));
-            // (its intakes in the middle layer across its axle, over its fire doors)
-            let across = glam::IVec3::new(-crate::edit::TURNS[t][1], crate::edit::TURNS[t][0], 1);
-            assert_eq!(inlets(&w, b), if k == 1 { vec![at(across * glam::IVec3::new(-1, -1, 1)), at(across)] } else { vec![] }, "turn {t}");
-            assert!(inlets(&w, b).iter().all(|c| part(w.block(*c))));
-            let a = crate::shaft::axis(w.block(b)).unwrap();
-            assert_eq!(a, glam::IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0));
-            assert!(crate::shaft::linked(w.block(b), w.block(at(a)), a) && crate::shaft::linked(w.block(at(a)), w.block(b), -a), "its shaft runs out of it");
+            assert!(formed(w.block(b)) && part(w.block(at(glam::IVec3::Z))) && !formed(w.block(at(glam::IVec3::Z))), "turn {t}");
+            assert_eq!((safe(&w, b), valve_cell(&w, b)), (k, Some(at(if k { valve } else { ahead + 2 * glam::IVec3::Z }))), "turn {t}");
+            assert_eq!(inlets(&w, b), if k { vec![at(intake)] } else { vec![] }, "turn {t}");
             assert!(crate::recipes::RECIPES.furnace(w.block(b)).is_some() && crate::shaft::SHAFTS.of(w.block(b)).is_some());
         }
     }

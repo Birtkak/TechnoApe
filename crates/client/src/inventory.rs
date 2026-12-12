@@ -1299,8 +1299,7 @@ impl App {
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
         let q = self.inv_query.to_lowercase();
-        // (not a block that drops another: an open door, a door's top half)
-        let named = ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q) && BLOCKS.get(i).is_none_or(|d| d.drops.is_none()));
+        let named = ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q));
         if self.crafting() {
             let mut v: Vec<u16> = named.collect();
             v.sort_by_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
@@ -1319,7 +1318,7 @@ impl App {
             return self.grid_items();
         }
         let q = self.inv_query.to_lowercase();
-        ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
+        ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
     }
 
     /// The viewer's first row in view: the grid's scroll on the crafting screen, its own in creative.
@@ -1360,18 +1359,20 @@ impl App {
     /// a strike or a place against it, alive and within `items::BENCH_REACH` of the feet, as the server's rule.
     pub(crate) fn use_target(&self) -> Option<Block> {
         let (hit, before) = self.aim.filter(|_| self.dead.is_none())?;
-        // any cell of a steel boiler is the boiler, but a block in hand goes against the end of its shaft (ADR 0402)
-        let part = engine::shaft::SHAFTS.of(self.world.block(hit)).is_some();
-        let held = self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
-        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !(part && held)).unwrap_or(hit);
+        // any cell of a formed machine is the machine, but with a block or the build hammer in hand only its interface: the block (a pipe, a shaft, a cable)
+        // goes against the part aimed at (ADR 0455)
+        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let held = self.hammer || block_in_hand;
+        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held).unwrap_or(hit);
+        // (an interface whose machine is still to build: how it is built, its guide)
+        let plan = |m: u16| !held && engine::multiblocks::heart(m).is_some_and(|h| !h.2);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
-        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || !d.shows.is_empty() || d.seat && !(on_top && block_in_hand))).then_some(hit)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1385,6 +1386,9 @@ impl App {
     /// The place button on a block with a window: the server opens it, and its window opens (not the inventory).
     pub(crate) fn use_block(&mut self) {
         let Some(b) = self.use_target() else { return };
+        if let Some((p, _, false)) = engine::multiblocks::heart(self.world.block(b)) {
+            return self.guide_open(&p.name.replace(' ', "-"));
+        }
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too)

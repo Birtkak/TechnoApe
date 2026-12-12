@@ -121,7 +121,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let b = crate::book::layout(lw, lh);
         assert!([b.panel, b.map, b.page, b.hint].iter().all(|&x| on(x, lw, lh)) && b.field[2] >= 128.0 && b.field[3] >= 128.0 && b.cols >= 20, "{at}: the journal");
         let g = crate::guide::layout(lw, lh, 6);
-        assert!(on(g.panel, lw, lh) && g.marks.iter().all(|&m| on(m, lw, lh)) && g.pic.2 > 20 && g.pic.3 > 10, "{at}: a guide");
+        assert!(on(g.panel, lw, lh) && g.marks.iter().all(|&m| on(m, lw, lh)) && g.buttons.iter().chain([&g.list, &g.close]).all(|&b| on(b, lw, lh)) && on(g.pic, lw, lh) && g.pic[2] > 60.0 && g.pic[3] > 30.0, "{at}: a guide");
     }
     let bad = bad.into_inner();
     assert!(bad.is_empty(), "{} off:

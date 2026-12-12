@@ -1679,6 +1679,9 @@ def build(pal, blocks):
                        barkc=(30, 0.18, 0.0), woodc=(22, 0.6, 0.1)),
         "palm": dict(leaf=palm_hd, hue=(90, 0.9, 0.02), bark="palm", barkc=(38, 0.35, 0.05), woodc=(40, 0.45, 0.15),
                      fruit=("coconut", 28, 0.5, -0.02, 5)),
+        "rubber": dict(leaf=lambda g: leaf_mass(g, LEAF_SHAPES["broad"], clumps=10, radius=(8, 12), spacing=4,
+                                                holes=0.05, nholes=3), hue=(134, 0.75, -0.04), bark="smooth",
+                       barkc=(42, 0.12, 0.03), woodc=(40, 0.4, 0.2)),
         "bamboo": dict(leaf=lambda g: leaf_mass(g, LEAF_SHAPES["lance"], clumps=8, radius=(8, 11), spacing=4,
                                                 holes=0.08, nholes=3), hue=(92, 0.95, 0.02), bark="culm",
                        barkc=(85, 0.6, 0.05), woodc=(55, 0.35, 0.2), hollow=True),
@@ -2229,6 +2232,198 @@ def build(pal, blocks):
     tex("iron-nickel", 2, iron_nickel)
     kr = R("kreep")
     tex("kreep", 3, lambda g, v: specks(specks(rock_top(g, kr, 1), g, kr["L"], 5), g, kr["d"], 4))
+
+    # the rest of Luna, Mars, and what burning leaves (ADR 0452: every block has a painting)
+    sc = R("scoria")
+
+    def scoria(g, v):
+        """Red cinder full of gas holes, each with a lit lower lip."""
+        c = grain(g, sc, "sml", (0.35, 0.45, 0.2), 4, 0.4)
+        for _ in range(11):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            w = 1 + int(g.random() < 0.5)
+            for i in range(w):
+                put(c, x + i, y, sc["d"])
+                put(c, x + i, y + 1, sc["d"] if w == 2 else sc["L"])
+                put(c, x + i, y + 2, sc["L"] if w == 2 else sc["s"])
+        return c
+    tex("scoria", 3, scoria)
+    il, me = R("ilmenite"), R("merrillite")
+    tex("ilmenite", 3, lambda g, v: crystals(rock_top(g, il, 1, "dsm", (0.3, 0.45, 0.25)), g, il, 6, "blob", "l", "d", "L"))
+    tex("merrillite", 3, lambda g, v: crystals(rock_top(g, me, 1), g, me, 7, "blob", "l", "s", "L"))
+    rd, mr = R("red dust"), R("mars regolith")
+
+    def drifts(g, r, top):
+        """Fine dust: a calm grain, on top the wind's low crests."""
+        c = grain(g, r, "sml", (0.15, 0.65, 0.2), 4, 0.25)
+        for y0 in (3, 11) if top else ():
+            at = int(g.integers(N))
+            for x in range(11):
+                y = y0 + int(round(np.sin((x + at) / 16 * 6.283) * 1.2))
+                put(c, at + x, y, r["L"])
+                put(c, at + x, y + 1, r["s"])
+        return c
+    tex("red dust_side", 3, lambda g, v: drifts(g, rd, False))
+    tex("red dust", 3, lambda g, v: drifts(g, rd, True))
+    tex("mars regolith", 3, lambda g, v: dust(g, v, mr, 6))
+    bc, gy = R("breccia"), R("gypsum")
+
+    def breccia(g, v):
+        """Sharp fragments of older rock set in a dark mass."""
+        c = grain(g, bc, "ds", (0.45, 0.55), 4, 0.3)
+        for _ in range(8):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            w, h, t = int(g.integers(2, 6)), int(g.integers(2, 5)), str(g.choice(["m", "l", "m"]))
+            for yy in range(h):
+                for xx in range(max(1, w - abs(yy - h // 2))):
+                    put(c, x + xx + yy // 2, y + yy, bc["L"] if yy == 0 and t == "l" else bc[t])
+        return c
+    tex("breccia", 3, breccia)
+
+    def gypsum(g, v):
+        """Pale satin needles lying in crossing sheaves."""
+        c = grain(g, gy, "ml", (0.6, 0.4), 8, 0.2)
+        for _ in range(9):
+            x, y, d = int(g.integers(N)), int(g.integers(N)), int(g.choice([-1, 1]))
+            for i in range(int(g.integers(4, 8))):
+                put(c, x + i * d, y + i, gy["L"])
+                put(c, x + i * d + 1, y + i, gy["s"])
+        return c
+    tex("gypsum", 3, gypsum)
+    di, fr = R("dusty ice"), R("frost")
+
+    def dusty_ice(g, v):
+        c = grain(g, di, "sml", (0.2, 0.45, 0.35), 8, 0.2)
+        cracks(c, g, di["L"], 2, 4, 8)
+        specks(c, g, rd["m"], 7)
+        specks(c, g, rd["s"], 3, 2)
+        return c
+    tex("dusty ice", 3, dusty_ice)
+
+    def frost(g, v):
+        """Hoar: little six-armed stars grown over each other."""
+        c = grain(g, fr, "ml", (0.55, 0.45), 4, 0.3)
+        for _ in range(4):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0)):
+                put(c, x + dx, y + dy, fr["L"])
+            for dx, dy in ((1, 1), (-1, 1), (3, 0)):
+                put(c, x + dx, y + dy, fr["s"])
+        return c
+    tex("frost", 3, frost)
+    ba, dl = R("basalt sand"), R("dark lag")
+    tex("basalt sand", 3, lambda g, v: specks(specks(drifts(g, ba, True), g, ba["d"], 6), g, ba["L"], 4))
+    tex("dark lag", 3, lambda g, v: pebbles(g, dl, 12, "s", "ml"))
+    tex("ash", 3, lambda g, v, r=R("ash"): specks(specks(grain(g, r, "sml", (0.3, 0.45, 0.25), 2, 0.5), g, r["L"], 5), g, r["d"], 5, 2))
+
+    # made blocks: boards, the metals' plates, the electric machines
+    pk = R("planks")
+
+    def planks(g, v):
+        """Four boards a face, their ends staggered, the grain along them, a nail each side of a joint."""
+        c = np.empty((N, N), object)
+        for b in range(4):
+            tone = levels(field(g, 4, 0.3), [pk["s"], pk["m"], pk["l"]], (0.2, 0.6, 0.2))
+            for y in range(4):
+                for x in range(N):
+                    c[b * 4 + y, x] = pk["d"] if y == 3 else (pk["l"] if y == 0 else tone[b, x // 3 * 3 % N])
+            end = (3 + 7 * b + 5 * v) % N
+            for y in range(3):
+                put(c, end, b * 4 + y, pk["d"])
+            put(c, end - 2, b * 4 + 1, pk["d"])
+            put(c, end + 2, b * 4 + 1, pk["d"])
+        return c
+    tex("planks", 3, planks)
+    for metal in ("tin", "bronze", "iron", "steel", "lead"):
+        tex(metal, 3, lambda g, v, r=R(metal): plate(g, r))
+    fly, cell, gold = R("iron"), R("solar cell", [0.10, 0.14, 0.34]), R("bronze")
+
+    def case(g, r):
+        """A machine's housing: a calm plate, lit at its top and left edge, a bolt in each corner."""
+        c = grain(g, r, "sm", (0.35, 0.65), 8, 0.2)
+        for i in range(N):
+            put(c, i, 0, r["L"])
+            put(c, 0, i, r["l"])
+            put(c, i, N - 1, r["d"])
+            put(c, N - 1, i, r["d"])
+        for x, y in ((2, 2), (12, 2), (2, 12), (12, 12)):
+            put(c, x, y, r["L"])
+            put(c, x + 1, y + 1, r["d"])
+        return c
+
+    def cells(g, rim):
+        """Dark silicon cells, silver wires between them, under a metal rim."""
+        c = np.full((N, N), cell["m"], object)
+        for y in range(N):
+            for x in range(N):
+                if x in (0, N - 1) or y in (0, N - 1):
+                    c[y, x] = rim["l"] if x == 0 or y == 0 else rim["s"]
+                elif (x - 1) % 5 == 4 or (y - 1) % 5 == 4:
+                    c[y, x] = R("tin")["s"]
+                elif (x + y) % 9 in (2, 3):
+                    c[y, x] = cell["l"]  # the sky's shine across the glass
+        return c
+    for name, rim in (("solar panel", R("tin")), ("solar tracker", gold)):
+        tex(f"{name}_top", 1, lambda g, v, rim=rim: cells(g, rim))
+
+        def flank(g, v, rim=rim, turns=name == "solar tracker"):
+            c = case(g, fly)
+            for x in range(N):  # the panel's edge on top of its box
+                put(c, x, 0, rim["L"])
+                put(c, x, 1, rim["m"])
+                put(c, x, 2, fly["d"])
+            if turns:  # the motor's round plate
+                for y in range(4, 14):
+                    for x in range(3, 13):
+                        d = np.hypot(x - 7.5, y - 8.5)
+                        if d < 4.6:
+                            put(c, x, y, rim["d"] if d > 3.7 else rim["L"] if d < 1.2 else rim["m"])
+            else:  # cooling slots
+                for y in (6, 8, 10):
+                    for x in range(4, 12):
+                        put(c, x, y, fly["d"])
+            return c
+        tex(f"{name}_side", 1, flank)
+
+    def rotor(g, v):
+        """The flywheel's face: a spoked rim behind its case's round window."""
+        c = case(g, fly)
+        for y in range(N):
+            for x in range(N):
+                d = np.hypot(x - 7.5, y - 7.5)
+                if d < 7:
+                    spoke = abs(x - y) < 1.2 or abs(x + y - 15) < 1.2
+                    c[y, x] = fly["d"] if d > 6 else fly["l"] if d > 4.4 else gold["m"] if d < 1.8 else fly["m"] if spoke else fly["d"]
+        return c
+    tex("electric flywheel", 1, rotor)
+    tex("electric flywheel_top", 1, lambda g, v: riveted(g, fly))
+    es, wet = R("steel"), R("cell water", [0.25, 0.55, 0.78])
+
+    def electrolyser(g, v):
+        """A steel case with a tall glass either side of a copper bar, the gas rising in both."""
+        c = case(g, es)
+        for x0 in (3, 10):
+            for y in range(3, 13):
+                for x in range(x0, x0 + 3):
+                    c[y, x] = wet["L"] if y < 5 else wet["l"] if (x + y * 2) % 5 == 0 else wet["m"]
+            for y in range(2, 14):
+                c[y, x0 - 1] = es["d"]
+            c[2, x0:x0 + 3] = es["d"]
+        for y in range(3, 13):
+            c[y, 7], c[y, 8] = R("copper")["l"], R("copper")["s"]
+        return c
+    tex("electrolyser", 1, electrolyser)
+
+    def lids(g, v):
+        c = case(g, es)
+        for x0 in (5, 11):
+            for y in range(N):
+                for x in range(N):
+                    d = np.hypot(x - x0 + 0.5, y - 7.5)
+                    if d < 2.6:
+                        c[y, x] = R("copper")["d"] if d > 1.7 else R("copper")["l"]
+        return c
+    tex("electrolyser_top", 1, lids)
 
     # the ore halo (ADR 0095): the host rock altered round an ore body, each its own look, read at a glance
     host = R("halo grey", (0.50, 0.49, 0.47))

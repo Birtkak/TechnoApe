@@ -1188,8 +1188,8 @@ seconds=8
         for w in RECIPES.works.iter().filter(|w| w.name.starts_with("charcoal from")) {
             assert_eq!(w.out, (id("charcoal"), 1), "{}: a log chars to one", w.name);
         }
-        let firebox = RECIPES.named("steel firebox").unwrap();
-        assert!(!firebox.cells.iter().flatten().any(|c| c.contains(&id("bronze cog"))), "no gears in a firebox");
+        let firebox = RECIPES.named("steel boiler interface").unwrap();
+        assert!(!firebox.cells.iter().flatten().any(|c| c.contains(&id("bronze cog"))), "no gears in a boiler");
         let shaft = RECIPES.named("wooden shaft").unwrap();
         assert!(shaft.cells.iter().flatten().all(|c| c == &[id("planks")]), "shafts are sawn wood");
         let roll = RECIPES.making(id("fibre bedroll")).expect("a bedroll recipe");

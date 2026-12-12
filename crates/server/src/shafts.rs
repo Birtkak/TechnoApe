@@ -89,7 +89,7 @@ impl Server {
             let k = key(b);
             match SHAFTS.of(m) {
                 Some(p) => {
-                    // another part in its cell starts from rest (a firebox made a boiler), its spin booked
+                    // another part in its cell starts from rest (an interface made a boiler), its spin booked
                     if s.parts.get(&k).is_some_and(|i| *i != p.inertia) {
                         s.forget(k);
                     }
@@ -267,7 +267,7 @@ impl Server {
             f.burning() && SHAFTS.of(m).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })) && (self.boils_now(*k) || RECIPES.furnace(m).is_some_and(|d| f.working(d, &RECIPES)))
         };
         let reach = |b: Block| if engine::boiler::formed(self.world.block(b)) { FILL_REACH_BIG } else { FILL_REACH };
-        let boilers: Vec<(PileKey, usize, DVec3, f64)> = self.furnaces.iter().filter(|(k, f)| steams(k, f)).map(|(k, _)| (*k, unkey(*k).body as usize, self.world.block_centre(unkey(*k)), reach(unkey(*k)))).collect();
+        let boilers: Vec<(PileKey, usize, DVec3, f64)> = self.furnaces.iter().filter(|(k, f)| steams(k, f)).map(|(k, _)| (*k, unkey(*k).body as usize, self.world.block_centre(engine::multiblocks::middle(&self.world, unkey(*k)).unwrap_or(unkey(*k))), reach(unkey(*k)))).collect();
         for c in self.clients.iter_mut().filter(|c| wants(c)) {
             let body = self.world.frame_at(c.phys.pos);
             let Some((k, ..)) = boilers.iter().find(|(_, b, p, reach)| *b == body && p.distance(c.phys.pos) <= *reach) else { continue };

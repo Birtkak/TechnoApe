@@ -1,0 +1,111 @@
+# A draft oxygen tank (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a steel bottle in green bands); made by tools/paint_clutter.py.
+colours = ["grass"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 0.5, 13.5]
+size = [12, 20, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.53, 13.5]
+size = [12, 20, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [10.0, 0.56, 13.5]
+size = [12, 20, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [10.0, 0.59, 13.5]
+size = [12, 20, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 75]
+
+[[part.boxes]]
+at = [12.0, 20.5, 14.5]
+size = [8, 2, 3]
+uv = [34, 75]
+
+[[part.boxes]]
+at = [12.0, 20.53, 14.5]
+size = [8, 2, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [12.0, 20.56, 14.5]
+size = [8, 2, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [22, 100]
+
+[[part.boxes]]
+at = [12.0, 20.59, 14.5]
+size = [8, 2, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 105]
+
+[[part.boxes]]
+at = [9.0, 4.0, 13.0]
+size = [14, 3, 6]
+uv = [22, 105]
+
+[[part.boxes]]
+at = [9.0, 4.03, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 114]
+
+[[part.boxes]]
+at = [9.0, 4.06, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 123]
+
+[[part.boxes]]
+at = [9.0, 4.09, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 132]
+
+[[part.boxes]]
+at = [9.0, 15.0, 13.0]
+size = [14, 3, 6]
+uv = [0, 141]
+
+[[part.boxes]]
+at = [9.0, 15.03, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 150]
+
+[[part.boxes]]
+at = [9.0, 15.06, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 159]
+
+[[part.boxes]]
+at = [9.0, 15.09, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 168]
+
+[[part.boxes]]
+at = [14.4, 22.0, 14.4]
+size = [3, 3, 3]
+uv = [40, 168]
+
+[[part.boxes]]
+at = [12.0, 25.0, 15.0]
+size = [8, 1, 2]
+uv = [0, 177]

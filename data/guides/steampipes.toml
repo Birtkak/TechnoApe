@@ -1,0 +1,27 @@
+# Steam in pipes (ADR 0453; steam ADR 0425, bursting 0427, lagging 0445; numbers docs/playing.md).
+title = "Steam pipes"
+group = "Steam"
+of = ["lagged pipe", "safety valve"]
+size = [5, 3, 3]
+floor = "grass"
+
+[[step]]
+text = "A pipe beside a boiler fills with steam once the boiler is hot."
+place = [{ at = [0, 0, 1], block = "portable boiler" }, { at = [1, 0, 1], to = [3, 0, 1], block = "copper pipe" }]
+state = [{ at = [0, 0, 1], state = "working" }]
+callout = [{ at = [2, 0, 1], text = "steam" }]
+
+[[step]]
+text = "The steam cools along the way and turns back to water. A lagged pipe keeps its heat longer."
+place = [{ at = [1, 0, 1], to = [3, 0, 1], block = "lagged pipe" }]
+callout = [{ at = [2, 0, 1], text = "lagged pipe" }]
+
+[[step]]
+text = "A copper pipe bursts over 16 bar, a pressure tank over 25."
+place = [{ at = [4, 0, 1], block = "pressure tank" }]
+callout = [{ at = [4, 0, 1], text = "25 bar" }, { at = [2, 0, 1], text = "16 bar" }]
+
+[[step]]
+text = "A safety valve touching the pipe lets steam out at 13 bar, so the line stays whole."
+place = [{ at = [2, 1, 1], block = "safety valve" }]
+callout = [{ at = [2, 1, 1], text = "safety valve" }]

@@ -1554,7 +1554,7 @@ grid = ["SCP", "WGW", " K "]
 key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
 out = ["grapple gun", 1]
 
-# The steel boiler's pieces (ADR 0402): 26 casings, the firebox, a safety valve in one casing's place and an intake in
+# The steel boiler's pieces (ADR 0402): 26 casings, its interface, a safety valve in one casing's place and an intake in
 # one or two others (ADR 0430).
 [[recipe]]
 name = "boiler casing"
@@ -1563,10 +1563,10 @@ key = { P = "steel plate" }
 out = ["boiler casing", 4]
 
 [[recipe]]
-name = "steel firebox"
-grid = ["PCP", "GBG", "PPP"]
-key = { P = "steel plate", C = "copper pipe", G = "iron plate", B = "portable boiler" }  # G: the grate, iron bars (no gears)
-out = ["steel firebox", 1]
+name = "steel boiler interface"
+grid = ["PUP", "GBG", "PPP"]
+key = { P = "steel plate", U = "pressure gauge", G = "iron plate", B = "portable boiler" }  # G: the grate, iron bars (no gears)
+out = ["steel boiler interface", 1]
 
 [[recipe]]
 name = "safety valve"
@@ -1579,6 +1579,12 @@ name = "boiler intake"
 grid = ["P", "C"]
 key = { P = "copper pipe", C = "boiler casing" }
 out = ["boiler intake", 1]
+
+[[recipe]]
+name = "shaft outlet"
+grid = ["S", "C"]
+key = { S = "wooden shaft", C = "boiler casing" }
+out = ["shaft outlet", 1]
 
 # The steel boiler's generator (ADR 0434): two dynamos on a casing, wired together (taste default).
 [[recipe]]

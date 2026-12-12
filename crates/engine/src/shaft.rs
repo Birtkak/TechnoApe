@@ -188,9 +188,10 @@ pub fn joins(id: u16, d: IVec3) -> bool {
 /// Whether parts `a` and `b`, one grid step `d` from `a`, are joined: each one joins that way (anything not a part,
 /// nothing). The networks' rule, and `links::linked`'s for shafts.
 pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
-    // (a load formed in a multiblock, the steel boiler's generator, is joined to the heart only: no shaft runs on out of it, ADR 0434)
-    let inner = |x: u16, y: u16| !(SHAFTS.of(x).is_some_and(Part::load) && crate::multiblocks::formed(x).is_some()) || crate::multiblocks::heart(y).is_some_and(|h| h.2);
-    joins(a, d) && joins(b, -d) && inner(a, b) && inner(b, a)
+    // (a formed multiblock's engine and its loads, the steel boiler and its generators, are joined inside only, `networks`: no shaft runs
+    // on out of them, ADR 0434, 0455)
+    let inside = |x: u16| crate::multiblocks::formed(x).is_some() && matches!(SHAFTS.of(x).map(|p| p.kind), Some(Kind::Load { .. } | Kind::Engine { .. }));
+    joins(a, d) && joins(b, -d) && !inside(a) && !inside(b)
 }
 
 /// The networks of `cells` (each a part's cell and block): groups joined along their axles, on one body's face, as
@@ -198,6 +199,15 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
 /// whose step gears do not agree cannot turn: 0 for all of it, as one geared more than `GEARED` to one.
 pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
     let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &(b, _))| (b, k)).collect();
+    // (a formed multiblock's shaft parts turn with its heart wherever they stand on it: its works join them inside, ADR 0452)
+    let mut inside: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (i, &(b, m)) in cells.iter().enumerate() {
+        let Some((p, t, true)) = crate::multiblocks::heart(m) else { continue };
+        for j in p.cells(t).filter_map(|(d, _)| at.get(&Block { pos: b.pos + d, ..b }).copied()).filter(|&j| j != i && crate::multiblocks::formed(cells[j].1).is_some()) {
+            inside.entry(i).or_default().push(j);
+            inside.entry(j).or_default().push(i);
+        }
+    }
     let mut ratio: Vec<Option<f64>> = vec![None; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
@@ -208,12 +218,12 @@ pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
         let (mut net, mut todo, mut jammed) = (vec![k], vec![k], false);
         while let Some(i) = todo.pop() {
             let (b, m) = cells[i];
-            for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z] {
-                let Some(&j) = at.get(&Block { pos: b.pos + d, ..b }) else { continue };
-                if !linked(m, cells[j].1, d) {
-                    continue;
-                }
-                let r = ratio[i].unwrap_or(1.0) * end(m, d) / end(cells[j].1, -d);
+            let beside = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].into_iter().filter_map(|d| {
+                let &j = at.get(&Block { pos: b.pos + d, ..b })?;
+                linked(m, cells[j].1, d).then(|| (j, end(m, d) / end(cells[j].1, -d)))
+            });
+            for (j, geared) in beside.chain(inside.get(&i).into_iter().flatten().map(|&j| (j, 1.0))) {
+                let r = ratio[i].unwrap_or(1.0) * geared;
                 // (gears in a row past `GEARED`, up or down: too stiff to turn)
                 jammed |= !(1.0 / GEARED..=GEARED).contains(&r);
                 match ratio[j] {
@@ -288,16 +298,22 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
         (Kind::Load { torque, speed, follows }, Now::Load { share }) => share.clamp(0.0, 1.0) * if follows { torque * (omega * r / speed).min(1.0) } else { torque },
         _ => 0.0,
     }).sum();
+    // what the following loads take more for each rad/s gained within the step: taken at its end, so many of them on a light shaft settle
+    // instead of throwing it to and fro each step (the review: three generators gave 7500 W out of a boiler's 3000)
+    let stiff: f64 = parts.iter().map(|(p, n, r)| match (p.kind, n) {
+        (Kind::Load { torque, speed, follows: true }, Now::Load { share }) => r * r * share.clamp(0.0, 1.0) * torque / speed,
+        _ => 0.0,
+    }).sum();
     let friction: f64 = parts.iter().map(|p| p.0.friction * p.2).sum();
     let resist = load + friction;
     // standing, it starts only once the drive passes what holds it
     if omega <= 0.0 && drive <= resist {
         return (0.0, Ledger::default());
     }
-    let next = omega + (drive - resist) / inertia * dt;
+    let next = omega + (drive - resist) / (inertia + stiff * dt) * dt;
     if next >= 0.0 {
         let mean = 0.5 * (omega + next);
-        let l = Ledger { put: drive * mean * dt, used: load * mean * dt, friction: friction * mean * dt, spin: 0.5 * inertia * (next * next - omega * omega) };
+        let l = Ledger { put: drive * mean * dt, used: (load + stiff * (next - omega)) * mean * dt, friction: friction * mean * dt, spin: 0.5 * inertia * (next * next - omega * omega) };
         return (next, l);
     }
     // it stops within the step: the time to stop, at the mean speed omega / 2 over it; the rest of the step stands
@@ -486,21 +502,39 @@ mod tests {
         assert_eq!(nets.len(), 4, "{nets:?}");
     }
 
-    /// ADR 0434: the steel boiler's generator is a load joined to the boiler's heart only: its shaft does not run on out of the boiler,
-    /// to a shaft in line past it or beside it; a dynamo, no multiblock's piece, still takes a shaft on any of its four sides.
+    /// ADR 0434, 0455: the steel boiler and its generators are joined inside only: no shaft runs on out of either, whichever way it
+    /// lies; its outlet takes one on any face, and so does a dynamo, no multiblock's piece, on its four sides.
     #[test]
-    fn the_boilers_generator_is_joined_to_its_heart_only() {
+    fn a_formed_boiler_takes_a_shaft_at_its_outlets_only() {
         let id = |n: &str| BLOCKS.id(n);
-        let a = axis(id("steel boiler")).unwrap();
-        let shaft = if axis(id("wooden shaft")) == Some(a) { "wooden shaft" } else { "wooden shaft 1" };
-        let g = id("boiler generator");
-        assert!(part("boiler generator").load());
-        assert!(linked(g, id("steel boiler"), -a) && linked(id("steel boiler"), g, a), "the heart's axle");
-        assert!(!linked(g, id(shaft), a) && !linked(id(shaft), g, -a), "no shaft past it");
-        // (a firebox not formed is a heart placed, no boiler: no more than a shaft)
-        let firebox = if axis(id("steel firebox")) == Some(a) { "steel firebox" } else { "steel firebox 1" };
-        assert!(!linked(g, id(firebox), a) && !linked(id(firebox), g, -a), "no lone firebox past it");
-        assert!(linked(id("dynamo"), id(shaft), a));
+        for (d, shaft) in ["wooden shaft", "wooden shaft 1"].map(|n| (axis(id(n)).unwrap(), id(n))) {
+            for m in ["steel boiler", "steel boiler 1", "boiler generator"] {
+                assert!(part(m).load() || matches!(part(m).kind, Kind::Engine { .. }));
+                assert!(!linked(id(m), shaft, d) && !linked(shaft, id(m), -d), "{m}");
+            }
+            assert!(linked(id("boiler outlet"), shaft, d) && linked(id("dynamo"), shaft, d));
+        }
+        assert!(SHAFTS.of(id("steel boiler interface")).is_none(), "not formed, no part of a shaft");
+    }
+
+    /// The review: any number of generators on one boiler settle and share its power, never more work than its engine gives.
+    #[test]
+    fn many_generators_share_one_boiler() {
+        let (b, g) = (part("steel boiler"), part("boiler generator"));
+        for n in 1..=24 {
+            let mut parts = vec![(b, Now::Engine { steam: 1.0 }, 1.0)];
+            parts.extend((0..n).map(|_| (g, Now::Load { share: 1.0 }, 1.0)));
+            let mut w = 0.0;
+            for _ in 0..4000 {
+                w = step(w, &parts, 0.05).0;
+            }
+            for _ in 0..40 {
+                let (next, l) = step(w, &parts, 0.05);
+                assert!(next > 0.0 && (next / w - 1.0).abs() < 1e-3, "{n}: {w} then {next} rad/s");
+                assert!(l.used <= l.put && l.put / 0.05 <= 3001.0, "{n}: {l:?}");
+                w = next;
+            }
+        }
     }
 
     /// ADR 0434: the boiler's generator follows its speed (its torque times its rate, nothing standing), so a boiler at 40 % of its

@@ -17,7 +17,13 @@
 # layer of data/rocks.toml, lights every block that gives light, nature the rest. A new block with a model must be
 # listed (a test refuses one left under nature). An item not listed: tools if it has a `tool`, food if it `feeds`,
 # gear if it is worn or carried on the body (clothes, armour, packs, suits, tanks to breathe or fly by), else
-# materials.
+# materials. `hidden`: blocks in no list, states of something that is: a crop's stages (a potato or a carrot is
+# planted), the bare shape the blockcutter gives its material.
+hidden = [
+    "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot",
+    "ripe carrot", "dead crop", "cut block",
+]
+
 [tabs]
 tools = ["bucket", "water bucket", "telescope", "grapple gun", "minecart", "ore cart", "dev laser", "dev heat gun"]
 nature = ["fire"]
@@ -30,11 +36,10 @@ plants = [
     "broadleaf leaves", "jungle leaves", "acacia leaves", "birch leaves", "oak leaves", "pine leaves",
     "willow leaves", "palm leaves", "bamboo leaves", "rubber leaves", "shrub", "cactus", "coral", "spruce sapling",
     "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling",
-    "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "potato sprout", "young potato",
-    "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop",
+    "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling",
 ]
 building = [
-    "planks", "cut block", "glass", "green glass", "amber glass", "copper", "tin", "bronze", "iron", "steel", "lead",
+    "planks", "glass", "green glass", "amber glass", "copper", "tin", "bronze", "iron", "steel", "lead",
     "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
@@ -50,7 +55,7 @@ lights = ["electric lamp"]
 machines = [
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "conveyor", "portable boiler", "boiler casing", "steel firebox", "safety valve", "boiler intake", "generator", "gauge", "vent fan",
+    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "gauge", "vent fan",
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "steam digger", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
 ]

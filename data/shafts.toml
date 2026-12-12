@@ -103,17 +103,12 @@ friction = 5.0
 torque = 200.0
 speed = 0.75
 
-# The steel boiler (ADR 0402): a firebox alone and the boiler's two ends are only shafts; formed, its two cylinders give
-# eight times the portable boiler's, 3000 W, at the same speed.
+# The steel boiler (ADR 0402): its two cylinders give eight times the portable boiler's, 3000 W, at the same speed. No shaft joins it but
+# at its parts.
+# An outlet (ADR 0452): the boiler's shaft brought out anywhere on it, to a shaft on any of its faces.
 [[part]]
-block = "steel firebox"
-kind = "shaft"
-inertia = 1.0
-friction = 1.0
-
-[[part]]
-block = "boiler axle"
-kind = "shaft"
+block = "boiler outlet"
+kind = "gearbox"
 inertia = 1.0
 friction = 1.0
 
@@ -126,7 +121,7 @@ torque = 8000.0
 speed = 1.5
 
 # The steel boiler's generator (ADR 0434): a load on the boiler's own shaft, sized to hold a full boiler at its best point. With
-# the boiler's friction (20) and its own, and the other axle end's (1), 3985 N m holds it at 0.753 rad/s, just past `speed`, so
+# the boiler's friction (20) and its own, and a shaft outlet's (1), 3985 N m holds it at 0.753 rad/s, just past `speed`, so
 # the generator runs at its full rate: 3000 W of shaft, 2500 W by wire (data/power.toml). It `follows` its speed, as a generator's
 # back-EMF does: below `speed` it takes its torque times its rate and gives its watts times its rate squared, so short of steam it
 # turns slower and gives less (half fed about 1100 W at 0.5 rad/s), never nothing. Asked for a share of its power (ADR 0438), it takes that share, and past `speed` only the power it gives (a full boiler asked for all of it settles at 0.79 rad/s).

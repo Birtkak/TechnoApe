@@ -371,8 +371,10 @@ pub(crate) struct App {
     pub(crate) ghost_of: Option<(Shape, [u8; 4])>,
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
-    /// And the cells a multiblock still wants, outlined beside it while one of its pieces is in hand (ADR 0429).
-    pub(crate) ghost_missing: Vec<Block>,
+    /// The machine still to build that shows (ADR 0455): its other cells, the block each wants and what it holds (`multiblocks::plan`), and
+    /// its interface while only held; and the interface last aimed at.
+    pub(crate) ghost_plan: Vec<(Block, u16, engine::multiblocks::Holds)>,
+    pub(crate) ghost_site: Option<Block>,
     pub(crate) ghost_n: u32,
     /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be
     /// written again, and its vertex count.

@@ -1,8 +1,9 @@
 # Steel: the bellows' and the blast furnace's guide (ADR 0399; numbers data/shafts.toml and data/recipes.toml). The line lies at
 # turn 0, along z; the furnace stands beside the bellows, not at their shaft's end.
-title = "Bellows and blast furnace"
+title = "Steel"
+group = "Fire and metal"
 of = ["bellows", "blast furnace", "steel ingot", "steel plate"]
-size = [5, 3, 4]
+size = [4, 3, 3]
 floor = "grass"
 
 [[step]]
@@ -29,7 +30,7 @@ state = [
     { at = [2, 0, 2], state = "working" },
 ]
 highlight = [[2, 0, 2]]
-callout = [{ at = [2, 0, 2], text = "1 iron: 1 steel" }]
+callout = [{ at = [2, 0, 2], from = ["iron ingot", "charcoal"], to = ["steel ingot"] }]
 
 [[step]]
 text = "A chute over the furnace feeds it and stands in its stack's place. Without bellows the furnace still does all a bloomery does."

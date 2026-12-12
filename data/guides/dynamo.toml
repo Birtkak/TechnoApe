@@ -1,7 +1,8 @@
 # The dynamo's guide (ADR 0402; its numbers data/shafts.toml and data/power.toml). The line lies at turn 0, along z.
 title = "Dynamo"
+group = "Electricity"
 of = ["dynamo", "copper cable", "thick cable", "bus bar", "electric lamp", "vacuum pump", "vacuum tube", "circuit"]
-size = [4, 3, 4]
+size = [4, 3, 3]
 floor = "grass"
 
 [[step]]
@@ -30,8 +31,8 @@ highlight = [[2, 0, 2]]
 callout = [{ at = [2, 0, 2], text = "up to 3600 W" }]
 
 [[step]]
-text = "The vacuum pump runs by wire. Right click it: an open tube in, a vacuum tube out. Two of them, solder and wire on planks make the first circuit."
+text = "The vacuum pump runs by wire. {place} on it: an open tube in, a vacuum tube out. Two of them, solder and wire on planks make the first circuit."
 place = [{ at = [3, 0, 2], block = "vacuum pump" }]
 state = [{ at = [3, 0, 2], state = "working" }]
 highlight = [[3, 0, 2]]
-callout = [{ at = [3, 0, 2], text = "100 W" }]
+callout = [{ at = [3, 0, 2], from = ["open tube"], to = ["vacuum tube"], text = "takes 100 W" }]

@@ -202,7 +202,7 @@ leaves = load("musicholder-walking-on-leaves-260279")
 steps = onsets(leaves, 0.4, 16, floor_db=-36.0)
 # the leaves: the plants' step and the grass's, eight steps each, every other one (both spread over the walk)
 takes("step.plant", leaves, steps[0::2], 0.4, 0.12, "musicholder-walking-on-leaves-260279", stops=steps)
-takes("step.grass", leaves, steps[1::2], 0.4, 0.12, "musicholder-walking-on-leaves-260279", stops=steps)
+takes("step.grass", leaves, steps[1::2], 0.4, 0.12, "musicholder-walking-on-leaves-260279", stops=steps)  # (then tools/grass-steps.py, once, ADR 0454)
 
 # ===== the second set (2026-12-10) =====
 

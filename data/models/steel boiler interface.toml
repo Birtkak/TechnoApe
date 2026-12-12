@@ -1,0 +1,73 @@
+# A draft steel boiler interface (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted steel block, a fire door, a dial and a valve wheel on the brass plate on its front); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.0, -1.0]
+size = [28, 28, 1]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [5.0, 4.0, -2.0]
+size = [22, 12, 1]
+uv = [58, 64]
+
+[[part.boxes]]
+at = [7.0, 6.0, -2.4]
+size = [18, 8, 1]
+uv = [0, 93]
+
+[[part.boxes]]
+at = [9.0, 5.6, -3.0]
+size = [1, 9, 1]
+uv = [38, 93]
+
+[[part.boxes]]
+at = [13.0, 5.6, -3.0]
+size = [1, 9, 1]
+uv = [42, 93]
+
+[[part.boxes]]
+at = [17.0, 5.6, -3.0]
+size = [1, 9, 1]
+uv = [46, 93]
+
+[[part.boxes]]
+at = [21.0, 5.6, -3.0]
+size = [1, 9, 1]
+uv = [50, 93]
+
+[[part.boxes]]
+at = [5.0, 18.0, -3.0]
+size = [10, 10, 2]
+uv = [54, 93]
+
+[[part.boxes]]
+at = [6.0, 19.0, -3.4]
+size = [8, 8, 1]
+uv = [78, 93]
+
+[[part.boxes]]
+at = [18.0, 22.0, -3.0]
+size = [9, 2, 1]
+uv = [96, 93]
+
+[[part.boxes]]
+at = [21.5, 18.5, -3.2]
+size = [2, 9, 1]
+uv = [116, 93]
+
+[[part.boxes]]
+at = [21.0, 21.5, -3.8]
+size = [3, 3, 3]
+uv = [0, 105]

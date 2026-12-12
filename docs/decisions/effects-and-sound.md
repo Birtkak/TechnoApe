@@ -303,6 +303,12 @@ the wind by strength only), `rustle` (wind in grass), `cave` and `cave.drip`, `t
 Open: all levels and the assignments are taste defaults nobody has heard yet. Playing the eleven waiting rows
 needs client code (0447).
 
+### The grass step is soft, not hollow [0454, 2026-12-12]
+The developer: the grass walk sounds hollow. Measured: the eight takes, cut from dry leaves (0446), had nothing under 300 Hz, up to
+97 % of a take at 500 to 1800 Hz (a knock on a box) and clicks 20 to 30 times their mean. `tools/grass-steps.py` holds the clicks
+down, takes the box out, rolls off the hiss over 9 kHz and puts a soft puff at 70 to 240 Hz under each: now 26 to 38 % low, 0 to 3 %
+box (one take 16 %), clicks at most 14 times the mean, all eight equally loud. Open, the developer's ear.
+
 ### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
 All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame.rs`'s sound block and
 `play.rs` `heard`; no wire, no server. Once a second `ambience::near` looks at 97 columns round the eye (rings

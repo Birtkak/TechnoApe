@@ -20,6 +20,7 @@ pub const WATER: u16 = u16::MAX;
 #[serde(deny_unknown_fields)]
 struct RawGuide {
     title: String,
+    group: String,
     #[serde(default)]
     of: Vec<String>,
     size: [i32; 3],
@@ -56,12 +57,25 @@ struct RawPut {
     block: String,
 }
 
-/// Text standing beside cell `at`, a line drawn to the cell.
+/// Text standing beside cell `at`, a line drawn to the cell; over it, as pictures, what goes in there (`from`) and what comes of it
+/// (`to`), each an item's name, with its count before it if more than one ("3 stick").
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Callout {
     pub at: [i32; 3],
+    #[serde(default)]
     pub text: String,
+    #[serde(default)]
+    pub from: Vec<String>,
+    #[serde(default)]
+    pub to: Vec<String>,
+}
+
+/// An item and its count from a callout's "3 stick".
+pub fn counted(s: &str) -> Option<(u16, u32)> {
+    let items = &crate::items::ITEMS;
+    let split = s.split_once(' ').and_then(|(n, rest)| Some((items.named(rest)?, n.parse().ok()?)));
+    split.or_else(|| Some((items.named(s)?, 1)))
 }
 
 /// The model in cell `at` plays its state `state` ("" its rest) from this step on.
@@ -81,14 +95,21 @@ pub struct Step {
     pub callouts: Vec<Callout>,
     pub highlights: Vec<[i32; 3]>,
     pub states: Vec<SetState>,
+    /// Its changes are all made at once, with no fall: a multiblock forming.
+    pub formed: bool,
     /// Seconds it plays: its changes, then the time to read its text (or the file's `wait`).
     pub length: f32,
 }
+
+/// The groups of the guides' list, in its order.
+pub const GROUPS: [&str; 5] = ["Basics", "Fire and metal", "Machines", "Steam", "Electricity"];
 
 pub struct Guide {
     /// Its file's name: `/guide <name>`.
     pub name: String,
     pub title: String,
+    /// Which of `GROUPS` it is listed under.
+    pub group: usize,
     /// The blocks and items it is the guide of (their names).
     pub of: Vec<String>,
     /// Cells on x, y (up) and z; the floor lies under y = 0.
@@ -112,6 +133,7 @@ impl Guide {
         if raw.size.iter().any(|&s| !(1..=MAX_SIDE).contains(&s)) {
             return Err(format!("size {:?}: 1..{MAX_SIDE} cells an axis", raw.size));
         }
+        let group = GROUPS.iter().position(|g| *g == raw.group).ok_or_else(|| format!("group '{}': one of {GROUPS:?}", raw.group))?;
         if raw.step.is_empty() {
             return Err("no [[step]]".into());
         }
@@ -145,6 +167,11 @@ impl Guide {
             for c in s.callout.iter().map(|c| c.at).chain(s.highlight.iter().copied()).chain(s.state.iter().map(|c| c.at)) {
                 inside(c, "a callout, highlight or state").map_err(at)?;
             }
+            for c in &s.callout {
+                if let Some(n) = c.from.iter().chain(&c.to).find(|n| counted(n).is_none()) {
+                    return Err(at(format!("a callout's '{n}': no such item")));
+                }
+            }
             if s.text.trim().is_empty() {
                 return Err(at("no text".into()));
             }
@@ -152,22 +179,25 @@ impl Guide {
                 return Err(at(format!("wait {:?}: 0 to 60 seconds", s.wait.unwrap())));
             }
             let length = length(changes.len(), &s.text, s.wait);
-            steps.push(Step { text: s.text, changes, callouts: s.callout, highlights: s.highlight, states: s.state, length });
+            steps.push(Step { text: s.text, changes, callouts: s.callout, highlights: s.highlight, states: s.state, formed: false, length });
         }
-        Ok(Guide { name: name.into(), title: raw.title, of: raw.of, size: raw.size, floor, steps })
+        Ok(Guide { name: name.into(), title: raw.title, group, of: raw.of, size: raw.size, floor, steps })
     }
 
     /// The guide drawn from multiblock `p`'s row (ADR 0429): named as the row with hyphens, of its placed pieces that are items; a
-    /// step a layer from the bottom, one that marks its ports and what each takes, and a last one with every cell formed.
+    /// step a layer from the bottom, one that marks its ports and sets in each the other piece it takes, one with every cell
+    /// formed, and its row's own lines on how it is run. A cell of floor lies free all round it.
     pub fn of_pattern(p: &crate::multiblocks::Pattern, blocks: &Registry) -> Guide {
-        let name = |m: u16| blocks.get(m).map_or("?".to_string(), |d| d.name.clone());
-        let (lo, hi) = p.cells(0).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
-        // (the pattern's up is the guide's y)
-        let cell = |d: IVec3| [d.x - lo.x, d.z - lo.z, d.y - lo.y];
-        let step = |text: String, changes: Vec<Change>, callouts: Vec<Callout>, highlights: Vec<[i32; 3]>| Step { length: length(changes.len(), &text, None), text, changes, callouts, highlights, states: Vec::new() };
+        let name = |m: u16| blocks.get(m).and_then(|d| blocks.get(d.upright())).map_or("?".to_string(), |d| d.name.clone());
+        // (turned so its front is on a side the picture shows)
+        let t = if p.turns() == 4 { 2 } else { 0 };
+        let (lo, hi) = p.cells(t).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
+        // (the pattern's up is the guide's y, the grid's j its x and its i its z, as a cell's model has them)
+        let cell = |d: IVec3| [d.y - lo.y + 1, d.z - lo.z, d.x - lo.x + 1];
+        let step = |text: String, changes: Vec<Change>, callouts: Vec<Callout>, highlights: Vec<[i32; 3]>| Step { length: length(changes.len(), &text, None), text, changes, callouts, highlights, states: Vec::new(), formed: false };
         let mut steps = Vec::new();
         for z in lo.z..=hi.z {
-            let mut layer: Vec<(IVec3, u16)> = p.cells(0).filter(|(d, _)| d.z == z).map(|(d, ps)| (d, ps[0].placed(0))).collect();
+            let mut layer: Vec<(IVec3, u16)> = p.cells(t).filter(|(d, _)| d.z == z).map(|(d, ps)| (d, ps[0].placed(t))).collect();
             layer.sort_by_key(|(d, _)| (d.y, d.x));
             let mut counts: Vec<(u16, usize)> = Vec::new();
             for &(_, m) in &layer {
@@ -176,23 +206,39 @@ impl Guide {
                     None => counts.push((m, 1)),
                 }
             }
-            let list = counts.iter().map(|&(m, n)| format!("{n} x {}", name(m))).collect::<Vec<_>>().join(", ");
-            let heart = layer.iter().find(|c| c.0 == IVec3::ZERO).map(|c| Callout { at: cell(c.0), text: format!("the heart: {}", name(c.1)) });
-            steps.push(step(format!("Layer {} of {}, from the bottom: {list}.", z - lo.z + 1, hi.z - lo.z + 1), layer.iter().map(|&(d, m)| (cell(d), m)).collect(), heart.into_iter().collect(), Vec::new()));
+            let list = counts.iter().map(|&(m, n)| format!("{n} {}", name(m))).collect::<Vec<_>>().join(" and ");
+            let heart = layer.iter().find(|c| c.0 == IVec3::ZERO).map(|c| Callout { at: cell(c.0), text: name(c.1), from: Vec::new(), to: Vec::new() });
+            steps.push(step(format!("Layer {} of {}: {list}.", z - lo.z + 1, hi.z - lo.z + 1), layer.iter().map(|&(d, m)| (cell(d), m)).collect(), heart.into_iter().collect(), Vec::new()));
         }
-        let ports: Vec<([i32; 3], String)> = p.cells(0).filter(|(_, ps)| ps.len() > 1).map(|(d, ps)| (cell(d), ps.iter().map(|q| name(q.placed(0))).collect::<Vec<_>>().join(" or "))).collect();
-        if !ports.is_empty() {
-            let text = "A marked cell is a port: it takes any one of the pieces named, and the machine is the same either way but for that piece.";
-            steps.push(step(text.into(), Vec::new(), ports.iter().map(|(at, t)| Callout { at: *at, text: t.clone() }).collect(), ports.iter().map(|p| p.0).collect()));
+        // (a port's first piece is the plain one the layers were built of; of the others one each, on the sides the picture shows, in the
+        // middle of the top, then further down: cells with one side open, a bottom lying on the ground)
+        let ports = |d: IVec3| p.cells(t).find(|c| c.0 == d).map_or(&[][..], |c| c.1).iter().skip(1);
+        let held = |d: IVec3| p.cells(t).any(|c| c.0 == d);
+        let mut spots: Vec<IVec3> = p.cells(t).map(|c| c.0).filter(|&d| {
+            let open = |s: IVec3| !held(d + s);
+            ports(d).len() > 0 && !open(IVec3::NEG_X) && !open(IVec3::NEG_Y) && [IVec3::X, IVec3::Y, IVec3::Z].into_iter().filter(|s| open(*s)).count() == 1
+        }).collect();
+        spots.sort_by_key(|d| (-d.z, -d.y, d.x));
+        let mut parts: Vec<(IVec3, &crate::multiblocks::Piece)> = Vec::new();
+        for d in spots {
+            parts.extend(ports(d).find(|q| parts.iter().all(|o| o.1.placed != q.placed)).map(|q| (d, q)));
         }
-        let formed = p.cells(0).map(|(d, ps)| (cell(d), ps[0].formed(0))).collect();
-        steps.push(step(format!("Every cell holding its piece, it becomes the {} at once; one piece taken away turns the rest back.", p.name), formed, Vec::new(), Vec::new()));
+        if !parts.is_empty() {
+            let text = "Swap any outer casing for a part: as many as you like, wherever you like. It stays one machine.";
+            let calls = parts.iter().map(|(d, q)| Callout { at: cell(*d), text: name(q.placed(t)), from: Vec::new(), to: Vec::new() }).collect();
+            steps.push(step(text.into(), parts.iter().map(|(d, q)| (cell(*d), q.placed(t))).collect(), calls, Vec::new()));
+        }
+        let formed: Vec<Change> = p.cells(t).map(|(d, ps)| (cell(d), parts.iter().find(|o| o.0 == d).map_or(&ps[0], |o| o.1).formed(t))).collect();
+        // (formed all at once, as in the world: no cell falls in again)
+        let text = format!("With its last piece in place it is a {}. Take one piece out and it stops until you put one back.", p.name);
+        steps.push(Step { formed: true, length: length(0, &text, None), ..step(text, formed, Vec::new(), Vec::new()) });
+        steps.extend(p.guide.iter().map(|t| step(t.clone(), Vec::new(), Vec::new(), Vec::new())));
         let mut of: Vec<String> = p.cells.iter().flat_map(|c| c.1.iter().map(|q| name(q.placed[0]))).filter(|n| crate::items::ITEMS.named(n).is_some()).collect();
         of.sort();
         of.dedup();
         let size = hi - lo + IVec3::ONE;
         let title = p.name[..1].to_uppercase() + &p.name[1..];
-        Guide { name: p.name.replace(' ', "-"), title, of, size: [size.x, size.z, size.y], floor: None, steps }
+        Guide { name: p.name.replace(' ', "-"), title, of, group: GROUPS.iter().position(|g| *g == "Steam").unwrap(), size: [size.y + 2, size.z, size.x + 2], floor: blocks.placeable().find(|d| d.name == "grass").map(|d| d.id), steps }
     }
 
     /// The diorama `t` seconds into step `k` (a later step's `t` past its end holds it at its end): every earlier
@@ -203,7 +249,7 @@ impl Guide {
         for (j, step) in self.steps.iter().enumerate().take(k + 1) {
             let now = if j < k { f32::INFINITY } else { t };
             for (i, &(c, id)) in step.changes.iter().enumerate() {
-                let from = i as f32 * EVERY;
+                let (from, fall) = if step.formed { (0.0, 0.0) } else { (i as f32 * EVERY, FALL) };
                 if now < from {
                     break;
                 }
@@ -211,7 +257,7 @@ impl Guide {
                     s.cells.remove(&c);
                     s.states.remove(&c);
                 } else {
-                    s.cells.insert(c, (id, ((now - from) / FALL).min(1.0)));
+                    s.cells.insert(c, (id, if fall == 0.0 { 1.0 } else { ((now - from) / fall).min(1.0) }));
                 }
             }
             // (the states come once the last change has landed, not when its slot opened)
@@ -259,6 +305,8 @@ impl Guides {
                 out.push(Guide::of_pattern(p, blocks));
             }
         }
+        // (the list's order: by group, then title, the keys' guide first of all)
+        out.sort_by_key(|g| (g.group, g.name != "controls", g.title.to_lowercase()));
         (Guides(out), errs)
     }
 
@@ -280,6 +328,7 @@ mod tests {
 
     const SMALL: &str = r#"
 title = "Two stones"
+group = "Basics"
 of = ["granite"]
 size = [3, 2, 3]
 floor = "dirt"
@@ -314,7 +363,10 @@ wait = 1.0
         let bad = |from: &str, to: &str| Guide::parse("x", &SMALL.replace(from, to), &BLOCKS).err().unwrap_or_default();
         assert!(bad("to = [2, 0, 1]", "to = [3, 0, 1]").contains("outside"), "{}", bad("to = [2, 0, 1]", "to = [3, 0, 1]"));
         assert!(bad("block = \"granite\"", "block = \"cheese\"").contains("cheese"));
+        assert!(bad("text = \"this one\"", "from = [\"3 cheese\"]").contains("3 cheese"));
+        assert_eq!((counted("3 stick"), counted("stick")), (crate::items::ITEMS.named("stick").map(|i| (i, 3)), crate::items::ITEMS.named("stick").map(|i| (i, 1))));
         assert!(bad("size = [3, 2, 3]", "size = [0, 2, 3]").contains("size"));
+        assert!(bad("group = \"Basics\"", "group = \"Cheese\"").contains("Cheese"));
         assert!(bad("wait = 1.0", "wiat = 1.0").contains("wiat"), "an unknown key is an error");
         assert!(bad("wait = 1.0", "wait = -1.0").contains("wait"), "a wait under 0 is refused");
         assert!(bad("wait = 1.0", "wait = nan").contains("wait"), "and not a number");
@@ -360,16 +412,17 @@ wait = 1.0
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides");
         let (gs, _) = Guides::load(&dir, &BLOCKS);
         let g = gs.named("steel-boiler").unwrap();
-        assert_eq!((g.title.as_str(), g.size, g.steps.len()), ("Steel boiler", [3, 3, 3], 5));
+        assert_eq!((g.title.as_str(), g.size, g.steps.len()), ("Steel boiler", [5, 3, 5], 8));
         assert_eq!(gs.of("boiler casing").map(|g| g.name.as_str()), Some("steel-boiler"));
-        assert!(g.of.contains(&"steel firebox".to_string()) && g.of.contains(&"safety valve".to_string()));
-        assert!(g.steps[0].text.contains("8 x boiler casing") && g.steps[0].text.contains("1 x steel firebox"), "{}", g.steps[0].text);
+        assert!(g.of.contains(&"steel boiler interface".to_string()) && g.of.contains(&"safety valve".to_string()));
+        assert!(g.steps[0].text.contains("8 boiler casing") && g.steps[0].text.contains("1 steel boiler interface"), "{}", g.steps[0].text);
         let ports: Vec<&str> = g.steps[3].callouts.iter().map(|c| c.text.as_str()).collect();
-        assert!(ports.contains(&"boiler casing or safety valve") && ports.contains(&"boiler casing or boiler intake") && ports.contains(&"boiler casing or generator"), "{ports:?}");
+        assert!(ports.contains(&"safety valve") && ports.contains(&"boiler intake") && ports.contains(&"generator"), "{ports:?}");
         let last = g.scene(g.steps.len() - 1, f32::INFINITY);
         assert_eq!(last.cells.len(), 27);
-        assert_eq!(last.cells[&[1, 0, 1]].0, BLOCKS.id("steel boiler"));
-        assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler axle")).count(), 2);
+        assert_eq!(last.cells[&[2, 0, 3]].0, BLOCKS.id("steel boiler 2"), "its front on the side the picture shows");
+        assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler generator")).count(), 1, "one of each part");
+        assert!(g.scene(4, 0.0).cells.values().all(|c| c.1 == 1.0), "it forms at once");
     }
 
     /// The guides in data/guides/ all read, every block and item they are of exists, and every state they play is

@@ -2935,7 +2935,7 @@ colour = [0.58, 0.61, 0.65]
 metal = 0.6
 
 # The steel boiler (ADR 0402; its shape is its row of data/multiblocks.toml, ADR 0429; its pressure crates/engine/src/boiler.rs):
-# 26 casings, 3 x 3 x 3 round a steel firebox in the middle of the bottom layer, become one boiler, its shaft along the firebox's;
+# 26 casings behind and over a steel boiler interface, the middle of its front's bottom row (ADR 0455), become one boiler;
 # the casing over its middle may be a safety valve. A formed piece drops what was placed. `alike`: the block whose rows in
 # shafts.toml and recipes.toml a turned one follows.
 
@@ -2952,22 +2952,10 @@ pattern = "plain"
 
 [[block]]
 id = 374
-name = "steel firebox"
-model = "steel firebox"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 375
-name = "steel firebox 1"
-model = "steel firebox"
-turn = 1
-drops = "steel firebox"
+name = "steel boiler interface"
+was = ["steel firebox"]
+model = "steel boiler interface"
+turns = [375, 834, 835]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -2993,23 +2981,9 @@ id = 377
 name = "steel boiler"
 window = "crucible"
 model = "steel boiler"
-drops = "steel firebox"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 378
-name = "steel boiler 1"
-window = "crucible"
-model = "steel boiler"
-turn = 1
-drops = "steel firebox"
+drops = "steel boiler interface"
 alike = "steel boiler"
+turns = [378, 836, 837]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -3031,34 +3005,6 @@ colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
 [[block]]
-id = 380
-name = "boiler axle"
-model = "boiler axle"
-drops = "boiler casing"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 381
-name = "boiler axle 1"
-model = "boiler axle"
-turn = 1
-drops = "boiler casing"
-alike = "boiler axle"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
 id = 382
 name = "boiler valve"
 model = "boiler valve"
@@ -3071,7 +3017,7 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
-# A boiler intake (ADR 0430): a casing a pipe joins, in one of the two cells over the steel boiler's fire doors. Formed, the
+# A boiler intake (ADR 0430): a casing a pipe joins on any face, anywhere on the steel boiler (ADR 0452). Formed, the
 # boiler inlet is a cell of the pipes that holds a block of water, as a pressure tank does: the water the boiler boils.
 [[block]]
 id = 797
@@ -3113,7 +3059,7 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
-# A generator (ADR 0434): a casing with a dynamo's housing on it, in one of the steel boiler's axle ports. Formed, the boiler
+# A generator (ADR 0434): a casing with a dynamo's housing on it, anywhere on the steel boiler (ADR 0452). Formed, the boiler
 # generator is a load on the boiler's shaft and a dynamo of its wires (data/shafts.toml, data/power.toml); a load, it lies
 # along the way it is joined, so it needs no turned twin.
 [[block]]
@@ -5272,3 +5218,30 @@ sound = "dirt"
 colour = [0.70, 0.66, 0.42]
 colour2 = [0.52, 0.48, 0.28]
 pattern = "planks"
+
+# A shaft outlet (ADR 0452): a casing with a bearing in each face, anywhere on the steel boiler. Formed, the boiler outlet is an end
+# of its shaft (data/shafts.toml).
+[[block]]
+id = 832
+name = "shaft outlet"
+model = "shaft outlet"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 833
+name = "boiler outlet"
+model = "boiler outlet"
+drops = "shaft outlet"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"

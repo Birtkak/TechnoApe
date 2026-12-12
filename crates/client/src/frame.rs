@@ -605,11 +605,10 @@ impl App {
                             self.hook_seen(*by, *at);
                         }
                         if let engine::events::Event::Burst { at } = e {
-                            let mid = Block { pos: at.pos + glam::IVec3::Z, ..*at };
-                            for z in 0..3 {
+                            for z in 0..2 {
                                 self.fx.play(fx::id("boiler burst"), &fx::At::cell(&self.world, Block { pos: at.pos + glam::IVec3::Z * z, ..*at }, 0));
                             }
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(mid)), 1.0, 1.0, false);
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 1.0, false);
                         }
                         // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
                         // snap as it melts (ADR 0441)
@@ -824,7 +823,10 @@ impl App {
                         // (the cell is kept with it: once the boiler is gone its pattern no longer says where it was)
                         let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
                         if let Some(over) = valve {
-                            self.blowing.insert(b, over);
+                            // (its valve put in another place: the old one is quiet)
+                            if let Some(old) = self.blowing.insert(b, over).filter(|o| *o != over) {
+                                self.models.set_state(old, None);
+                            }
                             self.models.set_state(over, Some("working"));
                         } else if let Some(over) = self.blowing.remove(&b) {
                             self.models.set_state(over, None);
@@ -2591,7 +2593,17 @@ impl App {
             if self.ui_n > 0 {
                 rp.set_pipeline(&gpu.ui_pipeline);
                 rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
-                rp.draw(0..6, 0..self.ui_n);
+                // (a guide's picture lies over the rects before it and under those after, guide.rs)
+                let mut pic = self.guide.pic.borrow_mut();
+                pic.upload(&gpu.device, &gpu.queue, frame.texture.format());
+                let at = pic.place.map_or(self.ui_n, |p| (p.0 as u32).min(self.ui_n));
+                rp.draw(0..6, 0..at);
+                if at < self.ui_n {
+                    pic.draw(&mut rp, w() as f32, h() as f32);
+                    rp.set_bind_group(0, &gpu.bind, &[]);
+                    rp.set_pipeline(&gpu.ui_pipeline);
+                    rp.draw(0..6, at..self.ui_n);
+                }
             }
         }
         stamp(&mut enc, 7);

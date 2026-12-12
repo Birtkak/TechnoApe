@@ -1,0 +1,37 @@
+# The pump and the water's pipes (ADR 0453; the pump ADR 0402, pipes 0418; numbers docs/playing.md). The pond lies in the ground, a
+# block deep, with the pump over it; the line lies at turn 0, along z.
+title = "Pump and pipes"
+group = "Steam"
+of = ["pump", "copper pipe", "pressure tank"]
+size = [4, 5, 4]
+floor = "dirt"
+
+[[step]]
+text = "A pump lifts water. Set it over a pond, or up to 8 blocks above the water."
+place = [
+    { at = [0, 0, 2], to = [1, 0, 3], block = "water" },
+    { at = [0, 0, 0], to = [3, 0, 1], block = "grass" },
+    { at = [2, 0, 2], to = [3, 0, 3], block = "grass" },
+    { at = [1, 1, 2], block = "pump" },
+]
+callout = [{ at = [1, 1, 2], text = "pump" }]
+
+[[step]]
+text = "A turning shaft works it. The end of a portable boiler will do."
+place = [{ at = [1, 1, 1], block = "portable boiler" }]
+callout = [{ at = [1, 1, 1], text = "portable boiler" }]
+
+[[step]]
+text = "It also keeps that boiler full of water. Only the first bucket has to come from you."
+state = [{ at = [1, 1, 1], state = "working" }, { at = [1, 1, 2], state = "working" }]
+highlight = [[1, 1, 1]]
+
+[[step]]
+text = "Copper pipes carry the water on. They join face to face, and it climbs about 9 blocks above the pump."
+place = [{ at = [2, 1, 2], to = [3, 1, 2], block = "copper pipe" }, { at = [3, 2, 2], block = "copper pipe" }]
+callout = [{ at = [3, 2, 2], text = "copper pipe" }]
+
+[[step]]
+text = "A pressure tank holds a block of water, for when the pump stops."
+place = [{ at = [3, 3, 2], block = "pressure tank" }]
+callout = [{ at = [3, 3, 2], text = "pressure tank" }]

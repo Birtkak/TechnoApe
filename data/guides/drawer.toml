@@ -1,7 +1,8 @@
 # The wire drawer's guide (ADR 0399; its numbers data/shafts.toml and data/recipes.toml). The line lies at turn 0, along z.
 title = "Wire drawer"
+group = "Electricity"
 of = ["wire drawer", "copper wire"]
-size = [3, 2, 4]
+size = [3, 2, 3]
 floor = "grass"
 
 [[step]]
@@ -15,11 +16,11 @@ place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block 
 callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
 
 [[step]]
-text = "Right click it: a copper plate in, 2 coils of wire out. Wire over rubber makes copper cable, wire under glass the electric lamp."
+text = "{place} on it: a copper plate in, 2 coils of wire out. Wire over rubber makes copper cable, wire under glass the electric lamp."
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },
     { at = [1, 0, 2], state = "working" },
 ]
 highlight = [[1, 0, 2]]
-callout = [{ at = [1, 0, 2], text = "1 plate: 2 coils" }]
+callout = [{ at = [1, 0, 2], from = ["copper plate"], to = ["2 copper wire"] }]
