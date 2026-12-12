@@ -1007,7 +1007,9 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         assert!(s.clients[0].vitals.health < vitals::MAX || s.clients[0].vitals.dead.is_some(), "hurt");
         assert!(!s.furnaces.contains_key(&key(heart)));
         assert_eq!(s.shaft_speed(crusher), 0.0);
-        let casings: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| ["boiler casing", "boiler intake", "shaft outlet"].iter().any(|n| l.stack.item == BLOCKS.id(n))).map(|l| l.stack.n as u32).sum();
+        // (those lying, and those who stood by took up)
+        let left = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).map(|l| l.stack).chain(s.clients[0].slots.iter().flatten().copied());
+        let casings: u32 = left.filter(|t| ["boiler casing", "boiler intake", "shaft outlet"].iter().any(|n| t.item == BLOCKS.id(n))).map(|t| t.n as u32).sum();
         assert_eq!(casings, 13, "half its casings and parts");
     }
 }
