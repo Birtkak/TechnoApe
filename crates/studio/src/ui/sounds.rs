@@ -35,6 +35,8 @@ struct Import {
     base: String,
     /// The handle being dragged: 0 the start, 1 the end.
     grab: Option<usize>,
+    /// The row and recording it was cut from: Use writes over it.
+    replace: Option<(String, String)>,
 }
 impl Import {
     fn remake(&mut self) {
@@ -374,13 +376,26 @@ impl Sounds {
                     _ => 1.0,
                 };
                 let info = format!("{} Hz, {} channel{}, {:.0} ms", d.rate, d.channels, if d.channels == 1 { "" } else { "s" }, d.samples.len() as f32 / d.rate as f32 * 1000.0);
-                let mut im = Import { file: path.to_string(), src, info, m: Make::default(), peak, level: true, out: vec![], credit: Credit::default(), base: import::base_name(path), grab: None };
+                let mut im = Import { file: path.to_string(), src, info, m: Make::default(), peak, level: true, out: vec![], credit: Credit::default(), base: import::base_name(path), grab: None, replace: None };
                 im.remake();
                 self.stop();
                 self.import = Some(im);
             }
             Err(e) => app.refuse(format!("Sound not imported: {e}")),
         }
+    }
+
+    /// The shown take opened as an import that writes back over it, its credits kept.
+    fn recut(&mut self, app: &mut App) {
+        let Some(rel) = self.recorded.get(self.take).cloned() else { return };
+        self.begin_import(app, &format!("{REC}/{rel}"));
+        let Some(im) = self.import.as_mut() else { return };
+        let row = import::credit_row(&std::fs::read_to_string(import::CREDITS).unwrap_or_default(), &rel).and_then(|t| t.replace("[[credit]]", "").parse::<toml::Table>().ok()).unwrap_or_default();
+        let get = |k: &str| row.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        im.credit = Credit { file: rel.clone(), source: get("source"), licence: get("licence"), author: get("author"), title: get("title") };
+        (im.m.trim, im.level, im.m.keep_ends) = (false, false, true);
+        im.replace = self.open.clone().map(|row| (row, rel));
+        im.remake();
     }
 
     /// Use: the import written as this row's sound (or its next take) or as a base, its credits row with it;
@@ -399,7 +414,7 @@ impl Sounds {
             }
             format!("base/{b}.wav")
         } else {
-            match import::take_name(std::path::Path::new(REC), &row) {
+            match im.replace.clone().map(|r| r.1).or_else(|| import::take_name(std::path::Path::new(REC), &row)) {
                 Some(n) => n,
                 None => {
                     app.refuse(format!("Not used: {row} already has all {} takes. Remove one first.", import::TAKES + 1));
@@ -413,7 +428,13 @@ impl Sounds {
         }
         let path = format!("{REC}/{rel}");
         let old = std::fs::read_to_string(import::CREDITS).unwrap_or_default();
-        let credit = (rel.clone(), import::credit_row(&old, &rel), Credit { file: rel.clone(), ..im.credit.clone() }.row());
+        let was = import::credit_row(&old, &rel);
+        let mut new = Credit { file: rel.clone(), ..im.credit.clone() }.row();
+        // a row written over keeps what the form does not show
+        if let Some(id) = was.as_deref().and_then(|w| w.lines().find(|l| l.starts_with("id "))) {
+            new = format!("{new}{id}\n");
+        }
+        let credit = (rel.clone(), was, new);
         self.imports += 1;
         let name = format!("Import #{} {path}", self.imports);
         let mut w = Wrote { row: row.clone(), name: name.clone(), wav: (path.clone(), std::fs::read(&path).ok(), import::wav_bytes(&im.out)), credit, done: false };
@@ -489,14 +510,21 @@ impl Sounds {
             let _ = self.tx.send(Job::Rows(rows));
         }
         self.read_recordings();
+        // the same row text now sounds different: render (and play) it again
+        self.sent = None;
         app.check();
     }
 
     /// The import panel: the file's wave with the cut's handles, its making, its credits, and Use or Cancel.
     fn import_panel(&mut self, ui: &mut Ui, app: &mut App) {
         let row = self.open.clone();
+        // another row opened since Cut take: its recording is not written from here
+        if self.import.as_ref().is_some_and(|i| i.replace.as_ref().is_some_and(|r| Some(&r.0) != row.as_ref())) {
+            self.import = None;
+            return;
+        }
         let is_loop = self.doc().is_some_and(|d| d.s.is_loop());
-        let next_take = row.as_deref().and_then(|r| import::take_name(std::path::Path::new(REC), r));
+        let next_take = self.import.as_ref().and_then(|i| i.replace.clone()).map(|r| r.1).or_else(|| row.as_deref().and_then(|r| import::take_name(std::path::Path::new(REC), r)));
         let now = self.now;
         let head = self.head;
         let Some(im) = self.import.as_mut() else { return };
@@ -698,7 +726,7 @@ impl Sounds {
                                 (self.takes, self.err) = (t, None);
                                 self.take = self.take.min(self.takes.len().saturating_sub(1));
                                 // audition: every change plays at once (a loop going round takes it at its next lap)
-                                if (self.audition && !self.going_round) || std::mem::take(&mut self.play_new) {
+                                if std::mem::take(&mut self.play_new) || self.audition {
                                     self.play(app);
                                 }
                             }
@@ -765,11 +793,8 @@ impl Sounds {
         }
         let y = if self.in_cave { cave(x) } else { x.to_vec() };
         let (bus, reach) = self.row.as_ref().map_or((Bus::World, 24.0), |r| (r.bus, r.reach));
-        let a = self.audio.get_or_insert_with(|| {
-            let mut a = Audio::new();
-            a.open();
-            a
-        });
+        let a = self.audio.get_or_insert_with(Audio::for_audition);
+        a.hush();
         a.audition(&y, bus, self.distance, reach, if self.in_cave { 0.3 } else { 0.0 });
     }
     fn play(&mut self, app: &App) {
@@ -784,6 +809,9 @@ impl Sounds {
     fn stop(&mut self) {
         (self.going_round, self.head) = (false, None);
         self.queue.clear();
+        if let Some(a) = &mut self.audio {
+            a.hush();
+        }
     }
     /// Plays one after the other, a little apart.
     fn in_turn(&mut self, list: Vec<Vec<f32>>) {
@@ -796,6 +824,10 @@ impl Sounds {
         }
     }
     fn tick(&mut self, app: &App, ctx: &egui::Context) {
+        // the card opened with the page, so the first click is heard
+        if !app.quiet && self.audio.is_none() {
+            self.audio = Some(Audio::for_audition());
+        }
         while self.queue.front().is_some_and(|q| q.0 <= self.now) {
             let (_, x) = self.queue.pop_front().unwrap();
             self.out(app, &x);
@@ -927,14 +959,19 @@ impl Sounds {
                 }
             }
             look::tip(ui.toggle_value(&mut self.audition, "Audition"), "Every change plays at once (rendered beside the interface; the newest change wins)", "");
-            let state = if self.take_gen.busy() { "rendering…".to_string() } else { format!("rendered in {:.0} ms", self.ms) };
-            look::weak(ui, state);
+            if self.take_gen.busy() {
+                look::weak(ui, "rendering…");
+            }
         });
         if let Some(e) = &self.err {
             ui.label(RichText::new(format!("The game refuses this: {e}")).small().color(look::BAD));
         }
         if !self.recorded.is_empty() {
-            look::weak(ui, format!("The game plays the recording{} {} for this row, not the chain below (Ctrl+Z after an import takes it back).", if self.recorded.len() == 1 { "" } else { "s" }, self.recorded.join(", ")));
+            let n = self.recorded.len();
+            look::weak(ui, format!("{n} recording{}. Gain, reach and pitch on the right apply; Cut take trims the one shown.", if n == 1 { "" } else { "s" }));
+            if look::tip(ui.button(format!("Cut take {}…", self.take + 1)), "Open this recording to trim or level it; Use writes it back (Ctrl+Z undoes)", "").clicked() {
+                self.run(app, "recut");
+            }
         }
     }
 
@@ -1004,6 +1041,11 @@ impl Sounds {
             for k in 0..n {
                 if look::tip(look::chip(ui, self.take == k, &format!("{}", k + 1)), "Show and play this take: each draws its own spread", "").clicked() {
                     self.take = k;
+                    if let Some(t) = self.takes.get(k).cloned() {
+                        self.stop();
+                        self.going_round = self.doc().is_some_and(|d| d.s.is_loop());
+                        self.queue.push_back((self.now, t));
+                    }
                 }
             }
             ui.add_space(GAP);
@@ -1228,6 +1270,7 @@ impl Page for Sounds {
             Cmd::new("all", "Every take", "each take in turn").key(Modifiers::NONE, Key::T),
             Cmd::new("audition", "Audition on or off", "every change plays at once").key(Modifiers::NONE, Key::A),
             Cmd::new("mutate", "Mutate", "a wall of six variations of the chain's numbers").key(Modifiers::NONE, Key::M),
+            Cmd::new("recut", "Cut the shown take", "open this recording to trim or level it and write it back"),
             Cmd::new("save", "Save the sound", "rewrite only this row of data/sounds.toml (checked by the game's reader) and take it off the drafts list").key(Modifiers::COMMAND, Key::S),
             Cmd::new("undo", "Undo", "undo the last change to this sound").key(Modifiers::COMMAND, Key::Z),
             Cmd::new("redo", "Redo", "redo what was undone").key(Modifiers::COMMAND, Key::Y),
@@ -1312,6 +1355,7 @@ impl Page for Sounds {
             "audition" => self.audition = !self.audition,
             "mutate" => self.mutate(),
             "save" => self.save(app),
+            "recut" => self.recut(app),
             "undo" | "redo" => {
                 if let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) {
                     if id == "undo" {
@@ -1386,6 +1430,10 @@ impl Page for Sounds {
         self.wave_area(ui, look::split(ui, "wave", share, total));
         self.takes_row(ui);
         look::split_bar(ui, "wave", share, total);
+        // a recorded row's code layers and chain are not what is heard: not shown
+        if !self.recorded.is_empty() {
+            return;
+        }
         egui::ScrollArea::vertical().id_salt("sound work").auto_shrink([false, false]).show(ui, |ui| {
             self.layers(ui, app);
             ui.add_space(GAP * 0.5);
@@ -1468,7 +1516,7 @@ impl Page for Sounds {
                 }
             });
         }
-        if let Some(mut sec) = look::section(ui, "Starts") {
+        if let Some(mut sec) = self.recorded.is_empty().then(|| look::section(ui, "Starts")).flatten() {
             let ui = &mut *sec;
             look::weak(ui, "a ready chain, added to the stack");
             let mut pick = None;
@@ -1487,7 +1535,7 @@ impl Page for Sounds {
                 self.run(app, &format!("start:{n}"));
             }
         }
-        if let Some(mut sec) = look::section(ui, "Mutate") {
+        if let Some(mut sec) = self.recorded.is_empty().then(|| look::section(ui, "Mutate")).flatten() {
             let ui = &mut *sec;
             ui.horizontal(|ui| {
                 let r = ui.add_enabled(self.doc().is_some_and(|d| !d.s.chain.is_empty()), egui::Button::new("Mutate"));
