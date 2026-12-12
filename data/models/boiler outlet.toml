@@ -1,0 +1,115 @@
+# A draft boiler outlet (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted steel block with a shaft's end in a bronze bearing in each face); made by tools/paint_machines.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [-1.0, 9.0, 9.0]
+size = [1, 14, 14]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [32.0, 9.0, 9.0]
+size = [1, 14, 14]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [9.0, -1.0, 9.0]
+size = [14, 1, 14]
+uv = [30, 64]
+
+[[part.boxes]]
+at = [9.0, 32.0, 9.0]
+size = [14, 1, 14]
+uv = [30, 64]
+
+[[part.boxes]]
+at = [9.0, 9.0, -1.0]
+size = [14, 14, 1]
+uv = [86, 64]
+
+[[part.boxes]]
+at = [9.0, 9.0, 32.0]
+size = [14, 14, 1]
+uv = [86, 64]
+
+[[part]]
+name = "axle x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-2.5, 13.0, 13.0]
+size = [3, 6, 6]
+uv = [0, 92]
+
+[[part.boxes]]
+at = [31.5, 13.0, 13.0]
+size = [3, 6, 6]
+uv = [0, 92]
+
+[[part]]
+name = "axle y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, -2.5, 13.0]
+size = [6, 3, 6]
+uv = [18, 92]
+
+[[part.boxes]]
+at = [13.0, 31.5, 13.0]
+size = [6, 3, 6]
+uv = [18, 92]
+
+[[part]]
+name = "axle z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 13.0, -2.5]
+size = [6, 6, 3]
+uv = [42, 92]
+
+[[part.boxes]]
+at = [13.0, 13.0, 31.5]
+size = [6, 6, 3]
+uv = [42, 92]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "axle x", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle x", t = 4.0, turn = [360, 0, 0] },
+  { part = "axle y", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle y", t = 4.0, turn = [0, 360, 0] },
+  { part = "axle z", t = 0.0, turn = [0, 0, 0] },
+  { part = "axle z", t = 4.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

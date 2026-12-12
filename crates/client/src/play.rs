@@ -3917,7 +3917,13 @@ mod looked_tests {
         let b = w.block_at(w.bodies[0].centre + DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
         let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
         for (d, ps) in p.cells(0) {
-            w.set_block(Block { pos: b.pos + d, ..b }, ps[ps.len() - 1].placed(0));
+            // (a generator at both ends of its shaft, an intake over both doors)
+            let part = match (d.x.abs(), d.y.abs(), d.z) {
+                (1, 0, 0) => BLOCKS.id("generator"),
+                (0, 1, 1) => BLOCKS.id("boiler intake"),
+                _ => ps[0].placed(0),
+            };
+            w.set_block(Block { pos: b.pos + d, ..b }, part);
         }
         for (c, m) in engine::multiblocks::settle(&w, b) {
             w.set_block(c, m);

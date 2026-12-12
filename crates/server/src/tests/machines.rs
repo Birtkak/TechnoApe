@@ -409,7 +409,13 @@ fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: 
 
 /// The steel boiler of `steel_boiler`, each port's cell (its step from the heart) taking the piece `take` says, else a casing.
 fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
-    // (its row's ports take a casing first, a safety valve, an intake or a generator second)
+    // (each cell takes a casing first; a valve on top of the middle and intakes over the fire doors, as most build it)
+    let [i, j] = engine::edit::TURNS[turn];
+    let take = |d: glam::IVec3, m: u16| take(d, m) && match BLOCKS.get(m).unwrap().name.as_str() {
+        "safety valve" => d == glam::IVec3::new(0, 0, 2),
+        "boiler intake" => d.z == 1 && d.x.abs() + d.y.abs() == 1 && d.x * i + d.y * j == 0,
+        _ => true,
+    };
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
     let place: Vec<(Block, u16)> = p.cells(turn).map(|(d, ps)| (Block { pos: heart.pos + d, ..heart }, ps.iter().rev().find(|q| take(d, q.placed(turn))).unwrap_or(&ps[0]).placed(turn))).collect();
     let mut changed = place.clone();
@@ -996,6 +1002,30 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         let casings: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("boiler casing")).map(|l| l.stack.n as u32).sum();
         assert_eq!(casings, 13);
     }
+}
+
+/// ADR 0452: a part works wherever it stands on the boiler: an outlet in a side's corner turns the crusher on its shaft, and a
+/// generator in a top corner gives its power by wire.
+#[test]
+fn a_boilers_parts_work_in_any_casings_place() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 3, 6), ..air };
+    let at = |x: i32, y: i32, z: i32| Block { pos: heart.pos + glam::IVec3::new(x, y, z), ..heart };
+    let (out, gen, v, i) = (BLOCKS.id("shaft outlet"), BLOCKS.id("generator"), BLOCKS.id("safety valve"), BLOCKS.id("boiler intake"));
+    steel_boiler_with(&mut s, heart, 0, |d, m| m == out && d == glam::IVec3::new(1, 1, 1) || m == gen && d == glam::IVec3::new(-1, -1, 2) || m == v || m == i);
+    let shaft = ["wooden shaft", "wooden shaft 1"].map(|n| BLOCKS.id(n)).into_iter().find(|m| engine::shaft::axis(*m) == Some(glam::IVec3::Y)).unwrap();
+    let mut edits = vec![(at(1, 2, 1), shaft), (at(1, 3, 1), BLOCKS.id("crusher"))];
+    edits.extend((0..20).map(|k| (at(-1, -2 - k, 2), BLOCKS.id("electric lamp"))));
+    edits.iter().for_each(|&(b, m)| drop(s.world.set_block(b, m)));
+    s.note_shafts(&edits);
+    s.note_power(&edits);
+    wait(&mut s, 15.0);
+    let made = s.power_ledger().made;
+    wait(&mut s, 5.0);
+    assert!(s.shaft_speed(at(1, 3, 1)) > 0.3, "the crusher: {} rad/s", s.shaft_speed(at(1, 3, 1)));
+    let watts = (s.power_ledger().made - made) / 5.0;
+    assert!(watts > 800.0, "the lamps: {watts} W");
 }
 
 /// A steel boiler of the turned firebox (`steel firebox 1`) forms with its axle along the other axis, and its burst clears its 27

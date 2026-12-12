@@ -1,4 +1,4 @@
-# The parts of a shaft's line (ADR 0452; the parts ADR 0402; numbers data/shafts.toml). The line lies at turn 0, along z.
+# The parts of a shaft's line (ADR 0453; the parts ADR 0402; numbers data/shafts.toml). The line lies at turn 0, along z.
 title = "Gears and clutch"
 group = "Machines"
 of = ["step gear", "clutch", "flywheel"]

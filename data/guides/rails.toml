@@ -1,4 +1,4 @@
-# Rails and carts (ADR 0452; the rails ADR 0402; numbers docs/playing.md). A rail at turn 0 lies along z. A cart is no block, so
+# Rails and carts (ADR 0453; the rails ADR 0402; numbers docs/playing.md). A rail at turn 0 lies along z. A cart is no block, so
 # the diorama shows none.
 title = "Rails and carts"
 group = "Machines"

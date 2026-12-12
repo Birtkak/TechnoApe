@@ -925,6 +925,9 @@ def valve(m, y):
     m.box((10, y + 6, 14.8), (2, 6, 2), iron("post"))
     m.box((9, y + 12, 15), (20, 1, 2), iron("lever"))
     m.box((25, y + 7, 14), (4, 5, 4), iron("weight"))
+    # (and a vent in each side: lower down on the boiler the casing over it hides the rest)
+    for n, (at, wide) in enumerate([((-1.5, 11, 11), (2, 10, 10)), ((31.5, 11, 11), (2, 10, 10)), ((11, 11, -1.5), (10, 10, 2)), ((11, 11, 31.5), (10, 10, 2))]):
+        m.box(at, wide, lambda face, x, y, w, h: pc.R("wrought iron", 1) if 2 < x < 7 and 1 < y < 8 and y % 2 else bronze("vent")(face, x, y, w, h), share=f"vent {n // 2}")
 
 
 # what blows off when the pressure is up: played from its cell by the boiler's heat (client frame.rs)
@@ -965,47 +968,64 @@ def boiler_wall():
     return m.write("hematite", "nothing, the casing is a cube; its steam and whistle", more=BLOWS % (8.2, "steam leak", "steam.whistle"))
 
 
+# The steel boiler's parts (ADR 0452: one goes in any casing's place): a casing with what it does standing out of every face, so it needs no
+# turn; what stands out into the casings beside it is hidden in them. Placed and formed look alike (ADR 0450).
+def faces(m, name, out, size, paint, sink=0):
+    """A plate `size` px square on each face of the cube, standing `out` px out of it and `sink` px in it (two on one face sink apart)."""
+    lo = 16 - size / 2
+    for axis in range(3):
+        for n, u in enumerate([-out, 32 - sink]):
+            at, wide = [lo] * 3, [size] * 3
+            at[axis], wide[axis] = u, out + sink
+            m.box(tuple(at), tuple(wide), paint((name, axis, n)), share=f"{name} {axis}")
+
+
+def intake(name):
+    """A copper flange on every face, where a pipe joins it (ADR 0430)."""
+    m = Parts(name)
+    copper = lambda key: pc.metal(("intake", key[0]), ramp="copper nugget")
+    m.box((0, 0, 0), (32, 32, 32), casing)
+    faces(m, "stub", 2, 8, copper)
+    faces(m, "flange", 1, 14, copper, 1)
+    return m.write("hematite", "a riveted steel block with a copper pipe flange on each face")
+
+
 def boiler_intake():
-    """A boiler casing with a copper flange on one side, where a pipe joins it (ADR 0430)."""
-    m = Parts("boiler intake")
-    copper = lambda key: pc.metal(("intake", key), ramp="copper nugget")
-    m.box((0, 0, 0), (32, 32, 29), casing)
-    m.box((13, 13, 28.5), (6, 6, 2), copper("stub"))
-    m.box((11, 11, 30), (10, 10, 2), copper("flange"))
-    return m.write("hematite", "a riveted steel block with a copper pipe flange on one side")
-
-
-def boiler_inlet():
-    """Formed, the intake as it was placed, its flange on both faces across the axle (the inner one stands against the firebox's side of the
-    boiler, where nothing shows), so either side of the boiler has one without a twin for each."""
-    m = Parts("boiler inlet", turn=[0, -90, 0])
-    copper = lambda key: pc.metal(("inlet", key), ramp="copper nugget")
-    m.box((0, 0, 3), (32, 32, 26), casing)
-    for n, z in enumerate([0, 30]):
-        m.box((13, 13, 1.5 if n == 0 else 28.5), (6, 6, 2), copper(("stub", n)))
-        m.box((11, 11, z), (10, 10, 2), copper(("flange", n)))
-    return m.write("hematite", "a riveted steel block with a copper pipe flange on its outer side")
+    return intake("boiler intake") + intake("boiler inlet")
 
 
 def generator():
-    """A boiler casing with a dynamo's housing on one side: an iron round wound with copper, where the boiler's axle will turn it (ADR 0434)."""
-    m = Parts("generator")
-    iron = lambda key: pc.metal(("generator", key), ramp="wrought iron")
-    m.box((0, 0, 0), (32, 32, 25), casing)
-    m.box((7, 7, 24.5), (18, 18, 7), iron("housing"))
-    m.box((6, 6, 26.5), (20, 20, 3), windings("generator coil", True))
-    return m.write("hematite", "a riveted steel block with a dynamo's iron housing on one side")
+    """A dynamo's housing on every face: an iron round wound with copper (ADR 0434)."""
+    files = []
+    for name in ["generator", "boiler generator"]:
+        m = Parts(name)
+        iron = lambda key: pc.metal(("generator", key[0]), ramp="wrought iron")
+        m.box((0, 0, 0), (32, 32, 32), casing)
+        faces(m, "housing", 4, 18, iron)
+        faces(m, "coil", 2, 22, lambda key: windings("generator coil", True), 1)
+        files += m.write("hematite", "a riveted steel block with a dynamo's iron housing on each face")
+    return files
 
 
-def boiler_generator():
-    """Formed, the generator as it was placed, its housing on both faces along the axle (the inner one stands against the heart)."""
-    m = Parts("boiler generator", turn=[0, -90, 0])
-    iron = lambda key: pc.metal(("boiler generator", key), ramp="wrought iron")
-    m.box((7, 0, 0), (18, 32, 32), casing)
-    for n, (house, coil) in enumerate([(0.5, 2.5), (24.5, 26.5)]):
-        m.box((house, 7, 7), (7, 18, 18), iron(("housing", n)))
-        m.box((coil, 6, 6), (3, 20, 20), windings("boiler generator coil"))
-    return m.write("hematite", "a riveted steel block with a dynamo's iron housing on its outer side")
+def shaft_outlet():
+    """A bronze bearing in every face, the shaft's end in it: formed, they turn with the boiler's shaft (ADR 0452)."""
+    files = []
+    for name in ["shaft outlet", "boiler outlet"]:
+        m = Parts(name)
+        m.box((0, 0, 0), (32, 32, 32), casing)
+        faces(m, "bearing", 1, 14, lambda key: pc.metal(("bearing", key[0]), ramp="bronze"))
+        keys = []
+        for axis in range(3):
+            part = f"axle {'xyz'[axis]}"
+            m.part(part, [4, 4, 4])
+            for n, u in enumerate([-2.5, 31.5]):
+                at, wide = [13] * 3, [6] * 3
+                at[axis], wide[axis] = u, 3
+                m.box(tuple(at), tuple(wide), pc.wood("outlet end"), share=f"outlet end {axis}")
+            end = ", ".join("360" if a == axis else "0" for a in range(3))
+            keys += [f'  {{ part = "{part}", t = 0.0, turn = [0, 0, 0] }},', f'  {{ part = "{part}", t = 4.0, turn = [{end}] }},']
+        files += m.write("hematite", "a riveted steel block with a shaft's end in a bronze bearing in each face", more=working(keys, 4.0) if name == "boiler outlet" else "")
+    return files
 
 
 def boiler_axle():
@@ -1757,7 +1777,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + boiler_inlet() + generator() + boiler_generator() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_firebox() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + boiler_axle() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

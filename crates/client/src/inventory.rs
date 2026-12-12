@@ -1299,8 +1299,7 @@ impl App {
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
         let q = self.inv_query.to_lowercase();
-        // (not a block that drops another: an open door, a door's top half)
-        let named = ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q) && BLOCKS.get(i).is_none_or(|d| d.drops.is_none()));
+        let named = ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q));
         if self.crafting() {
             let mut v: Vec<u16> = named.collect();
             v.sort_by_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
@@ -1319,7 +1318,7 @@ impl App {
             return self.grid_items();
         }
         let q = self.inv_query.to_lowercase();
-        ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
+        ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
     }
 
     /// The viewer's first row in view: the grid's scroll on the crafting screen, its own in creative.

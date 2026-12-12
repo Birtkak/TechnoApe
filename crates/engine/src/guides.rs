@@ -208,14 +208,25 @@ impl Guide {
             let heart = layer.iter().find(|c| c.0 == IVec3::ZERO).map(|c| Callout { at: cell(c.0), text: name(c.1), from: Vec::new(), to: Vec::new() });
             steps.push(step(format!("Layer {} of {}: {list}.", z - lo.z + 1, hi.z - lo.z + 1), layer.iter().map(|&(d, m)| (cell(d), m)).collect(), heart.into_iter().collect(), Vec::new()));
         }
-        // (a port's first piece is the plain one the layers were built of, the last what it may take instead)
-        let ports: Vec<([i32; 3], u16)> = p.cells(0).filter(|(_, ps)| ps.len() > 1).map(|(d, ps)| (cell(d), ps[ps.len() - 1].placed(0))).collect();
-        if !ports.is_empty() {
-            let text = "The marked places take another piece too, if you want what it does. The rest stays as it is.";
-            let calls = ports.iter().map(|&(at, m)| Callout { at, text: name(m), from: Vec::new(), to: Vec::new() }).collect();
-            steps.push(step(text.into(), ports.clone(), calls, ports.iter().map(|p| p.0).collect()));
+        // (a port's first piece is the plain one the layers were built of; of the others one each, on the sides the picture shows, in the
+        // middle of the top, then further down: cells with one side open, a bottom lying on the ground)
+        let ports = |d: IVec3| p.cells(0).find(|c| c.0 == d).map_or(&[][..], |c| c.1).iter().skip(1);
+        let held = |d: IVec3| p.cells(0).any(|c| c.0 == d);
+        let mut spots: Vec<IVec3> = p.cells(0).map(|c| c.0).filter(|&d| {
+            let open = |s: IVec3| !held(d + s);
+            ports(d).len() > 0 && !open(IVec3::NEG_X) && !open(IVec3::NEG_Y) && [IVec3::X, IVec3::Y, IVec3::Z].into_iter().filter(|s| open(*s)).count() == 1
+        }).collect();
+        spots.sort_by_key(|d| (-d.z, -d.y, d.x));
+        let mut parts: Vec<(IVec3, &crate::multiblocks::Piece)> = Vec::new();
+        for d in spots {
+            parts.extend(ports(d).find(|q| parts.iter().all(|o| o.1.placed != q.placed)).map(|q| (d, q)));
         }
-        let formed: Vec<Change> = p.cells(0).map(|(d, ps)| (cell(d), ps[ps.len() - 1].formed(0))).collect();
+        if !parts.is_empty() {
+            let text = "Swap any outer casing for a part: as many as you like, wherever you like. It stays one machine.";
+            let calls = parts.iter().map(|(d, q)| Callout { at: cell(*d), text: name(q.placed(0)), from: Vec::new(), to: Vec::new() }).collect();
+            steps.push(step(text.into(), parts.iter().map(|(d, q)| (cell(*d), q.placed(0))).collect(), calls, Vec::new()));
+        }
+        let formed: Vec<Change> = p.cells(0).map(|(d, ps)| (cell(d), parts.iter().find(|o| o.0 == d).map_or(&ps[0], |o| o.1).formed(0))).collect();
         // (formed all at once, as in the world: no cell falls in again)
         let text = format!("With its last piece in place it is a {}. Take one piece out and it stops until you put one back.", p.name);
         steps.push(Step { formed: true, length: length(0, &text, None), ..step(text, formed, Vec::new(), Vec::new()) });
@@ -408,7 +419,7 @@ wait = 1.0
         let last = g.scene(g.steps.len() - 1, f32::INFINITY);
         assert_eq!(last.cells.len(), 27);
         assert_eq!(last.cells[&[2, 0, 2]].0, BLOCKS.id("steel boiler"));
-        assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler generator")).count(), 2);
+        assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler generator")).count(), 1, "one of each part");
         assert!(g.scene(4, 0.0).cells.values().all(|c| c.1 == 1.0), "it forms at once");
     }
 

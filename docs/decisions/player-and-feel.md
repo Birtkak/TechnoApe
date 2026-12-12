@@ -786,14 +786,20 @@ time (1.5 s + a character / 18, at most 8). `{act}` in a text is the key bound t
 The guide key (G, a binding) held 0.5 s over an item in the inventory or viewer (its tooltip says so) or the block
 looked at opens that thing's guide as a menu page; `/guide [name]` lists or opens one; the first guides are the
 crucible and the basic controls, with a multiblock template under `data/guides/templates/` (not loaded).
-The diorama is drawn on the CPU (client `guide.rs`): orthographic, z-buffered, at 3 UI pixels a pixel, from the
-blocks' paintings and the models' already-meshed quads, handed to the UI as a rect a run of one colour, because the
-frame and GPU code are shared by other sessions and a second GPU pass would need its own lights, GI and targets
-for a few hundred cells; the pixel look also fits the HUD. A model's state shows as rising embers and a warm
-flicker, not its effects, sound or light. Cost: about 1.8 ms of the frame thread a frame while a guide is open
-(docs/perf-debt.md).
-Open: the developer's taste on the look (CPU pixels against a real GPU view); a guide index page; opening a guide
-from a crucible's window closes the window (it is the inventory menu's exit).
+How it is drawn, and the screen round it: the next entry (0453). A model's state shows as rising embers and a warm flicker, not
+its effects, sound or light.
+Open: opening a guide from a crucible's window closes the window (it is the inventory menu's exit).
+
+### The ponder screen: a list, sharp scenes, what goes in and what comes out [0453, 2026-12-12]
+The developer (2026-12-11): make ponder cleaner, prettier and better laid out; the pictures were not clear; improve the showcases.
+- One screen: the guides in a list at the left under their groups (the one open lit), the scene, a bar a step long, the step's text
+  and Back, Pause, Next, Replay. `/guide` alone, or the guide key over nothing, opens the list.
+- The picture has the window's own pixels (`guide::Pic`), drawn on a worker in four bands (`Stage`), uploaded as a texture and laid
+  between the UI's rects; the frame thread only swaps a finished one in. It is framed on what the step shows.
+- A callout may show `from` and `to`, items with counts (`["3 malachite rubble"]`): what goes in, an arrow, what comes out.
+- A text says `{place}` for the place button, never "right click". Water in a scene lies in the ground, not on it.
+Alternatives rejected: the scene in the GPU's own pass (its lights, bounce light and targets for a few hundred cells).
+Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (docs/perf-debt.md, 0239's row).
 
 ## Chat, commands and the debug UI
 
@@ -1121,6 +1127,9 @@ booked as removed while it falls so the water ledger holds; the pourer sees it f
 Replaces: 0217's right click that poured a full bucket.
 
 ## No longer holds
+
+- 0239's diorama at 3 UI pixels a pixel, drawn on the frame thread and handed to the UI as rects: drawn on a worker at the window's
+  pixels (0453).
 - 0375: a log laid by the look, not the side clicked, and turned by the server from its copy of the player (no log could
   be stood up by it) [0381].
 - Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,

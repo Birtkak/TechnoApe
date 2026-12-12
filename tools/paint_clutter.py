@@ -1382,9 +1382,120 @@ def dev_tools():
     return written
 
 
+def heap(name, ramp, look, note, lift=0.0, glint=None):
+    """A small mound of crushed or powdered stuff, crumbs round its foot."""
+    m = Model(name)
+    paint = lambda key: (glinted(lump(ramp, lift), 0.06) if glint else lump(ramp, lift))((name, key))
+    for k, (x, y, z, w, h, d, t) in enumerate([(8, 0, 9, 16, 2, 14, 0), (10, 2, 10, 12, 2, 11, 25), (12, 4, 12, 8, 2, 8, 50), (14, 6, 14, 4, 1, 4, 10)]):
+        m.box((x, y, z), (w, h, d), paint(k), (0, t, 0))
+    for k, (x, z) in enumerate([(5, 12), (25, 17), (12, 25), (19, 6)]):
+        m.box((x, 0, z), (2, 1, 2), paint(("crumb", k)), (0, 30 * k, 0))
+    return m.write(look, note, item=0.5)
+
+
+def tank(name, ramp, look, note):
+    """A pressure bottle standing on its foot: a drum in two bands of its contents' colour, a valve on its neck."""
+    m = Model(name)
+    steel = lambda key: metal((name, key), None, "steel")
+    round_(m, 0.5, 12, 20, "drum", steel)
+    round_(m, 20.5, 8, 2, "shoulder", steel)
+    for k, y in enumerate([4, 15]):
+        round_(m, y, 14, 3, ("band", k), lambda key: metal((name, key), None, ramp))
+    m.box((14.4, 22, 14.4), (3, 3, 3), metal("neck", None, "bronze"))
+    m.box((12, 25, 15), (8, 1, 2), metal("valve", None, "copper nugget"))
+    return m.write(look, note, item=0.5)
+
+
+def chemistry():
+    """The items of Luna's and the electric age's chemistry, the telescope and the space suit, drawn as cubes of another block till
+    ADR 0452."""
+    written = []
+    for name, ramp, look, lift in [("crushed chalcopyrite", "gold nugget", "chalcopyrite", -1), ("crushed malachite", "malachite", "malachite", 0), ("crushed cassiterite", "tin pebble", "cassiterite", 0),
+                                   ("crushed hematite", "iron pebble", "hematite", 0), ("crushed galena", "lead pebble", "galena", 0)]:
+        written += heap(name, ramp, look, "a mound of crushed ore", lift, glint=True)
+    written += heap("rare earth oxide", "fired clay", "fresh regolith", "a mound of pale powder", 0.5)
+    written += heap("thorium oxide", "white petal", "kreep", "a mound of near white powder", 0.5)
+    written += heap("reduced ilmenite", "coal lump", "ilmenite", "dark metal sponge with bright iron in it", 1.5, glint=True)
+    for name, ramp, look, note in [("empty tank", "pebble", "iron-nickel", "a steel bottle, its bands bare"), ("water tank", "water", "ice", "a steel bottle in blue bands"),
+                                   ("hydrogen tank", "red petal", "coral", "a steel bottle in red bands"), ("oxygen tank", "meadow green", "grass", "a steel bottle in green bands")]:
+        written += tank(name, ramp, look, note)
+    # latex: a wooden bowl of it; rubber: a cured sheet rolled up
+    m = Model("latex")
+    for k in range(4):
+        m.box((8 + 0.02 * k, 0.03 * k, 13), (16, 5, 6), wood(("bowl", k)), (0, 45 * k, 0))
+        m.box((9.5, 4.2 + 0.03 * k, 13.5), (13, 1, 5), lump("white petal", 1.5)(("milk", k)), (0, 45 * k, 0))
+    written += m.write("snow", "a wooden bowl of white milk", item=0.45)
+    m = Model("rubber")
+    dull = lambda face, x, y, w, h: R("coal lump", 2.2 + 0.8 * rnd("rubber", face, x, y) + (0.8 if face == "top" else 0))
+    roll = lambda face, x, y, w, h: R("coal lump", 4 if int(math.hypot(x - 3.5, y - 3.5)) % 2 else 1.5)
+    m.box((6, 0, 12), (20, 8, 8), dull, sides={"+x": roll, "-x": roll})
+    m.box((6.5, 0.1, 19.5), (19, 1, 7), dull)
+    for k, x in enumerate([9, 21]):
+        m.box((x, -0.2, 11.8), (2, 9, 9), cord(("rubber", k)))
+    written += m.write("coal", "a sheet of black rubber, rolled and tied", item=0.45)
+    # the magnet: a horseshoe in red, its poles bare
+    m = Model("rare earth magnet")
+    red = lambda key: metal(("magnet", key), None, "red petal")
+    m.box((8, 0, 8), (16, 5, 6), red("back"))
+    for k, x in enumerate([8, 19]):
+        m.box((x + 0.1 - 0.2 * k, 0.05, 13.5), (5, 5, 8), red(k))
+        m.box((x + 0.2 - 0.4 * k, 0.1, 21), (5, 5, 5), metal(("pole", k), None, "tin"))
+    written += m.write("iron", "a red horseshoe, its poles bare metal", item=0.45)
+    # helium-3: a sealed glass flask, something glowing pale in it
+    m = Model("helium-3")
+    gas = lambda face, x, y, w, h: R("glint" if 1 < x < w - 2 and 2 < y < h - 2 and (x + y) % 3 else "water", 6.5)
+    m.box((12, 2, 12), (8, 14, 8), gas)
+    for k, y in enumerate([0, 15.5]):
+        m.box((11, y, 11), (10, 3, 10), metal(("cap", k), None, "bronze"))
+    m.box((14.5, 18.5, 14.5), (3, 3, 3), metal("tap", None, "steel"))
+    written += m.write("ice", "a glass flask of gas between two bronze caps", item=0.45)
+    # silicon: a boule, cut flat at one end
+    m = Model("silicon")
+    boule = crystal("flint", 0.5)
+    for k in range(4):
+        m.box((5 + 0.03 * k, 7 - 4, 16 - 1.65), (19, 8, 3), boule(("boule", k)), (45 * k, 0, 0))
+    m.box((24, 5.5, 14.5), (4, 3, 3), boule("seed"))
+    written += m.write("stone", "a grey crystal bar, drawn out to its seed", item=0.5)
+    # rocket propellant: the two bottles strapped together
+    m = Model("rocket propellant", 128)
+    for n, (x, ramp) in enumerate([(9, "red petal"), (23, "meadow green")]):
+        m.box((x - 5, 0, 11), (10, 22, 10), metal((n, "bottle"), None, "steel"))
+        m.box((x - 4, 22, 12), (8, 2, 8), metal((n, "top"), None, "steel"))
+        m.box((x - 5.5, 14, 10.5), (11, 4, 11), metal((n, "mark"), None, ramp))
+        m.box((x - 1, 24, 15), (2, 3, 2), metal((n, "outlet"), None, "copper nugget"))
+    m.box((9, 26, 15.2), (14, 2, 2), metal("joint", None, "copper nugget"))
+    m.box((13.5, 6, 10.2), (5, 3, 12), metal("clamp", None, "wrought iron"))
+    written += m.write("hematite", "a hydrogen and an oxygen bottle on one valve", item=0.6)
+    # the telescope: three draws of brass, leather round the first
+    m = Model("telescope")
+    glassy = lambda face, x, y, w, h: R("water", 6.5 if x + y < w else 4) if 0 < x < w - 1 and 0 < y < h - 1 else R("bronze", 5)
+    m.box((3, 4, 12), (13, 8, 8), lambda face, x, y, w, h: R("leather", 3.5 + rnd("tube", face, x, y)))
+    m.box((1, 3, 11), (3, 10, 10), metal("bell", None, "bronze"), sides={"-x": glassy})
+    m.box((15, 3.5, 11.5), (2, 9, 9), metal("ring", None, "bronze"))
+    m.box((17, 5, 13), (7, 6, 6), metal("draw", None, "bronze"))
+    m.box((24, 6, 14), (5, 4, 4), metal("last draw", None, "copper nugget"))
+    m.box((28.5, 5.5, 13.5), (2, 5, 5), metal("eyepiece", None, "wrought iron"))
+    written += m.write("copper", "a brass telescope drawn out, leather round its tube", item=0.6)
+    # the space suit, folded on its back: the body, arms at its sides, the helmet with its gold visor on top
+    m = Model("space suit", 128)
+    cloth = lambda key: lump("fat", 1.2)(("suit", key))
+    visor = lambda face, x, y, w, h: R("gold nugget", 7 if x + y < 4 else 4.5) if 0 < x < w - 1 and 0 < y < h - 1 else R("steel", 3)
+    m.box((10, 7, 12), (12, 12, 7), cloth("body"))
+    for k, x in enumerate([5.5, 21.5]):
+        m.box((x, 7.5, 13), (5, 11, 5), cloth(("arm", k)))
+        m.box((x - 0.25, 6, 12.75), (5, 2, 5), metal(("cuff", k), None, "steel"))
+    for k, x in enumerate([10.25, 16.25]):
+        m.box((x, 0, 12.5), (5, 8, 6), cloth(("leg", k)))
+    m.box((11, 19, 11), (10, 9, 9), cloth("helmet"), sides={"+z": visor})
+    m.box((12, 8, 8.5), (8, 12, 4), metal("pack", None, "steel"))
+    m.box((13, 11, 18.5), (6, 4, 1), metal("panel", None, "ember"))
+    written += m.write("snow", "a white suit, its gold visor up", item=0.8)
+    return written
+
+
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools() + chemistry()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
         m.box((x, 0.5, z), (6, 0, 5), leaf("fallen leaves", k), (0, 40 * k, 0))

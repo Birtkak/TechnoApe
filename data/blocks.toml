@@ -3071,7 +3071,7 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
-# A boiler intake (ADR 0430): a casing a pipe joins, in one of the two cells over the steel boiler's fire doors. Formed, the
+# A boiler intake (ADR 0430): a casing a pipe joins on any face, anywhere on the steel boiler (ADR 0452). Formed, the
 # boiler inlet is a cell of the pipes that holds a block of water, as a pressure tank does: the water the boiler boils.
 [[block]]
 id = 797
@@ -3113,7 +3113,7 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
-# A generator (ADR 0434): a casing with a dynamo's housing on it, in one of the steel boiler's axle ports. Formed, the boiler
+# A generator (ADR 0434): a casing with a dynamo's housing on it, anywhere on the steel boiler (ADR 0452). Formed, the boiler
 # generator is a load on the boiler's shaft and a dynamo of its wires (data/shafts.toml, data/power.toml); a load, it lies
 # along the way it is joined, so it needs no turned twin.
 [[block]]
@@ -5272,3 +5272,30 @@ sound = "dirt"
 colour = [0.70, 0.66, 0.42]
 colour2 = [0.52, 0.48, 0.28]
 pattern = "planks"
+
+# A shaft outlet (ADR 0452): a casing with a bearing in each face, anywhere on the steel boiler. Formed, the boiler outlet is one more end
+# of its shaft (data/shafts.toml).
+[[block]]
+id = 832
+name = "shaft outlet"
+model = "shaft outlet"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 833
+name = "boiler outlet"
+model = "boiler outlet"
+drops = "shaft outlet"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"

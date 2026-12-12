@@ -1,4 +1,4 @@
-# The campfire's guide (ADR 0452; its numbers data/recipes.toml, how it is lit docs/playing.md).
+# The campfire's guide (ADR 0453; its numbers data/recipes.toml, how it is lit docs/playing.md).
 title = "Campfire"
 group = "Basics"
 of = ["campfire", "bow drill", "tinder", "torch"]

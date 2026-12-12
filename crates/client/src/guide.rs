@@ -1,7 +1,7 @@
 //! The guide screen (ADR 0239): a guide of `data/guides/` (engine `guides.rs`) played as a small diorama, its
 //! blocks built up step by step, a line of text a step, callouts at cells. The diorama is drawn here on the CPU
 //! into a picture as sharp as the window, orthographic, from the blocks' paintings and the models' meshed quads
-//! (`models::Loaded`), z-buffered, by threads of its own; the GPU only lays it into the panel (`Stage`). The list of every guide stands at its left (ADR 0452). Held over a thing in the inventory or looked at, the guide key opens that thing's guide.
+//! (`models::Loaded`), z-buffered, by threads of its own; the GPU only lays it into the panel (`Stage`). The list of every guide stands at its left (ADR 0453). Held over a thing in the inventory or looked at, the guide key opens that thing's guide.
 use crate::app::App;
 use crate::hud;
 use crate::menu::Menu;

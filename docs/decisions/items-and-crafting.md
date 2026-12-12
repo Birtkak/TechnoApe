@@ -1662,6 +1662,25 @@ drum of a model over its 27 cells. Now every formed piece looks like the block t
 Alternatives rejected: forming nothing but the heart (the pieces would no longer say what they belong to, and old boilers
 would come apart).
 
+### Any outer casing of the steel boiler may be any part [0452, 2026-12-12]
+The developer (2026-12-11): a multiblock is built of casings, and any of them swaps for an intake, an outlet and so on; modular, as
+long as the pieces and the form are right. And (2026-12-12): no duplicate items, a real model or texture on everything.
+- The steel boiler's 25 outer casings each take a casing, `safety valve`, `boiler intake`, `shaft outlet` or `generator`, any number
+  of each (`data/multiblocks.toml`, letters C and A). The casing over the firebox, shut in, stays a casing. No part is required.
+- **`shaft outlet`** (a boiler casing and a wooden shaft; formed `boiler outlet`): one more end of the boiler's shaft, on every
+  open face. The two casings along the firebox's axle are still ends by themselves.
+- A shaft part formed in a multiblock is joined to its heart wherever it stands, at the heart's speed (`shaft::networks`).
+- The valve that blows is the highest one held; with none, the top middle casing whistles.
+- A part shows its fitting on every face, so it has no way to lie. Known look: one in a fire door's cell or under the chimney
+  stands through it.
+- **The lists hold each thing once**: `Items::shown`, what the tabs hold, is what every search and the recipe viewer list. A block
+  that drops another is a state of it and never shown; `hidden` in `data/items.toml` names the rest (a crop's stages, the bare cut
+  shape). Nothing was deleted: saves, `/give` and `/place` know them all.
+- **Everything listed has a model or a painting** (a test): the last 27 blocks and 22 items drawn by the shader's pattern or as
+  another block's cube were painted. Glass (clear) and fire (moving) are the shader's on purpose.
+Alternatives rejected: a part that shows only on the face it was placed by (six twins of each block, for the same machine).
+Open, the developer's taste: how the new paintings and models look; whether the boiler should need at least one intake to form.
+
 ### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
 Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).
 - A `wire` row of `data/power.toml` has `copper` (mm2) and `carries` (W); `copper cable` is 1.5 mm2 and 3600 W. Its ohm a metre is
@@ -1807,6 +1826,8 @@ Alternatives rejected: every reading to every client once a second (a cost for e
 out on the client (it has no flows).
 
 ## No longer holds
+- 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
+  middle): any outer casing (0452).
 - 0402's and 0429's one model over the whole formed steel boiler, its other cells drawing nothing: each piece is drawn as the block
   placed there (0450).
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the

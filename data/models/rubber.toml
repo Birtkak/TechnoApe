@@ -1,0 +1,29 @@
+# A draft rubber (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a sheet of black rubber, rolled and tied); made by tools/paint_clutter.py.
+colours = ["coal"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 12.0]
+size = [20, 8, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 0.1, 19.5]
+size = [19, 1, 7]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [9.0, -0.2, 11.8]
+size = [2, 9, 9]
+uv = [0, 24]
+
+[[part.boxes]]
+at = [21.0, -0.2, 11.8]
+size = [2, 9, 9]
+uv = [22, 24]

@@ -1,4 +1,4 @@
-# The pump and the water's pipes (ADR 0452; the pump ADR 0402, pipes 0418; numbers docs/playing.md). The pond lies in the ground, a
+# The pump and the water's pipes (ADR 0453; the pump ADR 0402, pipes 0418; numbers docs/playing.md). The pond lies in the ground, a
 # block deep, with the pump over it; the line lies at turn 0, along z.
 title = "Pump and pipes"
 group = "Steam"

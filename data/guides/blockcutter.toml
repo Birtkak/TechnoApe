@@ -1,4 +1,4 @@
-# The BlockCutter's guide (ADR 0452; the cutter ADR 0420).
+# The BlockCutter's guide (ADR 0453; the cutter ADR 0420).
 title = "BlockCutter"
 group = "Basics"
 of = ["blockcutter"]

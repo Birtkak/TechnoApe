@@ -1,4 +1,4 @@
-# Conveyors and chutes (ADR 0452; the belt ADR 0402; numbers docs/playing.md). A conveyor at turn 0 runs along +z.
+# Conveyors and chutes (ADR 0453; the belt ADR 0402; numbers docs/playing.md). A conveyor at turn 0 runs along +z.
 title = "Conveyor, chute"
 group = "Machines"
 of = ["conveyor", "chute"]

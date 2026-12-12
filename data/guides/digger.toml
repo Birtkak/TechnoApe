@@ -1,4 +1,4 @@
-# The steam digger's guide (ADR 0452; the digger ADR 0402; its numbers docs/playing.md). The line lies at turn 0, along z.
+# The steam digger's guide (ADR 0453; the digger ADR 0402; its numbers docs/playing.md). The line lies at turn 0, along z.
 title = "Steam digger"
 group = "Steam"
 of = ["steam digger"]

@@ -1,0 +1,59 @@
+# A draft space suit (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a white suit, its gold visor up); made by tools/paint_clutter.py.
+colours = ["snow"]
+item = 0.8
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 7.0, 12.0]
+size = [12, 12, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.5, 7.5, 13.0]
+size = [5, 11, 5]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [5.25, 6.0, 12.75]
+size = [5, 2, 5]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [21.5, 7.5, 13.0]
+size = [5, 11, 5]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [21.25, 6.0, 12.75]
+size = [5, 2, 5]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [10.25, 0.0, 12.5]
+size = [5, 8, 6]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [16.25, 0.0, 12.5]
+size = [5, 8, 6]
+uv = [22, 19]
+
+[[part.boxes]]
+at = [11.0, 19.0, 11.0]
+size = [10, 9, 9]
+uv = [44, 19]
+
+[[part.boxes]]
+at = [12.0, 8.0, 8.5]
+size = [8, 12, 4]
+uv = [82, 19]
+
+[[part.boxes]]
+at = [13.0, 11.0, 18.5]
+size = [6, 4, 1]
+uv = [106, 19]

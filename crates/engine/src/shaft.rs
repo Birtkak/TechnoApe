@@ -198,6 +198,15 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
 /// whose step gears do not agree cannot turn: 0 for all of it, as one geared more than `GEARED` to one.
 pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
     let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &(b, _))| (b, k)).collect();
+    // (a formed multiblock's shaft parts turn with its heart wherever they stand on it: its works join them inside, ADR 0452)
+    let mut inside: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (i, &(b, m)) in cells.iter().enumerate() {
+        let Some((p, t, true)) = crate::multiblocks::heart(m) else { continue };
+        for j in p.cells(t).filter_map(|(d, _)| at.get(&Block { pos: b.pos + d, ..b }).copied()).filter(|&j| j != i && crate::multiblocks::formed(cells[j].1).is_some()) {
+            inside.entry(i).or_default().push(j);
+            inside.entry(j).or_default().push(i);
+        }
+    }
     let mut ratio: Vec<Option<f64>> = vec![None; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
@@ -208,12 +217,12 @@ pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
         let (mut net, mut todo, mut jammed) = (vec![k], vec![k], false);
         while let Some(i) = todo.pop() {
             let (b, m) = cells[i];
-            for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z] {
-                let Some(&j) = at.get(&Block { pos: b.pos + d, ..b }) else { continue };
-                if !linked(m, cells[j].1, d) {
-                    continue;
-                }
-                let r = ratio[i].unwrap_or(1.0) * end(m, d) / end(cells[j].1, -d);
+            let beside = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].into_iter().filter_map(|d| {
+                let &j = at.get(&Block { pos: b.pos + d, ..b })?;
+                linked(m, cells[j].1, d).then(|| (j, end(m, d) / end(cells[j].1, -d)))
+            });
+            for (j, geared) in beside.chain(inside.get(&i).into_iter().flatten().map(|&j| (j, 1.0))) {
+                let r = ratio[i].unwrap_or(1.0) * geared;
                 // (gears in a row past `GEARED`, up or down: too stiff to turn)
                 jammed |= !(1.0 / GEARED..=GEARED).contains(&r);
                 match ratio[j] {

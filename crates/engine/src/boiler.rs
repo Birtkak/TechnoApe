@@ -29,10 +29,12 @@ pub fn part(m: u16) -> bool {
     multiblocks::formed(m).is_some_and(|p| std::ptr::eq(p, *ROW))
 }
 
-/// The cell of the steel boiler whose heart, placed or formed, is at `b` that may hold its safety valve: its pattern's port for one.
+/// The cell the steel boiler whose heart, placed or formed, is at `b` blows off at: its highest safety valve (ADR 0452: one goes in any
+/// casing's place), or with none the middle of its top.
 pub fn valve_cell(w: &World, b: Block) -> Option<Block> {
     let (p, t, _) = multiblocks::heart(w.edit(b)?).filter(|h| std::ptr::eq(h.0, *ROW))?;
-    p.cells(t).find(|(_, ps)| ps.iter().any(|q| q.formed.contains(&BLOWING))).map(|(d, _)| Block { pos: b.pos + d, ..b })
+    let at = |d: glam::IVec3| Block { pos: b.pos + d, ..b };
+    p.cells(t).map(|(d, _)| d).max_by_key(|d| (w.edit(at(*d)) == Some(*BLOWING), d.z, -d.x.abs() - d.y.abs())).map(at)
 }
 
 /// Whether the formed boiler at `b` has a safety valve.
@@ -87,7 +89,7 @@ pub fn heat_of(bar: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// The formed steel boiler is the one formed heart it names, a safety valve in its port makes it safe, and its shaft runs out of
+    /// The formed steel boiler is the one formed heart it names, a safety valve makes it safe, and its shaft runs out of
     /// it along the firebox's axle; it is a furnace and a shaft's engine.
     #[test]
     fn a_formed_steel_boiler_is_a_furnace_an_engine_and_safe_with_its_valve() {
@@ -97,7 +99,12 @@ mod tests {
             let b = w.block_at(w.bodies[0].centre + glam::DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
             let at = |d: glam::IVec3| Block { pos: b.pos + d, ..b };
             for (d, ps) in p.cells(t) {
-                w.set_block(at(d), ps[k.min(ps.len() - 1)].placed(t));
+                let part = match d.to_array() {
+                    [0, 0, 2] => "safety valve",
+                    [x, y, 1] if x.abs() + y.abs() == 1 && d.dot(glam::IVec3::new(crate::edit::TURNS[t][0], crate::edit::TURNS[t][1], 0)) == 0 => "boiler intake",
+                    _ => "boiler casing",
+                };
+                w.set_block(at(d), ps.iter().map(|q| q.placed(t)).find(|m| k == 1 && *m == BLOCKS.id(part)).unwrap_or(ps[0].placed(t)));
             }
             for (c, m) in multiblocks::settle(&w, b) {
                 w.set_block(c, m);

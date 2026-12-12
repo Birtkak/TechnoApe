@@ -117,6 +117,13 @@ kind = "shaft"
 inertia = 1.0
 friction = 1.0
 
+# An outlet (ADR 0452): the boiler's shaft brought out anywhere on it, to a shaft on any of its faces.
+[[part]]
+block = "boiler outlet"
+kind = "gearbox"
+inertia = 1.0
+friction = 1.0
+
 [[part]]
 block = "steel boiler"
 kind = "engine"

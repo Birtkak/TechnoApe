@@ -1,0 +1,39 @@
+# A draft telescope (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a brass telescope drawn out, leather round its tube); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 4.0, 12.0]
+size = [13, 8, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 3.0, 11.0]
+size = [3, 10, 10]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [15.0, 3.5, 11.5]
+size = [2, 9, 9]
+uv = [26, 16]
+
+[[part.boxes]]
+at = [17.0, 5.0, 13.0]
+size = [7, 6, 6]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [24.0, 6.0, 14.0]
+size = [5, 4, 4]
+uv = [26, 36]
+
+[[part.boxes]]
+at = [28.5, 5.5, 13.5]
+size = [2, 5, 5]
+uv = [44, 36]

@@ -376,26 +376,26 @@ mod tests {
         }
     }
 
-    /// A port takes each of its pieces: the steel boiler's axle ends a casing or a generator (ADR 0434), its two cells over its fire doors a
-    /// casing or an intake (ADR 0430), its top middle a casing or a safety valve, each formed into its own block.
+    /// ADR 0452: every casing of the steel boiler but the one shut in at its core may be any of its parts, each formed into its own
+    /// block, and one of each together, wherever, still make it.
     #[test]
-    fn a_port_takes_each_of_its_pieces() {
+    fn any_outer_casing_may_be_any_part() {
         let p = MULTIBLOCKS.named("steel boiler").unwrap();
-        let name = |m: u16| BLOCKS.get(m).unwrap().name.as_str();
-        let ports: Vec<(IVec3, Vec<(&str, &str)>)> = p.cells(0).filter(|c| c.1.len() > 1).map(|(d, ps)| (d, ps.iter().map(|q| (name(q.placed(0)), name(q.formed(0)))).collect())).collect();
-        let (intake, valve) = (vec![("boiler casing", "boiler wall"), ("boiler intake", "boiler inlet")], vec![("boiler casing", "boiler wall"), ("safety valve", "boiler valve")]);
-        let generator = vec![("boiler casing", "boiler axle"), ("generator", "boiler generator")];
-        let want = [(IVec3::new(-1, 0, 0), generator.clone()), (IVec3::new(1, 0, 0), generator), (IVec3::new(0, -1, 1), intake.clone()), (IVec3::new(0, 1, 1), intake), (IVec3::new(0, 0, 2), valve)];
-        assert_eq!(ports, want);
-        for (d, ps) in p.cells(0).filter(|c| c.1.len() > 1) {
-            for k in 0..ps.len() {
-                let (mut w, b) = small();
-                set(&mut w, &placed(p, 0, b, k));
-                let made = settle(&w, b);
-                let at = Block { pos: b.pos + d, ..b };
-                assert_eq!(made.iter().find(|m| m.0 == at).map(|m| m.1), Some(ps[k].formed(0)), "{d}");
+        let parts = [("safety valve", "boiler valve"), ("boiler intake", "boiler inlet"), ("shaft outlet", "boiler outlet"), ("generator", "boiler generator")].map(|(a, b)| (BLOCKS.id(a), BLOCKS.id(b)));
+        let forms = |swap: &[(IVec3, (u16, u16))]| {
+            let (mut w, b) = small();
+            set(&mut w, &placed(p, 0, b, 0));
+            let at = |d: IVec3| Block { pos: b.pos + d, ..b };
+            swap.iter().for_each(|(d, m)| drop(w.set_block(at(*d), m.0)));
+            let made = settle(&w, b);
+            swap.iter().all(|(d, m)| made.contains(&(at(*d), m.1)))
+        };
+        for (d, _) in p.cells(0).filter(|c| c.0 != IVec3::ZERO) {
+            for m in parts {
+                assert_eq!(forms(&[(d, m)]), d != IVec3::Z, "{d}");
             }
         }
+        assert!(forms(&[(IVec3::new(1, 1, 2), parts[0]), (IVec3::new(-1, 1, 0), parts[1]), (IVec3::new(0, -1, 1), parts[2]), (IVec3::new(-1, 0, 0), parts[3])]));
     }
 
     /// The steel boiler's row is today's shape: the firebox in the middle of the bottom layer, the cells along its axle (along the
@@ -523,7 +523,7 @@ mod tests {
         assert!(bad("placed = \"steel firebox\"", "plaed = \"steel firebox\"").contains("plaed"), "an unknown key is an error");
         assert!(bad("heart = \"H\"", "hearth = \"H\"").contains("hearth"));
         assert!(bad("formed = \"boiler axle\"", "formed = \"boiler casing\"").contains("does not drop"));
-        assert!(bad("A = [{ placed", "B = [{ placed").contains("letter 'A'"));
+        assert!(bad("A = [", "B = [").contains("letter 'A'"));
         let twice = format!("{text}\n{}", &text[text.find("[[multiblock]]").unwrap()..].replace("name = \"steel boiler\"", "name = \"other\""));
         assert!(Multiblocks::parse(&twice, &BLOCKS).err().unwrap_or_default().contains("is in 'steel boiler' too"), "no formed block in two patterns");
         let hearts = "[[multiblock]]\nname = \"x\"\nheart = \"H\"\nlayers = [\"HC\"]\n[multiblock.key]\nH = { placed = \"boiler casing\", formed = \"boiler wall\" }\nC = { placed = \"boiler casing\", formed = \"boiler axle\" }\n";
