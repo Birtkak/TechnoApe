@@ -913,7 +913,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, 0), to: (Holder::Ground, 0), n: 5 });
     s.tick();
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.snapshot(), loose_at(&back).len()), (s.snapshot(), 1));
+    // (a wait is the session's own: its tick starts at 0 again)
+    let mut was = s.snapshot();
+    was.rigid.list.iter_mut().filter_map(|b| b.loose.as_mut()).for_each(|l| l.wait = (0, 0));
+    assert_eq!((back.snapshot(), loose_at(&back).len()), (was, 1));
     let mut old = s.snapshot();
     old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 27 + 1)]);
     let back = Server::from_save(old, channel().1);
@@ -2428,6 +2431,21 @@ fn a_dropped_stack_lies_a_second_before_it_is_taken() {
     assert!((DROP_WAIT as i32 - 1..=DROP_WAIT as i32 + 2).contains(&ticks), "after {ticks} ticks");
     assert!(waits((id, 100), id, 99) && waits((id, 100), id + 1, 79), "its thrower two seconds, another one");
     assert!(!waits((id, 100), id, 100) && !waits((id, 100), id + 1, 80) && !waits((0, 0), id, 0));
+}
+
+/// The tick starts at 0 again on a load: a stack dropped late in a session is taken after a reload too, not hours on.
+#[test]
+fn a_dropped_stack_is_taken_after_a_reload() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    let dirt = BLOCKS.id("dirt");
+    s.tick = 200_000;
+    let at = s.world.block_at(s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * 0.5);
+    s.lay(at, vec![Stack::new(dirt, 1)], (0, 0));
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let waits: Vec<_> = back.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).map(|l| l.wait).collect();
+    assert_eq!(waits, [(0, 0)]);
 }
 
 /// How many of `item` lie on the ground, with none of it in the first player's slots.

@@ -624,7 +624,7 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
-            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger });
+            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger, push: c.phys.push });
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them

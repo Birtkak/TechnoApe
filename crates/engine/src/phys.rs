@@ -117,8 +117,9 @@ pub struct Player {
     /// the player upright.
     #[serde(default)]
     pub up: DVec3,
-    /// What is left of a blow's push (`knock`), m/s: added to the walk and gone at KNOCK_EASE a second.
-    #[serde(default)]
+    /// What is left of a blow's push (`knock`), m/s: added to the walk and gone at KNOCK_EASE a second. Not among the
+    /// struct's bytes, so herd files and recordings from before read: it rides `ToClient::You`.
+    #[serde(skip)]
     pub push: DVec3,
 }
 
@@ -629,9 +630,9 @@ pub fn ghost(world: &World, p: &mut Player, inp: &Input, dt: f64) {
             p.pos = b.centre + r.normalize_or(up) * (b.r0 + GHOST_FLOOR);
         }
     }
-    (p.up, p.fwd, p.on_ground) = (up, fwd, false);
+    (p.up, p.fwd, p.on_ground, p.push) = (up, fwd, false, DVec3::ZERO);
     if let Some(r) = world.reframe(&mut p.pos, &mut p.vel) {
-        (p.fwd, p.up) = (r * p.fwd, r * p.up);
+        (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
 }
 
@@ -688,7 +689,7 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 /// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
 /// A stand point walled up since stands it on the chair's top; both walled up, it stays seated.
 pub fn sit(world: &World, p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
-    p.vel = DVec3::ZERO;
+    (p.vel, p.push) = (DVec3::ZERO, DVec3::ZERO);
     if inp.jump || inp.down {
         // the chair's top: the floor of the layer over it, a hair up (layers are not a metre exactly)
         let (bi, face, g) = world.grid_at(seat);
@@ -995,7 +996,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         || stroke && (p.pos - start).dot(look) > 0.05 * dt;
     // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame
     if let Some(r) = world.reframe(&mut p.pos, &mut p.vel) {
-        (p.fwd, p.up) = (r * p.fwd, r * p.up);
+        (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
     sprinted
 }
@@ -1003,6 +1004,16 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Herd files and recordings hold `Player`s by position (postcard): the push must not change their layout.
+    #[test]
+    fn a_push_is_not_written_with_the_body() {
+        let still = Player { pos: DVec3::X, vel: DVec3::Y, fwd: DVec3::Z, on_ground: true, up: DVec3::X, push: DVec3::ZERO };
+        let pushed = Player { push: DVec3::X, ..still };
+        assert_eq!(postcard::to_stdvec(&pushed).unwrap(), postcard::to_stdvec(&still).unwrap());
+        let old = postcard::to_stdvec(&(still.pos, still.vel, still.fwd, still.on_ground, still.up)).unwrap();
+        assert_eq!(postcard::from_bytes::<Player>(&old).unwrap(), still);
+    }
 
     /// ADR 0402: the jetpack lifts to 20 blocks over the ground below and holds there, pushes nothing over that, and without
     /// steam or with jump let go the body falls.

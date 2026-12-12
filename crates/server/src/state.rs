@@ -378,6 +378,10 @@ impl Server {
         // their shapes now: players step before the bodies do, and stand on them from the first tick
         for b in &mut s.world.rigid.list {
             b.shape();
+            // the tick starts at 0 again: a wait from the last session would hold for hours
+            if let Some(l) = &mut b.loose {
+                l.wait = (0, 0);
+            }
         }
         // (any whose slots do not fit: a save from before slots, a pack or a stack made smaller in data/items.toml)
         // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)

@@ -533,13 +533,13 @@ impl App {
                         self.digs.push((id, s, done, rate, now, now - HIT_S));
                     }
                 }
-                Recv::Msg(ToClient::You { step, me, time, warp, hunger }) if self.run == "play" => {
+                Recv::Msg(ToClient::You { step, me, time, warp, hunger, push }) if self.run == "play" => {
                     // the first, or a jump (/time set): straight there
                     if self.clock.is_none_or(|(_, w, _)| (time - self.world.time).abs() > 2.0 * w.max(warp) + 1.0) {
                         self.world.time = time;
                     }
                     self.clock = Some((time, warp, Instant::now()));
-                    you = Some((step, me, hunger));
+                    you = Some((step, engine::phys::Player { push, ..me }, hunger));
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again

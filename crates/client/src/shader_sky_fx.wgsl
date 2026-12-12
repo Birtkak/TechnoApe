@@ -54,7 +54,7 @@ fn dithered(c: vec3f, px: vec2f) -> vec3f {
     let m = max(c, vec3f(1e-4));
     let u = exp2(floor(log2(m)) - vec3f(6.0, 6.0, 5.0));
     let n = fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715))));
-    return floor(m / u + n) * u;
+    return floor(max(c, vec3f(0.0)) / u + n) * u;
 }
 
 // the bodies past the GPU's slots as points of light (gpu.rs `FarGpu`, frame.rs `far_lights`; ADR 0359): the centre
