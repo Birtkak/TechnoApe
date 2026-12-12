@@ -264,6 +264,13 @@ pub fn of(w: &World, b: Block) -> Option<Block> {
         .map(|(_, c)| c)
 }
 
+/// The middle cell of the pattern whose heart, placed or formed, is at `b`: where it stands, its heart being in an outer face (ADR 0455).
+pub fn middle(w: &World, b: Block) -> Option<Block> {
+    let (p, t, _) = heart(w.edit(b)?)?;
+    let (lo, hi) = p.cells(t).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
+    Some(Block { pos: b.pos + (lo + hi) / 2, ..b })
+}
+
 /// What a cell of a machine still to form holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
@@ -275,7 +282,7 @@ pub enum Holds {
 }
 
 /// The machine whose unformed heart `m` is in, or would go into, cell `b` (ADR 0455): every other cell, the block to place there (a port's
-/// first) and what it holds now. None for any other block.
+/// first) and what it holds now; a cell past its face's edge is left out. None for any other block.
 pub fn plan(w: &World, b: Block, m: u16) -> Vec<(Block, u16, Holds)> {
     let Some((p, t, false)) = heart(m) else { return Vec::new() };
     let holds = |c: Block, ps: &[Piece]| match w.block(c) {
@@ -283,21 +290,22 @@ pub fn plan(w: &World, b: Block, m: u16) -> Vec<(Block, u16, Holds)> {
         is if ps.iter().any(|q| q.placed(t) == is) => Holds::Fits,
         _ => Holds::Wrong,
     };
-    p.cells(t).skip(1).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps)).map(|(c, ps)| (c, ps[0].placed(t), holds(c, ps))).collect()
+    let n = w.bodies[b.body as usize].n;
+    p.cells(t).skip(1).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps)).filter(|(c, _)| (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).map(|(c, ps)| (c, ps[0].placed(t), holds(c, ps))).collect()
 }
 
 /// The unformed heart whose `plan` shows with `held` in hand: the first of `at` (the aimed block, then the cell a piece would go into)
-/// that is one, whatever is held, or with a piece of its pattern in hand one a cell of which is there.
+/// that is one, whatever is held, or with a piece of its other cells in hand one a cell of which is there (an interface in hand is a machine of its own).
 pub fn site(w: &World, held: Option<u16>, at: &[Block]) -> Option<Block> {
-    let unformed = |h: &Block| w.edit(*h).and_then(|m| MULTIBLOCKS.hearts.get(&m)).filter(|h| !h.2).map(|h| h.0);
+    let unformed = |h: &Block| w.edit(*h).and_then(heart).filter(|h| !h.2);
     if let Some(h) = at.first().filter(|h| unformed(h).is_some()) {
         return Some(*h);
     }
     let held = held?;
-    if !MULTIBLOCKS.rows.iter().any(|p| p.takes(held)) {
+    if heart(held).is_some() || !MULTIBLOCKS.rows.iter().any(|p| p.takes(held)) {
         return None;
     }
-    let near = |b: &Block| reach().iter().map(|d| Block { pos: b.pos - *d, ..*b }).find(|h| unformed(h).is_some_and(|k| MULTIBLOCKS.rows[k].takes(held)));
+    let near = |b: &Block| reach().iter().map(|d| (d, Block { pos: b.pos - *d, ..*b })).find(|(d, h)| unformed(h).is_some_and(|(p, t, _)| p.takes(held) && p.cells(t).any(|c| c.0 == **d))).map(|f| f.1);
     at.iter().find_map(near)
 }
 
@@ -481,11 +489,28 @@ mod tests {
         let ground = at(IVec3::new(-1, 1, -1));
         assert_eq!((site(&w, Some(casing), &[ground]), site(&w, Some(casing), &[ground, at(IVec3::new(-1, 1, 0))])), (None, Some(b)));
         assert_eq!((site(&w, Some(granite), &[at(-IVec3::X)]), site(&w, None, &[at(-IVec3::X)]), site(&w, Some(casing), &[at(IVec3::new(5, 0, 0))])), (None, None, None));
+        // (the cell in front of it is none of its own, as it would be turned the other way; a second interface is no piece of this one)
+        assert_eq!(site(&w, Some(casing), &[at(IVec3::X)]), None);
+        assert_eq!(site(&w, Some(BLOCKS.id("steel boiler interface")), &[at(-IVec3::X)]), None);
+        assert_eq!(middle(&w, b), Some(at(IVec3::new(-1, 0, 1))));
         let p = MULTIBLOCKS.named("steel boiler").unwrap();
         set(&mut w, &placed(p, 2, b, 0));
         let made = settle(&w, b);
         set(&mut w, &made);
         assert_eq!((made.len(), site(&w, Some(casing), &[b])), (27, None), "formed");
+    }
+
+    /// A boiler formed before 0455, its heart in the middle of its bottom layer, comes apart whole: no formed block stays.
+    #[test]
+    fn a_boiler_of_the_old_shape_comes_apart_whole() {
+        let (mut w, b) = small();
+        let cells: Vec<Block> = (0..27).map(|i| Block { pos: b.pos + IVec3::new(i % 3 - 1, i / 3 % 3 - 1, i / 9), ..b }).collect();
+        for c in &cells {
+            w.set_block(*c, BLOCKS.id(if *c == b { "steel boiler" } else { "boiler wall" }));
+        }
+        let parted = settle(&w, b);
+        set(&mut w, &parted);
+        assert!(cells.iter().all(|c| w.block(*c) == BLOCKS.id(if *c == b { "steel boiler interface" } else { "boiler casing" })));
     }
 
     /// What an edit by a heart costs: `settle` on a formed whole boiler (what every edit within its reach runs) and on an interface

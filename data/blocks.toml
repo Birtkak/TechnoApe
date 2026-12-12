@@ -5219,7 +5219,7 @@ colour = [0.70, 0.66, 0.42]
 colour2 = [0.52, 0.48, 0.28]
 pattern = "planks"
 
-# A shaft outlet (ADR 0452): a casing with a bearing in each face, anywhere on the steel boiler. Formed, the boiler outlet is one more end
+# A shaft outlet (ADR 0452): a casing with a bearing in each face, anywhere on the steel boiler. Formed, the boiler outlet is an end
 # of its shaft (data/shafts.toml).
 [[block]]
 id = 832

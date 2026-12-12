@@ -192,8 +192,8 @@ impl Guide {
         // (turned so its front is on a side the picture shows)
         let t = if p.turns() == 4 { 2 } else { 0 };
         let (lo, hi) = p.cells(t).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
-        // (the pattern's up is the guide's y)
-        let cell = |d: IVec3| [d.x - lo.x + 1, d.z - lo.z, d.y - lo.y + 1];
+        // (the pattern's up is the guide's y, the grid's j its x and its i its z, as a cell's model has them)
+        let cell = |d: IVec3| [d.y - lo.y + 1, d.z - lo.z, d.x - lo.x + 1];
         let step = |text: String, changes: Vec<Change>, callouts: Vec<Callout>, highlights: Vec<[i32; 3]>| Step { length: length(changes.len(), &text, None), text, changes, callouts, highlights, states: Vec::new(), formed: false };
         let mut steps = Vec::new();
         for z in lo.z..=hi.z {
@@ -238,7 +238,7 @@ impl Guide {
         of.dedup();
         let size = hi - lo + IVec3::ONE;
         let title = p.name[..1].to_uppercase() + &p.name[1..];
-        Guide { name: p.name.replace(' ', "-"), title, of, group: GROUPS.iter().position(|g| *g == "Steam").unwrap(), size: [size.x + 2, size.z, size.y + 2], floor: blocks.placeable().find(|d| d.name == "grass").map(|d| d.id), steps }
+        Guide { name: p.name.replace(' ', "-"), title, of, group: GROUPS.iter().position(|g| *g == "Steam").unwrap(), size: [size.y + 2, size.z, size.x + 2], floor: blocks.placeable().find(|d| d.name == "grass").map(|d| d.id), steps }
     }
 
     /// The diorama `t` seconds into step `k` (a later step's `t` past its end holds it at its end): every earlier
@@ -420,7 +420,7 @@ wait = 1.0
         assert!(ports.contains(&"safety valve") && ports.contains(&"boiler intake") && ports.contains(&"generator"), "{ports:?}");
         let last = g.scene(g.steps.len() - 1, f32::INFINITY);
         assert_eq!(last.cells.len(), 27);
-        assert_eq!(last.cells[&[3, 0, 2]].0, BLOCKS.id("steel boiler 2"), "its front on the side the picture shows");
+        assert_eq!(last.cells[&[2, 0, 3]].0, BLOCKS.id("steel boiler 2"), "its front on the side the picture shows");
         assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler generator")).count(), 1, "one of each part");
         assert!(g.scene(4, 0.0).cells.values().all(|c| c.1 == 1.0), "it forms at once");
     }

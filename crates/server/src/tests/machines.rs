@@ -990,7 +990,7 @@ fn a_steel_boiler_bursts_unless_it_has_a_safety_valve() {
         assert_eq!(s.clients[0].vitals.health, vitals::MAX, "not yet");
         wait(&mut s, 80.0);
         let at = |d: glam::IVec3| s.world.block(Block { pos: heart.pos + d, ..heart });
-        let told = events(&drain(&l[0])).contains(&Event::Burst { at: heart });
+        let told = events(&drain(&l[0])).contains(&Event::Burst { at: Block { pos: heart.pos + glam::IVec3::new(1, 0, 1), ..heart } });
         if valve {
             assert!(engine::boiler::formed(at(glam::IVec3::ZERO)) && !told);
             assert_eq!(s.furnaces[&key(heart)].heat, engine::boiler::VALVE);

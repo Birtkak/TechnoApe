@@ -371,7 +371,6 @@ pub(crate) struct App {
     pub(crate) ghost_of: Option<(Shape, [u8; 4])>,
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
-    /// And the cells a multiblock still wants, outlined beside it while one of its pieces is in hand (ADR 0429).
     /// The machine still to build that shows (ADR 0455): its other cells, the block each wants and what it holds (`multiblocks::plan`), and
     /// its interface while only held; and the interface last aimed at.
     pub(crate) ghost_plan: Vec<(Block, u16, engine::multiblocks::Holds)>,

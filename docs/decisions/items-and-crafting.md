@@ -1214,7 +1214,7 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   trusts the block the client names within 32 m (no line of sight asked), as it collides the way there. The hook is told by
   the step it starts at (`ToServer::Hook`), so both sides pull the same steps and nothing is corrected; `Input`'s bytes are as they
   were (reach, speed and steam are taste defaults).
-- **Steel boiler, built**: the first machine of many blocks: 26 casings round a firebox, 3 x 3 x 3, which the server swaps for formed blocks when the last
+- **Steel boiler, built**: the first machine of many blocks: 26 casings and its interface (0455), 3 x 3 x 3, which the server swaps for formed blocks when the last
   one is placed and back when one goes (`engine::boiler`); a formed block drops what was placed. Another such machine gets its own rule
   beside it. 3000 W against the portable one's 375, for twice the water. Its pressure is its heat (180 C is 10 bar, 212 C 20), so nothing
   new is saved: steam not used, and a fire under no water, raise it, and at 20 bar it bursts: half its casings lost, up to the whole
@@ -1591,14 +1591,14 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
 - A `[[multiblock]]` row: `name`, `heart` (one letter, one cell, no port), `layers` (bottom first; rows split by spaces, the
   first row the lowest j, letters along +i, as `data/structures/`) and `key`: a letter is `{ placed, formed }` or a port, a list
   of those. Written for turn 0 and turned with the heart, whose twins `<name> 1`, ... are its turns; a piece with twins is set
-  as its twin of that turn (an axle along the heart's). Checked at parse: every block exists, every formed block drops its
+  as its twin of that turn. Checked at parse: every block exists, every formed block drops its
   placed piece, no formed block in two patterns or placed anywhere, the heart's placed and formed blocks in no other cell, at most 9 an axis.
-- `engine::multiblocks` forms and parts any row (`settle`, `of`, `missing`); `engine::boiler` keeps the pressure and the
+- `engine::multiblocks` forms and parts any row (`settle`, `of`, `plan`); `engine::boiler` keeps the pressure and the
   burst and asks the pattern for its valve's cell. The steel boiler's row is today's shape exactly; block ids, saves and the
   protocol are unchanged.
 - A row with no guide file of its name gets one drawn from its layers (`steel-boiler`): a step a layer, one for its ports,
   one formed. A file of that name wins.
-- Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, outlines its missing cells.
+- Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, shows what it still wants (0455).
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
@@ -1630,33 +1630,29 @@ The first three lines of part 4 of `docs/plans/power.md`.
 
 ### The steel boiler's generator piece gives 2500 W by wire [0434, 2026-12-09]
 The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wire without a dynamo line beside it.
-- A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a second piece of the boiler's
-  axle ports (`A`): either end, or both, may hold one. Formed it is the `boiler generator`, which drops the generator; parted, the
+- A `generator` (a boiler casing, two dynamos and two copper wire at the workbench; taste default) is a piece any outer casing
+  of the boiler may be (0452). Formed it is the `boiler generator`, which drops the generator; parted, the
   generator is a piece again and nothing more.
 - Formed it is no new kind: a `load` on the boiler's shaft (`data/shafts.toml`) and a `dynamo` of the wires (`data/power.toml`,
   2500 W: the boiler's 3000 W of shaft less a sixth, as the dynamo's 240 W gives 200 W). Like the dynamo, it loads its shaft only
   while its network asks, and cable joins it on any face.
-- Its load is sized to the boiler: 3960 N m at 0.75 rad/s, with the boiler's friction and its own (20 + 4, and 1 for the other
-  axle end) 3985 N m, which holds a full boiler at 0.753 rad/s, its engine's best point, so it runs at full rate and gives 2500 W.
+- Its load is sized to the boiler: 3960 N m at 0.75 rad/s, with the boiler's friction and its own (20 + 4, and 1 for a
+  shaft outlet) 3985 N m, which holds a full boiler at 0.753 rad/s, its engine's best point, so it runs at full rate and gives 2500 W.
 - Its load follows its speed (`follows = true` on its shafts row), as a generator's back-EMF does: below its 0.75 rad/s it takes its
   torque times its rate (nothing standing) and gives 2500 W times its rate squared, so shaft work and wire power keep their 2970 to
   2500 at every speed and nothing is made from nothing. Short of steam it turns slower and gives less, never nothing: half fed about
   1100 W at 0.5 rad/s; two generators on one boiler, both asked, about 1100 W each at 0.5 rad/s. The plain `dynamo` keeps its all
   or nothing load and its numbers (plan part 5 has a dynamo asked for a share).
-- A load formed in a multiblock is joined to that multiblock's formed heart only (`shaft::linked`): its shaft does not run on out of
-  the boiler, not even to a firebox placed past it.
+- A load formed in a multiblock is joined inside that multiblock only (`shaft::networks`), to no shaft beside it (`shaft::linked`).
 - The formed block has no turned twin: a load's model turns by the way it is joined (`links::turn`).
 - Looking at a generator cell shows its own power line ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's steam
   and water.
-- Old saves: nothing to change; a formed boiler's axle ends stay axles.
 
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:
-- `boiler wall` is a cube painted as the `boiler casing`; the fittings (valve, intakes, axle ends, generator) are the casing
-  with their fitting on it, formed as placed. The heart's model adds only what shows that it runs: a fire door on each side
-  casing and a short chimney, with its fire, smoke and sound.
-- The formed blocks keep their ids, rows and ports (0429), so a boiler in an old save stays formed and only looks different.
+- `boiler wall` is a cube painted as the `boiler casing`; the fittings (valve, intakes, outlets, generator) are the casing
+  with their fitting on it, formed as placed. The heart's model adds only what shows that it runs: a short chimney, with its fire, smoke and sound.
 - A cube with no model that is asked into a state plays the states of the model of its own name (`models.rs`): the top casing
   of a boiler with no safety valve still whistles.
 Alternatives rejected: forming nothing but the heart (the pieces would no longer say what they belong to, and old boilers
@@ -1673,14 +1669,15 @@ and those placed green or red by whether they can be right.
 - **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
   block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
   for a placed one looked at, and with one of its pieces in hand within 16 m of it.
-- The place button on an interface still to build opens its guide; on a formed one, its window, whatever is in hand. The other cells
+- The place button on an interface still to build opens its guide, with no block in hand; on a formed one, its window, whatever is in hand. The other cells
   open the window with no block in hand, else take the block. The look-at panel counts what is still wanted.
 - The boiler's shaft comes out at its shaft outlets only (0452's two free ends are gone, and with them `boiler axle`): nothing
   joins it that is not a part.
 - A load that follows its speed is taken at the step's end (`shaft::step`), so any number of generators share one boiler's 3000 W.
 - A pipe or a cable in a slot, a hand or a pile is a straight length, not its bare joint.
-Breaks: a steel boiler built before this comes apart at load: its firebox is an interface in the middle, two casings (its axle's ends)
-are gone, and casings on its far side may have to be dug and laid again. Alternatives rejected: an interface beside the firebox, which
+- A boiler bursts, and fills a steam tank, from its middle cell (`multiblocks::middle`), not from its interface.
+Breaks: a steel boiler built before this comes apart at load: its firebox is an interface in the middle and two casings (its axle's ends)
+are gone. Alternatives rejected: an interface beside the firebox, which
 would give a machine two blocks that stand for it.
 Open: a second machine needs its own formed twins of the shared parts in `data/blocks.toml` (a formed block names its machine).
 

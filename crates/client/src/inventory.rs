@@ -1359,16 +1359,16 @@ impl App {
     /// a strike or a place against it, alive and within `items::BENCH_REACH` of the feet, as the server's rule.
     pub(crate) fn use_target(&self) -> Option<Block> {
         let (hit, before) = self.aim.filter(|_| self.dead.is_none())?;
-        // any cell of a formed machine is the machine, but with a block in hand only its interface: the block (a pipe, a shaft, a cable)
+        // any cell of a formed machine is the machine, but with a block or the build hammer in hand only its interface: the block (a pipe, a shaft, a cable)
         // goes against the part aimed at (ADR 0455)
-        let held = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let held = self.hammer || block_in_hand;
         let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held).unwrap_or(hit);
         // (an interface whose machine is still to build: how it is built, its guide)
         let plan = |m: u16| !held && engine::multiblocks::heart(m).is_some_and(|h| !h.2);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
-        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));

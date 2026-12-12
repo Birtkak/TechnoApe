@@ -271,7 +271,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   boiler) and the whole boiler shows where it would stand, 3 x 3 x 3 behind it. Put it down, front to you, and fill the 26 cells with
   `boiler casing`s (4 steel plates make 4); the last block makes them the boiler. An empty cell shows its block solid in a blue outline,
   a right one is outlined green, a wrong one red (the ground too: dig it). It shows while you look at the interface, or hold one of its
-  pieces within 16 m. The place button on the interface opens its guide until it is built, then its window.
+  pieces within 16 m. The place button on the interface, with no block in hand, opens its guide until it is built; then its window.
   Any outer casing may be a part instead, any number of each, anywhere (ADR 0452): the boiler intake, the safety valve, the generator and
   the `shaft outlet` (a casing and a wooden shaft), the only way its shaft comes out; only the casing at its core stays one.
   Its water comes by pipe (ADR 0430): a `boiler intake` (a casing

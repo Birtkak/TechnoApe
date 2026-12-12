@@ -605,11 +605,10 @@ impl App {
                             self.hook_seen(*by, *at);
                         }
                         if let engine::events::Event::Burst { at } = e {
-                            let mid = Block { pos: at.pos + glam::IVec3::Z, ..*at };
-                            for z in 0..3 {
+                            for z in 0..2 {
                                 self.fx.play(fx::id("boiler burst"), &fx::At::cell(&self.world, Block { pos: at.pos + glam::IVec3::Z * z, ..*at }, 0));
                             }
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(mid)), 1.0, 1.0, false);
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 1.0, false);
                         }
                         // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
                         // snap as it melts (ADR 0441)

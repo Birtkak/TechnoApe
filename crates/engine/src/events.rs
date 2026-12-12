@@ -51,7 +51,7 @@ pub enum Event {
     Jet { by: u32 },
     /// Player `by`'s grapple gun holds block `at` (ADR 0402): sent as `Jet` is, for its rope.
     Hook { at: Block, by: u32 },
-    /// The steel boiler at `at` burst (ADR 0402): its steam and its bang.
+    /// The steel boiler whose middle cell is `at`, or the pipe or tank there, burst (ADR 0402): its steam and its bang.
     Burst { at: Block },
     /// The cable at `at` is over its limit and hot (ADR 0440): sent each second it smokes, and once as it melts
     /// (`melted`), when the cell is air.

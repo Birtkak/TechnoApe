@@ -73,6 +73,7 @@ impl Server {
         if !self.world.edit(b).is_some_and(boiler::formed) {
             return;
         }
+        let mid = multiblocks::middle(&self.world, b).unwrap_or(b);
         let gone: Vec<(Block, u16)> = multiblocks::cells_of(&self.world, b).into_iter().map(|c| (c, self.world.block(c))).filter(|c| c.1 != AIR).collect();
         for &(c, _) in &gone {
             self.world.set_block(c, AIR);
@@ -81,9 +82,8 @@ impl Server {
         for (c, m) in gone.into_iter().skip(1).step_by(2) {
             self.knock_off(c, m);
         }
-        self.events.push(Event::Burst { at: b });
-        let mid = self.world.block_centre(Block { pos: b.pos + IVec3::Z, ..b });
-        self.blast(b, mid, BLAST, BLAST_HURTS, "a bursting boiler");
+        self.events.push(Event::Burst { at: mid });
+        self.blast(mid, self.world.block_centre(mid), BLAST, BLAST_HURTS, "a bursting boiler");
     }
 
     /// A burst at `mid` (`b` its cell): who stands within `reach` m with nothing solid between, and the creatures there,
