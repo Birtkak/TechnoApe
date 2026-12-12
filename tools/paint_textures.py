@@ -521,17 +521,22 @@ def lamp(rng, r):
 
 
 def riveted(rng, r):
-    """One steel plate a face: a calm grain, a bevel, and a row of rivets round its edge, each a lit head over its shadow."""
-    c = grain(rng, r, "sm", (0.4, 0.6), 8, 0.2)
+    """One steel plate a face: a calm grain, a lit top and left edge, a dark foot and right, a seam across
+    the middle with a lit lip, and rivets at its corners and along the seam, each a light head over its shadow."""
+    c = grain(rng, r, "sm", (0.45, 0.55), 8, 0.25)
     for x in range(N):
         put(c, x, 0, r["l"])
         put(c, 0, x, r["l"])
         put(c, x, N - 1, r["d"])
         put(c, N - 1, x, r["d"])
-    for a in (2, 5, 9, 12):
-        for x, y in ((a, 2), (a, 12), (2, a), (12, a)):
-            put(c, x, y, r["L"])
-            put(c, x + 1, y + 1, r["d"])
+    for x in range(1, N - 1):
+        put(c, x, 8, r["d"])
+        put(c, x, 7, r["l"])
+    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12), (3, 8), (12, 8)):
+        put(c, x, y, r["L"])
+        put(c, x + 1, y, r["l"])
+        put(c, x, y + 1, r["s"])
+        put(c, x + 1, y + 1, r["d"])
     return c
 
 

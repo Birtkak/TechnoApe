@@ -1700,6 +1700,24 @@ long as the pieces and the form are right. And (2026-12-12): no duplicate items,
 Alternatives rejected: a part that shows only on the face it was placed by (six twins of each block, for the same machine).
 Open, the developer's taste: how the new paintings and models look; whether the boiler should need at least one intake to form.
 
+### The steel boiler's parts and the wires, made to read [2026-12-12]
+The developer: "Improve texture and model look for the special parts going in multiblocks and also the wires. Wires and
+pipes look too much alike, make pipes chunkier and bigger as well."
+- **Casing**: `boiler casing` is repainted a darker steel (the palette ramp follows), one plate a face with a seam
+  across the middle and rivets at its corners and seam; the formed wall is the same cube.
+- **Pipes**: `copper pipe` arms grow from 6 to 12 px, its joint from 8 to 14, and the flange's 8 px ring becomes a
+  14 px coupling; `lagged pipe` from 10 to 14 px arms, an 18 px joint and a 16 px coupling in its fibre sleeve. The
+  arm faces are painted dark at the edges and bright down the middle, so a square box reads round at 32 px a metre.
+- **Cables**: a flat cloth strap (6 x 4 px thin, 10 x 6 px thick) with a copper splice and a terminal lug, no longer a
+  square tube, so a wire and a pipe read apart by silhouette; the bus bar stays the flat bare copper bar.
+- **Parts**: the safety valve a bigger bronze seat, dome and spindle, a weighted lever with a red weight, and dark
+  vents with bronze frames; the intake a 20 px bolted copper flange with a dark bore on every face; the shaft outlet
+  an 18 px bronze bearing with a dark ring; the generator a 24 px copper coil round an iron hub on a 20 px slotted
+  housing; the interface a red valve wheel and a door handle and hinge.
+- **Cost**: 37k quads more over the fourteen models (a pixel-quad count of the box faces), 1.34M of `MAX_MQUADS` 2.1M in
+  the quick stand run; no new model, state, pipeline or shader. Looked at in the Studio's 3/4 sheet and a placed line at
+  the spawn (`out/parts-after9.png`, `out/parts-final2-frame.png`).
+
 ### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
 Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).
 - A `wire` row of `data/power.toml` has `copper` (mm2) and `carries` (W); `copper cable` is 1.5 mm2 and 3600 W. Its ohm a metre is
@@ -1745,7 +1763,7 @@ Open: dimming lamps and every machine slowing alike, thick cable and the bus bar
 ### Thick cable and the bus bar: two more wires, 16 and 150 mm2 [0439, 2026-12-10]
 Line 3 of part 5 of `docs/plans/power.md`; content on 0438's wire rows, no new rule.
 - `thick cable` (block 828): 16 mm2, 18000 W (real copper's about 75 A at the one 240 V). 100 m at 3 kW loses about 17 W (0.6 %), against
-  179 W in the thin cable. Black cloth like the thin cable, arms 8 px thick, a bigger copper clamp.
+  179 W in the thin cable. Black cloth like the thin cable, a 10 x 6 px flat strap, a bigger copper clamp.
 - `bus bar` (block 829): 150 mm2 of bare copper, 72000 W (about 300 A). 100 m at 3 kW loses about 1.8 W. A flat bar, arms 12 by 4 px lying
   flat, a bolted plate in the middle, no cloth. Both join every electric machine and any wire, as the thin cable does (`links::linked`).
 - A run of mixed cells is one edge: its limit the least of its cells', its resistance the sum of theirs (0438), so one thin cell in a

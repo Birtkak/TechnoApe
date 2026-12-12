@@ -880,9 +880,12 @@ def interface(m, hot):
         m.box((9 + 4 * k, 5.6, -3), (1, 9, 1), iron(("bar", k)))
     m.box((5, 18, -3), (10, 10, 2), iron("dial ring"))
     m.box((6, 19, -3.4), (8, 8, 1), brass("dial"), sides={"-z": dial, "+z": dial})
-    m.box((18, 22, -3), (9, 2, 1), iron("wheel a"))
-    m.box((21.5, 18.5, -3.2), (2, 9, 1), iron("wheel b"))
+    red = lambda face, x, y, w, h: pc.R("ember", 3.8 + 0.5 * ((x + y) % 2))
+    m.box((18, 22, -3), (9, 2, 1), red)
+    m.box((21.5, 18.5, -3.2), (2, 9, 1), red)
     m.box((21, 21.5, -3.8), (3, 3, 3), brass("wheel hub"))
+    m.box((20, 8, -4), (4, 2, 1), iron("door handle"))
+    m.box((5, 8, -4), (2, 7, 1), iron("hinge"))
 
 
 def steel_boiler_interface():
@@ -937,17 +940,25 @@ light = { point = "door", colour = "lamp", strength = 1.2 }
 
 
 def valve(m, y):
-    """A safety valve standing at height `y`: a bronze seat, a spindle and the weighted lever that holds it shut."""
+    """A safety valve standing at height `y`: a big bronze seat and dome, a spindle, a weighted lever with a
+    red weight, four bolts, and a slotted vent in each side."""
     bronze, iron = (lambda key: pc.metal(("valve", key), ramp="bronze")), (lambda key: pc.metal(("valve", key), ramp="wrought iron"))
-    m.box((11, y, 11), (10, 3, 10), bronze("flange"))
-    m.box((13, y + 3, 13), (6, 6, 6), bronze("seat"))
-    m.box((15, y + 9, 15), (2, 3, 2), iron("spindle"))
-    m.box((10, y + 6, 14.8), (2, 6, 2), iron("post"))
-    m.box((9, y + 12, 15), (20, 1, 2), iron("lever"))
-    m.box((25, y + 7, 14), (4, 5, 4), iron("weight"))
-    # (and a vent in each side: lower down on the boiler the casing over it hides the rest)
-    for n, (at, wide) in enumerate([((-1.5, 11, 11), (2, 10, 10)), ((31.5, 11, 11), (2, 10, 10)), ((11, 11, -1.5), (10, 10, 2)), ((11, 11, 31.5), (10, 10, 2))]):
-        m.box(at, wide, lambda face, x, y, w, h: pc.R("wrought iron", 1) if 2 < x < 7 and 1 < y < 8 and y % 2 else bronze("vent")(face, x, y, w, h), share=f"vent {n // 2}")
+    m.box((10, y, 10), (12, 3, 12), bronze("flange"))
+    for x, z in ((10, 10), (20, 10), (10, 20), (20, 20)):
+        m.box((x, y + 3, z), (2, 1, 2), iron("bolt"))
+    m.box((12, y + 3, 12), (8, 7, 8), bronze("seat"))
+    m.box((13, y + 10, 13), (6, 2, 6), bronze("dome"))
+    m.box((15, y + 12, 15), (2, 3, 2), iron("spindle"))
+    m.box((9, y + 7, 14.5), (2, 8, 2), iron("post"))
+    m.box((7, y + 15, 14.5), (24, 2, 3), iron("lever"))
+    m.box((25, y + 8, 13), (6, 7, 6), lambda face, x, y2, w, h: pc.R("ember", 3.4 + 0.5 * ((x + y2) % 2)))
+    for at, wide in [((-1.5, 12, 12), (2, 8, 8)), ((31.5, 12, 12), (2, 8, 8)), ((12, -1.5, 12), (8, 2, 8)),
+                     ((12, 31.5, 12), (8, 2, 8)), ((12, 12, -1.5), (8, 8, 2)), ((12, 12, 31.5), (8, 8, 2))]:
+        def vent(face, x, y2, w, h):
+            if x in (1, w - 2) or y2 in (1, h - 2):
+                return bronze("vent")(face, x, y2, w, h)
+            return pc.R("wrought iron", 2.2)
+        m.box(at, wide, vent)
 
 
 # what blows off when the pressure is up: played from its cell by the boiler's heat (client frame.rs)
@@ -990,24 +1001,29 @@ def boiler_wall():
 
 # The steel boiler's parts (ADR 0452: one goes in any casing's place): a casing with what it does standing out of every face, so it needs no
 # turn; what stands out into the casings beside it is hidden in them. Placed and formed look alike (ADR 0450).
-def faces(m, name, out, size, paint, sink=0):
+def faces(m, name, out, size, paint, sink=0, sides=None):
     """A plate `size` px square on each face of the cube, standing `out` px out of it and `sink` px in it (two on one face sink apart)."""
     lo = 16 - size / 2
     for axis in range(3):
         for n, u in enumerate([-out, 32 - sink]):
             at, wide = [lo] * 3, [size] * 3
             at[axis], wide[axis] = u, out + sink
-            m.box(tuple(at), tuple(wide), paint((name, axis, n)), share=f"{name} {axis}")
+            m.box(tuple(at), tuple(wide), paint((name, axis, n)), share=f"{name} {axis} {n}" if sides else f"{name} {axis}", sides=sides((axis, n)) if sides else None)
+
+
+def face_name(axis, n):
+    return (("-x", "+x"), ("bottom", "top"), ("-z", "+z"))[axis][n]
 
 
 def intake(name):
-    """A copper flange on every face, where a pipe joins it (ADR 0430)."""
+    """A large bolted copper flange on every face, with a dark bore, where a pipe joins it (ADR 0430)."""
     m = Parts(name)
     copper = lambda key: pc.metal(("intake", key[0]), ramp="copper nugget")
     m.box((0, 0, 0), (32, 32, 32), casing)
-    faces(m, "stub", 2, 8, copper)
-    faces(m, "flange", 1, 14, copper, 1)
-    return m.write("hematite", "a riveted steel block with a copper pipe flange on each face")
+    flange = copper(("flange", 0, 0))
+    faces(m, "flange", 4, 20, copper, 0,
+          sides=lambda an: {face_name(*an): pipe_end("intake", flange)})
+    return m.write("hematite", "a riveted steel block with a big bolted copper pipe flange on each face")
 
 
 def boiler_intake():
@@ -1015,36 +1031,55 @@ def boiler_intake():
 
 
 def generator():
-    """A dynamo's housing on every face: an iron round wound with copper (ADR 0434)."""
+    """A dynamo's end on every face: a big iron housing with vent slots and copper windings, a dark armature
+    hub in the middle and four bolt heads, so it reads as a machine and not a plate."""
     files = []
     for name in ["generator", "boiler generator"]:
         m = Parts(name)
         iron = lambda key: pc.metal(("generator", key[0]), ramp="wrought iron")
+
+        def housing(face, x, y, w, h):
+            if face in ("top", "bottom") and y % 4 == 0:
+                return pc.R("wrought iron", 1)
+            return iron(("housing", 0))(face, x, y, w, h)
+
+        def coil(face, x, y, w, h):
+            cx, cy = (w - 1) / 2, (h - 1) / 2
+            r = math.hypot(x - cx, y - cy)
+            if r < 4.0:
+                return pc.R("wrought iron", 2)
+            if r < 5.2:
+                return pc.R("copper nugget", 1)
+            return windings("generator coil", True)(face, x, y, w, h)
+
         m.box((0, 0, 0), (32, 32, 32), casing)
-        faces(m, "housing", 4, 18, iron)
-        faces(m, "coil", 2, 22, lambda key: windings("generator coil", True), 1)
-        files += m.write("hematite", "a riveted steel block with a dynamo's iron housing on each face")
+        faces(m, "housing", 4, 20, lambda key: housing, sides=None)
+        faces(m, "coil", 2, 24, lambda key: coil, 1, sides=lambda an: {face_name(*an): coil})
+        files += m.write("hematite", "a riveted steel block with a dynamo's iron housing, coil and armature hub on each face")
     return files
 
 
 def shaft_outlet():
-    """A bronze bearing in every face, the shaft's end in it: formed, they turn with the boiler's shaft (ADR 0452)."""
+    """A big bronze bearing in every face with a dark bore and four bolts, the shaft's end in it with a coupling
+    plate and a keyway; formed, they turn with the boiler's shaft (ADR 0452)."""
     files = []
     for name in ["shaft outlet", "boiler outlet"]:
         m = Parts(name)
+        bearing = lambda key: pc.metal(("bearing", key[0]), ramp="bronze")
+        face_paint = pc.metal("bearing face", ramp="bronze")
         m.box((0, 0, 0), (32, 32, 32), casing)
-        faces(m, "bearing", 1, 14, lambda key: pc.metal(("bearing", key[0]), ramp="bronze"))
+        faces(m, "bearing", 2, 18, bearing, 0, sides=lambda an: {face_name(*an): pipe_end("bearing", face_paint, rim="bronze", bore=4.5, ring=6.2)})
         keys = []
         for axis in range(3):
             part = f"axle {'xyz'[axis]}"
             m.part(part, [4, 4, 4])
-            for n, u in enumerate([-2.5, 31.5]):
-                at, wide = [13] * 3, [6] * 3
-                at[axis], wide[axis] = u, 3
+            for n, u in enumerate([-3, 31]):
+                at, wide = [13] * 3, [8] * 3
+                at[axis], wide[axis] = u, 4
                 m.box(tuple(at), tuple(wide), pc.wood("outlet end"), share=f"outlet end {axis}")
             end = ", ".join("360" if a == axis else "0" for a in range(3))
             keys += [f'  {{ part = "{part}", t = 0.0, turn = [0, 0, 0] }},', f'  {{ part = "{part}", t = 4.0, turn = [{end}] }},']
-        files += m.write("hematite", "a riveted steel block with a shaft's end in a bronze bearing in each face", more=working(keys, 4.0) if name == "boiler outlet" else "")
+        files += m.write("hematite", "a riveted steel block with a big bolted bronze bearing and the shaft's end in each face", more=working(keys, 4.0) if name == "boiler outlet" else "")
     return files
 
 
@@ -1538,32 +1573,37 @@ def windings(key, across=False):
     return p
 
 
-def copper_cable():
-    """A cable in black cloth through the middle of its cell, an arm to every electric block it touches, a copper clamp where they meet."""
-    m = Parts("copper cable")
+def strapped_cable(name, joint, width, thick, note):
+    """A cable as a flat strap through the cell: a cloth joint with a copper band, a strap to every electric
+    block, and a copper lug where it meets it. Narrower and flatter than a pipe, so a wire and a pipe read apart."""
+    m = Parts(name)
     cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
-    m.box((13, 13, 13), (6, 6, 6), pc.metal("cable clamp", ramp="copper nugget"))
-    for side, at, size, ring, broad in [("+x", (18.5, 14, 14), (14, 4, 4), (27, 13.5, 13.5), (2, 5, 5)), ("-x", (-0.5, 14, 14), (14, 4, 4), (3, 13.5, 13.5), (2, 5, 5)),
-                                        ("+y", (14, 18.5, 14), (4, 14, 4), (13.5, 27, 13.5), (5, 2, 5)), ("-y", (14, -0.5, 14), (4, 14, 4), (13.5, 3, 13.5), (5, 2, 5)),
-                                        ("+z", (14, 14, 18.5), (4, 4, 14), (13.5, 13.5, 27), (5, 5, 2)), ("-z", (14, 14, -0.5), (4, 4, 14), (13.5, 13.5, 3), (5, 5, 2))]:
+    copper = lambda key: pc.metal(("cable", key), ramp="copper nugget")
+    j = joint
+    m.box((16 - j / 2, 16 - j / 2, 16 - j / 2), (j, j, j), cloth("joint"))
+    m.box((15 - j / 2, 14.5, 15 - j / 2), (j + 2, 3, j + 2), copper("splice"))
+    w, t = width, thick
+    for side, arm_at, arm_size, lug_at, lug_size in [
+            ("+x", (20, 16 - t / 2, 16 - w / 2), (12, t, w), (32, 16 - (t + 4) / 2, 16 - (w + 4) / 2), (3, t + 4, w + 4)),
+            ("-x", (0, 16 - t / 2, 16 - w / 2), (12, t, w), (-3, 16 - (t + 4) / 2, 16 - (w + 4) / 2), (3, t + 4, w + 4)),
+            ("+y", (16 - w / 2, 20, 16 - t / 2), (w, 12, t), (16 - (w + 4) / 2, 32, 16 - (t + 4) / 2), (w + 4, 3, t + 4)),
+            ("-y", (16 - w / 2, 0, 16 - t / 2), (w, 12, t), (16 - (w + 4) / 2, -3, 16 - (t + 4) / 2), (w + 4, 3, t + 4)),
+            ("+z", (16 - w / 2, 16 - t / 2, 20), (w, t, 12), (16 - (w + 4) / 2, 16 - (t + 4) / 2, 32), (w + 4, t + 4, 3)),
+            ("-z", (16 - w / 2, 16 - t / 2, 0), (w, t, 12), (16 - (w + 4) / 2, 16 - (t + 4) / 2, -3), (w + 4, t + 4, 3))]:
         m.part(f"link{side}", [4, 4, 4])
-        m.box(at, size, cloth(side))
-        m.box(ring, broad, pc.metal(("cable ring", side), ramp="copper nugget"))
-    return m.write("copper", "a cable in black cloth, a copper clamp in its middle")
+        m.box(arm_at, arm_size, cloth(side))
+        m.box(lug_at, lug_size, copper(("lug", side)))
+    return m.write("copper", note)
+
+
+def copper_cable():
+    """A thin flat cable in black cloth, a copper splice and a terminal lug at every face."""
+    return strapped_cable("copper cable", 8, 6, 4, "a thin cable in black cloth, a copper splice and a terminal lug")
 
 
 def thick_cable():
-    """The copper cable's twin, thicker: arms 8 px through, a bigger clamp, the same black cloth."""
-    m = Parts("thick cable")
-    cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
-    m.box((11, 11, 11), (10, 10, 10), pc.metal("thick clamp", ramp="copper nugget"))
-    for side, at, size, ring, broad in [("+x", (18.5, 12, 12), (14, 8, 8), (27, 11, 11), (3, 10, 10)), ("-x", (-0.5, 12, 12), (14, 8, 8), (2, 11, 11), (3, 10, 10)),
-                                        ("+y", (12, 18.5, 12), (8, 14, 8), (11, 27, 11), (10, 3, 10)), ("-y", (12, -0.5, 12), (8, 14, 8), (11, 2, 11), (10, 3, 10)),
-                                        ("+z", (12, 12, 18.5), (8, 8, 14), (11, 11, 27), (10, 10, 3)), ("-z", (12, 12, -0.5), (8, 8, 14), (11, 11, 2), (10, 10, 3))]:
-        m.part(f"link{side}", [4, 4, 4])
-        m.box(at, size, cloth(side))
-        m.box(ring, broad, pc.metal(("thick ring", side), ramp="copper nugget"))
-    return m.write("copper", "a thick cable in black cloth, a big copper clamp in its middle")
+    """The copper cable's twin, wider and thicker: a bigger splice, the same cloth, still a strap not a pipe."""
+    return strapped_cable("thick cable", 12, 10, 6, "a thick cable in black cloth, a big copper splice and lugs")
 
 
 def bus_bar():
@@ -1580,39 +1620,88 @@ def bus_bar():
     return m.write("copper", "a flat bar of bare copper, a bolted plate in its middle")
 
 
+def pipe_end(side, paint, rim="copper nugget", bore=3.5, ring=5.0):
+    """A pipe flange's outward face: a dark bore, a bright rim, four bolt heads and the metal round them."""
+    def p(face, x, y, w, h):
+        cx, cy = (w - 1) / 2, (h - 1) / 2
+        r = math.hypot(x - cx, y - cy)
+        if r < bore:
+            return pc.R("coal lump", 1)
+        if r < ring:
+            return pc.R(rim, 2)
+        if r > 6.4:
+            for bx, by in ((3, 3), (w - 4, 3), (3, h - 4), (w - 4, h - 4)):
+                if abs(x - bx) < 0.6 and abs(y - by) < 0.6:
+                    return pc.R(rim, 7)
+        return paint(face, x, y, w, h)
+    return p
+
+
+def pipe_paint(axis, key, ramp="copper nugget"):
+    """A pipe arm painted as a cylinder: the ends radial, the side faces dark at their edges and bright down
+    the middle, so a square box reads round at 32 px a metre."""
+    def p(face, x, y, w, h):
+        end = (axis == 0 and face in ("+x", "-x")) or (axis == 1 and face in ("top", "bottom")) or (axis == 2 and face in ("+z", "-z"))
+        if end:
+            rx, ry = max(1.0, (w - 1) / 2), max(1.0, (h - 1) / 2)
+            r = min(1.0, math.hypot((x - rx) / rx, (y - ry) / ry))
+            t = 5.8 - 3.0 * r
+        else:
+            if axis == 0:
+                c, n = y, h
+            elif axis == 1:
+                c, n = x, w
+            else:
+                c, n = (x, w) if face in ("top", "bottom") else (y, h)
+            u = c / max(1, n - 1)
+            t = 1.8 + 3.8 * math.sin(math.pi * u) ** 0.8
+        t += 0.5 * (pc.rnd(key, face, x, y) - 0.5)
+        return pc.R(ramp, t)
+    return p
+
+
 def copper_pipe():
-    """A copper pipe through the middle of its cell (ADR 0418), an arm to every pipe, pump and boiler it touches, a flange where they meet."""
+    """A chunky copper pipe through the middle of its cell: a 14 px joint, 12 px arms, and a 14 px bolted
+    coupling at every joined face. A cable is a flat strap; a pipe is a fat iron pipe."""
     m = Parts("copper pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
-    m.box((12, 12, 12), (8, 8, 8), copper("joint"))
-    for side, at, size, ring, broad in [("+x", (19.5, 13, 13), (13, 6, 6), (28, 12, 12), (3, 8, 8)), ("-x", (-0.5, 13, 13), (13, 6, 6), (1, 12, 12), (3, 8, 8)),
-                                        ("+y", (13, 19.5, 13), (6, 13, 6), (12, 28, 12), (8, 3, 8)), ("-y", (13, -0.5, 13), (6, 13, 6), (12, 1, 12), (8, 3, 8)),
-                                        ("+z", (13, 13, 19.5), (6, 6, 13), (12, 12, 28), (8, 8, 3)), ("-z", (13, 13, -0.5), (6, 6, 13), (12, 12, 1), (8, 8, 3))]:
+    m.box((9, 9, 9), (14, 14, 14), copper("joint"))
+    for side, arm_at, collar_at, outer in [
+            ("+x", (20, 10, 10), (32, 9, 9), "+x"),
+            ("-x", (0, 10, 10), (-1, 9, 9), "-x"),
+            ("+y", (10, 20, 10), (9, 32, 9), "top"),
+            ("-y", (10, 0, 10), (9, -1, 9), "bottom"),
+            ("+z", (10, 10, 20), (9, 9, 32), "+z"),
+            ("-z", (10, 10, 0), (9, 9, -1), "-z")]:
         m.part(f"link{side}", [4, 4, 4])
-        m.box(at, size, copper(side))
-        m.box(ring, broad, copper(("flange", side)))
-    return m.write("copper", "a copper pipe, a flange where it meets the next")
+        m.box(arm_at, (12, 12, 12), pipe_paint("xyz".index(side[1]), (side, "arm")))
+        m.box(collar_at, (14, 14, 1) if side in ("+x", "-x") else (1, 14, 14) if side in ("+y", "-y") else (14, 14, 1),
+              copper((side, "collar")))
+    return m.write("copper", "a chunky copper pipe, a fat coupling where it meets the next")
 
 
 def lagged_pipe():
-    """The copper pipe's shape (ADR 0445) wrapped in plant fibre: its joint and its arms bound in woven reed, the copper flanges bare."""
+    """The copper pipe's shape (ADR 0445) wrapped in plant fibre: an 18 px joint, 14 px arms in a woven
+    sleeve, and a 16 px coupling; visibly fatter than the bare pipe."""
     m = Parts("lagged pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
     def fibre(face, x, y, w, h):
         return pc.R("reed", 4.2 + (0.6 if (x + y) % 2 else -0.4) - (1.4 if y % 3 == 2 else 0.0) + (0.8 if face == "top" else 0.0))
-    m.box((11, 11, 11), (10, 10, 10), fibre)
-    for side, at, size, ring, broad, wrap, wide in [
-            ("+x", (19.5, 13, 13), (13, 6, 6), (28, 12, 12), (3, 8, 8), (20.5, 12.5, 12.5), (7, 7, 7)),
-            ("-x", (-0.5, 13, 13), (13, 6, 6), (1, 12, 12), (3, 8, 8), (4.5, 12.5, 12.5), (7, 7, 7)),
-            ("+y", (13, 19.5, 13), (6, 13, 6), (12, 28, 12), (8, 3, 8), (12.5, 20.5, 12.5), (7, 7, 7)),
-            ("-y", (13, -0.5, 13), (6, 13, 6), (12, 1, 12), (8, 3, 8), (12.5, 4.5, 12.5), (7, 7, 7)),
-            ("+z", (13, 13, 19.5), (6, 6, 13), (12, 12, 28), (8, 8, 3), (12.5, 12.5, 20.5), (7, 7, 7)),
-            ("-z", (13, 13, -0.5), (6, 6, 13), (12, 12, 1), (8, 8, 3), (12.5, 12.5, 4.5), (7, 7, 7))]:
+    m.box((7, 7, 7), (18, 18, 18), fibre)
+    for side, arm_at, wrap_at, collar_at, outer in [
+            ("+x", (20, 9, 9), (23, 8, 8), (32, 7, 7), "+x"),
+            ("-x", (0, 9, 9), (4, 8, 8), (-1, 7, 7), "-x"),
+            ("+y", (9, 20, 9), (8, 23, 8), (7, 32, 7), "top"),
+            ("-y", (9, 0, 9), (8, 4, 8), (7, -1, 7), "bottom"),
+            ("+z", (9, 9, 20), (8, 8, 23), (7, 7, 32), "+z"),
+            ("-z", (9, 9, 0), (8, 8, 4), (7, 7, -1), "-z")]:
         m.part(f"link{side}", [4, 4, 4])
-        m.box(at, size, copper(side))
-        m.box(ring, broad, copper(("flange", side)))
-        m.box(wrap, wide, fibre)
-    return m.write("copper", "a copper pipe wrapped in plant fibre, its flanges bare")
+        m.box(arm_at, (12, 14, 14) if side in ("+x", "-x") else (14, 12, 14) if side in ("+y", "-y") else (14, 14, 12),
+              pipe_paint("xyz".index(side[1]), (side, "arm")))
+        m.box(wrap_at, (18, 18, 6) if side in ("+x", "-x") else (6, 18, 18) if side in ("+y", "-y") else (18, 18, 6), fibre)
+        m.box(collar_at, (16, 16, 1) if side in ("+x", "-x") else (1, 16, 16) if side in ("+y", "-y") else (16, 16, 1),
+              copper((side, "collar")))
+    return m.write("copper", "a fat copper pipe wrapped in plant fibre, a big coupling where it meets the next")
 
 
 def pressure_tank():
