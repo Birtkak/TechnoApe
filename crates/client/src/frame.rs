@@ -824,7 +824,10 @@ impl App {
                         // (the cell is kept with it: once the boiler is gone its pattern no longer says where it was)
                         let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
                         if let Some(over) = valve {
-                            self.blowing.insert(b, over);
+                            // (its valve put in another place: the old one is quiet)
+                            if let Some(old) = self.blowing.insert(b, over).filter(|o| *o != over) {
+                                self.models.set_state(old, None);
+                            }
                             self.models.set_state(over, Some("working"));
                         } else if let Some(over) = self.blowing.remove(&b) {
                             self.models.set_state(over, None);

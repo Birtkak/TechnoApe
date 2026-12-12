@@ -6,38 +6,32 @@
 # lowest j, a row's letters along +i (as data/structures/ writes its rows and letters). Every layer has as many rows
 # and every row as many letters. Written for turn 0: the pattern is turned with its heart, whose block's turned
 # twins (`<name> 1`, ...) are its turns; a piece with twins is set as the twin of the heart's turn (of as many turns
-# as it has), so an axle stays along the heart's.
-# `heart`: the letter of the one cell that carries the machine (its furnace, its shaft, its window), not a port.
+# as it has).
+# `heart`: the letter of the one cell that carries the machine (its furnace, its shaft, its window), not a port: its interface, the block
+# `<name> interface` (ADR 0455), of this one machine only, set in an outer face with its front out (the lowest i at turn 0, which the player
+# who places it looks along). Held, placed or looked at it shows the machine still to build; the other pieces may be any machine's.
 # `guide`: lines of text, each a step of its ponder guide after it is built: how it is run (`{act}` a key, as in data/guides/).
 # `key`: a letter is `{ placed = "...", formed = "..." }`, or a port, a list of those: the cell takes any one of them.
 # Every formed block drops its placed piece, and no formed block is in two patterns or is any pattern's placed piece.
 
-# The steel boiler (ADR 0402): 26 casings round a steel firebox in the middle of the bottom layer; the two casings along
-# the firebox's axle become the shaft's ends. Every casing but the one shut in at the core (I) may be a part instead, any number
-# of each, wherever wanted (ADR 0452): a safety valve, a boiler intake, where a pipe brings it its water (ADR 0430), a shaft outlet,
-# one more end of its shaft, and a generator, which gives its shaft's power by wire (ADR 0434).
+# The steel boiler (ADR 0402): 26 casings behind and over its interface, the middle of its front's bottom row. Every casing but the one
+# shut in at the core (I) may be a part instead, any number of each, wherever wanted (ADR 0452): a safety valve, a boiler intake, where a
+# pipe brings it its water (ADR 0430), a shaft outlet, where its shaft comes out, and a generator, which gives its power by wire (ADR 0434).
 [[multiblock]]
 name = "steel boiler"
 heart = "H"
-layers = ["CCC AHA CCC", "CCC CIC CCC", "CCC CCC CCC"]
+layers = ["CCC HCC CCC", "CCC CIC CCC", "CCC CCC CCC"]
 guide = [
-    "It drinks by pipe: lead one from a pump or a pressure tank to a boiler intake. Then {place} on it, put fuel in and light it with the bow drill.",
-    "It gives 3000 W. Its shaft comes out at both ends of the firebox and at every shaft outlet. A generator turns that into 2500 W by wire.",
+    "It drinks by pipe: lead one from a pump or a pressure tank to a boiler intake. Then {place} on its interface, put fuel in and light it with the bow drill.",
+    "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire.",
     "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve lets it out in time.",
 ]
 
 [multiblock.key]
-H = { placed = "steel firebox", formed = "steel boiler" }
+H = { placed = "steel boiler interface", formed = "steel boiler" }
 I = { placed = "boiler casing", formed = "boiler wall" }
 C = [
     { placed = "boiler casing", formed = "boiler wall" },
-    { placed = "safety valve", formed = "boiler valve" },
-    { placed = "boiler intake", formed = "boiler inlet" },
-    { placed = "shaft outlet", formed = "boiler outlet" },
-    { placed = "generator", formed = "boiler generator" },
-]
-A = [
-    { placed = "boiler casing", formed = "boiler axle" },
     { placed = "safety valve", formed = "boiler valve" },
     { placed = "boiler intake", formed = "boiler inlet" },
     { placed = "shaft outlet", formed = "boiler outlet" },

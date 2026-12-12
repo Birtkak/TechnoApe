@@ -103,20 +103,8 @@ friction = 5.0
 torque = 200.0
 speed = 0.75
 
-# The steel boiler (ADR 0402): a firebox alone and the boiler's two ends are only shafts; formed, its two cylinders give
-# eight times the portable boiler's, 3000 W, at the same speed.
-[[part]]
-block = "steel firebox"
-kind = "shaft"
-inertia = 1.0
-friction = 1.0
-
-[[part]]
-block = "boiler axle"
-kind = "shaft"
-inertia = 1.0
-friction = 1.0
-
+# The steel boiler (ADR 0402): its two cylinders give eight times the portable boiler's, 3000 W, at the same speed. No shaft joins it but
+# at its parts.
 # An outlet (ADR 0452): the boiler's shaft brought out anywhere on it, to a shaft on any of its faces.
 [[part]]
 block = "boiler outlet"

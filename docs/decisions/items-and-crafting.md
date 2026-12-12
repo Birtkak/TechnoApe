@@ -1662,13 +1662,35 @@ drum of a model over its 27 cells. Now every formed piece looks like the block t
 Alternatives rejected: forming nothing but the heart (the pieces would no longer say what they belong to, and old boilers
 would come apart).
 
+### Every multiblock has an interface block of its own, and shows what it still wants [0455, 2026-12-12]
+The developer (2026-12-12): each multiblock has its own interface block, so the hatches, outlets and casings can be shared by many
+machines; held or placed it shows what to build, and a right click on it opens the machine. The ghost shows the blocks to place solid,
+and those placed green or red by whether they can be right.
+- A machine's heart is its interface, the block `<name> interface`, checked when `data/multiblocks.toml` is read. It stands in an outer
+  face, front to the player who places it, and turns four ways; every other piece may be any machine's. The steel boiler's is the middle
+  of its front's bottom row, so it goes down first, on the ground: `steel boiler interface`, which was the `steel firebox`. The machine's
+  fire, window and engine are in its cell.
+- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
+  block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
+  for a placed one looked at, and with one of its pieces in hand within 16 m of it.
+- The place button on an interface still to build opens its guide; on a formed one, its window, whatever is in hand. The other cells
+  open the window with no block in hand, else take the block. The look-at panel counts what is still wanted.
+- The boiler's shaft comes out at its shaft outlets only (0452's two free ends are gone, and with them `boiler axle`): nothing
+  joins it that is not a part.
+- A load that follows its speed is taken at the step's end (`shaft::step`), so any number of generators share one boiler's 3000 W.
+- A pipe or a cable in a slot, a hand or a pile is a straight length, not its bare joint.
+Breaks: a steel boiler built before this comes apart at load: its firebox is an interface in the middle, two casings (its axle's ends)
+are gone, and casings on its far side may have to be dug and laid again. Alternatives rejected: an interface beside the firebox, which
+would give a machine two blocks that stand for it.
+Open: a second machine needs its own formed twins of the shared parts in `data/blocks.toml` (a formed block names its machine).
+
 ### Any outer casing of the steel boiler may be any part [0452, 2026-12-12]
 The developer (2026-12-11): a multiblock is built of casings, and any of them swaps for an intake, an outlet and so on; modular, as
 long as the pieces and the form are right. And (2026-12-12): no duplicate items, a real model or texture on everything.
 - The steel boiler's 25 outer casings each take a casing, `safety valve`, `boiler intake`, `shaft outlet` or `generator`, any number
-  of each (`data/multiblocks.toml`, letters C and A). The casing over the firebox, shut in, stays a casing. No part is required.
-- **`shaft outlet`** (a boiler casing and a wooden shaft; formed `boiler outlet`): one more end of the boiler's shaft, on every
-  open face. The two casings along the firebox's axle are still ends by themselves.
+  of each (`data/multiblocks.toml`, letter C). The casing shut in at its core stays a casing. No part is required.
+- **`shaft outlet`** (a boiler casing and a wooden shaft; formed `boiler outlet`): an end of the boiler's shaft, on every
+  open face.
 - A shaft part formed in a multiblock is joined to its heart wherever it stands, at the heart's speed (`shaft::networks`).
 - The valve that blows is the highest one held; with none, the top middle casing whistles.
 - A part shows its fitting on every face, so it has no way to lie. Known look: one in a fire door's cell or under the chimney
@@ -1828,6 +1850,8 @@ out on the client (it has no flows).
 ## No longer holds
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
   middle): any outer casing (0452).
+- The `steel firebox` in the middle of the steel boiler's bottom layer as its heart, its shaft out at both ends of it (0402, 0429), and the
+  pale blue outlines alone for what is missing (0429): its interface in its front, shaft outlets, solid blocks (0455).
 - 0402's and 0429's one model over the whole formed steel boiler, its other cells drawing nothing: each piece is drawn as the block
   placed there (0450).
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the

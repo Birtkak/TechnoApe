@@ -1025,3 +1025,5 @@ data/models/telescope.toml
 data/models/telescope.png
 data/models/space suit.toml
 data/models/space suit.png
+data/models/steel boiler interface.toml
+data/models/steel boiler interface.png

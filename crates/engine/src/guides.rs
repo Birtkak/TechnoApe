@@ -188,14 +188,16 @@ impl Guide {
     /// step a layer from the bottom, one that marks its ports and sets in each the other piece it takes, one with every cell
     /// formed, and its row's own lines on how it is run. A cell of floor lies free all round it.
     pub fn of_pattern(p: &crate::multiblocks::Pattern, blocks: &Registry) -> Guide {
-        let name = |m: u16| blocks.get(m).map_or("?".to_string(), |d| d.name.clone());
-        let (lo, hi) = p.cells(0).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
+        let name = |m: u16| blocks.get(m).and_then(|d| blocks.get(d.upright())).map_or("?".to_string(), |d| d.name.clone());
+        // (turned so its front is on a side the picture shows)
+        let t = if p.turns() == 4 { 2 } else { 0 };
+        let (lo, hi) = p.cells(t).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (d, _)| (lo.min(d), hi.max(d)));
         // (the pattern's up is the guide's y)
         let cell = |d: IVec3| [d.x - lo.x + 1, d.z - lo.z, d.y - lo.y + 1];
         let step = |text: String, changes: Vec<Change>, callouts: Vec<Callout>, highlights: Vec<[i32; 3]>| Step { length: length(changes.len(), &text, None), text, changes, callouts, highlights, states: Vec::new(), formed: false };
         let mut steps = Vec::new();
         for z in lo.z..=hi.z {
-            let mut layer: Vec<(IVec3, u16)> = p.cells(0).filter(|(d, _)| d.z == z).map(|(d, ps)| (d, ps[0].placed(0))).collect();
+            let mut layer: Vec<(IVec3, u16)> = p.cells(t).filter(|(d, _)| d.z == z).map(|(d, ps)| (d, ps[0].placed(t))).collect();
             layer.sort_by_key(|(d, _)| (d.y, d.x));
             let mut counts: Vec<(u16, usize)> = Vec::new();
             for &(_, m) in &layer {
@@ -210,9 +212,9 @@ impl Guide {
         }
         // (a port's first piece is the plain one the layers were built of; of the others one each, on the sides the picture shows, in the
         // middle of the top, then further down: cells with one side open, a bottom lying on the ground)
-        let ports = |d: IVec3| p.cells(0).find(|c| c.0 == d).map_or(&[][..], |c| c.1).iter().skip(1);
-        let held = |d: IVec3| p.cells(0).any(|c| c.0 == d);
-        let mut spots: Vec<IVec3> = p.cells(0).map(|c| c.0).filter(|&d| {
+        let ports = |d: IVec3| p.cells(t).find(|c| c.0 == d).map_or(&[][..], |c| c.1).iter().skip(1);
+        let held = |d: IVec3| p.cells(t).any(|c| c.0 == d);
+        let mut spots: Vec<IVec3> = p.cells(t).map(|c| c.0).filter(|&d| {
             let open = |s: IVec3| !held(d + s);
             ports(d).len() > 0 && !open(IVec3::NEG_X) && !open(IVec3::NEG_Y) && [IVec3::X, IVec3::Y, IVec3::Z].into_iter().filter(|s| open(*s)).count() == 1
         }).collect();
@@ -223,10 +225,10 @@ impl Guide {
         }
         if !parts.is_empty() {
             let text = "Swap any outer casing for a part: as many as you like, wherever you like. It stays one machine.";
-            let calls = parts.iter().map(|(d, q)| Callout { at: cell(*d), text: name(q.placed(0)), from: Vec::new(), to: Vec::new() }).collect();
-            steps.push(step(text.into(), parts.iter().map(|(d, q)| (cell(*d), q.placed(0))).collect(), calls, Vec::new()));
+            let calls = parts.iter().map(|(d, q)| Callout { at: cell(*d), text: name(q.placed(t)), from: Vec::new(), to: Vec::new() }).collect();
+            steps.push(step(text.into(), parts.iter().map(|(d, q)| (cell(*d), q.placed(t))).collect(), calls, Vec::new()));
         }
-        let formed: Vec<Change> = p.cells(0).map(|(d, ps)| (cell(d), parts.iter().find(|o| o.0 == d).map_or(&ps[0], |o| o.1).formed(0))).collect();
+        let formed: Vec<Change> = p.cells(t).map(|(d, ps)| (cell(d), parts.iter().find(|o| o.0 == d).map_or(&ps[0], |o| o.1).formed(t))).collect();
         // (formed all at once, as in the world: no cell falls in again)
         let text = format!("With its last piece in place it is a {}. Take one piece out and it stops until you put one back.", p.name);
         steps.push(Step { formed: true, length: length(0, &text, None), ..step(text, formed, Vec::new(), Vec::new()) });
@@ -412,13 +414,13 @@ wait = 1.0
         let g = gs.named("steel-boiler").unwrap();
         assert_eq!((g.title.as_str(), g.size, g.steps.len()), ("Steel boiler", [5, 3, 5], 8));
         assert_eq!(gs.of("boiler casing").map(|g| g.name.as_str()), Some("steel-boiler"));
-        assert!(g.of.contains(&"steel firebox".to_string()) && g.of.contains(&"safety valve".to_string()));
-        assert!(g.steps[0].text.contains("8 boiler casing") && g.steps[0].text.contains("1 steel firebox"), "{}", g.steps[0].text);
+        assert!(g.of.contains(&"steel boiler interface".to_string()) && g.of.contains(&"safety valve".to_string()));
+        assert!(g.steps[0].text.contains("8 boiler casing") && g.steps[0].text.contains("1 steel boiler interface"), "{}", g.steps[0].text);
         let ports: Vec<&str> = g.steps[3].callouts.iter().map(|c| c.text.as_str()).collect();
         assert!(ports.contains(&"safety valve") && ports.contains(&"boiler intake") && ports.contains(&"generator"), "{ports:?}");
         let last = g.scene(g.steps.len() - 1, f32::INFINITY);
         assert_eq!(last.cells.len(), 27);
-        assert_eq!(last.cells[&[2, 0, 2]].0, BLOCKS.id("steel boiler"));
+        assert_eq!(last.cells[&[3, 0, 2]].0, BLOCKS.id("steel boiler 2"), "its front on the side the picture shows");
         assert_eq!(last.cells.values().filter(|c| c.0 == BLOCKS.id("boiler generator")).count(), 1, "one of each part");
         assert!(g.scene(4, 0.0).cells.values().all(|c| c.1 == 1.0), "it forms at once");
     }

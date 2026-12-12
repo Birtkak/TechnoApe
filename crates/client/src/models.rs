@@ -76,6 +76,15 @@ pub fn shows(side: u8, joined: u8) -> bool {
     side == 0 || (joined & side & !OPEN != 0) == (side & OPEN == 0)
 }
 
+/// How the name of a machine's interface ends (`multiblocks`, ADR 0455).
+const INTERFACE: &str = " interface";
+
+/// The sides model `name` shows joined where it is in no cell (a slot's picture, the hand, a pile): a pipe or a cable is a straight
+/// length of itself, not the bare joint it is with nothing beside it (the developer, 2026-12-12); any other none.
+fn alone(name: &str) -> u8 {
+    if name.ends_with(" pipe") || name.ends_with(" cable") { 0b11 } else { 0 }
+}
+
 /// The side part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS` (with `OPEN` for an `open`), else 0.
 fn link_of(m: &Model, mut i: usize) -> u8 {
     loop {
@@ -160,6 +169,8 @@ impl Loaded {
         let d = hi - lo;
         // flat: under 0.4 of its width (flint 0.34, the stick 0.15; the loose stone, a lump, 0.49 is not)
         let tip = if d.y < 0.4 * d.x.max(d.z) { Mat4::from_rotation_x(60f32.to_radians()) } else { Mat4::IDENTITY };
+        // (a machine's interface has its front toward -z, as the one who places it sees it, ADR 0455: turned to the eye)
+        let tip = if self.name.ends_with(INTERFACE) { tip * Mat4::from_rotation_y(std::f32::consts::PI) } else { tip };
         Mat4::from_translation(Vec3::splat(0.5) - tip.transform_point3((lo + hi) * 0.5)) * tip
     }
 
@@ -1342,6 +1353,11 @@ impl Models {
         Some(0.5 * s * (b.x - a.x).hypot(b.z - a.z))
     }
 
+    /// The scale model `name` of a block lies in a pile at (`Lying::fit` over it is its scale of a whole cell's).
+    pub fn lying_scale(&self, name: &str) -> Option<f32> {
+        Some(self.list[drawn(&self.list, name)?].0.lying(false, false).0)
+    }
+
     /// Whether a model of this name is loaded with something to draw (ADR 0114: a painted one whose painting is
     /// missing or refused has none): the one test the hand, a pile and a slot's picture make.
     pub fn has(&self, name: &str) -> bool {
@@ -2142,9 +2158,9 @@ impl Models {
                     continue;
                 }
                 let first = self.pieces.len() as u32;
-                let side = l.links.get(pi).copied().unwrap_or(0);
+                let (side, alone) = (l.links.get(pi).copied().unwrap_or(0), alone(&l.name));
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(0)) {
+                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
@@ -2182,6 +2198,7 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
     match () {
         _ if !l.painted_item() => (35.0, 30.0),
         _ if vessel(&l.name) => (35.0, 60.0),
+        _ if l.name.ends_with(INTERFACE) => (205.0, 25.0),
         _ if d.y > d.x.max(d.z) => (0.0, 0.0),
         _ if d.y < 0.4 * d.x.max(d.z) => (35.0, 70.0),
         _ => (35.0, 55.0),
@@ -2192,10 +2209,9 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
 /// one, nearly level; both from its painting when it has painted boxes.
 fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
     let (yaw, pitch) = picture_view(l);
-    // (nothing is joined to an item's picture)
     // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
     let mut bare = l.model.clone();
-    for i in (0..bare.parts.len()).filter(|&i| !shows(link_of(&l.model, i), 0)) {
+    for i in (0..bare.parts.len()).filter(|&i| !shows(link_of(&l.model, i), alone(&l.name))) {
         bare.parts[i].boxes.clear();
     }
     let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();

@@ -267,27 +267,27 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The `grapple gun` (a steel ingot, a pipe, a steel plate, 2 copper wire, a bronze cog, a stick): hold the place button on a block within 24 m and it
   pulls you onto it, or hangs you from it; let go to drop. A second of pull takes a second of steam, hanging none.
   Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
-- The steel boiler (ADR 0402): put a `steel firebox` (5 steel plates, a pipe, 2 iron plates and a portable boiler) down with 26 `boiler casing`s
-  (4 steel plates make 4) round and over it, 3 x 3 x 3, the firebox in the middle of the bottom layer; the last block makes them the boiler:
-  the blocks stay as you placed them, with fire doors and a chimney on (ADR 0450).
+- The steel boiler (ADR 0402, 0455): hold a `steel boiler interface` (5 steel plates, 2 iron plates, a pressure gauge and a portable
+  boiler) and the whole boiler shows where it would stand, 3 x 3 x 3 behind it. Put it down, front to you, and fill the 26 cells with
+  `boiler casing`s (4 steel plates make 4); the last block makes them the boiler. An empty cell shows its block solid in a blue outline,
+  a right one is outlined green, a wrong one red (the ground too: dig it). It shows while you look at the interface, or hold one of its
+  pieces within 16 m. The place button on the interface opens its guide until it is built, then its window.
   Any outer casing may be a part instead, any number of each, anywhere (ADR 0452): the boiler intake, the safety valve, the generator and
-  the `shaft outlet` (a casing and a wooden shaft), one more end of its shaft; only the casing right over the firebox stays one.
-  The way the firebox lies is the way its shaft comes out, at both ends. Its water comes by pipe (ADR 0430): a `boiler intake` (a casing
+  the `shaft outlet` (a casing and a wooden shaft), the only way its shaft comes out; only the casing at its core stays one.
+  Its water comes by pipe (ADR 0430): a `boiler intake` (a casing
   and a copper pipe) becomes an
   inlet that holds a block of water as a pressure tank does; lay a pipe to it from a pump or a tank. A boiler with no intake forms and
-  stays dry. The place button anywhere on it opens its window: fuel, lit as the portable boiler; its water, per cent of its inlets' room,
+  stays dry. The place button on its interface, or anywhere on it with no block in hand, opens its window: fuel, lit as the portable boiler; its water, per cent of its inlets' room,
   and one line that says which of its fire (out, under 100 °C), its water (it boils less than its fire could) and its demand (its shaft
   uses less than all its steam) holds it back, or "At full power"; looking at it says the same in a few words. 3000 W by shaft; at 100 °C
   or more its fire boils 91 units a second (a block in 45 s), whatever is asked of it: pipes on its walls take steam out of that, the rest
-  goes to the air. The boiler gives no steam at an inlet, but joined lines share their steam: a wall pipe joined to the feed line sends steam back into the inlet, where it turns to water again. Its shaft turns with the share of steam it gets, so a half-fed boiler or one whose wall pipes take steam gives less. A boiler formed before this has no inlet and is dry: break and lay its casing
-  over a door again, and take out a water bucket left in it. Steam it makes and you do not use raises its pressure: under about a fifth
+  goes to the air. The boiler gives no steam at an inlet, but joined lines share their steam: a wall pipe joined to the feed line sends steam back into the inlet, where it turns to water again. Its shaft turns with the share of steam it gets, so a half-fed boiler or one whose wall pipes take steam gives less. A boiler built round a firebox, before the interface, comes apart when its world loads: put the interface in its front and fill it up again. Steam it makes and you do not use raises its pressure: under about a fifth
   used it whistles, then bursts at 20 bar, and so it does when it runs dry over a fire. A `safety valve` (a casing, a gauge, a copper wire) keeps it safe from both. Dig one block and the rest are casings again. Looking at it tells the pressure.
   A `generator` (a casing, 2 dynamos, 2 copper wire; ADR 0434) gives
   2500 W by wire: lay cable from its outer face. As a dynamo, it loads the boiler only while its wires ask;
   with a full fire and full water it gives all 2500 W, short of steam it turns slower and gives less (half fed about 1100 W). Looking at it tells its own power.
   A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
-  layer by layer (a guide drawn from the row). With a piece in hand (a casing, a firebox, a valve), looking at a firebox not yet
-  formed, or at a block within its 3 x 3 x 3, outlines in pale blue the cells it still wants.
+  layer by layer (a guide drawn from the row).
 - The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a portable boiler, on a shaft (the end of the boiler's own will do), with water beside it
   or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
   Beside a steel boiler it fills only a pipe on it, which carries the water to an intake (ADR 0430).

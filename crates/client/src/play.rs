@@ -38,8 +38,8 @@ pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: melts the world you st
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 3 km off its
 /// path, 1.2 km over its strike, out of its crater (1.2 km from its middle on the 8 km planet), its fire front to come.
 const DESTROYER_FAR: f64 = 10.0;
-/// The colour of the outline of a multiblock's cells still to place (ADR 0429): a pale blue, apart from the white aim and the red dig.
-const MISSING: [u8; 4] = [110, 190, 255, 200];
+/// How far from a machine's interface its plan still shows with a piece of it in hand, m.
+const PLAN_M: f64 = 16.0;
 /// The big one: size m, speed m/s, degrees over the ground (`/meteor`'s own arguments).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
@@ -60,7 +60,7 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: space suit", "/give space suit 1"),
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
-    ("Give: steel firebox", "/give steel firebox 1"),
+    ("Give: steel boiler interface", "/give steel boiler interface 1"),
     ("Give: step gear", "/give step gear 4"),
     ("Give: clutch", "/give clutch 2"),
     ("Give: flywheel", "/give flywheel 1"),
@@ -192,7 +192,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             } else {
                 String::new()
             };
-            let mut note = format!("{power}{wire}{steam}{risk}{water}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
+            let wants = still_wants(w, b);
+            let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
             }
@@ -219,6 +220,32 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None, model: None }
         }
     }
+}
+
+/// The colour of a planned cell's outline: blue still empty, green a piece that fits, red what must go first.
+fn plan_colour(h: engine::multiblocks::Holds) -> [u8; 4] {
+    match h {
+        engine::multiblocks::Holds::Nothing => [110, 190, 255, 200],
+        engine::multiblocks::Holds::Fits => [70, 235, 90, 255],
+        engine::multiblocks::Holds::Wrong => [255, 60, 45, 255],
+    }
+}
+
+/// What the machine of the interface at `b` still wants (ADR 0455): so many of each block, and the cells in the way; "" for any other block.
+fn still_wants(w: &World, b: Block) -> String {
+    use engine::multiblocks::Holds;
+    let plan = engine::multiblocks::plan(w, b, w.block(b));
+    let mut wants: Vec<(u16, usize)> = Vec::new();
+    for (_, m, _) in plan.iter().filter(|c| c.2 != Holds::Fits) {
+        match wants.iter_mut().find(|x| x.0 == *m) {
+            Some(x) => x.1 += 1,
+            None => wants.push((*m, 1)),
+        }
+    }
+    let wrong = plan.iter().filter(|c| c.2 == Holds::Wrong).count();
+    let list = wants.iter().map(|&(m, n)| format!("{n} {}", placed_as(m))).collect::<Vec<_>>().join(" and ");
+    let way = if wrong > 0 { format!("{wrong} in the way (red), ") } else { String::new() };
+    if wants.is_empty() { String::new() } else { format!("Still wants {list}, {way}") }
 }
 
 /// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
@@ -2549,6 +2576,29 @@ impl App {
         }
     }
 
+    /// The machine still to build that shows now (ADR 0455): of the interface aimed at, or near the aim with a piece of it in hand; of an
+    /// interface in hand, where a click would place it; else of the one last shown while a piece of it is in hand and it is near.
+    fn build_plan(&mut self) -> Vec<(Block, u16, engine::multiblocks::Holds)> {
+        use engine::multiblocks as mb;
+        let held = self.inv.get(self.slot).copied().flatten().map(|s| s.item).filter(|_| !self.hammer);
+        let at = self.aim.map_or(Vec::new(), |(hit, into)| vec![hit, into]);
+        if let Some(h) = mb::site(&self.world, held, &at) {
+            self.ghost_site = Some(h);
+            return mb::plan(&self.world, h, self.world.block(h));
+        }
+        let Some(m) = held else { return Vec::new() };
+        if let Some((hit, before)) = self.aim.filter(|_| mb::heart(m).is_some()) {
+            let b = self.anchor(hit, before, false);
+            let side = (before.pos == b.pos && hit.face == before.face && hit != before).then(|| before.pos - hit.pos);
+            let m = edit::facing(&self.world, b, m, self.me.fwd, side);
+            let mut plan = mb::plan(&self.world, b, m);
+            plan.push((b, m, mb::Holds::Nothing));
+            return plan;
+        }
+        let near = |h: &Block| self.world.block_centre(*h).distance(self.me.pos) < PLAN_M && mb::heart(self.world.block(*h)).is_some_and(|p| p.0.takes(m));
+        self.ghost_site.filter(near).map_or(Vec::new(), |h| mb::plan(&self.world, h, self.world.block(h)))
+    }
+
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
         if dig { hit } else { beside_line(&self.world, hit, before, self.me.fwd) }
     }
@@ -3090,6 +3140,7 @@ impl App {
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
         let thing = self.aim_thing.filter(|_| self.held.is_none());
         let ghost = ghost.filter(|_| thing.is_none());
+        let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
@@ -3099,10 +3150,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        // a multiblock's piece in hand by its heart: the cells it still wants (ADR 0429; a few dozen look-ups, none with no piece in hand)
-        let held = self.inv.get(self.slot).copied().flatten().map(|s| s.item);
-        let missing = held.zip(self.aim).map_or(Vec::new(), |(m, (hit, into))| engine::multiblocks::to_place(&self.world, m, &[hit, into]));
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || missing != self.ghost_missing {
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let mut verts = match (body, thing) {
@@ -3125,10 +3173,10 @@ impl App {
                     })
                     .unwrap_or_default(),
             };
-            verts.extend(missing.iter().flat_map(|b| hud::ghost(&self.world, &Shape::one(*b), MISSING)));
+            verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
-            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_missing) = (verts.len() as u32, ghost, thing, body.is_some(), missing);
+            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some(), plan);
         }
         // the open cells for the air's dots again when the player is in another cell
         let here = self.gas_view.then(|| self.world.block_at(self.me.pos));
@@ -3917,9 +3965,9 @@ mod looked_tests {
         let b = w.block_at(w.bodies[0].centre + DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
         let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
         for (d, ps) in p.cells(0) {
-            // (a generator at both ends of its shaft, an intake over both doors)
-            let part = match (d.x.abs(), d.y.abs(), d.z) {
-                (1, 0, 0) => BLOCKS.id("generator"),
+            // (a generator and an intake on both its sides)
+            let part = match (d.x, d.y.abs(), d.z) {
+                (1, 1, 0) => BLOCKS.id("generator"),
                 (0, 1, 1) => BLOCKS.id("boiler intake"),
                 _ => ps[0].placed(0),
             };
@@ -3948,13 +3996,26 @@ mod looked_tests {
         assert_eq!(boiler_water(&w, b), Some(60));
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.contains("water 60 %, at full power, "), "{note}");
-        // (a generator in its axle port tells its own power, not the boiler's, ADR 0434)
-        let a = engine::shaft::axis(w.block(b)).unwrap();
-        let note = looked(&w, edit::Look::Block(Block { pos: b.pos + a, ..b }), Some(21.5)).note;
+        // (a generator tells its own power, not the boiler's, ADR 0434)
+        let note = looked(&w, edit::Look::Block(Block { pos: b.pos + IVec3::new(1, 1, 0), ..b }), Some(21.5)).note;
         assert!(note.starts_with("Takes 2970 W by shaft, gives up to 2500 W by wire, "), "{note}");
         w.set_block(inlets[0], BLOCKS.id("boiler wall"));
         w.set_block(inlets[1], BLOCKS.id("boiler wall"));
         assert_eq!(boiler_water(&w, b), None, "no intake");
+    }
+
+    /// ADR 0455: the panel tells what an interface's machine still wants and what stands in its way; nothing of another block.
+    #[test]
+    fn an_interface_says_what_it_still_wants() {
+        let mut w = World::new(768, 256, 7);
+        let b = w.block_at(w.bodies[0].centre + DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
+        w.set_block(b, BLOCKS.id("steel boiler interface 3"));
+        let up = Block { pos: b.pos + IVec3::Z, ..b };
+        assert_eq!(still_wants(&w, b), "Still wants 26 boiler casing, ");
+        w.set_block(up, BLOCKS.id("granite"));
+        assert_eq!(still_wants(&w, b), "Still wants 26 boiler casing, 1 in the way (red), ");
+        w.set_block(up, BLOCKS.id("generator"));
+        assert_eq!((still_wants(&w, b), still_wants(&w, up)), ("Still wants 25 boiler casing, ".to_string(), String::new()));
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".

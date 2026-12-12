@@ -1147,6 +1147,9 @@ mod tests {
             .map(|&i| ITEMS.name(i))
             .collect();
         assert_eq!(bare, ["fire"]);
+        // (and none is a state of another: "rail 1", a turned twin)
+        let states: Vec<&str> = ITEMS.shown.iter().map(|&i| ITEMS.name(i)).filter(|n| n.rsplit(' ').next().is_some_and(|w| w.parse::<u8>().is_ok())).collect();
+        assert!(states.is_empty(), "{states:?}");
     }
 
     /// A row's name is looked up folded in case and with '_' for a space (`named`), so rows that fold to one name

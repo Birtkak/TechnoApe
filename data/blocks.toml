@@ -2935,7 +2935,7 @@ colour = [0.58, 0.61, 0.65]
 metal = 0.6
 
 # The steel boiler (ADR 0402; its shape is its row of data/multiblocks.toml, ADR 0429; its pressure crates/engine/src/boiler.rs):
-# 26 casings, 3 x 3 x 3 round a steel firebox in the middle of the bottom layer, become one boiler, its shaft along the firebox's;
+# 26 casings behind and over a steel boiler interface, the middle of its front's bottom row (ADR 0455), become one boiler;
 # the casing over its middle may be a safety valve. A formed piece drops what was placed. `alike`: the block whose rows in
 # shafts.toml and recipes.toml a turned one follows.
 
@@ -2952,22 +2952,10 @@ pattern = "plain"
 
 [[block]]
 id = 374
-name = "steel firebox"
-model = "steel firebox"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 375
-name = "steel firebox 1"
-model = "steel firebox"
-turn = 1
-drops = "steel firebox"
+name = "steel boiler interface"
+was = ["steel firebox"]
+model = "steel boiler interface"
+turns = [375, 834, 835]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -2993,23 +2981,9 @@ id = 377
 name = "steel boiler"
 window = "crucible"
 model = "steel boiler"
-drops = "steel firebox"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 378
-name = "steel boiler 1"
-window = "crucible"
-model = "steel boiler"
-turn = 1
-drops = "steel firebox"
+drops = "steel boiler interface"
 alike = "steel boiler"
+turns = [378, 836, 837]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -3022,34 +2996,6 @@ pattern = "plain"
 id = 379
 name = "boiler wall"
 drops = "boiler casing"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 380
-name = "boiler axle"
-model = "boiler axle"
-drops = "boiler casing"
-hardness = 4.0
-tool = "pick"
-loose = true
-sound = "metal"
-colour = [0.50, 0.53, 0.57]
-colour2 = [0.34, 0.36, 0.40]
-pattern = "plain"
-
-[[block]]
-id = 381
-name = "boiler axle 1"
-model = "boiler axle"
-turn = 1
-drops = "boiler casing"
-alike = "boiler axle"
 hardness = 4.0
 tool = "pick"
 loose = true

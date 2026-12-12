@@ -71,6 +71,8 @@ pub struct Pic {
     /// `shown` is not on the GPU yet.
     fresh: bool,
     stage: Option<Stage>,
+    /// Kept for the session: compiled once, at the first picture, not at every size and opening.
+    pipeline: Option<wgpu::RenderPipeline>,
 }
 
 impl Pic {
@@ -103,7 +105,7 @@ impl Pic {
         }
         let size = wgpu::Extent3d { width: c.w as u32, height: c.h as u32, depth_or_array_layers: 1 };
         if self.stage.as_ref().is_none_or(|s| s.tex.size() != size) {
-            self.stage = Some(Stage::new(device, format, size));
+            self.stage = Some(Stage::new(device, self.pipeline.get_or_insert_with(|| pipeline(device, format)), size));
         }
         let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * c.w as u32), rows_per_image: None };
         queue.write_texture(self.stage.as_ref().unwrap().tex.as_image_copy(), bytemuck::cast_slice(&c.px), layout, size);
@@ -114,7 +116,8 @@ impl Pic {
     pub fn draw(&self, rp: &mut wgpu::RenderPass, w: f32, h: f32) {
         let (Some((_, b)), Some(s), Some(_), false) = (self.place, &self.stage, &self.shown, self.fresh) else { return };
         rp.set_viewport((b[0] * w).round(), (b[1] * h).round(), s.tex.width() as f32, s.tex.height() as f32, 0.0, 1.0);
-        rp.set_pipeline(&s.pipeline);
+        let Some(p) = &self.pipeline else { return };
+        rp.set_pipeline(p);
         rp.set_bind_group(0, &s.bind, &[]);
         rp.draw(0..3, 0..1);
         rp.set_viewport(0.0, 0.0, w, h, 0.0, 1.0);
@@ -124,12 +127,38 @@ impl Pic {
 /// The GPU's side of the picture: a texture of it and what lays that, pixel on pixel, over the panel.
 struct Stage {
     tex: wgpu::Texture,
-    pipeline: wgpu::RenderPipeline,
     bind: wgpu::BindGroup,
 }
 
+fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("guide"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("guide"),
+        layout: None,
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), buffers: &[], compilation_options: Default::default() },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs"),
+            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
+            compilation_options: Default::default(),
+        }),
+        primitive: Default::default(),
+        // (the UI's pass has the depth bound: neither read nor written)
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 impl Stage {
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat, size: wgpu::Extent3d) -> Stage {
+    fn new(device: &wgpu::Device, pipeline: &wgpu::RenderPipeline, size: wgpu::Extent3d) -> Stage {
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("guide"),
             size,
@@ -140,36 +169,12 @@ impl Stage {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("guide"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("guide"),
-            layout: None,
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            // (the UI's pass has the depth bound: neither read nor written)
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("guide"),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&tex.create_view(&Default::default())) }],
         });
-        Stage { tex, pipeline, bind }
+        Stage { tex, bind }
     }
 }
 
@@ -732,6 +737,11 @@ pub fn keyed(text: &str, s: &settings::Settings) -> String {
     out + rest
 }
 
+/// Whether the list's row at `top`, `h` high, is whole in the list scrolled by `scroll`: nothing clips at its ends, so else it is left out.
+fn row_shown(l: &Layout, scroll: f32, top: f32, h: f32) -> bool {
+    top - scroll >= -0.5 && top + h - scroll <= l.list[3] + 0.5
+}
+
 impl App {
     /// The guide key went down or up (ADR 0239): in a guide it closes it; elsewhere holding it opens one.
     pub(crate) fn guide_key(&mut self, down: bool) {
@@ -749,7 +759,8 @@ impl App {
             // a pick-up looked at: its item's guide
             None if self.sensed.looked.as_ref()?.item.is_some() => self.sensed.looked.as_ref()?.item.map(|i| engine::items::ITEMS.name(i).to_string()),
             None => match self.sensed.looked.as_ref()?.what {
-                engine::edit::Look::Block(hit) => BLOCKS.get(self.world.block(hit)).map(|d| d.name.clone()),
+                // (a machine's formed piece, a turned twin, by the block it was placed as)
+                engine::edit::Look::Block(hit) => BLOCKS.get(self.world.block(hit)).map(|d| d.drops.and_then(|m| BLOCKS.get(m)).filter(|_| self.guide.guides.of(&d.name).is_none()).unwrap_or(d).name.clone()),
                 _ => None,
             },
             _ => None,
@@ -785,6 +796,12 @@ impl App {
             let name = self.guide_target().and_then(|t| self.guide.guides.of(&t).map(|g| g.name.clone()));
             self.guide_open(&name.unwrap_or_default());
         }
+        if self.guide.open.is_none() {
+            return;
+        }
+        // (a window made larger holds more of the list)
+        let most = (rows(&self.guide.guides).1 - self.guide_layout().list[3]).max(0.0);
+        self.guide.scroll = self.guide.scroll.min(most);
         let Some(o) = self.guide.open.as_mut() else { return };
         let g = &self.guide.guides.0[o.guide];
         let dt = o.last.elapsed().as_secs_f32().min(0.1);
@@ -836,7 +853,8 @@ impl App {
         }
         let y = at.1 - l.list[1] + self.guide.scroll;
         rows(&self.guide.guides).0.into_iter().find_map(|(top, h, r)| match r {
-            Row::Guide(k) if y >= top && y < top + h => Some(k),
+            // (only a row that is drawn: whole in the list)
+            Row::Guide(k) if y >= top && y < top + h && row_shown(l, self.guide.scroll, top, h) => Some(k),
             _ => None,
         })
     }
@@ -854,7 +872,8 @@ impl App {
 
     pub(crate) fn guide_close(&mut self) {
         let back = self.guide.open.take().and_then(|o| o.back);
-        self.guide.pic.take();
+        let pipeline = self.guide.pic.borrow_mut().pipeline.take();
+        *self.guide.pic.borrow_mut() = Pic { pipeline, ..Default::default() };
         if self.menu == Some(Menu::Guide) {
             self.set_menu(back);
         }
@@ -1082,7 +1101,7 @@ impl App {
         for (top, rh, row) in rows {
             let ry = y + top - self.guide.scroll;
             // (a row only whole: nothing clips at the list's ends)
-            if ry < y - 0.5 || ry + rh > y + h + 0.5 {
+            if !row_shown(l, self.guide.scroll, top, rh) {
                 continue;
             }
             match row {
