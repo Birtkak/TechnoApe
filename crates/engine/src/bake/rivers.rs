@@ -799,17 +799,21 @@ mod tests {
         }
         assert!(wet > tried / 2, "{wet} of {tried} river points under water ({dry} dry beds)");
         let (mut lakes, mut deep, mut spilt) = (0, 0, 0);
-        for &(c, l) in map.lakes.iter().step_by(5) {
+        // (every cell: one in five met one of this map's dry points or five of them, by where the list began)
+        for &(c, l) in map.lakes.iter() {
             let (f, i, j) = ((c / (map.m * map.m)) as usize, c % map.m, (c / map.m) % map.m);
             let s = b.n as f64 / map.m as f64;
             let d = b.dir(f, (i as f64 + 0.5) * s, (j as f64 + 0.5) * s);
             let level = base + l as f64;
             lakes += 1;
-            if b.height(d) < level - 0.5 {
+            // (a bank's column may stand a block over the smooth height: a point in its ground is not under the lake)
+            if b.height(d) < level - 0.5 && w.block(w.block_at(d * (level - 0.25))) == 0 {
                 deep += 1;
                 // (a river running in may stand a little higher where its channel reaches)
                 // (ADR 0105: since the peaks' stretch one point of 273 here reads no water from a live node in
-                // an open column; not explained, so it is allowed at 1 %, not hidden)
+                // an open column; not explained, so it is allowed at 1 %, not hidden. 2026-12-12, all 909 cells: 6 of
+                // 797, two over a river's lower water and four in one lake at 65.3 m on face 5, its bed 2 to 45 m
+                // under it; the same cells with the climate over the whole year and over half of it, ADR 0456)
                 let Some(r) = w.water_surface(d * (level - 0.25)) else {
                     spilt += 1;
                     continue;

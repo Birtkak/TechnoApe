@@ -9,6 +9,8 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
 - **Biomes from a real climate model, not noise** [0042]: the air grid first, as the design says; one model for the bake
   and the later live weather, not a separate simple climate. Not chosen: a latitude-and-noise climate, Minecraft-style
   noise biomes.
+- **The climate baked over half a year** [0456]: 2026-12-12, for a sooner new world, on a trial's numbers (the same
+  means, 4 to 5 % of land cells another biome); the game's own year is not touched.
 - **Biome list** [0042]: land: ice, tundra, cold forest, temperate forest, grassland, dry scrub, desert, savanna, rain
   forest, wetland, alpine, beach. Sea: shelf, deep, warm reef. Each had to be shown on a look sheet before it was
   accepted. Per biome: its ground blocks and still plants made as plain blocks (trees, shrubs, cacti) [0042, 0043].
@@ -65,6 +67,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
 | 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0328, 0329 |
 | 21 | the layout of 20; pools cut into the swamps and marshes (`land::Params::swamps`, generation 30) | 0394 |
+| 22 | the layout of 21; the climate's year run over half its days (`land::Params::half_year`, generation 31) | 0456 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -449,6 +452,21 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
 - **Planet size:** at 12 km the bake's climate needs a coarser grid, a longer settle or more time (+66 s, 2.7 GB, and the
   air does not settle within its 45-day cap); the game stays at `planet=6144` unless the developer decides [0042].
   (The 8 km planet, `planet=12288`, is a supported size by later ADRs; this is the 12 km case.)
+
+### The climate over half a year [0456, 2026-12-12]
+The developer's (2026-12-12: "bake the climate over half a year"), for a sooner new world. The bake's air runs its
+year over half the days (`life::LifeParams::air_year` 0.5: 167 of the 4 km planet's 334, 236 of the 8 km one's 472),
+its seasons twice as fast, with the same steps a day and the same 18 days before it. The game's year, the live
+weather and its seasons are unchanged (`Map::year`); a small planet, whose year runs on the live grid itself, is left
+at the whole year's turn. The year was most of a bake: a new 4 km world's maps 33.9 -> 26.6 s (climate 12.8 -> 7.4),
+an 8 km world's 78.2 -> 64.8 s (climate 37.1 -> 22.1; play build, one run each). The climate is the same in the
+mean and another world of a seed: 4 km seed 4243, sea-level air 12.44 -> 12.47 C, day swing 5.35 -> 5.38 K, rain
+0.725 -> 0.718 mm a day, every biome's share of the land within 0.2 points, 5.2 % of land cells another biome; 8 km
+seed 4242, 13.03 -> 13.06 C, 4.91 -> 4.96 K, 1.030 -> 1.026 mm, shares within 0.4 points, 4.0 % of cells
+(`bake::tests::half_year_against_the_whole`, by hand). Map version 22, generation 31 (`world::SHORT_YEAR`): new
+worlds only; a world of generation 30 plays on its map of version 21 (`Map::bake_v21`).
+Alternatives rejected: a third of the year (climate 4.9 s at 4 km, but 8.1 % of cells and the desert 2.9 -> 3.4 % of
+the land); a coarser air grid (another climate: 22 % of the land another biome, perf-debt.md 2026-11-29).
 
 ## Rivers and lakes
 

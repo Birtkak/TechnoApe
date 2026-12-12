@@ -95,6 +95,8 @@ pub struct Params {
     pub more_biomes: bool,
     /// Pools 1 to 4 m deep in the swamps (`swamp::pools`, map version 21).
     pub swamps: bool,
+    /// The climate's year run over half its days (`life::LifeParams::air_year`, map version 22, ADR 0456).
+    pub half_year: bool,
 }
 
 impl Params {
@@ -134,7 +136,11 @@ impl Params {
     }
     /// The maps before the swamps stood in water (version 20).
     pub fn before_swamps() -> Params {
-        Params { swamps: false, ..Params::default() }
+        Params { swamps: false, ..Params::before_half_year() }
+    }
+    /// The maps whose climate ran the whole year (version 21).
+    pub fn before_half_year() -> Params {
+        Params { half_year: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
@@ -195,6 +201,7 @@ impl Default for Params {
             isles: true,
             more_biomes: true,
             swamps: true,
+            half_year: true,
         }
     }
 }

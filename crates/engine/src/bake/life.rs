@@ -109,6 +109,10 @@ pub struct LifeParams {
     pub air_coarse: usize,
     /// Days the live grid then runs at its own size into the year's turn, from the coarse year's end laid on it.
     pub air_settle: usize,
+    /// The share of the year the bake's air runs, its seasons that much faster (ADR 0456: 0.5 from map version 22;
+    /// 1 before). The year's means are the same within a few hundredths of a degree and a hundredth of the rain
+    /// (docs/perf-debt.md, "The bake, 2026-12-12"), and the year is most of a bake.
+    pub air_year: f64,
     /// the year the air is run over, seconds (`sky::Sky::year`: real gravity's from bake version 8, ADR 0180)
     pub year: f64,
     /// mm a day that evaporates per C over 0 (what rain must beat to run off or wet the ground)
@@ -175,6 +179,7 @@ impl Default for LifeParams {
             air_spin: 18,
             air_coarse: 2,
             air_settle: 2,
+            air_year: 0.5,
             year: crate::sky::YEAR,
             pet_per_c: 0.02,
             wet_slope: 0.045,
@@ -394,7 +399,10 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
     let mut air = super::air::Air::new(ma, g.r, ground.clone(), water.clone(), air_p.clone());
     air.year = p.year;
     let (m, theta, rain, swing, runoff) = if mb == ma {
+        // (this grid is the live one too: after its short year it stands at the whole year's turn, where it starts)
+        air.year = p.year * p.air_year;
         let m = air.year(p.air_dt, p.air_spin);
+        (air.year, air.t) = (p.year, (p.year / super::air::DAY).round() * super::air::DAY);
         lap("climate (air model)", &mut times);
         // to the fine cells: smooth, then the lapse by the cell's own height
         let (theta, rain, swing) = (upsample(&ga, g, &m.theta), upsample(&ga, g, &m.rain), upsample(&ga, g, &m.swing));
@@ -419,7 +427,7 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         let groundb: Vec<f32> = (0..gb.n()).map(|a| if land[a] > 0 { (sum[a] / land[a] as f64) as f32 } else { 0.0 }).collect();
         let waterb: Vec<f32> = (0..gb.n()).map(|a| 1.0 - land[a] as f32 / all[a].max(1) as f32).collect();
         let mut airb = super::air::Air::new(mb, g.r, groundb, waterb, air_p.clone());
-        airb.year = p.year;
+        airb.year = p.year * p.air_year;
         let mc = airb.year(p.air_dt * (ma / mb) as f32, p.air_spin);
         // the live grid at the year's turn: each of its columns takes its coarse column's air, ground heat, soil
         // and snow (what is counted by its share of the area), then the grid runs `air_settle` days at its own
