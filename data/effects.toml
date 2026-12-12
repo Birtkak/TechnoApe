@@ -257,7 +257,7 @@ size_curve = [[0.0, 0.5], [0.1, 0.9], [0.4, 2.4], [1.0, 6.0]]
 shrink = 0.1
 look = "square"
 face = "puff"
-gradient = [[0.0, "coal lit"], [0.3, "basalt light"], [1.0, "stone"]]
+gradient = [[0.0, "coal lit"], [0.15, "basalt light"], [0.5, "stone"], [1.0, "stone light"]]
 noise = { map = "smoke swirl", strength = 0.8, scale = 4.0 }
 
 [[group]]

@@ -1117,7 +1117,7 @@ The developer's F9 reports of 08:59 to 09:30 UTC, each a call of taste or a rule
   point), since a light on the ground only grazed it.
   Fire is orange and yellow: a palette ramp `fire` for flames and the campfire's light, the torches' light warmed to it.
 - **Smoke is a plume**: smoke, steam, ash and a meteor's trail live longer, climb further (a fire's some 15 m) and widen,
-  and every billow thins out from a tenth of its life on (`puff_left`), so it fades into the air rather than ending.
+  and every billow thins out all its life long (`puff_left`), so it fades into the air rather than ending.
 - **More copper at the surface, in smaller pieces**: copper gravel 160 bodies of 300 blocks (40 of 500) with nuggets
   lying over it, copper caps 48 of 1500 (12 of 4000). Bodies are worked out from the data, not kept in a save, so this
   moves copper in existing worlds too; client and server must be of one build.
