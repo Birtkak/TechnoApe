@@ -3971,10 +3971,10 @@ mod looked_tests {
         let at = |dz: i32| Block { pos: top.pos + IVec3::Z * dz, ..top };
         w.set_block(at(3), BLOCKS.id("granite"));
         let l = looked(&w, edit::Look::Block(at(3)), Some(21.5));
-        assert_eq!((l.name.as_str(), l.note.as_str()), ("granite", "21.5 °C, hardness 9, pick"));
+        assert_eq!((l.name.as_str(), l.note.as_str()), ("granite", "Temp 21.5 °C, hardness 9, pick"));
         // the dev heat gun's heat the server told (bugs/2026-12-04_18-45-25): over the place's rest
         w.dev_hot.insert(at(3), 400.0);
-        assert_eq!(looked(&w, edit::Look::Block(at(3)), Some(21.5)).note, "421.5 °C, hardness 9, pick");
+        assert_eq!(looked(&w, edit::Look::Block(at(3)), Some(21.5)).note, "Temp 421.5 °C, hardness 9, pick");
         w.dev_hot.clear();
         let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
         w.set_block(at(-2), BLOCKS.id("stone"));
@@ -4002,7 +4002,7 @@ mod looked_tests {
         for (m, says) in [("portable boiler", "Gives up to 375 W by shaft, "), ("portable boiler 1", "Gives up to 375 W by shaft, "), ("steel boiler", "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, "), ("crusher", "Takes 150 W by shaft, "), ("sawmill", "Takes 150 W by shaft, "), ("trip hammer", "Takes 150 W by shaft, "), ("wire drawer", "Takes 150 W by shaft, "), ("bellows", "Takes 150 W by shaft, "), ("dynamo", "Takes 240 W by shaft, gives up to 200 W by wire, "), ("boiler generator", "Takes 2970 W by shaft, gives up to 2500 W by wire, "), ("vacuum pump", "Takes 100 W by wire, "), ("electric lamp dim", "Takes 60 W by wire, "), ("electric lamp lit", "Takes 60 W by wire, "), ("copper cable", "Carries up to 3600 W by wire, "),("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
-            assert!(note.starts_with(&format!("{says}21.5 °C, hardness")), "{m}: {note}");
+            assert!(note.starts_with(&format!("{says}Temp 21.5 °C, hardness")), "{m}: {note}");
         }
     }
 
@@ -4025,7 +4025,7 @@ mod looked_tests {
         ] {
             w.told_cable = told;
             let n = note(&w);
-            assert!(n.starts_with(&format!("{says}21.5 °C, hardness")), "{told:?}: {n}");
+            assert!(n.starts_with(&format!("{says}Temp 21.5 °C, hardness")), "{told:?}: {n}");
         }
     }
 

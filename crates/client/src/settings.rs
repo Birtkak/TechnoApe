@@ -238,7 +238,7 @@ acts! {
     GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
-    Guide "guide" "Ponder guide (hold over a thing)" k(KeyCode::KeyG), "" "";
+    Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";
     Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
     Uses "uses" "Item's uses (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite item (inventory)" k(KeyCode::KeyA), "" "";

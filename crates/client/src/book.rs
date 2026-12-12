@@ -1247,7 +1247,7 @@ mod tests {
         let items: Vec<u16> = parts.iter().filter_map(|x| if let Part::Items(v) = x { Some(v.clone()) } else { None }).flatten().collect();
         assert_eq!(items[0], item("copper ingot"), "what it makes first");
         assert!(items.contains(&item("malachite")) && items.contains(&item("copper nugget")), "what to look for: {items:?}");
-        assert_eq!(items.len(), 4, "no thing twice (malachite is looked at and had)");
+        assert_eq!(items.len(), 5, "what it makes, its recipe's nugget, and three things to look for, each once: {items:?}");
         let leads: Vec<&Vec<usize>> = parts.iter().filter_map(|x| if let Part::Leads(v) = x { Some(v) } else { None }).collect();
         assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at], "every lead, and nothing leads to copper");
         b.select(k("crucible"));

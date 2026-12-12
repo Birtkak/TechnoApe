@@ -3007,7 +3007,7 @@ voxels = \"a\"
     }
 
     /// ADR 0114: a model's `item` is the size of its cell in hand (IN_HAND times, first person), in place of the
-    /// fixed 0.35 m; a pile lays it at its size.
+    /// fixed 0.35 m; a pile lays it at `PICKUP_SCALE` times its size.
     #[test]
     fn a_models_item_size_is_its_size_in_hand_and_in_a_pile() {
         let (plain, small) = (in_hand(None, false), in_hand(Some(0.2), false));
@@ -3018,16 +3018,16 @@ voxels = \"a\"
         assert_eq!(lying.len(), 2, "in hand and in the pile");
         for r in 0..3 {
             // (first person draws it IN_HAND times larger, bugs/2026-11-29_08-13-09)
-            assert!((axis_len(&lying[1], r) / axis_len(&small[0], r) - 1.0 / IN_HAND as f32).abs() < 1e-3, "lying, axis {r}");
+            assert!((axis_len(&lying[1], r) / axis_len(&small[0], r) - PICKUP_SCALE / IN_HAND as f32).abs() < 1e-3, "lying, axis {r}");
         }
     }
 
     /// ADR 0114 second round: the flint axe lying in a pile rests on the ground's top (its lowest quad corner at the
     /// floor, not in it); a tool lies at `TOOL_LYING` times its `item` size (the developer's call: about 42 cm),
-    /// anything else at its item size.
+    /// anything else at `PICKUP_SCALE` times it.
     #[test]
     fn a_lying_axe_rests_on_the_floor_at_its_size() {
-        for (tool, fit, k) in [(true, 1.0, TOOL_LYING), (false, 1.0, 1.0), (true, 0.5, TOOL_LYING * 0.5)] {
+        for (tool, fit, k) in [(true, 1.0, TOOL_LYING), (false, 1.0, PICKUP_SCALE), (true, 0.5, TOOL_LYING * 0.5)] {
             let (low, span, long) = lying_axe(tool, fit);
             assert!(low.abs() < 0.005, "tool {tool}: its lowest corner {low} m from the floor");
             assert!((span - long * k).abs() < 0.03 * k, "tool {tool}: {span} m long on the ground, its item size {long}");

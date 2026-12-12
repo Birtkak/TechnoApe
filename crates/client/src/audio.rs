@@ -1880,7 +1880,8 @@ mod tests {
         }
         // (with the fire's crackle, 2026-11-28: the rows before it hash as they did; bugs/2026-11-29_15-25-00 made
         // the wind and the fire of bases, which leaves them out of this hash, as every `base.*` row is)
-        assert_eq!(h, 4440792057796802857, "the rows' samples changed");
+        // (the takes recut and added on 2026-12-12)
+        assert_eq!(h, 1010229088636611504, "the rows' samples changed");
     }
 
     #[test]

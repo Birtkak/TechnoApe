@@ -2496,17 +2496,16 @@ mod tests {
         assert!(over.iter().all(|p| !p.rest), "debris over the broken block still lies on it");
     }
 
-    /// Fires glow on after the block rows are read again: the lights made again from the edits had none of them.
+    /// A burning cell gives no light of its own (a tree is hundreds of them), before the block rows are read again and after.
     #[test]
-    fn a_fire_glows_on_after_the_rows_change() {
+    fn a_burning_cell_is_no_light_after_the_rows_change() {
         let mut w = world();
         let b = surface(&w);
         w.fires.insert(b);
         glow(&mut w, b, true);
-        let lit = w.lights.get(&b).copied();
-        assert!(lit.is_some());
+        assert!(!w.lights.contains_key(&b));
         refresh_defs(&mut w);
-        assert_eq!(w.lights.get(&b).copied(), lit);
+        assert!(!w.lights.contains_key(&b));
     }
 
     /// A crack on a piece (ADR 0420) is drawn in the look of the block it was cut from, not of whatever block its
