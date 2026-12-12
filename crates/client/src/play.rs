@@ -152,7 +152,9 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     match look {
         edit::Look::Block(b) => {
             // (any cell of a steel boiler is the boiler, but its generator, which tells its own power, ADR 0434)
-            let b = if engine::power::MACHINES.of(w.block(b)).is_some() { b } else { engine::multiblocks::of(w, b).unwrap_or(b) };
+            let m = w.block(b);
+            let generator = engine::power::MACHINES.of(m).is_some_and(|p| matches!(p.kind, engine::power::Kind::Dynamo { .. }));
+            let b = if generator { b } else { engine::multiblocks::of(w, b).unwrap_or(b) };
             let m = w.block(b);
             let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
@@ -185,7 +187,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
                 // (and its water's temperature, ADR 0445)
                 let warm = if fill > 0 { format!("water at {temp} C, ") } else { String::new() };
-                format!("{fill}% full of water at {:.2} bar, {warm}{steam}", bar as f32 / 100.0)
+                format!("Water {fill}%, pressure {:.2} bar, {warm}{steam}", bar as f32 / 100.0)
             } else if engine::boiler::formed(m) {
                 // (a steel boiler: its water, and what holds it back, ADR 0430)
                 format!("{}, {}, ", boiler_water(w, b).map_or("no intake".to_string(), |n| format!("water {n} %")), boiler_holds(w, b, true))
@@ -193,7 +195,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 String::new()
             };
             let wants = still_wants(w, b);
-            let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
+            let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}Temp {:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
             }
@@ -221,7 +223,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
             // (a turned twin, a laid log, by the name of the item it was placed from)
-            let name = placed_as(m);
+            let name = if generator { placed_as(m) } else { engine::multiblocks::formed(m).map_or_else(|| placed_as(m), |p| capital(&p.name)) };
             Looked { what: look, name, note, item: None, model: None }
         }
         edit::Look::Fluid(b, k) => {
@@ -236,7 +238,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
 /// The colour of a planned cell's outline: blue still empty, green a piece that fits, red what must go first.
 fn plan_colour(h: engine::multiblocks::Holds) -> [u8; 4] {
     match h {
-        engine::multiblocks::Holds::Nothing => [110, 190, 255, 200],
+        engine::multiblocks::Holds::Nothing => [110, 190, 255, 255],
         engine::multiblocks::Holds::Fits => [70, 235, 90, 255],
         engine::multiblocks::Holds::Wrong => [255, 60, 45, 255],
     }

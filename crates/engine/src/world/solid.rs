@@ -117,6 +117,11 @@ impl Solid<'_> {
 }
 
 impl Solid<'_> {
+    /// Pipes remain collidable to players but leave their bore open to world fluids and gases.
+    fn fluid_solid(m: u16) -> bool {
+        BLOCKS.solid(m) && !crate::pipes::is_pipe(m)
+    }
+
     /// Column c's gaps (`Ground::gaps`) made afresh.
     pub(super) fn gaps_made(&self, c: Col) -> Vec<(i32, i32)> {
         let zs = self.gen_floor(c);
@@ -128,7 +133,7 @@ impl Solid<'_> {
             if let Some(cells) = self.edits.get(&k) {
                 for z in zc * CS..(zc + 1) * CS {
                     if let Some(m) = cells.get(&IVec3::new(i, j, z)) {
-                        edits.push((z, BLOCKS.solid(*m)));
+                        edits.push((z, Self::fluid_solid(*m)));
                     }
                 }
             }
@@ -137,7 +142,7 @@ impl Solid<'_> {
         let n_edits = edits.len();
         for (z, m) in b.col_plants(c.face(), i, j) {
             if z >= zs && !edits[..n_edits].iter().any(|e| e.0 == z) {
-                edits.push((z, BLOCKS.solid(m)));
+                edits.push((z, Self::fluid_solid(m)));
             }
         }
         edits.sort_unstable_by_key(|e| e.0);
@@ -205,7 +210,7 @@ impl Ground for Solid<'_> {
         let b = &self.bodies[c.body() as usize];
         let (i, j, zs) = (c.i(), c.j(), self.gen_floor(c));
         let edited = |z: i32| self.edits.get(&Key { body: c.body(), face: c.face(), level: 0, pos: IVec3::new(i, j, z).div_euclid(IVec3::splat(CS)) }).is_some_and(|m| m.contains_key(&IVec3::new(i, j, z)));
-        let mut out: Vec<i32> = b.col_plants(c.face(), i, j).into_iter().filter(|&(z, m)| z >= zs && BLOCKS.solid(m) && !edited(z)).map(|p| p.0).collect();
+        let mut out: Vec<i32> = b.col_plants(c.face(), i, j).into_iter().filter(|&(z, m)| z >= zs && Self::fluid_solid(m) && !edited(z)).map(|p| p.0).collect();
         out.sort_unstable();
         out
     }

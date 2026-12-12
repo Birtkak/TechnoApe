@@ -225,8 +225,8 @@ impl App {
     }
 
     /// A click at the pointer. In the system: on a body it focuses it, as near as it was (the same pixels a
-    /// metre); on the focused body's disc once its marks show, it is the globe's. On the globe: on a waypoint it opens its page (a right click takes it away), elsewhere it drops a
-    /// new one on the ground there; survival only on land it has charted (ADR 0077).
+    /// metre); on the focused body's disc once its marks show, it is the globe's. On the globe, a click on a
+    /// waypoint opens its page; clicking elsewhere leaves the map unchanged. Right-clicking a waypoint removes it.
     fn globe_click(&mut self, back: bool) {
         if globe::system(self.globe.zoom) {
             let d = self.globe_dots();
@@ -245,18 +245,7 @@ impl App {
             (Some(k), true) => self.remove_waypoint(k),
             (Some(k), false) => self.set_menu(Some(Menu::Waypoint(k))),
             (None, true) => {}
-            (None, false) => {
-                let b = self.globe.body;
-                let Some(Some(seen)) = self.globe.seen.get(b) else { return };
-                let Some(d) = self.globe.pick(b, &self.globe.view, self.pointer.0 as f64, self.pointer.1 as f64) else { return };
-                let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
-                if !self.creative && !seen.get(globe::texel(lat, lon, seen.size)) {
-                    self.note("that land is not charted yet: go and see it first".into());
-                    return;
-                }
-                let body = &self.world.bodies[b];
-                self.drop_waypoint(b, body.stand_point(d) - body.centre);
-            }
+            (None, false) => {}
         }
     }
 
@@ -630,7 +619,7 @@ impl App {
         let hint = if sys {
             "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
         } else {
-            "Drag turns the globe, the wheel zooms (out past the globe: the system). Tab or a tab above switches what it shows. A click drops a waypoint or opens one, a right click takes one away. M or Esc closes."
+            "Drag turns the globe, the wheel zooms (out past the globe: the system). Tab or a tab above switches what it shows. Click a waypoint to open it; right-click to remove it. Press N to drop one where you stand. M or Esc closes."
         };
         p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
         if let Some(s) = under {

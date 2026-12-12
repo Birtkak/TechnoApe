@@ -767,10 +767,10 @@ pub struct Handle(pub u32);
 /// Burning cells that play the fire's flames (fire that spreads, ADR 0286).
 pub const BURNING_FX: usize = 16;
 /// Within this many metres of the camera.
-pub const BURNING_M: f64 = 64.0;
+pub const BURNING_M: f64 = 128.0;
 
 /// The fire's flames and smoke on the `BURNING_FX` burning cells nearest the camera, chosen again once a second
-/// from the cells that give light (`World::lights`), so a forest fire is not an emitter a cell; the others glow. A
+/// from active fires, so a forest fire is not an emitter a cell. A
 /// burning cell keeps its block (a log, the flames on it: bugs/2026-11-29_15-09-43): it is one of `World::fires` that
 /// is no furnace, given the fire's light when told it burns (`glow`); a fire block placed by hand burns too.
 #[derive(Default)]
@@ -796,9 +796,9 @@ pub fn burns(world: &World, b: Block) -> bool {
     m == engine::fire::id() || (world.fires.contains(&b) && engine::recipes::RECIPES.furnace(m).is_none())
 }
 
-/// A burning cell's light, a share of the fire block's: a burning tree is dozens of cells, and at the fire's full light
-/// each they wash the scene and their own flames out to yellow-white (the developer could not see a tree burning).
-pub const BURNING_LIGHT: f32 = 0.1;
+/// A burning cell's added light. Keep wood fires as particles rather than one dynamic light per burning cell: a single
+/// tree can have hundreds of cells, and lights there made the whole fire expensive to update.
+pub const BURNING_LIGHT: f32 = 0.0;
 
 /// The block rows changed: the world's lights and models of placed blocks again, and the burning cells' glow, which is
 /// told, not an edit's.
@@ -828,7 +828,7 @@ impl Burning {
             return;
         }
         self.at = now;
-        let mut near: Vec<(f64, Block)> = world.lights.keys().filter(|b| burns(world, **b)).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
+        let mut near: Vec<(f64, Block)> = world.fires.iter().filter(|b| burns(world, **b)).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(BURNING_FX);
         self.loud = fire_loud(near.iter().map(|(d, _)| *d));
