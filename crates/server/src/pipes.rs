@@ -45,7 +45,7 @@ impl Server {
     pub(super) fn note_pipes(&mut self, changed: &[(Block, u16)]) {
         for &(b, m) in changed {
             let k = key(b);
-            if pipes::is_cell(m) || engine::boiler::inlet(m) {
+            if pipes::is_cell(m) || engine::boiler::pipe_port(m) {
                 // (a cell that changes kind keeps its units)
                 self.pipes.stale |= self.pipes.cells.insert(k, m) != Some(m);
             } else if self.pipes.cells.remove(&k).is_some() {

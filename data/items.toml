@@ -20,7 +20,7 @@
 # materials. `hidden`: blocks in no list, states of something that is: a crop's stages (a potato or a carrot is
 # planted), the bare shape the blockcutter gives its material.
 hidden = [
-    "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot",
+    "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "gauge",
     "ripe carrot", "dead crop", "cut block",
 ]
 
@@ -55,7 +55,7 @@ lights = ["electric lamp"]
 machines = [
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "gauge", "vent fan",
+    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "vent fan",
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "steam digger", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
 ]

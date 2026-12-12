@@ -22,7 +22,7 @@ name = "steel boiler"
 heart = "H"
 layers = ["CCC HCC CCC", "CCC CIC CCC", "CCC CCC CCC"]
 guide = [
-    "It drinks by pipe: lead one from a pump or a pressure tank to a boiler intake. Then {place} on its interface, put fuel in and light it with the bow drill.",
+    "Feed it by pipe, or pour water buckets on its casing (each intake stores one bucket). Use its interface to add fuel and light it with the bow drill.",
     "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire.",
     "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve lets it out in time.",
 ]

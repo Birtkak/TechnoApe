@@ -544,7 +544,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         }
     }
     let note_w = lines.iter().map(|line| {
-        line.iter().map(|(s, _)| text_width(s)).sum::<f32>() + line.len().saturating_sub(1) as f32 * text_width(" · ")
+        line.iter().map(|(s, _)| text_width(s)).sum::<f32>() + line.len().saturating_sub(1) as f32 * text_width(" | ")
     }).fold(0.0, f32::max);
     let w = note_w.max(text_width(name)) + 34.0 + 20.0;
     let h = (1 + lines.len()) as f32 * LINE + 12.0;
@@ -561,8 +561,8 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         let mut dx = x + 10.0 + 34.0;
         for (j, (part, c)) in line.iter().enumerate() {
             if j > 0 {
-                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, "·", [0.42, 0.48, 0.56, 1.0]);
-                dx += text_width(" · ");
+                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, "|", [0.42, 0.48, 0.56, 1.0]);
+                dx += text_width(" | ");
             }
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
             dx += text_width(part);

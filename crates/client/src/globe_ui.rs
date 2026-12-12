@@ -261,7 +261,16 @@ impl App {
         match self.globe_order().get(k) {
             Some(&(b, _)) => self.globe_focus(b, false),
             None if k == n => self.set_menu(None),
-            None => self.globe.mode = globe::Mode::ALL[(k - n - 1).min(globe::Mode::ALL.len() - 1)],
+            None if k == n + 1 => {
+                let at = self.me.pos;
+                let body = self.world.frame_at(at);
+                if body == engine::world::INERTIAL {
+                    self.note("no waypoints out in space yet: stand on a body".into());
+                } else {
+                    self.drop_waypoint(body, at - self.world.bodies[body].centre);
+                }
+            }
+            None => self.globe.mode = globe::Mode::ALL[(k - n - 2).min(globe::Mode::ALL.len() - 1)],
         }
     }
 
@@ -273,7 +282,7 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(["Back to game".to_string()]).chain(modes).collect()
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(["Back to game".to_string(), "Create waypoint here".to_string()]).chain(modes).collect()
     }
 
     /// The buttons' boxes: a body's a row, a moon's indented under its planet, then Back; then the modes' tabs in a row
@@ -282,6 +291,7 @@ impl App {
         let order = self.globe_order();
         let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
         boxes.push([24.0, 78.0 + 36.0 * order.len() as f32, 200.0, 30.0]);
+        boxes.push([24.0, 114.0 + 36.0 * order.len() as f32, 200.0, 30.0]);
         let widths: Vec<f32> = globe::Mode::ALL.iter().map(|m| hud::text_width(m.name()) + 28.0).collect();
         let mut x = (lw - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32) / 2.0;
         for w in widths {
@@ -619,7 +629,7 @@ impl App {
         let hint = if sys {
             "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
         } else {
-            "Drag turns the globe, the wheel zooms (out past the globe: the system). Tab or a tab above switches what it shows. Click a waypoint to open it; right-click to remove it. Press N to drop one where you stand. M or Esc closes."
+            "Drag turns the globe, the wheel zooms. Click a waypoint to open it; right-click to remove it. Create waypoint here marks your position. M or Esc closes."
         };
         p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
         if let Some(s) = under {

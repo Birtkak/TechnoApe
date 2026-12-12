@@ -3476,7 +3476,12 @@ impl App {
             hud::looking_at_creature(&mut paint, name, 0, 0, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             // a plant or pick-up with a model of its own (the reeds): its picture, not the block its item's look is
-            let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0));
+            let picture = l.model.as_deref().and_then(|n| self.models.picture(n, 0)).or_else(|| {
+                match l.what {
+                    edit::Look::Block(hit) => BLOCKS.get(self.world.block(hit)).and_then(|d| d.model.as_deref()).and_then(|n| self.models.picture(n, 0)),
+                    edit::Look::Fluid(_, _) => None,
+                }
+            });
             match l.what {
                 edit::Look::Block(hit) => {
                     let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);

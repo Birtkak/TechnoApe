@@ -1706,6 +1706,16 @@ def pipe_paint(axis, key, ramp="copper nugget"):
 
 
 PIPE_STATE = """
+[[clip]]
+name = "flow"
+length = 1.2
+loop = true
+key = [
+  { part = "fluid", t = 0.0, move = [0, 1.3, 0] },
+  { part = "fluid", t = 0.6, move = [1, 1.3, 0] },
+  { part = "fluid", t = 1.2, move = [2, 1.3, 0] },
+]
+
 [[point]]
 name = "lamp"
 part = "body"
@@ -1713,23 +1723,41 @@ at = [4, 6, 4]
 
 [[state]]
 name = "filled"
+clip = "flow"
 light = { point = "lamp", colour = "ice", strength = 0.35 }
 
 [[state]]
 name = "steam"
+clip = "flow"
 effects = [{ effect = "steam", point = "lamp" }]
 light = { point = "lamp", colour = "snow", strength = 1.0 }
 """
 
 
 def copper_pipe():
-    """A chunky copper pipe through the middle of its cell: a 14 px joint, 12 px arms, and a 14 px bolted
-    coupling at every joined face. A cable is a flat strap; a pipe is a fat iron pipe."""
+    """A copper pipe with a fluid window in its body, 12 px arms and a bolted coupling at every joined face."""
     m = Parts("copper pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
     m.box((9, 9, 9), (14, 14, 14), copper("joint"))
-    m.box((14, 23, 14), (4, 2, 4), pc.metal("pipe gauge", ramp="bronze"))
-    m.box((15, 25, 15), (2, 1, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.0))
+    # A recessed, blue inspection window sits flush in the pipe's top, rather than a gauge bead on every cell.
+    # The inset frame catches light; the water paint has glints across its surface like fluid seen through glass.
+    rim = pc.metal("pipe window rim", ramp="copper nugget")
+    for at, size in [((10, 23, 10), (12, 2, 2)), ((10, 23, 20), (12, 2, 2)),
+                     ((10, 23, 12), (2, 2, 8)), ((20, 23, 12), (2, 2, 8))]:
+        m.box(at, size, rim)
+
+    def water_window(face, x, y, w, h):
+        if face != "top":
+            return "ice"
+        if x in (0, w - 1) or y in (0, h - 1):
+            return "ice light"
+        if (x + 2 * y) % 7 == 0:
+            return "ice lit"
+        return pc.R("water", 4.0 + 1.4 * math.sin(math.pi * (x + 1) / (w + 1)))
+
+    m.box((12, 25, 12), (8, 1, 8), water_window)
+    m.part("fluid", [0, 0, 0])
+    m.box((12, 21, 13), (2, 0, 6), lambda face, x, y, w, h: "ice light" if x == 0 else "ice lit")
     for side, arm_at, collar_at, outer in [
             ("+x", (20, 10, 10), (32, 9, 9), "+x"),
             ("-x", (0, 10, 10), (-1, 9, 9), "-x"),
@@ -1741,7 +1769,7 @@ def copper_pipe():
         m.box(arm_at, (12, 12, 12), pipe_paint("xyz".index(side[1]), (side, "arm")))
         m.box(collar_at, (12, 12, 1) if side in ("+x", "-x") else (1, 12, 12) if side in ("+y", "-y") else (12, 12, 1),
               lambda face, x, y, w, h: pc.R("copper nugget", 2.0 + 0.6 * pc.rnd((side, "band"), face, x, y)))
-    return m.write("copper", "a chunky copper pipe, a fat coupling where it meets the next, a glass bead that shows its water or steam", more=PIPE_STATE)
+    return m.write("copper", "a copper pipe with a blue glass window showing its water or steam, and a fat coupling where it meets the next", more=PIPE_STATE)
 
 
 def lagged_pipe():

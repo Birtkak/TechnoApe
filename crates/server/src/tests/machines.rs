@@ -928,6 +928,25 @@ fn a_save_keeps_the_heat_of_the_water_in_the_pipes() {
 /// ADR 0430: a pump on a water wheel's shaft lifts water through a pipe into a cold steel boiler's inlet, every unit counted; a pump
 /// beside a steel boiler fills nothing of it but a pipe.
 #[test]
+fn a_pipe_joins_a_boiler_intake_while_it_is_being_built() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let intake = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    let pipe = Block { pos: intake.pos + glam::IVec3::X, ..intake };
+    let edits = [(intake, BLOCKS.id("boiler intake")), (pipe, BLOCKS.id("copper pipe"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&edits);
+    s.pipe_net();
+    assert!(s.pipes.net.add(intake, engine::liquid::U / 2));
+    for _ in 0..32 {
+        s.pipes.net.step();
+    }
+    assert!(s.pipes.net.units(pipe).unwrap() > 0, "water flows from the intake into its pipe");
+}
+
+#[test]
 fn a_pump_fills_a_steel_boiler_through_a_pipe_into_its_inlet() {
     let (mut s, _l) = server_with(0);
     let (_, air) = on_land(&s);

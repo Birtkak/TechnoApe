@@ -395,6 +395,49 @@ impl Server {
         // a gas body holds no water (step 6a): it would sink through its air cells for ever
         let inside = body.is_some_and(|b| !b.gas && at.face < 6 && (0..b.n).contains(&at.pos.x) && (0..b.n).contains(&at.pos.y) && (0..b.layers).contains(&at.pos.z));
         let feet = DVec3::from_array(self.clients[i].player.pos);
+        // (a steel boiler's own water store, bugs/2026-12-12: pouring a full water bucket at its casing fills its
+        // formed intake tank at once and gives the empty bucket straight back; no pipe or falling pour needed)
+        if inside && !fill && self.clients[i].vitals.dead.is_none() && self.world.block_centre(at).distance(feet) <= REACH {
+            let k = self.clients[i].hand as usize;
+            let water_bucket = self.clients[i].slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item).map(|d| (s, d)));
+            let units = water_bucket.filter(|(_, d)| d.full.as_ref().is_some_and(|(fluid, _)| fluid == "water"))
+                .map_or(0, |(s, _)| s.payload as i64);
+            if units == U {
+                let boiler = super::pipes::FACES.iter().find_map(|d| {
+                    let near = Block { pos: at.pos + *d, ..at };
+                    let heart = engine::multiblocks::of(&self.world, near)?;
+                    engine::boiler::formed(self.world.block(heart)).then_some(heart)
+                });
+                if let Some(boiler) = boiler {
+                    self.pipe_net();
+                    let inlets = engine::boiler::inlets(&self.world, boiler);
+                    let room: i64 = inlets.iter().map(|b| {
+                        (self.pipes.net.full(*b).unwrap_or(0) - self.pipes.net.units(*b).unwrap_or(0)).max(0)
+                    }).sum();
+                    if room >= units {
+                        let mut left = units;
+                        for inlet in inlets {
+                            let free = (self.pipes.net.full(inlet).unwrap_or(0) - self.pipes.net.units(inlet).unwrap_or(0)).max(0);
+                            let put = free.min(left);
+                            if put > 0 {
+                                self.pipes.net.add(inlet, put);
+                                left -= put;
+                            }
+                            if left == 0 { break; }
+                        }
+                        if left == 0 {
+                            let (water_item, empty) = (water_bucket.unwrap().0.item, water_bucket.unwrap().1.full.clone().unwrap().1);
+                            self.clients[i].slots[k] = Some(Stack::new(empty, 1));
+                            *self.item_made.entry(water_item).or_default() -= 1;
+                            *self.item_made.entry(empty).or_default() += 1;
+                            self.clients[i].inv_dirty = true;
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
         if !inside || self.clients[i].vitals.dead.is_some() || self.world.block_centre(at).distance(feet) > REACH || BLOCKS.solid(self.world.block(at)) {
             return false;
         }

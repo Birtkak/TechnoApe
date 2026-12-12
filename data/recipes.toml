@@ -2050,12 +2050,6 @@ key = { I = "iron ingot", S = "stick" }
 out = ["vent fan", 1]
 
 [[recipe]]
-name = "gauge"
-grid = ["C", "G"]
-key = { C = "copper ingot", G = "glass" }
-out = ["gauge", 2]
-
-[[recipe]]
 name = "barrel"
 grid = ["PIP", "P P", "PIP"]
 key = { P = "planks", I = "iron ingot" }
