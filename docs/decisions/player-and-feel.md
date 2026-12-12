@@ -934,7 +934,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
   through the spawn, a moon's through the middle of the face turned to its planet (`crates/client/src/nav.rs`) [0030].
 - A compass strip and waypoints: earned in survival, always there in creative (the tool that earns them does not exist
   yet). N drops a waypoint; the pause menu lists and removes them; kept beside the save as `<save>.waypoints` and go with
-  a removed world [0030].
+  a removed world [0030]. (The list, the pickers and hiding one: ADR TBD below.)
 - A waypoint has a colour, an icon (diamond, square, plus, ring) and a view: on its own body (default), always, or within
   a radius (0.5 to 100 km). File line `body|x|y|z|colour|icon|view|name`; old `body|x|y|z|name` lines still read.
   Waypoints on another body are drawn where that body is now (`World::place`). A waypoint set to "always" is drawn
@@ -947,6 +947,26 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
   does) [0030].
 - Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
+
+### Waypoints: a list by distance, choices drawn, a click away keeps the name [TBD, 2026-12-12]
+
+From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
+
+- **A click away keeps what is typed, in every menu field.** The mouse's press goes to the open menu while a row's field
+  is typed into (`menu::takes_press`); only the chat's line and the bug form hold it back. A click on the field itself
+  goes on typing. Esc stays the way out that keeps the old text, as in every other field.
+- **Colour, Icon and Shown open a picker** (`Menu::Pick`): every choice drawn as a tile (`hud::tile_boxes`), the present
+  one in brackets; a click takes one and goes back. The page's rows draw the colour and the icon themselves. Replaces the
+  click for the next value and the right click for the one before [0036].
+- **20 colours** (`nav::COLOURS`). The file keeps a colour's place in the list, so colours are only ever added at its
+  end; a line of the first format, which has none, still takes its by turn through the first six. A test keeps every two,
+  and the Death mark's bone white, at least 0.2 apart in RGB. A new waypoint takes the first colour the fewest have.
+- **The list** is sorted nearest first as it opens (and stands still while open), in columns: icon in its colour, name,
+  distance, body. Its first row makes one where you stand and opens its name to type over. Latitude and longitude
+  (creative's) moved to the waypoint's page.
+- **Hide and Show** on the row: a hidden waypoint shows nowhere, the globe too, and keeps its view; in the file the view
+  has `off ` before it (`off body`). An older build reads such a line as the first format, with the fields in its name.
+- Not built: groups, sharing one in chat, more icons, sorting by name, waypoints kept for a remote server.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by

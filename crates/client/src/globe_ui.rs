@@ -211,7 +211,7 @@ impl App {
         self.waypoints
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.body == b)
+            .filter(|(_, p)| p.body == b && !p.hidden)
             .filter_map(|(k, p)| g.at(b, &g.view, p.rel).map(|(px, py)| (k, (px - x).hypot(py - y))))
             .filter(|(_, d)| *d < 12.0)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -255,12 +255,7 @@ impl App {
                     return;
                 }
                 let body = &self.world.bodies[b];
-                let rel = body.stand_point(d) - body.centre;
-                let name = nav::next_name(&self.waypoints);
-                let line = self.waypoint_line(&name, rel, b);
-                self.waypoints.push(nav::Waypoint::new(name, b, rel, self.waypoints.len()));
-                self.note(line);
-                self.save_waypoints();
+                self.drop_waypoint(b, body.stand_point(d) - body.centre);
             }
         }
     }
@@ -524,7 +519,7 @@ impl App {
         }
         // the waypoints (K hides them)
         if self.settings.on(crate::settings::S::Marks) && marks {
-            for wp in self.waypoints.iter().filter(|wp| wp.body == b) {
+            for wp in self.waypoints.iter().filter(|wp| wp.body == b && !wp.hidden) {
                 if let Some((x, y)) = at(wp.rel) {
                     let c = nav::COLOURS[wp.colour % nav::COLOURS.len()];
                     hud::icon(p, x + 1.5, y + 1.5, 8.0, wp.icon, [0.0, 0.0, 0.0, 0.8]);

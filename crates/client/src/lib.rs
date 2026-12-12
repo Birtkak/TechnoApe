@@ -332,7 +332,7 @@ impl ApplicationHandler for App {
                     self.cursor_free = None;
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.menu.is_some() && !self.texting() => {
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.menu_takes_press() => {
                 if self.rebind.is_some() {
                     if let Some(b) = mouse_bind(button) {
                         self.bind_to(Some(b));
