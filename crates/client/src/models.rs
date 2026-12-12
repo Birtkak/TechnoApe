@@ -171,7 +171,7 @@ impl Loaded {
     /// unless its file says, a tool `TOOL_LYING` times), its turn (an item standing taller than it is wide laid
     /// down on its face, +z up; a bucket stands) and its bounds so turned.
     pub fn lying(&self, item: bool, tool: bool) -> (f32, Mat4, [Vec3; 2]) {
-        let s = self.model.item.unwrap_or(if !self.painted_item() { engine::models::ITEM_M } else { 1.0 }) * if tool { TOOL_LYING } else { 1.0 };
+        let s = self.model.item.unwrap_or(if !self.painted_item() { engine::models::ITEM_M } else { 1.0 }) * if tool { TOOL_LYING } else if item { PICKUP_SCALE } else { 1.0 };
         let [lo, hi] = self.bounds;
         let d = hi - lo;
         let lay = if item && d.y > d.x.max(d.z) && !vessel(&self.name) { Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2) } else { Mat4::IDENTITY };
@@ -480,6 +480,8 @@ pub const FIGURE: &str = "ape";
 /// call of 2026-11-14: "make dropped tools larger"); in hand and in slots it keeps its size. A footprint that
 /// would then reach past its cell is shrunk to fit it (`Lying::fit`, `piles::lay`).
 pub const TOOL_LYING: f32 = 2.0;
+/// A loose entity item is enlarged a little so it reads clearly against the ground.
+const PICKUP_SCALE: f32 = 1.35;
 pub const FIGURE_PX: u16 = 176;
 pub const ICON_PX: u16 = 40;
 

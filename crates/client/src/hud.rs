@@ -507,9 +507,46 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 /// worth knowing about it (empty for most blocks). A thing with a model of its own (`picture`) shows it in the
 /// swatch instead of the block's cube (bugs/2026-12-06_15-01-30: the reeds' panel showed a grass block).
 pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
-    // (a long note in lines of at most 72 characters, fewer on a narrow window)
-    let lines = if note.is_empty() { Vec::new() } else { wrap(note, (((p.w - 80.0) / (ADV * PX)) as usize).clamp(8, 72)) };
-    let w = lines.iter().map(|l| text_width(l)).fold(text_width(name), f32::max) + 34.0 + 20.0;
+    // Each comma-separated reading gets a little breathing room and its own tint, so machine readings scan as
+    // distinct values instead of one run-on sentence. Long readings still wrap at word boundaries.
+    let cols = (((p.w - 80.0) / (ADV * PX)) as usize).clamp(8, 72);
+    let mut lines: Vec<Vec<(String, [f32; 4])>> = Vec::new();
+    let mut used = 0usize;
+    for part in note.split(", ").filter(|s| !s.is_empty()) {
+        let lower = part.to_ascii_lowercase();
+        let c = if lower.starts_with("still needs") || lower.starts_with("needs") {
+            [1.0, 0.78, 0.38, 1.0]
+        } else if lower.starts_with("gives") || lower.starts_with("takes") || lower.starts_with("carries") {
+            [0.45, 0.82, 1.0, 1.0]
+        } else if lower.starts_with("steam") || lower.contains("bar") {
+            [0.78, 0.64, 1.0, 1.0]
+        } else if lower.starts_with("water") || lower.contains("full of water") {
+            [0.42, 0.82, 1.0, 1.0]
+        } else if lower.contains("°c") || lower.contains("temperature") {
+            [1.0, 0.66, 0.38, 1.0]
+        } else if lower.starts_with("hardness") || lower.starts_with("metal") || lower.starts_with("gives light") {
+            [0.72, 0.78, 0.84, 1.0]
+        } else {
+            [0.72, 0.9, 0.67, 1.0]
+        };
+        for line in wrap(part, cols) {
+            let n = line.chars().count();
+            if lines.last().is_some_and(|l| !l.is_empty()) && used + 3 + n > cols {
+                lines.push(Vec::new());
+                used = 0;
+            }
+            if lines.is_empty() {
+                lines.push(Vec::new());
+            }
+            let separated = !lines.last().unwrap().is_empty();
+            lines.last_mut().unwrap().push((line, c));
+            used += n + if separated { 3 } else { 0 };
+        }
+    }
+    let note_w = lines.iter().map(|line| {
+        line.iter().map(|(s, _)| text_width(s)).sum::<f32>() + line.len().saturating_sub(1) as f32 * text_width(" · ")
+    }).fold(0.0, f32::max);
+    let w = note_w.max(text_width(name)) + 34.0 + 20.0;
     let h = (1 + lines.len()) as f32 * LINE + 12.0;
     let x = (p.w - w) / 2.0;
     glass(p, x, y, w, h);
@@ -520,8 +557,16 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         None => cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), sx, sy, 16.0, colour, side, pattern, 1.0, painted),
     }
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
-    for (k, l) in lines.iter().enumerate() {
-        p.text(x + 10.0 + 34.0, y + 7.0 + (1 + k) as f32 * LINE, l, [0.62, 0.72, 0.82, 1.0]);
+    for (k, line) in lines.iter().enumerate() {
+        let mut dx = x + 10.0 + 34.0;
+        for (j, (part, c)) in line.iter().enumerate() {
+            if j > 0 {
+                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, "·", [0.42, 0.48, 0.56, 1.0]);
+                dx += text_width(" · ");
+            }
+            p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
+            dx += text_width(part);
+        }
     }
 }
 

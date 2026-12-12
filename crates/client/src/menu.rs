@@ -619,8 +619,9 @@ impl App {
                     format!("Colour: {:pic$}{}", "", nav::COLOUR_NAMES[p.colour % nav::COLOURS.len()], pic = hud::PIC),
                     format!("Icon: {:pic$}{}", "", nav::ICONS[p.icon % nav::ICONS.len()], pic = hud::PIC),
                     format!("Shown: {}", p.view_text()),
+                    "Watch from anywhere".into(),
                     "Remove this waypoint".into(),
-                    "Back".into(),
+                    "Done".into(),
                 ]
             }
             Some(Menu::Pick(_, row)) => nav::choices(row).into_iter().chain(["Back".into()]).collect(),
@@ -947,7 +948,14 @@ impl App {
                 }
                 self.set_menu(Some(Menu::Waypoint(j)));
             }
-            (Some(Menu::Waypoint(j)), 4) => {
+            (Some(Menu::Waypoint(j)), 4) if j < self.waypoints.len() => {
+                let p = &mut self.waypoints[j];
+                p.hidden = false;
+                p.view = nav::View::Always;
+                self.save_waypoints();
+                self.set_menu(Some(Menu::Waypoints));
+            }
+            (Some(Menu::Waypoint(j)), 5) => {
                 self.remove_waypoint(j);
                 self.set_menu(Some(Menu::Waypoints));
             }

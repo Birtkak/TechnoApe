@@ -21,7 +21,7 @@ pub const DOWN: f64 = 0.3;
 pub const WIND: f64 = 0.15;
 pub const LEE: f64 = 0.25;
 /// Rain, mm an hour, that puts a burning cell open to the sky out with a chance of one a second.
-pub const RAIN_OUT: f64 = 40.0;
+pub const RAIN_OUT: f64 = 8.0;
 /// Cells looked up over a burning one for a roof that keeps the rain off (an opaque block; leaves do not).
 pub const ROOF: i32 = 32;
 /// A cell that burnt when a save was loaded, or a fire placed by hand: what it burns is not known, so it burns this
