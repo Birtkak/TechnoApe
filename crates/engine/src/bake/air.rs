@@ -765,7 +765,7 @@ impl Air {
             sc.over.resize(n, [0.0; LAYERS]);
             {
                 let me = &*self;
-                tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).zip(sc.over.par_iter_mut()).enumerate().for_each(|(c, ((tg, th), o))| {
+                tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).zip(sc.over.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, ((tg, th), o))| {
                     me.sun_column(c, sun, sd, dt, tg, th);
                     *o = heat_over(th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
                 });
@@ -776,7 +776,7 @@ impl Air {
         sc.vel.resize(n * LAYERS * 2, 0.0);
         {
             let (me, over) = (&*self, &sc.over);
-            sc.vel.par_chunks_mut(LAYERS * 2).enumerate().for_each(|(c, v)| v.copy_from_slice(&me.column_wind(c, over, gk, dt)));
+            sc.vel.par_chunks_mut(LAYERS * 2).enumerate().with_min_len(SPLIT).for_each(|(c, v)| v.copy_from_slice(&me.column_wind(c, over, gk, dt)));
         }
         std::mem::swap(&mut self.vel, &mut sc.vel);
         // each edge's wind drawn from its columns, and the share of its donor it moves
@@ -784,7 +784,7 @@ impl Air {
         sc.frac.resize(ne * LAYERS, 0.0);
         {
             let me = &*self;
-            wind.par_chunks_mut(LAYERS).zip(sc.frac.par_chunks_mut(LAYERS)).enumerate().for_each(|(e, (w, f))| {
+            wind.par_chunks_mut(LAYERS).zip(sc.frac.par_chunks_mut(LAYERS)).enumerate().with_min_len(SPLIT).for_each(|(e, (w, f))| {
                 w.copy_from_slice(&me.edge_wind(e));
                 for k in 0..LAYERS {
                     f[k] = me.frac_of(e, k, w[k], dt);
@@ -797,7 +797,7 @@ impl Air {
         sc.speed.resize(n, 0.0);
         {
             let (me, frac) = (&*self, &sc.frac);
-            sc.scale.par_chunks_mut(LAYERS).zip(sc.speed.par_iter_mut()).enumerate().for_each(|(c, (s, sp))| {
+            sc.scale.par_chunks_mut(LAYERS).zip(sc.speed.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (s, sp))| {
                 for k in 0..LAYERS {
                     s[k] = me.give_scale(frac, c * LAYERS + k);
                 }
@@ -818,6 +818,7 @@ impl Air {
                 .zip(sc.cloud.par_chunks_mut(LAYERS).zip(sc.dirt.par_chunks_mut(LAYERS)))
                 .zip(conv.par_chunks_mut(LAYERS))
                 .enumerate()
+                .with_min_len(SPLIT)
                 .for_each(|(c, (((th, v), (cl, di)), cv))| {
                     for k in 0..LAYERS {
                         (th[k], v[k], cl[k], di[k], cv[k]) = me.carried(frac, scale, c * LAYERS + k);
@@ -1345,7 +1346,8 @@ impl Air {
             .zip(soil.par_iter_mut().zip(snow.par_iter_mut()))
             .zip(fell.par_iter_mut().zip(runoff.par_iter_mut().zip(dirt_down.par_iter_mut())))
             .zip(tg.par_iter_mut())
-            .enumerate();
+            .enumerate()
+            .with_min_len(SPLIT);
         let (next, over) = match next {
             Some((sun, over)) => (Some(sun), Some(over)),
             None => (None, None),
@@ -1553,6 +1555,12 @@ pub const SKIP_MEMORY: f64 = 12_000.0;
 /// with the tests' bakes side by side the pool's threads fought: 170 s). A step's only sum over columns is of whole
 /// numbers, so the result is the same to the bit on any number of threads.
 pub const ONE_THREAD_BELOW: usize = 2048;
+
+/// The least columns (or edges) a pool's thread takes of a sweep at a time: left to itself the pool splits a sweep
+/// down to single columns as its threads steal, and handing those out cost a tenth of the 4 km bake's year (3,456
+/// columns: 413 -> 366 us a step with 16 to 96; 13,824: 1,350 -> 1,286; 288 was slower than none). Each column's
+/// values are its own, so the same bits.
+const SPLIT: usize = 48;
 
 /// Runs `f` on `pool` when there is one, else here.
 fn on<R: Send>(pool: &Option<rayon::ThreadPool>, f: impl FnOnce() -> R + Send) -> R {

@@ -97,7 +97,7 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
   `run=stand|fly|orbit|edit|sim|fx|impact` (`fx` keeps `fx_n=` particles alive, ADR 0031; `impact` films F10's meteorite, ADR 0230), `quick=1` (quarter length, a smoke check in seconds), `planet=6144|12288|768`
   (columns per face edge: the standard 4 km planet, the huge 8 km one, a small one; ADR 0021), `seed=`, `out=file.jsonl`, `connect=host[:7777]` to join a running server
   (`technoape-server listen=0.0.0.0:7777 planet= seed=` prints a JSON line every 5 s).
-- A new world's planet is baked (ADR 0043, 0060: about 32 s for the 4 km planet and 78 s for the 8 km one (2026-12-10; ADR 0320), plus some 16 s of caves on its first load, on the `play` build, once per seed and planet; kept in
+- A new world's planet is baked (ADR 0043, 0060: about 32 s for the 4 km planet and 78 s for the 8 km one (2026-12-12; ADR 0320), plus its caves on its first load (3 s and some 16 s; the title's pre-bake walks them too), on the `play` build, once per seed and planet; kept in
   `saves/bakes/`); `World::new` is the old noise land (tests, saves from before the bake), `World::baked` the map.
 - Saves (ADR 0016): `run=play` keeps `saves/seed-<seed>-planet-<n>.sav`, the server `saves/server.sav`; both
   carry on from it. `save=file` names another, `save=0` keeps none.

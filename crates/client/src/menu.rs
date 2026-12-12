@@ -1465,13 +1465,29 @@ fn a_killed_bakes_temporary_files_are_cleared_and_a_live_ones_kept() {
     assert!(sys::alive(std::process::id()) && !sys::alive(0xFFFF_FFF0), "this process lives, no process has that id");
 }
 
+/// A pre-bake's one bar from its two parts: the maps' bake, `MAPS` of it (77 s of the 8 km world's 93), then the world
+/// built once on them (its caves' walk).
+fn prebake_bar(maps: (&'static str, f32), world: (&'static str, f32)) -> (&'static str, f32) {
+    const MAPS: f32 = 0.85;
+    (if world.1 > 0.0 { world.0 } else { maps.0 }, MAPS * maps.1 + (1.0 - MAPS) * world.1)
+}
+
+#[test]
+fn a_pre_bakes_bar_runs_through_its_maps_and_then_its_caves() {
+    let at = |maps: f32, world: f32| prebake_bar(("biomes", maps), ("the caves", world));
+    assert_eq!(at(0.5, 0.0), ("biomes", 0.425));
+    assert_eq!(at(1.0, 0.0), ("biomes", 0.85), "the maps done, the caves still to walk: not yet made");
+    assert_eq!(at(1.0, 0.5).0, "the caves");
+    assert!(at(1.0, 0.5).1 > 0.85 && at(1.0, 1.0).1 == 1.0);
+}
+
 /// `bake_only=1` (the title's pre-bake, `Prebake`): the bodies of the new world the other arguments name, baked and
-/// kept, the progress a line "<fraction>\t<stage>" on stdout as it moves; the exit code.
+/// kept, then its caves walked and kept, the progress a line "<fraction>\t<stage>" on stdout as it moves; the exit code.
 pub fn bake_only(args: &[String]) -> i32 {
     let Some((gen, todo)) = world_bakes(args) else { return 2 };
-    let p = Arc::new(engine::bake::Progress::default());
+    let (p, world) = (Arc::new(engine::bake::Progress::default()), Arc::new(engine::bake::Progress::default()));
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (q, d) = (p.clone(), done.clone());
+    let (q, qw, d) = (p.clone(), world.clone(), done.clone());
     // the title gone (its end of stdin closed, however it went): this bake is no one's
     std::thread::spawn(|| {
         use std::io::Read;
@@ -1482,7 +1498,7 @@ pub fn bake_only(args: &[String]) -> i32 {
         use std::io::Write;
         let mut last = ("", -1.0);
         while !d.load(std::sync::atomic::Ordering::Relaxed) {
-            let now = q.get();
+            let now = prebake_bar(q.get(), qw.get());
             if now != last {
                 last = now;
                 // (the title gone: its pipe closed, so this bake is no one's)
@@ -1494,6 +1510,15 @@ pub fn bake_only(args: &[String]) -> i32 {
         }
     });
     engine::bake::reporting(p.clone(), || drop(engine::bodies::get_all(todo, gen)));
+    // the world built once as a new game's load builds it (`Server::baked_warp`) and let go: its caves' walk, most of
+    // a first load, is kept beside the maps (`caves::make_cached`), so the load after Create World reads them
+    let num = |k: &str| args.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
+    if let (Some(seed), Some(n), false) = (num("seed"), num("planet"), gen == engine::world::FLAT) {
+        let moon = num("moon").unwrap_or(engine::bodies::moon_columns(n));
+        engine::bake::reporting(world.clone(), || drop(engine::world::World::with_grid_lazy(n, moon, seed, Some(engine::bake::get_at(seed, n, gen)), Some(engine::bake::luna::get_at(seed, moon, gen)), 0.0, gen, true)));
+    } else {
+        world.set("done", 1.0);
+    }
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = tell.join();
     println!("1\tdone");
