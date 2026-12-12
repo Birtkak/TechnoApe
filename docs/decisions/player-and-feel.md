@@ -279,15 +279,18 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   of the body in. Floating (head out, no stroke): buoyancy holds 0.8 of the body under, jump swims up at 2 m/s, the down
   key dives at 2 m/s [0118, building on ADR 0020].
 - Under: feet more than `HEIGHT + UNDER` (2.0 m) under, no stroke, with hysteresis (a sinking body stays under to 1.9
-  m, a rising one leaves at 2.1 m): no gravity or buoyancy; velocity eases at `WATER_EASE` to the ground's way at
-  `SWIM_SLOW` plus `SWIM` up on jump, down on the down key (Shift, "Fly down, swim down"), else sinks at `SINK`.
+  m, a rising one leaves at 2.1 m): no gravity; velocity eases at `WATER_EASE` to the look's way, pitch included, at
+  `SWIM_SLOW` plus `SWIM` up on jump, down on the down key (Shift, "Fly down, swim down"), else up at `RISE`. A body
+  under never stands: along the bed it swims too, so its gait is the swim [ADR 0459, 2026-12-12: the developer, "i walk
+  underground not swim", in a river 2.6 m deep. Before, it sank at 0.6 m/s to the bed and strode along it; with a river's
+  bed some 2 m down that was all the swimming there was].
 - Stroke: sprint and forward with more than `STROKE_SUB` (0.6) of the body in (0.5 once swimming fast, off the ground):
   the velocity eases to the look, pitch included, at `SWIM_FAST`; strafe at `SWIM_SLOW`, the two together clamped to
   `SWIM_FAST`; at the surface the rise is clipped at the float line.
 - Climbing out: jump held (or a stroke) in real water near the surface, look not down (pitch over -0.3), a wall ahead
   at the feet whose top is at or over the surface with room to stand within 1.5 m: up at least 2 m/s, at a ledge `CLIMB`
   6 m/s. Elsewhere a stroke slides along a wall; in a puddle jump is the old jump.
-- Constants (each one in `phys.rs`, taste calls): `SINK` 0.6 m/s, `SWIM` 2 m/s, `SWIM_FAST` 4 m/s, `SWIM_SLOW` 2.15 m/s
+- Constants (each one in `phys.rs`, taste calls): `RISE` 0.6 m/s, `SWIM` 2 m/s, `SWIM_FAST` 4 m/s, `SWIM_SLOW` 2.15 m/s
   (`WALK / 2`), `WATER_EASE` 4 /s, `UNDER` 0.2 m, `STROKE_SUB` 0.6, `CLIMB` 6 m/s.
 - A stroke that moved along the look is a sprint (drains the sprint's rate); a stroke against a wall does not. At the
   floor the server refuses the bit and the body swims slowly. Creative walking swims as survival (no hunger).
@@ -297,6 +300,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   step's mode, `sprinted` and hunger drain can differ for a step; the next `You` reconciles it.
 - Recordings: a recording whose players went under water, swam at a wall with jump or held down while floating replays
   differently from the first such step on; others replay to the same hashes.
+  The same again for one recorded before 2026-12-12 whose players went under [ADR 0459].
 
 ## Building like Lay of the Land
 

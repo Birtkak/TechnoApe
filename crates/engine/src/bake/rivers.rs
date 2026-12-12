@@ -837,8 +837,7 @@ mod tests {
     }
 
     /// Rivers and lakes are drawn (W5, ADR 0059): the chunk that holds a river's or a lake's level gets a
-    /// water quad over each wet column at its generated level (kind 5, its level in 1/64 layer over the
-    /// chunk's base).
+    /// water quad over each wet column at its generated level (`drawn`).
     #[test]
     fn rivers_and_lakes_get_surface_quads_at_their_level() {
         use crate::world::{generate, river_quads, Key, CS};
@@ -860,18 +859,66 @@ mod tests {
             assert!(crate::world::water_keys(b, World::col(blk).tile()).contains(&key), "{key:?} is remeshed with its tile");
             let qs = river_quads(b, key, &[], &generate(b, key, &[]));
             let (x, y) = (blk.pos.x - key.base().x, blk.pos.y - key.base().y);
-            let q = qs.iter().find(|q| {
-                let (qx, qy, qw, qh) = ((q[0] & 63) as i32, (q[0] >> 6 & 63) as i32, (q[0] >> 18 & 31) as i32 + 1, (q[0] >> 23 & 31) as i32 + 1);
-                (qx..qx + qw).contains(&x) && (qy..qy + qh).contains(&y)
-            });
-            if let Some(q) = q {
-                assert_eq!(q[0] >> 28, 5, "a river quad");
-                let level = key.base().z as f64 + (q[1] & 0x3ffff) as f64 / 64.0;
-                assert!((level - top).abs() < 0.05, "drawn at {level:.3}, the water's top {top:.3}");
+            if let Some((.., h)) = drawn(&qs).into_iter().find(|q| (q.0 as i32, q.1 as i32) == (x, y)) {
+                let level = key.base().z as f64 + h.iter().sum::<f64>() / 4.0;
+                // (its corners are the mean of the columns round them: between the lowest and the highest of those)
+                let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).filter_map(|(i, j)| b.water_at(blk.face, blk.pos.x + i, blk.pos.y + j)).map(|w| w.0);
+                let (lo, hi) = near.fold((top, top), |(lo, hi), t| (lo.min(t), hi.max(t)));
+                assert!(level > lo - 0.02 && level < hi + crate::world::THICK as f64 + 0.02, "drawn at {level:.3}, the water's top {top:.3}, about it {lo:.3} to {hi:.3}");
                 hit += 1;
             }
         }
         assert!(tried > 10 && hit > tried * 2 / 3, "{hit} of {tried} river columns drawn");
+    }
+
+    /// Each column river quads draw: its place in the chunk and its surface at its corners (0, 0) (1, 0) (0, 1) (1, 1).
+    fn drawn(qs: &[[u32; 2]]) -> Vec<(u32, u32, [f64; 4])> {
+        let mut out = Vec::new();
+        for (k, q) in qs.iter().enumerate().filter(|(_, q)| q[0] >> 28 != 7) {
+            let (x, y, z, w, h) = (q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63, (q[0] >> 18 & 31) + 1, (q[0] >> 23 & 31) + 1);
+            let hs = if q[0] >> 31 == 1 {
+                let c = qs[k + 1];
+                [c[1] & 0x3fff, c[1] >> 14 & 0x3fff, c[0] & 0x3fff, c[0] >> 14 & 0x3fff].map(|h| z as f64 - 2.0 + h as f64 / crate::world::FINE as f64)
+            } else {
+                [q[1] as f64 / crate::world::FINE as f64; 4]
+            };
+            out.extend((x..x + w).flat_map(|x| (y..y + h).map(move |y| (x, y, hs))));
+        }
+        out
+    }
+
+    /// A river's drawn columns meet (bugs/2026-12-12_09-15-00, 09-20-55): where the water round a column's corner stands
+    /// within a block, every column there draws the corner at one height, so no strip of the bed shows between them.
+    #[test]
+    fn a_rivers_drawn_columns_share_their_corners() {
+        use crate::world::{generate, river_quads, Key, CS};
+        use glam::IVec3;
+        let map = MAP.clone();
+        let w = World::with_grid(map.n, 32, map.seed, Some(map.clone()), None, 0.0, 0);
+        let b = &w.bodies[0];
+        let (mut shared, mut apart) = (0, Vec::new());
+        for d in map.lines.segs.iter().filter(|g| !g.lake && g.fill[0] > 0.1).step_by(3).map(|g| g.a.normalize()).take(200) {
+            let blk = w.block_at(d * b.radius);
+            let Some((top, ..)) = b.water_at(blk.face, blk.pos.x, blk.pos.y).filter(|w| w.1 != crate::liquid::SEA) else { continue };
+            let key = Key { body: 0, face: blk.face, level: 0, pos: IVec3::new(blk.pos.x.div_euclid(CS), blk.pos.y.div_euclid(CS), (top.floor() as i32).div_euclid(CS)) };
+            // the heights each column's quad gives the grid's points
+            let mut at: std::collections::HashMap<(u32, u32), Vec<f64>> = Default::default();
+            for (x, y, hs) in drawn(&river_quads(b, key, &[], &generate(b, key, &[]))) {
+                for (k, h) in hs.into_iter().enumerate() {
+                    at.entry((x + (k as u32 & 1), y + (k as u32 >> 1))).or_default().push(h);
+                }
+            }
+            for hs in at.values().filter(|hs| hs.len() > 1) {
+                let (lo, hi) = hs.iter().fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h), b.max(h)));
+                if hi - lo > 0.0 && hi - lo < 0.5 {
+                    apart.push(hi - lo);
+                }
+                shared += 1;
+            }
+        }
+        assert!(shared > 1000, "{shared} corners of two columns or more");
+        apart.sort_by(f64::total_cmp);
+        assert!(apart.is_empty(), "{} of {shared} corners apart, by up to {:?} m", apart.len(), apart.last());
     }
 
     /// Generation's lakes and rivers are drawn at least `THICK` over a floor right under them, as the stored water is:
@@ -894,16 +941,17 @@ mod tests {
             let key = Key { body: 0, face: blk.face, level: 0, pos: IVec3::new(blk.pos.x.div_euclid(CS), blk.pos.y.div_euclid(CS), (top.floor() as i32).div_euclid(CS)) };
             let gen = generate(b, key, &[]);
             let Gen::Cells(c) = &gen else { continue };
-            for q in river_quads(b, key, &[], &gen) {
-                let (qx, qy, z, qw, qh) = ((q[0] & 63) as usize, (q[0] >> 6 & 63) as usize, (q[0] >> 12 & 63) as usize, (q[0] >> 18 & 31) as usize + 1, (q[0] >> 23 & 31) as usize + 1);
-                // (a flat quad's level; a sloped one's at its middle)
-                let over = (q[1] & 0x3ffff) as f32 / 64.0 - (z - 1) as f32;
-                for (x, y) in (qx..qx + qw).flat_map(|x| (qy..qy + qh).map(move |y| (x, y))) {
-                    if c[pidx(x + 1, y + 1, z - 1)] != 0 {
-                        floors += 1;
-                        if over < THICK - 1.0 / 128.0 {
-                            low.push(over);
-                        }
+            for (x, y, h) in drawn(&river_quads(b, key, &[], &gen)) {
+                // (its lowest corner over the ground under it)
+                let h = h.into_iter().fold(f64::MAX, f64::min);
+                let z = (h.floor() as i32 + 1).clamp(0, CS + 1) as usize;
+                if c[pidx(x as usize + 1, y as usize + 1, z)] != 0 {
+                    low.push((h - z as f64) as f32);
+                } else if z > 0 && c[pidx(x as usize + 1, y as usize + 1, z - 1)] != 0 {
+                    floors += 1;
+                    let over = (h - (z - 1) as f64) as f32;
+                    if over < THICK - 1.0 / 128.0 {
+                        low.push(over);
                     }
                 }
             }

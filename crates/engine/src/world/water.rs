@@ -5,6 +5,19 @@ use super::*;
 /// water is (`water.rs` THICK, thicker there): in its plane the two fought for the pixels (bugs/2026-12-03_14-33-41).
 pub const THICK: f32 = 0.1;
 
+/// The generated water's heights are kept in this many steps a cell of the chunk's level: at level 0 the stored water's
+/// own units, so the two meet.
+pub const FINE: u32 = U as u32;
+
+/// The most cells a side of a merged water quad at level `level`. It is a flat chord under the sphere: one wider than
+/// the terrain's quads under it would sag below them (120 m for a whole far chunk); merged quads stay within about 90 m,
+/// a sag of 0.25 m. At level 0 `vs_sea` draws a piece a column (it has 8 x 8 a quad), so every quad has a corner wherever
+/// its neighbour has one: where one's corner lay inside another's edge, dots of the bed showed along it
+/// (bug 2026-12-12_09-07-42).
+fn merge_cap(body: &Body, level: u8) -> usize {
+    (((2.0 * body.radius).sqrt() / BLOCK) as usize >> level).clamp(1, if level == 0 { 8 } else { CS as usize })
+}
+
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
 /// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk; the derived tide
 /// (ADR 0236 stage 2: a millimetre at most) never leaves it, as the mean lies an eighth under a layer's top.
@@ -51,9 +64,7 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
         }
     }
     let z = (zl + 1) as u32;
-    // a quad is a flat chord under the sphere: one wider than the terrain's quads under it would sag below
-    // them (120 m for a whole far chunk). Merged quads stay within about 90 m, a sag of 0.25 m.
-    let cap = (((2.0 * body.radius).sqrt() / BLOCK) as usize >> key.level).clamp(1, n);
+    let cap = merge_cap(body, key.level);
     let mut out = Vec::new();
     for y in 0..n {
         let mut x = 0;
@@ -110,9 +121,12 @@ fn inland_near(body: &Body, key: Key) -> Option<(f32, f32)> {
 }
 
 /// The generated rivers' and lakes' surface in chunk `key` (W5, ADR 0059), after the sea's quads: kind 5,
-/// one quad per wet column whose level lies in this chunk, as a plane: q.y is its level at the column's middle
-/// in 1/64 layer over the chunk's base (18 bits), and its fall along i and j in 1/256 layer a column (7 bits
-/// each, signed: a steeper one is drawn in steps). Level columns (a lake) are merged as the sea's are.
+/// its wet columns whose level lies in this chunk. Level columns (a lake) are merged as the sea's are, q.y their level
+/// over the chunk's base in 1/`FINE` cell. A river's lies between its corners, each the mean of the columns round it, so
+/// its neighbours draw the same (`river_corners`): one quad a column with bit 31 set, q.y the flow at its corners
+/// (0, 0) (1, 0) (0, 1) (1, 1), a byte each (4 bits signed along i, then j, in 3/7 m/s), and after it a quad of kind 7,
+/// never drawn, that holds their heights in 1/`FINE` cell from a cell under the column's own: 14 bits each, the first
+/// two in q.y, the others in q.x.
 /// Columns in a `wet` tile are the client's water mesh's; a far coarse cell that is solid at the level has its
 /// water on its top. None past level 6, where a river is narrower than a cell.
 pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
@@ -158,50 +172,58 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
         }
         lv
     });
-    let mut code: Vec<Option<(u32, u32)>> = vec![None; n * n];
-    for y in 0..n {
-        for x in 0..n {
-            let at = |dx: i32, dy: i32| lv[(x as i32 + 1 + dx) as usize + (y as i32 + 1 + dy) as usize * m];
-            let Some(mut l) = at(0, 0) else { continue };
+    // each column's surface as drawn, the ring's too: its height, and the lowest its corners may stand over its floor
+    // shortcut: a ring column whose surface lies past the chunk's padded layers is taken as open water, so a corner there
+    // can differ from the next chunk's by THICK; read that chunk's cells when it shows
+    let drawn: Vec<Option<(f64, f64)>> = (0..m * m)
+        .map(|k| {
+            let l = lv[k]?;
             let cz = (l / s as f64).floor() as i32;
-            if cz.div_euclid(CS) != key.pos.z || wet.binary_search(&Col::new(key.body, key.face, base.x + x as i32 * s, base.y + y as i32 * s).tile()).is_ok() {
-                continue;
-            }
-            let zl = (cz - key.pos.z * CS) as usize;
-            let solid = match gen {
-                Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
+            let solid = |cz: i32| match gen {
+                Gen::Cells(c) => usize::try_from(cz - key.pos.z * CS + 1).is_ok_and(|z| z < P && c[pidx(k % m, k / m, z)] != 0),
                 Gen::Solid => true,
                 Gen::Empty => false,
             };
-            // the fall a column, from the neighbours that hold water too
-            let fall = |a: Option<f64>, b: Option<f64>| match (a, b) {
-                (Some(a), Some(b)) => (b - a) / 2.0,
-                (Some(a), None) => l - a,
-                (None, Some(b)) => b - l,
-                _ => 0.0,
-            } / s as f64;
-            let (mut gx, mut gy) = (fall(at(-1, 0), at(1, 0)), fall(at(0, -1), at(0, 1)));
-            if solid {
+            let floor = (cz * s) as f64;
+            if solid(cz) {
                 // a block that holds the level stands out of it; a coarse cell's water lies on its top
-                if key.level == 0 {
-                    continue;
-                }
-                (l, gx, gy) = (((cz + 1) * s) as f64, 0.0, 0.0);
-            } else if matches!(gen, Gen::Cells(c) if c[pidx(x + 1, y + 1, zl)] != 0) {
+                let top = floor + s as f64;
+                (key.level > 0).then_some((top, top))
+            } else if solid(cz - 1) {
                 // a floor right under it: just at its level there is no water; else drawn at least THICK over it, never
                 // in its plane
-                if key.level == 0 && l - (cz as f64) < 1.0 / U as f64 {
-                    continue;
-                }
-                l = l.max((cz * s) as f64 + THICK as f64);
+                (key.level > 0 || l - floor >= 1.0 / U as f64).then(|| (l.max(floor + THICK as f64), floor + THICK as f64))
+            } else {
+                Some((l, f64::MIN))
             }
-            let q = |g: f64| ((g * 256.0).round().clamp(-63.0, 63.0) as i32 & 127) as u32;
-            let lvl = ((l - base.z as f64) * 64.0).round().clamp(0.0, (1 << 18) as f64 - 1.0) as u32;
-            code[y * n + x] = Some((lvl | q(gx) << 18 | q(gy) << 25, (zl + 1) as u32));
+        })
+        .collect();
+    let fine = |v: f64| (v - base.z as f64) / s as f64 * FINE as f64;
+    let mut code: Vec<Option<(u32, u32)>> = vec![None; n * n];
+    let mut sloped = Vec::new();
+    for y in 0..n {
+        for x in 0..n {
+            let Some((own, _)) = drawn[x + 1 + (y + 1) * m] else { continue };
+            let cz = (lv[x + 1 + (y + 1) * m].unwrap_or(own) / s as f64).floor() as i32;
+            if cz.div_euclid(CS) != key.pos.z || wet.binary_search(&Col::new(key.body, key.face, base.x + x as i32 * s, base.y + y as i32 * s).tile()).is_ok() {
+                continue;
+            }
+            let z = (cz - key.pos.z * CS + 1) as u32;
+            let corner = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| {
+                let (h, lo, flow) = river_corner([(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| drawn[x + dx + a + (y + dy + b) * m]), own, s as f64);
+                (fine(h).round().max(fine(lo).ceil()) as i32, flow)
+            });
+            if corner.iter().all(|c| c.0 == corner[0].0 && c.1 == 0) {
+                code[y * n + x] = Some((corner[0].0.max(0) as u32, z));
+                continue;
+            }
+            let h = corner.map(|c| (c.0 - (z as i32 - 2) * FINE as i32).clamp(0, (1 << 14) - 1) as u32);
+            sloped.push([x as u32 | (y as u32) << 6 | z << 12 | 13 << 28, corner.iter().rev().fold(0, |f, c| f << 8 | c.1)]);
+            sloped.push([h[2] | h[3] << 14 | 7 << 28, h[0] | h[1] << 14]);
         }
     }
-    let cap = (((2.0 * body.radius).sqrt() / BLOCK) as usize >> key.level).clamp(1, n);
-    let mut out = Vec::new();
+    let cap = merge_cap(body, key.level);
+    let mut out = sloped;
     for y in 0..n {
         let mut x = 0;
         while x < n {
@@ -209,15 +231,12 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
                 x += 1;
                 continue;
             };
-            // only a level surface merges: a sloped one is a plane about its own column's middle
             let (mut w, mut h) = (1, 1);
-            if c >> 18 == 0 {
-                while x + w < n && w < cap && code[y * n + x + w] == Some((c, z)) {
-                    w += 1;
-                }
-                while y + h < n && h < cap && (x..x + w).all(|i| code[(y + h) * n + i] == Some((c, z))) {
-                    h += 1;
-                }
+            while x + w < n && w < cap && code[y * n + x + w] == Some((c, z)) {
+                w += 1;
+            }
+            while y + h < n && h < cap && (x..x + w).all(|i| code[(y + h) * n + i] == Some((c, z))) {
+                h += 1;
             }
             for v in y..y + h {
                 for u in x..x + w {
@@ -229,6 +248,28 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
         }
     }
     out
+}
+
+/// The surface at a point between four columns of a river (`river_quads`' `drawn`: in (0, 0) (1, 0) (0, 1) (1, 1)'s
+/// order, None dry), as the column whose height is `own` has it: their mean, and the lowest it may stand, the same for
+/// all four; its own where they stand more than a cell `s` apart, a fall. And the flow there as `river_quads` packs it:
+/// downhill, as fast as the client's stored water runs (`Near::lean`).
+fn river_corner(at: [Option<(f64, f64)>; 4], own: f64, s: f64) -> (f64, f64, u32) {
+    let (mut sum, mut n, mut lo, mut min, mut max) = (0.0, 0.0, f64::MIN, f64::MAX, f64::MIN);
+    for (h, l) in at.into_iter().flatten() {
+        (sum, n, lo, min, max) = (sum + h, n + 1.0, lo.max(l), min.min(h), max.max(h));
+    }
+    let fall = |a: usize, b: usize| Some((at[b]?.0 - at[a]?.0) / s);
+    let mean = |a: Option<f64>, b: Option<f64>| match (a, b) {
+        (Some(a), Some(b)) => (a + b) * 0.5,
+        (a, b) => a.or(b).unwrap_or(0.0),
+    };
+    let d = [mean(fall(0, 1), fall(2, 3)), mean(fall(0, 2), fall(1, 3))];
+    let g = d[0].hypot(d[1]);
+    let speed = if g < 0.002 { 0.0 } else { (60.0 * g).min(0.5 + 30.0 * g).min(3.0) };
+    let q = |v: f64| ((-v / g.max(1e-9) * speed * 7.0 / 3.0).round() as i32 & 15) as u32;
+    let flow = q(d[0]) | q(d[1]) << 4;
+    if max - min > s { (own, f64::MIN, flow) } else { (sum / n, lo, flow) }
 }
 
 /// The surface of generation's water in caves under the table (ADR 0190) in level-0 chunk `key`, after the rivers'
@@ -257,12 +298,12 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
                 if c[pidx(x + 1, y + 1, zl + 1)] != 0 || roofed {
                     continue;
                 }
-                let lvl = ((top as f64 / U as f64 - base.z as f64) * 64.0).round().clamp(0.0, (1 << 18) as f64 - 1.0) as u32;
+                let lvl = (top - base.z as i64 * U) as u32;
                 code[y * n + x] = Some((lvl, (zl + 1) as u32));
             }
         }
     }
-    let cap = (((2.0 * body.radius).sqrt() / BLOCK) as usize).clamp(1, n);
+    let cap = merge_cap(body, 0);
     let mut out = Vec::new();
     for y in 0..n {
         let mut x = 0;
@@ -318,14 +359,13 @@ pub fn water_keys(body: &Body, t: Col) -> Vec<Key> {
 }
 
 /// The liquid metal sea's surface in chunk `key` (draft the metal sea): kind 6, one quad per column of a level-0
-/// chunk whose layer-0 cell is open, laid 1/8 of the cell over its bottom (q.y as a river's level, in 1/64 layer
-/// over the chunk's base, flat). Seen only down a hole in the mantle's floor.
+/// chunk whose layer-0 cell is open, laid 1/8 of the cell over its bottom (q.y as a lake's level). Seen only down a hole in the mantle's floor.
 /// shortcut: level 0 only (a hole is seen from near); one quad a column, unmerged, while holes are small
 pub fn metal_quads(body: &Body, key: Key, gen: &Gen) -> Vec<[u32; 2]> {
     let (Some(_), 0, 0, Gen::Cells(c)) = (body.core, key.level, key.pos.z, gen) else { return Vec::new() };
     let n = CS as usize;
     (0..n * n)
         .filter(|k| !BLOCKS.solid(c[pidx(k % n + 1, k / n + 1, 1)]))
-        .map(|k| [(k % n) as u32 | ((k / n) as u32) << 6 | 1 << 12 | 6 << 28, 8])
+        .map(|k| [(k % n) as u32 | ((k / n) as u32) << 6 | 1 << 12 | 6 << 28, FINE / 8])
         .collect()
 }
