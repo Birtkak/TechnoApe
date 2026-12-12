@@ -95,7 +95,7 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
 - A run is `technoape.exe key=value ...`, off-screen unless `onscreen=1`. It prints one JSON line (ADR 0004:
   frame times, RAM, VRAM, `budget_ok`, a `spikes` list) and exits:
   `run=stand|fly|orbit|edit|sim|fx|impact` (`fx` keeps `fx_n=` particles alive, ADR 0031; `impact` films F10's meteorite, ADR 0230), `quick=1` (quarter length, a smoke check in seconds), `planet=6144|12288|768`
-  (columns per face edge: the standard 4 km planet, the huge 8 km one, a small one; ADR 0021), `seed=`, `out=file.jsonl`, `connect=host[:7777]` to join a running server
+  (columns per face edge: a 4 km planet for testing, the standard 8 km one, a small one; ADR 0021), `seed=`, `out=file.jsonl`, `connect=host[:7777]` to join a running server
   (`technoape-server listen=0.0.0.0:7777 planet= seed=` prints a JSON line every 5 s).
 - A new world's planet is baked (ADR 0043, 0060: about 27 s for the 4 km planet and 65 s for the 8 km one (2026-12-12; ADR 0320, 0456), plus its caves on its first load (3 s and some 16 s; the title's pre-bake walks them too), on the `play` build, once per seed and planet; kept in
   `saves/bakes/`); `World::new` is the old noise land (tests, saves from before the bake), `World::baked` the map.

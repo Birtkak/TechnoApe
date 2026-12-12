@@ -542,8 +542,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         return None;
     }
     // the world comes from the server: a remote one (connect=host[:port]) or a local one on its own thread
-    // (planet= and moon= are columns per face edge, 1 m each, ADR 0033: 6144 is the 4 km planet, the standard;
-    // 12288 the 8 km huge one; 768 the benchmark's 500 m class)
+    // (planet= and moon= are columns per face edge, 1 m each, ADR 0033: 6144 is the 4 km planet, for testing;
+    // 12288 the 8 km one, the standard; 768 the benchmark's 500 m class)
     // (on a worker under the loading screen when played on screen: `boot::wait`)
     let start = || {
         let mut local_server = None;
