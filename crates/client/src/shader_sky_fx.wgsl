@@ -41,10 +41,20 @@ fn fs_sky(i: SkyOut) -> GOut {
     c += moon_aureole(d);
     // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it
     c = mix(c, gi.rgb + g.sky.rgb * g.stars[0].w, gi.a);
-    o.direct = vec4f(c, 1.0);
+    o.direct = vec4f(dithered(c, i.clip.xy), 1.0);
     o.albedo = vec4f(0.0);
     o.gbuf = vec2u(0u);
     return o;
+}
+
+// a colour on the steps the direct light's target keeps (Rg11b10Ufloat: 6 bits of mantissa in red and green, 5 in
+// blue), up or down by the pixel's noise: rounded alike, a clear sky stood in bands up to four shades apart, lines
+// across it (bug 2026-12-12_09-06-27). By the pixel alone, so it does not shimmer
+fn dithered(c: vec3f, px: vec2f) -> vec3f {
+    let m = max(c, vec3f(1e-4));
+    let u = exp2(floor(log2(m)) - vec3f(6.0, 6.0, 5.0));
+    let n = fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715))));
+    return floor(m / u + n) * u;
 }
 
 // the bodies past the GPU's slots as points of light (gpu.rs `FarGpu`, frame.rs `far_lights`; ADR 0359): the centre
