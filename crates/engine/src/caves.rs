@@ -150,8 +150,8 @@ impl Kinds {
                 _ => MIN_RUN as f64 * 0.5,
             };
             range(&format!("length (at least {least} m)"), k.length, least, 5000.0)?;
-            if !(32..=4096).contains(&k.spacing) || !(0.0..=1.0).contains(&k.chance) {
-                return Err(format!("kind '{name}': spacing 32..4096 columns, chance 0..1"));
+            if !(24..=4096).contains(&k.spacing) || !(0.0..=1.0).contains(&k.chance) {
+                return Err(format!("kind '{name}': spacing 24..4096 columns, chance 0..1"));
             }
             let tube = [k.skylight, k.trench, k.branch, k.slope];
             let karst = [k.hall, k.hall_height, k.sinkhole, k.shaft];
