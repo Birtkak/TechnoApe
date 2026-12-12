@@ -97,6 +97,8 @@ pub struct Params {
     pub swamps: bool,
     /// The climate's year run over half its days (`life::LifeParams::air_year`, map version 22, ADR 0456).
     pub half_year: bool,
+    /// Smooth only local desert relief after the climate assigns biomes (map version 23).
+    pub desert_hills: bool,
 }
 
 impl Params {
@@ -140,7 +142,11 @@ impl Params {
     }
     /// The maps whose climate ran the whole year (version 21).
     pub fn before_half_year() -> Params {
-        Params { half_year: false, ..Params::default() }
+        Params { half_year: false, desert_hills: false, ..Params::default() }
+    }
+    /// The map of version 22: the current climate and caves, before desert hills were softened.
+    pub fn before_desert_hills() -> Params {
+        Params { desert_hills: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
@@ -202,6 +208,7 @@ impl Default for Params {
             more_biomes: true,
             swamps: true,
             half_year: true,
+            desert_hills: true,
         }
     }
 }
@@ -1483,6 +1490,34 @@ impl Bake {
     pub fn lake(&self, c: usize) -> bool {
         self.lake[c]
     }
+}
+
+/// A small relaxation of the high-frequency relief inside desert patches. Keep drainage features fixed so the
+/// bake's established river and lake beds remain intact; the water table is solved after this pass.
+pub(super) fn soften_desert_hills(b: &mut Bake, biome: &[u8]) {
+    let mut protected: Vec<bool> = (0..b.h.len()).map(|c| b.lake(c)).collect();
+    for r in &b.rivers {
+        protected[r.cell as usize] = true;
+    }
+    let before = b.h.clone();
+    let (h, g) = (&mut b.h, &b.g);
+    h.par_iter_mut().enumerate().for_each(|(c, h)| {
+        if biome[c] != super::life::DESERT || protected[c] {
+            return;
+        }
+        let mut sum = 0.0;
+        let mut count = 0;
+        for o in g.around(c as u32) {
+            let o = o as usize;
+            if biome[o] == super::life::DESERT && !protected[o] {
+                sum += before[o];
+                count += 1;
+            }
+        }
+        if count > 0 {
+            *h += 0.12 * (sum / count as f32 - before[c]);
+        }
+    });
 }
 
 /// The `plates` and `erosion` stages as one call (stages 1 to 4 of worldgen.md).

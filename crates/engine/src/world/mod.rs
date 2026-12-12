@@ -127,8 +127,9 @@ pub const MANTLE_STEP: i32 = 256;
 /// basalt flows and lava tubes as one round passage (ADR 0160-generation-number-and-arc-basalt), 3 dry karst in
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
-/// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = SHORT_YEAR;
+/// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
+/// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
+pub const GENERATION: u8 = DESERT_HILLS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -231,8 +232,12 @@ pub const ISLES: u8 = 29;
 /// generation 29 plays on a map of version 20.
 pub const SWAMPS: u8 = 30;
 /// The generation whose climate is baked over half the year (ADR 0456, `bake::land::Params::half_year`, map version
-/// 22): the same climate in the mean, another world of a seed. A world of generation 30 plays on a map of version 21.
+/// 22): the same climate in the mean, another world of a seed. A world of generation 30 plays on a map of version 21;
+/// generation 31 plays on version 22.
 pub const SHORT_YEAR: u8 = 31;
+/// Desert hills are gently relaxed after biome selection (Terra's map version 23). Earlier generations keep
+/// their original terrain and play on the version 22 bake.
+pub const DESERT_HILLS: u8 = 32;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
