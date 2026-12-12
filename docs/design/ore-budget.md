@@ -52,7 +52,7 @@ aluminium and steel by the thousand.
 
 | Mineral | Ore blocks | As bodies (*proposal*) |
 |---|---|---|
-| copper | 330,000 | 40 stream gravels of 500; 12 green-stained caps of 4,000; 6 deep bodies of 45,000 |
+| copper | 390,000 | 160 stream gravels of 300; 48 green-stained caps of 1,500; 6 deep bodies of 45,000 (more and smaller at the ground since 2026-12-12: an hour's walk found none) |
 | tin | 18,000 | 12 veins of 1,500, each with a gravel below it |
 | iron | 800,000 | 30 bog beds of 500; 4 banded layers of 190,000 (3 m thick, 90 m square) |
 | coal | 1,100,000 | 10 seams, 1.5 m thick, 100 m square |

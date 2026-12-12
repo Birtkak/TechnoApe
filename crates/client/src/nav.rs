@@ -39,6 +39,8 @@ pub struct Waypoint {
     pub colour: usize,
     pub icon: usize,
     pub view: View,
+    /// Switched off in the list: it shows nowhere, and keeps its view for when it is switched on again.
+    pub hidden: bool,
 }
 
 /// Where a waypoint shows: from anywhere, from its own body, or within a radius (km) of it.
@@ -49,7 +51,7 @@ pub enum View {
     Near(f64),
 }
 
-/// The views the waypoint menu steps through.
+/// The views a waypoint's page offers.
 pub const VIEWS: [View; 9] =
     [View::Body, View::Always, View::Near(0.5), View::Near(1.0), View::Near(2.0), View::Near(5.0), View::Near(10.0), View::Near(25.0), View::Near(100.0)];
 
@@ -66,21 +68,93 @@ impl View {
 impl Waypoint {
     /// A new one, shown on its own body as before, in the colour `colour` (COLOURS by turn).
     pub fn new(name: String, body: usize, rel: DVec3, colour: usize) -> Waypoint {
-        Waypoint { name, body, rel, colour: colour % COLOURS.len(), icon: 0, view: View::Body }
+        Waypoint { name, body, rel, colour: colour % COLOURS.len(), icon: 0, view: View::Body, hidden: false }
     }
     /// It shows to a player in frame `on` (a body's, or `world::INERTIAL`) who is `far` metres from it.
     pub fn shown(&self, on: usize, far: f64) -> bool {
-        match self.view {
-            View::Always => true,
-            View::Body => on == self.body,
-            View::Near(km) => far <= km * 1000.0,
+        !self.hidden
+            && match self.view {
+                View::Always => true,
+                View::Body => on == self.body,
+                View::Near(km) => far <= km * 1000.0,
+            }
+    }
+    /// Where it shows, as its page says it.
+    pub fn view_text(&self) -> String {
+        if self.hidden { HIDDEN.into() } else { self.view.text() }
+    }
+}
+
+/// The last choice of where a waypoint shows, after `VIEWS`.
+const HIDDEN: &str = "hidden";
+
+/// The rows of a waypoint's page that open a picker.
+pub const COLOUR_ROW: usize = 1;
+pub const ICON_ROW: usize = 2;
+pub const VIEW_ROW: usize = 3;
+
+/// The choices of a waypoint's picker, by the page's row it opened from.
+pub fn choices(row: usize) -> Vec<String> {
+    match row {
+        COLOUR_ROW => COLOUR_NAMES.map(String::from).to_vec(),
+        ICON_ROW => ICONS.map(String::from).to_vec(),
+        _ => VIEWS.iter().map(|v| v.text()).chain([HIDDEN.into()]).collect(),
+    }
+}
+
+impl Waypoint {
+    /// Which of `choices(row)` it has now; none for a radius only its file gave.
+    pub fn chosen(&self, row: usize) -> Option<usize> {
+        match row {
+            COLOUR_ROW => Some(self.colour % COLOURS.len()),
+            ICON_ROW => Some(self.icon % ICONS.len()),
+            _ if self.hidden => Some(VIEWS.len()),
+            _ => VIEWS.iter().position(|v| *v == self.view),
+        }
+    }
+    /// Takes choice `k` of `choices(row)`.
+    pub fn choose(&mut self, row: usize, k: usize) {
+        match row {
+            COLOUR_ROW => self.colour = k % COLOURS.len(),
+            ICON_ROW => self.icon = k % ICONS.len(),
+            _ => {
+                self.hidden = k >= VIEWS.len();
+                self.view = VIEWS.get(k).copied().unwrap_or(self.view);
+            }
         }
     }
 }
 
-/// The colours waypoints take in turn, and their names in the menu.
-pub const COLOURS: [[f32; 3]; 6] = [[1.0, 0.45, 0.4], [1.0, 0.8, 0.3], [0.5, 0.9, 0.55], [0.44, 0.83, 1.0], [0.75, 0.6, 1.0], [1.0, 0.6, 0.85]];
-pub const COLOUR_NAMES: [&str; 6] = ["red", "amber", "green", "sky blue", "violet", "pink"];
+/// The colours waypoints take in turn, and their names in the menu. A waypoint's file keeps the place in this list:
+/// only add at its end.
+pub const COLOURS: [[f32; 3]; 20] = [
+    [1.0, 0.45, 0.4],
+    [1.0, 0.8, 0.3],
+    [0.5, 0.9, 0.55],
+    [0.44, 0.83, 1.0],
+    [0.75, 0.6, 1.0],
+    [1.0, 0.6, 0.85],
+    [0.8, 0.06, 0.12],
+    [1.0, 0.5, 0.05],
+    [1.0, 1.0, 0.2],
+    [0.65, 1.0, 0.1],
+    [0.08, 0.5, 0.18],
+    [0.05, 0.62, 0.58],
+    [0.3, 1.0, 0.9],
+    [0.15, 0.4, 1.0],
+    [0.1, 0.12, 0.55],
+    [0.5, 0.15, 0.8],
+    [1.0, 0.1, 0.75],
+    [0.5, 0.28, 0.12],
+    [0.55, 0.57, 0.1],
+    [0.55, 0.58, 0.62],
+];
+pub const COLOUR_NAMES: [&str; 20] = [
+    "red", "amber", "green", "sky blue", "violet", "pink", "crimson", "orange", "yellow", "lime", "forest", "teal", "aqua", "blue", "navy", "purple", "magenta",
+    "brown", "olive", "grey",
+];
+/// How many colours there were when the file's first format was written: its lines take these by turn.
+const FIRST_COLOURS: usize = 6;
 /// The icons a waypoint's tag and compass mark can have (`hud::icon` draws them).
 pub const ICONS: [&str; 4] = ["diamond", "square", "plus", "ring"];
 
@@ -104,7 +178,7 @@ pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>,
         .filter_map(|(b, name, colour, icon)| {
             let b = b?;
             let body = b.body as usize;
-            Some(Waypoint { name: name.into(), body, rel: w.block_centre(b) - w.bodies[body].centre, colour, icon, view: View::Always })
+            Some(Waypoint { name: name.into(), body, rel: w.block_centre(b) - w.bodies[body].centre, colour, icon, view: View::Always, hidden: false })
         })
         .collect()
 }
@@ -114,7 +188,41 @@ pub fn next_name(list: &[Waypoint]) -> String {
     (1..).map(|n| format!("Waypoint {n}")).find(|n| list.iter().all(|w| &w.name != n)).unwrap()
 }
 
-/// The waypoints' file: a line each, `body|x|y|z|colour|icon|view|name` (view: always, body, or a radius in km).
+/// A new waypoint's colour: the first that the fewest of `list` have, so each looks different while it can.
+pub fn next_colour(list: &[Waypoint]) -> usize {
+    let used = |k: &usize| list.iter().filter(|w| w.colour % COLOURS.len() == *k).count();
+    (0..COLOURS.len()).min_by_key(used).unwrap()
+}
+
+/// The order of a list of waypoints `far` metres away: the nearest first.
+pub fn nearest_first(far: &[f64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..far.len()).collect();
+    order.sort_by(|&a, &b| far[a].total_cmp(&far[b]));
+    order
+}
+
+/// A distance as the marks in the world and the list say it.
+pub fn far_text(m: f64) -> String {
+    if m >= 1e6 { format!("{:.0} km", m / 1000.0) } else if m >= 1000.0 { format!("{:.1} km", m / 1000.0) } else { format!("{m:.0} m") }
+}
+
+/// The waypoint list's rows from (name, distance, body), in columns `cols` characters wide at the most: a long name is
+/// cut. Each starts with the room its icon takes (`hud::PIC`).
+pub fn list_rows(rows: &[(String, String, String)], cols: usize) -> Vec<String> {
+    let widest = |f: fn(&(String, String, String)) -> &String| rows.iter().map(|r| f(r).chars().count()).max().unwrap_or(0);
+    // (a distance keeps the room of the longest usual one, so the columns stand still as you move)
+    let (far, body) = (widest(|r| &r.1).max(7), widest(|r| &r.2));
+    let name = widest(|r| &r.0).min(cols.saturating_sub(crate::hud::PIC + 2 + far + 2 + body)).max(4);
+    rows.iter()
+        .map(|(n, f, b)| {
+            let n = if n.chars().count() > name { n.chars().take(name - 2).chain("..".chars()).collect() } else { n.clone() };
+            format!("{:pic$}{n:<name$}  {f:>far$}  {b:<body$}", "", pic = crate::hud::PIC)
+        })
+        .collect()
+}
+
+/// The waypoints' file: a line each, `body|x|y|z|colour|icon|view|name` (view: always, body, or a radius in km; "off "
+/// before it while hidden).
 /// The first format's lines, `body|x|y|z|name`, still read. A line that does not read is left out.
 pub fn parse(text: &str) -> Vec<Waypoint> {
     let mut out: Vec<Waypoint> = Vec::new();
@@ -122,15 +230,15 @@ pub fn parse(text: &str) -> Vec<Waypoint> {
         let f: Vec<&str> = l.splitn(8, '|').collect();
         let num = |k: usize| f.get(k)?.trim().parse::<f64>().ok().filter(|v| v.is_finite());
         let (Some(body), Some(x), Some(y), Some(z)) = (f[0].trim().parse::<usize>().ok(), num(1), num(2), num(3)) else { continue };
-        let view = |v: &str| match v {
+        let view = |v: &str| match v.strip_prefix("off ").unwrap_or(v) {
             "always" => Some(View::Always),
             "body" => Some(View::Body),
             v => v.parse::<f64>().ok().filter(|km| km.is_finite() && *km > 0.0).map(View::Near),
         };
         let small = |k: usize, n: usize| f.get(k)?.parse::<usize>().ok().map(|v| v % n);
-        let mut w = Waypoint::new(String::new(), body, DVec3::new(x, y, z), out.len());
+        let mut w = Waypoint::new(String::new(), body, DVec3::new(x, y, z), out.len() % FIRST_COLOURS);
         match (f.len(), small(4, COLOURS.len()), small(5, ICONS.len()), f.get(6).and_then(|v| view(v))) {
-            (8, Some(c), Some(i), Some(v)) => (w.name, w.colour, w.icon, w.view) = (f[7].to_string(), c, i, v),
+            (8, Some(c), Some(i), Some(v)) => (w.name, w.colour, w.icon, w.view, w.hidden) = (f[7].to_string(), c, i, v, f[6].starts_with("off ")),
             _ => match l.splitn(5, '|').nth(4) {
                 Some(name) => w.name = name.to_string(),
                 None => continue,
@@ -147,7 +255,7 @@ pub fn text(list: &[Waypoint]) -> String {
         View::Near(km) => km.to_string(),
     };
     list.iter()
-        .map(|w| format!("{}|{}|{}|{}|{}|{}|{}|{}\n", w.body, w.rel.x, w.rel.y, w.rel.z, w.colour, w.icon, view(w.view), w.name.replace(['\n', '\r'], " ")))
+        .map(|w| format!("{}|{}|{}|{}|{}|{}|{}{}|{}\n", w.body, w.rel.x, w.rel.y, w.rel.z, w.colour, w.icon, if w.hidden { "off " } else { "" }, view(w.view), w.name.replace(['\n', '\r'], " ")))
         .collect()
 }
 
@@ -407,18 +515,71 @@ mod tests {
     }
 
     #[test]
+    fn old_waypoints_keep_their_colour_as_the_palette_grows() {
+        // what the six colours were, by the places the files hold
+        let six = [[1.0, 0.45, 0.4], [1.0, 0.8, 0.3], [0.5, 0.9, 0.55], [0.44, 0.83, 1.0], [0.75, 0.6, 1.0], [1.0, 0.6, 0.85]];
+        let lines: String = (0..6).map(|k| format!("0|1|2|3|{k}|0|body|w\n")).collect();
+        assert_eq!(parse(&lines).iter().map(|w| colour(w.colour)).collect::<Vec<_>>(), six);
+        // the first format has no colour: by turn through those six, the eighth line the second's again
+        let w = parse(&"0|1|2|3|w\n".repeat(8));
+        assert_eq!((colour(w[6].colour), colour(w[7].colour)), (six[0], six[1]));
+    }
+
+    #[test]
+    fn the_colours_are_told_apart() {
+        let all: Vec<[f32; 3]> = COLOURS.iter().copied().chain([DEATH]).collect();
+        for (i, a) in all.iter().enumerate() {
+            for (j, b) in all.iter().enumerate().skip(i + 1) {
+                let d = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt();
+                assert!(d > 0.2, "{i} {a:?} and {j} {b:?} are {d} apart");
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_waypoint_takes_a_colour_not_in_use() {
+        let of = |c: &[usize]| c.iter().map(|&c| Waypoint::new("x".into(), 0, DVec3::ZERO, c)).collect::<Vec<_>>();
+        assert_eq!(next_colour(&[]), 0);
+        // the second removed: its colour is free again, not the third's twice
+        assert_eq!(next_colour(&of(&[0, 2])), 1);
+        // all in use: the one used least
+        assert_eq!(next_colour(&of(&(0..COLOURS.len()).chain([0, 1]).collect::<Vec<_>>())), 2);
+    }
+
+    #[test]
+    fn the_list_is_nearest_first_in_columns_and_a_long_name_is_cut() {
+        assert_eq!(nearest_first(&[50.0, f64::INFINITY, 3.0, 50.0]), [2, 0, 3, 1]);
+        assert_eq!([far_text(4.4), far_text(1234.0), far_text(2_345_678.0)], ["4 m", "1.2 km", "2346 km"]);
+        let r = |n: &str, f: &str, b: &str| (n.to_string(), f.to_string(), b.to_string());
+        let rows = list_rows(&[r("Home", "4 m", "Terra"), r("A cave with a very long name", "1.2 km", "Luna")], 36);
+        assert!(rows.iter().all(|l| l.chars().count() == 36), "{rows:?}");
+        assert!(rows[0].starts_with("   Home ") && rows[0].contains("    4 m  Terra") && rows[1].contains("..") && rows[1].contains(" 1.2 km  Luna"), "{rows:?}");
+    }
+
+    #[test]
+    fn a_picker_offers_every_choice_and_one_is_taken() {
+        let mut w = Waypoint { view: View::Near(2.0), ..Waypoint::new("x".into(), 1, DVec3::ZERO, 0) };
+        for row in [COLOUR_ROW, ICON_ROW, VIEW_ROW] {
+            for k in 0..choices(row).len() {
+                w.choose(row, k);
+                assert_eq!(w.chosen(row), Some(k), "row {row}");
+            }
+        }
+        assert_eq!((w.colour, w.icon, w.view_text().as_str()), (COLOURS.len() - 1, ICONS.len() - 1, "hidden"));
+        // hidden keeps the view before it, in the file too
+        assert_eq!(w.view, VIEWS[VIEWS.len() - 1]);
+        assert_eq!(parse(&text(&[w.clone()])), vec![w]);
+    }
+
+    #[test]
     fn a_waypoint_shows_where_its_view_says() {
         // bugs/2026-11-11_13-15-26: always, on its own body only, or within a radius
         let w = |view| Waypoint { view, ..Waypoint::new("x".into(), 1, DVec3::ZERO, 0) };
         assert!(w(View::Always).shown(0, 1e6) && w(View::Always).shown(usize::MAX, 1e9));
         assert!(w(View::Body).shown(1, 1e6) && !w(View::Body).shown(0, 10.0));
         assert!(w(View::Near(5.0)).shown(0, 4999.0) && !w(View::Near(5.0)).shown(1, 5001.0));
-        // the menu steps through every view and back around
-        let mut v = View::Body;
-        for _ in 0..VIEWS.len() {
-            v = crate::menu::cycle(&VIEWS, v, false);
-        }
-        assert_eq!(v, View::Body);
+        // hidden it shows nowhere, whatever its view
+        assert!(!Waypoint { hidden: true, ..w(View::Always) }.shown(1, 1.0));
         assert_eq!((View::Near(25.0).text(), View::Body.text()), ("within 25 km".to_string(), "on its own body".to_string()));
     }
 }

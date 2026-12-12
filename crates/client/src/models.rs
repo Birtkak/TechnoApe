@@ -1092,6 +1092,8 @@ pub struct Models {
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
     pots: std::collections::HashSet<Block>,
     cells: Vec<Block>,
+    /// The model blocks being dug and how far, 0 to 1 (`play::cracks`): cracked on the model itself.
+    pub cracks: std::collections::HashMap<Block, f32>,
     pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
     /// This frame's stacks lying in piles as models (`piles::lay`, ADR 0114).
@@ -1192,6 +1194,7 @@ impl Models {
             heat: std::collections::HashMap::new(),
             pots: Default::default(),
             cells: Vec::new(),
+            cracks: Default::default(),
             pieces: Vec::new(),
             draws: Vec::new(),
             piles: Vec::new(),
@@ -1724,11 +1727,15 @@ impl Models {
         let pot = by_name("crucible");
         // (by model and place in its instances: the sides joined, for its connected looks; none listed, none)
         let mut joined: std::collections::HashMap<(usize, usize), u8> = Default::default();
+        // (by model and place in its instances: how far its dig is, 1 to 255)
+        let mut cracked: std::collections::HashMap<(usize, usize), u32> = Default::default();
         for (b, id) in &world.models {
+            let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
             // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
             if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {
                 let x = cell_frame(world, cams, *b);
                 if (x.w_axis.truncate().length() as f64) < NEAR_M {
+                    crack.map(|k| cracked.insert((m, inst[m].len()), k));
                     inst[m].push((idle(m), t, x, b.body as u32, 2.0));
                 }
                 continue;
@@ -1741,6 +1748,7 @@ impl Models {
                 if self.list[m].0.links.iter().any(|&l| l != 0) {
                     joined.insert((m, inst[m].len()), linked_sides(world, *b, *id));
                 }
+                crack.map(|k| cracked.insert((m, inst[m].len()), k));
                 inst[m].push((c, t, x, b.body as u32, 1.0));
                 // a crucible in the fire (ADR 0325): its model, smaller, standing on the embers
                 if let Some(p) = pot.filter(|_| self.pots.contains(b)) {
@@ -2166,8 +2174,8 @@ impl Models {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash; vs_model)
-                    let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8;
+                    // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash, 16-23 its cracks; vs_model)
+                    let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16;
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {

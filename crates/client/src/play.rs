@@ -835,6 +835,19 @@ pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_
 /// Seconds food is held at the mouth when eaten.
 pub(crate) const EAT_S: f64 = 0.9;
 
+/// Whether a held place button eats the next one: `since` seconds after the last, `hunger` points under full.
+fn eats_on(since: f64, hunger: u8) -> bool {
+    since >= EAT_S && hunger < engine::vitals::MAX
+}
+
+#[test]
+fn held_food_is_eaten_one_after_another_until_full() {
+    let full = engine::vitals::MAX;
+    assert!(!eats_on(EAT_S * 0.5, full - 5), "still chewing");
+    assert!(eats_on(EAT_S, full - 5));
+    assert!(!eats_on(EAT_S * 9.0, full), "full: no more");
+}
+
 /// How far the hand is lifted to the mouth (0 not, 1 there) at clock `now`: food eaten at `ate_at` rises in a
 /// fifth of EAT_S, is chewed and comes down in the last fifth.
 pub(crate) fn mouth(now: f64, ate_at: f64) -> f32 {
@@ -1203,10 +1216,8 @@ impl App {
             }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
-                self.link.send(ToServer::Eat);
-                // the food to the mouth and a few chews (bugs/2026-11-29_08-19-37)
-                self.ate_at = self.start.elapsed().as_secs_f64();
-                self.audio.play("eat", None, 1.0, 1.0, false);
+                self.eat_once();
+                self.eating = true;
             }
             // a bucket in hand (ADR 0217): right click scoops the fluid aimed at, again every SCOOP_S while held;
             // shift and right click pours it out before the face aimed at (`bucket_press`); the server judges each.
@@ -1254,7 +1265,7 @@ impl App {
                 }
                 self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
                 if a == "r" {
-                    self.scoop = None;
+                    (self.scoop, self.eating) = (None, false);
                 }
                 if a == "l" {
                     self.dig_again = false;
@@ -1290,12 +1301,7 @@ impl App {
                 if body == engine::world::INERTIAL {
                     self.note("no waypoints out in space yet: stand on a body".into());
                 } else {
-                    let rel = at - w.bodies[body].centre;
-                    let name = nav::next_name(&self.waypoints);
-                    let line = self.waypoint_line(&name, rel, body);
-                    self.waypoints.push(nav::Waypoint::new(name, body, rel, self.waypoints.len()));
-                    self.note(line);
-                    self.save_waypoints();
+                    self.drop_waypoint(body, at - w.bodies[body].centre);
                 }
             }
             // remove: the world under the keyboard's row, asked about first (the Delete key)
@@ -1304,7 +1310,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) if k < self.worlds.len() => self.set_menu(Some(Menu::Remove(k))),
-                    (Some(Menu::Waypoints), Some(k)) => self.remove_waypoint(k),
+                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
                     _ => {}
                 }
             }
@@ -1548,6 +1554,7 @@ impl App {
                 Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(Menu::Pause),
                 Some(Menu::Waypoint(_)) => Some(Menu::Waypoints),
+                Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
                 Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
                 Some(Menu::Lost) => Some(Menu::Lost),
@@ -1643,9 +1650,12 @@ impl App {
             // (Esc in the console's line closes the console)
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
-            // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
+            // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
+            // own, only where the menu takes one
             "lclick" => {
-                self.menu_click(false);
+                if self.menu_takes_press() {
+                    self.menu_click(false);
+                }
                 self.inv_release();
                 if self.drag.take().is_some() | std::mem::take(&mut self.dock_drag) {
                     self.save_settings();
@@ -2463,10 +2473,12 @@ impl App {
         // its own seq: a refused item move's `Done` of a shared one would clear `taking`
         let seq = self.pred.fresh();
         self.link.send(ToServer::Take { seq, at });
-        // a plant cut is heard at the click; the server's delta of it is air to air, which `heard` passes over
-        // (anything else: a pick-up's own sound, bugs/2026-11-29_08-20-15)
-        let sound = if self.aim_plant() { "dig.plant" } else { "pickup" };
-        self.audio.play(sound, Some(self.world.block_centre(at)), 1.0, 1.0, true);
+        // a plant cut, or leaves scattered, is heard at the click; the server's delta of it is air to air, which
+        // `heard` passes over
+        // (what comes into the slots is heard when it does: `picked_up`)
+        if self.aim_plant() || self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].gives.is_none()) {
+            self.audio.play("dig.plant", Some(self.world.block_centre(at)), 1.0, 1.0, true);
+        }
         self.taking = Some((at, seq));
         self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Take);
     }
@@ -2486,7 +2498,8 @@ impl App {
     /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
         let row = &engine::clutter::CLUTTER[th.row];
-        row.item().map_or(row.gives.is_none(), |(item, n)| {
+        // (what a cut plant gives falls to the ground: bugs/2026-12-12_09-01-06)
+        row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
@@ -2560,6 +2573,24 @@ impl App {
             // (a late frame does not bunch the scoops up; a full bucket asks nothing and waits)
             self.scoop = Some(at.max(now - SCOOP_S) + SCOOP_S);
             self.bucket_once();
+        }
+    }
+
+    /// One of the food in hand eaten: told to the server, the food to the mouth and a few chews (bugs/2026-11-29_08-19-37).
+    fn eat_once(&mut self) {
+        self.link.send(ToServer::Eat);
+        self.ate_at = self.start.elapsed().as_secs_f64();
+        self.audio.play("eat", None, 1.0, 1.0, false);
+    }
+
+    /// Each frame: the place button held with food eats on, one an EAT_S, until full, let go or put away
+    /// (bugs/2026-12-12_09-28-24); a menu or the chat lets go.
+    pub(crate) fn eat_repeat(&mut self, now: f64) {
+        if self.menu.is_some() || self.texting() || self.dead.is_some() || !self.food_in_hand() {
+            self.eating = false;
+        }
+        if self.eating && eats_on(now - self.ate_at, self.vitals.1) {
+            self.eat_once();
         }
     }
 
@@ -2945,11 +2976,17 @@ impl App {
     /// hits.
     pub(crate) fn cracks(&mut self, now: f64) {
         let tool = self.hand_tool();
-        let (world, fx) = (&self.world, &mut self.fx);
+        let (world, fx, models) = (&self.world, &mut self.fx, &mut self.models);
+        models.cracks.clear();
         let share = |s: &Shape, held: f32| (held / edit::dig_time_with(world, s, tool).max(1e-3)).min(1.0);
         let mut draw = |s: &Shape, k: f32| {
-            for c in s.cells().filter(|c| BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
-                fx.crack(world, c, k);
+            for c in s.cells().filter(|c| world.models.contains_key(c) || BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
+                // a block drawn as a model cracks on the model itself, not on its whole cell (bugs/2026-12-12_09-12-53)
+                if world.models.contains_key(&c) {
+                    models.cracks.insert(c, k);
+                } else {
+                    fx.crack(world, c, k);
+                }
             }
         };
         if let Some(s) = self.hold.shape() {
@@ -3113,7 +3150,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && self.bench_left() {
             self.set_menu(None);
         }
-        // the ghost: red what a held dig takes, the plain outline what a held place fills; when nothing is held, white
+        // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
         let ghost = match (self.held, self.aim) {
             (Some((dig, at, _)), Some((hit, before))) => {
@@ -3130,11 +3167,13 @@ impl App {
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         self.scoop_repeat(self.start.elapsed().as_secs_f64());
+        self.eat_repeat(self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
-            let colour = if held && dig { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
+            // red only over a shape of more than one block: one being mined keeps it plain (bugs/2026-12-12_08-59-41)
+            let colour = if held && dig && s.min != s.max { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
@@ -3142,7 +3181,7 @@ impl App {
         let ghost = ghost.filter(|_| thing.is_none());
         let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
-        // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
+        // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
         let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
@@ -3152,7 +3191,7 @@ impl App {
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
         if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
-            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
+            let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
@@ -3216,15 +3255,16 @@ impl App {
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
-            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
-            // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
+            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; the core
+            // too cold, frost; too hot, an orange glow (`body::core_edge`, not the air felt: bugs/2026-12-12_09-12-18)
             let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
             let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
             let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
             hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
-            if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
-                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
-                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * ((f.temp as f32 - 35.0) / 12.0).clamp(0.0, 1.0));
+            if self.dead.is_none() {
+                let (cold, hot) = crate::body::core_edge(self.core.0 as f32 / 10.0);
+                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * cold);
+                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * hot);
             }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
@@ -3402,7 +3442,7 @@ impl App {
                         ((base.0, roof), (base.0, roof))
                     };
                     if top.0 > -200.0 && top.0 < lw + 200.0 && top.1 >= roof - 0.5 && top.1 < lh + 100.0 {
-                        let far = if far >= 1000.0 { format!("{:.1} km", far / 1000.0) } else { format!("{far:.0} m") };
+                        let far = nav::far_text(far);
                         hud::marker(&mut paint, base, top, colour(w), w.icon, &w.name, &far);
                     }
                 }
@@ -3515,6 +3555,7 @@ impl App {
                 // the world under it darker and a little red, before the menu's own shade
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
+            let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -3522,8 +3563,9 @@ impl App {
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
                 Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
-                Menu::Waypoints => ("Waypoints", "N drops one where you stand. Click one to change it; right click or Delete takes it away."),
-                Menu::Waypoint(_) => ("Waypoint", "Click the name to type a new one. Click a row for its next value, right click the one before."),
+                Menu::Waypoints => ("Waypoints", menu::WAY_HINT),
+                Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
+                Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click one to take it. Esc or Back leaves it as it is."),
                 Menu::Globe => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
@@ -3533,14 +3575,16 @@ impl App {
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
-            let (items, sliders, tones) = (self.menu_items(), self.menu_sliders(), self.menu_tones());
+            let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
             self.scroll = self.scroll.min(items.len().saturating_sub(self.menu_fit()));
             let end = (self.scroll + self.menu_fit()).min(items.len());
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
-            let boxes = hud::menu_boxes(lw, lh, items, sliders);
+            let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
+            let picker = matches!(m, Menu::Pick(..));
+            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else { hud::menu_boxes(lw, lh, items, sliders) };
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves
@@ -3561,7 +3605,9 @@ impl App {
             let moving = self.onscreen || self.args.get("motion", 0) == 1;
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
-            hud::menu(&mut paint, title, items, sliders, tones, hint, hover, marks, self.scroll, ease);
+            let items = if picker { &[] } else { items };
+            hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
         }
         // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out

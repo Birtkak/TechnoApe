@@ -1633,7 +1633,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110)], "and the seasons each grows in, spring first");
         // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
-        assert!(CLUTTER.iter().any(|r| r.name == "berries"), "the berries are a pick-up");
+        assert!(CLUTTER.iter().any(|r| r.name == "wild berries"), "the berries are a pick-up");
     }
 
     /// The parts of the year: eighths, early and late halves of `season`'s seasons (ADR 0091).

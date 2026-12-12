@@ -533,13 +533,13 @@ impl App {
                         self.digs.push((id, s, done, rate, now, now - HIT_S));
                     }
                 }
-                Recv::Msg(ToClient::You { step, me, time, warp, hunger }) if self.run == "play" => {
+                Recv::Msg(ToClient::You { step, me, time, warp, hunger, push }) if self.run == "play" => {
                     // the first, or a jump (/time set): straight there
                     if self.clock.is_none_or(|(_, w, _)| (time - self.world.time).abs() > 2.0 * w.max(warp) + 1.0) {
                         self.world.time = time;
                     }
                     self.clock = Some((time, warp, Instant::now()));
-                    you = Some((step, me, hunger));
+                    you = Some((step, engine::phys::Player { push, ..me }, hunger));
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
@@ -581,6 +581,13 @@ impl App {
                         let first = self.steps.front().map_or(u32::MAX, |s| s.0);
                         self.jetted.retain(|s| *s >= first);
                         engine::items::jetted_since(&mut slots, self.jetted.len());
+                        // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
+                        // window's moves and crafts bring, nor the first slots told
+                        let told = std::mem::replace(&mut self.inv_told, true);
+                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
+                        if came > 0 {
+                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        }
                         self.inv = slots;
                     }
                 }

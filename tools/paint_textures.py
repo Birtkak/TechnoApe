@@ -1744,12 +1744,12 @@ def build(pal, blocks):
                 fruits(f(np.random.default_rng(seed_of(b, v))), g, size), [r, fr]))
         hd(f"{log_b}_side", 3, lambda g, v, r=bark_r, k=t["bark"]: named_canvas(bark_hd(g, k), [r]))
         hd(log_b, 2, lambda g, v, w=wood_r, r=bark_r, h=t.get("hollow", False): named_canvas(end_hd(g, h), {"w": w, "b": r}))
-    shrub_r = RR("shrub", 102, 0.9, 0.0)  # the trees' green family: a shrub in full sun read lime at 92
+    shrub_r = RR("shrub", 82, 0.5, 0.02)  # a dull olive, apart from every tree's leaves (bugs/2026-12-12_09-02-55)
     hd("shrub", 4, lambda g, v: named_canvas(leaf_mass(np.random.default_rng(seed_of("shrub", v)), LEAF_SHAPES["oval"],
-                                                       radius=(5, 8), holes=0.08), [shrub_r]))
+                                                       radius=(3, 5), clumps=18, holes=0.12), [shrub_r]))
     hd("shrub@winter", 4, lambda g, v: named_canvas(
         calm(hd_twigs(np.random.default_rng(seed_of("shrub", "winter", v)), WINTER_ROLES[v]), 1, 4), [RR("log bark", 28, 0.35, 0.0)]))
-    for season, ramp in (("spring", RR("shrub spring", 94, 0.9, 0.03)), ("autumn", RR("shrub autumn", 30, 0.85, 0.0))):
+    for season, ramp in (("spring", RR("shrub spring", 76, 0.55, 0.04)), ("autumn", RR("shrub autumn", 30, 0.85, 0.0))):
         hd(f"shrub@{season}", 4, lambda g, v, r=ramp: named_canvas(leaf_mass(np.random.default_rng(seed_of("shrub", v)),
                                                                              LEAF_SHAPES["oval"], radius=(5, 8), holes=0.08), [r]))
     cactus_r, spine_r = RR("cactus", 140, 0.45, -0.04), RR("cactus spine", 50, 0.3, 0.25)

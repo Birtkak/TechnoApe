@@ -279,15 +279,18 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   of the body in. Floating (head out, no stroke): buoyancy holds 0.8 of the body under, jump swims up at 2 m/s, the down
   key dives at 2 m/s [0118, building on ADR 0020].
 - Under: feet more than `HEIGHT + UNDER` (2.0 m) under, no stroke, with hysteresis (a sinking body stays under to 1.9
-  m, a rising one leaves at 2.1 m): no gravity or buoyancy; velocity eases at `WATER_EASE` to the ground's way at
-  `SWIM_SLOW` plus `SWIM` up on jump, down on the down key (Shift, "Fly down, swim down"), else sinks at `SINK`.
+  m, a rising one leaves at 2.1 m): no gravity; velocity eases at `WATER_EASE` to the look's way, pitch included, at
+  `SWIM_SLOW` plus `SWIM` up on jump, down on the down key (Shift, "Fly down, swim down"), else up at `RISE`. A body
+  under never stands: along the bed it swims too, so its gait is the swim [ADR 0459, 2026-12-12: the developer, "i walk
+  underground not swim", in a river 2.6 m deep. Before, it sank at 0.6 m/s to the bed and strode along it; with a river's
+  bed some 2 m down that was all the swimming there was].
 - Stroke: sprint and forward with more than `STROKE_SUB` (0.6) of the body in (0.5 once swimming fast, off the ground):
   the velocity eases to the look, pitch included, at `SWIM_FAST`; strafe at `SWIM_SLOW`, the two together clamped to
   `SWIM_FAST`; at the surface the rise is clipped at the float line.
 - Climbing out: jump held (or a stroke) in real water near the surface, look not down (pitch over -0.3), a wall ahead
   at the feet whose top is at or over the surface with room to stand within 1.5 m: up at least 2 m/s, at a ledge `CLIMB`
   6 m/s. Elsewhere a stroke slides along a wall; in a puddle jump is the old jump.
-- Constants (each one in `phys.rs`, taste calls): `SINK` 0.6 m/s, `SWIM` 2 m/s, `SWIM_FAST` 4 m/s, `SWIM_SLOW` 2.15 m/s
+- Constants (each one in `phys.rs`, taste calls): `RISE` 0.6 m/s, `SWIM` 2 m/s, `SWIM_FAST` 4 m/s, `SWIM_SLOW` 2.15 m/s
   (`WALK / 2`), `WATER_EASE` 4 /s, `UNDER` 0.2 m, `STROKE_SUB` 0.6, `CLIMB` 6 m/s.
 - A stroke that moved along the look is a sprint (drains the sprint's rate); a stroke against a wall does not. At the
   floor the server refuses the bit and the body swims slowly. Creative walking swims as survival (no hunger).
@@ -297,6 +300,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   step's mode, `sprinted` and hunger drain can differ for a step; the next `You` reconciles it.
 - Recordings: a recording whose players went under water, swam at a wall with jump or held down while floating replays
   differently from the first such step on; others replay to the same hashes.
+  The same again for one recorded before 2026-12-12 whose players went under [ADR 0459].
 
 ## Building like Lay of the Land
 
@@ -368,8 +372,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   is gone).
 - Alternatives rejected: a friend's draft (2026-11-25: 0-100 float vitals, its own journal and death cost, Rust-coded
   berry spawns) duplicated `Vitals`, the data journal and the clutter that already lays berries.
-- Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal,
-  holding the button to eat on; the creatures that give meat (the next step: hurting animals). Known: a save
+- Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal; the creatures that give meat (the next step: hurting animals). Known: a save
   from before 0210 left starving at the old floor (hunger 0, health 1) dies about 10 s after the load unless it eats;
   a food eaten at 19.9 hunger is spent for 0.1 point, and a right click at full hunger does nothing, unsaid.
 
@@ -934,7 +937,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
   through the spawn, a moon's through the middle of the face turned to its planet (`crates/client/src/nav.rs`) [0030].
 - A compass strip and waypoints: earned in survival, always there in creative (the tool that earns them does not exist
   yet). N drops a waypoint; the pause menu lists and removes them; kept beside the save as `<save>.waypoints` and go with
-  a removed world [0030].
+  a removed world [0030]. (The list, the pickers and hiding one: ADR 0458 below.)
 - A waypoint has a colour, an icon (diamond, square, plus, ring) and a view: on its own body (default), always, or within
   a radius (0.5 to 100 km). File line `body|x|y|z|colour|icon|view|name`; old `body|x|y|z|name` lines still read.
   Waypoints on another body are drawn where that body is now (`World::place`). A waypoint set to "always" is drawn
@@ -947,6 +950,26 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
   does) [0030].
 - Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
+
+### Waypoints: a list by distance, choices drawn, a click away keeps the name [0458, 2026-12-12]
+
+From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
+
+- **A click away keeps what is typed, in every menu field.** The mouse's press goes to the open menu while a row's field
+  is typed into (`menu::takes_press`); only the chat's line and the bug form hold it back. A click on the field itself
+  goes on typing. Esc stays the way out that keeps the old text, as in every other field.
+- **Colour, Icon and Shown open a picker** (`Menu::Pick`): every choice drawn as a tile (`hud::tile_boxes`), the present
+  one in brackets; a click takes one and goes back. The page's rows draw the colour and the icon themselves. Replaces the
+  click for the next value and the right click for the one before [0036].
+- **20 colours** (`nav::COLOURS`). The file keeps a colour's place in the list, so colours are only ever added at its
+  end; a line of the first format, which has none, still takes its by turn through the first six. A test keeps every two,
+  and the Death mark's bone white, at least 0.2 apart in RGB. A new waypoint takes the first colour the fewest have.
+- **The list** is sorted nearest first as it opens (and stands still while open), in columns: icon in its colour, name,
+  distance, body. Its first row makes one where you stand and opens its name to type over. Latitude and longitude
+  (creative's) moved to the waypoint's page.
+- **Hide and Show** on the row: a hidden waypoint shows nowhere, the globe too, and keeps its view; in the file the view
+  has `off ` before it (`off body`). An older build reads such a line as the first format, with the fields in its name.
+- Not built: groups, sharing one in chat, more icons, sorting by name, waypoints kept for a remote server.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1076,6 +1099,32 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
   to the spawn keeping what it held) [0041]. (Superseded by later versions; see multiplayer-saves-and-data.md.)
 - Luna's chunk tree: roots come from the power of two in its columns (1664 is 13 x 128): kept, no column count near 3.7
   has a small odd part; a root grid that can coarsen past the power of two is a follow-up [0041].
+
+### Play-test fixes of 2026-12-12 morning [0457, 2026-12-12]
+The developer's F9 reports of 08:59 to 09:30 UTC, each a call of taste or a rule:
+- **A blow knocks back** (`phys::knock`): an animal hit, and a player bitten, is thrown away from the one that struck
+  it, `herds::KNOCK` 7 m/s fading over about a metre and a half (`phys::Player::push`, in
+  `ToClient::You` so the client predicts it), less for a large animal; the walk does nothing while it lasts. Not swimmers, not someone seated, and never from a fall, hunger or
+  the weather.
+- **Held eating**: the place button held with food in hand eats one after another (`play::eats_on`) until hunger is full.
+- **The screen's cold and hot edge** follows the body's core (`body::core_edge`), seen from half a degree before it
+  harms; the felt air alone no longer draws it.
+- **The outline** is red only for a held dig shape of more than one block. **Cracks** on a block drawn as a model lie on
+  the model's own pixels (`models.rs` `cracks`, shader_models.wgsl `model_cracked`), not on a cube round it.
+- **A cut plant's yield falls to the ground** as a dropped stack; it no longer goes straight into the pack, and a full
+  pack no longer stops the cut; in creative nothing falls, as from a dug block. Loose pick-ups still go into the pack.
+- **What comes to lie in the world is seen a second** before anyone picks it up (`DROP_WAIT`: dug, blown up, cut,
+  spilt, a chest's or a dead ape's things); a thrower still waits two. What a chute or a belt carries does not wait.
+- **A gain is heard** (`inventory::gained`): one, a few (2 to 7) or many (8 and more) at once have a sound each.
+- **Wind on effects**: a row of `data/effects.toml` has `wind`, its share of the air's motion (0 to 1, 1 when left out);
+  flames 0.12, smoke 0.4, a torch's flame 0.06. A campfire's light stands at its flames' middle (a model's `light`
+  point), since a light on the ground only grazed it.
+  Fire is orange and yellow: a palette ramp `fire` for flames and the campfire's light, the torches' light warmed to it.
+- **Smoke is a plume**: smoke, steam, ash and a meteor's trail live longer, climb further (a fire's some 15 m) and widen,
+  and every billow thins out all its life long (`puff_left`), so it fades into the air rather than ending.
+- **More copper at the surface, in smaller pieces**: copper gravel 160 bodies of 300 blocks (40 of 500) with nuggets
+  lying over it, copper caps 48 of 1500 (12 of 4000). Bodies are worked out from the data, not kept in a save, so this
+  moves copper in existing worlds too; client and server must be of one build.
 
 ### Idle: a resting breath, animals looking about [0270, 2026-11-28]
 Standing still, the first-person head rises and falls with a slow breath: 2.5 mm either way, a breath every 4.2 s, a

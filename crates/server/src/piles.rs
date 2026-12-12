@@ -721,7 +721,8 @@ impl Server {
     }
 
     /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest as a loose
-    /// stack (`let_go`, ADR 0341). `wait` is the thrower and the tick it may take them back from. The cells they start
+    /// stack (`let_go`, ADR 0341). `wait` is the thrower and the tick it may take them back from, (0, 0) for
+    /// no thrower: nobody takes them for DROP_WAIT. The cells they start
     /// in, lowest first.
     pub(super) fn lay(&mut self, mut at: Block, stacks: Vec<Stack>, wait: (u32, u64)) -> Vec<Block> {
         if stacks.is_empty() {
@@ -746,6 +747,7 @@ impl Server {
     /// touching: the contacts part them), and
     /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
     pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
+        let wait = if wait.0 == 0 { (0, self.tick + DROP_WAIT) } else { wait };
         let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(p));
         let (t1, t2, up) = (turn * DVec3::X, turn * DVec3::Y, turn * DVec3::Z);
         let mut seed = self.tick ^ p.x.to_bits().rotate_left(21) ^ p.y.to_bits().rotate_left(42) ^ p.z.to_bits();
@@ -830,7 +832,7 @@ impl Server {
             // what it put down waits until it steps away from it (or it rolled away)
             c.laid.retain(|&id| world.rigid.get(id).is_some_and(|b| b.pos.distance(feet) <= PICK));
             // the loose stacks within reach of its feet (ADR 0341), in id order
-            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !(l.wait.0 == c.player.id && *tick < l.wait.1)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
+            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !waits(l.wait, c.player.id, *tick)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
             for id in near {
                 let Some(l) = world.rigid.list.iter_mut().find(|b| b.id == id).and_then(|b| b.loose.as_mut()) else { continue };
                 let left = items::give(&mut c.slots, l.stack);
@@ -848,7 +850,7 @@ impl Server {
             for (dz, dy, dx) in (-1..=1).flat_map(|z| (-1..=1).flat_map(move |y| (-1..=1).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };
-                if (p.wait.0 == c.player.id && *tick < p.wait.1) || world.block_centre(b).distance(feet) > PICK {
+                if waits(p.wait, c.player.id, *tick) || world.block_centre(b).distance(feet) > PICK {
                     continue;
                 }
                 let mut took = false;
@@ -887,7 +889,7 @@ impl Server {
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
     /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. Where
     /// none lies it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
-    /// the most Vegetation any client draws: what it gives must fit, and the cell is written as air, an edit that
+    /// the most Vegetation any client draws: what it gives falls there, and the cell is written as air, an edit that
     /// hides the column's clutter for everyone and in the save. It is sent at once, not through the tick's
     /// `changed`: air stays air, so no water is regapped or woken and nothing falls.
     pub(super) fn take(&mut self, i: usize, at: Block) -> bool {
@@ -907,13 +909,22 @@ impl Server {
             let Some((item, _)) = row.item() else { return false };
             // (a wild crop gives 1 to 3, by the thing's own roll)
             let n = row.count(th.h);
-            let mut slots = c.slots.clone();
-            if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
-                return false;
+            if row.kind == Kind::Plant {
+                // what a cut plant gives falls where it stood, as a dug block does (bugs/2026-12-12_09-01-06)
+                // (in creative nothing, as a dug block)
+                if !c.creative {
+                    self.lay(at, items::stacks(item, n as u32).collect(), (0, 0));
+                    *self.item_made.entry(item).or_default() += n as i64;
+                }
+            } else {
+                let mut slots = c.slots.clone();
+                if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+                    return false;
+                }
+                let c = &mut self.clients[i];
+                (c.slots, c.inv_dirty) = (slots, true);
+                *self.item_made.entry(item).or_default() += n as i64;
             }
-            let c = &mut self.clients[i];
-            (c.slots, c.inv_dirty) = (slots, true);
-            *self.item_made.entry(item).or_default() += n as i64;
         } else if row.kind == Kind::Plant {
             return false;
         }

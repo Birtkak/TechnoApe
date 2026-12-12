@@ -523,7 +523,26 @@ var<private> refl_quad_ok: bool = false;
 @fragment
 fn fs(i: VOut) -> GOut {
     refl_quad_ok = true;
-    return terrain_lit(i, canopy_mix(i, ground_tint(i, terrain_texel(i).rgb)), foot(i.rel));
+    let dx = dpdx(i.local);
+    let dy = dpdy(i.local);
+    return terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
+}
+
+// the paint a pixel covers (dx, dy: its sides on the face, in cells): near, where a texel is two pixels or more, the one
+// texel at its middle; from there to a texel a pixel the mean of four places in it, each on a row and a column of its
+// own. One place a pixel skipped texels and doubled others, so a far cactus's ribs broke into patterns that swam over
+// it as one walked (bug 2026-12-12_09-06-15)
+fn texels_under(i: VOut, dx: vec3f, dy: vec3f) -> vec3f {
+    let k = smoothstep(0.35, 0.75, TEXELS * max(length(dx), length(dy)));
+    if (k == 0.0) { return ground_tint(i, terrain_texel(i).rgb); }
+    var at = array<vec2f, 4>(vec2f(-0.125, -0.375), vec2f(0.375, -0.125), vec2f(0.125, 0.375), vec2f(-0.375, 0.125));
+    var sum = vec3f(0.0);
+    for (var s = 0; s < 4; s++) {
+        var q = i;
+        q.local += (dx * at[s].x + dy * at[s].y) * k;
+        sum += ground_tint(q, terrain_texel(q).rgb);
+    }
+    return sum * 0.25;
 }
 
 // a grass block's top takes the climate's tint (ADR 0091), as the plants on it do: its green texels by the

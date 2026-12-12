@@ -304,6 +304,10 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
     // in hand (models.rs): the body it passes through, plus one (ADR 0119)
     o.a = m._a;
+    // a block being dug: how far (bits 16-23), and where on its part this is, in texels (`model_cracked`)
+    o.k = f32((m._b >> 16u) & 255u) / 255.0;
+    o.uvw = v.xyz * vec3f(length(vec3f(m.x0.x, m.x1.x, m.x2.x)), length(vec3f(m.x0.y, m.x1.y, m.x2.y)), length(vec3f(m.x0.z, m.x1.z, m.x2.z))) * 32.0;
+    o.dir = dir;
     return o;
 }
 
@@ -363,9 +367,32 @@ fn fs_model_depth(i: FxOut) -> GOut {
     return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
 }
 
+// value noise over a part's texels, `cell` of them a step
+fn crack_noise(p: vec3f, cell: f32) -> f32 {
+    let q = p / cell;
+    let b = vec3i(floor(q));
+    let f = q - floor(q);
+    var v = 0.0;
+    for (var n = 0; n < 8; n++) {
+        let c = vec3i(n & 1, (n >> 1) & 1, n >> 2);
+        let w = mix(1.0 - f, f, vec3f(c));
+        v += w.x * w.y * w.z * hash4(b + c).x;
+    }
+    return v;
+}
+// whether this texel of a model is cracked, a share k of the way through its dig: lines along where a noise crosses
+// its middle, in patches that spread with k, on the model's own faces (a whole cell's are `cracked`)
+fn model_cracked(i: FxOut) -> bool {
+    if (i.k <= 0.0) { return false; }
+    // (the texel's middle, half a texel in from its face, so a face on a whole number does not flicker)
+    let p = floor(i.uvw - axis(i.dir / 2u) * select(0.5, -0.5, (i.dir & 1u) == 1u)) + 0.5;
+    let stage = ceil(i.k * 10.0) / 10.0;
+    return abs(crack_noise(p, 5.0) - 0.5) < 0.05 && crack_noise(p + 71.0, 9.0) < 0.25 + 0.6 * stage;
+}
+
 @fragment
 fn fs_model(i: FxOut) -> GOut {
     if (i.a > 0u) { skip_proxy = PROXY_INST + i.a - 1u; }
     let l = light(i.rel, normalize(i.normal), i.body);
-    return fx_out(i, unpack4x8unorm(i.b).rgb, l.l);
+    return fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l);
 }

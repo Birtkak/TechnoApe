@@ -162,7 +162,7 @@ band = "dirt"
 rock = "stone"
 patches = [["gravel", 0.25]]
 plants = [["shrub", 0.03]]
-clutter = [["pebbles", 3], ["loose stone", 0.42], ["flint", 2.1], ["berries", 0.42], ["wild carrot", 0.007]]
+clutter = [["pebbles", 3], ["loose stone", 0.42], ["flint", 2.1], ["wild berries", 0.42], ["wild carrot", 0.007]]
 undergrowth = [["short grass", 29.4], ["tall grass", 4.6], ["flowers", 5]]
 
 [[biome]]
@@ -172,7 +172,7 @@ band = "dirt"
 rock = "stone"
 patches = [["snow", 0.15]]
 plants = [["spruce", 0.32], ["pine", 0.14], ["birch", 0.06], ["shrub", 0.05]]
-clutter = [["twigs", 4], ["pebbles", 1], ["stick", 1.4], ["loose stone", 0.35], ["mushroom", 1.05], ["berries", 0.28], ["flint", 2.1], ["wild carrot", 0.007]]
+clutter = [["twigs", 4], ["pebbles", 1], ["stick", 1.4], ["loose stone", 0.35], ["mushroom", 1.05], ["wild berries", 0.28], ["flint", 2.1], ["wild carrot", 0.007]]
 undergrowth = [["short grass", 30.0], ["fern", 15.0], ["tall grass", 8.0]]
 
 [[biome]]
@@ -181,7 +181,7 @@ top = "grass"
 band = "dirt"
 rock = "stone"
 plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10]]
-clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["stick", 1.4], ["loose stone", 0.49], ["mushroom", 0.84], ["berries", 0.35], ["flint", 2.1], ["wild potato", 0.01]]
+clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["stick", 1.4], ["loose stone", 0.49], ["mushroom", 0.84], ["wild berries", 0.35], ["flint", 2.1], ["wild potato", 0.01]]
 undergrowth = [["short grass", 28.5], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 4], ["berry bush", 0.4]]
 
 [[biome]]
@@ -190,7 +190,7 @@ top = "meadow grass"
 band = "dirt"
 rock = "stone"
 plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04]]
-clutter = [["pebbles", 1], ["loose stone", 0.35], ["berries", 0.21], ["flint", 2.1], ["wild potato", 0.01], ["wild carrot", 0.007]]
+clutter = [["pebbles", 1], ["loose stone", 0.35], ["wild berries", 0.21], ["flint", 2.1], ["wild potato", 0.01], ["wild carrot", 0.007]]
 undergrowth = [["tall grass", 49.0], ["short grass", 36.0], ["wild wheat", 8], ["flowers", 6], ["berry bush", 0.5]]
 
 [[biome]]
@@ -444,7 +444,7 @@ band = "dirt"
 rock = "stone"
 patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
 plants = [["spruce", 0.04], ["shrub", 0.08]]
-clutter = [["twigs", 2], ["mushroom", 0.7], ["berries", 0.42], ["flint", 2.1]]
+clutter = [["twigs", 2], ["mushroom", 0.7], ["wild berries", 0.42], ["flint", 2.1]]
 undergrowth = [["reeds", 31.1], ["short grass", 25.5], ["berry bush", 0.4]]
 
 # a warm wetland: trees standing in mud and water
@@ -499,7 +499,7 @@ band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2]]
 plants = [["spruce", 0.22], ["pine", 0.1], ["broadleaf", 0.06], ["shrub", 0.12]]
-clutter = [["fallen leaves", 3], ["twigs", 5], ["stick", 1.75], ["mushroom", 1.75], ["berries", 0.35], ["flint", 2.1]]
+clutter = [["fallen leaves", 3], ["twigs", 5], ["stick", 1.75], ["mushroom", 1.75], ["wild berries", 0.35], ["flint", 2.1]]
 undergrowth = [["fern", 41.1], ["short grass", 15.0], ["berry bush", 0.4]]
 
 # the cold forest's edge toward the tundra: stunted spruce far apart
@@ -510,7 +510,7 @@ band = "dirt"
 rock = "stone"
 patches = [["cold grass", 0.3], ["snow", 0.1]]
 plants = [["spruce", 0.08], ["birch", 0.03], ["shrub", 0.06]]
-clutter = [["twigs", 2], ["pebbles", 2], ["stick", 0.7], ["loose stone", 0.42], ["berries", 0.35], ["flint", 2.1]]
+clutter = [["twigs", 2], ["pebbles", 2], ["stick", 0.7], ["loose stone", 0.42], ["wild berries", 0.35], ["flint", 2.1]]
 undergrowth = [["short grass", 31.4], ["tall grass", 4.2], ["berry bush", 0.4]]
 
 # under the tree line in mild and warm lands: conifers on the slopes
@@ -532,7 +532,7 @@ band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2], ["sand", 0.1]]
 plants = [["palm", 0.12], ["shrub", 0.08]]
-clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["berries", 0.28], ["flint", 2.1]]
+clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["wild berries", 0.28], ["flint", 2.1]]
 undergrowth = [["tall grass", 31.3], ["short grass", 23.2], ["reeds", 10.5], ["flowers", 3]]
 
 # a mild salt coast: mud flats under sea grass

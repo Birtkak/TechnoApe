@@ -18,7 +18,7 @@
 #   next to the ore; `halo_m`: how far out it reaches, metres from the ore. Host rock with a look: no metal.
 # `sample`: an item (data/items.toml) lying loose on the ground over each body, densest over its middle
 #   (ADR 0138; the density is `ore::SAMPLE_EVERY_M2`): for the bodies that show at the
-#   ground as no gravel. A sample holds no metal: the ledger never counts it.
+#   ground as no gravel, and copper gravel, whose nuggets lie on the stream's banks (bugs/2026-12-12_09-30-34). A sample holds no metal: the ledger never counts it.
 #   shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
 
 [[kind]]
@@ -26,19 +26,20 @@ name = "copper gravel"
 block = "copper gravel"
 gives = "copper"
 shape = "gravel"
-count = 40
-blocks = 500
+count = 160
+blocks = 300
 depth = [0.75, 0.75]
 provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
 near = [0.0, 150.0]
+sample = "copper nugget"
 
 [[kind]]
 name = "copper cap"
 block = "malachite"
 gives = "copper"
 shape = "cap"
-count = 12
-blocks = 4000
+count = 48
+blocks = 1500
 depth = [1.5, 1.5]
 provinces = ["folded belt", "volcanic arc", "shield"]
 gravel = "copper gravel"

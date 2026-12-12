@@ -640,12 +640,12 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
 - Aim: `clutter::thing_at` asks a cell for the pick-up lying there (not taken); with none, for the plant growing there
   at the Vegetation that is drawn (the client's setting; the server uses the highest, a lower setting's plants being a
   subset). `clutter::aim_thing` tests `thing_faces`, a plant's six box faces.
-- Left click cuts a plant, whatever is in hand, if what it gives fits. The right click does not pick up a plant (a reed
+- Left click cuts a plant, whatever is in hand; what it gives falls to the ground [0457]. The right click does not pick up a plant (a reed
   by the water still lets you drink). Every plant drawn can be cut: every
   row gives something [0376], and none stands on a column that holds a pick-up that gives something, in any season
   (plants-and-creatures.md, Every plant drawn can be cut).
-- Wire: the same `ToServer::Take { seq, at }`. The server checks reach, finds no pick-up, finds the plant, gives what it
-  gives (all must fit) and writes the cell as air: a plain edit sent to every client at once (not through the tick's
+- Wire: the same `ToServer::Take { seq, at }`. The server checks reach, finds no pick-up, finds the plant, lays what it
+  gives on the ground [0457] and writes the cell as air: a plain edit sent to every client at once (not through the tick's
   changes, so no water is regapped). A bot's `pick dx dy dz` cuts a plant the same way. No wire or save change.
 - Data: `gives` on a plant row (none if left out). Short grass and fern give 1 `plant fibre`; tall grass and reeds 2.
   A data test holds every `gives` to an item of `data/items.toml`. New item `plant fibre` with a draft model

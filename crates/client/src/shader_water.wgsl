@@ -159,7 +159,9 @@ fn wout(bi: u32, up: vec3f, layer: f32, normal: vec3f, side: u32) -> WOut {
 // (main.rs SEA_SUB is the same). Far off, where neither a wave nor the sag shows, coarser: the instance is
 // chunk * SEA_STRIDE + local, local 0..63 the near grid (every quad in all SEA_SUB^2), else a far grid of n a side
 // sized for the chunk's largest sea quad, `big` cells (gpu.rs sea_grid), in which a quad takes only as many pieces as
-// its own size needs, the rest dropped before any work.
+// its own size needs, the rest dropped before any work. At level 0 a piece is one column (the engine merges no more
+// than SEA_SUB a side there, `merge_cap`), so neighbours of any size have their corners in the same places and no crack
+// opens between them (bug 2026-12-12_09-07-42).
 const SEA_SUB: u32 = 8u;
 const SEA_STRIDE: u32 = 2048u;
 
@@ -180,6 +182,9 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         big = 1u << (grid / 4u);
     }
     let lo = q.x;
+    let kind = (lo >> 28u) & 7u;
+    // (the heights of the river's column before it)
+    if (kind == 7u) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
     let p = vec2f(f32(lo & 63u), f32((lo >> 6u) & 63u));
     let wi = ((lo >> 18u) & 31u) + 1u;
     let hi = ((lo >> 23u) & 31u) + 1u;
@@ -194,45 +199,67 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     }
     let px_ = piece % n;
     let py_ = piece / n;
-    if (px_ >= nq || py_ >= nq) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
+    let c = chunks[ii];
+    let level = (c.info >> 3u) & 31u;
+    var pieces = vec2u(nq);
+    if (level == 0u && !far) { pieces = vec2u(wi, hi); }
+    if (px_ >= pieces.x || py_ >= pieces.y) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
     let sub = vec2f(f32(px_), f32(py_));
     var cu = array<f32, 6>(0., 1., 1., 0., 1., 0.);
     var cv = array<f32, 6>(0., 0., 1., 0., 1., 1.);
-    let c = chunks[ii];
-    let level = (c.info >> 3u) & 31u;
     let b = g.bodies[(c.info >> 8u) & 255u];
-    // the liquid metal sea's quads (kind 6, world/water.rs metal_quads) are laid as a flat river's
-    let metal = (lo >> 28u) == 6u;
-    let river = (lo >> 28u) == 5u || metal;
-    var at = (sub + vec2f(cu[k], cv[k])) / f32(nq);
+    // the liquid metal sea's quads (kind 6, world/water.rs metal_quads) are laid as a lake's
+    let metal = kind == 6u;
+    let river = kind == 5u || metal;
+    // (a column's corners between whole cells, to the bit as its neighbour has them)
+    var at = (sub + vec2f(cu[k], cv[k])) * select(vec2f(w, h) / f32(nq), vec2f(1.0), level == 0u && !far);
     if (river && w * h == 1.0) {
         // a river's column is small: one piece draws it, the others are empty
         if (piece != 0u) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
         at = vec2f(cu[k], cv[k]);
     }
     let s = f32(1u << level);
-    let gp = vec2f(c.base.xy) + (p + at * vec2f(w, h)) * s;
+    // how far apart the surface is sampled for its waves, m
+    let apart = select(max(w, h) * s / f32(nq), 1.0, level == 0u);
+    let gp = vec2f(c.base.xy) + (p + at) * s;
     let f = frame_at(c.info & 7u, b, gp.x, gp.y);
     let bi = (c.info >> 8u) & 255u;
     if (river) {
-        // its level at the column's middle and its fall a column along i and j (world.rs river_quads)
-        let fall = vec2f(f32(i32(q.y << 7u) >> 25u), f32(i32(q.y) >> 25u)) / 256.0;
-        var layer = f32(c.base.z) + f32(q.y & 0x3ffffu) / 64.0 + dot(fall, (at * vec2f(w, h) - 0.5) * s);
-        if (!metal && fall.x == 0.0 && fall.y == 0.0) {
-            // a lake: the wind sea's height (ADR 0255), in layers at its surface
-            layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(nq)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+        // its level over the chunk's base in 1/4096 cell (engine world/water.rs `river_quads`, FINE), or a sloped
+        // column's at this corner, from the quad after it
+        let sloped = (lo >> 31u) == 1u;
+        var fine = q.y;
+        let corner = u32(cu[k]) + 2u * u32(cv[k]);
+        if (sloped) {
+            let hs = quads[vi / 6u + 1u];
+            let two = select(hs.y, hs.x, corner >= 2u);
+            fine = (two >> (14u * (corner & 1u))) & 0x3fffu;
+            fine += (((lo >> 12u) & 63u) * 4096u) - 8192u;
         }
-        let tilt = f.s * fall.x + f.t * fall.y;
-        var o = wout(bi, f.up, layer, normalize(f.up - tilt * (b.lnq / b.theta)), select(0u, 2u, metal));
+        var layer = f32(c.base.z) + f32(bitcast<i32>(fine)) / 4096.0 * s;
+        if (!metal) {
+            // the wind sea's height (ADR 0255), in layers at its surface; a river's too, which runs into the lake
+            layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, apart).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+        }
+        var o = wout(bi, f.up, layer, f.up, select(0u, 2u, metal));
         o.grid = vec3f(gp, layer);
         o.face = c.info & 7u;
-        let g2 = length(fall);
-        if (g2 > 0.0) {
-            // downhill, as fast as it is steep: 0.5 m/s on the flat to 3 m/s down rapids
-            let d2 = -fall / g2;
-            let speed = clamp(0.5 + 30.0 * g2, 0.5, 3.0);
-            o.flow = vec4f(brot(b, normalize(-tilt)) * speed, dot(gp, d2));
-            o.gflow = d2 * speed;
+        if (sloped) {
+            // the flow at the corner (a byte: 4 bits signed along i, then j, in 3/7 m/s), shared with the columns round
+            // it, and the surface's tilt there, which its speed was made of (`river_corner`)
+            let v = unpack4x8snorm(((q.y & 0x0f0f0f0fu) << 4u)) * (127.0 / 16.0 * 3.0 / 7.0);
+            let u = unpack4x8snorm(q.y & 0xf0f0f0f0u) * (127.0 / 16.0 * 3.0 / 7.0);
+            o.gflow = vec2f(v[corner], u[corner]);
+            let speed = length(o.gflow);
+            if (speed > 0.0) {
+                let g2 = select((speed - 0.5) / 30.0, speed / 60.0, speed < 1.0);
+                o.normal = brot(b, normalize(f.up + (f.s * o.gflow.x + f.t * o.gflow.y) * (g2 / speed * b.lnq / b.theta)));
+            }
+            // (the old look's ripples run by one flow a column)
+            let mean = vec2f(dot(v, vec4f(0.25)), dot(u, vec4f(0.25)));
+            o.flow = vec4f(brot(b, f.s * mean.x + f.t * mean.y), dot(gp, mean / max(length(mean), 1e-6)));
+            // its flow changes from place to place, as stored water's (16); it churns as a river (64)
+            o.side |= 80u;
         }
         return o;
     }
@@ -254,7 +281,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     }
     // the wind sea's height (ADR 0255), in layers at the sea (a layer is r lnq thick)
     // (bands finer than the pieces' spacing left out: they would alias)
-    layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(nq)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+    layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, apart).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
     var o = wout(bi, f.up, layer, f.up, 0u);
     o.grid = vec3f(gp, layer);
     o.face = c.info & 7u;
@@ -498,7 +525,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     let below = behind && g.water.y > 0.0;
     if (behind && !fall && !below) { discard; }
     let speed = length(i.gflow);
-    // stored water (`vs_water`): its flow changes from place to place and from tick to tick
+    // stored water (`vs_water`) and a river (`vs_sea`): its flow changes from place to place (and from tick to tick)
     let stored = (i.side & 16u) != 0u;
     if (!fall && (speed == 0.0 || stored)) {
         // the wind sea's slope (ADR 0255), its bands finer than a few pixels left out
@@ -592,7 +619,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         foam = select(0.0, 1.0, bank && abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
     // rapids churn white, in texels; a poured bucket's run down a slope only flecks
-    foam = max(foam, select(0.0, 1.0, grain < select(0.6, 0.15, stored) * smoothstep(1.5, 3.0, speed)));
+    foam = max(foam, select(0.0, 1.0, grain < select(0.6, 0.15, stored && (i.side & 64u) == 0u) * smoothstep(1.5, 3.0, speed)));
     // at least 2.5 m's tint: a shallow sheet over sand reads as water, not a wet floor (the developer, 2026-11-26)
     let tr = exp(-WATER_ABSORB * max(len, 2.5));
     let tm = dot(tr, vec3f(0.25, 0.45, 0.3));

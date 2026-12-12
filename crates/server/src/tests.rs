@@ -913,7 +913,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, 0), to: (Holder::Ground, 0), n: 5 });
     s.tick();
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.snapshot(), loose_at(&back).len()), (s.snapshot(), 1));
+    // (a wait is the session's own: its tick starts at 0 again)
+    let mut was = s.snapshot();
+    was.rigid.list.iter_mut().filter_map(|b| b.loose.as_mut()).for_each(|l| l.wait = (0, 0));
+    assert_eq!((back.snapshot(), loose_at(&back).len()), (was, 1));
     let mut old = s.snapshot();
     old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 27 + 1)]);
     let back = Server::from_save(old, channel().1);
@@ -2410,6 +2413,47 @@ fn take_once(s: &mut Server, l: &Link<ToServer, ToClient>, seq: u32, at: Block) 
     (got.contains(&ToClient::Done { seq, ok: true }), got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.iter().any(|e| e.0 == at))))
 }
 
+/// The developer, 2026-12-12: what comes to lie in the world is picked up a second later, by anyone; a thrown stack by its
+/// thrower after two.
+#[test]
+fn a_dropped_stack_lies_a_second_before_it_is_taken() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    links[0].send(ToServer::Input(Input::default()));
+    s.tick();
+    let id = s.clients[0].player.id;
+    let dirt = BLOCKS.id("dirt");
+    let at = s.world.block_at(s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * 0.5);
+    *s.item_made.entry(dirt).or_default() += 1;
+    s.lay(at, vec![Stack::new(dirt, 1)], (0, 0));
+    let had = items::count(&s.clients[0].slots, dirt);
+    let ticks = (1..100).find(|_| { s.tick(); items::count(&s.clients[0].slots, dirt) > had }).expect("picked up in the end");
+    assert!((DROP_WAIT as i32 - 1..=DROP_WAIT as i32 + 2).contains(&ticks), "after {ticks} ticks");
+    assert!(waits((id, 100), id, 99) && waits((id, 100), id + 1, 79), "its thrower two seconds, another one");
+    assert!(!waits((id, 100), id, 100) && !waits((id, 100), id + 1, 80) && !waits((0, 0), id, 0));
+}
+
+/// The tick starts at 0 again on a load: a stack dropped late in a session is taken after a reload too, not hours on.
+#[test]
+fn a_dropped_stack_is_taken_after_a_reload() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    let dirt = BLOCKS.id("dirt");
+    s.tick = 200_000;
+    let at = s.world.block_at(s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * 0.5);
+    s.lay(at, vec![Stack::new(dirt, 1)], (0, 0));
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let waits: Vec<_> = back.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).map(|l| l.wait).collect();
+    assert_eq!(waits, [(0, 0)]);
+}
+
+/// How many of `item` lie on the ground, with none of it in the first player's slots.
+fn fallen(s: &Server, item: u16) -> u32 {
+    assert_eq!(items::count(&s.clients[0].slots, item), 0, "in the slots at once");
+    lying(s).iter().flatten().filter(|st| st.item == item).map(|st| st.n as u32).sum()
+}
+
 /// No plant stands on a column that holds a pick-up in any season (ADR 0147, `clutter::stands`; the mesher draws none
 /// there): the cut's air edit would hide the pick-up for good. `c.plant` is the roll's, before that rule: the stone is
 /// taken and nothing is left to cut; where the pick-up is out in another season there is nothing now. No plant
@@ -2481,7 +2525,7 @@ fn reeds_in_water_are_cut_and_the_water_is_unchanged() {
     assert!(before.0[4].is_some(), "water over the reeds' cell");
     let (fibre, n) = CLUTTER[engine::clutter::thing_at(&s.world, at, 0.0, engine::clutter::VEGETATION[2], false, |_, _| true).unwrap().row].item().unwrap();
     assert_eq!(take_once(&mut s, &l, 1, at), (true, true), "the reeds are cut");
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     assert_eq!(around(&s), before, "the water in and around the cell is as it was");
     assert!(s.world.water.awake() <= awake, "nothing woken: {} awake, {awake} before", s.world.water.awake());
 }
@@ -2534,13 +2578,13 @@ fn a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save() {
     assert_eq!(events(&got), vec![Event::Edit { at, was: engine::blocks::AIR, now: engine::blocks::AIR, by: Some(by) }, Event::Taken { at, row: th.row as u16, by }], "{got:?}");
     let first = |p: &dyn Fn(&ToClient) -> bool| got.iter().position(p).unwrap();
     assert!(first(&|m| matches!(m, ToClient::Events(_))) < first(&|m| matches!(m, ToClient::Edits(v) if v.contains(&(at, engine::blocks::AIR)))));
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     assert!(drain(&l2).iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(at, engine::blocks::AIR)))), "the other player is sent the cut");
     assert!(thing_at(&s.world, at, 0.0, veg, false, |_, _| true).is_none(), "nothing left to cut");
     l.send(ToServer::Take { seq: 2, at });
     s.tick();
     assert!(drain(&l).contains(&ToClient::Done { seq: 2, ok: false }), "a second cut takes nothing");
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     let path = std::env::temp_dir().join(format!("technoape-fibre-{}.sav", std::process::id()));
     s.snapshot().write(&path).unwrap();
     let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
@@ -4495,6 +4539,46 @@ fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
     s.tick();
     let told = drain(l).iter().rev().find_map(|m| if let ToClient::Animals { seen, .. } = m { seen.iter().find(|a| a.id == deer).copied() } else { None });
     assert_eq!(told.map(|a| a.hurt), Some(engine::net::hurt_share(1, health)), "the deer's hurt is sent");
+}
+
+/// bugs/2026-12-12_09-26-31: a blow throws the one it hits off it, the animal a player strikes and the player a wolf
+/// bites; a point of health lost to anything else throws nobody.
+#[test]
+fn a_blow_knocks_back_the_one_it_hits() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    for _ in 0..20 {
+        s.tick();
+    }
+    let feet = s.clients[0].phys.pos;
+    let d = (feet - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    let clock = s.herds.clock;
+    let at = |m: f64| (d + fwd * m / s.world.bodies[0].radius).normalize();
+    let (near, by) = (at(2.0), at(1.0));
+    let deer = s.herds.add(&s.world, "deer", near, DVec3::X, clock).unwrap();
+    l.send(ToServer::Hit(deer));
+    // where it stands, not how fast it goes: a step used to throw the push away. Struck it would flee; held still here
+    let stood = s.herds.find(deer).unwrap().p.pos;
+    let kinds = s.herds.kinds.clone();
+    s.herds.kinds.iter_mut().for_each(|k| k.run = 0.0);
+    for _ in 0..20 {
+        s.tick();
+    }
+    let off = (s.herds.find(deer).unwrap().p.pos - stood).dot(fwd);
+    assert!(off > 0.6, "the deer is thrown {off} m off");
+    s.herds.kinds = kinds;
+    s.herds.remove_where(|_| true);
+    s.clients[0].vitals.hurt(1, || "hunger".into());
+    s.tick();
+    assert!(s.clients[0].phys.vel.length() < 0.5, "hunger throws nobody: {}", s.clients[0].phys.vel);
+    let wolf = s.herds.add(&s.world, "wolf", by, -fwd, s.herds.clock).unwrap();
+    s.herds.strike(&s.world, wolf, 1, feet, s.herds.clock);
+    let thrown = (0..60).map(|_| { s.tick(); (feet - s.clients[0].phys.pos).dot(fwd) }).fold(0.0, f64::max);
+    assert!(s.clients[0].vitals.health < vitals::MAX - 1, "bitten");
+    assert!(thrown > 0.8, "the player is thrown {thrown} m off the wolf");
 }
 
 /// Fish (the developer, 2026-11-29): a killed fish leaves its row's `meat_item`, raw fish, not raw meat.

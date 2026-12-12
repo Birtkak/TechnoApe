@@ -161,16 +161,16 @@ def buckle(seed):
     return p
 
 
-def wicker(seed, lid=False):
+def wicker(seed, lid=False, lift=1.2):
     """Woven reed: horizontal canes two pixels deep with a seam between, a vertical binder every eight, the shadow
-    under each cane and over each binder; a lid's top coils in rings about its middle."""
+    under each cane and over each binder, `lift` tones up (bugs/2026-12-12_09-13-52: brighter); a lid's top coils in rings about its middle."""
     def p(face, x, y, w, h):
         n = (rnd(seed, face, x // 2, y // 4) - 0.5) * 0.35
         if face == "bottom":
             return R("reed", 1.2 + n * 0.3)
         if lid and face == "top":
             ring = min(x, y, w - 1 - x, h - 1 - y)
-            return R("reed", (5.6 if ring % 2 == 0 else 3.4) + n)
+            return R("reed", (5.6 if ring % 2 == 0 else 3.4) + lift + n)
         t = 5.1 if ((x + y) // 2) % 2 == 0 else 2.9
         if (x + y) % 8 == 3:
             t -= 1.4

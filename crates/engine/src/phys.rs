@@ -28,10 +28,10 @@ pub const G: f64 = crate::interior::G;
 /// Swimming (ADR 0020): rising speed with jump held, m/s; a body floats with this share of it under water.
 pub const SWIM: f64 = 2.0;
 const FLOAT: f64 = 0.8;
-/// Swimming (ADR 0118): with the eyes under and nothing held the body sinks this fast, m/s; it moves this fast
-/// along the ground's way without a sprint; a sprint strokes along the look at SWIM_FAST, once more than
+/// Swimming (ADR 0118, ADR 0459): with the eyes under the body rises this fast of itself, m/s; without a sprint it swims
+/// along the look at SWIM_SLOW; a sprint strokes along it at SWIM_FAST, once more than
 /// STROKE_SUB of the body is in. Under water the velocity eases to what is wanted at WATER_EASE a second.
-pub const SINK: f64 = 0.6;
+pub const RISE: f64 = 0.6;
 pub const SWIM_SLOW: f64 = WALK * 0.5;
 pub const SWIM_FAST: f64 = 4.0;
 const STROKE_SUB: f64 = 0.6;
@@ -117,17 +117,35 @@ pub struct Player {
     /// the player upright.
     #[serde(default)]
     pub up: DVec3,
+    /// What is left of a blow's push (`knock`), m/s: added to the walk and gone at KNOCK_EASE a second. Not among the
+    /// struct's bytes, so herd files and recordings from before read: it rides `ToClient::You`.
+    #[serde(skip)]
+    pub push: DVec3,
 }
 
 impl Player {
     pub fn at(pos: DVec3, fwd: DVec3) -> Player {
-        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO }
+        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO, push: DVec3::ZERO }
     }
     /// The body's up, or `gravity_up` before the first step has set it.
     pub fn body_up(&self, gravity_up: DVec3) -> DVec3 {
         if self.up.length_squared() > 0.5 { self.up } else { gravity_up }
     }
 }
+
+/// The knock of a blow from `from`: `p` thrown off it along the ground at `by` m/s and half as fast up
+/// (bugs/2026-12-12_09-26-31). Only for a hit by someone: a fall, hunger or the weather throws nobody.
+pub fn knock(world: &World, p: &mut Player, from: DVec3, by: f64) {
+    let up = up(world, p.pos);
+    let away = tangent(p.pos - from, up, -p.fwd);
+    p.push = away * by;
+    p.vel = up * p.vel.dot(up).max(by * 0.4) + p.push;
+    p.on_ground = false;
+}
+/// How fast a blow's push fades, a share a second: thrown at 7 m/s one goes about 1.4 m.
+const KNOCK_EASE: f64 = 5.0;
+/// Pushed at this or faster, m/s, the walk does nothing: a runner is stopped, not only slowed.
+const KNOCK_STUN: f64 = 4.0;
 
 /// Up at a point and the pull's strength (m/s^2): against all the bodies' gravity added up (ADR 0024).
 pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
@@ -612,9 +630,9 @@ pub fn ghost(world: &World, p: &mut Player, inp: &Input, dt: f64) {
             p.pos = b.centre + r.normalize_or(up) * (b.r0 + GHOST_FLOOR);
         }
     }
-    (p.up, p.fwd, p.on_ground) = (up, fwd, false);
+    (p.up, p.fwd, p.on_ground, p.push) = (up, fwd, false, DVec3::ZERO);
     if let Some(r) = world.reframe(&mut p.pos, &mut p.vel) {
-        (p.fwd, p.up) = (r * p.fwd, r * p.up);
+        (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
 }
 
@@ -671,7 +689,7 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 /// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
 /// A stand point walled up since stands it on the chair's top; both walled up, it stays seated.
 pub fn sit(world: &World, p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
-    p.vel = DVec3::ZERO;
+    (p.vel, p.push) = (DVec3::ZERO, DVec3::ZERO);
     if inp.jump || inp.down {
         // the chair's top: the floor of the layer over it, a hair up (layers are not a metre exactly)
         let (bi, face, g) = world.grid_at(seat);
@@ -801,6 +819,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // swimming fast keeps stroking a little shallower, so the switch does not flicker (hysteresis from the speed)
     let swimming = !p.on_ground && p.vel.length() > SWIM_SLOW + 0.5;
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
+    let submerged = !flying && swims && under(deep, p.vel.dot(up));
     let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
     // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
     let crouch = crouches(inp, sub) && p.on_ground && hook.is_none();
@@ -836,16 +855,16 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             && dir.length() > 0.1
             && blocked(world, p.pos + up * 0.05 + dir.normalize() * 0.1)
             && bank(world, p, dir.normalize(), up, deep);
-        if stroke || swims && under(deep, p.vel.dot(up)) {
+        if stroke || submerged {
             // under water, or stroking: no gravity, no buoyancy; the velocity eases to the stroke along the look,
-            // or to the slow move with jump rising, the down key sinking and nothing a slow sink
+            // or to the slow swim along it with jump rising, the down key sinking and nothing a slow rise
             let want = if stroke {
                 let want = (look * (SWIM_FAST * mv.z) + right * (SWIM_SLOW * mv.x)).clamp_length_max(SWIM_FAST);
                 // at the surface the stroke holds the float line: the look's rise is clipped there (no hop out)
                 let rise = if climb { f64::INFINITY } else { (deep - FLOAT * HEIGHT) * WATER_EASE };
                 want - up * (want.dot(up) - rise).max(0.0)
             } else {
-                dir * SWIM_SLOW + up * if inp.jump { SWIM } else if inp.down { -SWIM } else { -SINK }
+                (look * mv.z + right * mv.x).clamp_length_max(1.0) * SWIM_SLOW + up * if inp.jump { SWIM } else if inp.down { -SWIM } else { RISE }
             };
             p.vel += (want - p.vel) * (WATER_EASE * dt).min(1.0);
             if climb {
@@ -884,12 +903,17 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
-            // snappy: the horizontal velocity is the wish, on the ground and in the air
-            p.vel = wish + up * v_up;
+            // snappy: the horizontal velocity is the wish, on the ground and in the air, and what is left of a blow
+            p.vel = wish * (1.0 - (p.push.length() / KNOCK_STUN).min(1.0)) + p.push + up * v_up;
             if p.on_ground {
                 p.vel += crate::belt::under(world, p.pos, up);
             }
         }
+    }
+
+    p.push *= 1.0 - (KNOCK_EASE * dt).min(1.0);
+    if p.push.length() < 0.05 {
+        p.push = DVec3::ZERO;
     }
 
     let total = p.vel * dt;
@@ -899,7 +923,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
     // the level move in two parts, each slid; true when one was stopped short
-    let skim = p.on_ground && !flying;
+    let skim = (p.on_ground || submerged) && !flying;
     // a crouch on the ground does not go where more than half a block drops under the box (a jump still may), unless
     // onto a ladder going down
     let edge = crouch && p.on_ground && !inp.jump;
@@ -964,14 +988,15 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             p.vel -= up * p.vel.dot(up);
         }
     }
-    p.on_ground = on_ground || (p.vel.dot(down) >= 0.0 && blocked(world, p.pos + down * (2.0 * CONTACT)));
+    // (under water it swims, also along the bed: it does not stand)
+    p.on_ground = !submerged && (on_ground || (p.vel.dot(down) >= 0.0 && blocked(world, p.pos + down * (2.0 * CONTACT))));
     // a sprint went further forward than the walk's share would in the step, with a twentieth to spare; a
     // stroke moved along the look at all (5 cm/s), not held against a wall
     let sprinted = sprint_share > 0.0 && (p.pos - start).dot(fwd) > WALK * sprint_share * dt * 1.05
         || stroke && (p.pos - start).dot(look) > 0.05 * dt;
     // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame
     if let Some(r) = world.reframe(&mut p.pos, &mut p.vel) {
-        (p.fwd, p.up) = (r * p.fwd, r * p.up);
+        (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
     sprinted
 }
@@ -979,6 +1004,16 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Herd files and recordings hold `Player`s by position (postcard): the push must not change their layout.
+    #[test]
+    fn a_push_is_not_written_with_the_body() {
+        let still = Player { pos: DVec3::X, vel: DVec3::Y, fwd: DVec3::Z, on_ground: true, up: DVec3::X, push: DVec3::ZERO };
+        let pushed = Player { push: DVec3::X, ..still };
+        assert_eq!(postcard::to_stdvec(&pushed).unwrap(), postcard::to_stdvec(&still).unwrap());
+        let old = postcard::to_stdvec(&(still.pos, still.vel, still.fwd, still.on_ground, still.up)).unwrap();
+        assert_eq!(postcard::from_bytes::<Player>(&old).unwrap(), still);
+    }
 
     /// ADR 0402: the jetpack lifts to 20 blocks over the ground below and holds there, pushes nothing over that, and without
     /// steam or with jump let go the body falls.
@@ -1721,8 +1756,8 @@ mod tests {
         }
         // the hash of the trace before fluid densities (main at 791a5003: 17861800262558682817), since the swim
         // against the pit's wall slides along it (bug 2026-11-25_20-05-44), and buoyancy is the local pull's (2026-12-07;
-        // 5345746378952772843 before)
-        assert_eq!(h, 10693999876648138494, "the water's trace");
+        // 5345746378952772843 before), and a body under water swims off the bed (ADR 0459; 10693999876648138494 before)
+        assert_eq!(h, 1107851208865067764, "the water's trace");
     }
 
     #[test]
@@ -2129,15 +2164,15 @@ mod tests {
         (w, d, r, ahead)
     }
 
-    /// Swimming (ADR 0118): with the head under, the body sinks slowly (SINK), not falling; jump held rises at
+    /// Swimming (ADR 0118, ADR 0459): with the head under, the body rises slowly (RISE); jump held rises at
     /// SWIM and, let go once the head is out, the body floats with the head out.
     #[test]
-    fn under_water_the_body_sinks_slowly_and_jump_rises_to_float() {
+    fn under_water_the_body_rises_slowly_and_jump_rises_to_float() {
         let (w, d, r, ahead) = sea();
         let mut p = Player::at(d * (r - 5.0), ahead);
         run(&w, &mut p, &Input::default(), 2.0);
         let v = p.vel.dot(d);
-        assert!((v + SINK).abs() < 0.05, "sinks at {v} m/s");
+        assert!((v - RISE).abs() < 0.05, "rises at {v} m/s");
         // from 5 m under (the feet), jump held: up at SWIM, the time to the surface noted
         let mut q = Player::at(d * (r - 5.0), ahead);
         let mut t = 0.0;
@@ -2169,6 +2204,30 @@ mod tests {
         assert!(feet > HEIGHT + UNDER + 1.0, "down held at the surface: feet only {feet} m under");
     }
 
+    /// Bug 2026-12-12_09-20-55, "i walk underground not swim": in a river 2.6 m deep a player who came down to its bed
+    /// and holds forward swims: off the bed, up to where it floats, at the slow swim's speed, not along the bed on
+    /// its feet. Looking down and forward it goes down; at rest under water it rises.
+    #[test]
+    fn forward_under_water_swims_off_the_bed() {
+        let (mut w, d, r, ahead) = sea();
+        let (start, _, ahead) = shore(&mut w, d, r, 2.6, None);
+        let f = ahead.as_vec3().to_array();
+        let mut p = Player::at(start, ahead);
+        run(&w, &mut p, &Input { fwd: f, down: true, ..Default::default() }, 1.0);
+        assert!(r - p.pos.length() > HEIGHT + UNDER, "down held it is at the bed, {} m under", r - p.pos.length());
+        let from = p.pos;
+        run(&w, &mut p, &Input { fwd: f, mv: [1.0, 0.0], ..Default::default() }, 2.0);
+        assert!(!p.on_ground && r - p.pos.length() < EYE, "forward held 2 s it swims, the eyes out: on the bed {}, {:.2} m under", p.on_ground, r - p.pos.length());
+        assert!((p.pos - from).dot(ahead) > 2.0 * SWIM_SLOW * 0.7, "{:.2} m on", (p.pos - from).dot(ahead));
+        // (deep water: the look's way, and at rest up)
+        let (w, d, r, ahead) = sea();
+        let mut p = Player::at(d * (r - 4.0), ahead);
+        run(&w, &mut p, &Input { fwd: f, mv: [1.0, 0.0], pitch: -1.0, ..Default::default() }, 1.5);
+        assert!(p.vel.dot(d) < -SWIM_SLOW * 0.5, "looking down forward goes down: {} m/s", p.vel.dot(d));
+        run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 1.5);
+        assert!(p.vel.dot(d) > 0.3, "at rest it rises: {} m/s", p.vel.dot(d));
+    }
+
     /// Sprint under water swims along the look, pitch and all, at SWIM_FAST once it has sped up.
     #[test]
     fn a_sprint_swims_along_the_look_at_its_speed() {
@@ -2183,7 +2242,7 @@ mod tests {
             let look = ahead * (pitch as f64).cos() + d * (pitch as f64).sin();
             let v = p.vel;
             assert!((v.length() - SWIM_FAST).abs() < 0.1 && v.normalize().dot(look) > 0.999, "pitch {pitch}: {v:?} against {look:?}");
-            // let go, the drag slows it smoothly to the slow sink
+            // let go, the drag slows it smoothly to the slow rise
             let before = p.vel.length();
             step(&w, &mut p, &Input { fwd: inp.fwd, ..Default::default() }, DT);
             assert!(p.vel.length() < before && p.vel.length() > before * 0.8, "slows smoothly: {before} to {}", p.vel.length());
@@ -2434,19 +2493,18 @@ mod tests {
     }
 
     /// The review of ADR 0118's swimming: a body at rest about the line where floating turns into sinking, under
-    /// a water level that wobbles by 3 cm, stays on one side of it.
+    /// a water level that wobbles by 3 cm, changes side once at most (both sides lift it, ADR 0459).
     #[test]
     fn a_body_at_the_under_line_does_not_flicker() {
         for d0 in [HEIGHT + UNDER - 0.01, HEIGHT + UNDER + 0.01] {
-            let mut v = 0.0;
-            let first = under(d0, v);
+            let (mut v, mut was, mut turns) = (0.0, under(d0, 0.0), 0);
             for k in 0..60 {
-                let deep = d0 + if k % 2 == 0 { 0.03 } else { -0.03 };
-                let u = under(deep, v);
-                assert_eq!(u, first, "at {d0} m, step {k}: under {u}");
-                // (under, it sinks; floating, buoyancy lifts it)
-                v = if u { -SINK } else { 0.3 };
+                let u = under(d0 + if k % 2 == 0 { 0.03 } else { -0.03 }, v);
+                turns += (u != was) as u32;
+                was = u;
+                v = if u { RISE } else { 0.3 };
             }
+            assert!(turns <= 1, "at {d0} m it changed side {turns} times");
         }
     }
 

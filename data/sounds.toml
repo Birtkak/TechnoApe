@@ -452,6 +452,37 @@ layer = [
 ]
 chain = [{ highpass = 150 }]
 
+# more than one at once (bugs/2026-12-12_09-25-39): the same knock two or three times, each a step up; and a rattle of five
+[[sound]]
+name = "pickup.few"
+bus = "world"
+gain = 0.38
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "noise", freq = [1800, 3200], q = 0.9, attack = 0.004, decay = 0.07 },
+  { wave = "sine", freq = [330, 500], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.02 },
+  { wave = "sine", freq = [390, 590], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.09 },
+  { wave = "sine", freq = [460, 690], attack = 0.003, decay = 0.09, gain = 0.6, delay = 0.16 },
+]
+chain = [{ highpass = 150 }]
+
+[[sound]]
+name = "pickup.many"
+bus = "world"
+gain = 0.42
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "noise", freq = [1500, 3000], q = 0.8, attack = 0.004, decay = 0.2 },
+  { wave = "sine", freq = [300, 460], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.02 },
+  { wave = "sine", freq = [350, 530], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.08 },
+  { wave = "sine", freq = [410, 620], attack = 0.003, decay = 0.08, gain = 0.65, delay = 0.14 },
+  { wave = "sine", freq = [480, 720], attack = 0.003, decay = 0.08, gain = 0.6, delay = 0.2 },
+  { wave = "sine", freq = [560, 840], attack = 0.003, decay = 0.1, gain = 0.55, delay = 0.26 },
+]
+chain = [{ highpass = 150 }]
+
 # eating (bugs/2026-11-29_08-19-37): three soft crunchy chews
 [[sound]]
 name = "eat"

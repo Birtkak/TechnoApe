@@ -175,6 +175,22 @@ pub(crate) fn breath_every(ground: f64) -> f64 {
     3.6 / (1.0 + ground / WALK)
 }
 
+/// How strongly the screen's edge shows a core of `c` C (frost, glow), 0 to 1 each: none while the body only feels the
+/// air, from a little before the core hurts (`vitals::HYPO`, `vitals::STROKE`) to full a degree past it.
+pub(crate) fn core_edge(c: f32) -> (f32, f32) {
+    let (lo, hi) = (engine::vitals::HYPO as f32, engine::vitals::STROKE as f32);
+    (((lo + 0.5 - c) / 1.5).clamp(0.0, 1.0), ((c - hi + 0.5) / 1.5).clamp(0.0, 1.0))
+}
+
+#[test]
+fn the_screens_edge_waits_for_the_core() {
+    for c in [35.6, 36.5, 37.0, 38.0, 39.4] {
+        assert_eq!(core_edge(c), (0.0, 0.0), "{c}");
+    }
+    assert!(core_edge(34.9).0 > 0.0 && core_edge(40.1).1 > 0.0, "shown by the time it hurts");
+    assert_eq!((core_edge(33.0), core_edge(42.0)), ((1.0, 0.0), (0.0, 1.0)));
+}
+
 /// The air cold enough to see a breath in (C): the felt temperature under it.
 pub(crate) const BREATH_SEEN: f64 = 5.0;
 

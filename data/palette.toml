@@ -2150,42 +2150,42 @@ ramp = "acacia leaves rich"
 
 [[colour]]
 name = "shrub r1"
-rgb = "#0a2707"
+rgb = "#1d2711"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r2"
-rgb = "#144209"
+rgb = "#2d3d19"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r3"
-rgb = "#22620b"
+rgb = "#415621"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r4"
-rgb = "#34850b"
+rgb = "#597229"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r5"
-rgb = "#4ea411"
+rgb = "#718b34"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r6"
-rgb = "#6dc219"
+rgb = "#8aa341"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r7"
-rgb = "#8edc24"
+rgb = "#a2b754"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r8"
-rgb = "#aadd4b"
+rgb = "#b3c072"
 ramp = "shrub rich"
 
 [[colour]]
@@ -2670,42 +2670,42 @@ ramp = "flint rich"
 
 [[colour]]
 name = "shrub spring r1"
-rgb = "#153409"
+rgb = "#253013"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r2"
-rgb = "#22500b"
+rgb = "#38461a"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r3"
-rgb = "#34700c"
+rgb = "#4e6021"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r4"
-rgb = "#4b930c"
+rgb = "#687d28"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r5"
-rgb = "#67b212"
+rgb = "#819732"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r6"
-rgb = "#86cf1b"
+rgb = "#9cb03f"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r7"
-rgb = "#a4df32"
+rgb = "#afbe57"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r8"
-rgb = "#badf58"
+rgb = "#bec676"
 ramp = "shrub spring rich"
 
 [[colour]]
@@ -8452,3 +8452,28 @@ ramp = "cell water"
 name = "cell water light"
 rgb = "#8ab9ca"
 ramp = "cell water"
+
+[[colour]]
+name = "fire dark"
+rgb = "#a82c08"
+ramp = "fire"
+
+[[colour]]
+name = "fire shade"
+rgb = "#e2540c"
+ramp = "fire"
+
+[[colour]]
+name = "fire"
+rgb = "#ff861a"
+ramp = "fire"
+
+[[colour]]
+name = "fire lit"
+rgb = "#ffa63c"
+ramp = "fire"
+
+[[colour]]
+name = "fire light"
+rgb = "#ffdf73"
+ramp = "fire"

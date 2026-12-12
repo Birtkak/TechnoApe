@@ -558,7 +558,8 @@ fn the_water_over_a_divers_eye_presses_on_it() {
     let up = phys::up(&s.world, s.world.block_centre(cell(-10)));
     let feet = s.world.block_centre(cell(-10)) - up * 0.45;
     links[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    links[0].send(ToServer::Input(Input::default()));
+    // (the down key held: a body under water rises of itself)
+    links[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
     wait(&mut s, 2.0);
     let g = engine::liquid::Ground::g(&s.world.ground(), at.body);
     let (pa, _, _) = s.clients[0].air.seen;

@@ -176,6 +176,9 @@ pub struct Row {
     pub gravity: f32,
     #[serde(default)]
     pub drag: f32,
+    /// The share of the wind its drag feels, 0 to 1: a flame and the smoke just off it stand in their fire's own draught.
+    #[serde(default = "one")]
+    pub wind: f32,
     #[serde(default)]
     pub ground: Ground,
     pub life: [f32; 2],
@@ -412,7 +415,7 @@ fn check(r: &mut Row, names: &[String], palette: &Palette, maps: &Path) -> Resul
     // every number finite, named by its field
     let z = r.noise.as_ref().map_or([0.0; 3], |z| [z.strength, z.scale, z.speed]);
     let curves = |c: &[[f32; 2]]| c.iter().flatten().copied().collect::<Vec<f32>>();
-    let nums: [(&str, Vec<f32>); 22] = [
+    let nums: [(&str, Vec<f32>); 23] = [
         ("rate", vec![r.rate]),
         ("radius", vec![r.radius]),
         ("angle", vec![r.angle]),
@@ -429,6 +432,7 @@ fn check(r: &mut Row, names: &[String], palette: &Palette, maps: &Path) -> Resul
         ("up", vec![r.up]),
         ("gravity", vec![r.gravity]),
         ("drag", vec![r.drag]),
+        ("wind", vec![r.wind]),
         ("life", r.life.to_vec()),
         ("size", r.size.to_vec()),
         ("grow", vec![r.grow]),
@@ -438,6 +442,9 @@ fn check(r: &mut Row, names: &[String], palette: &Palette, maps: &Path) -> Resul
     ];
     if let Some((field, _)) = nums.iter().find(|(_, v)| v.iter().any(|x| !x.is_finite())) {
         return Err(format!("effect {n}: {field} is not a finite number"));
+    }
+    if !(0.0..=1.0).contains(&r.wind) {
+        return no("wind is a share of the wind, 0 to 1");
     }
     if r.size[0] > r.size[1] {
         return no("size is [low, high], from low to high");
@@ -1555,7 +1562,7 @@ impl Fx {
             if !q.rest && q.age < q.life {
                 let up = q.p.normalize();
                 let air = if q.body == 0 { self.wind } else { Vec3::ZERO };
-                q.v += (up * (-g0 * r.gravity) + (air - q.v) * r.drag) * dt;
+                q.v += (up * (-g0 * r.gravity) + (air * r.wind - q.v) * r.drag) * dt;
                 // (the rows before ADR 0050 push nothing: their motion stays exactly as it was)
                 if let Some(f) = fields.get(q.row as usize).and_then(|f| f.as_deref()) {
                     q.v += (q.push + field_push(q.p, clock, r.noise.as_ref().unwrap(), f)) * dt;
@@ -2202,6 +2209,28 @@ mod tests {
         let up = c.normalize();
         let off = fx.pool.iter().map(|q| { let d = q.p - c; (d - up * d.dot(up)).length() }).fold(0.0, f32::max);
         assert!(!fx.pool.is_empty() && off < 0.25, "{off} m sideways");
+    }
+
+    /// bugs/2026-12-12_09-19-29, 09-11-22: in a fresh breeze a torch's and a campfire's flames lean, they do not
+    /// stream off flat: they rise further than they drift.
+    #[test]
+    fn flames_lean_in_a_breeze_and_still_rise() {
+        let w = world();
+        let p0 = w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0;
+        let c = (p0 - w.bodies[0].centre).as_vec3();
+        let up = c.normalize();
+        for name in ["torch flame", "flames"] {
+            let mut fx = Fx::new(true, 4096, 1.0, 7);
+            fx.wind = up.any_orthonormal_vector() * 5.0;
+            fx.start(name, &At::point(0, p0, glam::DVec3::ZERO, 0.0)).unwrap();
+            for _ in 0..40 {
+                fx.step(&w, 0.05);
+            }
+            // (the mean's drift and rise)
+            let mean = fx.pool.iter().map(|q| q.p - c).sum::<Vec3>() / fx.pool.len() as f32;
+            let (rise, drift) = (mean.dot(up), (mean - up * mean.dot(up)).length());
+            assert!(rise > 0.0 && drift < rise * 1.5, "{name}: {drift} m off, {rise} m up");
+        }
     }
 
     /// Gas is blended over the frame: it lies last, far to near, and what a full buffer cuts is the farthest of it.
