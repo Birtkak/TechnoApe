@@ -247,7 +247,7 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
             let open: std::collections::HashSet<(u8, i32, i32, i32)> = of.iter().flat_map(|s| s.balls.iter().flat_map(|c| cells(b, c).into_iter().map(move |(i, j, z)| (c.face, i, j, z)))).collect();
             let karst = kind.shape == engine::caves::Shape::Karst;
             // (a karst's axis jumps from each passage to the next)
-            let length_of = |s: &engine::caves::System| s.axis.windows(2).map(|p| (p[1] - p[0]).truncate().length()).filter(|&d| !karst || d < 1.5).sum::<f64>();
+            let length_of = |s: &engine::caves::System| s.axis.windows(2).map(|p| (p[1] - p[0]).truncate().length()).filter(|&d| d < 1.5).sum::<f64>();
             let mut lengths: Vec<f64> = of.iter().map(|s| length_of(s)).collect();
             lengths.sort_by(f64::total_cmp);
             let length: f64 = lengths.iter().sum();

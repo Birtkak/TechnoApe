@@ -411,6 +411,10 @@ pub trait Ground {
     fn aquifer(&self, _c: Col) -> Option<Aq> {
         None
     }
+    /// Whether layer `floor` of column `c` lies in a cave made dry (ADR 0461): no ground water comes into it there.
+    fn dry_cave(&self, _c: Col, _floor: i32) -> bool {
+        false
+    }
     /// The aquifer of map cell `cell` at rest (`Aq::cell`), for a touched cell's neighbours.
     fn aquifer_cell(&self, _cell: u64) -> Option<Aq> {
         None
@@ -1153,7 +1157,8 @@ impl Liquids {
             };
             for k in 0..self.cols[&c].len() {
                 let a = self.cols[&c][k];
-                if self.nodes[a as usize].floor as f64 >= aq.table {
+                let floor = self.nodes[a as usize].floor;
+                if floor as f64 >= aq.table || g.dry_cave(c, floor) {
                     self.nodes[a as usize].no_well = true;
                     continue;
                 }
@@ -1974,7 +1979,7 @@ impl Liquids {
             let (lo, hi) = g.generated(c);
             let other = g.generated_other(c);
             // (a column dug under its table is stored too, dry: it fills from the aquifer, `seep`; ADR 0190)
-            let well = || g.aquifer(c).is_some_and(|a| g.gaps(c).iter().any(|&(f, _)| (f as f64) < a.table));
+            let well = || g.aquifer(c).is_some_and(|a| g.gaps(c).iter().any(|&(f, _)| (f as f64) < a.table && !g.dry_cave(c, f)));
             let wet = lo < hi || !other.is_empty() || well() || g.neighbours(c).iter().flatten().any(|d| match self.cols.get(d) {
                 Some(ids) => ids.iter().any(|&i| self.nodes[i as usize].water > 0),
                 None => {

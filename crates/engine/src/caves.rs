@@ -47,6 +47,8 @@ pub enum Shape {
     Sea,
     /// A hillside cave (ADR 0237): a level passage into the foot of a steep face inland.
     Hill,
+    /// A joint cave (ADR 0460): a walk-in ramp from open ground down to a winding passage with chambers.
+    Joint,
 }
 
 #[derive(Deserialize)]
@@ -191,9 +193,13 @@ impl Kinds {
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
                 }
-                Shape::Sea | Shape::Hill => {
+                Shape::Sea | Shape::Hill | Shape::Joint => {
                     if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
-                        let what = if k.shape == Shape::Sea { "a sea cave" } else { "a hillside cave" };
+                        let what = match k.shape {
+                            Shape::Sea => "a sea cave",
+                            Shape::Joint => "a joint cave",
+                            _ => "a hillside cave",
+                        };
                         return Err(format!("kind '{name}': {what} has no skylight, trench, branch, slope or open"));
                     }
                     (0.0, 0.0, 0.0, 0.0, 0.0)
@@ -274,7 +280,7 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
             eprintln!("[world]   the caves' walk {} face {face}: {:.2} s", kinds[k].name, t.elapsed().as_secs_f64());
         }
     });
-    lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect()
+    apart(lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect(), kinds)
 }
 
 /// `systems_of` as it was walked before, one face after the other into one list.
@@ -289,7 +295,7 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
             walk_face(b, seed, k, kind, face, true, &mut out);
         }
     }
-    out
+    apart(out, kinds)
 }
 
 /// Whether a kind is made on this body: (a kind's index seeds it: a row made in other generations keeps its place
@@ -310,8 +316,8 @@ fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, slow: bool, o
             if rng.f() >= kind.chance || probe.off(i, j, 0.0) {
                 continue;
             }
-            // (a tube and a karst start in their provinces; a fissure looks for a border first)
-            if kind.shape != Shape::Fissure && !kind.provinces.contains(&probe.col(i as i32, j as i32).0.province) {
+            // (a tube and a karst start in their provinces; a fissure looks for a border first, a joint cave for high ground)
+            if !matches!(kind.shape, Shape::Fissure | Shape::Joint) && !kind.provinces.contains(&probe.col(i as i32, j as i32).0.province) {
                 continue;
             }
             match kind.shape {
@@ -324,6 +330,7 @@ fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, slow: bool, o
                 Shape::Karst => karst(&mut probe, kind, k as u8, &mut rng, i, j, out),
                 Shape::Sea => sea_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
                 Shape::Hill => hill_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
+                Shape::Joint => joint_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
             }
             // a column's rock and ground are asked again only near the next start
             if probe.cols.len() > 1 << 16 {
@@ -1059,6 +1066,116 @@ fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
     }
 }
 
+/// A joint cave's ramp falls this much a metre (a block every second step: one walks it) and has `RAMP_LONG` metres to get
+/// its roof under the kind's least cover; its start is the first of `TRIES` places round its candidate where it can.
+const RAMP: f64 = 0.5;
+const RAMP_LONG: usize = 30;
+const TRIES: usize = 12;
+/// A joint cave's floor stays this far over the water table, metres (a column's lowest cell lies under half of one).
+const OVER_TABLE: f64 = 1.0;
+/// A joint cave whose main passage, ramp and all, is shorter than this many metres is not made.
+const JOINT_RUN: usize = 60;
+/// At most this many side passages leave a joint cave's chambers.
+const SIDES: usize = 2;
+
+/// A joint cave near (i, j) (ADR 0460, the developer 2026-12-12: "still cannot find caves"): hard rock cracks along its
+/// joints, water widens them and the roof falls in until the hollow reaches the surface. Its mouth is in open ground,
+/// so it needs no steep face: a ramp from there (up the slope, where there is one, so the ground soon stands over it)
+/// down to `depth[0]` of cover, then a passage that winds, falls toward a depth of its own and swells into chambers,
+/// with a side passage off some of them. Dry: its floor stays `OVER_TABLE` over the ground water (`Body::table_at`),
+/// level or rising with it, so it starts where the table lies deep. A passage ends where the host or its province, or
+/// its cover, ends, at water, a seam, the spawn, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
+fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
+    use std::f64::consts::TAU;
+    let (b, pf, face, sea) = (p.b, p.face, p.face as usize, shore(p.b));
+    let (w0, h0, len, deep) = (lerp(rng, kind.width), lerp(rng, kind.height), lerp(rng, kind.length) as usize, lerp(rng, kind.depth));
+    // the ground water's radius, the highest under a ball's middle and its rim
+    let table = |i: f64, j: f64, r: f64| [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)].iter().filter_map(|(x, y)| b.table_at(pf, (i + x).floor() as i32, (j + y).floor() as i32)).map(|t| b.layer_r(t)).fold(f64::NEG_INFINITY, f64::max);
+    let mut from = None;
+    for _ in 0..TRIES {
+        let reach = kind.spacing as f64 * 0.5;
+        let (i, j, any) = (i + (rng.f() * 2.0 - 1.0) * reach, j + (rng.f() * 2.0 - 1.0) * reach, rng.f() * TAU);
+        if from.is_some() || p.off(i, j, w0) || p.wet(i, j) {
+            continue;
+        }
+        let start = b.ground_r(face, i, j);
+        let (gx, gy) = p.grad_over(i, j, FLANK);
+        let a0 = if gx.hypot(gy) > 0.02 { gy.atan2(gx) } else { any };
+        // (the ramp's foot: covered, and over the ground water)
+        let foot = (1..RAMP_LONG).map(|s| (s, start - s as f64 * RAMP)).find(|&(s, f)| b.ground_r(face, i + s as f64 * a0.cos(), j + s as f64 * a0.sin()) - f - h0 >= kind.depth[0]);
+        if start - sea > DRY && foot.is_some_and(|(s, f)| f > table(i + s as f64 * a0.cos(), j + s as f64 * a0.sin(), w0 / 2.0) + OVER_TABLE) {
+            from = Some((i, j, start, a0));
+        }
+    }
+    let Some((i, j, start, a0)) = from else { return };
+    let ball = |i: f64, j: f64, f: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
+    let (mut axis, mut balls, mut rs, mut ramp, mut sides) = (Vec::<DVec3>::new(), Vec::new(), Vec::<f64>::new(), None, 0);
+    let mut todo = vec![(i, j, start, a0, len)];
+    while let Some((mut i, mut j, mut f, a0, len)) = todo.pop() {
+        let (ph, ph2, fall, mut last) = (rng.f() * TAU, rng.f() * TAU, 0.1 + rng.f() * 0.25, 0);
+        for s in 0..len {
+            let ground = b.ground_r(face, i, j);
+            if ramp.is_none() && ground - f - h0 >= kind.depth[0] {
+                ramp = Some(axis.len());
+            }
+            let lip = ramp.is_none();
+            // (its own passages too, but for the last metres and those a side passage leaves by)
+            let own = |r: f64| s >= FORK && axis[..axis.len() - FORK].iter().zip(&rs).any(|(q, o)| (q.x - i).hypot(q.y - j) < o + r + WALL);
+            if p.off(i, j, w0) || p.wet(i, j) || ground - sea < DRY || lip && s >= RAMP_LONG || !lip && ground - f - h0 < kind.depth[0] || ground - f > kind.depth[1] {
+                break;
+            }
+            // the chambers: a swell every 40 m or so, where the cover, the ground water and its neighbours allow
+            let swell = if lip { 0.0 } else { (s as f64 / 6.5 + ph).sin().max(0.0).powi(3) };
+            // (the mouth's hole wide and tall, so it is seen from a way off, narrowing down the ramp)
+            let gape = if lip { (1.0 - s as f64 / 14.0).max(0.0) } else { 0.0 };
+            let wide = [swell, 0.0].into_iter().map(|t| (t, ball(i, j, f, w0 * (1.0 + 1.2 * t + gape), h0 * (1.0 + 0.8 * t + gape)))).find(|(t, c)| {
+                (*t == 0.0 || ground - f - 1.8 * h0 >= kind.depth[0]) && !own(c.r) && !p.crowds(i, j, c.r, None) && f >= table(i, j, c.r) + OVER_TABLE && p.fits_with(c, kind, false, lip)
+            });
+            let Some((swell, c)) = wide else { break };
+            axis.push(DVec3::new(i, j, f));
+            rs.push(c.r);
+            balls.push(c);
+            let a = a0 + if lip { 0.0 } else { 0.8 * ((s as f64 / 21.0 + ph2).sin() - ph2.sin()) + 0.3 * (s as f64 / 8.0).sin() };
+            if swell > 0.9 && sides < SIDES && s > last + 30 && s + MIN_RUN < len {
+                (sides, last) = (sides + 1, s);
+                let side = if rng.f() < 0.5 { 1.2 } else { -1.2 };
+                todo.push((i, j, f, a + side, (len - s) / 2));
+            }
+            (i, j) = (i + a.cos(), j + a.sin());
+            // down toward its depth, never nearer the ground water under the next metres; up with it, a block in four
+            let low = (b.ground_r(face, i, j) - deep).max(table(i, j, w0 * 0.5 + 3.0) + OVER_TABLE + 0.2);
+            f = if lip { f - RAMP } else { low.clamp(f - fall * (1.0 - swell), f + 0.25) };
+        }
+        if ramp.is_none() || axis.len() < JOINT_RUN {
+            return;
+        }
+    }
+    let Some(m) = ramp else { return };
+    p.keep(out.len(), &axis, &rs);
+    out.push(System { kind: k, face: pf, mouths: vec![(axis[0], 0..m)], axis, openings: Vec::new(), balls, halls: Vec::new() });
+}
+
+/// The systems without the joint caves that come within `WALL` of another kind's cave: a passage that broke into a tall
+/// fissure or a hall would end in a drop one cannot climb out of. (Each kind is walked on its own, so this is asked of
+/// the whole list, in its order.)
+fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
+    let cell = |c: &Cave| (c.face, (c.at.x / 32.0).floor() as i32, (c.at.y / 32.0).floor() as i32);
+    let joint = |s: &System| kinds[s.kind as usize].shape == Shape::Joint;
+    let mut near: FxMap<(u8, i32, i32), Vec<Cave>> = FxMap::default();
+    for c in all.iter().filter(|s| !joint(s)).flat_map(|s| &s.balls) {
+        near.entry(cell(c)).or_default().push(*c);
+    }
+    // (two balls that near lie in neighbouring cells: the widest are a hall's 15 m and a chamber's 7)
+    let meets = |c: &Cave| {
+        let (f, x, y) = cell(c);
+        (-1..=1).flat_map(|a| (-1..=1).map(move |d| (f, x + a, y + d))).filter_map(|q| near.get(&q)).flatten().any(|o| {
+            (o.at - c.at).truncate().length() < o.r + c.r + WALL && c.at.z - c.floor - WALL < o.at.z + o.h && o.at.z - o.floor - WALL < c.at.z + c.h
+        })
+    };
+    all.retain(|s| !joint(s) || !s.balls.iter().any(meets));
+    all
+}
+
 /// A dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage from there down the slope of
 /// the water table (toward the valley or the coast it drains to) at or just over the table, near-level, with
 /// branches up the slope (tributaries) and a hall where one leaves it; a passage ends where its limestone, its
@@ -1320,13 +1437,19 @@ mod tests {
     }
 
     /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
-    /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's.
+    /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's (hers a start every 24 columns:
+    /// as made, this small a moon has none).
     #[test]
     fn a_planet_with_a_mantle_walks_the_caves_it_did() {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         assert!(w.bodies[0].mantle > 0);
-        let got: Vec<u64> = w.bodies[..2].iter().map(|b| make(b, b.baked_seed().unwrap()).iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()))).collect();
-        assert_eq!(got, [0x2ed074400db5ae01, 0xb7c68298679987a3], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        let mut dense = CAVES.kinds.clone();
+        dense.iter_mut().for_each(|k| k.spacing = 24);
+        let luna = &w.bodies[1];
+        let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
+        assert!(balls.iter().all(|b| !b.is_empty()));
+        let got = balls.map(|b| b.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat())));
+        assert_eq!(got, [0x46063d99b012df74, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
     }
 
     #[test]
@@ -1346,7 +1469,7 @@ mod tests {
         std::fs::write(&other, b"other").unwrap();
         let fresh = make(b, seed);
         let is = fresh.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()));
-        assert_eq!(is, 0x1bb4_21bd_f9bf_89e8, "{is:#x}: the walk gives other caves than it did: bump CACHE_VERSION (a kept cache would hold the old ones), then write this number here");
+        assert_eq!(is, 0x2818_a9fa_0705_0736, "{is:#x}: the walk gives other caves than it did: bump CACHE_VERSION (a kept cache would hold the old ones), then write this number here");
         // the walk's caves kept, and the same ones read back
         let kept = make_cached(b, seed);
         assert!(path.exists(), "the walk's caves are kept beside the maps");
@@ -1403,7 +1526,7 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255])]);
+        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
@@ -1425,10 +1548,10 @@ skylight = 50.0");
             ("provinces = [\"rift\"", "provinces = [\"rifts\"", "no province 'rifts'"),
             ("depth = [4.5, 16.0]", "depth = [16.0, 4.5]", "depth"),
             ("depth = [4.5, 16.0]", "depth = [4.5, 400.0]", "depth"),
-            ("width = [3.0, 8.0]", "width = [8.0, 3.0]", "width"),
+            ("width = [3.2, 8.5]", "width = [8.5, 3.2]", "width"),
             ("skylight = 200.0\n", "", "skylight"),
             ("open = 0.35\n", "open = 0.35\nskylight = 9.0\n", "only a tube"),
-            ("length = [150.0, 700.0]", "length = [20.0, 700.0]", "at least 40"),
+            ("length = [165.0, 760.0]", "length = [20.0, 760.0]", "at least 40"),
             ("generations = [1, 1]", "generations = [2, 1]", "generations"),
             ("generations = [1, 1]", "generations = [0, 1]", "generations"),
             ("hall = [10.0, 30.0]", "hall = [30.0, 10.0]", "hall"),
@@ -1537,7 +1660,7 @@ enum Worm {
 /// The caves' cache's version: a walk's rule changed in code is a new number (the test
 /// `the_caves_cache_gives_back_what_the_walk_gave` fails until it is; the data files' own text is hashed with it, so
 /// a row changed there misses the cache without a bump).
-pub const CACHE_VERSION: u32 = 2;
+pub const CACHE_VERSION: u32 = 5;
 
 /// The caves of a baked body, read from the cache beside the maps when it is there, else walked and kept for the
 /// next load: the walk is 30 s of the 8 km planet's load (measured 2026-12-06: 250 s of walking on the pool) and the

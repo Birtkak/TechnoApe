@@ -232,6 +232,10 @@ impl Ground for Solid<'_> {
         a.nb = a.nb.map(|n| n | crate::liquid::body_word(c.body()));
         Some(a)
     }
+    fn dry_cave(&self, c: Col, floor: i32) -> bool {
+        let b = &self.bodies[c.body() as usize];
+        b.gen >= super::DEEP_TABLE && b.col_caves(c.face(), c.i(), c.j()).iter().any(|&(lo, hi)| (lo..hi).contains(&floor))
+    }
     fn aquifer_cell(&self, cell: u64) -> Option<crate::liquid::Aq> {
         let body = crate::liquid::word_body(cell);
         let mut a = self.bodies.get(body as usize)?.aquifer_cell(cell & ((1 << 52) - 1))?;

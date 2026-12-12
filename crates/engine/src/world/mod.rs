@@ -238,6 +238,10 @@ pub const SHORT_YEAR: u8 = 31;
 /// Desert hills are gently relaxed after biome selection (Terra's map version 23). Earlier generations keep
 /// their original terrain and play on the version 22 bake.
 pub const DESERT_HILLS: u8 = 32;
+/// The generation of the deep water table (ADR 0461, the developer 2026-12-12: "ease up on the water table too"): the table
+/// lies at least `ground::DEEP_DRY` under the ground away from open water and wetland, and caves are made dry. (The
+/// desert hills' own number: the same day.)
+pub const DEEP_TABLE: u8 = 32;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

@@ -8,6 +8,8 @@ use crate::liquid::{Aq, K, U};
 /// The least depth of the water table under the ground away from open water and wetland, layers (`Body::table_at`,
 /// from generation `world::DRY_ZONE`): a hole of three blocks stays dry, a fourth fills.
 pub const DRY_ZONE: f64 = 3.0;
+/// The same from generation `world::DEEP_TABLE` (ADR 0461).
+pub const DEEP_DRY: f64 = 16.0;
 
 impl Body {
     /// The water table under column (i, j) of `face`, layers: the bake's (`map_table`), at least `DRY_ZONE` under the
@@ -26,12 +28,17 @@ impl Body {
         let zs = self.first_air(self.col_height(face, i, j)) as f64;
         Some(self.dry_zone(face, i, j, t, zs, || self.water_at(face, i, j).map(|w| w.0)))
     }
+    /// The dry zone's depth in this world's generation, layers.
+    pub fn dry_depth(&self) -> f64 {
+        if self.gen >= super::DEEP_TABLE { DEEP_DRY } else { DRY_ZONE }
+    }
     /// `table_at`'s table from the bake's `t`, given the ground's first air layer `zs` and the open water's level.
     fn dry_zone(&self, face: u8, i: i32, j: i32, t: f64, zs: f64, open: impl FnOnce() -> Option<f64>) -> f64 {
-        if t <= zs - DRY_ZONE || self.wetland(face, i, j) {
+        let dry = zs - self.dry_depth();
+        if t <= dry || self.wetland(face, i, j) {
             return t;
         }
-        t.min((zs - DRY_ZONE).max(open().unwrap_or(f64::NEG_INFINITY)))
+        t.min(dry.max(open().unwrap_or(f64::NEG_INFINITY)))
     }
     /// Whether column (i, j) of `face` lies in a wet biome (the marsh, a bog, a swamp, a mangrove or salt marsh, ADR
     /// 0329: its ground is wet, its table stays at the bake's).
@@ -62,8 +69,12 @@ impl Body {
     /// whose floor lies under the table holds water up to it, a closed one full under it with the pressure share that
     /// gives its head the table's (`liquid::K`), a cave open to the sky up to the table in the open gap (never over the
     /// ground). As `lava_col`: (bottom, top, units held under pressure, kind) in units, bottom-up. None in a column of
-    /// generated open water (the sea, a river, a lake: the table's fixed heads) or lava.
+    /// generated open water (the sea, a river, a lake: the table's fixed heads) or lava. None from generation
+    /// `world::DEEP_TABLE`: caves are made dry, and water comes out of the rock where one digs under the table (`seep`).
     pub fn ground_water_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
+        if self.gen >= super::DEEP_TABLE {
+            return Vec::new();
+        }
         let caves = self.col_caves(face, i, j);
         if caves.is_empty() {
             return Vec::new();

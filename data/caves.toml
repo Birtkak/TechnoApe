@@ -184,3 +184,18 @@ width = [4.3, 9.5]
 height = [2.7, 4.3]
 length = [9.0, 22.0]
 generations = [20, 255]
+
+# Joint caves (ADR 0460, the developer 2026-12-12: "still cannot find caves"): any hard rock on land, a ramp in open ground
+# that one walks down into a winding passage with chambers; the one kind that is common everywhere.
+[[kind]]
+name = "joint cave"
+shape = "joint"
+hosts = ["granite", "gneiss", "sandstone", "shale", "limestone", "slate", "marble", "quartzite", "schist", "tuff", "andesite", "basalt", "gabbro"]
+provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
+depth = [4.5, 70.0]
+spacing = 300
+chance = 1.0
+width = [3.5, 6.5]
+height = [3.0, 4.5]
+length = [80.0, 260.0]
+generations = [32, 255]

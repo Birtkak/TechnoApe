@@ -2000,7 +2000,8 @@ fn a_round_tubes_cross_section_is_one_flat_floored_opening_at_most_7_m_wide() {
                 && (first..last).all(|c| {
                     let (x, y) = (cols[c], cols[c + 1]);
                     let (hx, hy) = (x.2.unwrap().1, y.2.unwrap().1);
-                    if y.1.abs() > x.1.abs() { hy <= hx } else { hx <= hy }
+                    // (the crown's own two or three columns may step a block: a tube across the grid's diagonal)
+                    x.1.abs().max(y.1.abs()) <= 1.5 && (hx - hy).abs() <= 1 || if y.1.abs() > x.1.abs() { hy <= hx } else { hx <= hy }
                 });
             if !(one && width <= 7.0 && flat && arch) {
                 bad.push(format!("tube at ({:.0}, {:.0}) station {k}: one {one}, {width:.1} m wide, flat {flat}, arch {arch}: {:?}", p.x, p.y, cols.iter().map(|c| c.2).collect::<Vec<_>>()));
@@ -2753,6 +2754,62 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
     assert!(hill as f64 >= 8.0 * m.land_km2, "{hill} hillside caves on {:.1} km2", m.land_km2);
 }
 
+
+/// Caves one finds and walks into (ADR 0460, the developer 2026-12-12: "still cannot find caves"): the mouths above were
+/// 12 m shelters and the long caves lay in a fiftieth of the land. On the planet as made there are at least 3 joint
+/// caves a km2 of land; from its mouth's ground each is walked in, a block up or down a step and 2 m of air over the
+/// head, to every place along it (so out again too), 40 m of them at least under 4 m of ground, and all of it over the ground water.
+#[test]
+fn joint_caves_are_common_and_walked_into_from_open_ground() {
+    let (w, _) = dense_caves();
+    let b = &w.bodies[0];
+    let sys: Vec<_> = crate::caves::systems(b, b.baked_seed().unwrap()).into_iter().filter(|s| crate::caves::CAVES.kinds[s.kind as usize].shape == crate::caves::Shape::Joint).collect();
+    let land = crate::caves::mouth_stats(b, &sys);
+    eprintln!("{} joint caves, {land:?}", sys.len());
+    assert!(sys.len() as f64 >= 3.0 * land.land_km2, "{} on {:.2} km2", sys.len(), land.land_km2);
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    w.body_mut(0).set_caves(sys.iter().flat_map(|s| s.balls.iter().copied()).collect());
+    let b = &w.bodies[0];
+    let mut bad = Vec::new();
+    for s in &sys {
+        // the layers one stands on in a column: air two high over a floor, open to a cave or on the ground
+        let stands = |(i, j): (i32, i32)| -> Vec<i32> {
+            let top = b.first_air(b.col_height(s.face, i, j));
+            let mut v: Vec<i32> = b.col_caves(s.face, i, j).iter().filter(|&&(lo, hi)| hi - lo >= 2 || hi >= top).map(|&(lo, _)| lo.min(top)).collect();
+            if !b.col_caves(s.face, i, j).iter().any(|&(lo, hi)| lo < top && hi >= top) {
+                v.push(top);
+            }
+            v
+        };
+        let at = col_of(s.axis[0]);
+        let (mut seen, mut todo) = (std::collections::HashSet::new(), vec![(at, b.first_air(b.col_height(s.face, at.0, at.1)))]);
+        todo.extend(stands(at).into_iter().map(|z| (at, z)));
+        let near: std::collections::HashSet<(i32, i32)> = s.axis.iter().map(|&q| col_of(q)).flat_map(|(i, j)| (-3..=3).flat_map(move |a| (-3..=3).map(move |c| (i + a, j + c)))).collect();
+        while let Some((q, z)) = todo.pop() {
+            if seen.insert((q, z)) {
+                for n in [(q.0 + 1, q.1), (q.0 - 1, q.1), (q.0, q.1 + 1), (q.0, q.1 - 1)].into_iter().filter(|n| near.contains(n)) {
+                    todo.extend(stands(n).into_iter().filter(|y| (y - z).abs() <= crate::caves::STEP).map(|y| (n, y)));
+                }
+            }
+        }
+        let (mut lost, mut under, mut wet) = (0, 0, 0);
+        for a in &s.axis {
+            let q = col_of(*a);
+            let top = b.first_air(b.col_height(s.face, q.0, q.1));
+            match stands(q).into_iter().find(|&z| seen.contains(&(q, z)) && (z as f64 - b.layer_of(a.z)).abs() < 2.5) {
+                Some(z) => under += (z + 4 < top) as usize,
+                None => lost += 1,
+            }
+        }
+        for (i, j, z) in s.balls.iter().flat_map(|c| crate::caves::cells(b, c)) {
+            wet += b.table_at(s.face, i, j).is_some_and(|t| (z as f64) < t) as usize;
+        }
+        if lost > 0 || under < 40 || wet > 0 {
+            bad.push((s.face, at, s.axis.len(), under, lost, wet));
+        }
+    }
+    assert!(bad.is_empty(), "{} of {} joint caves not walked in and out dry (face, mouth, metres, under, lost, cells under the table), e.g. {:?}", bad.len(), sys.len(), &bad[..bad.len().min(5)]);
+}
 
 /// A far tree is its own blocks counted into the larger cells, not its ground raised into a column of leaves (far
 /// colour's spike; "those tree LODs are still quite ugly", 2026-12-02: from 150 to 400 m every tree was a flat-topped

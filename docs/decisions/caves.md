@@ -231,6 +231,27 @@ Open (taste): rock shelters are many and short (a dark overhang up a slope, ofte
 are few because the basin's limestone lies under 40 m of sandstone and shale; a karst cave does not join a karst system;
 no dripstone or rubble.
 
+## Joint caves [0460, 2026-12-12]
+"Still cannot find caves" (the developer, seed 362277500, the 8 km planet). Counted there: 1,694 of the 1,914 inland mouths
+were rock shelters some 12 m deep; the long caves were tubes in a fiftieth of the land, karst in its limestone, and
+fissures only on the border between two provinces, so a kilometre round a spawn could hold one skylight and no more.
+- **joint cave** (`shape = "joint"`, `caves::joint_cave`, generation 32 on): every hard rock of every land province
+  (cracks along the rock's joints, widened by water, the roof fallen in up to the surface). Its mouth is a ramp in open
+  ground, up the slope where there is one, half a metre down a metre, its hole twice the passage at the top; no steep face is needed. Below `depth[0]` of
+  cover it is a passage that winds and falls toward a depth of its own (to 70 m), 3.5-6.5 m wide, 80-260 m long, with a
+  chamber some 40 m apart (to 2.2 times as wide) and up to two side passages of half the length left.
+- **Dry** (the review: the first draft lay under the ground water, 5 to 11 m down in the middle province, and was full of
+  it): the floor stays a metre over `Body::table_at`, so a cave starts where the table lies deep, on hills and in dry
+  land; a candidate tries 12 places round it for such a start. None in wet low ground. One whose main passage comes out
+  under 60 m is not made.
+- On that planet: 1,509 of them (3.75 a km2 of land), 135 m median, 458 m longest; the median walk to a mouth of any
+  kind 436 -> 192 m, the nearest one 304 m from the spawn.
+- A joint cave that comes within 3 m of another kind's cave is not made (`caves::apart`): it would end in a fissure's drop.
+- Held by a test: at least 3 a km2 of land, each walked in and out again, a block a step, all along it, no cell of it under the table.
+- It came into generation 32 itself, the day that generation began: a world of generation 32 gets them on its next
+  load (caves are made from the seed, not saved), under and beside what was built there before.
+- Not done: coarse chunks show no mouth (as every cave), no life or loot of their own.
+
 ## Luna's ore and caves
 - Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: from generation 4 `with_luna` keeps
   `make`'s caves and drops the baked chains of ADR 0070; up to generation 3 the baked tubes are her caves as before.

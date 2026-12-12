@@ -2,7 +2,6 @@
 //! worlds left dry.
 use super::*;
 use crate::liquid::{Ground, K, SUB};
-use super::ground::DRY_ZONE;
 use std::sync::LazyLock;
 
 /// The 1536 planet of seed 5 baked with its table (map version 10), shared by these tests.
@@ -464,6 +463,39 @@ fn dig3(w: &mut World, c: Col, zs: i32, secs: usize) -> i64 {
     in_well(w, c)
 }
 
+/// The developer's (2026-12-12): ground water is "stored in the block so it only comes out when you mine it". A cave
+/// under the table is made dry and stays dry when its column is stored by a block set on its floor; the rock dug out
+/// under it fills.
+#[test]
+fn a_cave_under_the_table_stays_dry_until_the_rock_under_it_is_dug() {
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GENERATION);
+    let site = (0..6u8).find_map(|f| {
+        let g = w.ground();
+        columns(&w, f, 1).find_map(|(c, runs, zs, t)| {
+            let &(lo, hi) = runs.first()?;
+            let a = g.aquifer(c)?;
+            (hi - lo >= 3 && hi < zs && (lo as f64) < t? - 3.0 && a.base < lo as f64 - 6.0 && a.k >= 1e-6 && g.gaps(c).iter().any(|x| x.0 == lo)).then_some((c, lo))
+        })
+    });
+    let (c, lo) = site.expect("a cave under the table");
+    assert!(w.ground().generated_other(c).is_empty(), "made dry");
+    let set = |w: &mut World, z: i32, id| {
+        let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+        w.set_block(b, id);
+        w.regap(b);
+        for _ in 0..120 {
+            second(w);
+        }
+    };
+    set(&mut w, lo, BLOCKS.id("lamp"));
+    assert_eq!(in_well(&w, c), 0, "a block set in it lets no water in");
+    for z in (lo - 3..=lo).rev() {
+        set(&mut w, z, AIR);
+    }
+    println!("{c:?}, floor {lo}: {} units in the hole dug under it", in_well(&w, c));
+    assert!(in_well(&w, c) > 0, "the rock dug out under it gives its water");
+}
+
 /// The developer's (2026-11-28): a hole 1 to 3 blocks deep "in most place on the world surface" filled with a row of
 /// water. Away from open water, outside a wetland, the table lies at least `DRY_ZONE` under the ground, so such a
 /// hole stays dry where the bake's table stood at the ground (a valley floor far from any river); by a river, a lake
@@ -512,10 +544,10 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
                 assert_eq!(t, raw);
                 continue;
             }
-            assert!(t <= zs as f64 - DRY_ZONE || t >= raw.min(level), "{c:?}: {t} with the ground {zs}, open water at {level}");
+            assert!(t <= zs as f64 - b.dry_depth() || t >= raw.min(level), "{c:?}: {t} with the ground {zs}, open water at {level}");
             assert!(t >= raw.min(level), "under the open water's level at {c:?}");
-            kept += (t > zs as f64 - DRY_ZONE) as usize;
-            by_water += (level > zs as f64 - DRY_ZONE && raw > zs as f64 - DRY_ZONE) as usize;
+            kept += (t > zs as f64 - b.dry_depth()) as usize;
+            by_water += (level > zs as f64 - b.dry_depth() && raw > zs as f64 - b.dry_depth()) as usize;
         }
     }
     println!("{kept} columns keep a table within the dry zone by open water ({by_water} by a river's, a lake's or the sea's level)");

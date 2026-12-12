@@ -362,7 +362,7 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
 }
 
 /// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
-/// from a campfire in freezing winter air (winter, laid 18 K colder: the spot seed 5 gives since the island chains, ADR 0324, is some 6 K colder than it was, and at -24 C a campfire a metre off does not hold the core) loses body heat before it is lit; once the near gas
+/// from a campfire in freezing winter air (winter, laid 13 K colder: the spot seed 5 gives is some 3 K colder again since the desert hills, and from -18 C down a campfire a metre off does not hold the core) loses body heat before it is lit; once the near gas
 /// over the fire has warmed the air beside it, the server's own felt temperature at the ape's eye reads that air and
 /// the core stops falling. The gas's ledger closes.
 #[test]
@@ -376,7 +376,7 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     let (pole, under) = on_land(&s);
     l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    l.send(ToServer::Chat("/heat -18".into()));
+    l.send(ToServer::Chat("/heat -13".into()));
     l.send(ToServer::Chat("/time set winter".into()));
     wait(&mut s, 3.0);
     // a level pad of stone with open air over it round the ape, whatever the land there (the land under seed 5 changed

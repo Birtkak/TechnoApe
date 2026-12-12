@@ -342,6 +342,19 @@ Built (2026-11-24), what holds:
   (water poured into a well runs off at the rim); a touched cell trades with its four neighbours only; a layered
   gap (oil on water) takes no part.
 
+### The ground water lies deep and stays in the rock [0461, 2026-12-12]
+The developer's, after "still cannot find caves": "ease up on the water table too ... make it less prevalent ... or make it
+so it's kind of stored in the block so it only comes out when you mine it". From generation 32 (`world::DEEP_TABLE`, the
+number of the day's desert hills: worlds of that generation made earlier the same day get it on their next load):
+- The table a column sees lies at least 16 m (`ground::DEEP_DRY`, was 3) under the ground away from open water and
+  wetland: a hole, a cellar and a shallow mine stay dry; beside a river, a lake or the sea it still stands at their level.
+- Caves are made dry at any depth (`Body::ground_water_col` gives none). The rock still holds its water: a gap dug
+  below or beside a cave, its floor under the table, fills by `seep` at the old pace (and may run on into the cave); a gap
+  whose floor is in the cave itself never does (`liquid::Ground::dry_cave`), whatever is built there. (On the 8 km planet of seed
+  362277500 30 % of the caves' balls were flooded before, the table 4.6 to 11 m down by province.)
+- The bake, its springs and rivers are unchanged. Wells must be dug deeper, or beside open water.
+Replaces, from generation 32: 0190's "caves below the table are flooded" and 0289's 3 m.
+
 ### Shallow holes stay dry, films dry up, thin water is drawn thick [0289, 2026-11-29]
 The developer's (2026-11-28): a hole of 1 to 3 blocks filled with a row of water almost anywhere, and water left by a
 meteorite stayed on a block's side for days, looking like a texture. Three rules:
