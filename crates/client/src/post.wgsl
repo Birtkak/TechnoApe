@@ -123,8 +123,8 @@ fn temporal(@builtin(global_invocation_id) id: vec3u) {
     var cap = f32(u.cfg.x);
     for (var k = 0; k < 16 && u.movers[k][0].w > 0.0; k++) {
         let m = moved(at, u.movers[k]);
-        // (a shorter history: its limbs swing besides)
-        if (m.w > 0.0) { at = m.xyz; cap = min(cap, 12.0); break; }
+        // (a shorter history while it moves: its limbs swing besides)
+        if (m.w > 0.0) { at = m.xyz; if (any(abs(u.movers[k][2]) > vec4f(1e-4))) { cap = min(cap, 12.0); } break; }
     }
     let was = at + u.delta.xyz;
     let c = u.prev_vp * vec4f(was, 1.0);

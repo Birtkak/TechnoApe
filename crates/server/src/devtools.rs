@@ -313,7 +313,8 @@ impl Server {
         // the heat kept cools and spreads, a second's step for a twentieth of the cells each tick (`dev_conduct_part`)
         // (its melts are edits too, within the tick's `BEAM_EDITS`)
         let mut left = BEAM_EDITS;
-        if !self.dev_heat.is_empty() {
+        // (with nobody on it waits as it is: there is nobody to keep it near)
+        if !self.dev_heat.is_empty() && !self.clients.is_empty() {
             self.dev_conduct_part(1.0, Some(self.tick % TICK_HZ as u64), &mut left, changed);
         }
         // the hot blocks round a player join the map where they touch other ground (ADR 0436), a player a tick

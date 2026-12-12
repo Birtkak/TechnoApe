@@ -591,12 +591,12 @@ a nearer depth prepass for the models (`prepass_m=200`: +0.4 ms GPU).
 The developer's report: in third person, in armour, light and shadow made the textures seem to move. Two causes:
 - The bounce light's history was looked up as if everything stood still, so on a walking body it stayed behind and slid over
   the armour. The 16 nearest players and animals now tell post.wgsl their feet, up, turn and size (`Mover`), and a pixel on one
-  looks its history up where that point of the body was last frame (`moved`); its history is at most 12 frames, as its limbs
-  swing besides.
+  looks its history up where that point of the body was last frame (`moved`); its history is at most 12 frames while
+  it moves, as its limbs swing besides.
 - A dressed look's plates (0300) that sat flush lay in one plane and flickered (30 pairs on a chimp in copper): each is now
   a hair off the last.
 Alternatives rejected: a motion a pixel in the G-buffer (4 bytes a pixel for a few bodies).
-shortcut: a limb's own swing is not followed, and carts and loose blocks are not movers; give pieces their own motion if that shows.
+shortcut: a body is a round post here, so a wall an animal brushes along is taken for it; a limb's own swing is not followed, and carts and loose blocks are not movers; give pieces their own motion if that shows.
 
 ## Open
 

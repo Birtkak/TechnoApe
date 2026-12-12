@@ -1945,7 +1945,7 @@ impl App {
         }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the bodies whose bounce light's history goes along with them (gi.rs `Mover`)
-        let figures = self.models.figures.iter().filter(|f| f.body == cf).map(|f| crate::gi::Mover { key: (true, f.id), feet: f.at + p.pos, up: f.up, fwd: f.fwd, radius: 0.6, height: phys::HEIGHT as f32 + 0.1 });
+        let figures = self.models.figures.iter().filter(|f| f.body == cf).map(|f| crate::gi::Mover { key: (true, f.id), feet: f.at + p.pos, up: f.up, fwd: f.fwd, radius: 0.45, height: phys::HEIGHT as f32 + 0.1 });
         let beasts = herd.iter().filter(|_| cf == 0).filter_map(|b| {
             let [lo, hi] = self.models.list.iter().find(|l| l.0.name == b.model)?.0.bounds;
             Some(crate::gi::Mover { key: (false, b.id), feet: b.pos, up: b.pos.normalize(), fwd: b.fwd, radius: (hi.x - lo.x).max(hi.z - lo.z) * 0.5 * b.scale, height: (hi.y - lo.y) * b.scale })

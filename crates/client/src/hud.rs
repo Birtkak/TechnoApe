@@ -507,8 +507,10 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 /// worth knowing about it (empty for most blocks). A thing with a model of its own (`picture`) shows it in the
 /// swatch instead of the block's cube (bugs/2026-12-06_15-01-30: the reeds' panel showed a grass block).
 pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
-    let w = text_width(name).max(text_width(note)) + 34.0 + 20.0;
-    let h = if note.is_empty() { LINE + 12.0 } else { 2.0 * LINE + 12.0 };
+    // (a long note in lines of at most 72 characters, fewer on a narrow window)
+    let lines = if note.is_empty() { Vec::new() } else { wrap(note, (((p.w - 80.0) / (ADV * PX)) as usize).clamp(8, 72)) };
+    let w = lines.iter().map(|l| text_width(l)).fold(text_width(name), f32::max) + 34.0 + 20.0;
+    let h = (1 + lines.len()) as f32 * LINE + 12.0;
     let x = (p.w - w) / 2.0;
     glass(p, x, y, w, h);
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
@@ -518,8 +520,8 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         None => cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), sx, sy, 16.0, colour, side, pattern, 1.0, painted),
     }
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
-    if !note.is_empty() {
-        p.text(x + 10.0 + 34.0, y + 7.0 + LINE, note, [0.62, 0.72, 0.82, 1.0]);
+    for (k, l) in lines.iter().enumerate() {
+        p.text(x + 10.0 + 34.0, y + 7.0 + (1 + k) as f32 * LINE, l, [0.62, 0.72, 0.82, 1.0]);
     }
 }
 
@@ -2433,6 +2435,16 @@ pub(crate) mod tests {
         let near = lines.iter().map(|v| (DVec3::from(v.pos.map(|c| c as f64)) - chord).length()).fold(f64::MAX, f64::min);
         assert!(near < 5e-4, "the corner at the lattice cell's middle is {:.2} mm off the drawn chord", near * 1e3);
         assert!((exact(p.x, p.y, p.z) - chord).length() > 1e-3, "the sphere is a millimetre off it here");
+    }
+
+    /// bugs/2026-12-11_23-16-50: the steel boiler's line ran off both sides of a 1440p screen.
+    #[test]
+    fn a_long_look_at_note_stays_on_the_screen() {
+        let mut p = Paint::new(1280.0, 720.0);
+        let note = "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, -9.3 °C, hardness 4, pick";
+        looking_at(&mut p, "steel boiler", [0.5; 3], [0.4; 3], 0, [None; 2], None, note, 100.0);
+        let (lo, hi) = p.out.iter().fold((f32::MAX, f32::MIN), |a, r| (a.0.min(r.xy[0]), a.1.max(r.xy[2])));
+        assert!(lo >= -1.0 && hi <= 1.0, "the panel spans {lo} to {hi}");
     }
 
     #[test]

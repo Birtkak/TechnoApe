@@ -980,6 +980,14 @@ fn magma_joins_the_heat_map_only_near_a_player() {
         s.dev_conduct_part(1.0, Some(part), &mut { usize::MAX }, &mut Vec::new());
     }
     assert_eq!(s.dev_heat.len(), 0);
+    // with nobody on, the heat waits as it is: it neither spreads without an end nor is lost
+    s.dev_heat.insert(Block { pos: ground.pos + glam::IVec3::X, ..ground }, crate::devtools::cap_of(BLOCKS.id("magma")) * 1000.0);
+    s.clients.clear();
+    let held = s.dev_heat.clone();
+    for _ in 0..3 * TICK_HZ as u32 {
+        s.tick();
+    }
+    assert!(s.dev_heat == held, "{} cells held with nobody on", s.dev_heat.len());
 }
 
 /// ADR 0436: held magma cooled under lava's freeze point is a glowing crust, and under 400 C basalt; its heat kept.
