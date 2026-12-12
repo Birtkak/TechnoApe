@@ -299,6 +299,11 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     if add.is_empty() {
         return None;
     }
+    // pieces flush with each other (the upper arms and the chest, the two thighs) would share their planes and flicker:
+    // each a hair off the last, under a third of a pixel in all
+    for (k, (_, b, _, _)) in add.iter_mut().enumerate() {
+        b.at = b.at.map(|v| v + (k + 1) as f32 * 0.013);
+    }
     // each new box's net in a strip of its own under the look's painting
     let w = paint.w.max(add.iter().map(|(_, b, _, _)| 2 * (b.size[0] + b.size[2])).max().unwrap_or(0));
     let h = paint.h + add.iter().map(|(_, b, _, _)| b.size[2] + b.size[1]).sum::<u32>();
@@ -1535,7 +1540,12 @@ impl Models {
             }
         }
         for (b, st) in &self.states {
-            if let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref()).and_then(by_name) {
+            // (a cube, with no model to draw, plays the states of the one of its own name: a formed boiler's top casing whistles)
+            let model = match world.models.get(b) {
+                Some(id) => BLOCKS.get(*id).and_then(|d| d.model.as_deref()),
+                None => BLOCKS.get(world.block(*b)).map(|d| d.name.as_str()),
+            };
+            if let Some(m) = model.and_then(by_name) {
                 let has = self.list[m].0.life.states.iter().any(|s| &s.name == st);
                 // (a part that stands, lit, and one a film sets turning, by the plain clock)
                 let clock = world.turning.get(b).map_or(t, |l| self.paces[*l as usize]);
@@ -3649,6 +3659,42 @@ want {want:?}");
             l.paint = png.map(std::sync::Arc::new);
         }
         l
+    }
+
+    /// No face of a dressed look's clothes lies in one plane with another over each other at rest, or they fight over which is seen and
+    /// the armour's painting flickers as the camera moves.
+    #[test]
+    fn a_dressed_looks_pieces_share_no_face() {
+        let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        for (look, set) in [("ape chimp brown", "copper"), ("ape gorilla black", "copper")] {
+            let wear = ["helmet", "chestplate", "leggings", "boots"].map(|n| it(&format!("{set} {n}")));
+            let base = shipped(look);
+            let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it("steam jetpack")]).unwrap();
+            let poses = l.model.pose(None, 0.0);
+            let painted = l.model.parts.iter().zip(&base.model.parts).flat_map(|(p, o)| p.boxes.iter().enumerate().map(move |(k, b)| ((p.name.clone(), k >= o.boxes.len()), b)));
+            let boxes: Vec<((String, bool), Vec3, Vec3)> = (painted.zip(&l.boxes))
+                .filter(|((_, b), _)| b.turn == [0.0; 3])
+                .map(|((name, b), (part, f))| {
+                    let x = poses[*part] * *f;
+                    let (a, z) = (x.transform_point3(Vec3::ZERO), x.transform_point3(Vec3::from(b.size.map(|v| v as f32))));
+                    (name, a.min(z), a.max(z))
+                })
+                .collect();
+            let px = (poses[l.boxes[0].0] * l.boxes[0].1).x_axis.length();
+            let mut bad = Vec::new();
+            for (i, a) in boxes.iter().enumerate() {
+                for b in boxes[i + 1..].iter().filter(|b| a.0 .1 || b.0 .1) {
+                    for ax in 0..3 {
+                        let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
+                        let over = (a.2[u].min(b.2[u]) - a.1[u].max(b.1[u])).min(a.2[v].min(b.2[v]) - a.1[v].max(b.1[v]));
+                        if over > 0.05 * px && ((a.1[ax] - b.1[ax]).abs() < 0.01 * px || (a.2[ax] - b.2[ax]).abs() < 0.01 * px) {
+                            bad.push(format!("{} and {}, axis {ax}", a.0 .0, b.0 .0));
+                        }
+                    }
+                }
+            }
+            assert!(bad.is_empty(), "{look}: {} faces shared: {bad:?}", bad.len());
+        }
     }
 
     /// ADR 0300: a look dressed has boxes over the parts each piece covers, a pixel out from the look's own, painted

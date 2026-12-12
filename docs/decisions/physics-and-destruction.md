@@ -176,6 +176,9 @@ physics for every cell, the server's heat map (0361's, no longer the heat gun's 
 - **Phase change by temperature, from the data:** warmed to its melt a solid pours its fluid (0361); a hot block cooled
   under `cools_at` becomes its `cools` block, its heat kept: magma under lava's freeze point (1000 C) a glowing crust,
   a crust under 400 C basalt (a taste default).
+- **Only near its players** (2026-12-12, bugs/2026-12-11_23-30-09): a hot block beside a held cell joins within 24 m of a
+  player, one past 48 m is forgotten and takes its rest again, and any held cell past 200 m too. Before, a melted Luna's
+  magma joined cell by cell without an end: 18,000 cells, a tick of 110 ms for 50.
 - A cell that passes nothing on (ice at its melt taking latent heat) is kept, not forgotten as near its rest.
 - shortcut: a hot block's phase change gives off no latent heat; a cooled crust forgotten from a full map is found again
   at its own heat. Heat saved before this is read over the place's rest, not the ambient (a few kelvin).

@@ -64,9 +64,11 @@ const SPREAD_K: f64 = 5.0;
 const HOT_FIND: i32 = 6;
 /// A held cell's hot neighbours join the heat map only within this of a player, m; a hot block further than `HOT_KEEP`
 /// from every player is forgotten, to be found again at its own heat (on a melted world all of it joined, cell by cell,
-/// until the map was full: 95 ms a tick, 2026-12-12).
+/// until the map was full: 95 ms a tick, 2026-12-12). Any cell past `HEAT_KEEP`, out of a beam's `REACH`, is at rest again
+/// (18,000 cells of a strike's cooled rock were stepped with nobody near, 20 ms a tick).
 pub(super) const HOT_SPREAD: f64 = 24.0;
 pub(super) const HOT_KEEP: f64 = 48.0;
+pub(super) const HEAT_KEEP: f64 = 200.0;
 /// The heat gun's warmed cells a player is told (`send_dev_hot`): within this, m, and this many at most, nearest first.
 const HOT_SEEN: f64 = 48.0;
 const HOT_SENT: usize = 4096;
@@ -402,11 +404,11 @@ impl Server {
         let (mut faces, mut gone) = (0.0, 0.0);
         // (a whole step, the tests', is over every cell wherever the players are)
         let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
-        let near = |b: Block, r: f64| part.is_none() || players.iter().any(|p| p.distance(w.block_centre(b)) < r);
+        let near = |b: Block, r: f64| part.is_none() || players.is_empty() || players.iter().any(|p| p.distance(w.block_centre(b)) < r);
         // a held cell no longer solid (dug, burnt, fallen since) keeps no heat: what stood there took it along
         cells.retain(|&(b, e)| {
             let m = w.block(b);
-            let kept = BLOCKS.solid(m) && (!joins_hot(m) || near(b, HOT_KEEP));
+            let kept = BLOCKS.solid(m) && near(b, if joins_hot(m) { HOT_KEEP } else { HEAT_KEEP });
             if !kept {
                 self.dev_heat.remove(&b);
                 gone += e;

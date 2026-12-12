@@ -1,5 +1,5 @@
 # A draft boiler valve (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a weighted bronze safety valve); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted steel block with a weighted bronze safety valve on it); made by tools/paint_machines.py.
 colours = ["hematite"]
 
 [[part]]
@@ -8,39 +8,44 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [11.0, 35.0, 11.0]
-size = [10, 3, 10]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [13.0, 38.0, 13.0]
+at = [11.0, 32.0, 11.0]
+size = [10, 3, 10]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [13.0, 35.0, 13.0]
 size = [6, 6, 6]
-uv = [40, 0]
+uv = [40, 64]
 
 [[part.boxes]]
-at = [15.0, 44.0, 15.0]
+at = [15.0, 41.0, 15.0]
 size = [2, 3, 2]
-uv = [64, 0]
+uv = [64, 64]
 
 [[part.boxes]]
-at = [10.0, 41.0, 14.8]
+at = [10.0, 38.0, 14.8]
 size = [2, 6, 2]
-uv = [72, 0]
+uv = [72, 64]
 
 [[part.boxes]]
-at = [9.0, 47.0, 15.0]
+at = [9.0, 44.0, 15.0]
 size = [20, 1, 2]
-uv = [80, 0]
+uv = [80, 64]
 
 [[part.boxes]]
-at = [25.0, 42.0, 14.0]
+at = [25.0, 39.0, 14.0]
 size = [4, 5, 4]
-uv = [0, 13]
+uv = [0, 77]
 
 [[point]]
 name = "steam"
 part = "body"
-at = [4, 12, 4]
+at = [4, 11, 4]
 
 [[state]]
 name = "working"

@@ -1,6 +1,7 @@
 //! The bounce light (ADR 0022): the G-buffer the terrain pass writes, one bounce ray per pixel (`gi_trace` in
 //! shader.wgsl), its history over frames and its smoothing (post.wgsl), and the composite onto the screen.
 use glam::{DVec3, Mat4};
+use std::collections::BTreeMap;
 
 /// The G-buffer's formats, in the terrain pass's target order: direct light, albedo (body in a), normal and
 /// distance (the normal as two 16-bit octahedral numbers, the distance's f32 bits: a bounce ray starts from
@@ -34,6 +35,36 @@ struct Post {
     /// The clouds' last picture (post.wgsl `cl_vp`, `cl_move`).
     cl_vp: [[f32; 4]; 4],
     cl_move: [f32; 4],
+    /// The bodies that move (post.wgsl `moved`).
+    movers: [[[f32; 4]; 3]; MOVERS],
+}
+
+/// The most moving bodies whose bounce light's history goes along with them (post.wgsl `Post::movers`).
+const MOVERS: usize = 16;
+
+/// A player or an animal as drawn this frame: a player or not and its id, its feet, up and look in the camera's
+/// frame's coordinates, and how wide and tall it is, m.
+pub struct Mover {
+    pub key: (bool, u32),
+    pub feet: DVec3,
+    pub up: DVec3,
+    pub fwd: DVec3,
+    pub radius: f32,
+    pub height: f32,
+}
+
+/// The nearest `MOVERS` of `list` to the camera that `was` (their feet and look last frame) knows, as post.wgsl
+/// `moved` takes them.
+fn mover_rows(list: &[Mover], was: &BTreeMap<(bool, u32), (DVec3, DVec3)>, cam: DVec3) -> [[[f32; 4]; 3]; MOVERS] {
+    let mut out = [[[0.0; 4]; 3]; MOVERS];
+    let mut near: Vec<(&Mover, &(DVec3, DVec3))> = list.iter().filter_map(|m| Some((m, was.get(&m.key)?))).collect();
+    near.sort_by(|a, b| a.0.feet.distance_squared(cam).total_cmp(&b.0.feet.distance_squared(cam)));
+    for (o, (m, (feet, fwd))) in out.iter_mut().zip(near) {
+        let turn = fwd.cross(m.fwd).dot(m.up).atan2(fwd.reject_from_normalized(m.up).dot(m.fwd));
+        let row = |v: DVec3, w: f32| [v.x as f32, v.y as f32, v.z as f32, w];
+        *o = [row(m.feet - cam, m.radius), row(m.up, m.height), row(m.feet - *feet, turn as f32)];
+    }
+    out
 }
 
 /// A billow's light on the GPU (shader_sky_fx.wgsl `PuffL`), and how many billows a group of `cs_puff` lights.
@@ -147,6 +178,8 @@ pub struct Gi {
     comp: [wgpu::BindGroup; 2],
     ubufs: Vec<wgpu::Buffer>,
     prev: Option<(Mat4, DVec3, usize)>,
+    /// The moving bodies' feet and look last frame (`mover_rows`).
+    movers: BTreeMap<(bool, u32), (DVec3, DVec3)>,
     frame: u64,
     size: (u32, u32),
 }
@@ -688,7 +721,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -714,7 +747,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -728,6 +761,8 @@ impl Gi {
             None => (vp, [0.0, 0.0, 0.0, 1.0]),
         };
         let cap = if still { HISTORY_STILL } else { HISTORY };
+        let mover_rows = mover_rows(movers, &self.movers, cam);
+        self.movers = movers.iter().map(|m| (m.key, (m.feet, m.fwd))).collect();
         // the view ray is affine across the screen: three vectors give every pixel's (post.wgsl point_at)
         let inv = vp.inverse();
         let ray = |x: f32, y: f32| {
@@ -751,6 +786,7 @@ impl Gi {
                 atmo,
                 cl_vp: cl_vp.to_cols_array_2d(),
                 cl_move,
+                movers: mover_rows,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }
@@ -954,12 +990,15 @@ mod tests {
     fn texels_on_gpu(cases: &[[f32; 4]], gr: [f32; 5], body: &str) -> Option<Vec<[f32; 4]>> {
         let src = include_str!("shader_light.wgsl");
         let (a, b) = (src.find("// ---- the light's texels").unwrap(), src.find("// ---- end of the light's texels").unwrap());
+        let post = include_str!("post.wgsl");
+        let (c, d) = (post.find("// ---- the movers").unwrap(), post.find("// ---- end of the movers").unwrap());
         let wgsl = format!(
-            "{}\n@group(0) @binding(0) var<storage, read> cases: array<vec4f>;\n@group(0) @binding(1) var<storage, read_write> outs: array<vec4f>;\n\
+            "{}\n{}\n@group(0) @binding(0) var<storage, read> cases: array<vec4f>;\n@group(0) @binding(1) var<storage, read_write> outs: array<vec4f>;\n\
              @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {{\n\
              let gr = TxGrid({:?}, {:?}, {:?}, {:?}, {:?});\n let c = cases[id.x];\n{body}\n\
              if (c.w > 1e30) {{ outs[id.x] = textureLoad(warp_t, vec2i(0), 0); }}\n}}",
             &src[a..b],
+            &post[c..d],
             gr[0],
             gr[1],
             gr[2],
@@ -1010,6 +1049,28 @@ mod tests {
         let _ = device.poll(wgpu::PollType::wait_indefinitely());
         let v = bytemuck::cast_slice::<u8, [f32; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
         Some(v)
+    }
+
+    /// A point on a walking, turning body is found where that same point was last frame; the ground under it and what
+    /// stands beside it stay where they are.
+    #[test]
+    fn a_moving_bodys_light_goes_along_with_it() {
+        let cam = DVec3::new(3.0, 4000.0, -2.0);
+        let (up, was, now) = (DVec3::Y, DVec3::new(5.0, 3999.0, 1.0), DVec3::new(5.3, 3999.1, 1.2));
+        let turned = |a: f64| glam::DQuat::from_axis_angle(up, a);
+        let body = |id, feet, a| super::Mover { key: (true, id), feet, up, fwd: turned(a) * DVec3::Z, radius: 0.6, height: 1.9 };
+        let seen = [((true, 7), (was, turned(0.4) * DVec3::Z))].into_iter().collect();
+        // (a farther one first, and one not seen last frame)
+        let rows = super::mover_rows(&[body(9, now, 0.0), body(7, now, 1.1)], &seen, cam);
+        assert_eq!(rows[1], [[0.0; 4]; 3], "the one not seen before has no row");
+        let on = DVec3::new(0.2, 1.2, 0.3);
+        let points = [now + turned(1.1) * on, now + DVec3::new(0.1, 0.0, 0.1), now + DVec3::new(0.9, 1.0, 0.0)];
+        let cases: Vec<[f32; 4]> = points.iter().map(|p| (*p - cam).as_vec3().extend(0.0).to_array()).collect();
+        let m = rows[0].map(|r| format!("vec4f({:?}, {:?}, {:?}, {:?})", r[0], r[1], r[2], r[3])).join(", ");
+        let Some(out) = texels_on_gpu(&cases, [1.0, 1.0, 1.0, 1.0, 0.0], &format!(" outs[id.x] = moved(c.xyz, mat3x4f({m}));")) else { return };
+        let want = (was + turned(0.4) * on - cam).as_vec3();
+        assert!(out[0][3] == 1.0 && glam::Vec3::from_slice(&out[0][..3]).distance(want) < 1e-3, "{:?} for {want}", out[0]);
+        assert_eq!([&out[1], &out[2]].map(|o| o[3]), [0.0; 2], "the ground and a wall beside it");
     }
 
     /// atmo.wgsl's `atmo_ray` on the GPU per case (o and tmax, d, s and the sea radius): its light and what it lets

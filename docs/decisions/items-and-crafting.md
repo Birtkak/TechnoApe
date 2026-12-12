@@ -1650,6 +1650,18 @@ The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wi
   and water.
 - Old saves: nothing to change; a formed boiler's axle ends stay axles.
 
+### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
+The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
+drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:
+- `boiler wall` is a cube painted as the `boiler casing`; the fittings (valve, intakes, axle ends, generator) are the casing
+  with their fitting on it, formed as placed. The heart's model adds only what shows that it runs: a fire door on each side
+  casing and a short chimney, with its fire, smoke and sound.
+- The formed blocks keep their ids, rows and ports (0429), so a boiler in an old save stays formed and only looks different.
+- A cube with no model that is asked into a state plays the states of the model of its own name (`models.rs`): the top casing
+  of a boiler with no safety valve still whistles.
+Alternatives rejected: forming nothing but the heart (the pieces would no longer say what they belong to, and old boilers
+would come apart).
+
 ### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
 Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).
 - A `wire` row of `data/power.toml` has `copper` (mm2) and `carries` (W); `copper cable` is 1.5 mm2 and 3600 W. Its ohm a metre is
@@ -1795,6 +1807,8 @@ Alternatives rejected: every reading to every client once a second (a cost for e
 out on the client (it has no flows).
 
 ## No longer holds
+- 0402's and 0429's one model over the whole formed steel boiler, its other cells drawing nothing: each piece is drawn as the block
+  placed there (0450).
 - 0440's melted cable left lying as its item (a cheap fuse), its cables' heat not saved, and its cable with no sound: the
   melted cable is destroyed, the heat saved, a sizzle and a snap played (0441).
 - 0365's unsaved stores' charge and its networks with no wire loss, and 0402's and 0434's dynamo asked for all it can give or nothing

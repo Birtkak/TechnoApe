@@ -944,7 +944,7 @@ fn magma_beside_ice_melts_it_and_gives_its_heat() {
 /// is `HOT_KEEP` away.
 #[test]
 fn magma_joins_the_heat_map_only_near_a_player() {
-    use crate::devtools::{HOT_KEEP, HOT_SPREAD};
+    use crate::devtools::{HEAT_KEEP, HOT_KEEP, HOT_SPREAD};
     let (mut s, links) = server_with(1);
     let (pole, ground) = on_land(&s);
     links[0].send(ToServer::hello("ape".into()));
@@ -973,6 +973,13 @@ fn magma_joins_the_heat_map_only_near_a_player() {
         s.dev_conduct_part(1.0, Some(part), &mut { usize::MAX }, &mut Vec::new());
     }
     assert_eq!(s.dev_heat.keys().filter(|b| s.world.block(**b) == BLOCKS.id("magma")).count(), 0);
+    assert!(!s.dev_heat.is_empty(), "the rock it warmed still cools");
+    // and past a beam's reach the rock is at rest too
+    s.clients[0].phys.pos = at + up * (HEAT_KEEP + 60.0);
+    for part in 0..TICK_HZ as u64 {
+        s.dev_conduct_part(1.0, Some(part), &mut { usize::MAX }, &mut Vec::new());
+    }
+    assert_eq!(s.dev_heat.len(), 0);
 }
 
 /// ADR 0436: held magma cooled under lava's freeze point is a glowing crust, and under 400 C basalt; its heat kept.

@@ -1832,6 +1832,7 @@ def build(pal, blocks):
     tex("blue lamp", 4, lambda g, v: lamp(g, R("blue lamp")))
     tex("copper", 3, lambda g, v: plate(g, R("copper")))
     tex("boiler casing", 3, lambda g, v: riveted(g, R("boiler casing")))
+    out["boiler wall"] = out["boiler casing"]  # formed, it stays the casing it was (ADR 0450)
 
     # rocks: told apart by shape, not only by colour
     def rock(name, top, side=None, n=3):

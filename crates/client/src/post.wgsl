@@ -38,6 +38,8 @@ struct Post {
     // the clouds' last half-resolution picture: the view it was drawn by, the camera's move since (w 1: there is none to use)
     cl_vp: mat4x4f,
     cl_move: vec4f,
+    // the players and animals near the camera and how they moved since last frame (`moved`)
+    movers: array<mat3x4f, 16>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -86,6 +88,21 @@ fn edge_wp(n0: vec3f, p0: vec3f, d0: f32, nq: vec3f, pq: vec3f) -> f32 {
     return wn * exp(-plane / (0.03 + 0.004 * d0));
 }
 
+// ---- the movers (ADR 0451) ----
+// Where point p (from the camera) on a moving body was last frame, in this frame's camera: m's columns are its feet
+// from the camera and its radius (0: none), its up and its height, its feet's move and its turn about its up since
+// last frame. w 0 where p is not on it (the ground it stands on is not)
+fn moved(p: vec3f, m: mat3x4f) -> vec4f {
+    let d = p - m[0].xyz;
+    let up = m[1].xyz;
+    let h = dot(d, up);
+    if (h < 0.03 || h > m[1].w || dot(d, d) - h * h > m[0].w * m[0].w) { return vec4f(p, 0.0); }
+    let side = d - up * h;
+    let a = -m[2].w;
+    return vec4f(m[0].xyz - m[2].xyz + up * h + side * cos(a) + cross(up, side) * sin(a), 1.0);
+}
+// ---- end of the movers ----
+
 @compute @workgroup_size(8, 8)
 fn temporal(@builtin(global_invocation_id) id: vec3u) {
     let hs = vec2i(textureDimensions(src));
@@ -102,7 +119,14 @@ fn temporal(@builtin(global_invocation_id) id: vec3u) {
     let cur = ns.rgb;
     let usable = ns.a > 0.0;
     // where this point was on screen last frame
-    let was = point_at(s, gb.w) + u.delta.xyz;
+    var at = point_at(s, gb.w);
+    var cap = f32(u.cfg.x);
+    for (var k = 0; k < 16 && u.movers[k][0].w > 0.0; k++) {
+        let m = moved(at, u.movers[k]);
+        // (a shorter history: its limbs swing besides)
+        if (m.w > 0.0) { at = m.xyz; cap = min(cap, 12.0); break; }
+    }
+    let was = at + u.delta.xyz;
     let c = u.prev_vp * vec4f(was, 1.0);
     var len = 1.0;
     var out = cur;
@@ -115,7 +139,7 @@ fn temporal(@builtin(global_invocation_id) id: vec3u) {
             if (same) {
                 let h = textureLoad(hist_prev, min(q / 2, hs - 1), 0);
                 if (usable) {
-                    len = min(h.a + 1.0, f32(u.cfg.x));
+                    len = min(h.a + 1.0, cap);
                     out = mix(h.rgb, cur, 1.0 / len);
                 } else {
                     len = h.a;
