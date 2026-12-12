@@ -58,51 +58,70 @@ size = [2, 8, 2]
 uv = [32, 79]
 
 [[part.boxes]]
-at = [7.0, 47.0, 14.5]
-size = [24, 2, 3]
-uv = [40, 79]
-
-[[part.boxes]]
-at = [25.0, 40.0, 13.0]
-size = [6, 7, 6]
-uv = [94, 79]
-
-[[part.boxes]]
 at = [-1.5, 12.0, 12.0]
 size = [2, 8, 8]
-uv = [0, 92]
+uv = [40, 79]
 
 [[part.boxes]]
 at = [31.5, 12.0, 12.0]
 size = [2, 8, 8]
-uv = [20, 92]
+uv = [60, 79]
 
 [[part.boxes]]
 at = [12.0, -1.5, 12.0]
 size = [8, 2, 8]
-uv = [40, 92]
+uv = [80, 79]
 
 [[part.boxes]]
 at = [12.0, 31.5, 12.0]
 size = [8, 2, 8]
-uv = [72, 92]
+uv = [0, 95]
 
 [[part.boxes]]
 at = [12.0, 12.0, -1.5]
 size = [8, 8, 2]
-uv = [104, 92]
+uv = [32, 95]
 
 [[part.boxes]]
 at = [12.0, 12.0, 31.5]
 size = [8, 8, 2]
-uv = [0, 108]
+uv = [52, 95]
+
+[[part]]
+name = "lever"
+parent = "body"
+at = [0, 0, 0]
+pivot = [2.25, 11.75, 3.625]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 47.0, 14.5]
+size = [24, 2, 3]
+uv = [72, 95]
+
+[[part.boxes]]
+at = [25.0, 40.0, 13.0]
+size = [6, 7, 6]
+uv = [0, 105]
 
 [[point]]
 name = "steam"
 part = "body"
 at = [4, 11, 4]
 
+[[clip]]
+name = "lift"
+length = 1.0
+loop = true
+key = [
+  { part = "lever", t = 0.0, turn = [0, 0, 0] },
+  { part = "lever", t = 0.5, turn = [0, 0, 8] },
+  { part = "lever", t = 1.0, turn = [0, 0, 0] },
+]
+
 [[state]]
 name = "working"
+clip = "lift"
 effects = [{ effect = "steam blast", point = "steam" }]
 sound = "steam.valve"

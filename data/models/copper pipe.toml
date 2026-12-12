@@ -1,5 +1,5 @@
 # A draft copper pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a chunky copper pipe, a fat coupling where it meets the next); made by tools/-c.
+# boxes at 32 px a metre (a chunky copper pipe, a fat coupling where it meets the next, a glass bead that shows its water or steam); made by tools/-c.
 colours = ["copper"]
 
 [[part]]
@@ -12,6 +12,11 @@ at = [9.0, 9.0, 9.0]
 size = [14, 14, 14]
 uv = [0, 0]
 
+[[part.boxes]]
+at = [15.0, 23.0, 15.0]
+size = [2, 2, 2]
+uv = [56, 0]
+
 [[part]]
 name = "link+x"
 parent = "body"
@@ -23,11 +28,11 @@ voxels = "."
 [[part.boxes]]
 at = [20.0, 10.0, 10.0]
 size = [12, 12, 12]
-uv = [56, 0]
+uv = [64, 0]
 
 [[part.boxes]]
 at = [32.0, 9.0, 9.0]
-size = [14, 14, 1]
+size = [12, 12, 1]
 uv = [0, 28]
 
 [[part]]
@@ -41,12 +46,12 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 10.0, 10.0]
 size = [12, 12, 12]
-uv = [30, 28]
+uv = [26, 28]
 
 [[part.boxes]]
 at = [-1.0, 9.0, 9.0]
-size = [14, 14, 1]
-uv = [78, 28]
+size = [12, 12, 1]
+uv = [74, 28]
 
 [[part]]
 name = "link+y"
@@ -63,7 +68,7 @@ uv = [0, 52]
 
 [[part.boxes]]
 at = [9.0, 32.0, 9.0]
-size = [1, 14, 14]
+size = [1, 12, 12]
 uv = [48, 52]
 
 [[part]]
@@ -77,12 +82,12 @@ voxels = "."
 [[part.boxes]]
 at = [10.0, 0.0, 10.0]
 size = [12, 12, 12]
-uv = [78, 52]
+uv = [74, 52]
 
 [[part.boxes]]
 at = [9.0, -1.0, 9.0]
-size = [1, 14, 14]
-uv = [0, 80]
+size = [1, 12, 12]
+uv = [0, 76]
 
 [[part]]
 name = "link+z"
@@ -95,12 +100,12 @@ voxels = "."
 [[part.boxes]]
 at = [10.0, 10.0, 20.0]
 size = [12, 12, 12]
-uv = [30, 80]
+uv = [26, 76]
 
 [[part.boxes]]
 at = [9.0, 9.0, 32.0]
-size = [14, 14, 1]
-uv = [78, 80]
+size = [12, 12, 1]
+uv = [74, 76]
 
 [[part]]
 name = "link-z"
@@ -113,9 +118,23 @@ voxels = "."
 [[part.boxes]]
 at = [10.0, 10.0, 0.0]
 size = [12, 12, 12]
-uv = [0, 108]
+uv = [0, 100]
 
 [[part.boxes]]
 at = [9.0, 9.0, -1.0]
-size = [14, 14, 1]
-uv = [48, 108]
+size = [12, 12, 1]
+uv = [48, 100]
+
+[[point]]
+name = "lamp"
+part = "body"
+at = [4, 6, 4]
+
+[[state]]
+name = "filled"
+light = { point = "lamp", colour = "ice", strength = 0.35 }
+
+[[state]]
+name = "steam"
+effects = [{ effect = "steam", point = "lamp" }]
+light = { point = "lamp", colour = "snow", strength = 1.0 }
