@@ -59,6 +59,23 @@ impl Dust {
             None => ((1.0 - DUST_ALBEDO) * self.s * up.dot(d).max(0.0) / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15,
         }
     }
+
+    /// `at`'s mean over a whole day at the column over `up`, C, by 48 hours of it: the sun turns about the axis, so every hour
+    /// is at one latitude under one sunlight (the sun found again for each hour was 6 us a cell of a melted Luna).
+    pub fn mean(&self, up: DVec3) -> f64 {
+        const N: usize = 48;
+        let turn = |k: usize| std::f64::consts::TAU * k as f64 / N as f64;
+        let sum: f64 = match &self.cycle {
+            Some(c) => {
+                let d = self.to_sun;
+                let hour = (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y) * self.sign;
+                let lat = up.z.clamp(-1.0, 1.0).asin() - d.z.clamp(-1.0, 1.0).asin();
+                (0..N).map(|k| c.at(lat, hour + turn(k)) - 273.15).sum()
+            }
+            None => (0..N).map(|k| Dust { to_sun: DQuat::from_rotation_z(turn(k)) * self.to_sun, sign: self.sign, s: self.s, cycle: None }.at(up)).sum(),
+        };
+        sum / N as f64
+    }
 }
 
 /// A column as the felt temperature's rays read it, kept for a march: its ground's height (`World::column_height`) and,
@@ -370,8 +387,7 @@ impl World {
         if body.air || body.heat(b.face, b.pos.x, b.pos.y, z).is_some() {
             return body.rest_heat(b.face, b.pos.x, b.pos.y, z) as f64;
         }
-        const N: usize = 48;
-        (0..N).map(|k| self.dust_temp(b, std::f64::consts::TAU * k as f64 / N as f64)).sum::<f64>() / N as f64
+        self.dust(b.body as usize, 0.0, false).mean(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5))
     }
 
     /// Whether rain or snow falling at world point p boils off (ADR 0205, hot ground): p is in a
@@ -623,6 +639,23 @@ mod tests {
         assert!(near(f.temp, 12.5, 1e-9) && near(f.mrt, 12.5, 1e-9), "{f:?}");
         let f = w.felt(eye, None);
         assert!(near(f.temp, w.air_in(w.block_at(eye), w.grid_at(eye).2.z, None), 1e-9));
+    }
+
+    /// `Dust::mean` is the mean of `World::dust` found again at each of the day's 48 hours (the slow way it replaced), with the
+    /// regolith's day solved and before it.
+    #[test]
+    fn the_dusts_mean_is_its_days_hours_averaged() {
+        let w = World::new(192, 96, 1);
+        let bi = (0..w.bodies.len()).find(|&i| !w.bodies[i].air && !w.bodies[i].gas).expect("a body without air");
+        for wait in [false, true] {
+            w.dust(bi, 0.0, wait);
+            for up in [DVec3::X, DVec3::new(0.3, -0.5, 0.7).normalize(), DVec3::new(-0.2, 0.1, -0.97).normalize()] {
+                let now = w.dust(bi, 0.0, wait);
+                // (both asked with the day solved, or both without)
+                let slow = (0..48).map(|k| Dust { cycle: now.cycle.clone(), ..w.dust(bi, std::f64::consts::TAU * k as f64 / 48.0, wait) }.at(up)).sum::<f64>() / 48.0;
+                assert!((now.mean(up) - slow).abs() < 1e-6, "{up}: {} against {slow}", now.mean(up));
+            }
+        }
     }
 
     /// On a body without air the felt temperature is its ground's at the surface under the point, whatever the

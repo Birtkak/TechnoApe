@@ -62,6 +62,13 @@ const REST_K: f64 = 0.5;
 const SPREAD_K: f64 = 5.0;
 /// How far round a player hot blocks are looked for (`find_hot`), cells: a 13-cell cube, one player a tick.
 const HOT_FIND: i32 = 6;
+/// A held cell's hot neighbours join the heat map only within this of a player, m; a hot block further than `HOT_KEEP`
+/// from every player is forgotten, to be found again at its own heat (on a melted world all of it joined, cell by cell,
+/// until the map was full: 95 ms a tick, 2026-12-12). Any cell past `HEAT_KEEP`, out of a beam's `REACH`, is at rest again
+/// (18,000 cells of a strike's cooled rock were stepped with nobody near, 20 ms a tick).
+pub(super) const HOT_SPREAD: f64 = 24.0;
+pub(super) const HOT_KEEP: f64 = 48.0;
+pub(super) const HEAT_KEEP: f64 = 200.0;
 /// The heat gun's warmed cells a player is told (`send_dev_hot`): within this, m, and this many at most, nearest first.
 const HOT_SEEN: f64 = 48.0;
 const HOT_SENT: usize = 4096;
@@ -179,8 +186,13 @@ fn chill(w: &World, b: Block) -> f64 {
 /// The heat a hot block (`radiates`, one that `cools`) holds in cell b over the place's rest, J; None for another
 /// block. It is at its own temperature until the heat map holds it (ADR 0436).
 fn hot_heat(w: &World, b: Block, m: u16) -> Option<f64> {
-    let d = BLOCKS.get(m).filter(|d| d.radiates > 0.0 && d.cools.is_some())?;
+    let d = BLOCKS.get(m).filter(|_| joins_hot(m))?;
     Some(cap_of(m) * (d.radiates as f64 - w.rest_temp(b, None)).max(0.0))
+}
+
+/// Whether block m is a hot one, held at its own heat until the heat map has it (`hot_heat`).
+fn joins_hot(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.radiates > 0.0 && d.cools.is_some())
 }
 
 /// What passes between two cells a metre apart through their square metre a kelvin, W/K on the world's heat
@@ -301,7 +313,8 @@ impl Server {
         // the heat kept cools and spreads, a second's step for a twentieth of the cells each tick (`dev_conduct_part`)
         // (its melts are edits too, within the tick's `BEAM_EDITS`)
         let mut left = BEAM_EDITS;
-        if !self.dev_heat.is_empty() {
+        // (with nobody on it waits as it is: there is nobody to keep it near)
+        if !self.dev_heat.is_empty() && !self.clients.is_empty() {
             self.dev_conduct_part(1.0, Some(self.tick % TICK_HZ as u64), &mut left, changed);
         }
         // the hot blocks round a player join the map where they touch other ground (ADR 0436), a player a tick
@@ -338,12 +351,16 @@ impl Server {
         // (each block's asked once)
         let mut props: FxMap<u16, (f64, f64, f64)> = FxMap::default();
         let w = &self.world;
+        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
         let hot: Vec<(Block, f32, DVec3)> = self
             .dev_heat
             .iter()
-            .map(|(&b, &e)| {
+            // (only what a player is near enough to be told: a cell's rest is dear to ask)
+            .map(|(&b, &e)| (b, e, w.block_centre(b)))
+            .filter(|h| players.iter().any(|p| (h.2 - *p).length() < HOT_SEEN))
+            .map(|(b, e, at)| {
                 let (_, c, most) = *props.entry(w.block(b)).or_insert_with_key(|&m| heat_props(m));
-                (b, (e / c).min(most + chill(w, b)) as f32, w.block_centre(b))
+                (b, (e / c).min(most + chill(w, b)) as f32, at)
             })
             .filter(|h| h.1 >= REST_K as f32)
             .collect();
@@ -386,25 +403,31 @@ impl Server {
         cells.sort_unstable_by_key(|c| key(c.0));
         let w = &self.world;
         let (mut faces, mut gone) = (0.0, 0.0);
+        // (a whole step, the tests', is over every cell wherever the players are)
+        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+        let near = |b: Block, r: f64| part.is_none() || players.is_empty() || players.iter().any(|p| p.distance(w.block_centre(b)) < r);
         // a held cell no longer solid (dug, burnt, fallen since) keeps no heat: what stood there took it along
         cells.retain(|&(b, e)| {
-            let solid = BLOCKS.solid(w.block(b));
-            if !solid {
+            let m = w.block(b);
+            let kept = BLOCKS.solid(m) && near(b, if joins_hot(m) { HOT_KEEP } else { HEAT_KEEP });
+            if !kept {
                 self.dev_heat.remove(&b);
                 gone += e;
             }
-            solid
+            kept
         });
         // a hot block beside a held cell of another temperature joins the map at its own heat (ADR 0436), before
         // the step, so it flows by it at once; one within `SPREAD_K` of it passes nothing and is left out
         let mut joins: FxMap<Block, f64> = FxMap::default();
         for &(a, e) in &cells {
-            let t = w.rest_temp(a, None) + e / of(w.block(a)).1;
+            // (its own temperature asked only where a hot block may join)
+            let mut t = None;
             for b in beside(w, a) {
                 let mb = w.block(b);
-                if self.dev_heat.contains_key(&b) || joins.contains_key(&b) {
+                if !joins_hot(mb) || self.dev_heat.contains_key(&b) || joins.contains_key(&b) || !near(b, HOT_SPREAD) {
                     continue;
                 }
+                let t = *t.get_or_insert_with(|| w.rest_temp(a, None) + e / of(w.block(a)).1);
                 if let Some(eb) = hot_heat(w, b, mb).filter(|&eb| (w.rest_temp(b, None) + eb / of(mb).1 - t).abs() > SPREAD_K) {
                     joins.insert(b, eb);
                 }
@@ -418,13 +441,13 @@ impl Server {
         let mut delta: FxMap<Block, f64> = FxMap::default();
         for &(a, e) in &cells {
             let (ka, ca, most) = of(w.block(a));
-            let t = (e / ca).min(most + chill(w, a));
+            let ra = w.rest_temp(a, None);
+            let t = (e / ca).min(most + engine::liquid::AMBIENT as f64 - ra);
             for b in beside(w, a) {
                 let mb = w.block(b);
                 let q = if !BLOCKS.solid(mb) {
                     // (through half a block of itself to its open face; from the place's own rest, the air's at a
                     // top cell: magma in -180 C air radiates as 1100 C into -180 C, ADR 0436)
-                    let ra = w.rest_temp(a, None);
                     let lost = engine::liquid::surface(ra + t, ra, 0.5 / (ka * HEAT_PACE), ROCK_E) * LIGHT * dt;
                     *delta.entry(a).or_default() -= lost;
                     faces += lost;
@@ -436,8 +459,8 @@ impl Server {
                     }
                     let (kb, cb, mb_most) = of(mb);
                     conductance(ka, ca, kb, cb, dt) * (t - (eb / cb).min(mb_most + chill(w, b))) * dt
-                } else if hot_heat(w, b, mb).is_some() {
-                    // (a hot block not joined is within `SPREAD_K` of this one: nothing passes)
+                } else if joins_hot(mb) {
+                    // (a hot block not joined is within `SPREAD_K` of this one, or far from every player: nothing passes)
                     continue;
                 } else {
                     let (kb, cb, _) = of(mb);
@@ -522,7 +545,7 @@ impl Server {
                 continue;
             }
             let Some(e) = hot_heat(w, b, w.block(b)) else { continue };
-            if beside(w, b).into_iter().any(|n| { let m = w.block(n); BLOCKS.solid(m) && hot_heat(w, n, m).is_none() }) {
+            if beside(w, b).into_iter().any(|n| { let m = w.block(n); BLOCKS.solid(m) && !joins_hot(m) }) {
                 found.push((b, e));
             }
         }

@@ -3021,7 +3021,6 @@ pattern = "plain"
 [[block]]
 id = 379
 name = "boiler wall"
-model = "boiler wall"
 drops = "boiler casing"
 hardness = 4.0
 tool = "pick"

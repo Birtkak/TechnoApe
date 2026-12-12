@@ -1,5 +1,5 @@
 # A draft boiler generator (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a dynamo's iron housing wound with copper round the boiler's axle end); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted steel block with a dynamo's iron housing on its outer side); made by tools/paint_machines.py.
 colours = ["hematite"]
 
 [[part]]
@@ -10,70 +10,26 @@ voxels = "."
 turn = [0.0, -90.0, 0.0]
 
 [[part.boxes]]
-at = [0.5, 12.0, 6.0]
-size = [31, 8, 20]
+at = [7.0, 0.0, 0.0]
+size = [18, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [0.56, 12.0, 6.0]
-size = [31, 8, 20]
-turn = [45.0, 0.0, 0.0]
-uv = [0, 0]
+at = [0.5, 7.0, 7.0]
+size = [7, 18, 18]
+uv = [0, 64]
 
 [[part.boxes]]
-at = [0.62, 12.0, 6.0]
-size = [31, 8, 20]
-turn = [90.0, 0.0, 0.0]
-uv = [0, 0]
+at = [2.5, 6.0, 6.0]
+size = [3, 20, 20]
+uv = [50, 64]
 
 [[part.boxes]]
-at = [0.68, 12.0, 6.0]
-size = [31, 8, 20]
-turn = [135.0, 0.0, 0.0]
-uv = [0, 0]
+at = [24.5, 7.0, 7.0]
+size = [7, 18, 18]
+uv = [0, 104]
 
 [[part.boxes]]
-at = [18.0, 11.5, 5.0]
-size = [3, 9, 22]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [18.06, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [45.0, 0.0, 0.0]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [18.12, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [90.0, 0.0, 0.0]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [18.18, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [135.0, 0.0, 0.0]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [26.0, 11.5, 5.0]
-size = [3, 9, 22]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [26.06, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [45.0, 0.0, 0.0]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [26.12, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [90.0, 0.0, 0.0]
-uv = [0, 28]
-
-[[part.boxes]]
-at = [26.18, 11.5, 5.0]
-size = [3, 9, 22]
-turn = [135.0, 0.0, 0.0]
-uv = [0, 28]
+at = [26.5, 6.0, 6.0]
+size = [3, 20, 20]
+uv = [50, 104]

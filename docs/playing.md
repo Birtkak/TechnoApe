@@ -268,7 +268,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   pulls you onto it, or hangs you from it; let go to drop. A second of pull takes a second of steam, hanging none.
   Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
 - The steel boiler (ADR 0402): put a `steel firebox` (5 steel plates, a pipe, 2 iron plates and a portable boiler) down with 26 `boiler casing`s
-  (4 steel plates make 4) round and over it, 3 x 3 x 3, the firebox in the middle of the bottom layer; the last block turns them into the boiler.
+  (4 steel plates make 4) round and over it, 3 x 3 x 3, the firebox in the middle of the bottom layer; the last block makes them the boiler:
+  the blocks stay as you placed them, with fire doors and a chimney on (ADR 0450).
   The way the firebox lies is the way its shaft comes out, at both ends. Its water comes by pipe (ADR 0430): a `boiler intake` (a casing
   and a copper pipe) in place of a casing in the middle layer, over a fire door, across the shaft (either or both of the two), becomes an
   inlet that holds a block of water as a pressure tank does; lay a pipe to it from a pump or a tank. A boiler with no intake forms and

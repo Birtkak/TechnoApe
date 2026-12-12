@@ -149,6 +149,7 @@ pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> 
 
 /// Starts the folder's exe (the new one) as a double-click does, for `main` to end this one.
 pub(crate) fn restart(dir: &Path, exe: &str) {
+    crate::console::release();
     if let Err(e) = std::process::Command::new(dir.join(exe)).current_dir(dir).spawn() {
         eprintln!("[technoape] the updated game did not start: {e}");
     }

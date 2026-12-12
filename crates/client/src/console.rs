@@ -72,6 +72,17 @@ pub(crate) fn attach() {
     }
 }
 
+/// Lets go of the ring's pipes before another game is started that outlives this one: it would take them over, and
+/// its first print after this one ended would panic (bugs/2026-12-11_23-10-00-crash). Without them it makes its own.
+pub(crate) fn release() {
+    use windows::Win32::System::Console::{SetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
+    if CAPTURED.load(std::sync::atomic::Ordering::Relaxed) {
+        for id in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            let _ = unsafe { SetStdHandle(id, windows::Win32::Foundation::HANDLE::default()) };
+        }
+    }
+}
+
 /// The std handle `id` (stdout or stderr) made a pipe whose lines a thread reads into the ring.
 fn capture(id: windows::Win32::System::Console::STD_HANDLE) {
     use std::io::BufRead;

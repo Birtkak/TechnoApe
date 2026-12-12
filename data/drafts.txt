@@ -919,3 +919,4 @@ data/models/bus bar.toml
 data/models/bus bar.png
 data/models/electric lamp dim.toml
 data/models/electric lamp dim.png
+data/textures/boiler wall.png

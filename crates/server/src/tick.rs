@@ -644,12 +644,14 @@ impl Server {
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
         self.burn(&mut changed);
+        lap.mark("b_burn");
         self.bursts(&mut changed);
         self.diggers(&mut changed);
+        lap.mark("diggers");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();
-        lap.mark("b_burn");
+        lap.mark("dev_tools");
         // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
