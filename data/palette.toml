@@ -2150,42 +2150,42 @@ ramp = "acacia leaves rich"
 
 [[colour]]
 name = "shrub r1"
-rgb = "#0a2707"
+rgb = "#0b0e07"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r2"
-rgb = "#144209"
+rgb = "#1a1e0e"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r3"
-rgb = "#22620b"
+rgb = "#2f3618"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r4"
-rgb = "#34850b"
+rgb = "#464f22"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r5"
-rgb = "#4ea411"
+rgb = "#5d682f"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r6"
-rgb = "#6dc219"
+rgb = "#75803c"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r7"
-rgb = "#8edc24"
+rgb = "#8e974b"
 ramp = "shrub rich"
 
 [[colour]]
 name = "shrub r8"
-rgb = "#aadd4b"
+rgb = "#a4ac5e"
 ramp = "shrub rich"
 
 [[colour]]
@@ -2670,42 +2670,42 @@ ramp = "flint rich"
 
 [[colour]]
 name = "shrub spring r1"
-rgb = "#153409"
+rgb = "#1b200e"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r2"
-rgb = "#22500b"
+rgb = "#2e3616"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r3"
-rgb = "#34700c"
+rgb = "#444f1e"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r4"
-rgb = "#4b930c"
+rgb = "#5e6a26"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r5"
-rgb = "#67b212"
+rgb = "#778431"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r6"
-rgb = "#86cf1b"
+rgb = "#909c3e"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r7"
-rgb = "#a4df32"
+rgb = "#a9b44d"
 ramp = "shrub spring rich"
 
 [[colour]]
 name = "shrub spring r8"
-rgb = "#badf58"
+rgb = "#b7bc6b"
 ramp = "shrub spring rich"
 
 [[colour]]

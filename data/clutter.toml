@@ -68,8 +68,9 @@ near = "tree"
 season = ["autumn"]
 regrow = "year"
 
+# (its own name, not its item's: the item's model is the berries alone)
 [[clutter]]
-name = "berries"
+name = "wild berries"
 kind = "pickup"
 gives = ["berries", 3]
 on = ["grass", "meadow grass", "cold grass", "tundra grass"]

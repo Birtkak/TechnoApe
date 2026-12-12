@@ -145,6 +145,11 @@ part = "body"
 at = [4, 1, 4]
 
 [[point]]
+name = "light"
+part = "body"
+at = [4, 6, 4]
+
+[[point]]
 name = "chimney"
 part = "body"
 at = [4, 3.5, 4]
@@ -154,4 +159,4 @@ at = [4, 3.5, 4]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
 sound = "fire"
-light = { point = "flame", colour = "lamp", strength = 2.0 }
+light = { point = "light", colour = "lamp", strength = 3.5 }

@@ -490,7 +490,7 @@ fn deep_column(b: &engine::world::Body, face: u8, i0: i32, j0: i32, province: Op
 
 /// Ore blocks of each element on the 4 km planet, from `docs/design/ore-budget.md` ("What that is in the
 /// ground"). shortcut: here until `data/budget.toml` holds the budget; move it there with the recipes.
-const BUDGET: [(&str, u32); 9] = [("copper", 330_000), ("tin", 18_000), ("iron", 800_000), ("coal", 1_100_000), ("aluminium", 190_000), ("lead", 35_000), ("gold", 4_000), ("uranium", 1_000), ("diamond", 480)];
+const BUDGET: [(&str, u32); 9] = [("copper", 390_000), ("tin", 18_000), ("iron", 800_000), ("coal", 1_100_000), ("aluminium", 190_000), ("lead", 35_000), ("gold", 4_000), ("uranium", 1_000), ("diamond", 480)];
 
 /// Every element's bodies as generated: blocks and ingots in the ground, the budget's blocks (scaled by area),
 /// how many bodies, the nearest one's distance from the spawn over the ground and the depth range of their

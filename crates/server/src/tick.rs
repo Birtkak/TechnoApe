@@ -816,11 +816,15 @@ impl Server {
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
         let prey: Vec<bool> = who.iter().map(|&i| !self.clients[i].creative && self.clients[i].vitals.dead.is_none()).collect();
         let bites = self.herds.tick_with(&self.world, &players, &prey, t, steps as f64 * phys::DT);
-        for (k, kind) in bites {
+        for (k, kind, from) in bites {
             let (what, n) = (self.herds.kinds[kind as usize].name.clone(), self.herds.kinds[kind as usize].bite);
             let c = &mut self.clients[who[k]];
             if c.creative {
                 continue;
+            }
+            // (not out of a seat or a bed)
+            if c.seat.is_none() {
+                phys::knock(&self.world, &mut c.phys, from, engine::herds::KNOCK);
             }
             let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
             if c.vitals.hurt(items::armoured(&c.slots, n, &mut c.kept), || format!("{name} was killed by a {what}")) {

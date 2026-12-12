@@ -52,6 +52,7 @@ pub const FIELDS: &[Field] = &[
     fd("Motion", "up", Form::One, "up", "m/s", -5.0, 10.0, "more speed upwards at the start"),
     fd("Motion", "gravity", Form::One, "gravity", "×", -1.0, 2.0, "times the planet's pull"),
     fd("Motion", "drag", Form::One, "drag", "/s", 0.0, 10.0, "how fast the air slows it"),
+    fd("Motion", "wind", Form::One, "wind", "", 0.0, 1.0, "the share of the wind it feels"),
     fd("Motion", "rise", Form::One, "rise", "m/s²", -2.0, 5.0, "a steady lift: a plume"),
     fd("Motion", "spread", Form::One, "spread", "m/s²", 0.0, 2.0, "each particle pushed its own way sideways: a plume widens"),
     fd("Motion", "noise", Form::Noise("strength"), "noise", "m/s²", 0.0, 8.0, "a push through a moving field: flames lick, smoke curls"),

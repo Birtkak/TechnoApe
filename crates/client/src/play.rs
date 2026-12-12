@@ -835,6 +835,19 @@ pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_
 /// Seconds food is held at the mouth when eaten.
 pub(crate) const EAT_S: f64 = 0.9;
 
+/// Whether a held place button eats the next one: `since` seconds after the last, `hunger` points under full.
+fn eats_on(since: f64, hunger: u8) -> bool {
+    since >= EAT_S && hunger < engine::vitals::MAX
+}
+
+#[test]
+fn held_food_is_eaten_one_after_another_until_full() {
+    let full = engine::vitals::MAX;
+    assert!(!eats_on(EAT_S * 0.5, full - 5), "still chewing");
+    assert!(eats_on(EAT_S, full - 5));
+    assert!(!eats_on(EAT_S * 9.0, full), "full: no more");
+}
+
 /// How far the hand is lifted to the mouth (0 not, 1 there) at clock `now`: food eaten at `ate_at` rises in a
 /// fifth of EAT_S, is chewed and comes down in the last fifth.
 pub(crate) fn mouth(now: f64, ate_at: f64) -> f32 {
@@ -1203,10 +1216,8 @@ impl App {
             }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
-                self.link.send(ToServer::Eat);
-                // the food to the mouth and a few chews (bugs/2026-11-29_08-19-37)
-                self.ate_at = self.start.elapsed().as_secs_f64();
-                self.audio.play("eat", None, 1.0, 1.0, false);
+                self.eat_once();
+                self.eating = true;
             }
             // a bucket in hand (ADR 0217): right click scoops the fluid aimed at, again every SCOOP_S while held;
             // shift and right click pours it out before the face aimed at (`bucket_press`); the server judges each.
@@ -1254,7 +1265,7 @@ impl App {
                 }
                 self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
                 if a == "r" {
-                    self.scoop = None;
+                    (self.scoop, self.eating) = (None, false);
                 }
                 if a == "l" {
                     self.dig_again = false;
@@ -2463,10 +2474,12 @@ impl App {
         // its own seq: a refused item move's `Done` of a shared one would clear `taking`
         let seq = self.pred.fresh();
         self.link.send(ToServer::Take { seq, at });
-        // a plant cut is heard at the click; the server's delta of it is air to air, which `heard` passes over
-        // (anything else: a pick-up's own sound, bugs/2026-11-29_08-20-15)
-        let sound = if self.aim_plant() { "dig.plant" } else { "pickup" };
-        self.audio.play(sound, Some(self.world.block_centre(at)), 1.0, 1.0, true);
+        // a plant cut, or leaves scattered, is heard at the click; the server's delta of it is air to air, which
+        // `heard` passes over
+        // (what comes into the slots is heard when it does: `picked_up`)
+        if self.aim_plant() || self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].gives.is_none()) {
+            self.audio.play("dig.plant", Some(self.world.block_centre(at)), 1.0, 1.0, true);
+        }
         self.taking = Some((at, seq));
         self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Take);
     }
@@ -2486,7 +2499,8 @@ impl App {
     /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
         let row = &engine::clutter::CLUTTER[th.row];
-        row.item().map_or(row.gives.is_none(), |(item, n)| {
+        // (what a cut plant gives falls to the ground: bugs/2026-12-12_09-01-06)
+        row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
@@ -2560,6 +2574,24 @@ impl App {
             // (a late frame does not bunch the scoops up; a full bucket asks nothing and waits)
             self.scoop = Some(at.max(now - SCOOP_S) + SCOOP_S);
             self.bucket_once();
+        }
+    }
+
+    /// One of the food in hand eaten: told to the server, the food to the mouth and a few chews (bugs/2026-11-29_08-19-37).
+    fn eat_once(&mut self) {
+        self.link.send(ToServer::Eat);
+        self.ate_at = self.start.elapsed().as_secs_f64();
+        self.audio.play("eat", None, 1.0, 1.0, false);
+    }
+
+    /// Each frame: the place button held with food eats on, one an EAT_S, until full, let go or put away
+    /// (bugs/2026-12-12_09-28-24); a menu or the chat lets go.
+    pub(crate) fn eat_repeat(&mut self, now: f64) {
+        if self.menu.is_some() || self.texting() || self.dead.is_some() || !self.food_in_hand() {
+            self.eating = false;
+        }
+        if self.eating && eats_on(now - self.ate_at, self.vitals.1) {
+            self.eat_once();
         }
     }
 
@@ -2945,11 +2977,17 @@ impl App {
     /// hits.
     pub(crate) fn cracks(&mut self, now: f64) {
         let tool = self.hand_tool();
-        let (world, fx) = (&self.world, &mut self.fx);
+        let (world, fx, models) = (&self.world, &mut self.fx, &mut self.models);
+        models.cracks.clear();
         let share = |s: &Shape, held: f32| (held / edit::dig_time_with(world, s, tool).max(1e-3)).min(1.0);
         let mut draw = |s: &Shape, k: f32| {
-            for c in s.cells().filter(|c| BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
-                fx.crack(world, c, k);
+            for c in s.cells().filter(|c| world.models.contains_key(c) || BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
+                // a block drawn as a model cracks on the model itself, not on its whole cell (bugs/2026-12-12_09-12-53)
+                if world.models.contains_key(&c) {
+                    models.cracks.insert(c, k);
+                } else {
+                    fx.crack(world, c, k);
+                }
             }
         };
         if let Some(s) = self.hold.shape() {
@@ -3113,7 +3151,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && self.bench_left() {
             self.set_menu(None);
         }
-        // the ghost: red what a held dig takes, the plain outline what a held place fills; when nothing is held, white
+        // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
         let ghost = match (self.held, self.aim) {
             (Some((dig, at, _)), Some((hit, before))) => {
@@ -3130,11 +3168,13 @@ impl App {
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         self.scoop_repeat(self.start.elapsed().as_secs_f64());
+        self.eat_repeat(self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
-            let colour = if held && dig { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
+            // red only over a shape of more than one block: one being mined keeps it plain (bugs/2026-12-12_08-59-41)
+            let colour = if held && dig && s.min != s.max { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
@@ -3142,7 +3182,7 @@ impl App {
         let ghost = ghost.filter(|_| thing.is_none());
         let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
-        // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
+        // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
         let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
@@ -3152,7 +3192,7 @@ impl App {
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
         if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
-            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
+            let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
@@ -3216,15 +3256,16 @@ impl App {
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
-            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
-            // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
+            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; the core
+            // too cold, frost; too hot, an orange glow (`body::core_edge`, not the air felt: bugs/2026-12-12_09-12-18)
             let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
             let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
             let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
             hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
-            if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
-                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
-                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * ((f.temp as f32 - 35.0) / 12.0).clamp(0.0, 1.0));
+            if self.dead.is_none() {
+                let (cold, hot) = crate::body::core_edge(self.core.0 as f32 / 10.0);
+                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * cold);
+                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * hot);
             }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());

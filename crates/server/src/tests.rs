@@ -2410,6 +2410,12 @@ fn take_once(s: &mut Server, l: &Link<ToServer, ToClient>, seq: u32, at: Block) 
     (got.contains(&ToClient::Done { seq, ok: true }), got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.iter().any(|e| e.0 == at))))
 }
 
+/// How many of `item` lie on the ground, with none of it in the first player's slots.
+fn fallen(s: &Server, item: u16) -> u32 {
+    assert_eq!(items::count(&s.clients[0].slots, item), 0, "in the slots at once");
+    lying(s).iter().flatten().filter(|st| st.item == item).map(|st| st.n as u32).sum()
+}
+
 /// No plant stands on a column that holds a pick-up in any season (ADR 0147, `clutter::stands`; the mesher draws none
 /// there): the cut's air edit would hide the pick-up for good. `c.plant` is the roll's, before that rule: the stone is
 /// taken and nothing is left to cut; where the pick-up is out in another season there is nothing now. No plant
@@ -2481,7 +2487,7 @@ fn reeds_in_water_are_cut_and_the_water_is_unchanged() {
     assert!(before.0[4].is_some(), "water over the reeds' cell");
     let (fibre, n) = CLUTTER[engine::clutter::thing_at(&s.world, at, 0.0, engine::clutter::VEGETATION[2], false, |_, _| true).unwrap().row].item().unwrap();
     assert_eq!(take_once(&mut s, &l, 1, at), (true, true), "the reeds are cut");
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     assert_eq!(around(&s), before, "the water in and around the cell is as it was");
     assert!(s.world.water.awake() <= awake, "nothing woken: {} awake, {awake} before", s.world.water.awake());
 }
@@ -2534,13 +2540,13 @@ fn a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save() {
     assert_eq!(events(&got), vec![Event::Edit { at, was: engine::blocks::AIR, now: engine::blocks::AIR, by: Some(by) }, Event::Taken { at, row: th.row as u16, by }], "{got:?}");
     let first = |p: &dyn Fn(&ToClient) -> bool| got.iter().position(p).unwrap();
     assert!(first(&|m| matches!(m, ToClient::Events(_))) < first(&|m| matches!(m, ToClient::Edits(v) if v.contains(&(at, engine::blocks::AIR)))));
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     assert!(drain(&l2).iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(at, engine::blocks::AIR)))), "the other player is sent the cut");
     assert!(thing_at(&s.world, at, 0.0, veg, false, |_, _| true).is_none(), "nothing left to cut");
     l.send(ToServer::Take { seq: 2, at });
     s.tick();
     assert!(drain(&l).contains(&ToClient::Done { seq: 2, ok: false }), "a second cut takes nothing");
-    assert_eq!(items::count(&s.clients[0].slots, fibre), n as u32);
+    assert_eq!(fallen(&s, fibre), n as u32, "on the ground, not in the slots");
     let path = std::env::temp_dir().join(format!("technoape-fibre-{}.sav", std::process::id()));
     s.snapshot().write(&path).unwrap();
     let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
@@ -4495,6 +4501,39 @@ fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
     s.tick();
     let told = drain(l).iter().rev().find_map(|m| if let ToClient::Animals { seen, .. } = m { seen.iter().find(|a| a.id == deer).copied() } else { None });
     assert_eq!(told.map(|a| a.hurt), Some(engine::net::hurt_share(1, health)), "the deer's hurt is sent");
+}
+
+/// bugs/2026-12-12_09-26-31: a blow throws the one it hits off it, the animal a player strikes and the player a wolf
+/// bites; a point of health lost to anything else throws nobody.
+#[test]
+fn a_blow_knocks_back_the_one_it_hits() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    for _ in 0..20 {
+        s.tick();
+    }
+    let feet = s.clients[0].phys.pos;
+    let d = (feet - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    let clock = s.herds.clock;
+    let at = |m: f64| (d + fwd * m / s.world.bodies[0].radius).normalize();
+    let (near, by) = (at(2.0), at(1.0));
+    let deer = s.herds.add(&s.world, "deer", near, DVec3::X, clock).unwrap();
+    l.send(ToServer::Hit(deer));
+    s.tick();
+    let off = s.herds.find(deer).unwrap().p.vel.dot(fwd);
+    assert!(off > 1.0, "the deer is thrown off at {off} m/s");
+    s.herds.remove_where(|_| true);
+    s.clients[0].vitals.hurt(1, || "hunger".into());
+    s.tick();
+    assert!(s.clients[0].phys.vel.length() < 0.5, "hunger throws nobody: {}", s.clients[0].phys.vel);
+    let wolf = s.herds.add(&s.world, "wolf", by, -fwd, s.herds.clock).unwrap();
+    s.herds.strike(&s.world, wolf, 1, feet, s.herds.clock);
+    let thrown = (0..60).map(|_| { s.tick(); -s.clients[0].phys.vel.dot(fwd) }).fold(0.0, f64::max);
+    assert!(s.clients[0].vitals.health < vitals::MAX - 1, "bitten");
+    assert!(thrown > 2.0, "the player is thrown off the wolf at {thrown} m/s");
 }
 
 /// Fish (the developer, 2026-11-29): a killed fish leaves its row's `meat_item`, raw fish, not raw meat.

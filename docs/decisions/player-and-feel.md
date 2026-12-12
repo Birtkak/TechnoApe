@@ -368,8 +368,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   is gone).
 - Alternatives rejected: a friend's draft (2026-11-25: 0-100 float vitals, its own journal and death cost, Rust-coded
   berry spawns) duplicated `Vitals`, the data journal and the clutter that already lays berries.
-- Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal,
-  holding the button to eat on; the creatures that give meat (the next step: hurting animals). Known: a save
+- Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal; the creatures that give meat (the next step: hurting animals). Known: a save
   from before 0210 left starving at the old floor (hunger 0, health 1) dies about 10 s after the load unless it eats;
   a food eaten at 19.9 hunger is spent for 0.1 point, and a right click at full hunger does nothing, unsaid.
 
@@ -1076,6 +1075,26 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
   to the spawn keeping what it held) [0041]. (Superseded by later versions; see multiplayer-saves-and-data.md.)
 - Luna's chunk tree: roots come from the power of two in its columns (1664 is 13 x 128): kept, no column count near 3.7
   has a small odd part; a root grid that can coarsen past the power of two is a follow-up [0041].
+
+### Play-test fixes of 2026-12-12 morning [0457, 2026-12-12]
+The developer's F9 reports of 08:59 to 09:30 UTC, each a call of taste or a rule:
+- **A blow knocks back** (`phys::knock`): an animal hit, and a player bitten, is thrown away from the one that struck
+  it, `herds::KNOCK` 5 m/s, less for a large animal. Not swimmers, not someone seated, and never from a fall, hunger or
+  the weather.
+- **Held eating**: the place button held with food in hand eats one after another (`play::eats_on`) until hunger is full.
+- **The screen's cold and hot edge** follows the body's core (`body::core_edge`), seen from half a degree before it
+  harms; the felt air alone no longer draws it.
+- **The outline** is red only for a held dig shape of more than one block. **Cracks** on a block drawn as a model lie on
+  the model's own pixels (`models.rs` `cracks`, shader_models.wgsl `model_cracked`), not on a cube round it.
+- **A cut plant's yield falls to the ground** as a dropped stack; it no longer goes straight into the pack, and a full
+  pack no longer stops the cut. Loose pick-ups still go into the pack.
+- **A gain is heard** (`inventory::gained`): one, a few (2 to 7) or many (8 and more) at once have a sound each.
+- **Wind on effects**: a row of `data/effects.toml` has `wind`, its share of the air's motion (0 to 1, 1 when left out);
+  flames 0.12, smoke 0.4, a torch's flame 0.06. A campfire's light stands at its flames' middle (a model's `light`
+  point), since a light on the ground only grazed it.
+- **More copper at the surface, in smaller pieces**: copper gravel 160 bodies of 300 blocks (40 of 500) with nuggets
+  lying over it, copper caps 48 of 1500 (12 of 4000). Bodies are worked out from the data, not kept in a save, so this
+  moves copper in existing worlds too; client and server must be of one build.
 
 ### Idle: a resting breath, animals looking about [0270, 2026-11-28]
 Standing still, the first-person head rises and falls with a slow breath: 2.5 mm either way, a breath every 4.2 s, a

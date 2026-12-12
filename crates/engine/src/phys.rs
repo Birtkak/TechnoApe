@@ -129,6 +129,16 @@ impl Player {
     }
 }
 
+/// The knock of a blow from `from`: `p` thrown off it along the ground at `by` m/s and half as fast up
+/// (bugs/2026-12-12_09-26-31). Only for a hit by someone: a fall, hunger or the weather throws nobody.
+pub fn knock(world: &World, p: &mut Player, from: DVec3, by: f64) {
+    let up = up(world, p.pos);
+    let away = tangent(p.pos - from, up, -p.fwd);
+    // (its own speed along the ground gives way to the blow's, so a runner is stopped, not only slowed)
+    p.vel = up * p.vel.dot(up).max(by * 0.5) + away * by;
+    p.on_ground = false;
+}
+
 /// Up at a point and the pull's strength (m/s^2): against all the bodies' gravity added up (ADR 0024).
 pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
     let g = world.gravity(p);

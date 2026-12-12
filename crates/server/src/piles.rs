@@ -887,7 +887,7 @@ impl Server {
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
     /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. Where
     /// none lies it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
-    /// the most Vegetation any client draws: what it gives must fit, and the cell is written as air, an edit that
+    /// the most Vegetation any client draws: what it gives falls there, and the cell is written as air, an edit that
     /// hides the column's clutter for everyone and in the save. It is sent at once, not through the tick's
     /// `changed`: air stays air, so no water is regapped or woken and nothing falls.
     pub(super) fn take(&mut self, i: usize, at: Block) -> bool {
@@ -907,12 +907,17 @@ impl Server {
             let Some((item, _)) = row.item() else { return false };
             // (a wild crop gives 1 to 3, by the thing's own roll)
             let n = row.count(th.h);
-            let mut slots = c.slots.clone();
-            if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
-                return false;
+            if row.kind == Kind::Plant {
+                // what a cut plant gives falls where it stood, as a dug block does (bugs/2026-12-12_09-01-06)
+                self.lay(at, items::stacks(item, n as u32).collect(), (0, 0));
+            } else {
+                let mut slots = c.slots.clone();
+                if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+                    return false;
+                }
+                let c = &mut self.clients[i];
+                (c.slots, c.inv_dirty) = (slots, true);
             }
-            let c = &mut self.clients[i];
-            (c.slots, c.inv_dirty) = (slots, true);
             *self.item_made.entry(item).or_default() += n as i64;
         } else if row.kind == Kind::Plant {
             return false;

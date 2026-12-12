@@ -252,6 +252,18 @@ def bush(leaf, berry, seed):
     return p
 
 
+def berry(seed):
+    """A ripe berry: round in its shading, lit at the top left with a glint, dark at its foot."""
+    def p(face, x, y, w, h):
+        dx, dy = (x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2)
+        if face == "bottom":
+            return R("berry", 1.5)
+        if (x, y) == (1, 1) and face != "top":
+            return R("berry", 7)
+        return R("berry", (5.2 if face == "top" else 4.2) - 1.3 * dx - 1.1 * dy + (rnd(seed, face, x, y) - 0.5) * 0.6)
+    return p
+
+
 def leaf(ramp, seed):
     """A fallen leaf: lit toward its top-left rim, a vein down the middle in shade."""
     def p(face, x, y, w, h):
@@ -666,6 +678,11 @@ part = "body"
 at = [4, 1, 4]
 
 [[point]]
+name = "light"
+part = "body"
+at = [4, 6, 4]
+
+[[point]]
 name = "chimney"
 part = "body"
 at = [4, 3.5, 4]
@@ -675,7 +692,7 @@ at = [4, 3.5, 4]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
 sound = "fire"
-light = { point = "flame", colour = "lamp", strength = 2.0 }
+light = { point = "light", colour = "lamp", strength = 3.5 }
 """, encoding="utf-8")
     return files
 
@@ -774,23 +791,26 @@ def woodwork():
     # the door and its open twin are drawn by tools/paint_building.py since 2026-12-09 (the look pass)
     # the bed (ADR 0287): a low plank frame, a woven fibre mattress whose top is the seat's height (phys::SEAT_H,
     # 0.45 m: 14.4 px), and a headboard at -z; till now drawn as a planks cube a metre high
-    m = Model("bed", w=128)
-    for k, (x, z) in enumerate([(1, 1), (28, 1), (1, 28), (28, 28)]):
+    # two cells long since 2026-12-12, as it lies placed (`bed_halves`): the item's picture read as a square box
+    m = Model("bed", w=256)
+    for k, (x, z) in enumerate([(1, -15), (28, -15), (1, 44), (28, 44)]):
         m.box((x, 0, z), (3, 6, 3), wood(("bed leg", k)))
-    m.box((0, 6, 0), (32, 4, 32), wood("bed frame", 8))
-    m.box((1, 10.4, 4), (30, 4, 27), weave("mattress", "reed"))
-    m.box((0, 10, 0), (32, 12, 3), wood("headboard"))
+    m.box((0, 6, -16), (32, 4, 64), wood("bed frame", 8))
+    m.box((1, 10.4, -14), (30, 4, 59), weave("mattress", "reed"))
+    m.box((5, 14.4, 35), (22, 4, 9), weave("pillow", "reed"))
+    m.box((0, 10, -16), (32, 6, 2), wood("footboard"))
+    m.box((0, 10, 45), (32, 14, 3), wood("headboard"))
     written += m.write("log", "a low plank bed, a woven fibre mattress, a headboard")
     block_model("bed", "", "0287")
     # the fibre bedroll (the developer, 2026-12-09): a pallet of bundled fibre laid on the ground, its top the seat's
     # height (14.4 px), a rolled fibre pillow at the head (-z); woven reed and grass, no wood
-    m = Model("fibre bedroll", w=128)
-    m.box((3, 0, 1), (26, 12, 30), weave("bedroll pallet", "reed"))
-    m.box((2, 11.4, 2), (28, 3, 28), weave("bedroll cover", "reed"))
-    m.box((6, 14.4, 2), (20, 4, 7), weave("bedroll pillow", "reed"))
-    for k, z in enumerate([13, 24]):  # twine tied round the bundle
-        m.box((1.5, 0.02, z), (29, 15, 2), rock("twig", ("bedroll tie", k)))  # off the pallet's bottom face
-    written += m.write("log", "a fibre bedroll: a thick woven pallet on the ground, a rolled pillow")
+    # (two cells long and thin since 2026-12-12, as it lies placed: `bedroll_halves`)
+    m = Model("fibre bedroll", w=256)
+    m.box((2, 0, -16), (28, 4, 62), weave("bedroll mat", "reed"))
+    m.box((5, 4, 37), (22, 4, 8), weave("bedroll pillow", "reed"))
+    for k, z in enumerate([-10, 6, 26]):  # twine tied round the mat, off its bottom face
+        m.box((1.5, 0.02, z), (29, 4, 2), rock("twig", ("bedroll tie", k)))
+    written += m.write("log", "a fibre bedroll: a thin woven mat two cells long, a rolled pillow")
     block_model("fibre bedroll", "", "2026-12-09 recipe calls")
     return written + bed_halves() + bedroll_halves()
 
@@ -1503,7 +1523,7 @@ def make():
     # sizes that read from standing height (bug 2026-11-13_14-24-52, ADR 0099): a fallen branch 0.6-0.9 m with a
     # side twig, stones 0.2-0.35 m
     m = Model("twigs")
-    for k, (x, z, n, w, t) in enumerate([(3, 12, 28, 2, 20), (9, 20, 20, 2, -35), (14, 6, 12, 1, 70)]):
+    for k, (x, z, n, w, t) in enumerate([(3, 12, 28, 4, 20), (9, 20, 20, 3, -35), (14, 6, 12, 2, 70)]):
         m.box((x, 0, z), (n, w, w), rock("twig", ("twig", k)), (0, t, 0))
     written += m.write("log", "a fallen branch and sticks crossing")
     for alt, stones in enumerate([[(6, 8, 10, 5, 8), (19, 16, 7, 4, 7), (12, 22, 5, 3, 4)], [(8, 10, 11, 6, 9), (21, 7, 6, 3, 5)]]):
@@ -1516,20 +1536,28 @@ def make():
                 m.box((x + 1, low, z + 1), (sx - 2, sy - low, sz - 2), stone(("pebble", alt, k, "cap")), (0, 25 * k, 0))
         written += m.write("stone", "a few stones")
     m = Model("stick")
-    m.box((3, 1, 15), (26, 2, 2), rock("twig", "stick"), (0, 15, 4))
+    m.box((3, 1, 14), (26, 4, 4), rock("twig", "stick"), (0, 15, 4))
     written += m.write("log", "one stick, lying tilted")
     m = Model("loose stone")
     for k, (x, y, z, sx, sy, sz) in enumerate([(10, 0, 10, 12, 4, 10), (11, 4, 11, 10, 2, 8), (13, 6, 12, 6, 1, 5)]):
         m.box((x, y, z), (sx, sy, sz), stone(("stone", k), moss=0.5 if k == 2 else 0.25), (0, 20, 0))
     written += m.write("stone", "a stone of two fists, tilted")
     m = Model("mushroom")
-    m.box((15, 0, 15), (2, 4, 2), rock("mushroom stem", "stem", 1.0))
-    m.box((13, 4, 13), (6, 2, 6), cap("mushroom cap", "mushroom stem", "cap"))
+    # (twice its first size: bugs/2026-12-12_09-19-14)
+    m.box((14, 0, 14), (4, 7, 4), rock("mushroom stem", "stem", 1.0))
+    m.box((10, 7, 10), (12, 3, 12), cap("mushroom cap", "mushroom stem", "cap"))
+    m.box((12, 10, 12), (8, 2, 8), cap("mushroom cap", "mushroom stem", "cap top"))
     written += m.write("coral", "a stem under a red cap")
-    m = Model("berries")
+    m = Model("wild berries")
     for turn in (0, 90):
         m.box((9, 0, 16), (14, 10, 0), bush("berry bush", "berry", turn), (0, turn, 0))
     written += m.write("shrub", "a low bush with red berries")
+    # the berries themselves, in hand and slot: no bush (bugs/2026-12-12_09-24-59)
+    m = Model("berries")
+    for k, (x, y, z) in enumerate([(9, 0, 10), (17, 0, 11), (12, 0, 17), (13, 5.5, 13)]):
+        m.box((x, y, z), (6, 6, 6), berry(("berry", k)), (0, 17 * k, 0))
+        m.box((x + 2, y + 6, z + 2), (2, 1, 2), rock("berry bush", ("berry leaf", k)), (0, 17 * k, 0))
+    written += m.write("coral", "four red berries in a heap", item=0.75)
     # plant fibre (ADR 0147): an item only, cut from grass, ferns and reeds; a bundle of stems, tied
     m = Model("plant fibre")
     for k, (z, t) in enumerate([(13, -14), (15, 2), (17, 16), (19, -4)]):

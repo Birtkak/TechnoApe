@@ -196,6 +196,10 @@ pub(crate) struct App {
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
     pub(crate) scoop: Option<f64>,
+    /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
+    pub(crate) inv_told: bool,
+    /// The place button held with food: it eats on (`eat_repeat`).
+    pub(crate) eating: bool,
     pub(crate) digs: Vec<(u32, Shape, f32, f32, f64, f64)>,
     /// fxedit=: cells to change and when (seconds after loading), soonest last.
     pub(crate) fx_edits: Vec<(f64, Block, u16)>,

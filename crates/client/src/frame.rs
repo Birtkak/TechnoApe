@@ -581,6 +581,12 @@ impl App {
                         let first = self.steps.front().map_or(u32::MAX, |s| s.0);
                         self.jetted.retain(|s| *s >= first);
                         engine::items::jetted_since(&mut slots, self.jetted.len());
+                        // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
+                        // window's moves and crafts bring, nor the first slots told
+                        let came = if self.menu.is_some() || self.creative || !std::mem::replace(&mut self.inv_told, true) { 0 } else { crate::inventory::gained(&self.inv, &slots) };
+                        if came > 0 {
+                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        }
                         self.inv = slots;
                     }
                 }

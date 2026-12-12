@@ -110,6 +110,9 @@ impl Herd {
     }
 }
 
+/// How fast a blow throws the one it hits, m/s: an animal of scale 1 and a bitten player.
+pub const KNOCK: f64 = 5.0;
+
 /// A creature kind the server needs: its speeds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kind {
@@ -321,13 +324,13 @@ impl Herds {
     /// passes `clock`); it is one more after.
     /// The bites of this tick (ADR 0211): the player's place in `players` and the biter's kind. Every player
     /// may be bitten; `tick_with` says which.
-    pub fn tick(&mut self, world: &World, players: &[(DVec3, DVec3)], tick: u64, dt: f64) -> Vec<(usize, u16)> {
+    pub fn tick(&mut self, world: &World, players: &[(DVec3, DVec3)], tick: u64, dt: f64) -> Vec<(usize, u16, DVec3)> {
         self.tick_with(world, players, &[], tick, dt)
     }
 
     /// `tick` where only the players whose `prey` is true can be bitten (alive, in survival; the review of
     /// 0211: a creative or dead one beside took the bite); an empty `prey` is every player.
-    pub fn tick_with(&mut self, world: &World, players: &[(DVec3, DVec3)], prey: &[bool], tick: u64, dt: f64) -> Vec<(usize, u16)> {
+    pub fn tick_with(&mut self, world: &World, players: &[(DVec3, DVec3)], prey: &[bool], tick: u64, dt: f64) -> Vec<(usize, u16, DVec3)> {
         let mut bites = Vec::new();
         for (feet, _) in players {
             self.wake(world, *feet, tick);
@@ -371,7 +374,7 @@ impl Herds {
                     let near = players.iter().enumerate().filter(|(k, _)| prey.get(*k).copied().unwrap_or(true)).map(|(k, (feet, _))| (k, (*feet - a.p.pos).length())).filter(|(_, d)| *d < BITE_RANGE).min_by(|x, y| x.1.total_cmp(&y.1));
                     if let Some((k, _)) = near.filter(|_| tick >= w.bite) {
                         w.bite = tick + BITE_EVERY;
-                        bites.push((k, a.kind));
+                        bites.push((k, a.kind, a.p.pos));
                     }
                 }
             }
@@ -437,7 +440,7 @@ impl Herds {
         (a.p.pos + phys::up(world, a.p.pos) * 0.45 * s, 0.5 * s)
     }
 
-    /// Animal `id` struck for `points` of health by someone at `from` (ADR 0211). At its kind's health it dies
+    /// Animal `id` struck for `points` of health and knocked back (`phys::knock`) by someone at `from` (ADR 0211). At its kind's health it dies
     /// and is gone; hurt, one that bites charges for `CHARGE_TICKS`, any other flees from `from`, and the rest
     /// of its herd near it flee too.
     pub fn strike(&mut self, world: &World, id: u32, points: u8, from: DVec3, tick: u64) -> Struck {
@@ -467,6 +470,10 @@ impl Herds {
             if a.id == id {
                 // its voice: the client plays it when the count changes
                 a.call = a.call.wrapping_add(1);
+                // thrown off the blow, the larger the less; a fish swims by its own rule
+                if !kind.swims {
+                    phys::knock(world, &mut a.p, from, KNOCK / kind.scale.max(1.0));
+                }
             }
         }
         Struck::Hurt
@@ -1240,7 +1247,7 @@ mod tests {
             let me = h.find(id).unwrap().p.pos + phys::tangent(DVec3::X, phys::up(&w, at), DVec3::Y) * 1.0;
             bites.extend(h.tick(&w, &[(me, DVec3::ZERO)], t, 0.0));
         }
-        assert_eq!(bites, vec![(0, boar), (0, boar)], "a bite every {BITE_EVERY} ticks");
+        assert_eq!(bites.iter().map(|b| (b.0, b.1)).collect::<Vec<_>>(), [(0, boar), (0, boar)], "a bite every {BITE_EVERY} ticks");
         let far = at + DVec3::Y * 200.0;
         assert!(h.tick(&w, &[(far, DVec3::ZERO)], 2 + BITE_EVERY * 2, 0.0).is_empty(), "nobody near, no bite");
         // saved and loaded, the wound is there; an old save without wounds still loads

@@ -3,7 +3,8 @@
 # `count`: particles per event, times the settings' Particles scale (few 0.5, normal 1, many 2).
 # `start`: point (the event's point), block (anywhere in its cell), faces (on its cell's faces).
 # `speed`: m/s, from .. to, in a random direction; `up`: m/s more along the body's up.
-# `gravity`: times the Earth's pull, 9.81 m/s² (radial; not Terra's heavier phys::G); `drag`: 1/s.
+# `gravity`: times the Earth's pull, 9.81 m/s² (radial; not Terra's heavier phys::G); `drag`: 1/s;
+# `wind`: the share of the wind that drag feels, 0 to 1 (1 left out).
 # `ground`: none, stop (lands and lies), bounce (then lies), die (and plays `then` there), pile (bounces, then
 # lies in a 12.5 cm cell of the fine lattice, on the chips already there, rolling off a step of two; ADR 0078).
 # `life`: s, from .. to. `size`: the edge in m (for `block`, a share of the cell), from .. to;
@@ -209,6 +210,7 @@ up = 0.4
 gravity = 0.0
 rise = 1.2
 drag = 1.5
+wind = 0.12
 life = [0.45, 0.8]
 size = [0.1, 0.2]
 size_curve = [[0.0, 0.6], [0.25, 1.0], [1.0, 0.15]]
@@ -227,6 +229,7 @@ speed = [0.2, 0.6]
 up = 1.2
 gravity = 0.15
 drag = 0.6
+wind = 0.4
 life = [1.0, 2.0]
 size = [0.025, 0.04]
 shrink = 0.3
@@ -247,6 +250,7 @@ gravity = 0.0
 rise = 0.6
 spread = 0.08
 drag = 0.5
+wind = 0.4
 life = [2.5, 4.0]
 size = [0.3, 0.5]
 size_curve = [[0.0, 0.2], [0.12, 0.5], [0.4, 1.1], [1.0, 2.2]]
@@ -271,6 +275,7 @@ up = 0.5
 gravity = 0.0
 rise = 2.2
 drag = 1.5
+wind = 0.2
 life = [0.45, 0.9]
 size = [0.26, 0.46]
 size_curve = [[0.0, 0.6], [0.25, 1.0], [1.0, 0.15]]
@@ -298,8 +303,9 @@ up = 0.15
 gravity = 0.0
 rise = 0.6
 drag = 2.0
+wind = 0.06
 life = [0.3, 0.5]
-size = [0.07, 0.12]
+size = [0.1, 0.17]
 size_curve = [[0.0, 0.7], [0.2, 1.0], [1.0, 0.1]]
 look = "square"
 gradient = [[0.0, "lamp"], [0.35, "copper"], [0.8, "copper dark"], [1.0, "stone dark"]]

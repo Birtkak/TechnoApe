@@ -316,7 +316,7 @@ impl ApplicationHandler for App {
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
-                    self.scoop = None;
+                    (self.scoop, self.eating) = (None, false);
                     self.dig_again = false;
                     self.held = None;
                     self.looking = false;
@@ -1027,6 +1027,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dig_again: false,
         repeat: None,
         scoop: None,
+        eating: false,
+        inv_told: false,
         digs: Vec::new(),
         fx_edits,
         pours,
