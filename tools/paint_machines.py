@@ -1618,25 +1618,26 @@ def windings(key, across=False):
 
 
 def strapped_cable(name, joint, width, thick, note):
-    """A cable as a flat strap through the cell: a cloth joint with a copper band, a strap to every electric
-    block, and a copper lug where it meets it. Narrower and flatter than a pipe, so a wire and a pipe read apart."""
+    """A cable as a flat strap through the cell: a cloth joint, a strap to every electric block, and a copper
+    terminal only at a run's end (the model's `end` part, shown when the opposite side is joined)."""
     m = Parts(name)
     cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
     copper = lambda key: pc.metal(("cable", key), ramp="copper nugget")
     j = joint
     m.box((16 - j / 2, 16 - j / 2, 16 - j / 2), (j, j, j), cloth("joint"))
-    m.box((15 - j / 2, 14.5, 15 - j / 2), (j + 2, 3, j + 2), copper("splice"))
     w, t = width, thick
-    for side, arm_at, arm_size, lug_at, lug_size in [
-            ("+x", (20, 16 - t / 2, 16 - w / 2), (12, t, w), (32, 16 - (t + 2) / 2, 16 - (w + 2) / 2), (1, t + 2, w + 2)),
-            ("-x", (0, 16 - t / 2, 16 - w / 2), (12, t, w), (-1, 16 - (t + 2) / 2, 16 - (w + 2) / 2), (1, t + 2, w + 2)),
-            ("+y", (16 - w / 2, 20, 16 - t / 2), (w, 12, t), (16 - (w + 2) / 2, 32, 16 - (t + 2) / 2), (w + 2, 1, t + 2)),
-            ("-y", (16 - w / 2, 0, 16 - t / 2), (w, 12, t), (16 - (w + 2) / 2, -1, 16 - (t + 2) / 2), (w + 2, 1, t + 2)),
-            ("+z", (16 - w / 2, 16 - t / 2, 20), (w, t, 12), (16 - (w + 2) / 2, 16 - (t + 2) / 2, 32), (w + 2, t + 2, 1)),
-            ("-z", (16 - w / 2, 16 - t / 2, 0), (w, t, 12), (16 - (w + 2) / 2, 16 - (t + 2) / 2, -1), (w + 2, t + 2, 1))]:
+    end = 6 if j <= 8 else 8
+    for side, arm_at, arm_size, end_at, end_size in [
+            ("+x", (20, 16 - t / 2, 16 - w / 2), (12, t, w), (16 + j / 2, 16 - end / 2, 16 - end / 2), (2, end, end)),
+            ("-x", (0, 16 - t / 2, 16 - w / 2), (12, t, w), (16 - j / 2 - 2, 16 - end / 2, 16 - end / 2), (2, end, end)),
+            ("+y", (16 - w / 2, 20, 16 - t / 2), (w, 12, t), (16 - end / 2, 16 + j / 2, 16 - end / 2), (end, 2, end)),
+            ("-y", (16 - w / 2, 0, 16 - t / 2), (w, 12, t), (16 - end / 2, 16 - j / 2 - 2, 16 - end / 2), (end, 2, end)),
+            ("+z", (16 - w / 2, 16 - t / 2, 20), (w, t, 12), (16 - end / 2, 16 - end / 2, 16 + j / 2), (end, end, 2)),
+            ("-z", (16 - w / 2, 16 - t / 2, 0), (w, t, 12), (16 - end / 2, 16 - end / 2, 16 - j / 2 - 2), (end, end, 2))]:
         m.part(f"link{side}", [4, 4, 4])
         m.box(arm_at, arm_size, cloth(side))
-        m.box(lug_at, lug_size, copper(("lug", side)))
+        m.part(f"end{side}", [4, 4, 4])
+        m.box(end_at, end_size, copper(("end", side)))
     return m.write("copper", note)
 
 
@@ -1727,7 +1728,8 @@ def copper_pipe():
     m = Parts("copper pipe")
     copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
     m.box((9, 9, 9), (14, 14, 14), copper("joint"))
-    m.box((15, 23, 15), (2, 2, 2), lambda face, x, y, w, h: pc.R("glint", 5.5 + 0.5 * pc.rnd("pipe lamp", face, x, y)))
+    m.box((14, 23, 14), (4, 2, 4), pc.metal("pipe gauge", ramp="bronze"))
+    m.box((15, 25, 15), (2, 1, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.0))
     for side, arm_at, collar_at, outer in [
             ("+x", (20, 10, 10), (32, 9, 9), "+x"),
             ("-x", (0, 10, 10), (-1, 9, 9), "-x"),

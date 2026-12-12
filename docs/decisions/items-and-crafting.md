@@ -1718,23 +1718,26 @@ pipes look too much alike, make pipes chunkier and bigger as well."
   the quick stand run; no new model, state, pipeline or shader. Looked at in the Studio's 3/4 sheet and a placed line at
   the spawn (`out/parts-after9.png`, `out/parts-final2-frame.png`).
 
-### Pipes and cables: bands, a state bead, terminals and worn casings [2026-12-12]
+### Pipes and cables: a band, a gauge, end terminals and worn casings [2026-12-12]
 The developer picked the next pass from the review list: the pipe's segmented look, the missing working states, the
 parts that read as plates, the repeated casing and the cable's clamp chain.
-- **Pipes**: the coupling is a 12 px dark band at the arm's own diameter (14 px lagged), not a plate; a glass bead on
-  the joint shows the line's `filled` or `steam` state, set from `ToClient::Pipes` in `frame.rs` (a low ice light, or a
-  steam wisp and a white light). It shows that a pipe carries something, not a level; end caps, elbows and brackets
-  still need a run direction the model is not told.
-- **Cables**: the terminal lugs are one texel beyond the strap instead of three, so a line is a strap with thin copper
-  bands rather than a chain of clamps; the splice at the joint stays. Lugs only at machines need a neighbour-kind link
-  rule (the model's `link` parts know joined or not, not what joined).
+- **Pipes**: the coupling is a 12 px dark band at the arm's own diameter (14 px lagged), not a plate; a small bronze
+  pressure gauge on the joint (a dark face, not a white bead) shows the line's `filled` or `steam` state, set from
+  `ToClient::Pipes` in `frame.rs` (a low ice light, or a steam wisp and a white light). It shows that a pipe carries
+  something, not a level; end caps, elbows and brackets still need a run direction the model is not told.
+- **Cables**: a cable is one cloth strap through the cell, with no splice or clamp between blocks. A copper terminal
+  is drawn only at an open run's end: a new `end` link part, shown when that side is open, its opposite is joined and
+  only one side is joined, so a long line has copper only at its two ends (and a T or a corner has none). A cable
+  ending at a machine still has no terminal on the machine's side; that needs a neighbour-kind link rule (the model's
+  `link` parts know joined or not, not what joined).
 - **Parts**: the generator has a terminal on each side (±x/±y) and a cross fan on each end (±z) with a `working` clip;
   the shaft's end has a dark keyway; the safety valve's lever and red weight are a part that lifts on its `working`
   state; `boiler casing` has three variants (clean, sooty foot, worn scratch), the model's parts using the clean one.
 - **Checks**: `models::tests::no_two_boxes_share_a_face` passes (it caught the fan/terminal and band overlaps),
-  `cargo check -p client` passes, `technoape-studio check=1` ok, and a placed pipe/cable line is readable at the spawn
-  (`out/parts-v2-scene-frame.png`). The pipe bead is the first state look; a real fill level, cable heat glow and
-  machine-only lugs remain.
+  `models::tests::a_cable_terminal_shows_only_at_an_open_end` passes, `cargo check -p client` passes,
+  `technoape-studio check=1` ok. Still open: a real fill level, cable heat glow and machine-side terminals. The new
+  end rule is tested, but the rebuilt client's `stand` `at=`/`place=` did not take while another session's UI changes
+  sat uncommitted, so a placed line is not yet read with it; refresh `build/` and look.
 
 ### Cable runs as a graph: a flow a run, copper's loss, a dynamo asked for a share, the stores' charge saved [0438, 2026-12-10]
 Line 2 of part 5 of `docs/plans/power.md` (research E3, `networks.md` "Wires"; solver from `prototypes/wire-rings`).

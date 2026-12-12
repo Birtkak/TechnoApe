@@ -12,11 +12,6 @@ at = [12.0, 12.0, 12.0]
 size = [8, 8, 8]
 uv = [0, 0]
 
-[[part.boxes]]
-at = [11.0, 14.5, 11.0]
-size = [10, 3, 10]
-uv = [32, 0]
-
 [[part]]
 name = "link+x"
 parent = "body"
@@ -28,12 +23,20 @@ voxels = "."
 [[part.boxes]]
 at = [20.0, 14.0, 13.0]
 size = [12, 4, 6]
-uv = [72, 0]
+uv = [32, 0]
+
+[[part]]
+name = "end+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [32.0, 13.0, 12.0]
-size = [1, 6, 8]
-uv = [108, 0]
+at = [20.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [68, 0]
 
 [[part]]
 name = "link-x"
@@ -46,12 +49,20 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 14.0, 13.0]
 size = [12, 4, 6]
-uv = [0, 16]
+uv = [84, 0]
+
+[[part]]
+name = "end-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [-1.0, 13.0, 12.0]
-size = [1, 6, 8]
-uv = [36, 16]
+at = [10.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [0, 16]
 
 [[part]]
 name = "link+y"
@@ -64,12 +75,20 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 20.0, 14.0]
 size = [6, 12, 4]
-uv = [54, 16]
+uv = [16, 16]
+
+[[part]]
+name = "end+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.0, 32.0, 13.0]
-size = [8, 1, 6]
-uv = [74, 16]
+at = [13.0, 20.0, 13.0]
+size = [6, 2, 6]
+uv = [36, 16]
 
 [[part]]
 name = "link-y"
@@ -82,12 +101,20 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 0.0, 14.0]
 size = [6, 12, 4]
-uv = [102, 16]
+uv = [60, 16]
+
+[[part]]
+name = "end-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.0, -1.0, 13.0]
-size = [8, 1, 6]
-uv = [0, 32]
+at = [13.0, 10.0, 13.0]
+size = [6, 2, 6]
+uv = [80, 16]
 
 [[part]]
 name = "link+z"
@@ -100,12 +127,20 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 14.0, 20.0]
 size = [6, 4, 12]
-uv = [28, 32]
+uv = [0, 32]
+
+[[part]]
+name = "end+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.0, 13.0, 32.0]
-size = [8, 6, 1]
-uv = [64, 32]
+at = [13.0, 13.0, 20.0]
+size = [6, 6, 2]
+uv = [36, 32]
 
 [[part]]
 name = "link-z"
@@ -118,9 +153,17 @@ voxels = "."
 [[part.boxes]]
 at = [13.0, 14.0, 0.0]
 size = [6, 4, 12]
-uv = [82, 32]
+uv = [52, 32]
+
+[[part]]
+name = "end-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.0, 13.0, -1.0]
-size = [8, 6, 1]
-uv = [0, 48]
+at = [13.0, 13.0, 10.0]
+size = [6, 6, 2]
+uv = [88, 32]

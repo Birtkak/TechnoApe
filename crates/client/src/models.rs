@@ -70,10 +70,28 @@ pub struct Loaded {
 pub const LINKS: [(&str, [i32; 3]); 6] = [("link+x", [1, 0, 0]), ("link-x", [-1, 0, 0]), ("link+z", [0, 0, 1]), ("link-z", [0, 0, -1]), ("link+y", [0, 1, 0]), ("link-y", [0, -1, 0])];
 /// On a side's bit of `Loaded::links`: drawn while that side is not joined (a chute's funnel, its spout).
 pub const OPEN: u8 = 1 << 7;
+/// On a side's bit of `Loaded::links`: drawn at a run's end, when that side is open and its opposite is joined (a
+/// cable's terminal), so a line is one strap and only its ends differ.
+pub const END: u8 = 1 << 6;
 
 /// Whether what waits for `side` (`Loaded::links`) is drawn with the sides `joined`.
 pub fn shows(side: u8, joined: u8) -> bool {
-    side == 0 || (joined & side & !OPEN != 0) == (side & OPEN == 0)
+    if side == 0 {
+        return true;
+    }
+    let bit = side & 0x3f;
+    if side & END != 0 {
+        let opposite = 1 << match bit.trailing_zeros() {
+            0 => 1,
+            1 => 0,
+            2 => 3,
+            3 => 2,
+            4 => 5,
+            _ => 4,
+        };
+        return joined.count_ones() == 1 && joined & bit == 0 && joined & opposite != 0;
+    }
+    (joined & bit != 0) == (side & OPEN == 0)
 }
 
 /// How the name of a machine's interface ends (`multiblocks`, ADR 0455).
@@ -95,6 +113,9 @@ fn link_of(m: &Model, mut i: usize) -> u8 {
             }
             if name.strip_prefix("open").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
                 return 1 << k | OPEN;
+            }
+            if name.strip_prefix("end").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
+                return 1 << k | END;
             }
         }
         match m.up[i] {
@@ -2388,6 +2409,19 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
+    #[test]
+    fn a_cable_terminal_shows_only_at_an_open_end() {
+        let (px, nx) = (1 << 0, 1 << 1);
+        assert!(shows(px | END, nx), "open +x after a joined -x: its terminal");
+        assert!(!shows(px | END, 0), "nothing joins it: no run to end");
+        assert!(!shows(px | END, px), "the +x side itself joined: no terminal");
+        assert!(!shows(px | END, px | nx), "both ends joined: a middle, no terminal");
+        assert!(!shows(px | END, nx | 1 << 4), "a T has no open end: the opposite side is a wall");
+        assert!(shows(px, px), "a link side shows when joined");
+        assert!(shows(px | OPEN, 0), "an open side shows when nothing joins it");
+    }
 
     /// Family 6: a vane's turn points its +z into the wind, in the cell's own axes; a chimney cap smokes over a
     /// flame or a working cell down its flue, not through a plain block, not over a flame under water's place.
