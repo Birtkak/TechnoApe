@@ -1283,3 +1283,17 @@ licence = "Pixabay Content License"
 author = "spyderst"
 title = "door shut"
 id = "586825"
+
+[[credit]]
+name = "base.fire.roar.wav"
+source = "pixabay"
+licence = "CC0"
+author = ""
+title = ""
+
+[[credit]]
+name = "step.grass.8.wav"
+source = "pixabay"
+licence = "CC0"
+author = ""
+title = ""

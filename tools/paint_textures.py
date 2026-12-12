@@ -520,18 +520,36 @@ def lamp(rng, r):
     return c
 
 
-def riveted(rng, r):
-    """One steel plate a face: a calm grain, a bevel, and a row of rivets round its edge, each a lit head over its shadow."""
-    c = grain(rng, r, "sm", (0.4, 0.6), 8, 0.2)
+def riveted(rng, r, v=0):
+    """One steel plate a face: a calm grain, a lit top and left edge, a dark foot and right, a seam across
+    the middle with a lit lip, and rivets at its corners and along the seam, each a light head over its shadow.
+    Three variants: clean, sooty along the foot, and worn with bare scratches; a special part uses the clean one."""
+    c = grain(rng, r, "sm", (0.45, 0.55), 8, 0.25)
     for x in range(N):
         put(c, x, 0, r["l"])
         put(c, 0, x, r["l"])
         put(c, x, N - 1, r["d"])
         put(c, N - 1, x, r["d"])
-    for a in (2, 5, 9, 12):
-        for x, y in ((a, 2), (a, 12), (2, a), (12, a)):
+    for x in range(1, N - 1):
+        put(c, x, 8, r["d"])
+        put(c, x, 7, r["l"])
+    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12), (3, 8), (12, 8)):
+        put(c, x, y, r["L"])
+        put(c, x + 1, y, r["l"])
+        put(c, x, y + 1, r["s"])
+        put(c, x + 1, y + 1, r["d"])
+    if v == 1:  # soot gathering along the foot and one corner
+        for x, y in ((2, 14), (3, 13), (4, 14), (5, 13), (6, 14), (11, 2), (12, 2), (13, 3)):
+            put(c, x, y, r["d"])
+        for x in range(1, 7):
+            put(c, x, 15, r["d"])
+    elif v == 2:  # worn: a bare scratch and a rivet pulled out
+        for x, y in ((5, 7), (6, 6), (7, 6), (8, 5), (9, 4), (10, 4)):
             put(c, x, y, r["L"])
-            put(c, x + 1, y + 1, r["d"])
+        for x, y in ((6, 7), (7, 7), (8, 6), (9, 5)):
+            put(c, x, y, r["l"])
+        put(c, 12, 8, r["d"])
+        put(c, 13, 8, r["d"])
     return c
 
 
@@ -1834,7 +1852,7 @@ def build(pal, blocks):
     tex("lamp", 4, lambda g, v: lamp(g, R("lamp")))
     tex("blue lamp", 4, lambda g, v: lamp(g, R("blue lamp")))
     tex("copper", 3, lambda g, v: plate(g, R("copper")))
-    tex("boiler casing", 3, lambda g, v: riveted(g, R("boiler casing")))
+    tex("boiler casing", 3, lambda g, v: riveted(g, R("boiler casing"), v))
     out["boiler wall"] = out["boiler casing"]  # formed, it stays the casing it was (ADR 0450)
 
     # rocks: told apart by shape, not only by colour

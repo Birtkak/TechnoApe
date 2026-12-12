@@ -9,12 +9,12 @@ size = [6, 2, 5]
 floor = "grass"
 
 [[step]]
-text = "The crucible is a clay pot that melts ore into metal in a campfire and casts the metal into tool heads."
+text = "A crucible smelts ore in a campfire and casts metal in moulds."
 place = [{ at = [0, 0, 2], block = "workbench" }]
 callout = [{ at = [0, 0, 2], text = "a workbench: 3 x 3 crafting" }]
 
 [[step]]
-text = "At a workbench, five clay as a pot (a floor and two walls) make a raw crucible."
+text = "Make: 5 clay at a workbench to shape the raw crucible."
 place = [
     { at = [2, 0, 0], block = "clay" },
     { at = [4, 0, 0], block = "clay" },
@@ -23,29 +23,29 @@ place = [
 callout = [{ at = [3, 0, 1], from = ["5 clay"], to = ["raw crucible"] }]
 
 [[step]]
-text = "Fire it: in a lit campfire's In, at 500 C for 30 s, the raw crucible becomes the crucible. Carry it, or set it down: placed, it only stands."
+text = "Fire the raw crucible in a lit campfire at 500 C for 30 s."
 remove = [[2, 0, 0], [4, 0, 0], [2, 0, 1], [3, 0, 1], [4, 0, 1]]
 place = [{ at = [3, 0, 2], block = "campfire" }, { at = [1, 0, 2], block = "crucible" }]
 callout = [{ at = [3, 0, 2], from = ["raw crucible"], to = ["crucible"] }]
 
 [[step]]
-text = "Use the campfire with {place}: put the crucible in its Crucible slot. The second In and the Mould slot open, and the fire is banked round the pot to 1100 C."
+text = "Place it in the campfire's Crucible slot to unlock the second input and Mould slot."
 remove = [[1, 0, 2]]
 highlight = [[3, 0, 2]]
 
 [[step]]
-text = "Fuel it and light it with a bow drill and tinder. Its fire climbs 60 C a second, up to 1100 C with the crucible in, and burns its fuel whether or not there is work."
+text = "Add fuel and light the fire. With a crucible fitted, it heats to 1100 C."
 state = [{ at = [3, 0, 2], state = "working" }]
 callout = [{ at = [3, 0, 2], from = ["log"], text = "hot enough for copper" }]
 
 [[step]]
-text = "Malachite rubble melts into a copper ingot at 1085 C, copper gravel into a nugget; nine nuggets make an ingot. With the crucible in, the fire works metal only."
+text = "Smelt malachite rubble into copper at 1085 C. Nine copper nuggets make an ingot."
 callout = [{ at = [3, 0, 2], from = ["malachite rubble", "log"], to = ["copper ingot"] }]
 
 [[step]]
-text = "To cast a tool head, lay clay out in its shape at a workbench and fire that raw mould. Put the mould in the Mould slot: it is kept, and each cast gives one head."
+text = "Fire a shaped clay mould, then put it in the Mould slot. Moulds are reusable."
 callout = [{ at = [3, 0, 2], from = ["2 copper ingot", "pick head mould"], to = ["copper pick head"] }]
 
 [[step]]
-text = "With no fuel left its heat falls 30 C a second, back to the air's 20 C."
+text = "Without fuel, the fire cools back to air temperature."
 state = [{ at = [3, 0, 2], state = "" }]

@@ -595,6 +595,18 @@ pub struct Bank {
     /// What each row's takes were made of (the row, its bases' keys, its recordings' file times): a reload
     /// keeps the takes of a row whose key is the same.
     keys: Vec<u64>,
+    /// The folder the recordings were read from.
+    dir: Option<std::path::PathBuf>,
+}
+
+/// A row's recordings under `dir`: `<name>.wav` and `<name>.1.wav` to `.8.wav`.
+fn takes_files(dir: Option<&Path>, name: &str) -> Vec<std::path::PathBuf> {
+    dir.into_iter().flat_map(|d| std::iter::once(format!("{name}.wav")).chain((1..=8).map(|k| format!("{name}.{k}.wav"))).map(move |n| d.join(n))).filter(|p| p.exists()).collect()
+}
+
+/// The recordings in `files` as takes at `gain`; those that do not read are named in `errors`.
+fn recorded(files: &[std::path::PathBuf], gain: f32, errors: &mut Vec<String>) -> Vec<Clip> {
+    files.iter().filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok()).map(|c| Clip { data: c.data.iter().map(|s| s * gain).collect(), rate: c.rate, right: None }).collect()
 }
 
 /// A file's time and length, so a change to it is seen.
@@ -652,7 +664,7 @@ impl Bank {
                     .collect();
                 let Some(deps) = deps else { continue };
                 made = true;
-                let files: Vec<std::path::PathBuf> = dir.into_iter().flat_map(|d| std::iter::once(format!("{}.wav", r.name)).chain((1..=8).map(|k| format!("{}.{k}.wav", r.name))).map(move |n| d.join(n))).filter(|p| p.exists()).collect();
+                let files = takes_files(dir, &r.name);
                 let mut h = std::hash::DefaultHasher::new();
                 (format!("{r:?}"), &deps, files.iter().map(|f| (f, stamp(f))).collect::<Vec<_>>()).hash(&mut h);
                 keys[k] = h.finish();
@@ -660,11 +672,7 @@ impl Bank {
                     clips[k] = Some(o.clone());
                     continue;
                 }
-                let recorded: Vec<Clip> = files
-                    .iter()
-                    .filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok())
-                    .map(|c| Clip { data: c.data.iter().map(|s| s * r.gain).collect(), rate: c.rate, right: None })
-                    .collect();
+                let recorded = recorded(&files, r.gain, &mut errors);
                 let takes = if !recorded.is_empty() {
                     recorded
                 } else {
@@ -699,7 +707,7 @@ impl Bank {
         }
         // (only a row list `parse` never saw can be made from itself)
         let clips = clips.into_iter().zip(&rows).map(|(c, r)| c.unwrap_or_else(|| (errors.push(format!("sound '{}': made from itself", r.name)), silent()).1)).collect();
-        (Bank { rows, clips, bases, keys }, errors)
+        (Bank { rows, clips, bases, keys, dir: dir.map(Path::to_path_buf) }, errors)
     }
 }
 
@@ -781,8 +789,16 @@ fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, 
 
 /// For the Studio: every take of `r` as samples at `RATE`, made as the game makes them from the bank's
 /// rows and recordings (`r` itself need not be in the bank: an edited row), `skip` with one chain step off.
-/// Its own recordings are not used: this is the row as made in code.
+/// A row with recordings gives those (at `RATE`, at its gain), as the game plays them.
 pub fn render_row(bank: &Bank, r: &Row, skip: Option<usize>) -> Result<Vec<Vec<f32>>, String> {
+    let mut errors = Vec::new();
+    let takes = recorded(&takes_files(bank.dir.as_deref(), &r.name), r.gain, &mut errors);
+    if let Some(e) = errors.pop() {
+        return Err(e);
+    }
+    if !takes.is_empty() {
+        return Ok(takes.iter().map(|c| if c.rate == RATE { c.data.to_vec() } else { chain::resample(&c.data, c.rate / RATE) }).collect());
+    }
     let base = |name: &str| match bank.rows.iter().position(|o| o.name == name) {
         Some(j) => Some((bank.clips[j].clone(), bank.rows[j].loops > 0.0)),
         None => bank.bases.get(name).map(|c| (vec![c.clone()], false)),
@@ -804,6 +820,8 @@ pub enum Msg {
     Levels { master: f32, bus: [f32; 4] },
     /// Samples that are no row (the Studio's audition): played once as a row of this reach and bus would be.
     Clip { clip: Clip, reach: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
+    /// Every one-shot playing fades out (the Studio's Stop, and its next audition).
+    Hush,
     /// The sounds made again (a reload): what plays on plays out, a held row's new take fades in over its old.
     Bank(Arc<Bank>),
     /// The place the head is in (`room`): how much of the cave's reverb (0..1) and how big it is (metres).
@@ -1006,6 +1024,7 @@ impl Mixer {
                 self.start(c[take as usize % c.len()].clone(), r.reach, r.bus, gain, pitch, rel, dull);
             }
             Msg::Clip { clip, reach, bus, gain, rel, dull } => self.start(clip, reach, bus, gain, 1.0, rel, dull),
+            Msg::Hush => self.voices.iter_mut().filter(|v| v.held.is_none()).for_each(|v| v.want = 0.0),
             Msg::Room { wet, size } => {
                 self.room.want = wet.clamp(0.0, 1.0);
                 self.room.size(size, self.rate);
@@ -1132,7 +1151,7 @@ impl Mixer {
         }
         // a one-shot is done when its later ear has heard its end
         // (a held row that has faded to nothing gives its voice back: it starts anew when it is wanted)
-        self.voices.retain(|v| if v.wrap { v.want > 0.0 || v.level > 1e-4 } else { v.at - v.lag[0].max(v.lag[1]) < v.clip.data.len() as f64 });
+        self.voices.retain(|v| (v.want > 0.0 || v.level > 1e-4) && (v.wrap || v.at - v.lag[0].max(v.lag[1]) < v.clip.data.len() as f64));
         for (f, x) in self.send.iter().enumerate() {
             let [l, r] = self.room.tick(*x);
             (out[2 * f], out[2 * f + 1]) = (out[2 * f] + l, out[2 * f + 1] + r);
@@ -1369,6 +1388,19 @@ impl Audio {
             (self.rows, self.last) = (b.rows.clone(), Vec::new());
             let _ = self.tx.send(Msg::Bank(b));
         }
+    }
+
+    /// Stops what `audition` started.
+    pub fn hush(&mut self) {
+        let _ = self.tx.send(Msg::Hush);
+    }
+
+    /// For the Studio: a card that only auditions samples, open at once (no row's takes to make first).
+    pub fn for_audition() -> Audio {
+        let mut a = Audio::new();
+        a.rows.clear();
+        a.open();
+        a
     }
 
     /// Starts the sound card's thread; a machine without one plays on in silence.
@@ -2342,6 +2374,12 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
         w.finalize().unwrap();
         let rows = parse("[[sound]]\nname = 'k'\nbus = 'world'\ngain = 0.5\nfrom = [{ base = 'knock' }]").unwrap();
         let (bank, errors) = Bank::build(rows.clone(), Some(&dir), None);
+        // the Studio hears a row's own recording, at the edited gain, as the game plays it
+        std::fs::copy(dir.join("base/knock.wav"), dir.join("k.wav")).unwrap();
+        let mut louder = rows[0].clone();
+        louder.gain = 1.0;
+        let heard = render_row(&bank, &louder, None).unwrap();
+        assert!((heard[0].len() as i32 - 4800).abs() <= 2 && (heard[0][0] - 16000.0 / 32768.0).abs() < 1e-3, "{} {}", heard[0].len(), heard[0][0]);
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(errors.is_empty(), "{errors:?}");
         let c = &bank.clips[0][0];
@@ -2349,6 +2387,20 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
         assert!((c.data.len() as i32 - 4800).abs() <= 2 && (c.data[0] - 0.5).abs() < 1e-3, "{} {}", c.data.len(), c.data[0]);
         let (_, errors) = Bank::build(rows, None, None);
         assert!(errors.len() == 1 && errors[0].contains("sound 'k': no base 'knock'"), "{errors:?}");
+    }
+
+    #[test]
+    fn a_hush_stops_an_audition_at_once() {
+        let (tx, mut m, _) = mixer();
+        tx.send(Msg::Clip { clip: Clip { data: vec![0.5f32; RATE as usize * 8].into(), rate: RATE, right: None }, reach: 24.0, bus: Bus::World, gain: 1.0, rel: None, dull: 0.0 }).unwrap();
+        let mut b = vec![0.0f32; 960];
+        m.mix(&mut b);
+        assert!(energy(&b, 0) > 0.01);
+        tx.send(Msg::Hush).unwrap();
+        for _ in 0..40 {
+            m.mix(&mut b);
+        }
+        assert!(m.voices.is_empty(), "gone within 0.4 s, not at the clip's end");
     }
 
     #[test]

@@ -203,6 +203,17 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if d.metal > 0.0 {
                 note += ", metal";
             }
+            // Machines use the same short item help shown in the inventory and hotbar.
+            if engine::power::MACHINES.of(m).is_some()
+                || engine::shaft::SHAFTS.of(m).is_some()
+                || engine::recipes::RECIPES.furnace(m).is_some()
+                || engine::recipes::RECIPES.machine(m)
+            {
+                if let Some(tip) = engine::items::ITEMS.tip(m).first() {
+                    note += ", ";
+                    note += tip;
+                }
+            }
             // a crop (ADR 0285): how far it has grown, when it grows and the air it lives in
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 let mut seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
@@ -337,7 +348,11 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
-    let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    let note = item.map_or("broken by hand".into(), |i| {
+        let mut note = format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i));
+        if let Some(tip) = engine::items::ITEMS.tip(i).first() { note += ", "; note += tip; }
+        note
+    });
     Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(row.name.clone()) }
 }
 
@@ -3478,6 +3493,15 @@ impl App {
                 }
             }
         }
+        if !title && self.menu.is_none() && !self.f3 && self.typing.is_none() {
+            let has_offhand = self.inv.get(engine::items::OFFHAND).is_some_and(Option::is_some);
+            if let Some((k, slot)) = hud::hotbar_hover(lw, lh, self.pointer, self.slot, has_offhand) {
+                let inv_slot = if k == 9 { engine::items::OFFHAND } else { k };
+                if let Some(stack) = self.inv.get(inv_slot).copied().flatten() {
+                    hud::item_help(&mut paint, engine::items::ITEMS.name(stack.item), engine::items::ITEMS.tip(stack.item), slot);
+                }
+            }
+        }
         // which colour is which gas while the gas overlay is on (ADR 0337)
         if self.gas_view && !title {
             hud::gas_legend(&mut paint, lh);
@@ -3565,7 +3589,7 @@ impl App {
                 Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
-                Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click one to take it. Esc or Back leaves it as it is."),
+                Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
                 Menu::Globe => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),

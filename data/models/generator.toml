@@ -1,5 +1,5 @@
 # A draft generator (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block with a dynamo's iron housing on each face); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted steel block with a dynamo's iron housing, coil, armature hub and terminal on each side, a fan on each end); made by tools/-c.
 colours = ["hematite"]
 
 [[part]]
@@ -13,61 +13,163 @@ size = [32, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [-4.0, 7.0, 7.0]
-size = [4, 18, 18]
+at = [-4.0, 6.0, 6.0]
+size = [4, 20, 20]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [32.0, 7.0, 7.0]
-size = [4, 18, 18]
+at = [32.0, 6.0, 6.0]
+size = [4, 20, 20]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [7.0, -4.0, 7.0]
-size = [18, 4, 18]
-uv = [44, 64]
+at = [6.0, -4.0, 6.0]
+size = [20, 4, 20]
+uv = [48, 64]
 
 [[part.boxes]]
-at = [7.0, 32.0, 7.0]
-size = [18, 4, 18]
-uv = [44, 64]
+at = [6.0, 32.0, 6.0]
+size = [20, 4, 20]
+uv = [48, 64]
 
 [[part.boxes]]
-at = [7.0, 7.0, -4.0]
-size = [18, 18, 4]
-uv = [0, 100]
+at = [6.0, 6.0, -4.0]
+size = [20, 20, 4]
+uv = [0, 104]
 
 [[part.boxes]]
-at = [7.0, 7.0, 32.0]
-size = [18, 18, 4]
-uv = [0, 100]
+at = [6.0, 6.0, 32.0]
+size = [20, 20, 4]
+uv = [0, 104]
 
 [[part.boxes]]
-at = [-2.0, 5.0, 5.0]
-size = [3, 22, 22]
-uv = [44, 100]
+at = [-2.0, 4.0, 4.0]
+size = [3, 24, 24]
+uv = [48, 104]
 
 [[part.boxes]]
-at = [31.0, 5.0, 5.0]
-size = [3, 22, 22]
-uv = [44, 100]
+at = [31.0, 4.0, 4.0]
+size = [3, 24, 24]
+uv = [0, 152]
 
 [[part.boxes]]
-at = [5.0, -2.0, 5.0]
-size = [22, 3, 22]
-uv = [0, 144]
+at = [4.0, -2.0, 4.0]
+size = [24, 3, 24]
+uv = [0, 200]
 
 [[part.boxes]]
-at = [5.0, 31.0, 5.0]
-size = [22, 3, 22]
-uv = [0, 144]
+at = [4.0, 31.0, 4.0]
+size = [24, 3, 24]
+uv = [0, 227]
 
 [[part.boxes]]
-at = [5.0, 5.0, -2.0]
-size = [22, 22, 3]
-uv = [0, 169]
+at = [4.0, 4.0, -2.0]
+size = [24, 24, 3]
+uv = [0, 254]
 
 [[part.boxes]]
-at = [5.0, 5.0, 31.0]
-size = [22, 22, 3]
-uv = [0, 169]
+at = [4.0, 4.0, 31.0]
+size = [24, 24, 3]
+uv = [54, 254]
+
+[[part.boxes]]
+at = [-5.0, 14.0, 14.0]
+size = [1, 4, 4]
+uv = [108, 254]
+
+[[part.boxes]]
+at = [-7.0, 15.0, 15.0]
+size = [2, 2, 2]
+uv = [118, 254]
+
+[[part.boxes]]
+at = [36.0, 14.0, 14.0]
+size = [1, 4, 4]
+uv = [0, 281]
+
+[[part.boxes]]
+at = [37.0, 15.0, 15.0]
+size = [2, 2, 2]
+uv = [10, 281]
+
+[[part.boxes]]
+at = [14.0, -5.0, 14.0]
+size = [4, 1, 4]
+uv = [18, 281]
+
+[[part.boxes]]
+at = [15.0, -7.0, 15.0]
+size = [2, 2, 2]
+uv = [34, 281]
+
+[[part.boxes]]
+at = [14.0, 36.0, 14.0]
+size = [4, 1, 4]
+uv = [42, 281]
+
+[[part.boxes]]
+at = [15.0, 37.0, 15.0]
+size = [2, 2, 2]
+uv = [58, 281]
+
+[[part]]
+name = "rotor-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, -1.25]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 15.0, -5.0]
+size = [8, 2, 1]
+uv = [66, 281]
+
+[[part.boxes]]
+at = [15.0, 17.0, -5.0]
+size = [2, 3, 1]
+uv = [84, 281]
+
+[[part.boxes]]
+at = [15.0, 12.0, -5.0]
+size = [2, 3, 1]
+uv = [90, 281]
+
+[[part]]
+name = "rotor+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 9.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 15.0, 36.0]
+size = [8, 2, 1]
+uv = [96, 281]
+
+[[part.boxes]]
+at = [15.0, 17.0, 36.0]
+size = [2, 3, 1]
+uv = [114, 281]
+
+[[part.boxes]]
+at = [15.0, 12.0, 36.0]
+size = [2, 3, 1]
+uv = [120, 281]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "rotor-z", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor-z", t = 4.0, turn = [0, 0, 360] },
+  { part = "rotor+z", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor+z", t = 4.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

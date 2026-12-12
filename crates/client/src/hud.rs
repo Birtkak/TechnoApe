@@ -1479,6 +1479,49 @@ pub fn glass(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) {
     p.rect(x + 2.0, y, w - 4.0, 1.0, [1.0, 1.0, 1.0, 0.16], 0);
 }
 
+/// The hotbar slot under the pointer and its drawn bounds (including the selected slot's lift), in HUD pixels.
+pub fn hotbar_hover(w: f32, h: f32, at: (f32, f32), selected: usize, has_offhand: bool) -> Option<(usize, [f32; 4])> {
+    let (size, gap, pad, lift) = (52.0, 6.0, 10.0, 6.0);
+    let wide = 9.0 * size + 8.0 * gap;
+    let x0 = (w - wide) / 2.0;
+    let y0 = h - size - 22.0;
+    for k in 0..9 {
+        let r = [x0 + k as f32 * (size + gap), y0 - if k == selected { lift } else { 0.0 }, size, size];
+        if at.0 >= r[0] && at.0 < r[0] + r[2] && at.1 >= r[1] && at.1 < r[1] + r[3] {
+            return Some((k, r));
+        }
+    }
+    if has_offhand {
+        let x = x0 - pad - 14.0 - pad - size;
+        let r = [x, y0, size, size];
+        if at.0 >= r[0] && at.0 < r[0] + r[2] && at.1 >= r[1] && at.1 < r[1] + r[3] {
+            return Some((9, r));
+        }
+    }
+    None
+}
+
+/// A compact item card placed above a HUD slot, using the same item descriptions as inventory tooltips.
+pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
+    let px = SMALL;
+    let cols = ((p.w - 24.0) / (ADV * px)).floor().max(8.0) as usize;
+    let mut body = Vec::new();
+    for line in lines.iter().take(2) {
+        let (rgb, text) = engine::items::tip_line(line);
+        body.extend(wrap(text, cols).into_iter().take(2 - body.len()).map(|s| ([rgb[0], rgb[1], rgb[2], 1.0], s)));
+    }
+    let width = name.chars().count().max(body.iter().map(|(_, s)| s.chars().count()).max().unwrap_or(0)) as f32 * ADV * px + 20.0;
+    let height = 14.0 + 16.0 * (1 + body.len()) as f32;
+    let x = (slot[0] + slot[2] / 2.0 - width / 2.0).clamp(8.0, (p.w - width - 8.0).max(8.0));
+    let y = (slot[1] - height - 12.0).max(8.0);
+    glass(p, x, y, width, height);
+    p.rect(x, y, 2.0, height, CYAN, 0);
+    p.text_px(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0], px);
+    for (i, (colour, line)) in body.iter().enumerate() {
+        p.text_px(x + 10.0, y + 19.0 + i as f32 * 16.0, line, *colour, px);
+    }
+}
+
 /// Crosshair and hotbar for a `w` x `h` pixel screen. `tool_height` shows beside the hotbar for cylinders
 /// and cones; `held` is the name of the block in hand and how strongly it shows (it fades after a change).
 /// `look(p, k, x, y, size)` draws slot k's stack in that square, as the inventory draws it.

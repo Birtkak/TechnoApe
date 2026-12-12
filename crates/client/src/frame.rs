@@ -790,6 +790,13 @@ impl App {
                         } else {
                             self.world.told_pipes.insert(b, (fill, bar, steam, temp));
                         }
+                        self.models.set_state(b, if steam > 0 {
+                            Some("steam")
+                        } else if fill > 0 {
+                            Some("filled")
+                        } else {
+                            None
+                        });
                         valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
                     }
                     // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the

@@ -108,10 +108,12 @@ pub struct Make {
     pub trim: bool,
     /// The peak to level to (the row's), or none to keep the file's own (held under 1).
     pub level: Option<f32>,
+    /// An end that is not cut is not faded: a recording cut again keeps its loop's seam.
+    pub keep_ends: bool,
 }
 impl Default for Make {
     fn default() -> Make {
-        Make { start: 0.0, end: 1.0, trim: true, level: Some(1.0) }
+        Make { start: 0.0, end: 1.0, trim: true, level: Some(1.0), keep_ends: false }
     }
 }
 
@@ -140,10 +142,16 @@ pub fn make(x: &[f32], m: &Make) -> Vec<f32> {
     }
     let fade = ((FADE_MS / 1000.0 * RATE as f32) as usize).min(y.len() / 2);
     let n = y.len();
+    let whole = |k: f32| m.keep_ends && !m.trim && share(x.len(), k) == share(x.len(), k.round());
+    let (head, tail) = (!whole(m.start.min(m.end)), !whole(m.start.max(m.end)));
     for i in 0..fade {
         let g = i as f32 / fade as f32;
-        y[i] *= g;
-        y[n - 1 - i] *= g;
+        if head {
+            y[i] *= g;
+        }
+        if tail {
+            y[n - 1 - i] *= g;
+        }
     }
     let peak = y.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let to = match m.level {
@@ -355,11 +363,13 @@ mod tests {
         let peak = y.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!((peak - 1.0).abs() < 1e-5, "levelled to the row's peak: {peak}");
         // untrimmed, unlevelled, cut to the second half
-        let y = make(&x, &Make { start: 0.5, end: 1.0, trim: false, level: None });
+        let y = make(&x, &Make { start: 0.5, end: 1.0, trim: false, level: None, keep_ends: false });
         assert_eq!(y.len(), x.len() - x.len() / 2);
         assert!(y.iter().fold(0.0f32, |m, s| m.max(s.abs())) < 0.5);
         // handles crossed are the same cut
-        assert_eq!(make(&x, &Make { start: 0.8, end: 0.2, trim: false, level: None }).len(), make(&x, &Make { start: 0.2, end: 0.8, trim: false, level: None }).len());
+        assert_eq!(make(&x, &Make { start: 0.8, end: 0.2, trim: false, level: None, keep_ends: false }).len(), make(&x, &Make { start: 0.2, end: 0.8, trim: false, level: None, keep_ends: false }).len());
+        // cut again with nothing cut: the samples come back as they were
+        assert_eq!(make(&x, &Make { start: 0.0, end: 1.0, trim: false, level: None, keep_ends: true }), x);
         // written as the game reads it: 48 kHz mono 16 bit
         let r = hound::WavReader::new(std::io::Cursor::new(wav_bytes(&y))).unwrap();
         assert_eq!((r.spec().sample_rate, r.spec().channels, r.spec().bits_per_sample, r.len() as usize), (48000, 1, 16, y.len()));

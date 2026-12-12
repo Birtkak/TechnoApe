@@ -145,11 +145,11 @@ layer = [
 
 [[sound]]
 name = "step.grass"
-bus = "steps"
-reach = 16
-gain = 0.22
+bus = "world"
+reach = 5
+gain = 0.5
 variants = 8
-pitch = 0.12
+pitch = 0.16
 layer = [
   { wave = "noise", freq = [300, 170], q = 0.7, decay = 0.07 },
   { wave = "sine", freq = [80, 55], decay = 0.05, gain = 0.4 },
@@ -606,7 +606,12 @@ name = "base.fire.roar"
 bus = "world"
 loop = 8.0
 layer = [{ wave = "noise", freq = [170, 170], q = 0.6 }, { wave = "noise", freq = [480, 480], q = 0.8, gain = 0.35 }]
-chain = [{ tremolo = 6.25, depth = 0.35 }, { tremolo = 0.375, depth = 0.4 }, { lowpass = 900, q = 0.7 }]
+chain = [
+  { on = false, vibrato = 0.77, depth = 0.315 },
+  { stretch = 1.745 },
+  { echo = 0.25 },
+  { bandpass = 5000, q = 0.161 },
+]
 
 [[sound]]
 name = "base.fire.hiss"

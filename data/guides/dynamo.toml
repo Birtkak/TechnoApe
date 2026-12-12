@@ -6,17 +6,17 @@ size = [4, 3, 3]
 floor = "grass"
 
 [[step]]
-text = "A dynamo makes electricity of a turning shaft. It is made at a workbench: 4 iron plates round a wooden shaft, wound with 4 coils of copper wire."
+text = "Make: 4 iron plates around a wooden shaft, wound with 4 copper-wire coils."
 place = [{ at = [1, 0, 2], block = "dynamo" }]
 callout = [{ at = [1, 0, 2], text = "dynamo" }]
 
 [[step]]
-text = "It wants to turn fast. Set a step gear between it and the boiler, its fast end to the dynamo; without one it gives about half as much."
+text = "A step gear doubles the dynamo speed. Face its fast end toward the dynamo."
 place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block = "step gear" }]
 callout = [{ at = [1, 0, 1], text = "twice as fast" }]
 
 [[step]]
-text = "Copper cable carries its power to what it touches. A lamp takes 60 W and dims when the network is short. The dynamo loads its shaft only by what is asked of it."
+text = "Connect cable to power machines. Lamps use 60 W and dim when power is low."
 place = [{ at = [2, 0, 2], block = "copper cable" }, { at = [2, 1, 2], block = "electric lamp lit" }]
 state = [
     { at = [1, 0, 0], state = "working" },
@@ -26,12 +26,12 @@ state = [
 callout = [{ at = [2, 1, 2], text = "60 W" }]
 
 [[step]]
-text = "A copper cable carries 3600 W. Over that it heats, smokes and melts: look at a cable to read its load. A thick cable carries 18000 W and a bus bar 72000 W."
+text = "Limits: copper 3600 W, thick cable 18,000 W, bus bar 72,000 W. Overload melts cable."
 highlight = [[2, 0, 2]]
 callout = [{ at = [2, 0, 2], text = "up to 3600 W" }]
 
 [[step]]
-text = "The vacuum pump runs by wire. {place} on it: an open tube in, a vacuum tube out. Two of them, solder and wire on planks make the first circuit."
+text = "Power the vacuum pump. Feed it an open tube to make a vacuum tube."
 place = [{ at = [3, 0, 2], block = "vacuum pump" }]
 state = [{ at = [3, 0, 2], state = "working" }]
 highlight = [[3, 0, 2]]
