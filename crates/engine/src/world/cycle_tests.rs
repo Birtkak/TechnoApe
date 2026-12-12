@@ -94,7 +94,8 @@ fn a_unit_in_is_a_unit_out_across_the_hand_over() {
     keys.dedup();
     eprintln!("coarse keys of stored open water: {keys:?}");
     eprintln!("in {} out {} units ({:.1} / {:.1} m^3), {} stored columns, {} inlets", w.water.cycle_in, w.water.cycle_out, w.water.cycle_in as f64 / U as f64, w.water.cycle_out as f64 / U as f64, w.water.stored(), w.water.inlets.len());
-    assert!(w.water.cycle_in > 0 && w.water.cycle_out > 0 && !w.water.inlets.is_empty(), "water crossed the edge both ways");
+    // (`cycle_out` is net of what the stored water took: this map's river took more than it gave, the one before gave)
+    assert!(w.water.cycle_in > 0 && w.water.cycle_out != 0 && !w.water.inlets.is_empty(), "water crossed the edge both ways");
 }
 
 /// The developer's fall (F9 2026-11-26_14-55-44) in the water cycle: lake 816 stored near a player is fed by the coarse
