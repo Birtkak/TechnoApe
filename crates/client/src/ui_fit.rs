@@ -76,6 +76,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
+    let way = |n: &str, far: &str| (n.to_string(), far.to_string(), "Terra".to_string());
     let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
     let chat: Vec<(f32, &str)> = (0..30).map(|_| (0.0, long)).collect();
     let f3 = || Section { title: "Position", rows: vec![("Looking at", "x".repeat(40), 0); 7], graph: None };
@@ -96,11 +97,31 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             for first in [0, items.len() - n] {
                 let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
                 let mut p = Paint::new(lw, lh);
-                hud::menu(&mut p, title, &labels, &sliders, &[], "N drops one where you stand. Click one to change it; right click or Delete takes it away.", None, None, first, (1.0, 1.0));
+                hud::menu(&mut p, title, &labels, &sliders, &[], &[], "N drops one where you stand. Click one to change it; right click or Delete takes it away.", None, None, first, (1.0, 1.0));
                 check(&p, title);
                 for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
                     if !on(b, lw, lh) { bad.borrow_mut().push(format!("{at}: a row of {title} at {b:?}")) }
                 }
+            }
+        }
+        // the waypoint list at its longest name, its Hide buttons, and the pickers, apart from one another
+        let labels = crate::nav::list_rows(&[way(&"w".repeat(32), "123456 km"), way("Home", "4 m")], crate::menu::way_cols(lw));
+        let mut p = Paint::new(lw, lh);
+        hud::menu(&mut p, "Waypoints", &labels, &[], &[], &[], crate::menu::WAY_HINT, None, None, 0, (1.0, 1.0));
+        for b in hud::menu_boxes(lw, lh, &labels, &[]) {
+            hud::button(&mut p, hud::side_box(b), "Hide", None, false, false);
+            if !on(hud::side_box(b), lw, lh) { bad.borrow_mut().push(format!("{at}: Hide at {:?}", hud::side_box(b))) }
+        }
+        check(&p, "the waypoint list");
+        for row in [crate::nav::COLOUR_ROW, crate::nav::ICON_ROW, crate::nav::VIEW_ROW] {
+            let names = crate::nav::choices(row);
+            let boxes = hud::tile_boxes(lw, lh, names.len());
+            assert_eq!(boxes.len(), names.len() + 1);
+            for (k, b) in boxes.iter().enumerate() {
+                let room = b[2] - if row == crate::nav::VIEW_ROW { 14.0 } else { 48.0 };
+                assert!(names.get(k).is_none_or(|n| hud::text_width(n) <= room), "{:?} is wider than its tile", names.get(k));
+                let apart = boxes[..k].iter().all(|a| a[0] + a[2] <= b[0] || a[1] + a[3] <= b[1]);
+                if !on(*b, lw, lh) || !apart { bad.borrow_mut().push(format!("{at}: a picker's tile at {b:?}")) }
             }
         }
         let mut p = Paint::new(lw, lh);

@@ -609,6 +609,56 @@ pub fn set_contrast(on: bool) {
     CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// A small picture in a menu row's label: the label's character it starts at, over `PIC` spaces left for it, the icon's
+/// kind (`icon`; `SWATCH` a plain square of the colour) and its colour.
+pub type Pic = Option<(usize, usize, [f32; 4])>;
+pub const PIC: usize = 3;
+pub const SWATCH: usize = usize::MAX;
+
+/// A row's or a tile's picture about (cx, cy), dark round its edge so it shows on the lit row's cyan too.
+fn pic(p: &mut Paint, cx: f32, cy: f32, kind: usize, c: [f32; 4]) {
+    let dark = [0.0, 0.02, 0.05, 0.85 * c[3]];
+    if kind == SWATCH {
+        p.rect(cx - 15.0, cy - 15.0, 30.0, 30.0, dark, 0);
+        p.rect(cx - 12.0, cy - 12.0, 24.0, 24.0, c, 0);
+    } else {
+        cut(p, cx - 17.0, cy - 17.0, 34.0, 34.0, dark);
+        icon(p, cx, cy, 12.0, kind, c);
+    }
+}
+
+/// A button beside a menu row's box, as high: the waypoint list's Hide and Show.
+pub fn side_box(b: [f32; 4]) -> [f32; 4] {
+    [b[0] + b[2] + 18.0, b[1], SIDE_W, b[3]]
+}
+const SIDE_W: f32 = 96.0;
+
+/// Draws a button (`side_box`, a picker's tile): lit under the pointer, in brackets when it is `now`'s choice.
+pub fn button(p: &mut Paint, b: [f32; 4], text: &str, picture: Option<(usize, [f32; 4])>, lit: bool, now: bool) {
+    cut(p, b[0], b[1], b[2], b[3], if lit { CYAN } else { [PANEL[0], PANEL[1], PANEL[2], 0.8] });
+    if now {
+        brackets(p, [b[0] - 3.0, b[1] - 3.0, b[2] + 6.0, b[3] + 6.0], 10.0, true, [1.0, 1.0, 1.0, 1.0]);
+    }
+    let mut x = b[0] + 14.0;
+    if let Some((kind, c)) = picture {
+        pic(p, b[0] + 24.0, b[1] + b[3] / 2.0, kind, c);
+        x = b[0] + 48.0;
+    }
+    let ty = b[1] + (b[3] - 7.0 * PX) / 2.0;
+    if lit { p.text_flat(x, ty, text, [0.01, 0.06, 0.12, 1.0], PX) } else { p.text_px(x, ty, text, [0.92, 0.95, 0.98, 0.95], PX) }
+}
+
+/// How many tiles a picker has in a row.
+pub const TILE_COLS: usize = 4;
+
+/// A picker's boxes on a UI `w` x `h`: `n` choices in rows of `TILE_COLS` under the page's title, then Back under them.
+pub fn tile_boxes(w: f32, h: f32, n: usize) -> Vec<[f32; 4]> {
+    let (tw, th, gap, top) = (214.0, 44.0, 8.0, (h * 0.36).max(200.0));
+    let x = 96f32.min(w - 16.0 - TILE_COLS as f32 * (tw + gap)).max(16.0).floor();
+    let at = |c: usize, r: usize| [x + c as f32 * (tw + gap), top + r as f32 * (th + gap), tw, th];
+    (0..n).map(|k| at(k % TILE_COLS, k / TILE_COLS)).chain([at(0, n.div_ceil(TILE_COLS))]).collect()
+}
+
 /// Screen pixels a font pixel of the menu's buttons.
 const MENU_PX: f32 = PX * 1.5;
 
@@ -755,7 +805,8 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
     q
 }
 
-pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
+/// `pics` are the rows' pictures.
+pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
         p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
@@ -843,6 +894,9 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
                 }
                 _ => p.text_px(lx, ty, label, if tone == 1 { red } else if tone == ACTION { green } else { [0.92, 0.95, 0.98, 0.95] }, lp),
             }
+        }
+        if let Some(Some((at, kind, c))) = pics.get(k) {
+            pic(p, lx + (*at as f32 + PIC as f32 / 2.0) * ADV * lp - 8.0, b[1] + b[3] / 2.0, *kind, *c);
         }
         if let Some(Some((at, value, typing))) = sliders.get(k) {
             let (t, n) = slider_parts(*b, label);

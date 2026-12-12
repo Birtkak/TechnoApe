@@ -1301,12 +1301,7 @@ impl App {
                 if body == engine::world::INERTIAL {
                     self.note("no waypoints out in space yet: stand on a body".into());
                 } else {
-                    let rel = at - w.bodies[body].centre;
-                    let name = nav::next_name(&self.waypoints);
-                    let line = self.waypoint_line(&name, rel, body);
-                    self.waypoints.push(nav::Waypoint::new(name, body, rel, self.waypoints.len()));
-                    self.note(line);
-                    self.save_waypoints();
+                    self.drop_waypoint(body, at - w.bodies[body].centre);
                 }
             }
             // remove: the world under the keyboard's row, asked about first (the Delete key)
@@ -1315,7 +1310,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) if k < self.worlds.len() => self.set_menu(Some(Menu::Remove(k))),
-                    (Some(Menu::Waypoints), Some(k)) => self.remove_waypoint(k),
+                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
                     _ => {}
                 }
             }
@@ -1559,6 +1554,7 @@ impl App {
                 Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(Menu::Pause),
                 Some(Menu::Waypoint(_)) => Some(Menu::Waypoints),
+                Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
                 Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
                 Some(Menu::Lost) => Some(Menu::Lost),
@@ -1654,9 +1650,12 @@ impl App {
             // (Esc in the console's line closes the console)
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
-            // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
+            // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
+            // own, only where the menu takes one
             "lclick" => {
-                self.menu_click(false);
+                if self.menu_takes_press() {
+                    self.menu_click(false);
+                }
                 self.inv_release();
                 if self.drag.take().is_some() | std::mem::take(&mut self.dock_drag) {
                     self.save_settings();
@@ -3443,7 +3442,7 @@ impl App {
                         ((base.0, roof), (base.0, roof))
                     };
                     if top.0 > -200.0 && top.0 < lw + 200.0 && top.1 >= roof - 0.5 && top.1 < lh + 100.0 {
-                        let far = if far >= 1000.0 { format!("{:.1} km", far / 1000.0) } else { format!("{far:.0} m") };
+                        let far = nav::far_text(far);
                         hud::marker(&mut paint, base, top, colour(w), w.icon, &w.name, &far);
                     }
                 }
@@ -3556,6 +3555,7 @@ impl App {
                 // the world under it darker and a little red, before the menu's own shade
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
+            let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -3563,8 +3563,9 @@ impl App {
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
                 Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
-                Menu::Waypoints => ("Waypoints", "N drops one where you stand. Click one to change it; right click or Delete takes it away."),
-                Menu::Waypoint(_) => ("Waypoint", "Click the name to type a new one. Click a row for its next value, right click the one before."),
+                Menu::Waypoints => ("Waypoints", menu::WAY_HINT),
+                Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
+                Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click one to take it. Esc or Back leaves it as it is."),
                 Menu::Globe => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
@@ -3574,14 +3575,16 @@ impl App {
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
-            let (items, sliders, tones) = (self.menu_items(), self.menu_sliders(), self.menu_tones());
+            let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
             self.scroll = self.scroll.min(items.len().saturating_sub(self.menu_fit()));
             let end = (self.scroll + self.menu_fit()).min(items.len());
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
-            let boxes = hud::menu_boxes(lw, lh, items, sliders);
+            let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
+            let picker = matches!(m, Menu::Pick(..));
+            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else { hud::menu_boxes(lw, lh, items, sliders) };
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves
@@ -3602,7 +3605,9 @@ impl App {
             let moving = self.onscreen || self.args.get("motion", 0) == 1;
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
-            hud::menu(&mut paint, title, items, sliders, tones, hint, hover, marks, self.scroll, ease);
+            let items = if picker { &[] } else { items };
+            hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
         }
         // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out
