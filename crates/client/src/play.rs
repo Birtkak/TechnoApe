@@ -2060,15 +2060,9 @@ impl App {
             if line.starts_with('/') {
                 self.chat_line(format!("> {line}"));
             }
-            // /guide [name] opens a guide (ADR 0239), alone lists them
+            // /guide [name] opens a guide (ADR 0239), alone the last one, its list beside it
             if let Some(n) = line.strip_prefix("/guide").filter(|n| n.is_empty() || n.starts_with(' ')) {
-                match n.trim() {
-                    "" => {
-                        let all: Vec<String> = self.guide.guides.0.iter().map(|g| g.name.clone()).collect();
-                        self.note(format!("Guides: {}. Hold {} over a thing for its own.", all.join(", "), crate::guide::keyed("{guide}", &self.settings)));
-                    }
-                    n => self.guide_open(&n.to_string()),
-                }
+                self.guide_open(&n.trim().to_string());
                 return;
             }
             // /sound <name> plays a row of data/sounds.toml here, for the developer's ears
@@ -3542,6 +3536,12 @@ impl App {
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {
             hud::bug_form(&mut paint, b, self.field.marks(b, caret));
+        }
+        // (a guide's picture goes among the menu's rects, which come after the HUD's)
+        match &mut self.guide.pic.get_mut().place {
+            Some(_) if self.menu != Some(Menu::Guide) => self.guide.pic.get_mut().place = None,
+            Some(at) => at.0 += rects.len(),
+            None => {}
         }
         rects.extend(paint.out);
         let n = rects.len().min(hud::RECTS_MAX);

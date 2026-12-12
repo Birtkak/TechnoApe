@@ -8,6 +8,7 @@
 # twins (`<name> 1`, ...) are its turns; a piece with twins is set as the twin of the heart's turn (of as many turns
 # as it has), so an axle stays along the heart's.
 # `heart`: the letter of the one cell that carries the machine (its furnace, its shaft, its window), not a port.
+# `guide`: lines of text, each a step of its ponder guide after it is built: how it is run (`{act}` a key, as in data/guides/).
 # `key`: a letter is `{ placed = "...", formed = "..." }`, or a port, a list of those: the cell takes any one of them.
 # Every formed block drops its placed piece, and no formed block is in two patterns or is any pattern's placed piece.
 
@@ -19,6 +20,11 @@
 name = "steel boiler"
 heart = "H"
 layers = ["CCC AHA CCC", "CWC CCC CWC", "CCC CVC CCC"]
+guide = [
+    "It drinks by pipe: lead one from a pump or a pressure tank to a boiler intake. Then {place} on it, put fuel in and light it with the bow drill.",
+    "Its shaft gives 3000 W at both ends. A generator in place of an end's casing gives 2500 W by wire there instead.",
+    "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve on top lets it out in time.",
+]
 
 [multiblock.key]
 H = { placed = "steel firebox", formed = "steel boiler" }

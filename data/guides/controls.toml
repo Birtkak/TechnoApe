@@ -1,6 +1,7 @@
 # The basic controls (ADR 0239). `{act}` in a text is the key bound to that action now (data: the keys page
 # of the settings; the names are client settings.rs `acts!`).
-title = "The basic controls"
+title = "The controls"
+group = "Basics"
 size = [5, 3, 5]
 floor = "grass"
 
@@ -27,6 +28,6 @@ callout = [{ at = [3, 1, 2], text = "{place}" }]
 text = "{inventory}: your slots and crafting. {journal}: the journal. {map}: the globe map."
 
 [[step]]
-text = "Hold {guide} over a thing, in the inventory or looking at it, to see its guide."
+text = "Hold {guide} over a thing, in the inventory or looking at it, to ponder it. Over anything else it opens this list."
 place = [{ at = [3, 0, 4], block = "crucible" }]
 callout = [{ at = [3, 0, 4], text = "hold {guide}" }]

@@ -779,7 +779,7 @@ impl App {
             return;
         }
         if self.menu == Some(Menu::Guide) {
-            return self.guide_act(if d < 0 { "zoom:1.15" } else { "zoom:0.87" });
+            return self.guide_wheel(d);
         }
         let most = self.menu_items().len().saturating_sub(self.menu_fit());
         self.scroll = (self.scroll as i32 + d).clamp(0, most as i32) as usize;

@@ -2591,7 +2591,17 @@ impl App {
             if self.ui_n > 0 {
                 rp.set_pipeline(&gpu.ui_pipeline);
                 rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
-                rp.draw(0..6, 0..self.ui_n);
+                // (a guide's picture lies over the rects before it and under those after, guide.rs)
+                let mut pic = self.guide.pic.borrow_mut();
+                pic.upload(&gpu.device, &gpu.queue, frame.texture.format());
+                let at = pic.place.map_or(self.ui_n, |p| (p.0 as u32).min(self.ui_n));
+                rp.draw(0..6, 0..at);
+                if at < self.ui_n {
+                    pic.draw(&mut rp, w() as f32, h() as f32);
+                    rp.set_bind_group(0, &gpu.bind, &[]);
+                    rp.set_pipeline(&gpu.ui_pipeline);
+                    rp.draw(0..6, at..self.ui_n);
+                }
             }
         }
         stamp(&mut enc, 7);

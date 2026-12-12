@@ -1,0 +1,38 @@
+# Conveyors and chutes (ADR 0452; the belt ADR 0402; numbers docs/playing.md). A conveyor at turn 0 runs along +z.
+title = "Conveyor, chute"
+group = "Machines"
+of = ["conveyor", "chute"]
+size = [4, 3, 6]
+floor = "grass"
+
+[[step]]
+text = "A chute passes what is in the chest or machine over it to the one under it, an item every half second."
+place = [
+    { at = [1, 0, 0], block = "chest" },
+    { at = [1, 1, 0], block = "chute" },
+    { at = [1, 2, 0], block = "chest" },
+]
+callout = [{ at = [1, 1, 0], text = "chute" }]
+
+[[step]]
+text = "A conveyor carries things along the ground. It runs the way you look when you place it."
+place = [{ at = [1, 0, 1], to = [1, 0, 4], block = "conveyor" }]
+callout = [{ at = [1, 0, 3], text = "conveyor" }]
+
+[[step]]
+text = "It needs a turning shaft at its side. One is enough for every belt joined to it."
+place = [{ at = [2, 0, 2], block = "wooden shaft 1" }, { at = [3, 0, 2], block = "portable boiler 1" }]
+state = [
+    { at = [2, 0, 2], state = "working" },
+    { at = [3, 0, 2], state = "working" },
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+    { at = [1, 0, 3], state = "working" },
+    { at = [1, 0, 4], state = "working" },
+]
+callout = [{ at = [2, 0, 2], text = "a shaft at its side" }]
+
+[[step]]
+text = "The chest behind its start feeds it, and the chest, machine or chute at its end takes what comes. It carries you too."
+place = [{ at = [1, 0, 5], block = "chest" }]
+callout = [{ at = [1, 0, 0], text = "from here" }, { at = [1, 0, 5], text = "to here" }]

@@ -26,6 +26,8 @@ struct Row {
     heart: String,
     layers: Vec<String>,
     key: BTreeMap<String, toml::Value>,
+    #[serde(default)]
+    guide: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +60,8 @@ pub struct Pattern {
     pub name: String,
     /// Each cell's step from the heart at turn 0 and the pieces it takes (one, or a port's), the heart's first.
     pub cells: Vec<(IVec3, Vec<Piece>)>,
+    /// How it is run, a line a step of its guide once it is built.
+    pub guide: Vec<String>,
 }
 
 impl Pattern {
@@ -151,7 +155,7 @@ impl Multiblocks {
                 return Err(at(format!("heart '{h}': {} cells and {} pieces, one of each wanted (a heart is no port)", hearts.len(), key.get(&h).map_or(0, |k| k.len()))));
             }
             cells.sort_by_key(|(_, c)| *c != h);
-            let p = Pattern { name: r.name.clone(), cells: cells.iter().map(|(d, c)| (*d - hearts[0], key[c].clone())).collect() };
+            let p = Pattern { name: r.name.clone(), cells: cells.iter().map(|(d, c)| (*d - hearts[0], key[c].clone())).collect(), guide: r.guide.clone() };
             // the formed blocks, each turning back into one placed block, and the heart's no other cell's
             let k = out.rows.len();
             for (i, (_, pieces)) in p.cells.iter().enumerate() {

@@ -1,0 +1,32 @@
+# The steam digger's guide (ADR 0452; the digger ADR 0402; its numbers docs/playing.md). The line lies at turn 0, along z.
+title = "Steam digger"
+group = "Steam"
+of = ["steam digger"]
+size = [5, 4, 5]
+
+[[step]]
+text = "The steam digger mines by itself. Put it on the ground you want dug, on the end of a turning shaft."
+place = [
+    { at = [0, 0, 0], to = [4, 2, 4], block = "stone" },
+    { at = [2, 3, 2], block = "steam digger" },
+]
+callout = [{ at = [2, 3, 2], text = "steam digger" }]
+
+[[step]]
+text = "One portable boiler is enough to run it. A chest beside it takes what it digs."
+place = [
+    { at = [2, 3, 0], block = "portable boiler" },
+    { at = [2, 3, 1], block = "wooden shaft" },
+    { at = [3, 3, 2], block = "chest" },
+]
+callout = [{ at = [2, 3, 0], text = "300 W" }, { at = [3, 3, 2], text = "chest" }]
+
+[[step]]
+text = "It bores a shaft 3 by 3 blocks wide straight down, up to 64 blocks deep. It stops when the chest is full, or when it meets a machine or a chest."
+state = [
+    { at = [2, 3, 0], state = "working" },
+    { at = [2, 3, 1], state = "working" },
+    { at = [2, 3, 2], state = "working" },
+]
+highlight = [[2, 3, 2]]
+callout = [{ at = [2, 3, 2], text = "a block in 1.5 s" }]

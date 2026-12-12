@@ -1,0 +1,36 @@
+# Rails and carts (ADR 0452; the rails ADR 0402; numbers docs/playing.md). A rail at turn 0 lies along z. A cart is no block, so
+# the diorama shows none.
+title = "Rails and carts"
+group = "Machines"
+of = ["rail", "driven rail", "minecart", "ore cart"]
+size = [4, 2, 6]
+floor = "grass"
+
+[[step]]
+text = "Rails lie the way you look and turn by themselves to meet the rails beside them, round a bend or up a block."
+place = [{ at = [1, 0, 0], to = [1, 0, 5], block = "rail" }]
+callout = [{ at = [1, 0, 2], text = "rail" }]
+
+[[step]]
+text = "{place} with a minecart on a rail sets it down, and {place} on the cart rides it. {forward} pushes off, {back} brakes, {jump} gets out."
+highlight = [[1, 0, 1]]
+callout = [{ at = [1, 0, 1], text = "a minecart here" }]
+
+[[step]]
+text = "A driven rail on a turning shaft pulls carts along. When the shaft stands still it stops them."
+place = [
+    { at = [1, 0, 3], block = "driven rail" },
+    { at = [2, 0, 3], block = "wooden shaft 1" },
+    { at = [3, 0, 3], block = "portable boiler 1" },
+]
+state = [
+    { at = [1, 0, 3], state = "working" },
+    { at = [2, 0, 3], state = "working" },
+    { at = [3, 0, 3], state = "working" },
+]
+callout = [{ at = [1, 0, 3], text = "driven rail" }]
+
+[[step]]
+text = "An ore cart carries 27 stacks. A chute over the rail fills it where it stands, and a chute under the rail empties it."
+place = [{ at = [1, 1, 5], block = "chute" }]
+callout = [{ at = [1, 1, 5], text = "fills an ore cart" }]

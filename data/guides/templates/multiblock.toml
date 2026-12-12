@@ -6,11 +6,14 @@
 #   place     = [{ at = [x, y, z], block = "name" }, { at = [..], to = [..], block = "name" }]  a cell or a box
 #   remove    = [[x, y, z], ...]
 #   callout   = [{ at = [x, y, z], text = "..." }]        text beside a cell, a line to it
+#             from = ["3 stick"], to = ["torch"]        pictures over it: what goes in there, what comes out
 #   highlight = [[x, y, z], ...]                          cells that pulse
 #   state     = [{ at = [x, y, z], state = "working" }]   the cell's model plays a state ("" its rest)
 #   wait      = 3.0                                       seconds to read, else from the text's length
+# `group` is one of Basics, Fire and metal, Machines, Steam, Electricity: where the list shows it.
 # `{act}` in a text is the key bound to an action ({place}, {dig}, {inventory}, ...).
 title = "Template: a multiblock"
+group = "Machines"
 of = []
 size = [3, 3, 3]
 floor = "stone"

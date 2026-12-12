@@ -1,0 +1,30 @@
+# The campfire's guide (ADR 0452; its numbers data/recipes.toml, how it is lit docs/playing.md).
+title = "Campfire"
+group = "Basics"
+of = ["campfire", "bow drill", "tinder", "torch"]
+size = [5, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "Two loose stones and two sticks, laid crosswise in the inventory's own grid, make a campfire. Put it down with {place}."
+place = [{ at = [2, 0, 2], block = "campfire" }]
+callout = [{ at = [2, 0, 2], from = ["2 loose stone", "2 stick"], to = ["campfire"] }]
+
+[[step]]
+text = "{place} on it opens it. Put fuel in: sticks, or better a log."
+highlight = [[2, 0, 2]]
+callout = [{ at = [2, 0, 2], from = ["log"], text = "burns for half an hour" }]
+
+[[step]]
+text = "Light it with a bow drill in hand: three sticks and a plant fibre. Each try uses a tinder, two plant fibres side by side."
+state = [{ at = [2, 0, 2], state = "working" }]
+callout = [{ at = [2, 0, 2], from = ["bow drill", "tinder"], text = "{place}" }]
+
+[[step]]
+text = "It cooks raw meat and fish, chars logs into charcoal, and fires clay. Stand by it to get warm."
+callout = [{ at = [2, 0, 2], from = ["raw meat"], to = ["cooked meat"] }, { at = [2, 0, 2], from = ["log"], to = ["charcoal"] }]
+
+[[step]]
+text = "Fire spreads. Keep wood and leaves from hanging over it, and put it out with water."
+place = [{ at = [4, 0, 2], block = "log" }]
+callout = [{ at = [4, 0, 2], text = "beside it, not over it" }]
