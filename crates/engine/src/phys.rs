@@ -117,11 +117,14 @@ pub struct Player {
     /// the player upright.
     #[serde(default)]
     pub up: DVec3,
+    /// What is left of a blow's push (`knock`), m/s: added to the walk and gone at KNOCK_EASE a second.
+    #[serde(default)]
+    pub push: DVec3,
 }
 
 impl Player {
     pub fn at(pos: DVec3, fwd: DVec3) -> Player {
-        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO }
+        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO, push: DVec3::ZERO }
     }
     /// The body's up, or `gravity_up` before the first step has set it.
     pub fn body_up(&self, gravity_up: DVec3) -> DVec3 {
@@ -134,10 +137,14 @@ impl Player {
 pub fn knock(world: &World, p: &mut Player, from: DVec3, by: f64) {
     let up = up(world, p.pos);
     let away = tangent(p.pos - from, up, -p.fwd);
-    // (its own speed along the ground gives way to the blow's, so a runner is stopped, not only slowed)
-    p.vel = up * p.vel.dot(up).max(by * 0.5) + away * by;
+    p.push = away * by;
+    p.vel = up * p.vel.dot(up).max(by * 0.4) + p.push;
     p.on_ground = false;
 }
+/// How fast a blow's push fades, a share a second: thrown at 7 m/s one goes about 1.4 m.
+const KNOCK_EASE: f64 = 5.0;
+/// Pushed at this or faster, m/s, the walk does nothing: a runner is stopped, not only slowed.
+const KNOCK_STUN: f64 = 4.0;
 
 /// Up at a point and the pull's strength (m/s^2): against all the bodies' gravity added up (ADR 0024).
 pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
@@ -894,12 +901,17 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
-            // snappy: the horizontal velocity is the wish, on the ground and in the air
-            p.vel = wish + up * v_up;
+            // snappy: the horizontal velocity is the wish, on the ground and in the air, and what is left of a blow
+            p.vel = wish * (1.0 - (p.push.length() / KNOCK_STUN).min(1.0)) + p.push + up * v_up;
             if p.on_ground {
                 p.vel += crate::belt::under(world, p.pos, up);
             }
         }
+    }
+
+    p.push *= 1.0 - (KNOCK_EASE * dt).min(1.0);
+    if p.push.length() < 0.05 {
+        p.push = DVec3::ZERO;
     }
 
     let total = p.vel * dt;

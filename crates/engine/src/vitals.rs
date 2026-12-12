@@ -767,9 +767,9 @@ mod tests {
     #[test]
     fn turning_round_as_you_land_adds_nothing() {
         let (up, fwd) = (DVec3::Y, DVec3::X);
-        let before = phys::Player { pos: DVec3::ZERO, vel: fwd * 4.0 - up * 6.0, fwd, on_ground: false, up };
+        let before = phys::Player { pos: DVec3::ZERO, vel: fwd * 4.0 - up * 6.0, fwd, on_ground: false, up, push: DVec3::ZERO };
         let vel = fwd * -4.0;
-        let after = phys::Player { pos: vel * phys::DT, vel, fwd, on_ground: true, up };
+        let after = phys::Player { pos: vel * phys::DT, vel, fwd, on_ground: true, up, push: DVec3::ZERO };
         let (_, lost) = impact(before.vel, &before, &after, phys::DT);
         assert!((lost - 6.0).abs() < 1e-9, "{lost}");
     }
@@ -780,8 +780,8 @@ mod tests {
     fn a_fast_fall_is_not_mistaken_for_a_teleport() {
         let up = DVec3::Y;
         for (speed, travelled) in [(300.0, 3.2), (390.0, 0.3), (390.0, 5.0)] {
-            let before = phys::Player { pos: DVec3::ZERO, vel: -up * speed, fwd: DVec3::X, on_ground: false, up };
-            let after = phys::Player { pos: -up * travelled, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: true, up };
+            let before = phys::Player { pos: DVec3::ZERO, vel: -up * speed, fwd: DVec3::X, on_ground: false, up, push: DVec3::ZERO };
+            let after = phys::Player { pos: -up * travelled, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: true, up, push: DVec3::ZERO };
             let (_, lost) = impact(before.vel, &before, &after, phys::DT);
             assert!(lost > speed - 1.0, "{speed} m/s, stopped after {travelled} m: {lost}");
         }
@@ -792,10 +792,10 @@ mod tests {
     #[test]
     fn a_teleport_or_frame_change_is_no_impact() {
         let up = DVec3::Y;
-        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: false, up };
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, on_ground: false, up, push: DVec3::ZERO };
         let a = phys::Player { pos: DVec3::X * 100.0, ..b };
         assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "at rest, moved 100 m");
-        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::X * 500.0, fwd: DVec3::X, on_ground: false, up };
+        let b = phys::Player { pos: DVec3::ZERO, vel: DVec3::X * 500.0, fwd: DVec3::X, on_ground: false, up, push: DVec3::ZERO };
         let a = phys::Player { pos: DVec3::X * 10_000.0, vel: -DVec3::X * 500.0, ..b };
         assert_eq!(impact(b.vel, &b, &a, phys::DT).1, 0.0, "500 m/s, the frame's origin 10 km on");
     }

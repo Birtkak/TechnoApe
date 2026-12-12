@@ -111,7 +111,7 @@ impl Herd {
 }
 
 /// How fast a blow throws the one it hits, m/s: an animal of scale 1 and a bitten player.
-pub const KNOCK: f64 = 5.0;
+pub const KNOCK: f64 = 7.0;
 
 /// A creature kind the server needs: its speeds.
 #[derive(Clone, Debug, PartialEq)]

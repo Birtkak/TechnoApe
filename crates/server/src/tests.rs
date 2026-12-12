@@ -2410,6 +2410,26 @@ fn take_once(s: &mut Server, l: &Link<ToServer, ToClient>, seq: u32, at: Block) 
     (got.contains(&ToClient::Done { seq, ok: true }), got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.iter().any(|e| e.0 == at))))
 }
 
+/// The developer, 2026-12-12: what comes to lie in the world is picked up a second later, by anyone; a thrown stack by its
+/// thrower after two.
+#[test]
+fn a_dropped_stack_lies_a_second_before_it_is_taken() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    links[0].send(ToServer::Input(Input::default()));
+    s.tick();
+    let id = s.clients[0].player.id;
+    let dirt = BLOCKS.id("dirt");
+    let at = s.world.block_at(s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * 0.5);
+    *s.item_made.entry(dirt).or_default() += 1;
+    s.lay(at, vec![Stack::new(dirt, 1)], (0, 0));
+    let had = items::count(&s.clients[0].slots, dirt);
+    let ticks = (1..100).find(|_| { s.tick(); items::count(&s.clients[0].slots, dirt) > had }).expect("picked up in the end");
+    assert!((DROP_WAIT as i32 - 1..=DROP_WAIT as i32 + 2).contains(&ticks), "after {ticks} ticks");
+    assert!(waits((id, 100), id, 99) && waits((id, 100), id + 1, 79), "its thrower two seconds, another one");
+    assert!(!waits((id, 100), id, 100) && !waits((id, 100), id + 1, 80) && !waits((0, 0), id, 0));
+}
+
 /// How many of `item` lie on the ground, with none of it in the first player's slots.
 fn fallen(s: &Server, item: u16) -> u32 {
     assert_eq!(items::count(&s.clients[0].slots, item), 0, "in the slots at once");
@@ -4522,18 +4542,25 @@ fn a_blow_knocks_back_the_one_it_hits() {
     let (near, by) = (at(2.0), at(1.0));
     let deer = s.herds.add(&s.world, "deer", near, DVec3::X, clock).unwrap();
     l.send(ToServer::Hit(deer));
-    s.tick();
-    let off = s.herds.find(deer).unwrap().p.vel.dot(fwd);
-    assert!(off > 1.0, "the deer is thrown off at {off} m/s");
+    // where it stands, not how fast it goes: a step used to throw the push away. Struck it would flee; held still here
+    let stood = s.herds.find(deer).unwrap().p.pos;
+    let kinds = s.herds.kinds.clone();
+    s.herds.kinds.iter_mut().for_each(|k| k.run = 0.0);
+    for _ in 0..20 {
+        s.tick();
+    }
+    let off = (s.herds.find(deer).unwrap().p.pos - stood).dot(fwd);
+    assert!(off > 0.6, "the deer is thrown {off} m off");
+    s.herds.kinds = kinds;
     s.herds.remove_where(|_| true);
     s.clients[0].vitals.hurt(1, || "hunger".into());
     s.tick();
     assert!(s.clients[0].phys.vel.length() < 0.5, "hunger throws nobody: {}", s.clients[0].phys.vel);
     let wolf = s.herds.add(&s.world, "wolf", by, -fwd, s.herds.clock).unwrap();
     s.herds.strike(&s.world, wolf, 1, feet, s.herds.clock);
-    let thrown = (0..60).map(|_| { s.tick(); -s.clients[0].phys.vel.dot(fwd) }).fold(0.0, f64::max);
+    let thrown = (0..60).map(|_| { s.tick(); (feet - s.clients[0].phys.pos).dot(fwd) }).fold(0.0, f64::max);
     assert!(s.clients[0].vitals.health < vitals::MAX - 1, "bitten");
-    assert!(thrown > 2.0, "the player is thrown off the wolf at {thrown} m/s");
+    assert!(thrown > 0.8, "the player is thrown {thrown} m off the wolf");
 }
 
 /// Fish (the developer, 2026-11-29): a killed fish leaves its row's `meat_item`, raw fish, not raw meat.

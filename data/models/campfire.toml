@@ -159,4 +159,4 @@ at = [4, 3.5, 4]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
 sound = "fire"
-light = { point = "light", colour = "lamp", strength = 3.5 }
+light = { point = "light", colour = "fire lit", strength = 1.5 }

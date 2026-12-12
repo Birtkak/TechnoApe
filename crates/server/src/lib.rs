@@ -296,6 +296,15 @@ const THROW_UP: f64 = 2.0;
 /// Stacks let go at once are spread this far apart, m (in rows of three, three rows a layer).
 const SPREAD: f64 = 0.3;
 const THROW_WAIT: u64 = 40;
+/// What comes to lie in the world (dug, broken, blown up, cut, spilt, thrown) is seen this many ticks, a second, before
+/// anyone picks it up (the developer, 2026-12-12); its thrower waits THROW_WAIT.
+const DROP_WAIT: u64 = 20;
+
+/// Whether a stack's `wait` still keeps it from player `id`: (0, until) keeps it from everyone, (thrower, until) from the
+/// thrower, and from the others till it has lain DROP_WAIT.
+fn waits(wait: (u32, u64), id: u32, tick: u64) -> bool {
+    tick + if wait.0 == 0 || wait.0 == id { 0 } else { THROW_WAIT - DROP_WAIT } < wait.1
+}
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
 

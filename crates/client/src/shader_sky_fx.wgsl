@@ -901,8 +901,8 @@ struct PuffG { @location(0) col: vec4f, @builtin(frag_depth) depth: f32 };
 // how much light `thick` radii of a billow stop, as a rate
 fn puff_stops(r: f32, glow: f32, thick: f32) -> f32 { return PUFF_THICK * max(r, 1.0) * (1.0 + 2.0 * glow) * thick; }
 fn puff_seed(h: u32) -> vec3f { return vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) / 1024.0; }
-// what is left of one over the last of its life
-fn puff_left(age: f32) -> f32 { return 1.0 - smoothstep(0.6, 1.0, age); }
+// what is left of one as it ages: it thins out as it widens, so a plume fades into the air and has no end
+fn puff_left(age: f32) -> f32 { return 1.0 - smoothstep(0.1, 1.0, age); }
 
 // the nearest water or glass of each pixel (gi.rs `veil`; 0: none), and how far it is
 @group(1) @binding(7) var veil_t: texture_depth_2d;

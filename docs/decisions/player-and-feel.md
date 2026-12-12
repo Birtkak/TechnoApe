@@ -1099,7 +1099,8 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
 ### Play-test fixes of 2026-12-12 morning [0457, 2026-12-12]
 The developer's F9 reports of 08:59 to 09:30 UTC, each a call of taste or a rule:
 - **A blow knocks back** (`phys::knock`): an animal hit, and a player bitten, is thrown away from the one that struck
-  it, `herds::KNOCK` 5 m/s, less for a large animal. Not swimmers, not someone seated, and never from a fall, hunger or
+  it, `herds::KNOCK` 7 m/s fading over about a metre and a half (`phys::Player::push`, in
+  `ToClient::You` so the client predicts it), less for a large animal; the walk does nothing while it lasts. Not swimmers, not someone seated, and never from a fall, hunger or
   the weather.
 - **Held eating**: the place button held with food in hand eats one after another (`play::eats_on`) until hunger is full.
 - **The screen's cold and hot edge** follows the body's core (`body::core_edge`), seen from half a degree before it
@@ -1107,11 +1108,16 @@ The developer's F9 reports of 08:59 to 09:30 UTC, each a call of taste or a rule
 - **The outline** is red only for a held dig shape of more than one block. **Cracks** on a block drawn as a model lie on
   the model's own pixels (`models.rs` `cracks`, shader_models.wgsl `model_cracked`), not on a cube round it.
 - **A cut plant's yield falls to the ground** as a dropped stack; it no longer goes straight into the pack, and a full
-  pack no longer stops the cut. Loose pick-ups still go into the pack.
+  pack no longer stops the cut; in creative nothing falls, as from a dug block. Loose pick-ups still go into the pack.
+- **What comes to lie in the world is seen a second** before anyone picks it up (`DROP_WAIT`: dug, blown up, cut,
+  spilt, a chest's or a dead ape's things); a thrower still waits two. What a chute or a belt carries does not wait.
 - **A gain is heard** (`inventory::gained`): one, a few (2 to 7) or many (8 and more) at once have a sound each.
 - **Wind on effects**: a row of `data/effects.toml` has `wind`, its share of the air's motion (0 to 1, 1 when left out);
   flames 0.12, smoke 0.4, a torch's flame 0.06. A campfire's light stands at its flames' middle (a model's `light`
   point), since a light on the ground only grazed it.
+  Fire is orange and yellow: a palette ramp `fire` for flames and the campfire's light, the torches' light warmed to it.
+- **Smoke is a plume**: smoke, steam, ash and a meteor's trail live longer, climb further (a fire's some 15 m) and widen,
+  and every billow thins out from a tenth of its life on (`puff_left`), so it fades into the air rather than ending.
 - **More copper at the surface, in smaller pieces**: copper gravel 160 bodies of 300 blocks (40 of 500) with nuggets
   lying over it, copper caps 48 of 1500 (12 of 4000). Bodies are worked out from the data, not kept in a save, so this
   moves copper in existing worlds too; client and server must be of one build.
