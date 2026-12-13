@@ -8477,3 +8477,28 @@ ramp = "fire"
 name = "fire light"
 rgb = "#ffdf73"
 ramp = "fire"
+
+[[colour]]
+name = "pipe copper dark"
+rgb = "#5c3026"
+ramp = "pipe copper"
+
+[[colour]]
+name = "pipe copper shade"
+rgb = "#804232"
+ramp = "pipe copper"
+
+[[colour]]
+name = "pipe copper"
+rgb = "#a65842"
+ramp = "pipe copper"
+
+[[colour]]
+name = "pipe copper lit"
+rgb = "#c47056"
+ramp = "pipe copper"
+
+[[colour]]
+name = "pipe copper light"
+rgb = "#d68668"
+ramp = "pipe copper"
