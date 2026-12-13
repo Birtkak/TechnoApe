@@ -1205,6 +1205,11 @@ impl App {
             "R" if self.kindle_target().is_some() => self.strike(),
             // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
             "R" if self.farm_target().is_some() => self.strike(),
+            // a copper wrench on a pipe segment makes it clear, or a clear one solid again
+            "R" if self.wrench_target().is_some() => {
+                self.link.send(ToServer::Wrench(self.wrench_target().unwrap()));
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            }
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
@@ -2722,6 +2727,18 @@ impl App {
         let (hit, _) = self.aim?;
         let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
+    }
+
+    /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
+    pub(crate) fn wrench_target(&self) -> Option<Block> {
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let wrench = engine::items::ITEMS.get(st.item).is_some_and(|d| d.name == "copper wrench");
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
+        let m = self.world.block(hit);
+        let clear = engine::pipes::is_clear(m);
+        let pipe = m == BLOCKS.id("copper pipe") || clear;
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
+        (wrench && pipe && near).then_some(hit)
     }
 
     /// The rubber log aimed at within `REACH` that the knife in hand taps for latex (the server's `tap`).

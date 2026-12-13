@@ -127,6 +127,36 @@ impl Server {
         self.pipes.net.loose += loose % pipes::GRAIN;
     }
 
+    /// Client i's wrench on pipe `at` (the developer, 2026-12-13): alive, a copper wrench in hand, within
+    /// `items::BENCH_REACH`, a copper or clear pipe there. It turns that one segment clear, or back; its water stays.
+    pub(super) fn wrench(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        if !self.exists(at) {
+            return;
+        }
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() {
+            return;
+        }
+        let st = c.slots.get(c.hand as usize).copied().flatten();
+        let holds = st.and_then(|s| ITEMS.get(s.item)).is_some_and(|d| d.name == "copper wrench");
+        if !holds || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH {
+            return;
+        }
+        let (copper, clear) = (BLOCKS.id("copper pipe"), BLOCKS.id("clear copper pipe"));
+        let now = self.world.block(at);
+        let to = if now == copper {
+            clear
+        } else if now == clear {
+            copper
+        } else {
+            return;
+        };
+        self.world.set_block(at, to);
+        changed.push((at, to));
+        // (tell its fill again: the client must hear the same cell is now clear)
+        self.pipes.told.remove(&key(at));
+    }
+
     /// A pipe on a face of the pump at `b` whose head is under the pump's own height and `PUMP_HEAD`, and the units it takes
     /// before it reaches that: where its water goes.
     pub(super) fn pipe_to_fill(&self, b: Block) -> Option<(Block, i64)> {

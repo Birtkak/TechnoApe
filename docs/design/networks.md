@@ -54,7 +54,8 @@
   when lagged. Steam that cools turns to water in the pipe and must drain.
 - Over a pipe's pressure rating it bursts. A boiler with no water overheats and bursts harder.
 - Open ends: a pump's intake takes from a gap, a river reach or the sea; a vent gives steam to the air.
-  Both go through the ledger.
+  Both go through the ledger. A **clear segment** (`clear copper pipe`, the developer 2026-12-13) is the same pipe
+  cell, its cage and moving water rods showing the bore; a copper wrench turns one segment clear or back.
 - Conserves: units of each fluid; heat in = heat out + lost to air.
 
 ## Wires: one electricity (ADR 0303)

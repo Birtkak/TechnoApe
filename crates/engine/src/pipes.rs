@@ -82,15 +82,20 @@ pub const VALVE_BAR: i64 = 1303;
 /// The six faces of a cell.
 pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
-/// The pipe blocks, bare and lagged (ADR 0445), and the pressure tank.
-static KINDS: LazyLock<[u16; 3]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank")]);
+/// The pipe blocks, bare and lagged (ADR 0445), the pressure tank, and the clear pipe a wrench makes.
+static KINDS: LazyLock<[u16; 4]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe")]);
 
 /// The C water enters at from a pump or `add` (ADR 0445). A default waiting on play.
 pub const COLD: i64 = 20;
 
-/// Whether `m` is a pipe: the copper pipe or the lagged one.
+/// Whether `m` is a pipe: the copper pipe, the lagged one or the clear one.
 pub fn is_pipe(m: u16) -> bool {
-    m == KINDS[0] || m == KINDS[1]
+    m == KINDS[0] || m == KINDS[1] || m == KINDS[3]
+}
+
+/// Whether `m` is a clear pipe: the same cell as a copper pipe, its bore seen.
+pub fn is_clear(m: u16) -> bool {
+    m == KINDS[3]
 }
 
 /// Whether `m` is a lagged pipe.
@@ -416,6 +421,17 @@ mod tests {
 
     fn at(x: i32, y: i32, z: i32) -> Block {
         Block { body: 0, face: 0, pos: IVec3::new(x, y, z) }
+    }
+
+    /// A clear pipe is a pipe, a cell of the network and the same bore as the copper one: the wrench only changes
+    /// what is seen.
+    #[test]
+    fn a_clear_pipe_is_the_same_pipe_cell() {
+        let clear = BLOCKS.id("clear copper pipe");
+        assert!(is_clear(clear) && is_pipe(clear) && is_cell(clear));
+        assert!(!is_lagged(clear));
+        assert!(crate::links::linked(BLOCKS.id("copper pipe"), clear, IVec3::X));
+        assert!(crate::links::linked(clear, BLOCKS.id("copper pipe"), IVec3::NEG_X));
     }
 
     /// A tangle of pipes, some over full, steps thousands of times: no unit made or lost, no pipe under empty.

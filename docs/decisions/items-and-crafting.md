@@ -1718,6 +1718,25 @@ pipes look too much alike, make pipes chunkier and bigger as well."
   the quick stand run; no new model, state, pipeline or shader. Looked at in the Studio's 3/4 sheet and a placed line at
   the spawn (`out/parts-after9.png`, `out/parts-final2-frame.png`).
 
+### Clear pipe segments and the copper wrench [2026-12-13]
+The developer: pipes like Create's, chunky and joined end to end and splitting; a wrench makes one segment clear and
+the liquid moving in it is seen. Water must still move around a pipe as it does today.
+- **`clear copper pipe`** (block 838) is the same pipe cell as a copper pipe in the network: `pipes::is_pipe`,
+  `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water, so water still flows around
+  the pipe. It is `see = "glass"` with a copper cage of four bars an arm and an opaque joint, so its bore is open to
+  the eye without a transparent texture.
+- **Water**: each arm has a water rod under its `link` part, so only joined arms show water. Eight fill states slide
+  the rods from inside the joint (empty) out to the arm (full) and bob them 0.75 px in a loop; `frame.rs` maps
+  `ToClient::Pipes`'s fill to `fill1..fill8`, and `steam` plays `fill8` with the steam wisp and light. This is a level
+  hint and motion, not a free surface.
+- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench. The place button with it sends
+  `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper or clear pipe there, then
+  turns that one cell, preserves its units across the network's rebuild, and drops it from `Pipes::told` so the
+  client hears the new cell's fill at once. A lagged pipe is left alone.
+- **Checks**: `pipes::tests::a_clear_pipe_is_the_same_pipe_cell`, the server's
+  `a_copper_wrench_turns_one_pipe_segment_clear_and_back`, the face test, `cargo check` and the Studio check pass.
+  Open: only copper has a clear form; the rods are a coarse fill hint; no glass pane over the cage.
+
 ### Pipes and cables: a band, a gauge, end terminals and worn casings [2026-12-12]
 The developer picked the next pass from the review list: the pipe's segmented look, the missing working states, the
 parts that read as plates, the repeated casing and the cable's clamp chain.

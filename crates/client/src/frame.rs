@@ -790,7 +790,24 @@ impl App {
                         } else {
                             self.world.told_pipes.insert(b, (fill, bar, steam, temp));
                         }
-                        self.models.set_state(b, if steam > 0 {
+                        let clear = self.world.block(b) == engine::blocks::BLOCKS.id("clear copper pipe");
+                        self.models.set_state(b, if clear {
+                            if steam > 0 {
+                                Some("steam")
+                            } else {
+                                match fill {
+                                    0 => None,
+                                    1..=12 => Some("fill1"),
+                                    13..=25 => Some("fill2"),
+                                    26..=37 => Some("fill3"),
+                                    38..=50 => Some("fill4"),
+                                    51..=62 => Some("fill5"),
+                                    63..=75 => Some("fill6"),
+                                    76..=87 => Some("fill7"),
+                                    _ => Some("fill8"),
+                                }
+                            }
+                        } else if steam > 0 {
                             Some("steam")
                         } else if fill > 0 {
                             Some("filled")

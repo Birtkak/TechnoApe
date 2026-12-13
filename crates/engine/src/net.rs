@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0011;
+pub const PROTOCOL: u32 = 0x7A_0012;
 
 impl ToServer {
     /// This build's first message.
@@ -172,6 +172,9 @@ pub enum ToServer {
     /// The cable cell this player looks at, or none (ADR 0443): sent as it changes. The server keeps it while it is within
     /// `items::BENCH_REACH` of the feet when it comes (one further is ignored) and answers with `Cable`.
     Look(Option<Block>),
+    /// The place button with a copper wrench on pipe cell `at` (the developer, 2026-12-13): alive, a wrench in
+    /// hand, within `items::BENCH_REACH`, a copper or clear pipe there. It turns that one segment clear, or back.
+    Wrench(Block),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.

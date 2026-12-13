@@ -1230,6 +1230,13 @@ grid = ["PPP"]
 key = { P = "copper plate" }
 out = ["copper pipe", 3]
 
+# The copper wrench (the developer, 2026-12-13): two ingots as jaws over a stick.
+[[recipe]]
+name = "copper wrench"
+grid = ["I I", " S "]
+key = { I = "copper ingot", S = "stick" }
+out = ["copper wrench", 1]
+
 # Lagged pipe (ADR 0445): three pipes wrapped in plant fibre at the workbench.
 [[recipe]]
 name = "lagged pipe"

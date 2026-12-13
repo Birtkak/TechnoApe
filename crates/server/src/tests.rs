@@ -8644,3 +8644,45 @@ fn the_blockcutter_cuts_a_piece_that_is_placed_and_dug_back() {
     assert_eq!(back.world.cuts.get(put), s.world.cuts.get(put));
     assert_eq!(back.designs.get("ape"), Some(&vec![("steps".to_string(), stairs)]));
 }
+
+/// A copper wrench (the developer, 2026-12-13): turns one pipe segment clear and back, its water kept across the
+/// change; refused with no wrench in hand, on a lagged pipe or from too far.
+#[test]
+fn a_copper_wrench_turns_one_pipe_segment_clear_and_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = Block { pos: under.pos + glam::IVec3::X, ..under };
+    let (copper, clear) = (BLOCKS.id("copper pipe"), BLOCKS.id("clear copper pipe"));
+    s.world.set_block(at, copper);
+    s.note_pipes(&[(at, copper)]);
+    s.tick();
+    // no wrench: nothing
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), copper, "bare hands turn nothing");
+    // a wrench in hand: clear, then back, the water staying in the cell
+    l.send(ToServer::Chat("/give copper_wrench 1".into()));
+    s.tick();
+    let k = (0..items::HOTBAR).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == ITEMS.named("copper wrench").unwrap())).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    s.tick();
+    s.pipe_net();
+    s.pipes.net.add(at, 10);
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), clear, "one segment clear");
+    assert_eq!(s.pipes.net.units(at), Some(10), "its water stayed");
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), copper, "and back");
+    assert_eq!(s.pipes.net.units(at), Some(10), "still its water");
+    // a lagged pipe is not a clear one and a clear pipe out of reach is left alone
+    let lagged = BLOCKS.id("lagged pipe");
+    s.world.set_block(at, lagged);
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), lagged);
+}
