@@ -57,6 +57,11 @@ def scene_place(scene: str) -> str:
         for j in (-2, 2):
             for i in (-1, 0, 1):
                 cells.append(f"{i}:{j}:2:copper_pipe")
+    if scene == "clearline":
+        for i in (-3, -2, -1, 0, 1, 2, 3):
+            cells.append(f"{i}:0:2:clear_copper_pipe")
+        for i in (-4, 4):
+            cells.append(f"{i}:0:2:copper_pipe")
     if scene == "parts":
         for i, name in enumerate(["safety_valve", "boiler_intake", "shaft_outlet", "generator", "steel_boiler_interface"]):
             cells.append(f"{i - 2}:0:2:{name}")
@@ -132,7 +137,7 @@ def check() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--scene", choices=["pipes", "cables", "clear", "parts", "all"], default="pipes")
+    ap.add_argument("--scene", choices=["pipes", "cables", "clear", "clearline", "parts", "all"], default="pipes")
     ap.add_argument("--model", help="a model file name, optionally @state; no floor or place")
     ap.add_argument("--gif", type=Path, help="also write the game's GIF here")
     ap.add_argument("--out", type=Path)

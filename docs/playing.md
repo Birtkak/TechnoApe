@@ -53,7 +53,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   filmstrip shows the result.
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
-  window patch, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or
+  window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or
   `--auto` for a nearer or busiest pose. Its
   `--check` validates the place strings and that a lawn scores nothing without running the game.
 - Bots (`technoape-bot`), the BlockCutter (ADR 0420): `design <name> <shape>` saves a design, `cut <shape>` cuts the block in the crafting grid's first cell at an open cutter, `placecut dx dy dz` places the piece in hand there, `designs` reports this player's designs; a shape is a preset (`slab`, `stairs`, `vslab`) or a design's name followed by steps `rx ry rz` (a quarter turn) and `fx fy fz` (a mirror); a `block` line carries `"cut":{"block","turn","cubes"}` for a piece.
