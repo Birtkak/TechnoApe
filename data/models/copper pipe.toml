@@ -1,5 +1,5 @@
 # A draft copper pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a chunky copper pipe with a square flange at every joint); made by tools/-.
+# boxes at 32 px a metre (a thick copper pipe with a square flange at every joint); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -8,8 +8,8 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 10.0]
-size = [12, 12, 12]
+at = [9.0, 9.0, 9.0]
+size = [14, 14, 14]
 uv = [0, 0]
 
 [[part]]
@@ -21,19 +21,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.2, 10.0, 10.0]
-size = [9, 12, 12]
-uv = [48, 0]
+at = [18.2, 9.0, 9.0]
+size = [11, 14, 14]
+uv = [56, 0]
 
 [[part.boxes]]
-at = [29.0, 9.0, 9.0]
-size = [3, 14, 14]
-uv = [90, 0]
+at = [27.0, 7.0, 7.0]
+size = [5, 18, 18]
+uv = [106, 0]
 
 [[part.boxes]]
-at = [32.05, 12.5, 12.5]
-size = [1, 7, 7]
-uv = [124, 0]
+at = [32.05, 11.0, 11.0]
+size = [1, 10, 10]
+uv = [152, 0]
 
 [[part]]
 name = "link-x"
@@ -44,19 +44,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.8, 10.0, 10.0]
-size = [9, 12, 12]
-uv = [140, 0]
+at = [2.8, 9.0, 9.0]
+size = [11, 14, 14]
+uv = [174, 0]
 
 [[part.boxes]]
-at = [0.0, 9.0, 9.0]
-size = [3, 14, 14]
-uv = [182, 0]
+at = [0.0, 7.0, 7.0]
+size = [5, 18, 18]
+uv = [0, 36]
 
 [[part.boxes]]
-at = [-1.05, 12.5, 12.5]
-size = [1, 7, 7]
-uv = [216, 0]
+at = [-1.05, 11.0, 11.0]
+size = [1, 10, 10]
+uv = [46, 36]
 
 [[part]]
 name = "link+y"
@@ -67,19 +67,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 20.2, 10.0]
-size = [12, 9, 12]
-uv = [0, 28]
+at = [9.0, 18.2, 9.0]
+size = [14, 11, 14]
+uv = [68, 36]
 
 [[part.boxes]]
-at = [9.0, 29.0, 9.0]
-size = [14, 3, 14]
-uv = [48, 28]
+at = [7.0, 27.0, 7.0]
+size = [18, 5, 18]
+uv = [124, 36]
 
 [[part.boxes]]
-at = [12.5, 32.05, 12.5]
-size = [7, 1, 7]
-uv = [104, 28]
+at = [11.0, 32.05, 11.0]
+size = [10, 1, 10]
+uv = [196, 36]
 
 [[part]]
 name = "link-y"
@@ -90,19 +90,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 2.8, 10.0]
-size = [12, 9, 12]
-uv = [132, 28]
+at = [9.0, 2.8, 9.0]
+size = [14, 11, 14]
+uv = [0, 72]
 
 [[part.boxes]]
-at = [9.0, 0.0, 9.0]
-size = [14, 3, 14]
-uv = [180, 28]
+at = [7.0, 0.0, 7.0]
+size = [18, 5, 18]
+uv = [56, 72]
 
 [[part.boxes]]
-at = [12.5, -1.05, 12.5]
-size = [7, 1, 7]
-uv = [0, 49]
+at = [11.0, -1.05, 11.0]
+size = [10, 1, 10]
+uv = [128, 72]
 
 [[part]]
 name = "link+z"
@@ -113,19 +113,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 20.2]
-size = [12, 12, 9]
-uv = [28, 49]
+at = [9.0, 9.0, 18.2]
+size = [14, 14, 11]
+uv = [168, 72]
 
 [[part.boxes]]
-at = [9.0, 9.0, 29.0]
-size = [14, 14, 3]
-uv = [70, 49]
+at = [7.0, 7.0, 27.0]
+size = [18, 18, 5]
+uv = [0, 97]
 
 [[part.boxes]]
-at = [12.5, 12.5, 32.05]
-size = [7, 7, 1]
-uv = [104, 49]
+at = [11.0, 11.0, 32.05]
+size = [10, 10, 1]
+uv = [46, 97]
 
 [[part]]
 name = "link-z"
@@ -136,16 +136,16 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 2.8]
-size = [12, 12, 9]
-uv = [120, 49]
+at = [9.0, 9.0, 2.8]
+size = [14, 14, 11]
+uv = [68, 97]
 
 [[part.boxes]]
-at = [9.0, 9.0, 0.0]
-size = [14, 14, 3]
-uv = [162, 49]
+at = [7.0, 7.0, 0.0]
+size = [18, 18, 5]
+uv = [118, 97]
 
 [[part.boxes]]
-at = [12.5, 12.5, -1.05]
-size = [7, 7, 1]
-uv = [196, 49]
+at = [11.0, 11.0, -1.05]
+size = [10, 10, 1]
+uv = [164, 97]

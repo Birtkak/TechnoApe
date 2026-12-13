@@ -1,5 +1,5 @@
 # A draft clear pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a copper pipe with a glass window round its bore); made by tools/-.
+# boxes at 32 px a metre (a thick copper pipe with a glass window round its bore); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -8,34 +8,34 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.5, 10.5, 10.5]
-size = [11, 11, 11]
+at = [9.5, 9.5, 9.5]
+size = [13, 13, 13]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 10.0, 10.0]
-size = [2, 2, 22]
-uv = [44, 0]
+at = [9.0, 9.0, 9.0]
+size = [2, 2, 23]
+uv = [52, 0]
 
 [[part.boxes]]
-at = [20.0, 10.0, 10.0]
-size = [2, 2, 22]
-uv = [92, 0]
+at = [21.0, 9.0, 9.0]
+size = [2, 2, 23]
+uv = [102, 0]
 
 [[part.boxes]]
-at = [10.0, 20.0, 10.0]
-size = [2, 2, 22]
-uv = [140, 0]
+at = [9.0, 21.0, 9.0]
+size = [2, 2, 23]
+uv = [152, 0]
 
 [[part.boxes]]
-at = [20.0, 20.0, 10.0]
-size = [2, 2, 22]
-uv = [188, 0]
+at = [21.0, 21.0, 9.0]
+size = [2, 2, 23]
+uv = [202, 0]
 
 [[part.boxes]]
-at = [11.0, 11.0, 11.0]
-size = [10, 10, 10]
-uv = [0, 24]
+at = [10.5, 10.5, 10.5]
+size = [11, 11, 11]
+uv = [0, 26]
 
 [[part]]
 name = "link+x"
@@ -46,19 +46,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.2, 10.0, 10.0]
-size = [9, 12, 12]
-uv = [40, 24]
+at = [18.2, 9.0, 9.0]
+size = [11, 14, 14]
+uv = [44, 26]
 
 [[part.boxes]]
-at = [29.0, 9.0, 9.0]
-size = [3, 14, 14]
-uv = [82, 24]
+at = [27.0, 7.0, 7.0]
+size = [5, 18, 18]
+uv = [94, 26]
 
 [[part.boxes]]
-at = [32.05, 12.5, 12.5]
-size = [1, 7, 7]
-uv = [116, 24]
+at = [32.05, 11.0, 11.0]
+size = [1, 10, 10]
+uv = [140, 26]
 
 [[part]]
 name = "link-x"
@@ -69,19 +69,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.8, 10.0, 10.0]
-size = [9, 12, 12]
-uv = [132, 24]
+at = [2.8, 9.0, 9.0]
+size = [11, 14, 14]
+uv = [162, 26]
 
 [[part.boxes]]
-at = [0.0, 9.0, 9.0]
-size = [3, 14, 14]
-uv = [174, 24]
+at = [0.0, 7.0, 7.0]
+size = [5, 18, 18]
+uv = [0, 62]
 
 [[part.boxes]]
-at = [-1.05, 12.5, 12.5]
-size = [1, 7, 7]
-uv = [208, 24]
+at = [-1.05, 11.0, 11.0]
+size = [1, 10, 10]
+uv = [46, 62]
 
 [[part]]
 name = "link+y"
@@ -92,19 +92,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 20.2, 10.0]
-size = [12, 9, 12]
-uv = [0, 52]
+at = [9.0, 18.2, 9.0]
+size = [14, 11, 14]
+uv = [68, 62]
 
 [[part.boxes]]
-at = [9.0, 29.0, 9.0]
-size = [14, 3, 14]
-uv = [48, 52]
+at = [7.0, 27.0, 7.0]
+size = [18, 5, 18]
+uv = [124, 62]
 
 [[part.boxes]]
-at = [12.5, 32.05, 12.5]
-size = [7, 1, 7]
-uv = [104, 52]
+at = [11.0, 32.05, 11.0]
+size = [10, 1, 10]
+uv = [196, 62]
 
 [[part]]
 name = "link-y"
@@ -115,19 +115,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 2.8, 10.0]
-size = [12, 9, 12]
-uv = [132, 52]
+at = [9.0, 2.8, 9.0]
+size = [14, 11, 14]
+uv = [0, 98]
 
 [[part.boxes]]
-at = [9.0, 0.0, 9.0]
-size = [14, 3, 14]
-uv = [180, 52]
+at = [7.0, 0.0, 7.0]
+size = [18, 5, 18]
+uv = [56, 98]
 
 [[part.boxes]]
-at = [12.5, -1.05, 12.5]
-size = [7, 1, 7]
-uv = [0, 73]
+at = [11.0, -1.05, 11.0]
+size = [10, 1, 10]
+uv = [128, 98]
 
 [[part]]
 name = "link+z"
@@ -138,19 +138,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 20.2]
-size = [12, 12, 9]
-uv = [28, 73]
+at = [9.0, 9.0, 18.2]
+size = [14, 14, 11]
+uv = [168, 98]
 
 [[part.boxes]]
-at = [9.0, 9.0, 29.0]
-size = [14, 14, 3]
-uv = [70, 73]
+at = [7.0, 7.0, 27.0]
+size = [18, 18, 5]
+uv = [0, 123]
 
 [[part.boxes]]
-at = [12.5, 12.5, 32.05]
-size = [7, 7, 1]
-uv = [104, 73]
+at = [11.0, 11.0, 32.05]
+size = [10, 10, 1]
+uv = [46, 123]
 
 [[part]]
 name = "link-z"
@@ -161,19 +161,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 2.8]
-size = [12, 12, 9]
-uv = [120, 73]
+at = [9.0, 9.0, 2.8]
+size = [14, 14, 11]
+uv = [68, 123]
 
 [[part.boxes]]
-at = [9.0, 9.0, 0.0]
-size = [14, 14, 3]
-uv = [162, 73]
+at = [7.0, 7.0, 0.0]
+size = [18, 18, 5]
+uv = [118, 123]
 
 [[part.boxes]]
-at = [12.5, 12.5, -1.05]
-size = [7, 7, 1]
-uv = [196, 73]
+at = [11.0, 11.0, -1.05]
+size = [10, 10, 1]
+uv = [164, 123]
 
 [[clip]]
 name = "flow"
