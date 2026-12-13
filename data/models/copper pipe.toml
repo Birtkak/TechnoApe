@@ -1,5 +1,5 @@
 # A draft copper pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a broad copper pipe with a square flange at each positive joint); made by tools/-.
+# boxes at 32 px a metre (a broad copper pipe with a raised bevel panel and one flange a joint); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -23,12 +23,12 @@ voxels = "."
 [[part.boxes]]
 at = [26.2, 6.0, 6.0]
 size = [3, 20, 20]
-uv = [80, 0]
+uv = [26, 40]
 
 [[part.boxes]]
 at = [29.0, 4.0, 4.0]
 size = [3, 24, 24]
-uv = [126, 0]
+uv = [72, 40]
 
 [[part]]
 name = "link-x"
@@ -41,7 +41,7 @@ voxels = "."
 [[part.boxes]]
 at = [2.8, 6.0, 6.0]
 size = [3, 20, 20]
-uv = [180, 0]
+uv = [126, 40]
 
 [[part]]
 name = "link+y"
@@ -54,12 +54,12 @@ voxels = "."
 [[part.boxes]]
 at = [6.0, 26.2, 6.0]
 size = [20, 3, 20]
-uv = [0, 48]
+uv = [172, 40]
 
 [[part.boxes]]
 at = [4.0, 29.0, 4.0]
 size = [24, 3, 24]
-uv = [80, 48]
+uv = [0, 88]
 
 [[part]]
 name = "link-y"
@@ -72,7 +72,7 @@ voxels = "."
 [[part.boxes]]
 at = [6.0, 2.8, 6.0]
 size = [20, 3, 20]
-uv = [176, 48]
+uv = [96, 88]
 
 [[part]]
 name = "link+z"
@@ -85,12 +85,12 @@ voxels = "."
 [[part.boxes]]
 at = [6.0, 6.0, 26.2]
 size = [20, 20, 3]
-uv = [0, 75]
+uv = [176, 88]
 
 [[part.boxes]]
 at = [4.0, 4.0, 29.0]
 size = [24, 24, 3]
-uv = [46, 75]
+uv = [0, 115]
 
 [[part]]
 name = "link-z"
@@ -103,4 +103,4 @@ voxels = "."
 [[part.boxes]]
 at = [6.0, 6.0, 2.8]
 size = [20, 20, 3]
-uv = [100, 75]
+uv = [54, 115]
