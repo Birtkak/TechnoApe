@@ -1725,8 +1725,9 @@ item, and the clear look is a state of a placed segment.
 - **`clear copper pipe`** (block 838) is the same pipe cell as a copper pipe in the network: `pipes::is_pipe`,
   `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water. It is not an item: it drops
   a copper pipe, and no recipe or guide names it. It is `see = "glass"` with a 20 px continuous water tube (14 px body and 17 px arms reaching the cell faces),
-  painted as a copper outer edge, a pale `ice`/`snow` inner rim and the water pane, so a line connects end to end with
-  no flange slabs between segments. The engine refuses a model pixel that is partly clear, so there is no translucent pane: the water itself is the
+  painted as a raised copper frame, a thick pale `ice`/`snow` inner rim and a recessed water pane, so a line connects
+  end to end with no flange slabs between segments. A cap part (`end`) closes a run's open end; a middle segment has
+  none, so the side walls stay windows. The engine refuses a model pixel that is partly clear, so there is no translucent pane: the water itself is the
   window, and `see = "glass"` keeps the block non-opaque. The pipe is painted in the palette's five `pipe copper`
   rose tones, dark at each rim and light down the middle, not the bright orange `copper nugget`.
 - **Water**: the clear body has a water core and a looping `flow` clip bobbing it 0.35 px; `frame.rs` puts it in

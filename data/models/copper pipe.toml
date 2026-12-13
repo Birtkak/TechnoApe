@@ -1,5 +1,5 @@
 # A draft copper pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a continuous copper pipe); made by tools/-.
+# boxes at 32 px a metre (a continuous copper pipe with capped ends); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -26,6 +26,19 @@ size = [17, 20, 20]
 uv = [56, 0]
 
 [[part]]
+name = "end+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [32.05, 6.0, 6.0]
+size = [1, 20, 20]
+uv = [130, 0]
+
+[[part]]
 name = "link-x"
 parent = "body"
 at = [0, 0, 0]
@@ -36,7 +49,20 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 6.05, 6.05]
 size = [17, 20, 20]
-uv = [130, 0]
+uv = [172, 0]
+
+[[part]]
+name = "end-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-1.05, 6.0, 6.0]
+size = [1, 20, 20]
+uv = [0, 40]
 
 [[part]]
 name = "link+y"
@@ -49,7 +75,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.1, 15.0, 6.1]
 size = [20, 17, 20]
-uv = [0, 40]
+uv = [42, 40]
+
+[[part]]
+name = "end+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 32.05, 6.0]
+size = [20, 1, 20]
+uv = [122, 40]
 
 [[part]]
 name = "link-y"
@@ -62,7 +101,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.15, 0.0, 6.15]
 size = [20, 17, 20]
-uv = [80, 40]
+uv = [0, 80]
+
+[[part]]
+name = "end-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, -1.05, 6.0]
+size = [20, 1, 20]
+uv = [80, 80]
 
 [[part]]
 name = "link+z"
@@ -75,7 +127,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.2, 6.2, 15.0]
 size = [20, 20, 17]
-uv = [160, 40]
+uv = [160, 80]
+
+[[part]]
+name = "end+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 32.05]
+size = [20, 20, 1]
+uv = [0, 117]
 
 [[part]]
 name = "link-z"
@@ -88,4 +153,17 @@ voxels = "."
 [[part.boxes]]
 at = [6.25, 6.25, 0.0]
 size = [20, 20, 17]
-uv = [0, 77]
+uv = [42, 117]
+
+[[part]]
+name = "end-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, -1.05]
+size = [20, 20, 1]
+uv = [116, 117]

@@ -1,11 +1,71 @@
 # A draft clear pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a windowed water pipe, copper frame and pale inner rim); made by tools/-.
+# boxes at 32 px a metre (a recessed windowed water pipe with capped ends); made by tools/-.
 colours = ["copper"]
 
 [[part]]
 name = "body"
 box = [1, 1, 1]
 voxels = "."
+
+[[part.boxes]]
+at = [5.0, 5.0, 5.0]
+size = [22, 2, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.06, 5.06, 25.06]
+size = [22, 2, 2]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [5.12, 25.12, 5.12]
+size = [22, 2, 2]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [5.18, 25.18, 25.18]
+size = [22, 2, 2]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [5.24, 5.24, 5.24]
+size = [2, 22, 2]
+uv = [192, 0]
+
+[[part.boxes]]
+at = [5.3, 5.3, 25.3]
+size = [2, 22, 2]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [25.36, 5.36, 5.36]
+size = [2, 22, 2]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [25.42, 5.42, 25.42]
+size = [2, 22, 2]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [5.48, 5.48, 5.48]
+size = [2, 2, 22]
+uv = [0, 24]
+
+[[part.boxes]]
+at = [5.54, 25.54, 5.54]
+size = [2, 2, 22]
+uv = [48, 24]
+
+[[part.boxes]]
+at = [25.6, 5.6, 5.6]
+size = [2, 2, 22]
+uv = [96, 24]
+
+[[part.boxes]]
+at = [25.66, 25.66, 5.66]
+size = [2, 2, 22]
+uv = [144, 24]
 
 [[part]]
 name = "water"
@@ -16,9 +76,9 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 9.0, 9.0]
-size = [14, 14, 14]
-uv = [0, 0]
+at = [6.0, 6.0, 6.0]
+size = [20, 20, 20]
+uv = [0, 48]
 
 [[part]]
 name = "link+x"
@@ -31,7 +91,20 @@ voxels = "."
 [[part.boxes]]
 at = [15.0, 6.0, 6.0]
 size = [17, 20, 20]
-uv = [56, 0]
+uv = [80, 48]
+
+[[part]]
+name = "end+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [32.05, 6.0, 6.0]
+size = [1, 20, 20]
+uv = [154, 48]
 
 [[part]]
 name = "link-x"
@@ -44,7 +117,20 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 6.05, 6.05]
 size = [17, 20, 20]
-uv = [130, 0]
+uv = [0, 88]
+
+[[part]]
+name = "end-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-1.05, 6.0, 6.0]
+size = [1, 20, 20]
+uv = [74, 88]
 
 [[part]]
 name = "link+y"
@@ -57,7 +143,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.1, 15.0, 6.1]
 size = [20, 17, 20]
-uv = [0, 40]
+uv = [116, 88]
+
+[[part]]
+name = "end+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 32.05, 6.0]
+size = [20, 1, 20]
+uv = [0, 128]
 
 [[part]]
 name = "link-y"
@@ -70,7 +169,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.15, 0.0, 6.15]
 size = [20, 17, 20]
-uv = [80, 40]
+uv = [80, 128]
+
+[[part]]
+name = "end-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, -1.05, 6.0]
+size = [20, 1, 20]
+uv = [160, 128]
 
 [[part]]
 name = "link+z"
@@ -83,7 +195,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.2, 6.2, 15.0]
 size = [20, 20, 17]
-uv = [160, 40]
+uv = [0, 165]
+
+[[part]]
+name = "end+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 32.05]
+size = [20, 20, 1]
+uv = [74, 165]
 
 [[part]]
 name = "link-z"
@@ -96,7 +221,20 @@ voxels = "."
 [[part.boxes]]
 at = [6.25, 6.25, 0.0]
 size = [20, 20, 17]
-uv = [0, 77]
+uv = [116, 165]
+
+[[part]]
+name = "end-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, -1.05]
+size = [20, 20, 1]
+uv = [190, 165]
 
 [[clip]]
 name = "flow"
