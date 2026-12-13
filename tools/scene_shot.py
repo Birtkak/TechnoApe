@@ -47,6 +47,16 @@ def scene_place(scene: str) -> str:
             cells.append(f"{i}:-1:2:thick_cable")
         for j in range(-4, 5):
             cells.append(f"-1:{j}:2:copper_cable")
+    if scene in ("clear", "all"):
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                cells.append(f"{i}:{j}:2:clear_copper_pipe")
+        for i in (-2, 2):
+            for j in (-2, -1, 0, 1, 2):
+                cells.append(f"{i}:{j}:2:copper_pipe")
+        for j in (-2, 2):
+            for i in (-1, 0, 1):
+                cells.append(f"{i}:{j}:2:copper_pipe")
     if scene == "parts":
         for i, name in enumerate(["safety_valve", "boiler_intake", "shaft_outlet", "generator", "steel_boiler_interface"]):
             cells.append(f"{i - 2}:0:2:{name}")
@@ -55,7 +65,7 @@ def scene_place(scene: str) -> str:
 # The overview: high and down, the whole floor in frame. `--close` steps in for the flange detail, `--auto` tries
 # a few poses and keeps the one with the most pipe pixels.
 OVERVIEW = [(12, -75, 0)]
-CLOSE = [(5, -35, 0), (5, -35, 90)]
+CLOSE = [(3, -18, 0), (3, -18, 90), (5, -35, 0), (5, -35, 90)]
 AUTO = OVERVIEW + [(12, -75, 90)] + CLOSE + [(8, -55, 0), (8, -55, 90)]
 
 def score(img: Image.Image) -> int:
@@ -122,7 +132,7 @@ def check() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--scene", choices=["pipes", "cables", "parts", "all"], default="pipes")
+    ap.add_argument("--scene", choices=["pipes", "cables", "clear", "parts", "all"], default="pipes")
     ap.add_argument("--model", help="a model file name, optionally @state; no floor or place")
     ap.add_argument("--gif", type=Path, help="also write the game's GIF here")
     ap.add_argument("--out", type=Path)

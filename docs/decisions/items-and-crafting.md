@@ -1724,11 +1724,11 @@ the liquid moving in it is seen. Water must still move around a pipe as it does 
 item, and the clear look is a state of a placed segment.
 - **`clear copper pipe`** (block 838) is the same pipe cell as a copper pipe in the network: `pipes::is_pipe`,
   `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water. It is not an item: it drops
-  a copper pipe, and no recipe or guide names it. It is `see = "glass"` with a copper body
-  frame, a glass cube round an 11 x 11 water core and the same 14 px body, 11 px arm and 18 x 18 x 5 square flange
-  as the copper pipe; its painting's glass pixels are alpha 105, so the water is seen through the glass. The pipe is
-  painted in the palette's five salmon copper tones, dark at each rim and light down the middle, not the orange
-  `copper nugget`.
+  a copper pipe, and no recipe or guide names it. It is `see = "glass"` with a copper corner-post frame, an open
+  window and a 12 x 12 water core standing in it, the same 14 px body, 11 px arm and 18 x 18 x 5 square flange as the
+  copper pipe. The engine refuses a model pixel that is partly clear, so the window is an open hole (alpha 0) rather
+  than a translucent pane; the glass block still draws the world behind it. The pipe is painted in the palette's five
+  salmon copper tones, dark at each rim and light down the middle, not the orange `copper nugget`.
 - **Water**: the clear body has a water core and a looping `flow` clip bobbing it 0.35 px; `frame.rs` puts it in
   `flow` while `ToClient::Pipes` says fill or steam, else idle. This is one moving core, not a free surface or a fill
   level; an empty clear segment still shows the core.

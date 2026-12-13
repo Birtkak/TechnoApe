@@ -1,5 +1,5 @@
 # A draft clear pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a thick copper pipe with a glass window round its bore); made by tools/-.
+# boxes at 32 px a metre (a copper pipe with an open window round its water); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -8,34 +8,37 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.5, 9.5, 9.5]
-size = [13, 13, 13]
-uv = [0, 0]
-
-[[part.boxes]]
 at = [9.0, 9.0, 9.0]
 size = [2, 2, 23]
-uv = [52, 0]
+uv = [0, 0]
 
 [[part.boxes]]
 at = [21.0, 9.0, 9.0]
 size = [2, 2, 23]
-uv = [102, 0]
+uv = [50, 0]
 
 [[part.boxes]]
 at = [9.0, 21.0, 9.0]
 size = [2, 2, 23]
-uv = [152, 0]
+uv = [100, 0]
 
 [[part.boxes]]
 at = [21.0, 21.0, 9.0]
 size = [2, 2, 23]
-uv = [202, 0]
+uv = [150, 0]
+
+[[part]]
+name = "water"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [10.5, 10.5, 10.5]
-size = [11, 11, 11]
-uv = [0, 26]
+at = [10.0, 10.0, 10.0]
+size = [12, 12, 12]
+uv = [200, 0]
 
 [[part]]
 name = "link+x"
@@ -48,17 +51,17 @@ voxels = "."
 [[part.boxes]]
 at = [18.2, 9.0, 9.0]
 size = [11, 14, 14]
-uv = [44, 26]
+uv = [0, 25]
 
 [[part.boxes]]
 at = [27.0, 7.0, 7.0]
 size = [5, 18, 18]
-uv = [94, 26]
+uv = [50, 25]
 
 [[part.boxes]]
 at = [32.05, 11.0, 11.0]
 size = [1, 10, 10]
-uv = [140, 26]
+uv = [96, 25]
 
 [[part]]
 name = "link-x"
@@ -71,17 +74,17 @@ voxels = "."
 [[part.boxes]]
 at = [2.8, 9.0, 9.0]
 size = [11, 14, 14]
-uv = [162, 26]
+uv = [118, 25]
 
 [[part.boxes]]
 at = [0.0, 7.0, 7.0]
 size = [5, 18, 18]
-uv = [0, 62]
+uv = [168, 25]
 
 [[part.boxes]]
 at = [-1.05, 11.0, 11.0]
 size = [1, 10, 10]
-uv = [46, 62]
+uv = [214, 25]
 
 [[part]]
 name = "link+y"
@@ -94,17 +97,17 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 18.2, 9.0]
 size = [14, 11, 14]
-uv = [68, 62]
+uv = [0, 61]
 
 [[part.boxes]]
 at = [7.0, 27.0, 7.0]
 size = [18, 5, 18]
-uv = [124, 62]
+uv = [56, 61]
 
 [[part.boxes]]
 at = [11.0, 32.05, 11.0]
 size = [10, 1, 10]
-uv = [196, 62]
+uv = [128, 61]
 
 [[part]]
 name = "link-y"
@@ -117,17 +120,17 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 2.8, 9.0]
 size = [14, 11, 14]
-uv = [0, 98]
+uv = [168, 61]
 
 [[part.boxes]]
 at = [7.0, 0.0, 7.0]
 size = [18, 5, 18]
-uv = [56, 98]
+uv = [0, 86]
 
 [[part.boxes]]
 at = [11.0, -1.05, 11.0]
 size = [10, 1, 10]
-uv = [128, 98]
+uv = [72, 86]
 
 [[part]]
 name = "link+z"
@@ -140,17 +143,17 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 9.0, 18.2]
 size = [14, 14, 11]
-uv = [168, 98]
+uv = [112, 86]
 
 [[part.boxes]]
 at = [7.0, 7.0, 27.0]
 size = [18, 18, 5]
-uv = [0, 123]
+uv = [162, 86]
 
 [[part.boxes]]
 at = [11.0, 11.0, 32.05]
 size = [10, 10, 1]
-uv = [46, 123]
+uv = [208, 86]
 
 [[part]]
 name = "link-z"
@@ -163,26 +166,26 @@ voxels = "."
 [[part.boxes]]
 at = [9.0, 9.0, 2.8]
 size = [14, 14, 11]
-uv = [68, 123]
+uv = [0, 111]
 
 [[part.boxes]]
 at = [7.0, 7.0, 0.0]
 size = [18, 18, 5]
-uv = [118, 123]
+uv = [50, 111]
 
 [[part.boxes]]
 at = [11.0, 11.0, -1.05]
 size = [10, 10, 1]
-uv = [164, 123]
+uv = [96, 111]
 
 [[clip]]
 name = "flow"
 length = 1.6
 loop = true
 key = [
-  { part = "body", t = 0.0, move = [0, 0, 0] },
-  { part = "body", t = 0.8, move = [0.35, 0.35, 0.35] },
-  { part = "body", t = 1.6, move = [0, 0, 0] },
+  { part = "water", t = 0.0, move = [0, 0, 0] },
+  { part = "water", t = 0.8, move = [0.35, 0.35, 0.35] },
+  { part = "water", t = 1.6, move = [0, 0, 0] },
 ]
 
 [[state]]
