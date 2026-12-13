@@ -1720,22 +1720,24 @@ pipes look too much alike, make pipes chunkier and bigger as well."
 
 ### Clear pipe segments and the copper wrench [2026-12-13]
 The developer: pipes like Create's, chunky and joined end to end and splitting; a wrench makes one segment clear and
-the liquid moving in it is seen. Water must still move around a pipe as it does today.
+the liquid moving in it is seen. Water must still move around a pipe as it does today; only the default pipe is an
+item, and the clear look is a state of a placed segment.
 - **`clear copper pipe`** (block 838) is the same pipe cell as a copper pipe in the network: `pipes::is_pipe`,
-  `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water, so water still flows around
-  the pipe. It is `see = "glass"` with a copper cage of four bars an arm and an opaque joint, so its bore is open to
-  the eye without a transparent texture.
-- **Water**: each arm has a water rod under its `link` part, so only joined arms show water. Eight fill states slide
-  the rods from inside the joint (empty) out to the arm (full) and bob them 0.75 px in a loop; `frame.rs` maps
-  `ToClient::Pipes`'s fill to `fill1..fill8`, and `steam` plays `fill8` with the steam wisp and light. This is a level
-  hint and motion, not a free surface.
-- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench. The place button with it sends
-  `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper or clear pipe there, then
-  turns that one cell, preserves its units across the network's rebuild, and drops it from `Pipes::told` so the
-  client hears the new cell's fill at once. A lagged pipe is left alone.
+  `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water. It is not an item: it drops
+  a copper pipe, and no recipe or guide names it. It is `see = "glass"` with a copper body
+  frame, a glass cube round a 10 x 10 water core and the same 12 px arm and 16 x 16 x 4 square flange as the copper
+  pipe; its painting's glass pixels are alpha 105, so the water is seen through the glass.
+- **Water**: the clear body has a water core and a looping `flow` clip bobbing it 0.35 px; `frame.rs` puts it in
+  `flow` while `ToClient::Pipes` says fill or steam, else idle. This is one moving core, not a free surface or a fill
+  level; an empty clear segment still shows the core.
+- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench, a small spanner (item size 0.55). The
+  place button with it sends `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper
+  or clear pipe there, then turns that one cell, preserves its units across the network's rebuild, and drops it from
+  `Pipes::told` so the client hears the new cell's fill at once. A lagged pipe is left alone.
 - **Checks**: `pipes::tests::a_clear_pipe_is_the_same_pipe_cell`, the server's
   `a_copper_wrench_turns_one_pipe_segment_clear_and_back`, the face test, `cargo check` and the Studio check pass.
-  Open: only copper has a clear form; the rods are a coarse fill hint; no glass pane over the cage.
+  Open: only copper has a clear form; the water core is not a fill level; the flange is a solid plate with a dark bore
+  cap rather than a bored plate.
 
 ### Pipes and cables: a band, a gauge, end terminals and worn casings [2026-12-12]
 The developer picked the next pass from the review list: the pipe's segmented look, the missing working states, the

@@ -1,5 +1,5 @@
 # A draft clear pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a copper pipe with a cage around a glass-clear bore, its water seen shifting through it); made by tools/-.
+# boxes at 32 px a metre (a copper pipe with a glass window round its bore); made by tools/-.
 colours = ["copper"]
 
 [[part]]
@@ -8,9 +8,34 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 9.0, 9.0]
-size = [14, 14, 14]
+at = [10.5, 10.5, 10.5]
+size = [11, 11, 11]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 10.0, 10.0]
+size = [2, 2, 22]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [20.0, 10.0, 10.0]
+size = [2, 2, 22]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [10.0, 20.0, 10.0]
+size = [2, 2, 22]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [20.0, 20.0, 10.0]
+size = [2, 2, 22]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [11.0, 11.0, 11.0]
+size = [10, 10, 10]
+uv = [0, 24]
 
 [[part]]
 name = "link+x"
@@ -21,37 +46,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.0, 10.0, 10.0]
-size = [12, 3, 3]
-uv = [56, 0]
+at = [20.2, 10.0, 10.0]
+size = [9, 12, 12]
+uv = [40, 24]
 
 [[part.boxes]]
-at = [20.03, 10.03, 19.03]
-size = [12, 3, 3]
-uv = [86, 0]
+at = [28.0, 8.0, 8.0]
+size = [4, 16, 16]
+uv = [82, 24]
 
 [[part.boxes]]
-at = [20.05, 19.05, 10.05]
-size = [12, 3, 3]
-uv = [116, 0]
-
-[[part.boxes]]
-at = [20.08, 19.08, 19.08]
-size = [12, 3, 3]
-uv = [146, 0]
-
-[[part]]
-name = "water+x"
-parent = "link+x"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [9.0, 13.5, 13.5]
-size = [11, 5, 5]
-uv = [176, 0]
+at = [32.05, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [122, 24]
 
 [[part]]
 name = "link-x"
@@ -62,37 +69,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 10.0, 10.0]
-size = [12, 3, 3]
-uv = [208, 0]
+at = [2.8, 10.0, 10.0]
+size = [9, 12, 12]
+uv = [140, 24]
 
 [[part.boxes]]
-at = [0.03, 10.03, 19.03]
-size = [12, 3, 3]
-uv = [0, 28]
+at = [0.0, 8.0, 8.0]
+size = [4, 16, 16]
+uv = [182, 24]
 
 [[part.boxes]]
-at = [0.05, 19.05, 10.05]
-size = [12, 3, 3]
-uv = [30, 28]
-
-[[part.boxes]]
-at = [0.08, 19.08, 19.08]
-size = [12, 3, 3]
-uv = [60, 28]
-
-[[part]]
-name = "water-x"
-parent = "link-x"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [12.0, 13.85, 13.85]
-size = [11, 5, 5]
-uv = [90, 28]
+at = [-1.05, 12.0, 12.0]
+size = [1, 8, 8]
+uv = [222, 24]
 
 [[part]]
 name = "link+y"
@@ -103,37 +92,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.0, 20.0, 10.0]
-size = [12, 12, 3]
-uv = [122, 28]
+at = [10.0, 20.2, 10.0]
+size = [12, 9, 12]
+uv = [0, 56]
 
 [[part.boxes]]
-at = [20.03, 20.03, 19.03]
-size = [12, 12, 3]
-uv = [152, 28]
+at = [8.0, 28.0, 8.0]
+size = [16, 4, 16]
+uv = [48, 56]
 
 [[part.boxes]]
-at = [29.05, 20.05, 10.05]
-size = [12, 12, 3]
-uv = [182, 28]
-
-[[part.boxes]]
-at = [29.08, 20.08, 19.08]
-size = [12, 12, 3]
-uv = [212, 28]
-
-[[part]]
-name = "water+y"
-parent = "link+y"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.7, 9.0, 13.6]
-size = [5, 11, 5]
-uv = [0, 43]
+at = [12.0, 32.05, 12.0]
+size = [8, 1, 8]
+uv = [112, 56]
 
 [[part]]
 name = "link-y"
@@ -144,37 +115,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.0, 0.0, 10.0]
-size = [12, 12, 3]
-uv = [20, 43]
+at = [10.0, 2.8, 10.0]
+size = [12, 9, 12]
+uv = [144, 56]
 
 [[part.boxes]]
-at = [20.03, 0.03, 19.03]
-size = [12, 12, 3]
-uv = [50, 43]
+at = [8.0, 0.0, 8.0]
+size = [16, 4, 16]
+uv = [192, 56]
 
 [[part.boxes]]
-at = [29.05, 0.05, 10.05]
-size = [12, 12, 3]
-uv = [80, 43]
-
-[[part.boxes]]
-at = [29.08, 0.08, 19.08]
-size = [12, 12, 3]
-uv = [110, 43]
-
-[[part]]
-name = "water-y"
-parent = "link-y"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.95, 12.0, 13.95]
-size = [5, 11, 5]
-uv = [140, 43]
+at = [12.0, -1.05, 12.0]
+size = [8, 1, 8]
+uv = [0, 77]
 
 [[part]]
 name = "link+z"
@@ -185,37 +138,19 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.0, 10.0, 20.0]
-size = [12, 3, 12]
-uv = [160, 43]
+at = [10.0, 10.0, 20.2]
+size = [12, 12, 9]
+uv = [32, 77]
 
 [[part.boxes]]
-at = [20.03, 19.03, 20.03]
-size = [12, 3, 12]
-uv = [208, 43]
+at = [8.0, 8.0, 28.0]
+size = [16, 16, 4]
+uv = [74, 77]
 
 [[part.boxes]]
-at = [29.05, 10.05, 20.05]
-size = [12, 3, 12]
-uv = [0, 59]
-
-[[part.boxes]]
-at = [29.08, 19.08, 20.08]
-size = [12, 3, 12]
-uv = [48, 59]
-
-[[part]]
-name = "water+z"
-parent = "link+z"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.6, 13.7, 9.0]
-size = [5, 5, 11]
-uv = [96, 59]
+at = [12.0, 12.0, 32.05]
+size = [8, 8, 1]
+uv = [114, 77]
 
 [[part]]
 name = "link-z"
@@ -226,277 +161,30 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [20.0, 10.0, 0.0]
-size = [12, 3, 12]
-uv = [128, 59]
+at = [10.0, 10.0, 2.8]
+size = [12, 12, 9]
+uv = [132, 77]
 
 [[part.boxes]]
-at = [20.03, 19.03, 0.03]
-size = [12, 3, 12]
-uv = [176, 59]
+at = [8.0, 8.0, 0.0]
+size = [16, 16, 4]
+uv = [174, 77]
 
 [[part.boxes]]
-at = [29.05, 10.05, 0.05]
-size = [12, 3, 12]
-uv = [0, 75]
-
-[[part.boxes]]
-at = [29.08, 19.08, 0.08]
-size = [12, 3, 12]
-uv = [48, 75]
-
-[[part]]
-name = "water-z"
-parent = "link-z"
-at = [0, 0, 0]
-pivot = [4.0, 4.0, 4.0]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
-at = [13.8, 13.55, 12.0]
-size = [5, 5, 11]
-uv = [96, 75]
+at = [12.0, 12.0, -1.05]
+size = [8, 8, 1]
+uv = [214, 77]
 
 [[clip]]
-name = "fill1"
-length = 1.2
+name = "flow"
+length = 1.6
 loop = true
 key = [
-  { part = "water+x", t = 0.0, move = [1.375, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [2.125, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [1.375, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-1.375, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-2.125, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-1.375, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 1.375, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 2.125, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 1.375, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -1.375, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -2.125, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -1.375, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 1.375] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 2.125] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 1.375] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -1.375] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -2.125] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -1.375] },
+  { part = "body", t = 0.0, move = [0, 0, 0] },
+  { part = "body", t = 0.8, move = [0.35, 0.35, 0.35] },
+  { part = "body", t = 1.6, move = [0, 0, 0] },
 ]
 
 [[state]]
-name = "fill1"
-clip = "fill1"
-
-[[clip]]
-name = "fill2"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [2.75, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [3.5, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [2.75, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-2.75, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-3.5, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-2.75, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 2.75, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 3.5, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 2.75, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -2.75, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -3.5, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -2.75, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 2.75] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 3.5] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 2.75] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -2.75] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -3.5] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -2.75] },
-]
-
-[[state]]
-name = "fill2"
-clip = "fill2"
-
-[[clip]]
-name = "fill3"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [4.125, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [4.875, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [4.125, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-4.125, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-4.875, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-4.125, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 4.125, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 4.875, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 4.125, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -4.125, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -4.875, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -4.125, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 4.125] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 4.875] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 4.125] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -4.125] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -4.875] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -4.125] },
-]
-
-[[state]]
-name = "fill3"
-clip = "fill3"
-
-[[clip]]
-name = "fill4"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [5.5, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [6.25, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [5.5, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-5.5, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-6.25, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-5.5, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 5.5, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 6.25, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 5.5, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -5.5, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -6.25, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -5.5, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 5.5] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 6.25] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 5.5] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -5.5] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -6.25] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -5.5] },
-]
-
-[[state]]
-name = "fill4"
-clip = "fill4"
-
-[[clip]]
-name = "fill5"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [6.875, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [7.625, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [6.875, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-6.875, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-7.625, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-6.875, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 6.875, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 7.625, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 6.875, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -6.875, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -7.625, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -6.875, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 6.875] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 7.625] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 6.875] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -6.875] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -7.625] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -6.875] },
-]
-
-[[state]]
-name = "fill5"
-clip = "fill5"
-
-[[clip]]
-name = "fill6"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [8.25, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [9.0, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [8.25, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-8.25, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-9.0, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-8.25, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 8.25, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 9.0, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 8.25, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -8.25, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -9.0, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -8.25, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 8.25] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 9.0] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 8.25] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -8.25] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -9.0] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -8.25] },
-]
-
-[[state]]
-name = "fill6"
-clip = "fill6"
-
-[[clip]]
-name = "fill7"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [9.625, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [10.375, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [9.625, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-9.625, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-10.375, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-9.625, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 9.625, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 10.375, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 9.625, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -9.625, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -10.375, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -9.625, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 9.625] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 10.375] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 9.625] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -9.625] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -10.375] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -9.625] },
-]
-
-[[state]]
-name = "fill7"
-clip = "fill7"
-
-[[clip]]
-name = "fill8"
-length = 1.2
-loop = true
-key = [
-  { part = "water+x", t = 0.0, move = [11.0, 0.0, 0.0] },
-  { part = "water+x", t = 0.6, move = [11.75, 0.0, 0.0] },
-  { part = "water+x", t = 1.2, move = [11.0, 0.0, 0.0] },
-  { part = "water-x", t = 0.0, move = [-11.0, 0.0, 0.0] },
-  { part = "water-x", t = 0.6, move = [-11.75, 0.0, 0.0] },
-  { part = "water-x", t = 1.2, move = [-11.0, 0.0, 0.0] },
-  { part = "water+y", t = 0.0, move = [0.0, 11.0, 0.0] },
-  { part = "water+y", t = 0.6, move = [0.0, 11.75, 0.0] },
-  { part = "water+y", t = 1.2, move = [0.0, 11.0, 0.0] },
-  { part = "water-y", t = 0.0, move = [0.0, -11.0, 0.0] },
-  { part = "water-y", t = 0.6, move = [0.0, -11.75, 0.0] },
-  { part = "water-y", t = 1.2, move = [0.0, -11.0, 0.0] },
-  { part = "water+z", t = 0.0, move = [0.0, 0.0, 11.0] },
-  { part = "water+z", t = 0.6, move = [0.0, 0.0, 11.75] },
-  { part = "water+z", t = 1.2, move = [0.0, 0.0, 11.0] },
-  { part = "water-z", t = 0.0, move = [0.0, 0.0, -11.0] },
-  { part = "water-z", t = 0.6, move = [0.0, 0.0, -11.75] },
-  { part = "water-z", t = 1.2, move = [0.0, 0.0, -11.0] },
-]
-
-[[state]]
-name = "fill8"
-clip = "fill8"
-
-[[point]]
-name = "steam"
-part = "body"
-at = [4, 6, 4]
-
-[[state]]
-name = "steam"
-clip = "fill8"
-effects = [{ effect = "steam", point = "steam" }]
-light = { point = "steam", colour = "snow", strength = 0.8 }
+name = "flow"
+clip = "flow"

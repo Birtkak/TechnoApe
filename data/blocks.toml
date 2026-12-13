@@ -2435,6 +2435,7 @@ tip = ["Carries water from a pump to a boiler"]
 [[block]]
 id = 838
 name = "clear copper pipe"
+drops = "copper pipe"
 model = "clear pipe"
 see = "glass"
 hardness = 0.6
