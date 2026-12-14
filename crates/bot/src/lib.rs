@@ -37,6 +37,11 @@
 //! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
+
+// the engine's prints, which outlive their reader (std's abort the process when the pipe closes)
+#[macro_use(eprintln)]
+extern crate engine;
+
 use engine::edit::Shape;
 use engine::items::{Holder, Slot, ITEMS};
 use engine::net::{Link, Recv, ToClient, ToServer, TICK_HZ};

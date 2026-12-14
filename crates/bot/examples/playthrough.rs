@@ -5,6 +5,11 @@
 //!   playthrough watch=1 [port=7790]            at the pace of the clock, in a window through the bot's eyes
 //! It knows where everything lies (no searching), and headless a way over `HOP` m is a teleport charged at walking
 //! speed; both are counted in its last line. Nothing is given: `need` gathers, crafts and smelts.
+
+// the engine's prints, which outlive their reader (std's abort the process when the pipe closes)
+#[macro_use(println)]
+extern crate engine;
+
 use bot::{Bot, Cmd};
 use engine::blocks::BLOCKS;
 use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, MOULD, OUT};
