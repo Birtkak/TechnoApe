@@ -1144,7 +1144,7 @@ impl Run {
     /// A stage done, its game time, against the design's.
     fn milestone(&mut self, what: &str, design_min: f64) {
         let m = self.secs() / 60.0;
-        println!("{{\"milestone\":{what:?},\"min\":{m:.1},\"design_min\":{design_min},\"took\":{:.1},\"vitals\":{:?},\"deaths\":{},\"hops\":{},\"hopped_m\":{:.0}}}", m - self.last, self.b.vitals, self.deaths, self.hops, self.hopped);
+        println!("{{\"milestone\":{what:?},\"min\":{m:.1},\"{}\":{design_min},\"took\":{:.1},\"vitals\":{:?},\"deaths\":{},\"hops\":{},\"hopped_m\":{:.0}}}", if [30.0, 240.0].contains(&design_min) { "design_min" } else { "spaced_min" }, m - self.last, self.b.vitals, self.deaths, self.hops, self.hopped);
         self.last = m;
         if self.watch {
             self.say(&format!("MILESTONE: {what}, {m:.1} min"));
