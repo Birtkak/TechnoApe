@@ -190,6 +190,7 @@ pub(crate) const TS_N: usize = 32;
 /// composite's compute pass, the gas's veil, the composite's draw (with the clouds from under them and the veiled gas),
 /// the sea, water and glass, the clouds' upsample (with the fog), and the rest (gas, upscale, overlays).
 pub(crate) const SC_STAGES: [&str; 8] = ["cl_half", "cl_mirror", "composite", "veil", "comp_draw", "fluids", "clouds_up", "rest"];
+/// The G-buffer's parts under `gbsplit=1`; the sky is in `far_land` (until 2026-12-14 in `land_depth`).
 pub(crate) const GB_STAGES: [&str; 12] = ["land_depth", "cut_depth", "fluff_depth", "still_depth", "request", "tl", "land_lit", "far_land", "cut_lit", "fluff_lit", "still_lit", "models"];
 /// The GPU's stages between those timestamps; `gap` is the GPU idle from the last frame's end to this one's start.
 pub(crate) const GPU_STAGES: [&str; 9] = ["rt", "gbuffer", "fx", "trace", "temporal", "atrous", "screen", "total", "gap"];
