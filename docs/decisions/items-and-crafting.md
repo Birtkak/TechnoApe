@@ -1609,6 +1609,8 @@ The first three lines of part 4 of `docs/plans/power.md`.
   formed model draws its fire doors on those two cells' outer faces; the cells over them are free but for the drum and a gauge. Formed
   it is the `boiler inlet` (two turns), a tank cell of the pipe network (`TANK` units, the head rule, told, saved and in the ledger as
   any tank's); a pipe on it feeds it. A boiler with no intake forms and stays dry.
+- Amended 2026-12-12 (commit 391462c2): a placed `boiler intake` is a tank cell before the boiler forms too, so a pipe can fill it
+  while it is being built. A boiler taken apart therefore keeps its water in its intakes; an intake dug pours it out where it stood.
 - Once a second a formed boiler whose fire burns at 100 C or more boils `hrr x 91 / 300 kW` units (91 at its 300 kW) out of its inlets
   in their pattern's order, less when they hold less, whatever its shaft asks: pipes on its walls take steam out of that (0425's rule,
   up to its pressure), the rest goes to the air's water (`vapour`, as heat's boiling does). The boiler never gives steam at an inlet's

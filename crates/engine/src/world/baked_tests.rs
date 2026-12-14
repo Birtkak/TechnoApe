@@ -1883,11 +1883,12 @@ fn ground_hash(w: &World) -> u64 {
 
 /// Worlds of generation 0 (no mantle) and 1 (the mantle, ADR 0154) generate as they did before the generation
 /// number (ADR 0160-generation-number-and-arc-basalt), and generation 2 as before karst (0161-karst-caves): their
-/// caves, ores and rock, to the bit. A regression lock: the numbers were recorded on the code before each change.
+/// caves, ores and rock, to the bit. A regression lock: the numbers were recorded on the code before each change, and again
+/// on 2026-12-14: d0ba7d63's caves and ADR 0457's copper are data every generation reads, as old worlds' ground may follow.
 #[test]
 fn generations_0_1_and_2_generate_as_before() {
     let got = [0, 1, 2].map(|m| ground_hash(&World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, m)));
-    assert_eq!(got, [15709614112514717112, 4328838127608172666, 12775723512097726191], "generation 0, 1 and 2 of the 1536 planet");
+    assert_eq!(got, [6619427351920027110, 3820114629953244900, 13343441938578197319], "generation 0, 1 and 2 of the 1536 planet");
 }
 
 /// Basalt flows (ADR 0160-generation-number-and-arc-basalt): a province whose row of `data/rocks.toml` states a

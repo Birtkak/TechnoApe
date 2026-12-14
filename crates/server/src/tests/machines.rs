@@ -787,9 +787,10 @@ fn a_pipe_on_its_wall_takes_steam_and_its_feed_pipe_none() {
     assert_eq!(boiled, in_the_air(&s) - steam + s.pipes.boiled, "what it boiled is in the air and the pipe on its wall");
 }
 
-/// ADR 0430: the boiler parted, its inlets turn back into intakes and leave the pipes: their water lies where they stood, the ledger exact.
+/// ADR 0430 as amended: the boiler parted, its inlets turn back into intakes, which are tank cells too and keep their water; an
+/// intake dug then pours its water out where it stood, the ledger exact.
 #[test]
-fn a_parted_boiler_pours_its_inlets_water_out() {
+fn a_parted_boilers_intakes_keep_their_water_until_dug() {
     let (mut s, _l) = server_with(0);
     let (_, air) = on_land(&s);
     let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
@@ -802,8 +803,17 @@ fn a_parted_boiler_pours_its_inlets_water_out() {
     s.boilers(&mut changed);
     s.note_pipes(&changed);
     s.pipe_net();
-    assert!(inlets.iter().all(|c| s.world.block(*c) == BLOCKS.id("boiler intake") && s.pipes.net.units(*c).is_none()), "intakes again, off the pipes");
-    assert!(s.pipes.net.cells().all(|c| !inlets.contains(&c.0)), "no inlet left in the net");
+    assert!(inlets.iter().all(|c| s.world.block(*c) == BLOCKS.id("boiler intake")), "intakes again");
+    let kept: i64 = inlets.iter().map(|c| s.pipes.net.units(*c).unwrap()).sum();
+    assert!(held > 0 && kept == held, "they keep their water: {held} then {kept}");
+    assert_eq!((s.water_ledger(), s.removed, s.world.water.counted()), (ledger, removed, counted), "and none of it poured");
+    let dug: Vec<(Block, u16)> = inlets.iter().map(|c| (*c, AIR)).collect();
+    for &(b, m) in &dug {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&dug);
+    s.pipe_net();
+    assert!(s.pipes.net.cells().all(|c| !inlets.contains(&c.0)), "dug, none left in the net");
     assert_eq!((s.water_ledger(), s.removed), (ledger, removed), "their water lies where they stood");
     assert_eq!(s.world.water.counted() - counted, held, "the world's water rose by what they held");
 }

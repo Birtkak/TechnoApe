@@ -6330,7 +6330,8 @@ fn a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars() {
     let grounds = [0, 1].map(|b| format!("{:016x}", ground_hash(&s.world, b)));
     // Terra's hash was 19f7bbb8ae2d0bc6 until ADR 0327 (alpine turf, scree, snow and crags, data and code for every
     // generation, as the developer allows old worlds' ground to follow); Luna's is unchanged.
-    assert_eq!(grounds, ["930c90c34d4bbdb2", "c6c6da9d37d2afbe"], "Terra's (as ADR 0327 makes it) and Luna's generated blocks");
+    // Then 930c90c34d4bbdb2 until ADR 0457 (more and smaller surface copper, `data/minerals.toml`, for every generation too).
+    assert_eq!(grounds, ["aab70e24af7a2c8c", "c6c6da9d37d2afbe"], "Terra's (as ADR 0457 makes it) and Luna's generated blocks");
     assert_eq!(s.snapshot().bodies.len(), 2);
     // (a world of generation 5 has no giant: 6's, step 6a)
     let s = Server::baked_warp(256, 64, 3, 0.0, 5, channel().1);

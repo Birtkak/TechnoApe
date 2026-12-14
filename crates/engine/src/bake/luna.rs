@@ -1094,8 +1094,8 @@ mod tests {
         println!("highland {:.3}, mare {:.3}, kreep {:.3} of {cols} columns; the map's maria {want:.3}", seen[0] as f64 / cols as f64, seen[1] as f64 / cols as f64, seen[2] as f64 / cols as f64);
         let h = format!("{:016x}", luna_blocks_hash(4));
         assert_ne!(h, "a22a376de6be21ba", "generation 4's ground is not 3's");
-        // and a lock on it, as generation 3's above
-        assert_eq!(h, "b0f00158257f21d2");
+        // and a lock on it, as generation 3's above (b0f00158257f21d2 until d0ba7d63 retuned her lava tubes, `data/caves.toml`)
+        assert_eq!(h, "82b0a2b3f11a64ea");
         // generation 5 (Mars) leaves her as 4 made her
         assert_eq!(format!("{:016x}", luna_blocks_hash(5)), h);
     }

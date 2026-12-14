@@ -395,7 +395,9 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
         }
     }
     // a save and a load give back the same state, down to every player's inventory
-    let snap = s.snapshot();
+    let mut snap = s.snapshot();
+    // (but a loose stack's wait to be picked up, which ends with its session: `Server::from_save`)
+    snap.rigid.list.iter_mut().filter_map(|b| b.loose.as_mut()).for_each(|l| l.wait = (0, 0));
     let back = Save::from_bytes(&snap.to_bytes()).map(|v| Server::from_save(v, channel().1));
     match back {
         Ok(b) if b.snapshot() == snap && b.world.hash() == s.world.hash() => {
@@ -408,7 +410,12 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
         Ok(b) => {
             let (x, y) = (b.snapshot(), &snap);
             let wd = x.water.iter().zip(&y.water).find(|(a, b)| a != b).map(|(a, b)| format!("{a:?} became {b:?}"));
-            let what = format!("a save and a load changed the state: edits {} players {} water {:?} ({} and {} columns) hash {}", x.edits == y.edits, x.players == y.players, wd, x.water.len(), y.water.len(), b.world.hash() == s.world.hash());
+            macro_rules! differ {
+                ($($f:ident)*) => { [$((stringify!($f), x.$f != y.$f)),*] };
+            }
+            let fields = differ!(version seed bodies pieces blocks edits players water made removed sea_extra tick air reaches rain held gen dev_heat heat booked kinds chambers crust snow ground gens looks rigid land scars carts melts pipes steam charge cable_heat pipe_heat);
+            let off: Vec<&str> = fields.iter().filter(|f| f.1).map(|f| f.0).collect();
+            let what = format!("a save and a load changed the state: {off:?}, water {wd:?} ({} and {} columns), hash {}", x.water.len(), y.water.len(), b.world.hash() == s.world.hash());
             Err(Fail { tick: ticks, what })
         }
         Err(e) => Err(Fail { tick: ticks, what: format!("the save does not load: {e}") }),

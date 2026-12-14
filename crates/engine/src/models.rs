@@ -1336,6 +1336,10 @@ name = "still"
                         let (a0, b0) = (Vec3::from(a.at), Vec3::from(b.at));
                         let (a1, b1) = (a0 + Vec3::from(a.size.map(|v| v as f32)), b0 + Vec3::from(b.size.map(|v| v as f32)));
                         for ax in 0..3 {
+                            // (a clear pipe's slices of water and steam meet end to end along x, those ends unpainted)
+                            if ax == 0 && path.ends_with("clear pipe.toml") && ["water", "steam"].contains(&part.name.as_str()) {
+                                continue;
+                            }
                             let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
                             let overlap = (a1[u].min(b1[u]) - a0[u].max(b0[u])).min(a1[v].min(b1[v]) - a0[v].max(b0[v]));
                             if overlap > 0.0 && (a0[ax] == b0[ax] || a1[ax] == b1[ax]) {
