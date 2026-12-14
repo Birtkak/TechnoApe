@@ -1247,7 +1247,7 @@ impl App {
         // body's slot moved
         let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
         let mut args: Vec<(f32, DrawIndexed)> = Vec::with_capacity(draws.len());
-        let mut sea_args: Vec<DrawArgs> = Vec::new();
+        let mut sea_args: Vec<DrawIndexed> = Vec::new();
         let mut sea_dist: Vec<f32> = Vec::new();
         let mut cut_args: Vec<(f32, DrawIndexed)> = Vec::new();
         let mut fluff_args: Vec<(f32, DrawIndexed)> = Vec::new();
@@ -1319,7 +1319,10 @@ impl App {
                 let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
                 let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
                 sea_dist.push(d.dist);
-                sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: n * n, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * crate::gpu::SEA_STRIDE + start });
+                // (a chunk's 32^3 cells never hold QUAD_INDEX sea quads)
+                debug_assert!(d.water <= QUAD_INDEX);
+                let pieces = crate::gpu::sea_pieces(start, n, k.level, big);
+                sea_args.push(DrawIndexed { index_count: d.water * 6, instance_count: pieces, first_index: 0, base_vertex: ((d.off + land + d.still) * 4) as i32, first_instance: ci * crate::gpu::SEA_STRIDE + start });
             }
             nquads += d.len as u64;
         }
@@ -2270,11 +2273,6 @@ impl App {
             rp.set_bind_group(0, &gpu.bind, &[]);
             // the crowns' fluff (ADR 0090); `fluff=0` leaves it out to measure it
             let fluff = self.args.get("fluff", 1) == 1;
-            // the crack detector's shots keep the plain clear colour; so does the Studio's view with no background
-            if self.shot.is_none() && !bare {
-                rp.set_pipeline(&gpu.sky_pipeline);
-                rp.draw(0..3, 0..1);
-            }
             let prepass = self.args.get("prepass", 1) == 1;
             if bare {
                 // (the land is still there for the light: only its picture is left out)
@@ -2367,6 +2365,13 @@ impl App {
                 each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
                 cut!(6);
                 each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
+                // the sky, only where nothing drawn so far is nearer (a depth of 0, the pass's clear; the cutouts' depth
+                // is there already). The crack detector's shots keep the plain clear colour; so does the Studio's view
+                // with no background
+                if self.shot.is_none() {
+                    rp.set_pipeline(&gpu.sky_pipeline);
+                    rp.draw(0..3, 0..1);
+                }
                 cut!(7);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
                 cut!(8);
@@ -2457,11 +2462,12 @@ impl App {
             let clear = |rp: &mut wgpu::RenderPass, [sea, water, glass]: [&wgpu::RenderPipeline; 3], till: Option<f32>| {
                 if !sea_args.is_empty() && !bare {
                     rp.set_pipeline(sea);
+                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
                     if mdi && till.is_none() {
-                        rp.multi_draw_indirect(&gpu.indirect, IND_SEA, sea_args.len() as u32);
+                        rp.multi_draw_indexed_indirect(&gpu.indirect, IND_SEA, sea_args.len() as u32);
                     } else {
                         for (d, _) in sea_args.iter().zip(&sea_dist).filter(|(_, &at)| till.is_none_or(|t| at <= t)) {
-                            rp.draw(d.first_vertex..d.first_vertex + d.vertex_count, d.first_instance..d.first_instance + d.instance_count);
+                            rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + d.instance_count);
                         }
                     }
                 }
