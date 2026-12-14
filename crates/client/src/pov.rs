@@ -11,9 +11,10 @@ use engine::world::World;
 use glam::{DQuat, DVec3};
 use std::time::Instant;
 
-/// The watched player in the roster and where its figure is; None once it left.
-fn watched<'a>(name: Option<&String>, me: u32, others: &'a [Player], seen: &std::collections::BTreeMap<u32, Seen>) -> Option<(&'a Player, Seen)> {
-    let o = others.iter().find(|o| o.id != me && Some(&o.name) == name)?;
+/// The watched player in the roster and where its figure is; None once it left, or to one who does not spectate
+/// (`spectator`: the server refused it, or the watcher went back to play): the own body stands in the world then.
+fn watched<'a>(spectator: bool, name: Option<&String>, me: u32, others: &'a [Player], seen: &std::collections::BTreeMap<u32, Seen>) -> Option<(&'a Player, Seen)> {
+    let o = others.iter().find(|o| o.id != me && Some(&o.name) == name && spectator)?;
     Some((o, *seen.get(&o.id)?))
 }
 
@@ -28,7 +29,7 @@ fn eyes(world: &World, s: &Seen, now: Instant) -> Pose {
 
 impl App {
     fn watched(&self) -> Option<(&Player, Seen)> {
-        watched(Some(self.args.0.get("watch")?), self.globe.id, &self.globe.others, &self.seen)
+        watched(self.spectator, Some(self.args.0.get("watch")?), self.globe.id, &self.globe.others, &self.seen)
     }
 
     /// The id of the player whose eyes the view is in.
@@ -92,8 +93,9 @@ mod tests {
         let ape = |id: u32, name: &str| Player { id, name: name.into(), pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 5], off: 0 };
         let seen: std::collections::BTreeMap<u32, Seen> = [(7, s)].into();
         let name = "bot".to_string();
-        assert_eq!(watched(Some(&name), 1, &[ape(1, "eye"), ape(7, "bot")], &seen).map(|o| o.0.id), Some(7));
-        assert!(watched(Some(&name), 1, &[ape(1, "eye")], &seen).is_none(), "it left: an ordinary spectator");
-        assert!(watched(None, 1, &[ape(7, "bot")], &seen).is_none(), "no watch=");
+        assert_eq!(watched(true, Some(&name), 1, &[ape(1, "eye"), ape(7, "bot")], &seen).map(|o| o.0.id), Some(7));
+        assert!(watched(true, Some(&name), 1, &[ape(1, "eye")], &seen).is_none(), "it left: an ordinary spectator");
+        assert!(watched(true, None, 1, &[ape(7, "bot")], &seen).is_none(), "no watch=");
+        assert!(watched(false, Some(&name), 1, &[ape(1, "eye"), ape(7, "bot")], &seen).is_none(), "not spectating: its own eyes");
     }
 }

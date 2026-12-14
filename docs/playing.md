@@ -364,6 +364,7 @@ planet is baked:
 - **Measure it** (no window, as fast as the PC goes): `cargo run --profile play -p bot --example playthrough`. Its last line counts the shortcuts: long ways
   are teleports charged at walking speed, and it knows where everything lies.
 - It plays to the first circuit. `keep=1` saves the world after each stage to `out/playthrough-<n>.sav`, and `from=out/playthrough-<n>` carries on from there
-  (a stage that fails can be tried again without the ones before).
+  (a stage that fails can be tried again without the ones before). Its lines then say `resumed_from`: the time lost in failed tries is not counted.
 - `seed=` and `planet=` pick the world (1337 and 6144 left out); `survey=1` only prints how far what it needs lies; `port=` the watch server's port, on this PC only.
 - Any client looks through a player's eyes with `run=play connect=host watch=<player's name>`: it joins as a spectator, and is an ordinary one again when that player leaves.
+  It needs the right to spectate (on a `roles=1` server, an operator's): refused, you play as yourself.
