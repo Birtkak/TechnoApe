@@ -1880,7 +1880,7 @@ impl App {
         if !self.spectator && !(self.creative && self.flying) {
             self.scope = None;
         }
-        let want = self.scope.and_then(|s| scope_watch(eye, s));
+        let want = self.scope.and_then(|s| scope_watch(eye, s)).or(self.watched_at());
         let moved = match (want, self.watch_sent) {
             (Some(a), Some(b)) => a.distance(b) > 4.0,
             (a, b) => a.is_some() != b.is_some(),
@@ -3414,7 +3414,7 @@ impl App {
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
             let now = Instant::now();
-            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
                 let feet = s.at(now).0;
                 let head = feet + p.up * (engine::phys::EYE + 0.55);
