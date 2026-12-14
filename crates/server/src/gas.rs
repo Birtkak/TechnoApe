@@ -53,16 +53,17 @@ impl Server {
         for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }
-        gas.step_keyed(&g, key);
+        let centre = |(c, z): (engine::liquid::Col, i32)| world.block_centre(Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) });
+        let players: Vec<DVec3> = clients.iter().map(|c| c.phys.pos).collect();
+        let kept = |p| {
+            let x = centre(p);
+            players.iter().any(|q| (x - *q).length() < KEEP)
+        };
+        gas.step_within(&g, key, &kept);
         if !second {
             return;
         }
-        let centre = |(c, z): (engine::liquid::Col, i32)| world.block_centre(Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) });
-        let players: Vec<DVec3> = clients.iter().map(|c| c.phys.pos).collect();
-        gas.retain(|p| {
-            let x = centre(p);
-            players.iter().any(|q| (x - *q).length() < KEEP)
-        });
+        gas.retain(kept);
         // (not a cell holding a fluid: the gas's cells take a fluid's layer for open, `Ground::gaps`; its heat is the
         // fluid's own there)
         let g = world.ground();

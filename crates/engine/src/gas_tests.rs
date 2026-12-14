@@ -56,6 +56,80 @@ fn a_warm_plume_rises() {
     assert!(top >= 6, "the warm air rose off layer 4: to {top}");
 }
 
+/// Air that rises cools as the air at rest does with height, so a puff of a fire's warm air is no warmer against it for
+/// having risen: three minutes after the fire the store's heat over the rest's is about what the fire gave, and it
+/// holds about the cells it does where the air is as warm at every height. The game's air cools 0.1 K a metre: while a
+/// parcel kept its heat as it rose, one fire's stirring fed itself until the store was full, and after the fire was out.
+#[test]
+fn air_that_cools_with_height_does_not_feed_a_puff_of_warm_air() {
+    let mut cells = [0; 2];
+    for (n, lapse) in cells.iter_mut().zip([0.0, 0.1]) {
+        let mut g = Box3::new(40, 40, 8);
+        g.fill(0..40, 0..40, 0..4, true);
+        g.lapse = lapse;
+        let mut gas = Gas::default();
+        for _ in 0..400 {
+            assert!(gas.heat(&g, col(20, 20), 4, 3000.0 * DT));
+            gas.step(&g);
+        }
+        for _ in 0..3600 {
+            gas.step(&g);
+        }
+        assert!(gas.closes());
+        let over: f64 = gas.cells.iter().map(|c| (temp(&c.m, c.e) - amb(&g, c.p.0, c.p.1).unwrap().t) * heat_cap(&c.m)).sum();
+        eprintln!("cooling {lapse} K a metre: {} cells, {over:.0} J over the rest", gas.len());
+        assert!(over < 80_000.0, "of 60 kJ given the store holds {over:.0} J over the rest");
+        *n = gas.len();
+    }
+    assert!(cells[1] <= cells[0] * 3 / 2, "{} cells in air as warm at every height, {} where it cools", cells[0], cells[1]);
+}
+
+/// The work of rising comes out of the air's heat and back as it sinks: in a sealed shaft stirred by a warm floor the
+/// heat and the height (m g z) together are what they were and what the floor gave.
+#[test]
+fn rising_air_pays_its_height_in_heat() {
+    let mut g = Box3::new(6, 6, 16);
+    g.fill(0..6, 0..6, 0..16, true);
+    g.fill(1..5, 1..5, 1..15, false);
+    g.lapse = 0.0065;
+    let mut gas = Gas::default();
+    let all = || (1..5).flat_map(|x| (1..5).flat_map(move |y| (1..15).map(move |z| (x, y, z))));
+    // every cell kept all through, so nothing is lent or given back on the way
+    let keep = |gas: &mut Gas| all().for_each(|(x, y, z)| assert!(gas.heat(&g, col(x, y), z, 0.0)));
+    let held = |gas: &Gas| -> (f64, f64) { (gas.energy() as f64 / 1000.0, gas.cells.iter().map(|c| mass(&c.m) * g.g * c.p.1 as f64).sum()) };
+    // (a kilogram of CO2 at the top, to sink through it)
+    gas.release(&g, col(3, 3), 14, CO2, 1.0, 288.0);
+    keep(&mut gas);
+    let (e0, h0) = held(&gas);
+    for _ in 0..200 {
+        gas.heat(&g, col(1, 1), 1, 100.0);
+        keep(&mut gas);
+        run(&mut gas, &g, 1);
+    }
+    let (e, h) = held(&gas);
+    assert!((h - h0).abs() > 20.0, "the air moved up or down: {} J", h - h0);
+    assert!((e - e0 + h - h0 - 20_000.0).abs() < 1.0, "heat {:.1} J and height {:.1} J of 20,000 given", e - e0, h - h0);
+}
+
+/// The day's warming of the resting air is the cells' too: a cell keeps what it is off the air at rest by as that moves
+/// (here 2 K in 20 s, then back), so the day wakes nothing; every ledger closes.
+#[test]
+fn cells_follow_the_air_at_rest_through_the_day() {
+    let mut most = [0; 2];
+    for (n, day) in most.iter_mut().zip([0.0, 0.005]) {
+        let mut g = Box3::new(12, 12, 8);
+        g.fill(0..12, 0..12, 0..4, true);
+        let mut gas = Gas::default();
+        for k in 0..800 {
+            g.air.0 += if k < 400 { day } else { -day };
+            assert!(gas.heat(&g, col(6, 6), 4, 100.0 * DT));
+            run(&mut gas, &g, 1);
+            *n = (*n).max(gas.len());
+        }
+    }
+    assert!(most[1] <= most[0] + most[0] / 10, "a 100 W plume holds {} cells in still air, {} as the day warms it", most[0], most[1]);
+}
+
 /// The store holds nothing where nothing happens: a disturbance inside the rest's tolerance is kept while its source
 /// holds it, then given back, every unit and millijoule.
 #[test]
