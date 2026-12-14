@@ -353,3 +353,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils over a rubber make 3 copper cable (rubber: strike a knife on a rubber tree's log, R, for a latex every 2 s, the tree kept; the rubber tree grows in the rain forest; two latex in any fire's In cure to a rubber; ADR 0412), one and
   a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.
+
+## Watching the bot play the Steam Age
+
+`crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the
+planet is baked:
+
+- **Watch it live** (a window through the bot's eyes, at the clock's pace, each step in the chat; close the window to end it):
+  `cargo build --profile play -p client && cargo run --profile play -p bot --example playthrough -- watch=1`
+- **Measure it** (no window, as fast as the PC goes): `cargo run --profile play -p bot --example playthrough`. Its last line counts the shortcuts: long ways
+  are teleports charged at walking speed, and it knows where everything lies.
+- `seed=` and `planet=` pick the world (1337 and 6144 left out); `survey=1` only prints how far what it needs lies; `port=` the watch server's port, on this PC only.
+- Any client looks through a player's eyes with `run=play connect=host watch=<player's name>`: it joins as a spectator, and is an ordinary one again when that player leaves.
