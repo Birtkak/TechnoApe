@@ -614,7 +614,7 @@ impl Bot {
                 }
                 self.target = None;
                 let (fwd, pitch) = if self.turn.is_some() { (self.face.0.as_vec3().to_array(), self.face.1 as f32) } else { ([0.0; 3], 0.0) };
-                self.link.send(ToServer::Input(Input { fwd, pitch, ..Default::default() }));
+                self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
             } else if let Some(turn) = self.turn {
                 // the feet go straight there while the head is still turning
                 let way = d / dist;
@@ -626,8 +626,8 @@ impl Bot {
                 if wet {
                     self.face.1 = self.face.1.max(0.0);
                 }
-                let jump = wet || dist > self.last_dist - 0.02;
-                self.link.send(ToServer::input(Input { mv: [way.dot(f) as f32, way.dot(f.cross(up)) as f32], jump, fwd: f.as_vec3().to_array(), pitch: self.face.1 as f32, ..Default::default() }));
+                let jump = !self.crouch && (wet || dist > self.last_dist - 0.02);
+                self.link.send(ToServer::input(Input { mv: [way.dot(f) as f32, way.dot(f.cross(up)) as f32], jump, down: self.crouch, fwd: f.as_vec3().to_array(), pitch: self.face.1 as f32, ..Default::default() }));
             } else {
                 // jump when the last tick brought it no closer: a ledge is in the way (not crouched: an edge held it)
                 let jump = !self.crouch && dist > self.last_dist - 0.02;
@@ -640,7 +640,7 @@ impl Bot {
             if self.face.0.dot(goal.0) > 0.9998 && (self.face.1 - goal.1).abs() < 0.02 {
                 self.aim = None;
             }
-            self.link.send(ToServer::Input(Input { fwd: self.face.0.as_vec3().to_array(), pitch: self.face.1 as f32, ..Default::default() }));
+            self.link.send(ToServer::Input(Input { fwd: self.face.0.as_vec3().to_array(), pitch: self.face.1 as f32, down: self.crouch, ..Default::default() }));
         }
         true
     }
@@ -701,7 +701,14 @@ impl Bot {
                 self.asking = Some(self.after(2.0));
             }
             Cmd::Sprint(on) => self.sprint = *on,
-            Cmd::Crouch(on) => self.crouch = *on,
+            // (held standing still too: in water it dives)
+            Cmd::Crouch(on) => {
+                self.crouch = *on;
+                if self.target.is_none() && !self.flying {
+                    let (fwd, pitch) = (self.face.0.as_vec3().to_array(), self.face.1 as f32);
+                    self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
+                }
+            }
             Cmd::Eat => self.link.send(ToServer::Eat),
             Cmd::Beam(p, at) => {
                 let eye = self.pos + phys::up(w, self.pos) * phys::EYE;

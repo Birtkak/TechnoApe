@@ -13,7 +13,7 @@ extern crate engine;
 use bot::{Bot, Cmd};
 use engine::blocks::BLOCKS;
 use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, MOULD, OUT};
-use engine::items::{CRAFT_AT, HOTBAR};
+use engine::items::{CRAFT_AT, HOTBAR, WORN};
 use engine::net::TICK_HZ;
 use engine::phys;
 use engine::recipes::{Recipe, Work, RECIPES};
@@ -497,7 +497,7 @@ impl Run {
         let mut said = 0;
         while self.have(item) < n {
             self.care()?;
-            self.tidy(item);
+            self.tidy(3, |i| is(item, i));
             let have = self.have(item);
             if have >= said {
                 self.say(&format!("gathering {item} {have}/{n}"));
@@ -563,11 +563,32 @@ impl Run {
         Ok(())
     }
 
+    /// In a flooded shaft (ore lies under the ground water): down with the down key held, and up for air in time.
+    fn dive(&mut self) -> bool {
+        let wet = |r: &Run| r.w().water_surface(r.b.pos + r.up() * 0.3).is_some();
+        if !wet(self) {
+            self.b.exec(&Cmd::Crouch(false));
+            return false;
+        }
+        if self.b.vitals.2 <= 9 {
+            self.b.exec(&Cmd::Crouch(false));
+            for _ in 0..60 {
+                if self.b.vitals.2 >= 20 {
+                    break;
+                }
+                self.wait(0.5);
+            }
+        }
+        self.b.exec(&Cmd::Crouch(true));
+        self.wait(0.6);
+        true
+    }
+
     /// Room in the pack: a pick-up that does not fit is refused. Sorted, then what no later stage needs is thrown.
-    fn tidy(&mut self, wanted: &str) {
-        const JUNK: &[&str] = &["dirt", "grass", "gravel", "mud", "silt", "flint pick", "pick head mould", "saw blade mould", "pebbles", "fallen leaves"];
+    fn tidy(&mut self, room: usize, wanted: impl Fn(u16) -> bool) {
+        const JUNK: &[&str] = &["dirt", "grass", "flint", "copper gravel", "gravel", "mud", "silt", "flint pick", "pick head mould", "saw blade mould", "pebbles", "fallen leaves", "dolomite", "bamboo", "glass"];
         let free = |r: &Run| engine::items::usable(&r.b.slots).filter(|&k| r.b.slots[k].is_none()).count();
-        if free(self) >= 3 {
+        if free(self) >= room {
             return;
         }
         self.act(Cmd::Sort);
@@ -575,8 +596,8 @@ impl Run {
         for k in 0..CRAFT_AT {
             let Some(st) = self.b.slots[k] else { continue };
             let n = name(st.item);
-            let ore = ["malachite rubble", "cassiterite rubble", "galena rubble", "limestone rubble"].contains(&n);
-            if n != wanted && !is(wanted, st.item) && (JUNK.contains(&n) || n.ends_with(" rubble") && !ore) {
+            let ore = ["malachite rubble", "cassiterite rubble", "galena rubble"].contains(&n);
+            if !wanted(st.item) && (JUNK.contains(&n) || n.ends_with(" grass") || n.ends_with(" leaves") || n.ends_with(" rubble") && !ore) {
                 self.act(Cmd::Drop(k as u16, st.n));
             }
         }
@@ -587,6 +608,14 @@ impl Run {
     /// Digs a shaft into the nearest body of `kind` and takes its ore from there until it holds `n` of `item`.
     fn mine(&mut self, kind: &str, item: &str, n: u32) -> Res {
         self.need("copper pick", 1)?;
+        if self.b.slots[WORN].is_none() {
+            // seven fibre open more rows for what a shaft gives
+            self.need("basket", 1)?;
+            let k = self.slot(|i| is("basket", i)).ok_or("the basket is lost")?;
+            self.act(Cmd::Shift(k as u16, WORN as u16, 1));
+            self.wait(0.3);
+            self.say(&format!("a basket worn: {} slots", engine::items::usable(&self.b.slots).count()));
+        }
         let w = self.w();
         let t = &w.bodies[0];
         let block = engine::ore::MINERALS.kinds.iter().find(|k| k.name == kind).ok_or("no such ore")?.block;
@@ -603,23 +632,44 @@ impl Run {
         }) else { return Err(format!("no {kind} left")) };
         let d = over(w, self.b.pos, w.block_centre(b));
         self.say(&format!("to the {kind}, {d:.0} m away and {depth} m down"));
+        // (rubble that does not fit in the pack is not dug, and what is thrown in a shaft comes back: room for it now)
+        self.tidy(9, |_| false);
         self.go(b, 0.3)?;
         // (a hop lands beside it: the last steps on foot)
         self.b.exec(&Cmd::Walk(self.at(b).reject_from(self.up())));
         self.wait(1.5);
-        let mut down = 0;
-        while down < 60 {
+        let top = self.w().block_at(self.b.pos + self.up() * 0.1).pos.z;
+        let (mut low, mut since) = (i32::MAX, self.secs());
+        loop {
             let feet = self.w().block_at(self.b.pos + self.up() * 0.1);
+            if feet.pos.z < low {
+                (low, since) = (feet.pos.z, self.secs());
+            } else if self.secs() - since > 120.0 {
+                break;
+            }
             if feet.pos.z <= b.pos.z + 1 || self.w().block_centre(b).distance(self.b.pos) < 3.5 {
                 break;
             }
-            let under = Block { pos: feet.pos - IVec3::Z, ..feet };
-            if BLOCKS.solid(self.w().block(under)) {
-                self.dig(under).or_else(|e| if BLOCKS.solid(self.w().block(under)) { Err(e) } else { Ok(()) })?;
+            let wet = self.dive();
+            // (all its feet rest on: half over the shaft it would stand on the rim)
+            let (up, w) = (self.up(), self.w());
+            let (e, f) = up.any_orthonormal_pair();
+            let rest: HashSet<Block> = [(0.0, 0.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].iter().map(|(x, y)| w.block_at(self.b.pos + (e * *x + f * *y) * 0.35 - up * 0.3)).filter(|&c| BLOCKS.solid(w.block(c))).collect();
+            if rest.is_empty() && !wet {
+                // (hung on a stump's edge: on toward the ore's column)
+                let to = self.at(b).reject_from(up);
+                self.b.exec(&Cmd::Walk(if to.length() > 0.2 { to } else { e }));
+            }
+            for c in rest {
+                if BLOCKS.solid(self.w().block(c)) {
+                    self.dig(c).or_else(|e| if BLOCKS.solid(self.w().block(c)) { Err(e) } else { Ok(()) })?;
+                }
             }
             self.wait(0.4);
-            down += 1;
         }
+        let down = top - self.w().block_at(self.b.pos + self.up() * 0.1).pos.z;
+        let off = self.at(b);
+        println!("{{\"t\":{:.0},\"shaft_m\":{down},\"ore_below_m\":{:.1},\"ore_beside_m\":{:.1}}}", self.secs(), -off.dot(self.up()), off.reject_from(self.up()).length());
         // all the ore an arm reaches, nearest first
         let rubble = BLOCKS.get(block).and_then(|d| d.rubble);
         for _ in 0..60 {
@@ -631,8 +681,12 @@ impl Run {
             let near = (-4..=4).flat_map(|x| (-4..=4).flat_map(move |y| (-3..=3).map(move |z| IVec3::new(x, y, z)))).map(|d| Block { pos: eye.pos + d, ..eye }).filter(|&c| (w.block(c) == block || Some(w.block(c)) == rubble) && !self.done.contains(&c) && w.block_centre(c).distance(self.b.pos) < 4.5).min_by(|a, b| w.block_centre(*a).distance(self.b.pos).total_cmp(&w.block_centre(*b).distance(self.b.pos)));
             let Some(c) = near else { break };
             self.done.insert(c);
-            let _ = self.dig(c);
+            self.dive();
+            if let Err(e) = self.dig(c) {
+                println!("{{\"t\":{:.0},\"ore_dig\":{e:?}}}", self.secs());
+            }
         }
+        self.b.exec(&Cmd::Crouch(false));
         self.done.insert(b);
         if down > 1 {
             // shortcut: out by a teleport charged 2 s a metre (pillaring up its own rubble); dig stairs when a watcher minds
@@ -837,6 +891,7 @@ impl Run {
 
     /// Crafts `r` until `times` makes are done, at the workbench if it takes one.
     fn craft(&mut self, r: &Recipe, times: u32) -> Res {
+        self.tidy(3, |i| r.cells.iter().flatten().any(|c| c.contains(&i)));
         if r.bench() {
             let b = self.station("workbench")?;
             self.look(b);
@@ -1027,7 +1082,7 @@ impl Run {
 
     fn take(&mut self, b: Block, slot: usize, n: u16) -> Res {
         let item = self.fire(b).and_then(|f| f.slots[slot]).map(|s| s.item);
-        let to = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|t| Some(t.item) == item && t.n + n <= ITEMS.stack(t.item))).or_else(|| (0..28).find(|&s| s != 9 && self.b.slots[s].is_none())).ok_or("the pack is full")?;
+        let to = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|t| Some(t.item) == item && t.n + n <= ITEMS.stack(t.item))).or_else(|| engine::items::usable(&self.b.slots).find(|&s| self.b.slots[s].is_none())).ok_or("the pack is full")?;
         self.act(Cmd::Take(self.at(b), slot as u16, to as u16, n));
         self.wait(0.1);
         Ok(())
@@ -1191,10 +1246,12 @@ const STAGES: &[Stage] = &[
         r.need("wire drawer", 1)?;
         r.need("copper wire", 2)
     }),
-    ("vacuum tubes", 210.0, |r| {
-        r.need("vacuum pump", 1)?;
-        r.need("vacuum tube", 2)
+    ("vacuum pump", 180.0, |r| r.need("vacuum pump", 1)),
+    ("dynamo", 200.0, |r| {
+        r.need("step gear", 1)?;
+        r.need("dynamo", 1)
     }),
+    ("vacuum tubes", 220.0, |r| r.need("vacuum tube", 2)),
     ("first circuit", 240.0, |r| r.need("circuit", 1)),
 ];
 
