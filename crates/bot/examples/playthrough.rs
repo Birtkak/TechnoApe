@@ -105,6 +105,21 @@ fn survey(w: &World, p: DVec3, t: f64) {
     let f = b.locate(p);
     println!("{{\"survey\":{:?},\"season\":{:?},\"biome\":{:?}}}", near.iter().map(|(n, (d, k))| format!("{n} {d:.0} m ({k})")).collect::<Vec<_>>(), engine::sky::season_name((p - b.centre).normalize(), t, w.sky.year), b.biome_at(f.0, f.1, f.2, (p - b.centre).normalize()).map(|k| &engine::biomes::ROWS.biomes[k as usize].name));
     println!("{{\"ores\":{ores:?}}}");
+    // every rock within 6 m of the open ground, over the whole planet: a column in 48 each way
+    let (mut rocks, mut land): (BTreeMap<&str, (u32, f64)>, u32) = Default::default();
+    for (f, i, j) in (0..6).flat_map(|f| (0..b.n / 48).flat_map(move |i| (0..b.n / 48).map(move |j| (f, i * 48 + 24, j * 48 + 24)))) {
+        let c = ground(w, Block { body: 0, face: f, pos: IVec3::new(i, j, 0) });
+        if w.water_surface(w.block_centre(c)).is_some() {
+            continue;
+        }
+        land += 1;
+        let seen: HashSet<&str> = (1..=6).filter_map(|z| BLOCKS.get(w.block(Block { pos: c.pos - IVec3::Z * z, ..c }))).filter(|d| d.rubble.is_some()).map(|d| d.name.as_str()).collect();
+        for n in seen {
+            let (e, d) = (rocks.entry(n).or_insert((0, f64::MAX)), over(w, p, w.block_centre(c)));
+            *e = (e.0 + 1, e.1.min(d));
+        }
+    }
+    println!("{{\"rocks\":{:?}}}", rocks.iter().map(|(n, (k, d))| format!("{n} {:.1} % of the land, {d:.0} m", *k as f64 * 100.0 / land as f64)).collect::<Vec<_>>());
 }
 
 
@@ -127,6 +142,9 @@ const MACHINES: &[&str] = &["trip hammer", "wire drawer", "vacuum pump"];
 /// `net::Animal::act` of one that charges.
 const CHARGE: u8 = 5;
 
+/// The bedrock the land is made of (data/rocks.toml).
+const ROCKS: &[&str] = &["stone", "granite", "gneiss", "sandstone", "shale", "limestone", "slate", "marble", "quartzite", "schist", "tuff", "andesite", "basalt", "gabbro"];
+
 const LOGS: &[&str] = &["log", "oak log", "birch log", "pine log", "willow log"];
 
 fn raw(item: &str) -> Option<Raw> {
@@ -138,7 +156,7 @@ fn raw(item: &str) -> Option<Raw> {
         "copper gravel" => Raw::Dug(&["copper gravel"]),
         "tin gravel" => Raw::Dug(&["tin gravel"]),
         "limestone rubble" => Raw::Dug(&["limestone"]),
-        "stone rubble" => Raw::Dug(&["stone"]),
+        "stone rubble" => Raw::Dug(ROCKS),
         "malachite rubble" => Raw::Ore("copper cap"),
         "cassiterite rubble" => Raw::Ore("tin vein"),
         "bog iron" => Raw::Ore("bog iron"),
@@ -1148,12 +1166,12 @@ fn batch(w: &Work) -> u32 {
     of(w.input).min(of(w.out)).min(w.with.map_or(u32::MAX, of)).max(1)
 }
 
-/// `log` stands for any tree's.
+/// `log` stands for any tree's, `stone rubble` (in `is`) for any bedrock's.
 fn plain(n: &str) -> &str {
     if LOGS.contains(&n) { "log" } else { n }
 }
 fn is(item: &str, i: u16) -> bool {
-    plain(name(i)) == item
+    plain(name(i)) == item || item == "stone rubble" && name(i).strip_suffix(" rubble").is_some_and(|r| ROCKS.contains(&r))
 }
 
 fn main() {

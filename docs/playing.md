@@ -226,7 +226,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
 - Luna's water, air and suit ([number at merge, 2026-12-02]): her polar shadow's ice (under 1 m of dust) digs as `ice`; ice dug out or carried into her sun sublimates (a block in a few game hours, at the energy balance), in shade or under a roof it keeps. In a furnace: ice and an `empty tank` (eight iron ingots, workbench) melt into a `water tank` at any fire; the `electrolyser` (iron, glass, copper) splits a water tank and an empty one into a `hydrogen tank` and an `oxygen tank`, and melts 2 regolith with an empty tank into an oxygen tank and silicon (1400 C, charcoal); the bloomery reduces 8 ilmenite rubble with a hydrogen tank into reduced ilmenite and a water tank. A hydrogen and an oxygen tank make `rocket propellant` (no rocket yet). The `space suit` (chest slot; leather, glass, iron, copper) keeps the vacuum off and is breathed from out of air (20 minutes), its heater holding you warm on its battery (one Luna hour of her -180 C night); the O2 and BAT bars show right of the core's sign; right click with an oxygen tank in hand fills it. Check: `cargo test -p engine suit` and `polar_ice`; `/give space_suit`, `/give oxygen_tank`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
-  shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, stone rubble) and `chute`
+  shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
   the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
@@ -238,7 +238,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
-- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 stone rubble, at a
+- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 rubble of any rock, at a
   workbench), a block and a half tall. A shaft runs through it, laid as a shaft is (out of the side clicked, on a top
   along the look); join shafts or a crusher to either end. Right click: a water bucket in In, wood, coal or charcoal in
   Fuel; light it with the bow drill as any furnace (water first: dry, it will not light).
@@ -343,7 +343,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`[" G ", "BCB", "IWI"]`: a pressure gauge, 2 bronze plates, a copper pipe, 2 iron plates, copper wire), which takes 100 W while it has work and turns an `open tube`
   (`["GG", "WI"]`: 2 blown glass, copper wire, an iron plate make 2) into a `vacuum tube`. `["TWT", "WSW", "PPP"]` (2 vacuum tubes, 3 copper wire, solder, 3 planks) makes the
   `circuit`; the world's first is told to everyone. Check: `cargo test -p server dynamo`, `cargo test -p server circuit`.
-- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
+- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 rubble of any rock, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
