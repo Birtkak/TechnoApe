@@ -5,6 +5,10 @@
 //! The flight recorder (ADR 0011): with `record`, every join, message and leave goes to a file with its tick,
 //! and every second a hash of the state; `replay` runs the file again headless and finds the first checkpoint
 //! where the state parts from the recording.
+// (prints that outlive their reader)
+#[macro_use(eprintln)]
+extern crate engine;
+
 pub mod report;
 pub mod save;
 pub mod soak;
