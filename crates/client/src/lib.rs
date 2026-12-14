@@ -1,5 +1,9 @@
 //! The TechnoApe client as a library: window, renderer and the benchmark runs (docs/plans/roadmap.md, "The shared
 //! benchmark"). `technoape` (main.rs) runs it; the Studio draws with `gpu` and plays with `audio`.
+// (prints that outlive their reader)
+#[macro_use(eprintln, println)]
+extern crate engine;
+
 mod app;
 pub mod audio;
 mod bench;
