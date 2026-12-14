@@ -497,6 +497,7 @@ impl Run {
         let mut said = 0;
         while self.have(item) < n {
             self.care()?;
+            self.tidy(item);
             let have = self.have(item);
             if have >= said {
                 self.say(&format!("gathering {item} {have}/{n}"));
@@ -555,11 +556,32 @@ impl Run {
                 }
             };
             misses = if got { 0 } else { misses + 1 };
-            if misses > 12 {
-                return Err(format!("12 tries in a row gave no {item}: {}/{n}", self.have(item)));
+            if misses > 40 {
+                return Err(format!("40 tries in a row gave no {item}: {}/{n}", self.have(item)));
             }
         }
         Ok(())
+    }
+
+    /// Room in the pack: a pick-up that does not fit is refused. Sorted, then what no later stage needs is thrown.
+    fn tidy(&mut self, wanted: &str) {
+        const JUNK: &[&str] = &["dirt", "grass", "gravel", "mud", "silt", "flint pick", "pick head mould", "saw blade mould", "pebbles", "fallen leaves"];
+        let free = |r: &Run| engine::items::usable(&r.b.slots).filter(|&k| r.b.slots[k].is_none()).count();
+        if free(self) >= 3 {
+            return;
+        }
+        self.act(Cmd::Sort);
+        self.wait(0.2);
+        for k in 0..CRAFT_AT {
+            let Some(st) = self.b.slots[k] else { continue };
+            let n = name(st.item);
+            let ore = ["malachite rubble", "cassiterite rubble", "galena rubble", "limestone rubble"].contains(&n);
+            if n != wanted && !is(wanted, st.item) && (JUNK.contains(&n) || n.ends_with(" rubble") && !ore) {
+                self.act(Cmd::Drop(k as u16, st.n));
+            }
+        }
+        self.wait(0.3);
+        self.say(&format!("the pack was full: {} slots free now", free(self)));
     }
 
     /// Digs a shaft into the nearest body of `kind` and takes its ore from there until it holds `n` of `item`.
@@ -858,8 +880,8 @@ impl Run {
     }
 
     /// Works `k` at its fire `times` times: crucible, mould, what goes in, fuel, light, wait, take out.
-    fn smelt(&mut self, k: &Work, times: u32) -> Res {
-        let (kind, fuel) = if k.heat > 1100.0 { ("bloomery", "charcoal") } else { ("campfire", "log") };
+    fn smelt(&mut self, mut k: &Work, times: u32) -> Res {
+        let (kind, fuel) = if k.heat > 1100.0 || k.heat > 600.0 && !k.crucible { ("bloomery", "charcoal") } else { ("campfire", "log") };
         self.need(fuel, 1 + (times as f32 * k.secs / 230.0) as u32)?;
         if k.crucible {
             self.need("crucible", 1)?;
@@ -889,7 +911,13 @@ impl Run {
             if f.slots[OUT].is_some() {
                 continue;
             }
-            let n = left.min(batch(k));
+            // (charcoal has a work for each kind of log: the one whose log is in the pack)
+            if f.slots[IN].is_none() && self.have_of(|i| i == k.input.0) < k.input.1 as u32 {
+                let like = |w: &&Work| w.out.0 == k.out.0 && plain(name(w.input.0)) == plain(name(k.input.0)) && self.have_of(|i| i == w.input.0) >= w.input.1 as u32;
+                k = RECIPES.works.iter().find(like).unwrap_or(k);
+            }
+            let held_n = self.have_of(|i| i == k.input.0) / k.input.1 as u32;
+            let n = left.min(batch(k)).min(held_n.max(1));
             let puts = [(CRUCIBLE, k.crucible.then_some((pot, 1))), (MOULD, k.mould.map(|m| (m, 1))), (IN, Some((k.input.0, k.input.1 as u32 * n))), (IN2, k.with.map(|w| (w.0, w.1 as u32 * n)))];
             for (s, want) in puts {
                 let Some((item, n)) = want else { continue };
@@ -1090,6 +1118,7 @@ impl Run {
         let cell = |b: &Block| format!("{} {} {} {}", b.face, b.pos.x, b.pos.y, b.pos.z);
         let mut t = format!("{} {} {} {} {} {} {} {} {}\n{}\n", self.stage, self.ticks, self.last, self.hops, self.hopped, self.climbed, self.waited, self.warmed, self.deaths, self.line.as_ref().map_or("-".into(), cell));
         self.stations.iter().for_each(|(n, b)| t += &format!("{n}:{}\n", cell(b)));
+        self.done.iter().for_each(|b| t += &format!("done:{}\n", cell(b)));
         std::fs::write(format!("{file}.txt"), t).map_err(|e| e.to_string())
     }
 
@@ -1106,6 +1135,10 @@ impl Run {
         self.line = cell(l.next()?);
         for line in l {
             let (n, c) = line.split_once(':')?;
+            if n == "done" {
+                self.done.insert(cell(c)?);
+                continue;
+            }
             let n = ["workbench", "campfire", "bloomery"].into_iter().find(|s| *s == n)?;
             self.stations.insert(n, cell(c)?);
         }
@@ -1147,7 +1180,7 @@ const STAGES: &[Stage] = &[
         r.gather("bog iron", 17)?;
         r.need("iron ingot", 4)
     }),
-    ("first steam", 120.0, |r| {
+    ("boiler lit", 120.0, |r| {
         r.need("portable boiler", 1)?;
         r.need("trip hammer", 1)?;
         r.line_of(&["trip hammer"])?;
