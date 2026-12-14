@@ -1180,7 +1180,7 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   Steel has a cast block and a molten form as iron has (melting at 1480 C: 0.8 % carbon); neither has a recipe.
 - **Machines take stone rubble**: the crusher, the portable boiler and the blast furnace asked for stone, which a survival dig
   never gives (ADR 0093). A test now holds every recipe to what can be had. The bloomery's window shows its second input
-  (glass could not be put in by hand). Since 2026-12-14 (ADR draft) they take the rubble of any bedrock: a bot that played
+  (glass could not be put in by hand). Since 2026-12-14 they take the rubble of any bedrock: a bot that played
   the age found plain stone under 4.6 % of the land, 1.6 km from the spawn of seed 1337, with granite 121 m away.
 - **The chute has a model** (the developer asked what that block was): a pipe of boards, a funnel on top and an iron spout below.
   Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
