@@ -7,7 +7,7 @@
 //! speed; both are counted in its last line. Nothing is given: `need` gathers, crafts and smelts.
 
 // the engine's prints, which outlive their reader (std's abort the process when the pipe closes)
-#[macro_use(println)]
+#[macro_use(eprintln, println)]
 extern crate engine;
 
 use bot::{Bot, Cmd};
@@ -199,6 +199,9 @@ struct Run {
     /// The stages done, and whether each is saved (`keep=1`).
     stage: usize,
     keep: bool,
+    /// The save it carried on from (`from=`), and whether a watched run's time ran faster than the clock.
+    from: Option<String>,
+    sped: bool,
 }
 
 type Res<T = ()> = Result<T, String>;
@@ -246,8 +249,15 @@ impl Run {
         self.waited += s;
         if self.watch && s > 12.0 {
             self.say(&format!("{why}: {s:.0} s, time runs 8x"));
-            self.rate = 8.0;
+            self.fast(s);
+        } else {
+            self.wait(s);
         }
+    }
+
+    /// `s` seconds at 8x when watched (headless it runs as fast as the PC goes anyway).
+    fn fast(&mut self, s: f64) {
+        (self.rate, self.sped) = (8.0, true);
         self.wait(s);
         self.rate = 1.0;
     }
@@ -414,13 +424,13 @@ impl Run {
         println!("{{\"t\":{:.0},\"hop\":{d:.0},\"left_to_go\":{:.1},\"up\":{:.1},\"to\":{:?},\"wet\":{}}}", self.secs(), self.flat(b), (to - self.b.pos).dot(up), name(w.block(b)), w.water_surface(to + up).is_some());
         (self.hops, self.hopped) = (self.hops + 1, self.hopped + d);
         if self.watch {
-            self.say(&format!("the way is blocked: skipping {d:.0} m"));
+            self.say(&format!("the way is blocked: the time to walk {d:.0} m at 8x, then a skip"));
         }
+        self.fast(d / phys::WALK);
         self.b.exec(&Cmd::Spawn(p));
         self.wait(0.2);
         self.b.exec(&Cmd::Walk(DVec3::ZERO));
-        // (charged where it lands: charged before, it stood out the walk beside its own fire and took heat stroke)
-        self.wait(if self.watch { 0.5 } else { d / phys::WALK });
+        self.wait(0.5);
     }
 
     /// Stands some 3 m from fire `b`: within reach of it, and out of the heat that kills in a minute or two at arm's length.
@@ -1141,10 +1151,15 @@ impl Run {
         }
     }
 
+    /// For the lines that carry times: a run carried on from a save is not one unbroken run.
+    fn resumed(&self) -> String {
+        self.from.as_ref().map_or(String::new(), |f| format!(",\"resumed_from\":{f:?},\"failed_tries_counted\":false"))
+    }
+
     /// A stage done, its game time, against the design's.
     fn milestone(&mut self, what: &str, design_min: f64) {
         let m = self.secs() / 60.0;
-        println!("{{\"milestone\":{what:?},\"min\":{m:.1},\"{}\":{design_min},\"took\":{:.1},\"vitals\":{:?},\"deaths\":{},\"hops\":{},\"hopped_m\":{:.0}}}", if [30.0, 240.0].contains(&design_min) { "design_min" } else { "spaced_min" }, m - self.last, self.b.vitals, self.deaths, self.hops, self.hopped);
+        println!("{{\"milestone\":{what:?},\"min\":{m:.1},\"{}\":{design_min},\"took\":{:.1},\"vitals\":{:?},\"deaths\":{},\"hops\":{},\"hopped_m\":{:.0}{}}}", if [30.0, 240.0].contains(&design_min) { "design_min" } else { "spaced_min" }, m - self.last, self.b.vitals, self.deaths, self.hops, self.hopped, self.resumed());
         self.last = m;
         if self.watch {
             self.say(&format!("MILESTONE: {what}, {m:.1} min"));
@@ -1287,7 +1302,7 @@ fn main() {
     tx.send(l).unwrap();
     let mut b = Bot::new("bot", c);
     b.turn = Some(4.0);
-    let mut r = Run { s, b, ticks: 0, watch, rate: 1.0, next: Instant::now(), window: None, done: HashSet::new(), walls: HashSet::new(), stations: HashMap::new(), line: None, hops: 0, hopped: 0.0, climbed: 0, waited: 0.0, warmed: 0.0, caring: false, deaths: 0, health: 20, last: 0.0, stage: 0, keep: num("keep", 0) == 1 };
+    let mut r = Run { s, b, ticks: 0, watch, rate: 1.0, next: Instant::now(), window: None, done: HashSet::new(), walls: HashSet::new(), stations: HashMap::new(), line: None, hops: 0, hopped: 0.0, climbed: 0, waited: 0.0, warmed: 0.0, caring: false, deaths: 0, health: 20, last: 0.0, stage: 0, keep: num("keep", 0) == 1, from: from.cloned(), sped: false };
     while r.b.world.is_none() || r.b.slots.is_empty() {
         r.tick();
     }
@@ -1300,7 +1315,14 @@ fn main() {
         let joined = seen.clone();
         std::thread::spawn(move || {
             for s in listener.incoming().flatten() {
-                if tx.send(engine::net::tcp(s).expect("the watcher's link")).is_err() {
+                let link = match engine::net::tcp(s) {
+                    Ok(l) => l,
+                    Err(e) => {
+                        eprintln!("[playthrough] a watcher's link failed: {e}");
+                        continue;
+                    }
+                };
+                if tx.send(link).is_err() {
                     break;
                 }
                 joined.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1331,24 +1353,13 @@ fn main() {
         r.remember(&t).unwrap_or_else(|| panic!("{f}.txt is not this build's"));
         println!("{{\"carried_on_from\":{f:?},\"min\":{:.1}}}", r.secs() / 60.0);
     }
-    if num("stand", 0) > 0 {
-        // a bare ape that only stands at the spawn: what the cold does to it
-        for _ in 0..num("stand", 0) / 60 {
-            r.wait(60.0);
-            let (w, up) = (r.w(), r.up());
-            let felt = r.s.world.felt(r.b.pos + up * phys::EYE, None).temp;
-            let hour = w.local_hour(0, w.time, up);
-            println!("{{\"t\":{:.0},\"hour\":{hour:.1},\"felt_no_wind\":{felt:.1},\"core\":{:.1},\"vitals\":{:?},\"deaths\":{}}}", r.secs(), r.b.core as f64 / 10.0, r.b.vitals, r.deaths);
-        }
-        return;
-    }
     let end = r.play();
     if let Err(e) = &end {
         r.say(&format!("stopped: {e}"));
         let held: Vec<String> = r.b.slots.iter().flatten().map(|s| format!("{} {}", s.n, name(s.item))).collect();
         println!("{{\"holds\":{held:?}}}");
     }
-    println!("{{\"end\":{:?},\"min\":{:.1},\"deaths\":{},\"shortcuts\":{{\"faster_than_the_clock\":{},\"teleports\":{},\"teleported_m\":{:.0},\"climbed_out_m\":{},\"knows_where_everything_is\":true,\"waited_s\":{:.0},\"warming_s\":{:.0}}}}}", end.err().unwrap_or("done".into()), r.secs() / 60.0, r.deaths, !watch, r.hops, r.hopped, r.climbed, r.waited, r.warmed);
+    println!("{{\"end\":{:?},\"min\":{:.1},\"deaths\":{},\"shortcuts\":{{\"faster_than_the_clock\":{},\"teleports\":{},\"teleported_m\":{:.0},\"climbed_out_m\":{},\"knows_where_everything_is\":true,\"waited_s\":{:.0},\"warming_s\":{:.0}}}{}}}", end.err().unwrap_or("done".into()), r.secs() / 60.0, r.deaths, !watch || r.sped, r.hops, r.hopped, r.climbed, r.waited, r.warmed, r.resumed());
     if watch {
         r.say("that is as far as the bot gets; close the window to end");
         r.wait(3.0 * 3600.0);
