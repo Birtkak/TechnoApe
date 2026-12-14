@@ -118,6 +118,13 @@ pub(crate) fn capture_buf(device: &wgpu::Device) -> wgpu::Buffer {
     })
 }
 
+/// The instances a chunk's sea quads are drawn with, of the grid `sea_grid` gave: every piece, but near at level 0, where
+/// vs_sea gives a quad a piece a cell, only the rows its largest quad, `big` cells, reaches (the rest were dropped one by
+/// one in the vertex shader).
+pub(crate) fn sea_pieces(start: u32, n: u32, level: u8, big: u32) -> u32 {
+    if start == 0 && level == 0 { n * big.min(n) } else { n * n }
+}
+
 /// A frame's row in the capture buffer: four bytes a pixel, padded to wgpu's 256.
 pub(crate) fn row_bytes() -> u32 {
     (w() * 4).div_ceil(256) * 256
@@ -160,6 +167,7 @@ pub(crate) fn sea_big(runs: &[(u32, u8)], from: u32) -> u32 {
 /// the body's, `dist` to the chunk.
 pub(crate) fn sea_grid(dist: f32, px: f64, radius: f64, level: u8, big: u32) -> (u32, u32) {
     // a 2 m wave (the longest band's height, and more) under a quarter pixel
+    // (not the sea's own highest wave: in a calm sea the coarse chunks' seams showed as dark dots along the horizon)
     if (dist as f64) * px * 0.25 <= 2.0 {
         return (0, SEA_SUB);
     }
@@ -1251,14 +1259,6 @@ pub(crate) struct LampGpu {
     pub(crate) pos: [f32; 4],
     pub(crate) col: [f32; 4],
 }
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct DrawArgs {
-    pub(crate) vertex_count: u32,
-    pub(crate) instance_count: u32,
-    pub(crate) first_vertex: u32,
-    pub(crate) first_instance: u32,
-}
 /// An indexed draw's arguments (`multi_draw_indexed_indirect`): the terrain's quads over `quad_index` (ADR 0103).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -1278,10 +1278,9 @@ pub(crate) const QUAD_TRIS: [u32; 6] = [0, 1, 2, 3, 0, 2];
 /// other diagonal.
 #[cfg(test)]
 pub(crate) const CORNER_K: [[u32; 4]; 2] = [[0, 1, 2, 5], [3, 4, 5, 0]];
-/// The regions of `indirect`, bytes: the sea's draws (ADR 0071), then MAX_CHUNKS indexed draws each for the
-/// terrain, the cutout blocks (ADR 0069), glass (ADR 0081), the still models (ADR 0082) and the fluff (ADR 0103).
+/// The regions of `indirect`, bytes: MAX_CHUNKS indexed draws each for the sea (ADR 0071), the terrain, the cutout blocks (ADR 0069), glass (ADR 0081), the still models (ADR 0082) and the fluff (ADR 0103).
 pub(crate) const IND_SEA: u64 = 0;
-pub(crate) const IND_LAND: u64 = MAX_CHUNKS as u64 * 16;
+pub(crate) const IND_LAND: u64 = IND_SEA + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_CUT: u64 = IND_LAND + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_GLASS: u64 = IND_CUT + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_STILL: u64 = IND_GLASS + MAX_CHUNKS as u64 * 20;
@@ -2373,7 +2372,7 @@ impl Gpu {
                 cache: pc,
             })
         };
-        // the sky: first, behind everything, writing no depth
+        // the sky: after the land and the cutouts' depth, where none of them is (the cleared depth), writing no depth
         let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("sky"),
             layout: Some(&layout),
@@ -2388,7 +2387,7 @@ impl Gpu {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
+                depth_compare: Some(wgpu::CompareFunction::Equal),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -2847,6 +2846,18 @@ mod sea_grid_tests {
         }
         assert_eq!(runs.len(), 4, "only where the largest grows: {runs:?}");
         assert_eq!(sea_big(&sea_runs(&[]), 0), 1);
+    }
+
+    #[test]
+    fn a_near_level_0_chunk_draws_the_rows_its_quads_reach() {
+        for big in 1..=32u32 {
+            let rows = sea_pieces(0, SEA_SUB, 0, big);
+            // vs_sea: a piece is at (piece % n, piece / n), kept under the quad's own w and h (at most `big`)
+            assert!((0..SEA_SUB * SEA_SUB).filter(|p| p % SEA_SUB < big && p / SEA_SUB < big).all(|p| p < rows), "big {big}");
+            assert_eq!(sea_pieces(0, SEA_SUB, 1, big), 64, "a coarser level's quads take all");
+            assert_eq!(sea_pieces(64, 4, 0, big), 16, "so does a far grid");
+        }
+        assert_eq!(sea_pieces(0, SEA_SUB, 0, 1), 8);
     }
 
     #[test]

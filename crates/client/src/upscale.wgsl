@@ -107,15 +107,20 @@ fn fs_easu(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let len2 = vec2f(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
     let lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
     let clp = 1.0 / lob;
-    var ac = vec3f(0.0);
-    var aw = 0.0;
-    let offs = array<vec2f, 12>(vec2f(0.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 0.0), vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(2.0, 0.0), vec2f(-1.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0), vec2f(2.0, 1.0), vec2f(0.0, 2.0), vec2f(1.0, 2.0));
-    let cols = array<vec3f, 12>(b, c, e, f, g, h, i, j, k, l, n, oo);
-    for (var t = 0; t < 12; t++) {
-        let wt = easu_tap(offs[t] - pp, dir, len2, lob, clp);
-        ac += cols[t] * wt;
-        aw += wt;
-    }
+    let wb = easu_tap(vec2f(0.0, -1.0) - pp, dir, len2, lob, clp);
+    let wc = easu_tap(vec2f(1.0, -1.0) - pp, dir, len2, lob, clp);
+    let we = easu_tap(vec2f(-1.0, 0.0) - pp, dir, len2, lob, clp);
+    let wf = easu_tap(vec2f(0.0, 0.0) - pp, dir, len2, lob, clp);
+    let wg = easu_tap(vec2f(1.0, 0.0) - pp, dir, len2, lob, clp);
+    let wh = easu_tap(vec2f(2.0, 0.0) - pp, dir, len2, lob, clp);
+    let wi = easu_tap(vec2f(-1.0, 1.0) - pp, dir, len2, lob, clp);
+    let wj = easu_tap(vec2f(0.0, 1.0) - pp, dir, len2, lob, clp);
+    let wk = easu_tap(vec2f(1.0, 1.0) - pp, dir, len2, lob, clp);
+    let wl = easu_tap(vec2f(2.0, 1.0) - pp, dir, len2, lob, clp);
+    let wn = easu_tap(vec2f(0.0, 2.0) - pp, dir, len2, lob, clp);
+    let woo = easu_tap(vec2f(1.0, 2.0) - pp, dir, len2, lob, clp);
+    let ac = b * wb + c * wc + e * we + f * wf + g * wg + h * wh + i * wi + j * wj + k * wk + l * wl + n * wn + oo * woo;
+    let aw = wb + wc + we + wf + wg + wh + wi + wj + wk + wl + wn + woo;
     // no ringing past the four nearest texels
     let mn = min(min(f, g), min(j, k));
     let mx = max(max(f, g), max(j, k));
