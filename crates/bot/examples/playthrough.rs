@@ -1,5 +1,6 @@
 //! The Steam Age played by a bot, from bare hands, by the survival rules on the player protocol (roadmap "Next" 3):
 //!   playthrough seed=1337 planet=6144          as fast as the PC goes, a JSON line a milestone in game time
+//!   playthrough keep=1, then from=out/playthrough-5   saves after each stage, and carries on after the fifth
 //!   playthrough survey=1 ...                   how far what the age needs lies from the spawn
 //!   playthrough watch=1 [port=7790]            at the pace of the clock, in a window through the bot's eyes
 //! It knows where everything lies (no searching), and headless a way over `HOP` m is a teleport charged at walking
@@ -120,11 +121,17 @@ enum Raw {
     Ore(&'static str),
 }
 
+/// The machines it runs on its boiler's line.
+const MACHINES: &[&str] = &["trip hammer", "wire drawer", "vacuum pump"];
+
+/// `net::Animal::act` of one that charges.
+const CHARGE: u8 = 5;
+
 const LOGS: &[&str] = &["log", "oak log", "birch log", "pine log", "willow log"];
 
 fn raw(item: &str) -> Option<Raw> {
     Some(match item {
-        "flint" | "stick" | "loose stone" | "plant fibre" => Raw::Thing,
+        "flint" | "stick" | "loose stone" | "plant fibre" | "berries" => Raw::Thing,
         "log" => Raw::Dug(LOGS),
         "clay" => Raw::Dug(&["clay"]),
         "sand" => Raw::Dug(&["sand"]),
@@ -154,13 +161,21 @@ struct Run {
     /// Cells the way it walks now turned out not to go through.
     walls: HashSet<Block>,
     stations: HashMap<&'static str, Block>,
+    /// The boiler's cell; its line runs along the grid's +i from it.
+    line: Option<Block>,
     hops: u32,
     hopped: f64,
     climbed: u32,
     waited: f64,
+    /// Seconds spent warming at a fire, and whether it looks after itself now.
+    warmed: f64,
+    caring: bool,
     deaths: u32,
     health: u8,
     last: f64,
+    /// The stages done, and whether each is saved (`keep=1`).
+    stage: usize,
+    keep: bool,
 }
 
 type Res<T = ()> = Result<T, String>;
@@ -174,12 +189,16 @@ impl Run {
         self.b.tick();
         self.s.tick();
         self.ticks += 1;
+        // a biter that charges is hit back with what is in hand, as fast as hits count
+        if self.ticks % 11 == 0 && self.b.animals.values().any(|a| a.act == CHARGE && DVec3::from_array(a.pos).distance(self.b.pos) < engine::herds::HIT_REACH) {
+            self.b.exec(&Cmd::Hit);
+        }
         if let Some(why) = self.b.died.take() {
             self.deaths += 1;
             println!("{{\"t\":{:.0},\"died\":{why:?},\"hunger\":{}}}", self.secs(), self.b.vitals.1);
         }
         if self.b.vitals.0 < self.health {
-            println!("{{\"t\":{:.0},\"health\":{},\"breath\":{},\"hunger\":{},\"animals\":{}}}", self.secs(), self.b.vitals.0, self.b.vitals.2, self.b.vitals.1, self.b.animals_json());
+            println!("{{\"t\":{:.0},\"health\":{},\"breath\":{},\"hunger\":{},\"core\":{:.1},\"felt\":{:.1},\"animals\":{}}}", self.secs(), self.b.vitals.0, self.b.vitals.2, self.b.vitals.1, self.b.core as f64 / 10.0, self.w().felt(self.b.pos + self.up() * phys::EYE, None).temp, self.b.animals_json());
         }
         self.health = self.b.vitals.0;
         if self.watch {
@@ -310,7 +329,7 @@ impl Run {
 
     /// Walks to within `gap` m of `b` along the ground; far headless ways hop, and so does one it cannot walk.
     fn go(&mut self, b: Block, gap: f64) -> Res {
-        for _ in 0..12 {
+        for _ in 0..12 + (self.flat(b) / 20.0) as u32 {
             let left = self.flat(b);
             if left <= gap + 0.5 {
                 return Ok(());
@@ -319,7 +338,14 @@ impl Run {
                 self.hop(b);
                 continue;
             }
-            let way = self.path(b, gap);
+            // (a far way in legs: the plan reaches some 60 m)
+            let leg = if left > 80.0 {
+                let w = self.w();
+                ground(w, w.block_at(self.b.pos + self.at(b).reject_from(self.up()).normalize() * 60.0))
+            } else {
+                b
+            };
+            let way = self.path(leg, if leg == b { gap } else { 3.0 });
             let last = way.len().saturating_sub(1);
             if way.is_empty() {
                 break;
@@ -356,21 +382,33 @@ impl Run {
     fn hop(&mut self, b: Block) {
         let w = self.w();
         let to = w.block_centre(b);
-        let c = columns(w, to, 12).into_iter().find(|&c| open(w, c) && w.block_centre(c).distance(to) > 2.0 && !self.done.contains(&c)).unwrap_or(b);
+        // (level with it first: beside a cliff the nearest open cell can be 60 m over it)
+        let land = |dz: i32| columns(w, to, 12).into_iter().find(|&c| open(w, c) && (c.pos.z - b.pos.z).abs() <= dz && w.block_centre(c).distance(to) > 2.0 && !self.done.contains(&c));
+        let c = land(2).or_else(|| land(5)).or_else(|| land(i32::MAX)).unwrap_or(b);
         let p = w.block_centre(c) - phys::up(w, to) * 0.45;
         let d = over(w, self.b.pos, p);
-        (self.hops, self.hopped) = (self.hops + 1, self.hopped + d);
         let up = phys::up(w, to);
         println!("{{\"t\":{:.0},\"hop\":{d:.0},\"left_to_go\":{:.1},\"up\":{:.1},\"to\":{:?},\"wet\":{}}}", self.secs(), self.flat(b), (to - self.b.pos).dot(up), name(w.block(b)), w.water_surface(to + up).is_some());
+        (self.hops, self.hopped) = (self.hops + 1, self.hopped + d);
         if self.watch {
             self.say(&format!("the way is blocked: skipping {d:.0} m"));
-        } else {
-            self.wait(d / phys::WALK);
         }
         self.b.exec(&Cmd::Spawn(p));
         self.wait(0.2);
         self.b.exec(&Cmd::Walk(DVec3::ZERO));
-        self.wait(0.5);
+        // (charged where it lands: charged before, it stood out the walk beside its own fire and took heat stroke)
+        self.wait(if self.watch { 0.5 } else { d / phys::WALK });
+    }
+
+    /// Stands some 3 m from fire `b`: within reach of it, and out of the heat that kills in a minute or two at arm's length.
+    fn beside(&mut self, b: Block) -> Res {
+        let w = self.w();
+        let far = |c: Block| w.block_centre(c).distance(w.block_centre(b));
+        let c = columns(w, w.block_centre(b), 5).into_iter().filter(|&c| open(w, c) && (2.8..4.0).contains(&far(c))).min_by(|&x, &y| {
+            let d = |c| w.block_centre(c).distance(self.b.pos);
+            d(x).total_cmp(&d(y))
+        });
+        self.go(c.unwrap_or(b), if c.is_some() { 0.3 } else { 1.6 })
     }
 
     /// The nearest cell `pick` finds in the columns round the bot.
@@ -411,6 +449,12 @@ impl Run {
             self.done.insert(b);
             return Err(format!("digging {} did nothing", d.name));
         }
+        // rock breaks to rubble where it was, or where that fell: that is dug in turn
+        if let Some(r) = d.rubble {
+            self.wait(0.3);
+            let lies = (0..6).map(|z| Block { pos: b.pos - IVec3::Z * z, ..b }).find(|&c| self.w().block(c) == r);
+            return lies.map_or(Ok(()), |c| self.dig(c));
+        }
         for _ in 0..30 {
             if self.have_of(|_| true) > held {
                 return Ok(());
@@ -429,6 +473,7 @@ impl Run {
         let mut misses = 0;
         let mut said = 0;
         while self.have(item) < n {
+            self.care()?;
             let have = self.have(item);
             if have >= said {
                 self.say(&format!("gathering {item} {have}/{n}"));
@@ -456,10 +501,21 @@ impl Run {
                         // (a trunk stands in the column's first cell over the ground; all else is the ground's top, dry)
                         let top = Block { pos: c.pos - IVec3::Z, ..c };
                         let is = |b: Block| blocks.contains(&name(w.block(b)));
+                        if item == "stone rubble" {
+                            // (bedrock: under the soil, as deep as a pit a player digs for it)
+                            return (0..6).map(|z| Block { pos: top.pos - IVec3::Z * z, ..top }).find(|&b| is(b)).filter(|_| open(w, c));
+                        }
                         if is(c) { Some(c) } else { (is(top) && w.block(c) == 0 && w.water_surface(w.block_centre(Block { pos: c.pos + IVec3::Z, ..c })).is_none()).then_some(top) }
                     }).ok_or(format!("no {item} within 400 m"))?;
                     self.go(b, 1.0)?;
                     self.done.insert(b);
+                    // (the soil over it first, from the top)
+                    for z in (1..7).rev() {
+                        let over = Block { pos: b.pos + IVec3::Z * z, ..b };
+                        if !LOGS.contains(&name(self.w().block(b))) && BLOCKS.solid(self.w().block(over)) {
+                            self.dig(over)?;
+                        }
+                    }
                     let mut ok = self.dig(b).is_ok();
                     // the trunk over it, as far as an arm reaches
                     for dz in 1..5 {
@@ -509,7 +565,7 @@ impl Run {
         let mut down = 0;
         while down < 60 {
             let feet = self.w().block_at(self.b.pos + self.up() * 0.1);
-            if feet.pos.z <= b.pos.z + 1 {
+            if feet.pos.z <= b.pos.z + 1 || self.w().block_centre(b).distance(self.b.pos) < 3.5 {
                 break;
             }
             let under = Block { pos: feet.pos - IVec3::Z, ..feet };
@@ -520,13 +576,14 @@ impl Run {
             down += 1;
         }
         // all the ore an arm reaches, nearest first
+        let rubble = BLOCKS.get(block).and_then(|d| d.rubble);
         for _ in 0..60 {
             if self.have(item) >= n {
                 break;
             }
             let w = self.w();
             let eye = w.block_at(self.b.pos + self.up() * 1.2);
-            let near = (-4..=4).flat_map(|x| (-4..=4).flat_map(move |y| (-3..=3).map(move |z| IVec3::new(x, y, z)))).map(|d| Block { pos: eye.pos + d, ..eye }).filter(|&c| w.block(c) == block && !self.done.contains(&c) && w.block_centre(c).distance(self.b.pos) < 4.5).min_by(|a, b| w.block_centre(*a).distance(self.b.pos).total_cmp(&w.block_centre(*b).distance(self.b.pos)));
+            let near = (-4..=4).flat_map(|x| (-4..=4).flat_map(move |y| (-3..=3).map(move |z| IVec3::new(x, y, z)))).map(|d| Block { pos: eye.pos + d, ..eye }).filter(|&c| (w.block(c) == block || Some(w.block(c)) == rubble) && !self.done.contains(&c) && w.block_centre(c).distance(self.b.pos) < 4.5).min_by(|a, b| w.block_centre(*a).distance(self.b.pos).total_cmp(&w.block_centre(*b).distance(self.b.pos)));
             let Some(c) = near else { break };
             self.done.insert(c);
             let _ = self.dig(c);
@@ -581,6 +638,158 @@ impl Run {
         Err(format!("{item} could not be placed"))
     }
 
+    /// `item` stood in cell `b`, from where it stands now.
+    fn place(&mut self, item: &str, b: Block) -> Res {
+        let k = self.slot(|i| is(item, i)).ok_or(format!("no {item} to place"))?;
+        self.hold(Some(k));
+        self.look(b);
+        self.act(Cmd::Place(self.at(b), ITEMS.named(item).unwrap()));
+        self.wait(0.3);
+        if self.stands(b) == item { Ok(()) } else { Err(format!("{item} could not be placed on its line: {} there", self.stands(b))) }
+    }
+    /// What stands in `b`, a turned twin by its own name.
+    fn stands(&self, b: Block) -> &'static str {
+        name(engine::edit::turned_of(self.w().block(b)))
+    }
+    fn on_line(&self, k: i32) -> Block {
+        let b = self.line.expect("a line");
+        Block { pos: b.pos + IVec3::X * k, ..b }
+    }
+
+    /// The boiler with `parts` in a row after it, whatever else stood there taken up; the bot behind the boiler.
+    fn line_of(&mut self, parts: &[&'static str]) -> Res {
+        for p in parts {
+            if !(1..4).any(|k| self.line.is_some() && self.stands(self.on_line(k)) == *p) {
+                self.need(p, 1)?;
+            }
+        }
+        if self.line.is_none() {
+            self.need("portable boiler", 1)?;
+            // open level ground, a cell to stand in behind it, along the grid's +i (an axle turns along the look)
+            let row = |w: &World, c: Block| (-2..4).all(|k| open(w, Block { pos: c.pos + IVec3::X * k, ..c }));
+            let b = self.nearest(|w, c| row(w, c).then_some(c)).ok_or("no level ground for the line")?;
+            self.line = Some(b);
+        }
+        self.go(self.on_line(-2), 0.0)?;
+        if self.stands(self.on_line(0)) != "portable boiler" {
+            self.place("portable boiler", self.on_line(0))?;
+        }
+        for (k, p) in parts.iter().enumerate() {
+            let b = self.on_line(k as i32 + 1);
+            if self.stands(b) == *p {
+                continue;
+            }
+            if self.w().block(b) != 0 {
+                self.dig(b)?;
+                self.go(self.on_line(-2), 0.0)?;
+            }
+            if self.slot(|i| is(p, i)).is_none() {
+                // (it stood further along the line)
+                let at = (1..4).map(|k| self.on_line(k)).find(|&c| self.stands(c) == *p).ok_or(format!("{p} is lost"))?;
+                self.dig(at)?;
+                self.go(self.on_line(-2), 0.0)?;
+            }
+            self.place(p, b)?;
+        }
+        Ok(())
+    }
+
+    /// Water in the boiler and fire under it.
+    fn steam(&mut self) -> Res {
+        let b = self.on_line(0);
+        self.act(Cmd::Use(self.at(b)));
+        self.wait(0.3);
+        let f = self.fire(b).ok_or("the boiler's window did not open")?.clone();
+        if f.slots[IN].is_none() {
+            if let Some(st) = f.slots[OUT] {
+                self.take(b, OUT, st.n)?;
+            }
+            self.act(Cmd::Close);
+            self.water()?;
+            self.need("log", 3)?;
+            self.go(self.on_line(-2), 0.0)?;
+            self.act(Cmd::Use(self.at(b)));
+            self.wait(0.3);
+            self.put(ITEMS.named("water bucket").unwrap(), b, IN, 1)?;
+        } else if !f.burning() {
+            self.need("log", 1)?;
+            self.go(self.on_line(-2), 0.0)?;
+            self.act(Cmd::Use(self.at(b)));
+            self.wait(0.3);
+        }
+        self.light(b, "log")?;
+        self.act(Cmd::Close);
+        Ok(())
+    }
+
+    /// A full water bucket in the pack.
+    fn water(&mut self) -> Res {
+        if self.have("water bucket") > 0 {
+            return Ok(());
+        }
+        self.need("bucket", 1)?;
+        for _ in 0..4 {
+            let b = self.nearest(|w, c| w.water_surface(w.block_centre(c)).map(|_| c)).ok_or("no water within 400 m")?;
+            self.say("to the water with the bucket");
+            self.go(b, 1.5)?;
+            let k = self.slot(|i| is("bucket", i));
+            self.hold(k);
+            self.look(b);
+            self.act(Cmd::Bucket(self.at(b), true));
+            self.wait(0.3);
+            if self.have("water bucket") > 0 {
+                return Ok(());
+            }
+            self.done.insert(b);
+        }
+        Err("the bucket does not fill".into())
+    }
+
+    /// Runs the machine work `k` `times` times on the line.
+    fn run(&mut self, k: &Work, times: u32) -> Res {
+        let machine = MACHINES.iter().find(|m| Some(**m) == k.machine.map(name)).unwrap();
+        let parts: &[&'static str] = if *machine == "vacuum pump" { &["step gear", "dynamo", "vacuum pump"] } else { std::slice::from_ref(machine) };
+        self.need(plain(name(k.input.0)), k.input.1 as u32 * times)?;
+        self.line_of(parts)?;
+        self.steam()?;
+        // (its boiler's water or wood may have cost some of it)
+        self.need(plain(name(k.input.0)), k.input.1 as u32 * times)?;
+        self.go(self.on_line(-2), 0.0)?;
+        let b = self.on_line(parts.len() as i32);
+        self.say(&format!("{} x{times} at the {machine}", k.name));
+        self.look(b);
+        self.act(Cmd::Use(self.at(b)));
+        self.wait(0.3);
+        let goal = self.have_of(|i| i == k.out.0) + times * k.out.1 as u32;
+        let mut fed = times.min(batch(k));
+        self.put(k.input.0, b, IN, k.input.1 as u32 * fed)?;
+        let mut idle = 0;
+        while self.have_of(|i| i == k.out.0) < goal {
+            let had = self.have_of(|i| i == k.out.0);
+            self.long(5.0, &k.name);
+            if let Some(st) = self.fire(b).ok_or(format!("the {machine}'s window closed"))?.slots[OUT] {
+                self.take(b, OUT, st.n)?;
+            }
+            if fed < times && self.fire(b).is_some_and(|f| f.slots[IN].is_none()) {
+                let n = (times - fed).min(batch(k));
+                self.put(k.input.0, b, IN, k.input.1 as u32 * n)?;
+                fed += n;
+            }
+            idle = if self.have_of(|i| i == k.out.0) > had { 0 } else { idle + 1 };
+            if idle == 24 {
+                // two minutes without one: the fire or the water is out
+                self.act(Cmd::Close);
+                self.steam()?;
+                self.act(Cmd::Use(self.at(b)));
+            }
+            if idle > 60 {
+                return Err(format!("the {machine} stands still: {:?}", self.fire(b).map(|f| (&f.slots, f.work))));
+            }
+        }
+        self.act(Cmd::Close);
+        Ok(())
+    }
+
     /// Crafts `r` until `times` makes are done, at the workbench if it takes one.
     fn craft(&mut self, r: &Recipe, times: u32) -> Res {
         if r.bench() {
@@ -628,11 +837,12 @@ impl Run {
     /// Works `k` at its fire `times` times: crucible, mould, what goes in, fuel, light, wait, take out.
     fn smelt(&mut self, k: &Work, times: u32) -> Res {
         let (kind, fuel) = if k.heat > 1100.0 { ("bloomery", "charcoal") } else { ("campfire", "log") };
-        self.need(fuel, 1)?;
+        self.need(fuel, 1 + (times as f32 * k.secs / 230.0) as u32)?;
         if k.crucible {
             self.need("crucible", 1)?;
         }
         let b = self.station(kind)?;
+        self.beside(b)?;
         self.look(b);
         self.act(Cmd::Use(self.at(b)));
         self.wait(0.3);
@@ -656,7 +866,7 @@ impl Run {
             if f.slots[OUT].is_some() {
                 continue;
             }
-            let n = left.min(ITEMS.stack(k.out.0) as u32 / k.out.1 as u32).max(1);
+            let n = left.min(batch(k));
             let puts = [(CRUCIBLE, k.crucible.then_some((pot, 1))), (MOULD, k.mould.map(|m| (m, 1))), (IN, Some((k.input.0, k.input.1 as u32 * n))), (IN2, k.with.map(|w| (w.0, w.1 as u32 * n)))];
             for (s, want) in puts {
                 let Some((item, n)) = want else { continue };
@@ -664,25 +874,7 @@ impl Run {
                     self.put(item, b, s, n)?;
                 }
             }
-            if f.slots[FUEL].is_none() && !f.burning() {
-                let log = self.slot(|i| is(fuel, i)).and_then(|s| self.b.slots[s]).ok_or(format!("no {fuel} left"))?.item;
-                self.put(log, b, FUEL, 1)?;
-            }
-            self.wait(0.2);
-            if !self.fire(b).is_some_and(|f| f.burning()) {
-                self.need("tinder", 1)?;
-                self.need("bow drill", 1)?;
-                self.go(b, 1.6)?;
-                let drill = self.slot(|i| is("bow drill", i));
-                self.hold(drill);
-                self.look(b);
-                self.act(Cmd::Strike(self.at(b)));
-                self.act(Cmd::Use(self.at(b)));
-                self.wait(0.5);
-                if !self.fire(b).is_some_and(|f| f.burning()) {
-                    return Err(format!("the {kind} does not light: {:?}", self.fire(b).map(|f| &f.slots)));
-                }
-            }
+            self.light(b, fuel)?;
             let secs = 5.0f64.max(k.secs as f64 * n as f64 / 2.0);
             self.long(secs, &k.name);
             waited += secs;
@@ -700,6 +892,69 @@ impl Run {
             }
         }
         self.act(Cmd::Close);
+        Ok(())
+    }
+
+    /// The fire `b`, its window open, burning: fuel in it, lit with the bow drill.
+    fn light(&mut self, b: Block, fuel: &str) -> Res {
+        if self.fire(b).is_some_and(|f| f.slots[FUEL].is_none() && !f.burning()) {
+            let log = self.slot(|i| is(fuel, i)).and_then(|s| self.b.slots[s]).ok_or(format!("no {fuel} left"))?.item;
+            self.put(log, b, FUEL, 1)?;
+        }
+        self.wait(0.2);
+        if !self.fire(b).is_some_and(|f| f.burning()) {
+            self.need("tinder", 1)?;
+            self.need("bow drill", 1)?;
+            self.beside(b)?;
+            let drill = self.slot(|i| is("bow drill", i));
+            self.hold(drill);
+            self.look(b);
+            self.act(Cmd::Strike(self.at(b)));
+            self.act(Cmd::Use(self.at(b)));
+            self.wait(0.5);
+            if !self.fire(b).is_some_and(|f| f.burning()) {
+                return Err(format!("the fire does not light: {:?}", self.fire(b).map(|f| &f.slots)));
+            }
+        }
+        Ok(())
+    }
+
+    /// What a player does for itself between two jobs: eats when hungry, warms at its campfire when the cold bites.
+    fn care(&mut self) -> Res {
+        if self.caring {
+            return Ok(());
+        }
+        self.caring = true;
+        let r = self.cared();
+        self.caring = false;
+        r
+    }
+    fn cared(&mut self) -> Res {
+        if self.b.vitals.1 <= 8 {
+            self.need("berries", 5)?;
+            while let Some(k) = self.slot(|i| is("berries", i)).filter(|_| self.b.vitals.1 < 19) {
+                self.hold(Some(k));
+                self.act(Cmd::Eat);
+                self.wait(1.0);
+            }
+        }
+        if self.b.core >= 355 {
+            return Ok(());
+        }
+        let Some(&b) = self.stations.get("campfire") else { return Ok(()) };
+        self.need("log", 1)?;
+        self.say(&format!("cold ({:.1} C): to the campfire", self.b.core as f64 / 10.0));
+        self.beside(b)?;
+        self.look(b);
+        self.act(Cmd::Use(self.at(b)));
+        self.wait(0.3);
+        self.light(b, "log")?;
+        self.act(Cmd::Close);
+        let from = self.secs();
+        while self.b.core < 368 && self.secs() - from < 600.0 {
+            self.long(20.0, "warming at the campfire");
+        }
+        self.warmed += self.secs() - from;
         Ok(())
     }
 
@@ -740,7 +995,7 @@ impl Run {
         let short = n - have;
         // (a work in a fire before the grid: nine nuggets also make an ingot cold)
         let mined = |w: &&Work| ["malachite", "cassiterite", "galena"].iter().any(|o| w.name.ends_with(&format!("from {o}")));
-        let works = || RECIPES.works.iter().filter(|w| w.out.0 == id && w.machine.is_none());
+        let works = || RECIPES.works.iter().filter(|w| w.out.0 == id && w.machine.is_none_or(|m| MACHINES.contains(&name(m))));
         // (more than two copper ingots are worth the walk to the malachite: one a rubble, not nine gravel each)
         let work = works().find(|w| mined(w) && (item != "copper ingot" || short > 2)).or_else(|| works().next());
         let grid = RECIPES.making(id);
@@ -773,6 +1028,7 @@ impl Run {
             self.need(&i, k)?;
         }
         match (work, grid) {
+            (Some(w), _) if w.machine.is_some() => self.run(w, times),
             (Some(w), _) => self.smelt(w, times),
             (_, Some(r)) => self.craft(r, times),
             _ => unreachable!(),
@@ -790,35 +1046,106 @@ impl Run {
     }
 
     fn play(&mut self) -> Res {
-        self.gather("flint", 12)?;
-        self.gather("stick", 8)?;
-        self.gather("plant fibre", 8)?;
-        self.need("workbench", 1)?;
-        self.station("workbench")?;
-        self.milestone("workbench", 5.0);
-        for t in ["flint axe", "flint shovel", "flint pick"] {
-            self.need(t, 1)?;
+        for (k, (what, design_min, stage)) in STAGES.iter().enumerate().skip(self.stage) {
+            stage(self)?;
+            self.milestone(what, *design_min);
+            self.stage = k + 1;
+            if self.keep {
+                self.save()?;
+            }
         }
-        self.milestone("flint tools", 10.0);
-        self.gather("log", 6)?;
-        self.need("bow drill", 1)?;
-        self.need("tinder", 4)?;
-        self.need("crucible", 1)?;
-        self.milestone("fire and crucible", 20.0);
-        self.need("copper ingot", 1)?;
-        self.milestone("first copper", 30.0);
-        self.need("copper pick", 1)?;
-        self.milestone("copper pick", 35.0);
-        self.need("planks", 12)?;
-        self.need("copper ingot", 6)?;
-        self.need("bucket", 1)?;
-        self.milestone("saw, planks and bucket", 50.0);
-        self.need("charcoal", 4)?;
-        self.station("bloomery")?;
-        self.need("bronze ingot", 4)?;
-        self.milestone("first bronze", 75.0);
         Ok(())
     }
+
+    /// The world and what the bot remembers of it, to carry on from (`from=`) when a later stage failed.
+    fn save(&mut self) -> Res {
+        let file = format!("out/playthrough-{}", self.stage);
+        std::fs::create_dir_all("out").map_err(|e| e.to_string())?;
+        self.s.autosave = Some((format!("{file}.sav").into(), u64::MAX));
+        self.s.save_now();
+        self.s.autosave = None;
+        let cell = |b: &Block| format!("{} {} {} {}", b.face, b.pos.x, b.pos.y, b.pos.z);
+        let mut t = format!("{} {} {} {} {} {} {} {} {}\n{}\n", self.stage, self.ticks, self.last, self.hops, self.hopped, self.climbed, self.waited, self.warmed, self.deaths, self.line.as_ref().map_or("-".into(), cell));
+        self.stations.iter().for_each(|(n, b)| t += &format!("{n}:{}\n", cell(b)));
+        std::fs::write(format!("{file}.txt"), t).map_err(|e| e.to_string())
+    }
+
+    fn remember(&mut self, text: &str) -> Option<()> {
+        let mut l = text.lines();
+        let n: Vec<f64> = l.next()?.split(' ').map(|v| v.parse().ok()).collect::<Option<_>>()?;
+        let [stage, ticks, last, hops, hopped, climbed, waited, warmed, deaths] = n[..] else { return None };
+        (self.stage, self.ticks, self.last, self.hops, self.hopped) = (stage as usize, ticks as u64, last, hops as u32, hopped);
+        (self.climbed, self.waited, self.warmed, self.deaths) = (climbed as u32, waited, warmed, deaths as u32);
+        let cell = |t: &str| {
+            let v: Vec<i32> = t.split(' ').filter_map(|v| v.parse().ok()).collect();
+            (v.len() == 4).then(|| Block { body: 0, face: v[0] as u8, pos: IVec3::new(v[1], v[2], v[3]) })
+        };
+        self.line = cell(l.next()?);
+        for line in l {
+            let (n, c) = line.split_once(':')?;
+            let n = ["workbench", "campfire", "bloomery"].into_iter().find(|s| *s == n)?;
+            self.stations.insert(n, cell(c)?);
+        }
+        Some(())
+    }
+}
+
+type Stage = (&'static str, f64, fn(&mut Run) -> Res);
+/// The age's stages: the name, the design's minutes (docs/design/progression.md: copper at about half an hour, the
+/// first circuit at about four; the rest laid between them here), and how the bot gets there.
+const STAGES: &[Stage] = &[
+    ("workbench", 5.0, |r| {
+        r.gather("flint", 12)?;
+        r.gather("stick", 8)?;
+        r.gather("plant fibre", 8)?;
+        r.station("workbench").map(|_| ())
+    }),
+    ("flint tools", 10.0, |r| ["flint axe", "flint shovel", "flint pick"].iter().try_for_each(|t| r.need(t, 1))),
+    ("fire and crucible", 20.0, |r| {
+        r.gather("log", 6)?;
+        r.need("bow drill", 1)?;
+        r.need("tinder", 4)?;
+        r.need("crucible", 1)
+    }),
+    ("first copper", 30.0, |r| r.need("copper ingot", 1)),
+    ("copper pick", 35.0, |r| r.need("copper pick", 1)),
+    ("saw and planks", 50.0, |r| r.need("planks", 12)),
+    ("ore for the age", 70.0, |r| {
+        // in one round: copper 3 for the bucket, 12 for bronze, 9 for plates; tin 5
+        r.gather("malachite rubble", 25)?;
+        r.gather("cassiterite rubble", 5)?;
+        r.gather("stone rubble", 4)
+    }),
+    ("first bronze", 80.0, |r| {
+        r.need("bucket", 1)?;
+        r.need("bronze ingot", 4)
+    }),
+    ("first iron", 95.0, |r| {
+        r.gather("bog iron", 17)?;
+        r.need("iron ingot", 4)
+    }),
+    ("first steam", 120.0, |r| {
+        r.need("portable boiler", 1)?;
+        r.need("trip hammer", 1)?;
+        r.line_of(&["trip hammer"])?;
+        r.steam()
+    }),
+    ("plates and wire", 150.0, |r| {
+        r.need("iron plate", 2)?;
+        r.need("wire drawer", 1)?;
+        r.need("copper wire", 2)
+    }),
+    ("vacuum tubes", 210.0, |r| {
+        r.need("vacuum pump", 1)?;
+        r.need("vacuum tube", 2)
+    }),
+    ("first circuit", 240.0, |r| r.need("circuit", 1)),
+];
+
+/// How many makes of `w` its slots hold at once: a stack of what goes in and of what comes out.
+fn batch(w: &Work) -> u32 {
+    let of = |(i, n): (u16, u16)| (ITEMS.stack(i) / n) as u32;
+    of(w.input).min(of(w.out)).min(w.with.map_or(u32::MAX, of)).max(1)
 }
 
 /// `log` stands for any tree's.
@@ -834,7 +1161,11 @@ fn main() {
     let num = |k: &str, d: i32| args.get(k).map_or(d, |v| v.parse().unwrap_or_else(|_| panic!("{k}= takes a number")));
     let (planet, seed, watch) = (num("planet", 6144), num("seed", 1337), num("watch", 0) == 1);
     let (tx, rx) = channel();
-    let mut s = server::Server::baked(planet, engine::bodies::moon_columns(planet), seed, rx);
+    let from = args.get("from");
+    let mut s = match from {
+        Some(f) => server::Server::from_save(server::save::Save::read(format!("{f}.sav").as_ref()).unwrap_or_else(|e| panic!("{f}.sav: {e}")), rx),
+        None => server::Server::baked(planet, engine::bodies::moon_columns(planet), seed, rx),
+    };
     s.air_ready = true;
     if num("survey", 0) == 1 {
         return survey(&s.world, s.world.bodies[0].spawn_point(), 0.0);
@@ -843,7 +1174,7 @@ fn main() {
     tx.send(l).unwrap();
     let mut b = Bot::new("bot", c);
     b.turn = Some(4.0);
-    let mut r = Run { s, b, ticks: 0, watch, rate: 1.0, next: Instant::now(), window: None, done: HashSet::new(), walls: HashSet::new(), stations: HashMap::new(), hops: 0, hopped: 0.0, climbed: 0, waited: 0.0, deaths: 0, health: 20, last: 0.0 };
+    let mut r = Run { s, b, ticks: 0, watch, rate: 1.0, next: Instant::now(), window: None, done: HashSet::new(), walls: HashSet::new(), stations: HashMap::new(), line: None, hops: 0, hopped: 0.0, climbed: 0, waited: 0.0, warmed: 0.0, caring: false, deaths: 0, health: 20, last: 0.0, stage: 0, keep: num("keep", 0) == 1 };
     while r.b.world.is_none() || r.b.slots.is_empty() {
         r.tick();
     }
@@ -882,13 +1213,29 @@ fn main() {
         r.wait(20.0);
     }
     (r.ticks, r.next) = (0, Instant::now());
+    if let Some(f) = from {
+        let t = std::fs::read_to_string(format!("{f}.txt")).unwrap_or_else(|e| panic!("{f}.txt: {e}"));
+        r.remember(&t).unwrap_or_else(|| panic!("{f}.txt is not this build's"));
+        println!("{{\"carried_on_from\":{f:?},\"min\":{:.1}}}", r.secs() / 60.0);
+    }
+    if num("stand", 0) > 0 {
+        // a bare ape that only stands at the spawn: what the cold does to it
+        for _ in 0..num("stand", 0) / 60 {
+            r.wait(60.0);
+            let (w, up) = (r.w(), r.up());
+            let felt = r.s.world.felt(r.b.pos + up * phys::EYE, None).temp;
+            let hour = w.local_hour(0, w.time, up);
+            println!("{{\"t\":{:.0},\"hour\":{hour:.1},\"felt_no_wind\":{felt:.1},\"core\":{:.1},\"vitals\":{:?},\"deaths\":{}}}", r.secs(), r.b.core as f64 / 10.0, r.b.vitals, r.deaths);
+        }
+        return;
+    }
     let end = r.play();
     if let Err(e) = &end {
         r.say(&format!("stopped: {e}"));
         let held: Vec<String> = r.b.slots.iter().flatten().map(|s| format!("{} {}", s.n, name(s.item))).collect();
         println!("{{\"holds\":{held:?}}}");
     }
-    println!("{{\"end\":{:?},\"min\":{:.1},\"deaths\":{},\"shortcuts\":{{\"faster_than_the_clock\":{},\"teleports\":{},\"teleported_m\":{:.0},\"climbed_out_m\":{},\"knows_where_everything_is\":true,\"waited_s\":{:.0}}}}}", end.err().unwrap_or("done".into()), r.secs() / 60.0, r.deaths, !watch, r.hops, r.hopped, r.climbed, r.waited);
+    println!("{{\"end\":{:?},\"min\":{:.1},\"deaths\":{},\"shortcuts\":{{\"faster_than_the_clock\":{},\"teleports\":{},\"teleported_m\":{:.0},\"climbed_out_m\":{},\"knows_where_everything_is\":true,\"waited_s\":{:.0},\"warming_s\":{:.0}}}}}", end.err().unwrap_or("done".into()), r.secs() / 60.0, r.deaths, !watch, r.hops, r.hopped, r.climbed, r.waited, r.warmed);
     if watch {
         r.say("that is as far as the bot gets; close the window to end");
         r.wait(3.0 * 3600.0);

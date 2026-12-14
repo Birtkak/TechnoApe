@@ -259,6 +259,8 @@ pub struct Bot {
     pub furnace: Option<(engine::world::Block, engine::furnace::Furnace)>,
     /// Health, hunger and breath as the server last sent them.
     pub vitals: (u8, u8, u8),
+    /// Its core temperature, tenths of a degree C (ADR 0296).
+    pub core: i16,
     /// How it last died, in the server's words (a driver takes it).
     pub died: Option<String>,
     /// Its death mark and sleeping place as the server last sent them (draft death's cost).
@@ -333,7 +335,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), died: None, marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None, turn: None, face: (DVec3::ZERO, 0.0), aim: None }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), core: 370, died: None, marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None, turn: None, face: (DVec3::ZERO, 0.0), aim: None }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -458,8 +460,8 @@ impl Bot {
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
-                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, .. }) => {
-                    self.vitals = (health, hunger, breath);
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
+                    (self.vitals, self.core) = ((health, hunger, breath), core);
                     if dead.is_some() {
                         self.died = dead;
                         self.link.send(ToServer::Respawn);
