@@ -1718,28 +1718,26 @@ pipes look too much alike, make pipes chunkier and bigger as well."
   the quick stand run; no new model, state, pipeline or shader. Looked at in the Studio's 3/4 sheet and a placed line at
   the spawn (`out/parts-after9.png`, `out/parts-final2-frame.png`).
 
-### Clear pipe segments and the copper wrench [2026-12-13]
+### Clear pipe segments and the copper wrench [2026-12-13, redrawn 2026-12-14]
 The developer: pipes like Create's, chunky and joined end to end and splitting; a wrench makes one segment clear and
-the liquid moving in it is seen. Water must still move around a pipe as it does today; only the default pipe is an
-item, and the clear look is a state of a placed segment.
-- **`clear copper pipe`** (block 838) is the same pipe cell as a copper pipe in the network: `pipes::is_pipe`,
-  `is_cell` and `links` take it; `fluid_solid` leaves its cell open to the world's water. It is not an item: it drops
-  a copper pipe, and no recipe or guide names it. It is `see = "glass"` with a 20 px continuous water tube (14 px body and 17 px arms reaching the cell faces),
-  painted as a raised copper frame, a thick pale `ice`/`snow` inner rim and a recessed water pane, so a line connects
-  end to end with no flange slabs between segments. A cap part (`end`) closes a run's open end; a middle segment has
-  none, so the side walls stay windows. The engine refuses a model pixel that is partly clear, so there is no translucent pane: the water itself is the
-  window, and `see = "glass"` keeps the block non-opaque. The pipe is painted in the palette's five `pipe copper`
-  rose tones, dark at each rim and light down the middle, not the bright orange `copper nugget`.
-- **Water**: the clear body has a water core and a looping `flow` clip bobbing it 0.35 px; `frame.rs` puts it in
-  `flow` while `ToClient::Pipes` says fill or steam, else idle. This is one moving core, not a free surface or a fill
-  level; an empty clear segment still shows the core.
-- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench, a small spanner (item size 0.55). The
-  place button with it sends `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper
-  or clear pipe there, then turns that one cell, preserves its units across the network's rebuild, and drops it from
-  `Pipes::told` so the client hears the new cell's fill at once. A lagged pipe is left alone.
-- **Checks**: `pipes::tests::a_clear_pipe_is_the_same_pipe_cell`, the server's
-  `a_copper_wrench_turns_one_pipe_segment_clear_and_back`, the face test, `cargo check` and the Studio check pass.
-  Open: only copper has a clear form; the water pane is not a fill level; the copper pipe has no window of its own.
+the actual liquid moving in it is seen. Only the default pipe is an item; the clear look is a state of a placed segment.
+- **The shape** (2026-12-14, after Create's own picture; it replaces the striped tubes of 2026-12-13): a 20 px tube with a
+  24 px flange 4 px thick at both ends of every block, painted in pixels of two (the blocks' grain) in `pipe copper`. A pipe
+  joined along one axis is a straight `run x|y|z`; one that turns or crosses is a `hub` plate with a flanged arm a joined
+  side; one with a single neighbour runs on straight to an open flange with a dark bore, one alone lies along x
+  (`models::run_on`, `RUN`). Drawn by `paint_machines.copper_pipe` and `clear_pipe`.
+- **`clear copper pipe`** (block 838) is the same pipe cell in the network (`pipes::is_pipe`, `is_cell`, `links`), drops a
+  copper pipe, and no recipe or guide names it. Its tube's sides are planes cut open in a pale frame, so one sees in and through.
+- **What it shows is the simulation's**: `ToClient::Pipes` also carries a clear pipe's flow along the grid's axes (what passed
+  its faces that second, `Pipes::flow`, sixteenths of a m/s; protocol 0x7A_0013). The client slides 12 slices of water along the
+  bore at that speed, as high as the pipe is full, steam (white) in the rest, none drawn over 90 % full (`models::bore`).
+  Water that stands still is drawn still.
+- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench. The place button with it sends
+  `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper or clear pipe there, turns that one
+  cell and keeps its units. A lagged pipe is left alone.
+- **Steam squeezed by water** (amends 0427): a click burst a pipe of a feed line beside a boiler. The room steam had is now the
+  most since the last `cool`, kept when the network is built again, and the water the steam condenses to counts as taking room.
+- **Checks**: `cargo test -p engine pipes::`, `-p server pipe`, `-p client pipe`.
 
 ### Pipes and cables: a band, a gauge, end terminals and worn casings [2026-12-12]
 The developer picked the next pass from the review list: the pipe's segmented look, the missing working states, the

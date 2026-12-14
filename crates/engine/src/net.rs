@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0012;
+pub const PROTOCOL: u32 = 0x7A_0013;
 
 impl ToServer {
     /// This build's first message.
@@ -367,8 +367,9 @@ pub enum ToClient {
     Carts { seen: Vec<crate::rail::Cart>, gone: Vec<u32> },
     /// The copper pipes whose water changed (ADR 0418), once a second to everyone, and all of them to a joining client:
     /// each its fill, percent, its pressure over the air's and its steam's (ADR 0425), hundredths of a bar; (0, 0, 0) an empty
-    /// pipe or one gone; and its water's temperature, whole C (ADR 0445; 0 with no water).
-    Pipes(Vec<(Block, u8, u16, u16, i16)>),
+    /// pipe or one gone; its water's temperature, whole C (ADR 0445; 0 with no water); and how fast it moves along the grid's i, j
+    /// and up, sixteenths of a m/s, of a clear pipe only (what its window shows; 0 for any other).
+    Pipes(Vec<(Block, u8, u16, u16, i16, [i8; 3])>),
     /// BlockCutter pieces' entries (ADR 0420, `cut::Cuts`): the whole table to a joining client, each new one to
     /// everyone as it is made, before any edit that puts it in a cell.
     Cuts(Vec<(u16, crate::cut::Cut)>),

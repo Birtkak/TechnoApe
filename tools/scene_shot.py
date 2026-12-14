@@ -8,7 +8,7 @@ and writes the best frame (and optionally the game's GIF) under `out/`.
 
     python -I tools/scene_shot.py --scene pipes
     python -I tools/scene_shot.py --scene pipes --gif out/scene-pipes.gif
-    python -I tools/scene_shot.py --model "clear pipe@flow"
+    python -I tools/scene_shot.py --model "clear pipe"
     python -I tools/scene_shot.py --check
 
 The scene is around the spawn on the flat world, so it needs no `at=`; an empty sheet is a failure, not a picture.

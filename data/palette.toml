@@ -8480,25 +8480,50 @@ ramp = "fire"
 
 [[colour]]
 name = "pipe copper dark"
-rgb = "#5c3026"
+rgb = "#652e23"
 ramp = "pipe copper"
 
 [[colour]]
 name = "pipe copper shade"
-rgb = "#804232"
+rgb = "#8a4433"
 ramp = "pipe copper"
 
 [[colour]]
 name = "pipe copper"
-rgb = "#a65842"
+rgb = "#b0573f"
 ramp = "pipe copper"
 
 [[colour]]
 name = "pipe copper lit"
-rgb = "#c47056"
+rgb = "#ca674b"
 ramp = "pipe copper"
 
 [[colour]]
 name = "pipe copper light"
-rgb = "#d68668"
+rgb = "#e08263"
 ramp = "pipe copper"
+
+[[colour]]
+name = "pipe water dark"
+rgb = "#1d3a86"
+ramp = "pipe water"
+
+[[colour]]
+name = "pipe water shade"
+rgb = "#2a55b4"
+ramp = "pipe water"
+
+[[colour]]
+name = "pipe water"
+rgb = "#3b76d6"
+ramp = "pipe water"
+
+[[colour]]
+name = "pipe water lit"
+rgb = "#62a0ee"
+ramp = "pipe water"
+
+[[colour]]
+name = "pipe water light"
+rgb = "#a9d6fb"
+ramp = "pipe water"

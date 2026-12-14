@@ -74,10 +74,35 @@ pub const OPEN: u8 = 1 << 7;
 /// cable's terminal), so a line is one strap and only its ends differ.
 pub const END: u8 = 1 << 6;
 
+/// In `Loaded::links`, a pipe's two shapes: with k under 3, drawn while it is joined along axis k of `RUNS` and nowhere else (a
+/// part `run x`); with 3, while it is not (`hub`: a corner, a T, a cross); with 4 + k, then too, where side k of `LINKS` is
+/// not joined (`hub+x`).
+pub const RUN: u8 = OPEN | END;
+/// The sides of a straight run along x, z and y.
+const RUNS: [u8; 3] = [0b11, 0b1100, 0b11_0000];
+
+/// The sides `on` that pipe `id` is drawn joined on: one with a single neighbour runs on straight to an open end, and one alone
+/// lies along x. Any other block as it is.
+pub fn run_on(id: u16, on: u8) -> u8 {
+    match on.count_ones() {
+        0 if engine::pipes::is_pipe(id) => RUNS[0],
+        1 if engine::pipes::is_pipe(id) => RUNS.into_iter().find(|r| r & on != 0).unwrap_or(on),
+        _ => on,
+    }
+}
+
 /// Whether what waits for `side` (`Loaded::links`) is drawn with the sides `joined`.
 pub fn shows(side: u8, joined: u8) -> bool {
     if side == 0 {
         return true;
+    }
+    if side & RUN == RUN {
+        let run = RUNS.iter().position(|r| *r == joined);
+        return match side & 0x3f {
+            3 => run.is_none(),
+            k if k < 3 => run == Some(k as usize),
+            k => run.is_none() && joined & 1 << (k - 4) == 0,
+        };
     }
     let bit = side & 0x3f;
     if side & END != 0 {
@@ -107,6 +132,9 @@ fn alone(name: &str) -> u8 {
 fn link_of(m: &Model, mut i: usize) -> u8 {
     loop {
         let name = &m.parts[i].name;
+        if let Some(k) = ["run x", "run z", "run y", "hub"].iter().position(|n| name == n) {
+            return RUN | k as u8;
+        }
         for (k, (n, _)) in LINKS.iter().enumerate() {
             if name == n {
                 return 1 << k;
@@ -116,6 +144,9 @@ fn link_of(m: &Model, mut i: usize) -> u8 {
             }
             if name.strip_prefix("end").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
                 return 1 << k | END;
+            }
+            if name.strip_prefix("hub").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
+                return RUN | (4 + k as u8);
             }
         }
         match m.up[i] {
@@ -144,7 +175,66 @@ pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
             on |= 1 << k;
         }
     }
-    on
+    run_on(id, on)
+}
+
+/// What is seen in a clear pipe's bore (`bore`): the share of it that is water, whether the rest is steam, and how far along x, z
+/// or y of the model what is in it has moved, in painted pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Seen {
+    pub level: f32,
+    pub steam: bool,
+    pub axis: usize,
+    pub moved: f32,
+    /// How fast it moves now, m/s.
+    pub speed: f32,
+}
+
+/// Where the bore lies across its pipe, the side of it, and how long its painting is before it comes round, pixels.
+const BORE: [f32; 3] = [8.0, 16.0, 24.0];
+
+/// The boxes of a clear pipe's parts `water` and `steam`, each as its index and the matrix after its frame (box pixels, as
+/// `sloshed`): the slices of the bore (laid along x in the file) go round along the pipe by `moved`, cut off at its ends,
+/// a cap (a plane) at either end; the water is as high as it fills the bore and the steam is the rest. What is none has no size.
+fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
+    let [low, wide, round] = BORE;
+    let sides = RUNS[seen.axis];
+    let (plus, minus) = (joined & sides & 0b01_0101 != 0, joined & sides & 0b10_1010 != 0);
+    // (`LINKS` has the positive side first; to the arm's inside where one joins, else behind the hub's own window)
+    let (lo, hi) = (if minus { 6.0 } else { low }, if plus { 26.0 } else { low + wide });
+    let mid = Vec3::splat(16.0);
+    let turn = match seen.axis {
+        0 => Mat4::IDENTITY,
+        1 => Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+        _ => Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2),
+    };
+    let (floor, high) = if seen.axis == 2 { (lo, hi - lo) } else { (low, wide) };
+    let mut out = Vec::new();
+    let boxes = m.parts.iter().flat_map(|p| p.boxes.iter().map(move |b| (p.name.as_str(), b)));
+    for (k, (part, b)) in boxes.enumerate().filter(|(_, (p, _))| *p == WATER || *p == "steam") {
+        let (from, tall) = match part {
+            WATER => (0.0, seen.level),
+            // (none in the last sliver over the water, which it would only hide from above)
+            _ if seen.steam && seen.level < 0.9 => (seen.level, 1.0 - seen.level),
+            _ => (0.0, 0.0),
+        };
+        let long = b.size[0] as f32;
+        let (x0, x1) = if long == 0.0 {
+            let x = if b.at[0] < 16.0 { lo } else { hi };
+            (x, x + 1.0)
+        } else {
+            // (from a slice before the bore's start, so one that comes in or goes out is cut there)
+            let x = 6.0 - long + (b.at[0] + seen.moved).rem_euclid(round);
+            (x.clamp(lo, hi), (x + long).clamp(lo, hi))
+        };
+        let along = if long == 0.0 { 1.0 } else { (x1 - x0) / long };
+        let laid = Mat4::from_translation(Vec3::new(x0, b.at[1], b.at[2])) * Mat4::from_scale(Vec3::new(along, 1.0, 1.0));
+        let turned = Mat4::from_translation(mid) * turn * Mat4::from_translation(-mid);
+        let level = Mat4::from_translation(Vec3::Y * (floor + from * high)) * Mat4::from_scale(Vec3::new(1.0, tall, 1.0)) * Mat4::from_translation(Vec3::Y * -floor);
+        let size = if tall <= 0.0 || x1 <= x0 { Mat4::from_scale(Vec3::ZERO) } else { level * turned * laid };
+        out.push((k, Mat4::from_translation(-Vec3::from(b.at)) * size));
+    }
+    out
 }
 
 /// How deep a steam digger's rod is looked for: as deep as one bores (server `diggers::DEEP`).
@@ -1083,6 +1173,8 @@ pub struct Models {
     pub held_wear: f32,
     /// The water of a bucket in either hand, first person.
     pub slosh: Slosh,
+    /// What each clear pipe near shows in its window now (`Seen`).
+    bores: std::collections::HashMap<Block, Seen>,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
@@ -1196,6 +1288,7 @@ impl Models {
             hand: 0,
             held_wear: 0.0,
             slosh: Slosh::default(),
+            bores: Default::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
             carts: Vec::new(),
@@ -1752,6 +1845,9 @@ impl Models {
         let mut joined: std::collections::HashMap<(usize, usize), u8> = Default::default();
         // (by model and place in its instances: how far its dig is, 1 to 255)
         let mut cracked: std::collections::HashMap<(usize, usize), u32> = Default::default();
+        // (by model and place in its instances: what a clear pipe's window shows)
+        let mut bores: std::collections::HashMap<(usize, usize), Seen> = Default::default();
+        self.bores.retain(|b, _| world.models.get(b).is_some_and(|id| engine::pipes::is_clear(*id)));
         for (b, id) in &world.models {
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
             // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
@@ -1769,7 +1865,23 @@ impl Models {
                 let x = x * lean(world, *b);
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 if self.list[m].0.links.iter().any(|&l| l != 0) {
-                    joined.insert((m, inst[m].len()), linked_sides(world, *b, *id));
+                    let on = linked_sides(world, *b, *id);
+                    joined.insert((m, inst[m].len()), on);
+                    if engine::pipes::is_clear(*id) {
+                        // what the server last told of it (once a second): the level eases there, the water moves on at its speed
+                        let (fill, _, steam, _, flow) = world.told_pipes.get(b).copied().unwrap_or_default();
+                        // (the grid's j is the model's x and its i the z; `RUNS`' order)
+                        let v = [flow[1], flow[0], flow[2]].map(|v| v as f32 / 16.0);
+                        let want = fill as f32 / 100.0;
+                        let s = self.bores.entry(*b).or_insert(Seen { level: want, ..Default::default() });
+                        // (where it turns, the way it lay unless another is clearly faster: a corner's two are nearly one)
+                        let axis = RUNS.iter().position(|r| *r == on).unwrap_or_else(|| (0..3).fold(s.axis, |a, k| if v[k].abs() > v[a].abs() + 0.15 { k } else { a }));
+                        s.level += (want - s.level) * (dt as f32 * 3.0).min(1.0);
+                        s.speed += (v[axis] - s.speed) * (dt as f32 * 3.0).min(1.0);
+                        (s.axis, s.steam) = (axis, steam > 0);
+                        s.moved = (s.moved + s.speed * 32.0 * dt as f32).rem_euclid(BORE[2]);
+                        bores.insert((m, inst[m].len()), *s);
+                    }
                 }
                 crack.map(|k| cracked.insert((m, inst[m].len()), k));
                 inst[m].push((c, t, x, b.body as u32, 1.0));
@@ -2172,6 +2284,12 @@ impl Models {
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
                         for (b, w) in worn(&l.model, self.held_wear).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
+                            p[n + b] *= w;
+                        }
+                    }
+                    if let Some(s) = bores.get(&(m, k)) {
+                        let n = p.len() - l.boxes.len();
+                        for (b, w) in bore(&l.model, joined.get(&(m, k)).copied().unwrap_or(0), *s).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
                             p[n + b] *= w;
                         }
                     }
@@ -2851,6 +2969,56 @@ mod tests {
         assert!((x.transform_point3(mid) - mid).length() < 1e-5, "about its middle");
         let (l, r) = (x.transform_point3(Vec3::new(0.0, h, d * 0.5)), x.transform_point3(Vec3::new(w, h, d * 0.5)));
         assert!((l.x, r.x) == (0.0, w) && (r.y - l.y - 0.3 * w).abs() < 1e-4, "higher at +x, between the same walls: {l} {r}");
+    }
+
+    /// A pipe is a straight tube along the way it runs, also at its open end and alone, and a plate with its arms where it turns or
+    /// crosses; its clear form the same, a window on each side of a turn where nothing joins.
+    #[test]
+    fn a_pipe_runs_straight_or_turns() {
+        let (pipe, stone) = (BLOCKS.id("copper pipe"), BLOCKS.id("stone"));
+        assert_eq!([0, 0b1, 0b10, 0b100, 0b10_0000, 0b101, 0b11].map(|on| run_on(pipe, on)), [0b11, 0b11, 0b11, 0b1100, 0b11_0000, 0b101, 0b11]);
+        assert_eq!(run_on(stone, 0b1), 0b1);
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("clear pipe", &include_str!("../../../data/models/clear pipe.toml").replace("\r\n", "\n"), &pal).unwrap();
+        let seen = |on: u8| (0..m.parts.len()).filter(|&i| !m.parts[i].boxes.is_empty() && shows(link_of(&m, i), on)).map(|i| m.parts[i].name.as_str()).collect::<Vec<_>>();
+        assert_eq!(seen(0b1100), ["run z", "link+z", "link-z", "water", "steam"]);
+        assert_eq!(seen(0b1_0001), ["hub-x", "hub-y", "hub+z", "hub-z", "link+x", "link+y", "water", "steam"]);
+    }
+
+    /// What is in a clear pipe's bore stays in it however far it has moved, fills it from end to end along each axis without a gap, and
+    /// stands as high as it is full, the steam over it.
+    #[test]
+    fn a_clear_pipes_water_fills_its_bore() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("clear pipe", &include_str!("../../../data/models/clear pipe.toml").replace("\r\n", "\n"), &pal).unwrap();
+        let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter().map(move |b| (p.name.as_str(), b))).collect();
+        // (model axis of `RUNS`' order)
+        for (axis, along) in [(0, 0), (1, 2), (2, 1)] {
+            for moved in [0.0, 0.7, 7.9, 23.5] {
+                let seen = Seen { level: 0.5, steam: true, axis, moved, speed: 0.0 };
+                let spans = |part: &str| -> Vec<[Vec3; 2]> {
+                    bore(&m, RUNS[axis], seen).into_iter().filter(|(k, w)| boxes[*k].0 == part && boxes[*k].1.size[0] > 0 && w.x_axis != glam::Vec4::ZERO).map(|(k, w)| {
+                        let b = boxes[k].1;
+                        let x = Mat4::from_translation(Vec3::from(b.at)) * w;
+                        let (p, q) = (x.transform_point3(Vec3::ZERO), x.transform_point3(Vec3::from(b.size.map(|v| v as f32))));
+                        [p.min(q), p.max(q)]
+                    }).collect()
+                };
+                let (water, steam) = (spans("water"), spans("steam"));
+                let round = |v: Vec3| v.to_array().map(|x| (x * 100.0).round() / 100.0);
+                let ends = |s: &[[Vec3; 2]]| (round(s.iter().fold(Vec3::MAX, |a, b| a.min(b[0]))), round(s.iter().fold(Vec3::MIN, |a, b| a.max(b[1]))));
+                let (mut lo, mut hi) = ([8.0; 3], [24.0; 3]);
+                (lo[along], hi[along]) = (6.0, 26.0);
+                let (mut wet, mut dry) = (hi, lo);
+                (wet[1], dry[1]) = (16.0, 16.0);
+                assert_eq!((ends(&water), ends(&steam)), ((lo, wet), (dry, hi)), "axis {axis}, moved {moved}");
+                if along != 1 {
+                    let long: f32 = water.iter().map(|s| s[1][along] - s[0][along]).sum();
+                    assert!((long - 20.0).abs() < 1e-3, "no gap, none twice: {long}");
+                }
+            }
+        }
+        assert!(bore(&m, 0b11, Seen::default()).iter().all(|(_, w)| w.x_axis == glam::Vec4::ZERO), "an empty one shows nothing");
     }
 
     /// A flint pick worn: nothing changes new; worn, its four tip boxes (the two points and the flint either

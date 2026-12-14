@@ -54,8 +54,12 @@ pub struct Pipes {
     /// Each cell's steam and its dew (condensed, short of a whole unit), grains.
     steam: Vec<i64>,
     dew: Vec<i64>,
-    /// Each cell's room for steam at the last `cool`, units: steam water squeezed since condenses (ADR 0427).
+    /// The most room each cell had for steam since the last `cool`, units: steam water squeezed since condenses (ADR 0427).
+    /// shortcut: steam that left again before the water came back counts as squeezed too, so a sloshing cell condenses some too much; condense each step if a wet line's pressure matters.
     was: Vec<i64>,
+    /// What went through each cell since it was last asked (`flow`), along the grid's i, j and up, in grains of water (`GRAIN` a unit, `FULL` a bore):
+    /// its water's, or its steam's where that fills more of it.
+    through: Vec<[i64; 3]>,
     /// All the cells' steam, grains: none skips the steam's step.
     hot: i64,
     /// Grains of cells taken away short of a whole unit (always under `GRAIN`).
@@ -158,6 +162,7 @@ impl Pipes {
             links,
             at,
             dew: vec![0; steam.len()],
+            through: vec![[0; 3]; steam.len()],
             hot: steam.iter().sum(),
             steam,
             loose: 0,
@@ -171,6 +176,16 @@ impl Pipes {
         }
     }
 
+    /// Takes over from `old`, the network before it was built again, the room each cell's steam had and what went through it: steam
+    /// squeezed since the last `cool` still condenses at the next.
+    pub fn carry(&mut self, old: &Pipes) {
+        for (b, &k) in &self.at {
+            if let Some(&j) = old.at.get(b) {
+                (self.was[k], self.through[k]) = (old.was[j], old.through[j]);
+            }
+        }
+    }
+
     /// The units of steam the cell `k` has room for: what its water leaves of full, never under 0.
     fn room_of(&self, k: usize) -> i64 {
         ((if self.tank[k] { TANK } else { FULL }) - self.water[k]).max(0)
@@ -180,6 +195,11 @@ impl Pipes {
     pub fn step(&mut self) {
         for (((h, b), w), t) in self.head.iter_mut().zip(&self.cells).zip(&self.water).zip(&self.tank) {
             *h = head(*b, *w, *t);
+        }
+        if self.hot > 0 {
+            for k in 0..self.cells.len() {
+                self.was[k] = self.was[k].max(self.room_of(k));
+            }
         }
         // every flow from the old state
         for a in 0..self.cells.len() {
@@ -209,6 +229,12 @@ impl Pipes {
         // then moved
         for a in 0..self.cells.len() {
             for l in &self.links[self.first[a] as usize..self.first[a + 1] as usize] {
+                if l.out > 0 {
+                    let d = self.cells[l.to as usize].pos - self.cells[a].pos;
+                    for k in [a, l.to as usize].into_iter().filter(|&k| self.steam[k] == 0 || self.water[k] * 2 >= FULL) {
+                        (0..3).for_each(|x| self.through[k][x] += d[x] as i64 * l.out as i64 * GRAIN);
+                    }
+                }
                 self.water[a] -= l.out as i64;
                 self.water[l.to as usize] += l.out as i64;
                 self.heat[a] -= l.hout;
@@ -237,6 +263,10 @@ impl Pipes {
                 if x > 0 {
                     give[a] -= x / SPREAD;
                     give[b] += x / SPREAD;
+                    let d = self.cells[b].pos - self.cells[a].pos;
+                    for k in [a, b].into_iter().filter(|&k| !self.tank[k] && self.water[k] * 2 < FULL) {
+                        (0..3).for_each(|i| self.through[k][i] += d[i] as i64 * (x / SPREAD) * FULL * GRAIN / sa);
+                    }
                 }
             }
         }
@@ -268,7 +298,8 @@ impl Pipes {
                 // (its pressure in the room it had, where it has none left)
                 let r = if room > 0 { room } else { was };
                 let t = if r > 0 { boils_at(s * 125 / (4 * r)) } else { 100 };
-                let squeezed = if room < was { s - s * room / was } else { 0 };
+                // (down to the pressure it had, in the room that the water it becomes leaves it)
+                let squeezed = if room < was { s - s * (room * GRAIN - s).max(0) / (was * GRAIN - s).max(1) } else { 0 }.clamp(0, s);
                 let lost = if t > t_air { ((s - squeezed) * (t - t_air) / (DT_REF * 128 * lag)).max(1) } else { 0 };
                 let c = if room == 0 { s } else { (squeezed + lost).min(s) };
                 self.steam[k] -= c;
@@ -347,6 +378,19 @@ impl Pipes {
         w
     }
 
+    /// How fast what is in the pipe at `b` moved along the grid's i, j and up over the `secs` since this was last asked, m/s:
+    /// what passed its faces over a full bore, halved where it passed two of them.
+    pub fn flow(&mut self, b: Block, secs: f32) -> [f32; 3] {
+        let Some(&k) = self.at.get(&b) else { return [0.0; 3] };
+        let mut ends = [0; 3];
+        for l in &self.links[self.first[k] as usize..self.first[k + 1] as usize] {
+            let d = self.cells[l.to as usize].pos - self.cells[k].pos;
+            (0..3).for_each(|x| ends[x] += d[x].abs());
+        }
+        let t = std::mem::take(&mut self.through[k]);
+        [0, 1, 2].map(|x| t[x] as f32 / (FULL * GRAIN) as f32 / ends[x].max(1) as f32 / secs)
+    }
+
     /// The units the pipe at `b` holds; None where there is none.
     pub fn units(&self, b: Block) -> Option<i64> {
         self.at.get(&b).map(|&k| self.water[k])
@@ -421,6 +465,49 @@ mod tests {
 
     fn at(x: i32, y: i32, z: i32) -> Block {
         Block { body: 0, face: 0, pos: IVec3::new(x, y, z) }
+    }
+
+    /// Water that sloshes back within the second, onto steam that came in behind it, condenses that steam: a feed line nearly full beside
+    /// a boiler at its valve's pressure burst by it (2026-12-14).
+    #[test]
+    fn steam_let_in_by_a_slosh_does_not_burst_its_pipe() {
+        let at = |j: i32| Block { body: 0, face: 0, pos: IVec3::new(5, j, 9) };
+        let mut p = Pipes::new(&[(at(0), FULL * 9 / 10, false, 0), (at(1), FULL, true, 0)]);
+        p.cool(|_| 20);
+        // out, the steam in at 13 bar, and back
+        p.add(at(0), -FULL / 2);
+        let room = p.steam_room(at(0), 1300).unwrap();
+        p.add_steam(at(0), room / GRAIN * GRAIN);
+        (0..2).for_each(|_| p.step());
+        let w = p.units(at(0)).unwrap();
+        p.add(at(0), FULL * 9 / 10 - w);
+        p.cool(|_| 20);
+        assert_eq!(p.over(at(0)), None, "{:?} hundredths of a bar", p.steam_bar(at(0)));
+    }
+
+    /// The flow a clear pipe shows: water let run from a full end to an empty one moves that way in the middle, by the units that
+    /// passed, and asked again at once it is none.
+    #[test]
+    fn a_pipes_flow_is_what_passed_it() {
+        let at = |j: i32| Block { body: 0, face: 0, pos: IVec3::new(5, j, 9) };
+        let mut p = Pipes::new(&[(at(0), FULL, false, 0), (at(1), FULL, false, 0), (at(2), FULL, false, 0), (at(3), 0, false, 0)]);
+        (0..60).for_each(|_| p.step());
+        let passed = FULL - p.units(at(0)).unwrap() + FULL - p.units(at(1)).unwrap();
+        let v = p.flow(at(2), 1.0);
+        assert!(passed > 0 && v[1] > 0.0 && v[0] == 0.0 && v[2] == 0.0, "{passed} {v:?}");
+        // (into it from 1 and out of it to 3, halved: the mean of the two)
+        let out = p.units(at(3)).unwrap();
+        let want = (passed + out) as f32 / 2.0 / FULL as f32;
+        assert!((v[1] - want).abs() < 1e-3, "{} {want}", v[1]);
+        assert_eq!(p.flow(at(2), 1.0), [0.0; 3]);
+        // a trickle in a pipe under half full, no steam in it, moves too
+        let mut p = Pipes::new(&[(at(0), FULL / 3, false, 0), (at(1), FULL / 3, false, 0), (at(2), 0, false, 0)]);
+        (0..60).for_each(|_| p.step());
+        assert!(p.flow(at(1), 1.0)[1] > 0.0);
+        // and slow steam, under a grain in 256 of the cell's a step
+        let mut p = Pipes::new(&[(at(0), 0, false, 100 * GRAIN), (at(1), 0, false, 99 * GRAIN)]);
+        p.step();
+        assert!(p.flow(at(1), 1.0)[1] > 0.0);
     }
 
     /// A clear pipe is a pipe, a cell of the network and the same bore as the copper one: the wrench only changes

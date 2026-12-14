@@ -181,7 +181,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
-                let (fill, bar, steam, temp) = w.told_pipes.get(&b).copied().unwrap_or_default();
+                let (fill, bar, steam, temp, _) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
                 let holds = if engine::pipes::is_pipe(m) { engine::pipes::BURST_PIPE } else { engine::pipes::BURST_TANK } / 100;
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
@@ -4086,7 +4086,7 @@ mod looked_tests {
         w.told_boilers.remove(&b);
         assert_eq!(says(&w), ("At full power".to_string(), "at full power".to_string()));
         let inlets = engine::boiler::inlets(&w, b);
-        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20)));
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3])), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3])));
         assert_eq!(boiler_water(&w, b), Some(60));
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.contains("water 60 %, at full power, "), "{note}");

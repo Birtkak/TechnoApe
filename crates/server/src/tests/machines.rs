@@ -1404,6 +1404,27 @@ fn an_inlet_over_its_pressure_hides_no_pipe_that_bursts() {
     assert_eq!(s.world.block(inlet), BLOCKS.id("boiler inlet"), "the inlet stands");
 }
 
+/// Steam squeezed by water since the last second's cooling condenses in it, also when the network was built again in between (a wrench, a
+/// pipe laid on the line): it burst the pipe beside the one wrenched (2026-12-14).
+#[test]
+fn a_network_built_again_bursts_no_squeezed_steam() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(4, dj, 1), ..air };
+    let pipe = lay_pipes(&mut s, at, 1)[0];
+    s.pipe_net();
+    let grains = s.pipes.net.steam_room(pipe, 1000).unwrap() / engine::pipes::GRAIN * engine::pipes::GRAIN;
+    assert!(s.pipes.net.add_steam(pipe, grains));
+    s.cool_pipes();
+    assert!(s.pipes.net.add(pipe, engine::pipes::FULL * 3 / 4));
+    let clear = BLOCKS.id("clear copper pipe");
+    s.world.set_block(pipe, clear);
+    s.note_pipes(&[(pipe, clear)]);
+    s.pipe_net();
+    s.cool_pipes();
+    assert_eq!(s.pipes.net.over(pipe), None, "{:?} hundredths of a bar", s.pipes.net.steam_bar(pipe));
+}
+
 /// The copper pipes lying loose anywhere.
 fn pipes_lying(s: &Server) -> u32 {
     s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == BLOCKS.id("copper pipe")).map(|l| l.stack.n as u32).sum()

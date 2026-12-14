@@ -784,22 +784,12 @@ impl App {
                     let valve = engine::blocks::BLOCKS.id("safety valve");
                     let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
                     let mut valves = Vec::new();
-                    for (b, fill, bar, steam, temp) in v {
+                    for (b, fill, bar, steam, temp, flow) in v {
                         if (fill, bar, steam) == (0, 0, 0) {
                             self.world.told_pipes.remove(&b);
                         } else {
-                            self.world.told_pipes.insert(b, (fill, bar, steam, temp));
+                            self.world.told_pipes.insert(b, (fill, bar, steam, temp, flow));
                         }
-                        let clear = self.world.block(b) == engine::blocks::BLOCKS.id("clear copper pipe");
-                        self.models.set_state(b, if clear {
-                            (fill > 0 || steam > 0).then_some("flow")
-                        } else if steam > 0 {
-                            Some("steam")
-                        } else if fill > 0 {
-                            Some("filled")
-                        } else {
-                            None
-                        });
                         valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
                     }
                     // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the
