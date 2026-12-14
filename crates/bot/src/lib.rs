@@ -1476,6 +1476,18 @@ mod tests {
         eprintln!("swam {crossed:.2} m in {n} ticks ({secs:.2} s)");
         assert!(bot.notes.iter().all(|l| !l.contains("gave up")) && crossed > 14.0, "{crossed} m in {n} ticks: {:?}", bot.notes);
         assert!(secs < 15.0 / phys::SWIM_SLOW, "faster than the slow swim: {secs} s");
+        // the down key held standing still dives, and let go it comes up again
+        let depth = |b: &Bot| sea - (b.pos - w.bodies[0].centre).length();
+        let floats = depth(&bot);
+        let mut dives = [0.0; 2];
+        for (k, down) in [true, false].into_iter().enumerate() {
+            bot.exec(&Cmd::Crouch(down));
+            for _ in 0..if down { 30 } else { 60 } {
+                tick(&mut bot, &mut s);
+            }
+            dives[k] = depth(&bot);
+        }
+        assert!(dives[0] > floats + 1.0 && dives[1] < dives[0] - 0.3, "{floats} then {dives:?}");
     }
 
     /// On the conformal grid (generation 13, ADR 0131) a bot walks over a face edge and through a cube corner, where

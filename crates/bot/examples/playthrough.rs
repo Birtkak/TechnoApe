@@ -563,7 +563,7 @@ impl Run {
         Ok(())
     }
 
-    /// In a flooded shaft (ore lies under the ground water): down with the down key held, and up for air in time.
+    /// In a flooded shaft (ore lies under the ground water): down with the down key held, and up for air in time (it rises 0.6 m/s: good for some 8 m of water).
     fn dive(&mut self) -> bool {
         let wet = |r: &Run| r.w().water_surface(r.b.pos + r.up() * 0.3).is_some();
         if !wet(self) {
