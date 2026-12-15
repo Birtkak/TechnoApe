@@ -12,7 +12,8 @@
 //! The air at rest at a place (`Amb`) is the body's mix (`bodies::Gases`) at the world's temperature and pressure
 //! there (`liquid::Ground::air`, leaned by the scale height). A cell is made by taking exactly that and dissolves by
 //! giving back exactly what it holds; what the store took from the air at rest is counted (`lent`), and what
-//! sources added (`made`), so per species `sum of the cells = lent + made` in whole units through every step.
+//! sources added (`made`), so per species `sum of the cells = lent + made` in whole units through every step. What air
+//! moving up or down turns of its heat into height, or back (`climb`), is booked as made too.
 use crate::liquid::{Col, Ground, OPEN};
 use crate::world::FxMap;
 
@@ -36,9 +37,11 @@ const OUT_MAX: f64 = 0.5;
 const HOLD: u16 = 20;
 /// A cell is at rest within these of the air at rest: temperature, K; pressure, a share; its faces' speeds, m/s. The
 /// speed is what a parcel at `T_REST` keeps moving at on Terra (its buoyancy against `FRICTION`, about 0.03 m/s),
-/// twice over, so a stratification inside the tolerance does not keep its cells.
+/// twice over, so a stratification inside the tolerance does not keep its cells. The pressure is 0.1 %, under what half a
+/// kelvin makes in a shut room; a smaller one that matters moves a face. (At 0.03 % the waves that cells made and given
+/// back at a plume's edge send out, each inside the tolerances, kept every cell they passed awake.)
 const T_REST: f64 = 0.5;
-const P_REST: f64 = 3e-4;
+const P_REST: f64 = 1e-3;
 const V_REST: f64 = 0.05;
 /// The most cells the store holds: past it no new cell is made, and the cells at its edge trade with the air at rest
 /// through their faces (the ledger still closes). 20,000 cells are about 10 ms a step (0.5 us a cell-step), a fifth of
@@ -162,7 +165,7 @@ const BG: u32 = u32::MAX - 1;
 const UP: usize = 4;
 const DOWN: usize = 5;
 
-type Pos = (Col, i32);
+pub type Pos = (Col, i32);
 /// Columns' air runs (`Ground::gaps`) asked once and kept while nothing is edited: a batch's.
 pub type Runs = FxMap<Col, Vec<(i32, i32)>>;
 
@@ -227,6 +230,20 @@ fn face(behind: f64, donor: f64, to: f64, c: f64) -> f64 {
     let slope = if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) };
     donor + 0.5 * (1.0 - c) * slope
 }
+
+/// The heat, mJ, that `m` gives to rise a layer (1 m) against a pull of `g` m/s2 where the air at rest cools by `lapse`
+/// K over it, and has back as it sinks one: its weight's work, as the air's heat is its enthalpy (g / cp a metre, 20 K a
+/// kilometre on Terra), or the resting air's own cooling where that is more. The game's air cools 100 K a kilometre (its
+/// mountains are low, `bake::air::Params::cool`) and yet rests: without this every parcel that rose was warmer than the
+/// air round it and rose on, so one fire's stirring fed itself until the store was full, and never died.
+/// The resting air's cooling counts up to the world's own lapse (`bake::air::Params::lapse`): steeper is a cave's warm
+/// air under the cold open air (a draught that must rise) or a body without air, whose stand-ins are each cell's own heat.
+fn climb(m: &[i64; NS], g: f64, lapse: f64) -> i64 {
+    ((mass(m) * g).max(heat_cap(m) * lapse.min(LAPSE_MAX)) * 1000.0).round() as i64
+}
+
+/// K a metre: the game's air's cooling with height near the ground (`bake::air::Params::default().lapse`).
+const LAPSE_MAX: f64 = 0.1;
 
 /// x times f in whole units, down.
 fn part(x: i64, f: f64) -> i64 {
@@ -534,6 +551,13 @@ impl Gas {
     /// weather's view): while it is the same and every cell is on that body, each place's air at rest is kept from
     /// the last steps instead of asked of the world again (the same numbers).
     pub fn step_keyed(&mut self, g: &dyn Ground, key: Option<(u16, u64)>) {
+        self.step_within(g, key, &|_| true);
+    }
+
+    /// `step_keyed`, growing cells only where `within` says: past it the gas trades with the air at rest through its edge's
+    /// faces, as a full store does. (Cells grown and given back there each second were a pressure wave a second, which
+    /// kept the whole store awake.)
+    pub fn step_within(&mut self, g: &dyn Ground, key: Option<(u16, u64)>, within: &dyn Fn(Pos) -> bool) {
         if self.cells.is_empty() {
             return;
         }
@@ -544,18 +568,42 @@ impl Gas {
             for p in std::mem::take(&mut self.amb_stand) {
                 self.amb.remove(&p);
             }
-        } else {
-            self.amb.clear();
-            self.amb_stand.clear();
         }
-        let ca = self.fill_amb(g);
+        let ca = self.fill_amb(g, !keep);
         self.transport(g, &ca);
-        self.rest(g, &ca);
+        self.rest(g, &ca, within);
         self.steps += 1;
     }
 
-    /// The air at rest at every cell and every open place beside one; the cells', in their order.
-    fn fill_amb(&mut self, g: &dyn Ground) -> Vec<Amb> {
+    /// The air at rest at every cell and every open place beside one; the cells', in their order. Asked `anew`, a cell
+    /// moves with it: the sun and the weather that warm or thin the resting air do so to the cell's, so it keeps what it
+    /// is off it by (booked as lent). (A cell kept its old air while the day warmed the rest round it by 0.5 K a minute:
+    /// cells at rest were off it soon, and a fire long out left the store full.)
+    fn fill_amb(&mut self, g: &dyn Ground, anew: bool) -> Vec<Amb> {
+        if anew {
+            let mut old = std::mem::take(&mut self.amb);
+            for p in std::mem::take(&mut self.amb_stand) {
+                old.remove(&p);
+            }
+            for i in 0..self.cells.len() {
+                let p = self.cells[i].p;
+                let (Some((was, _)), Some(now)) = (old.get(&p), self.amb_in(g, p, true)) else { continue };
+                let c = &mut self.cells[i];
+                let mut left = now.e - was.e + c.e > 0;
+                for s in 0..NS {
+                    left &= now.m[s] - was.m[s] + c.m[s] >= 0;
+                }
+                // (an emptied cell has nothing to give)
+                if left {
+                    for s in 0..NS {
+                        c.m[s] += now.m[s] - was.m[s];
+                        self.lent[s] += now.m[s] - was.m[s];
+                    }
+                    c.e += now.e - was.e;
+                    self.lent_e += now.e - was.e;
+                }
+            }
+        }
         let mut ca = Vec::with_capacity(self.cells.len());
         for i in 0..self.cells.len() {
             let (p, nb, np) = (self.cells[i].p, self.cells[i].nb, self.cells[i].np);
@@ -588,10 +636,8 @@ impl Gas {
         if self.cells.is_empty() {
             return;
         }
-        self.amb.clear();
-        self.amb_stand.clear();
         (self.amb_key, self.amb_stale) = (None, false);
-        self.fill_amb(g);
+        self.fill_amb(g, true);
         self.transport_ref(g);
         self.rest_ref(g);
         self.steps += 1;
@@ -703,6 +749,13 @@ impl Gas {
                 }
                 ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f))
             };
+            // up a layer it pays for the height out of its heat, down one it has it back
+            if d >= UP && to != BG {
+                let lapse = (ca[a as usize].t - if o == BG { bg[k as usize].t } else { ca[o as usize].t }) * if d == UP { 1.0 } else { -1.0 };
+                let work = climb(&mv, g.g(self.cells[a as usize].p.0.body()), lapse) * if (d == UP) == (w > 0.0) { 1 } else { -1 };
+                de[to as usize] -= work;
+                self.made_e -= work;
+            }
             for (side, sign) in [(donor, -1), (to, 1)] {
                 if side == BG {
                     // the air at rest gives (or takes) it: booked as lent
@@ -820,6 +873,13 @@ impl Gas {
                 }
                 ev = ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f));
             }
+            // up a layer it pays for the height out of its heat, down one it has it back
+            if d >= UP && to != BG {
+                let lapse = (self.amb[&self.cells[a as usize].p].0.t - self.amb[&self.cells[a as usize].np[d].unwrap()].0.t) * if d == UP { 1.0 } else { -1.0 };
+                let work = climb(&mv, g.g(self.cells[a as usize].p.0.body()), lapse) * if (d == UP) == (w > 0.0) { 1 } else { -1 };
+                de[to as usize] -= work;
+                self.made_e -= work;
+            }
             for (side, sign) in [(donor, -1), (to, 1)] {
                 if side == BG {
                     // the air at rest gives (or takes) it: booked as lent
@@ -859,7 +919,7 @@ impl Gas {
     }
 
     /// Dissolves cells at rest among cells at rest; grows cells into the air at rest beside cells off it.
-    fn rest(&mut self, g: &dyn Ground, ca: &[Amb]) {
+    fn rest(&mut self, g: &dyn Ground, ca: &[Amb], within: &dyn Fn(Pos) -> bool) {
         let n = self.cells.len();
         let off: Vec<bool> = (0..n).map(|i| self.off(i, &ca[i])).collect();
         let (mut gone, mut grow) = (Vec::new(), Vec::new());
@@ -880,7 +940,9 @@ impl Gas {
         if self.cells.len() < self.most() {
             let mut runs = Runs::default();
             for q in grow {
-                self.activate_in(g, q, &mut runs);
+                if !self.at.contains_key(&q) && within(q) {
+                    self.activate_in(g, q, &mut runs);
+                }
             }
         }
     }
