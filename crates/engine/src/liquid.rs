@@ -4759,6 +4759,50 @@ mod tests {
         eprintln!("steps (ms, awake) whole {:?}\ncapped at 20,000 {:?}", &a[..12], &b[..12]);
     }
 
+    /// The water's whole state after a flood over steps, a lava flow beside it and a cap, as one hash: a speed-up of the
+    /// step must print the same as the code before it (cargo test -p engine --profile play --lib water_state_hash --
+    /// --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn water_state_hash() {
+        use std::hash::{Hash, Hasher};
+        let mut g = Box3::new(160, 100, 8);
+        g.fill(0..160, 0..100, 0..1, true);
+        g.fill(60..100, 20..80, 1..3, true);
+        g.fill(120..121, 0..100, 1..2, true);
+        let mut w = stored(&g);
+        for x in 0..50 {
+            for y in 0..100 {
+                w.pour(&g, col(x, y), 1, 3 * U);
+            }
+        }
+        for x in 130..140 {
+            for y in 40..60 {
+                assert!(w.pour_kind(&g, col(x, y), 1, 2 * U, LAVA));
+            }
+        }
+        // (WATER_PAR=0: the flows on the caller's thread, which must print the same)
+        if std::env::var("WATER_PAR").is_ok_and(|v| v == "0") {
+            w.par = Some(false);
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let t0 = std::time::Instant::now();
+        for s in 0..900 {
+            w.budget(|t| Some(t.i() as u32), if s < 450 { usize::MAX } else { 6_000 });
+            w.step(&g);
+            if s % 150 == 0 {
+                (w.awake(), w.parked()).hash(&mut h);
+            }
+        }
+        println!("900 steps {:.0} ms", t0.elapsed().as_secs_f64() * 1e3);
+        w.all().hash(&mut h);
+        for (c, f, t) in w.heats() {
+            (c, f, format!("{t:?}")).hash(&mut h);
+        }
+        (w.total(), w.counted_of(LAVA), w.awake(), w.parked()).hash(&mut h);
+        println!("water_state_hash: {:016x}", h.finish());
+    }
+
     /// Water by its body's pull (`Ground::g`): the same dam break under Terra's 19.62 and Callisto's 1.85 m/s^2
     /// runs its front 10 m out in times whose ratio is the root of the pulls' (3.26), as Ritter's 2 sqrt(g h)
     /// (3.45 measured). Further out the fixed friction a step costs the slower front more: 3.97 at 20 m.
