@@ -117,7 +117,9 @@ save needs the stuck tick's own thread. Stacks on Windows x64: each thread suspe
 (`windows-sys`, no new crate). `freeze=s` makes the client's frame thread sleep s seconds once, 3 s in.
 Alternatives rejected: a minidump (`minidump-writer`) needs a debugger to be read, not text Claude reads; the
 `backtrace` crate reads only its own thread. Not covered: the Linux server's report has no stacks, worker pools
-(rayon) carry no beat, and a thread suspended inside the loader's lock would stall the walk.
+(rayon) carry no beat. A walk runs on a helper thread: one stalled 1 s (its thread suspended holding the unwind
+tables' lock) is given up and the thread resumed. Folders are `<UTC time>-freeze-<loop>`; dbghelp is taken under std's
+own backtrace mutex. The beat ends before a loop's closing save and the client's run-end (GIF, sheet).
 
 ### GIF clips of the last 30 s [0228, 2026-11-26]
 Play keeps the last 30 s as 480 px wide RGB frames at 12 fps (361 at most, 140 MB of RAM); F8 (the Keys page's

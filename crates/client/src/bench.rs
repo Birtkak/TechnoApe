@@ -324,6 +324,8 @@ impl App {
             return;
         }
         self.done = true;
+        // the run's end (a GIF encoded, a sheet saved, waited for) is no frame: the watch ends here
+        self.beat = None;
         self.globe_save();
         // the felt temperature at the eye and the look-at panel's lines when the run ended, all rays at once
         let (felt, look) = self.sensed_at_end();

@@ -154,6 +154,10 @@ impl ApplicationHandler for App {
         }
     }
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, ev: WindowEvent) {
+        // Windows' modal move and size loop sends events but no about_to_wait: a held title bar is no freeze
+        if let Some(b) = &self.beat {
+            b.beat();
+        }
         match ev {
             WindowEvent::CloseRequested => {
                 self.finish();

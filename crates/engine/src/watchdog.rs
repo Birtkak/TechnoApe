@@ -95,7 +95,7 @@ fn watchdog() {
 fn report(w: &Watched, behind: u64) -> std::io::Result<PathBuf> {
     let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let stamp = crate::crash::utc_stamp(unix);
-    let dir = w.root.join(format!("{stamp}-freeze"));
+    let dir = w.root.join(format!("{stamp}-freeze-{}", w.name.replace(' ', "-")));
     std::fs::create_dir_all(&dir)?;
     let program = std::env::args().collect::<Vec<_>>().join(" ");
     let text = format!(
@@ -130,7 +130,7 @@ mod stacks {
     struct Ctx(CONTEXT);
 
     pub fn all(first: u32) -> String {
-        let mut ids = vec![first];
+        let mut ids = Vec::new();
         unsafe {
             let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
             if snap != INVALID_HANDLE_VALUE {
@@ -139,7 +139,7 @@ mod stacks {
                 let (me, mine) = (GetCurrentProcessId(), GetCurrentThreadId());
                 let mut ok = Thread32First(snap, &mut te) != 0;
                 while ok {
-                    if te.th32OwnerProcessID == me && te.th32ThreadID != mine && te.th32ThreadID != first {
+                    if te.th32OwnerProcessID == me && te.th32ThreadID != mine {
                         ids.push(te.th32ThreadID);
                     }
                     ok = Thread32Next(snap, &mut te) != 0;
@@ -147,27 +147,71 @@ mod stacks {
                 CloseHandle(snap);
             }
         }
-        let stacks: Vec<(u32, String, Vec<u64>)> = ids.iter().map(|&id| unsafe { walk(id) }).collect();
+        // the late loop's thread first, and only when it is still this process's (an id can be reused)
+        if let Some(i) = ids.iter().position(|&id| id == first) {
+            ids[..=i].rotate_right(1);
+        }
+        let mut stalled = false;
+        let stacks: Vec<(u32, String, Vec<u64>)> = ids
+            .iter()
+            .map(|&id| {
+                if stalled {
+                    return (id, "(not walked: a walk before stalled)".into(), Vec::new());
+                }
+                // on a helper: a thread suspended holding the unwind tables' lock (a DLL loading) would stall
+                // the walk, and leave it suspended for good; after 1 s it is resumed from here instead
+                let (tx, rx) = std::sync::mpsc::channel();
+                if std::thread::Builder::new().name("watchdog walk".into()).spawn(move || drop(tx.send(unsafe { walk(id) }))).is_err() {
+                    return (id, "(not walked)".into(), Vec::new());
+                }
+                rx.recv_timeout(std::time::Duration::from_secs(1)).unwrap_or_else(|_| {
+                    stalled = true;
+                    unsafe { resume(id) };
+                    (id, "(its walk stalled: resumed)".into(), Vec::new())
+                })
+            })
+            .collect();
         let mut out = String::new();
         unsafe {
+            // dbghelp serves one thread at a time: std's backtrace (a panic's crash.md) takes this mutex too
+            let name = format!("Local\\RustBacktraceMutex{:08X}\0", GetCurrentProcessId());
+            let lock = CreateMutexA(std::ptr::null(), 0, name.as_ptr());
+            if !lock.is_null() {
+                WaitForSingleObject(lock, INFINITE);
+            }
             let p = GetCurrentProcess();
+            let old = SymGetOptions();
             SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
             // the exe's folder: its .pdb beside it (dbghelp's own search did not find it)
             let dir: Vec<u16> = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.as_os_str().to_owned())).unwrap_or_default().encode_wide().chain([0]).collect();
-            let sym = SymInitializeW(p, dir.as_ptr(), 1) != 0;
+            // fails when std's backtrace has a session already: that one is used, and kept
+            let mine = SymInitializeW(p, dir.as_ptr(), 1) != 0;
             for (id, name, ips) in &stacks {
                 out += &format!("### Thread {id} `{name}`\n\n```\n");
                 for (k, &ip) in ips.iter().enumerate() {
-                    out += &format!("{k:3}: {ip:#018x} {}\n", if sym { symbol(p, ip) } else { String::new() });
+                    out += &format!("{k:3}: {ip:#018x} {}\n", symbol(p, ip));
                 }
                 out += "```\n\n";
             }
-            if sym {
+            if mine {
                 // std's own backtrace (a later panic) initialises it again
                 SymCleanup(p);
             }
+            SymSetOptions(old);
+            if !lock.is_null() {
+                ReleaseMutex(lock);
+                CloseHandle(lock);
+            }
         }
         out
+    }
+
+    unsafe fn resume(id: u32) {
+        let h = OpenThread(THREAD_SUSPEND_RESUME, 0, id);
+        if !h.is_null() {
+            ResumeThread(h);
+            CloseHandle(h);
+        }
     }
 
     unsafe fn walk(id: u32) -> (u32, String, Vec<u64>) {
@@ -258,7 +302,7 @@ mod tests {
     use super::*;
 
     fn freeze_md(root: &Path) -> Option<String> {
-        let d = std::fs::read_dir(root).ok()?.flatten().find(|e| e.file_name().to_string_lossy().ends_with("-freeze"))?;
+        let d = std::fs::read_dir(root).ok()?.flatten().find(|e| e.file_name().to_string_lossy().contains("-freeze"))?;
         std::fs::read_to_string(d.path().join("freeze.md")).ok()
     }
 

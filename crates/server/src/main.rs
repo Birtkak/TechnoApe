@@ -117,6 +117,7 @@ fn main() {
             b.beat();
         }
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            drop(beat); // the save at the end is no tick: a big one may take longer than the limit
             server.save_now();
             eprintln!("[technoape-server] stopped");
             return;

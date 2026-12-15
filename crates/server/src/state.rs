@@ -691,6 +691,7 @@ impl Server {
             next = n;
             std::thread::sleep(d);
         }
+        drop(beat); // the save at the end is no tick: a big one may take longer than the limit
         self.save_now();
     }
 
