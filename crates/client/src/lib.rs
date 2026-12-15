@@ -415,6 +415,13 @@ impl ApplicationHandler for App {
             }
             self.next_frame = self.next_frame.max(now) + Duration::from_secs_f64(1.0 / hz);
         }
+        if let Some(b) = &self.beat {
+            b.beat();
+        }
+        if self.freeze > 0.0 && self.start.elapsed().as_secs_f64() > 3.0 {
+            eprintln!("[technoape] freeze={}: the frame thread sleeps", self.freeze);
+            std::thread::sleep(Duration::from_secs_f64(std::mem::take(&mut self.freeze)));
+        }
         self.frame();
     }
 }
@@ -602,6 +609,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 // flow=0: the water lies as it was (`Server::still_water`): a fixed view's shore is the same however
                 // many ticks its load took
                 server.still_water = args.get("flow", 1) == 0;
+                // the in-process server's tick is watched at twice the frame's limit (the freeze watchdog, ADR draft)
+                server.watchdog_s = 2.0 * args.get("watchdog", 5.0f64);
                 save_path = save;
                 if let Some(r) = rec.filter(|r| r != "0") {
                     rec_path = Some(r.clone());
@@ -905,6 +914,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // note=: a line the title shows as it opens (why a server refused the join)
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
+    let (watchdog, freeze) = (args.get("watchdog", 5.0f64), args.get("freeze", 0.0));
     let mut app = App {
         time0,
         args,
@@ -1164,6 +1174,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
         crash_noted: f64::NEG_INFINITY,
+        beat: Some(watchdog).filter(|&s| s > 0.0).map(|s| engine::watchdog::watch(std::path::Path::new("bugs"), "client frame", Duration::from_secs_f64(s))),
+        freeze,
         lines: lines_on.then(|| {
             let (tx, rx) = std::sync::mpsc::channel();
             // (ends with the pipe, or with the game: nothing waits for it)
@@ -1228,6 +1240,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         app.title_note = Some(n);
     }
     el.run_app_on_demand(&mut app).unwrap();
+    // the frame loop is over: what follows (the server's save, the GPU let go) is no frame to watch
+    app.beat = None;
     // the local server saves as it stops
     if let Some((stop, thread)) = local_server {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -108,7 +108,14 @@ fn main() {
     let mut report = Instant::now();
     let mut reports = 0u64;
     server.air_ready = true;
+    // the tick's heartbeat (the freeze watchdog, ADR draft): `watchdog=` seconds late (10 by default, 0 off) writes bugs/<UTC time>-freeze/.
+    // Only a report: saving needs the tick's own thread, so a stuck tick is never ended for a save
+    let watchdog = args.get("watchdog").and_then(|v| v.parse().ok()).unwrap_or(10.0f64);
+    let beat = (watchdog > 0.0).then(|| engine::watchdog::watch(Path::new("bugs"), "server tick", Duration::from_secs_f64(watchdog)));
     loop {
+        if let Some(b) = &beat {
+            b.beat();
+        }
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             server.save_now();
             eprintln!("[technoape-server] stopped");

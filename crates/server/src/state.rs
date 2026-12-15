@@ -118,6 +118,7 @@ impl Server {
             far_queued: FxMap::default(),
             near: FxMap::default(),
             tick_ms: None,
+            watchdog_s: 10.0,
             slow: VecDeque::new(),
             // TICK_LAPS=1: where a tick's time goes, by its parts (`Laps`), as WORLD_LAPS does for a load
             laps: std::env::var_os("TICK_LAPS").map(|_| Laps::default()),
@@ -676,7 +677,11 @@ impl Server {
         self.air_ready = true;
         let step = Duration::from_secs_f64(1.0 / hz);
         let mut next = Instant::now();
+        let beat = (self.watchdog_s > 0.0).then(|| engine::watchdog::watch(std::path::Path::new("bugs"), "server tick", Duration::from_secs_f64(self.watchdog_s)));
         while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Some(b) = &beat {
+                b.beat();
+            }
             let t = Instant::now();
             self.tick();
             if let Some(v) = &self.tick_ms {
