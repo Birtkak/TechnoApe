@@ -148,6 +148,8 @@ pub(crate) struct Film {
     tx: Option<std::sync::mpsc::Sender<(u64, wgpu::Buffer, Arc<AtomicBool>)>>,
     done: Option<std::thread::JoinHandle<(u64, bool, [f64; 2])>>,
     skipped: u32,
+    /// The frame's size when the film began: a frame of another size (a window resized) is skipped, as the file is one size.
+    size: (u32, u32),
 }
 
 impl Film {
@@ -162,6 +164,9 @@ impl Film {
         let (row, wide, high) = (row_bytes() as usize, w() as usize * 4, h() as usize);
         let done = std::thread::spawn(move || {
             use std::io::Write;
+            if let Some(dir) = std::path::Path::new(&raw).parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
             let Ok(mut file) = std::fs::File::create(&raw).map_err(|e| eprintln!("[technoape] film: {raw}: {e}")) else { return (0, false, [0.0; 2]) };
             let (mut first, mut n, mut px) = (None, 0u64, Vec::with_capacity(wide * high));
             // this thread's seconds reading the frames and writing them out
@@ -179,7 +184,7 @@ impl Film {
                 free.store(true, Ordering::Release);
                 spent[0] += t0.elapsed().as_secs_f64();
                 let t0 = Instant::now();
-                for _ in 0..film_copies(tick - *first.get_or_insert(tick), n) {
+                for _ in 0..film_copies(tick.saturating_sub(*first.get_or_insert(tick)), n) {
                     n += 1;
                     // (a write that fails, a full disk: the encoder then says so of the short file)
                     let _ = file.write_all(&px);
@@ -188,14 +193,23 @@ impl Film {
             }
             drop(file);
             let ok = cmd.status().map_err(|e| eprintln!("[technoape] film: ffmpeg did not start: {e}")).is_ok_and(|s| s.success());
-            let _ = std::fs::remove_file(&raw);
+            // the frames are kept when the encoder failed: a long run is not lost to a typo in film_enc=
+            if ok {
+                let _ = std::fs::remove_file(&raw);
+            } else {
+                eprintln!("[technoape] film: not encoded, the raw frames are kept in {raw}");
+            }
             (n, ok, spent.map(|s| s * 1e3 / n.max(1) as f64))
         });
-        Film { slots: Vec::new(), tx: Some(tx), done: Some(done), skipped: 0 }
+        Film { slots: Vec::new(), tx: Some(tx), done: Some(done), skipped: 0, size: (w(), h()) }
     }
 
     /// The buffer this frame copies to, if one is free: with all 8 in flight the frame is skipped, never waited for.
     pub(crate) fn due(&mut self, device: &wgpu::Device) -> Option<usize> {
+        if (w(), h()) != self.size {
+            self.skipped += 1;
+            return None;
+        }
         let i = self.slots.iter().position(|s| s.1.load(Ordering::Acquire)).or_else(|| {
             (self.slots.len() < 8).then(|| {
                 self.slots.push((crate::gpu::capture_buf(device), Arc::new(AtomicBool::new(true))));
@@ -217,9 +231,8 @@ impl Film {
     pub(crate) fn sent(&self, i: usize, tick: u64) {
         let (Some(tx), (buf, free)) = (self.tx.clone(), self.slots[i].clone()) else { return };
         self.slots[i].0.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            if r.is_ok() {
-                let _ = tx.send((tick, buf, free));
-            } else {
+            // (the film's thread gone, its file not made: the slot is free again, not held for the rest of the run)
+            if r.is_err() || tx.send((tick, buf, free.clone())).is_err() {
                 free.store(true, Ordering::Release);
             }
         });
@@ -697,6 +710,8 @@ mod tests {
         assert_eq!(move_share(2.0, 3.0, 0.5, false), 0.0);
         assert!((move_share(3.0 + 7.5, 3.0, 0.5, false) - 0.5).abs() < 1e-12);
         assert_eq!(move_share(99.0, 3.0, 0.5, true), 1.0);
+        assert_eq!(move_share(run_len("stand", 3.0, 0.5), 3.0, 0.5, false), 1.0, "the move ends with the run");
+        assert!(move_share(run_len("stand", 3.0, 0.5) - 0.1, 3.0, 0.5, false) < 1.0);
         assert!(move_share(3.0 + 1.5, 3.0, 0.5, true) < 0.1, "eased: slow at first");
     }
 

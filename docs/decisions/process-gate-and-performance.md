@@ -150,6 +150,21 @@ NeuQuant palette, frames quantised and LZW-packed in parallel, delays from the f
 crate (0.14, with its `color_quant`), the one `image` would bring for GIFs.
 Alternatives rejected: `image`'s GIF encoder (its transparency index can also be an opaque colour's, and it has no
 parallel LZW); quantising each frame as it comes (the ring would hold less, but a core would do it all game long).
+
+### A run filmed at full size [draft, 2026-12-15]
+`film=out/x.mp4` on any run writes its frames at the window's own size (`film_fps=30`; `film_from=S` skips the first
+S seconds, by default a stand run's warm-up): the way to make footage that is shown, where `gif=` shows motion at
+480 px. A filmed run is paced by the film: one frame a film tick, and the run's time is the tick's, so a camera move
+is even however long a frame took. The frame thread copies the frame to one of up to 8 readback buffers and never
+waits (none free: that tick has no frame, the film repeats the last one, and the run's last stderr line counts them);
+a `film` thread writes the raw frames to `<file>.raw` and, when the run ends, ffmpeg (`ffmpeg=path`, else the one on
+PATH; `film_enc=` its codec arguments, libx264 crf 14 by default) encodes that and deletes it. Measured on the dev
+PC at 1920 x 1080: 180 of 180 frames, frame p99 33.7 ms; at 2560 x 1440 the disk took 110 ms a frame and 26 ticks of
+180 were lost, so footage is filmed at 1080. `hud=0` leaves out the block outline, the HUD and the menus. A stand
+run's camera moves over its length: `yaw2=`, `pitch2=`, `eye2=` (the end values), `move=ahead,right` (metres over
+the ground), `ease=1` (slow in and out).
+Alternatives rejected: a pipe to ffmpeg while the run goes (26.8 ms a frame in the pipe, ticks lost even with
+nvenc); waiting for each frame's readback (the frame thread stood still 7.3 s and the freeze watchdog fired).
 - **The gate** (`bash tools/check.sh`, the fast and full tiers and their times are in CLAUDE.md) runs `cargo test`, a
   soak on a fresh seed with recording, the replay of that recording (determinism and the recorder at once), the quick
   benchmark runs held to the speed guard (budget in all, no missing chunks in `fly`), the fixed viewpoints and the feel
