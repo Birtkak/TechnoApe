@@ -1387,7 +1387,9 @@ Open: smoke still has no molar mass.
 The developer's call (2026-12-15, "option 1"): outdoors the wind carries a fire's leftover smoke and CO2 away, as in
 reality; a shut room or a cave keeps its own until it is aired. Each step (`Gas::vent`, between the transport and the
 rest), a cell under the sky (in its column's open run, nothing solid over it; `Cell::sky`, set as it is made and again
-when its column is edited) trades `(W_MIX U + STILL_MIX) x open x DT` of what it is off the air at rest by with the air
+when its column is edited) and not kept by a source (`hold`: a second after a source gave to it; stirred, the cell over
+a lava pool, thinner than its rest, was fed the rest's air each step and the pit drew cool air in, 43 C over it came to
+33) trades `(W_MIX U + STILL_MIX) x open x DT` of what it is off the air at rest by with the air
 at rest there, each species and the heat alike (so it moves straight to its rest, pressure and temperature with it),
 booked as lent, at least one unit towards it (smoke's tolerance is under a unit), never past it. `open` is the share of
 its four side faces not onto solid; a cell heavier than its rest is stirred over 1 + its Richardson number,

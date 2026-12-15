@@ -936,7 +936,7 @@ impl Gas {
         self.lent_e += lent_e;
     }
 
-    /// The open air's stirring: each cell under the sky (`Cell::sky`) trades a share of what it is off the air at rest by
+    /// The open air's stirring: each cell under the sky (`Cell::sky`) and no source's (`hold`) trades a share of what it is off the air at rest by
     /// with the air at rest there, `(W_MIX wind + STILL_MIX) open DT` a step (`open` its side faces' share not onto
     /// solid), each species and the heat alike, so it moves straight towards its rest; booked as lent. `wind` the
     /// surface wind over a column, m/s, asked once a column a step. A shut room or a cave has no sky and trades nothing.
@@ -947,7 +947,10 @@ impl Gas {
         let (mut lent, mut lent_e) = ([0i64; NS], 0i64);
         for (c, a) in self.cells.iter_mut().zip(ca) {
             let open = c.nb[..4].iter().filter(|&&o| o != SOLID).count() as f64 / 4.0;
-            if !c.sky || open == 0.0 {
+            // (nor a cell a source keeps, `hold`: its state is its source's, and the wind takes what leaves it. Stirred, a
+            // cell over lava, thinner than its rest, was fed the rest's air each step and its pit drew cool air in: 43 C
+            // over a pool came to 33, `lava_beside_a_player_warms_the_air_it_feels`)
+            if !c.sky || open == 0.0 || c.hold > 0 {
                 continue;
             }
             let u = *at.entry(c.p.0).or_insert_with(|| wind(c.p.0));
