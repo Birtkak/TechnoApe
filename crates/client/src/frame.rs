@@ -2621,12 +2621,14 @@ impl App {
                 rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
                 rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
             }
-            if self.ghost_n > 0 {
+            // hud=0: a film's frames without the outline, the HUD and the menus
+            let hud = self.args.get("hud", 1) == 1;
+            if self.ghost_n > 0 && hud {
                 rp.set_pipeline(&gpu.ghost_pipeline);
                 rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
                 rp.draw(0..self.ghost_n, 0..9); // nine times, a pixel apart: overlay.wgsl ghost_vs
             }
-            if self.ui_n > 0 {
+            if self.ui_n > 0 && hud {
                 rp.set_pipeline(&gpu.ui_pipeline);
                 rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
                 // (a guide's picture lies over the rects before it and under those after, guide.rs)
