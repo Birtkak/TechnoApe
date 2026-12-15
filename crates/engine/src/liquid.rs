@@ -259,8 +259,9 @@ fn gen_of(gen_at: &mut GenAt, g: &impl Ground, c: Col) -> (i64, i64) {
 }
 
 /// Whether the tests check this kept answer (`site`: the tide's, an edge's) against asking again: one in 31 of a thread's,
-/// for each was most of an eruption's test. A column awake is asked twice a step, so a stale answer is soon met; a
-/// prime, so no flow's columns fall in step with it; a thread's own count, so a test fails the same each time.
+/// for each was most of an eruption's test. A column awake is asked twice a step, so a stale answer is soon met (one
+/// stale for a single step can slip by); a prime, so it seldom falls in step with a flow's columns; a thread's own
+/// count, so a test fails the same each time.
 #[cfg(test)]
 fn check_due(site: usize) -> bool {
     thread_local!(static ASKED: std::cell::Cell<[u32; 2]> = const { std::cell::Cell::new([0; 2]) });

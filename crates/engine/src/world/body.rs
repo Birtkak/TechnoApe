@@ -189,6 +189,7 @@ impl Body {
         }
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
+        self.tiles.plants.lock().unwrap().clear();
         self
     }
     /// Luna on its bake (ADR 0070): the map's heights and kinds as a baked planet's, no sea, and its lava
