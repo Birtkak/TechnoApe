@@ -163,7 +163,7 @@ impl PalettePage {
         let (text, draft) = now.clone();
         let why = match Palette::parse(&text) {
             Ok(pal) => match refusal(&disk, self.wrote.as_deref(), &app.pal, &pal, |rgb| Self::uses(app, rgb)) {
-                None => std::fs::write(PAL, &text).map(|_| pal).map_err(|e| format!("Palette not written to {PAL}: {e}")),
+                None => crate::import::put_file(PAL, Some(text.as_bytes())).map(|_| pal).map_err(|e| format!("Palette not written to {e}")),
                 Some(why) => Err(why),
             },
             Err(e) => Err(format!("Not changed: {PAL} would not read afterwards: {e}")),

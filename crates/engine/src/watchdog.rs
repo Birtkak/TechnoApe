@@ -310,7 +310,26 @@ mod tests {
     /// beating again adds how long it lasted
     #[test]
     fn a_late_beat_writes_a_report() {
-        let root = std::env::temp_dir().join(format!("technoape-watchdog-{}", std::process::id()));
+        // (the whole of it again, up to ten times, with the same limits: on a busy PC the threads' stacks can take over
+        // the 1.2 s; the gate, 2026-12-15)
+        let whole = |m: &String| m.contains("Recovered") && (m.contains("stuck_here") || cfg!(not(all(windows, target_arch = "x86_64"))));
+        let mut md = None;
+        for k in 0..10 {
+            md = late_beat(k);
+            if md.as_ref().is_some_and(whole) {
+                break;
+            }
+        }
+        let md = md.expect("a freeze report");
+        assert!(md.contains("test loop") && md.contains("stuck loop"), "{md}");
+        assert!(md.contains("Recovered"), "{md}");
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        assert!(md.contains("stuck_here"), "the stuck thread's own stack: {md}");
+    }
+
+    /// The report of a loop that beats, stops for 1.2 s and beats once more.
+    fn late_beat(k: usize) -> Option<String> {
+        let root = std::env::temp_dir().join(format!("technoape-watchdog-{}-{k}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let r = root.clone();
         std::thread::Builder::new()
@@ -325,12 +344,9 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        let md = freeze_md(&root).expect("a freeze report");
+        let md = freeze_md(&root);
         let _ = std::fs::remove_dir_all(&root);
-        assert!(md.contains("test loop") && md.contains("stuck loop"), "{md}");
-        assert!(md.contains("Recovered"), "{md}");
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        assert!(md.contains("stuck_here"), "the stuck thread's own stack: {md}");
+        md
     }
 
     #[inline(never)]

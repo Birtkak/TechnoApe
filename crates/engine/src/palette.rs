@@ -93,6 +93,11 @@ impl Palette {
         HEADER.to_string() + &toml::to_string(&f).expect("a palette always serialises")
     }
 
+    /// Every colour's bytes, to check many pixels: `find` over 1,700 colours a pixel was 0.75 s of the Studio's start.
+    pub fn rgbs(&self) -> std::collections::HashSet<[u8; 3]> {
+        self.colours.iter().map(|c| c.rgb).collect()
+    }
+
     /// The place of the colour with these bytes.
     pub fn find(&self, rgb: [u8; 3]) -> Option<usize> {
         self.colours.iter().position(|c| c.rgb == rgb)

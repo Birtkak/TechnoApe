@@ -19,7 +19,7 @@ mkdir -p out/check
 # The measured runs and the views stand in one generation of the world, so a later change of the climate or the
 # bake (which moves the spawn every run starts at, and the land under every view) cannot move them unseen: an old
 # generation always regenerates the same world. Raising it is a deliberate step that accepts views and speed again.
-export PIN_GEN=${PIN_GEN:-23}
+export PIN_GEN=${PIN_GEN:-33}
 # under `tools/slot.sh measure` the lock is this run's own
 [ -z "${SLOT_HELD:-}" ] && [ -d out/.lock ] && { echo '{"ok":false,"error":"a benchmark is running (out/.lock)"}'; exit 1; }
 FAST=; [ "$1" = fast ] && { FAST=1; shift; }
@@ -57,7 +57,8 @@ S=target/play/technoape-server.exe
   wait ) &
 sim=$!
 
-if python -I tools/partest.py out/check/test.log ${FAST:+--fast}; then tests=ok; else
+# (the gate has the PC to itself, so cargo takes all its threads: 52 s for the tests' build against 97 with 6)
+if CARGO_JOBS="-j 12" python -I tools/partest.py out/check/test.log ${FAST:+--fast}; then tests=ok; else
   tests=fail; fails+=("cargo test: $(grep -E '^test .* FAILED( <[0-9.]+s>)?$' out/check/test.log | head -3 | sed -E 's/^test //;s/ \.\.\. FAILED( <[0-9.]+s>)?//' | tr '\n' ' ')")
 fi
 t_tests=$SECONDS

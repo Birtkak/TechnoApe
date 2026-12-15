@@ -3455,6 +3455,10 @@ fn commands_complete_to_known_words() {
     }
     for _ in 0..full.len().div_ceil(MSGS_PER_TICK) {
         s.tick();
+        // what /give laid at the feet is swept up: 1,400 stacks in one cell were 12 s a tick (docs/perf-debt.md)
+        for (id, _) in s.world.rigid.loose() {
+            s.world.rigid.remove(id);
+        }
     }
     let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert_eq!(answers.len(), full.len(), "{answers:?}");
