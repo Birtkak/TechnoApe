@@ -113,7 +113,8 @@ pub enum Ev {
 }
 
 /// A new world's generation from the arguments: `flat=1` the flat world (`world::FLAT`), else `gen=` when given (-1:
-/// not), else the newest, or 0 with `mantle=0` (the 192 m floor of the worlds before ADR 0152).
+/// not), else the newest, or 0 with `mantle=0` (the 192 m floor of the worlds before ADR 0152). One no longer played
+/// (before `world::OLDEST`, ADR 0470; `mantle=0` too) or newer than this build's stops with words.
 pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
     if flat != 0 {
         return engine::world::FLAT;
@@ -122,8 +123,8 @@ pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
     if gen > 0 && mantle == 0 {
         eprintln!("[technoape] gen={gen} and mantle=0 disagree: gen={gen} wins");
     }
-    assert!((0..=engine::world::GENERATION as i32).contains(&g), "gen= is 0 to {}", engine::world::GENERATION);
-    g as u8
+    assert!((0..=engine::world::GENERATION as i32).contains(&g), "gen= is {} to {}", engine::world::OLDEST, engine::world::GENERATION);
+    engine::world::known_generation(g as u8).unwrap_or_else(|e| panic!("gen={g}: {e}"))
 }
 
 pub type ServerLink = Link<ToClient, ToServer>;

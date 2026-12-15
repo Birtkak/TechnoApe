@@ -299,24 +299,6 @@ fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     assert!(wet, "the stream's first cell holds water");
 }
 
-/// A world of generation 11 plays on the map of version 9 and is dry as it was: no table, no cave water, no aquifer.
-#[test]
-fn a_generation_11_world_has_no_ground_water() {
-    let old = Arc::new(crate::bake::Map::bake_v9(5, 1536));
-    assert!(old.table.is_empty() && old.version == 9);
-    let w = World::with_grid(1536, 32, 5, Some(old), None, 0.0, GEOTHERM);
-    let g = w.ground();
-    assert!(!g.ground_water());
-    for f in 0..6u8 {
-        for (c, runs, _, t) in columns(&w, f, 11) {
-            assert!(t.is_none() && g.aquifer(c).is_none());
-            if !runs.is_empty() {
-                assert!(g.generated_other(c).iter().all(|x| x.3 != crate::fluids::WATER));
-            }
-        }
-    }
-}
-
 /// The table's solve settles under its cap on the planets these tests bake, and the map says so (ADR 0190: a field
 /// not settled is kept, so a bake that stops settling shows here and in `report=1`, not in a panic).
 #[test]

@@ -105,32 +105,29 @@ pub struct Params {
 }
 
 impl Params {
-    /// The land of the maps before hill country (versions 10 and older): the shields' rise a third of today's, no
-    /// hills, the peaks stretched from `STRETCH_FROM` up.
+    /// The land of the maps before hill country (versions 10 and older, dropped by ADR 0470): the shields' rise a third
+    /// of today's, no hills, the peaks stretched from `STRETCH_FROM` up. Test land only, as the three below: the tests
+    /// whose sites were picked on it.
+    #[cfg(test)]
     pub fn before_hills() -> Params {
         Params { shield_uplift: 0.35, hills: 0.0, stretch: (STRETCH_FROM, STRETCH_EASE), ..Params::before_gentle() }
     }
-    /// The land of the maps before the gentle rise (version 12, hill country): the whole extra by the stretch.
+    /// The land before the gentle rise (map version 12): the whole extra by the stretch.
+    #[cfg(test)]
     pub fn before_gentle() -> Params {
         Params { rise: (0.0, 0.0), ..Params::before_rest() }
     }
-    /// The maps before the rivers' rest from the air (version 13): rain less evaporation by the degree.
+    /// The land before the rivers' rest from the air (map version 13): rain less evaporation by the degree.
+    #[cfg(test)]
     pub fn before_rest() -> Params {
         Params { rest_from_air: false, ..Params::before_forces() }
     }
-    /// The maps before the wind from its forces (version 14): the bands.
+    /// The land before the wind from its forces (map version 14): the bands.
+    #[cfg(test)]
     pub fn before_forces() -> Params {
-        Params { wind_forces: false, ..Params::before_huge() }
+        Params { wind_forces: false, huge: (0.0, 0), ..Params::before_scaled() }
     }
-    /// The maps before the huge planet's coarser cells (version 15).
-    pub fn before_huge() -> Params {
-        Params { huge: (0.0, 0), ..Params::before_scaled() }
-    }
-    /// The maps of the huge planet on 12 m cells (version 16, ADR 0292), before its 10 m ones (ADR 0293).
-    pub fn twelve_m() -> Params {
-        Params { huge: (12.0, 24), ..Params::before_scaled() }
-    }
-    /// The maps before the huge planet's land scaled with it (versions 17 and 18, ADR 0320): 24 fine erosion steps,
+    /// The maps before the huge planet's land scaled with it (version 18, ADR 0320): 24 fine erosion steps,
     /// the rise blurred over 1200 m.
     pub fn before_scaled() -> Params {
         Params { huge: (10.0, 24), rise_scaled: false, ..Params::before_isles() }

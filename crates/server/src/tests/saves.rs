@@ -70,14 +70,19 @@ fn a_region_save_kept_as_one_file_loads_without_its_regions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A single-file save (`tests/fixtures/v22-gen4.sav`) loads, and its next save is a region save that loads to the same
+/// A single-file save (every save before ADR 0466) loads, and its next save is a region save that loads to the same
 /// world, to the bit.
 #[test]
 fn an_old_single_file_save_is_written_again_as_regions() {
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/v22-gen4.sav");
     let dir = temp_dir("convert");
     let path = dir.join("w.sav");
-    std::fs::copy(&fixture, &path).unwrap();
+    {
+        let (mut old, _links) = server_with(0);
+        let top = old.world.air_over_ground(0, glam::DVec3::Z);
+        old.world.set_block(Block { pos: top.pos - glam::IVec3::Z, ..top }, AIR);
+        old.snapshot().write(&path).unwrap();
+    }
+    assert!(region_files(&path).is_empty(), "one file");
     let mut s = Server::from_save(Save::read(&path).unwrap(), channel().1);
     let hash = s.world.hash();
     assert!(!s.snapshot().edits.is_empty());

@@ -663,9 +663,9 @@ mod tests {
 
     /// The land's step against the air's on the 4 km planet (docs/perf-debt.md): one thread, a game day of steps.
     #[test]
-    #[ignore = "needs seed 303036600's 4 km bake of map version 14"]
+    #[ignore = "needs seed 303036600's 4 km bake"]
     fn land_step_cost() {
-        let map = crate::bake::get_at(303036600, 6144, crate::world::WATER_CYCLE);
+        let map = crate::bake::get(303036600, 6144);
         let (mut air, mut land) = start(&map);
         let (mut ta, mut tl) = (0.0, 0.0);
         let n = (1800.0 * 48.0 / DT as f64) as usize;

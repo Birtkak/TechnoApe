@@ -182,8 +182,7 @@ fn a_new_world_bakes_the_bodies_of_its_generation() {
     let args = |more: &[&str]| ["seed=3", "planet=6144"].iter().chain(more).map(|s| s.to_string()).collect::<Vec<_>>();
     let ks = |a: &[&str]| world_bakes(&args(a)).unwrap().1.iter().map(|b| b.2).collect::<Vec<_>>();
     assert_eq!(ks(&[]), [6144, 1664, 3328, 1536], "Terra, Luna, Mars and the giant's icy moon");
-    assert_eq!(ks(&["gen=6"]), [6144, 1664, 3328], "Terra, Luna and Mars: the giant bakes nothing");
-    assert_eq!(ks(&["gen=4"]), [6144, 1664], "Terra and Luna");
+    assert_eq!(ks(&[&format!("gen={}", engine::world::OLDEST)]), [6144, 1664, 3328, 1536], "the oldest generation played has them all");
     assert!(world_bakes(&["seed=3".to_string()]).is_none());
 }
 
@@ -1721,6 +1720,8 @@ impl Loading {
             match first {
                 Ok(ToClient::Welcome { version, .. }) if version != net::PROTOCOL => Err(net::other_version(version, net::PROTOCOL).unwrap_or_default()),
                 Ok(ToClient::Welcome { seed, bodies, gen, .. }) if bodies.first().is_some_and(|b| b.1.is_some()) => {
+                    // (a world no longer played, or newer than this build, before any map: `file_at` has no version for it)
+                    engine::world::known_generation(gen)?;
                     engine::bake::report(engine::net::DOWNLOAD, 0.0);
                     // (a map that could not be written would send the joining run back here, round and round)
                     let mut files = Vec::new();
@@ -1740,6 +1741,25 @@ impl Loading {
             }
         })
     }
+}
+
+/// Joining a server of a world no longer played (ADR 0470: an older build's, generation 26) says so before any map is
+/// fetched; `file_at` has no version for it.
+#[test]
+fn joining_a_world_of_a_dropped_generation_is_refused_with_words() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let server = std::thread::spawn(move || {
+        let link: Link<ToClient, ToServer> = net::tcp(l.accept().unwrap().0).unwrap();
+        let _hello = link.rx.recv_timeout(Duration::from_secs(5));
+        let bodies = vec![(256, Some(0x5eed)), (64, None)];
+        link.send(ToClient::Welcome { version: net::PROTOCOL, id: 1, seed: 3, bodies, blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen: engine::world::OLDEST - 1 });
+        // (held open until the client hangs up or asks a map)
+        let _ = link.rx.recv_timeout(Duration::from_secs(5));
+    });
+    let got = Loading::join(addr, "ape".into(), Vec::new()).work.join().expect("no panic");
+    server.join().unwrap();
+    assert_eq!(got, Err(format!("made by an older build: generation {} is no longer played", engine::world::OLDEST - 1)));
 }
 
 #[test]

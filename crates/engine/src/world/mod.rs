@@ -264,9 +264,20 @@ pub fn year_of(planet_n: i32, gen: u8) -> f64 {
 /// a flat world stays flat.
 pub const FLAT: u8 = u8::MAX;
 
-/// Refuses a world of a generation newer than this build's: it would generate other ground under the edits.
+/// The oldest generation still played (ADR 0470, the developer 2026-12-15: "yes drop older versions"): Terra's maps of
+/// versions 1 to 17 and the worlds before this generation are no longer made or read.
+pub const OLDEST: u8 = WIDE_RIVERS;
+
+/// Refuses a world of a generation newer than this build's (it would generate other ground under the edits), and one
+/// older than `OLDEST` (its maps are no longer baked).
 pub fn known_generation(gen: u8) -> Result<u8, String> {
-    if gen <= GENERATION || gen == FLAT { Ok(gen) } else { Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game")) }
+    if gen == FLAT || (OLDEST..=GENERATION).contains(&gen) {
+        Ok(gen)
+    } else if gen < OLDEST {
+        Err(format!("made by an older build: generation {gen} is no longer played"))
+    } else {
+        Err(format!("this world is generation {gen}, this build knows up to {GENERATION}: update the game"))
+    }
 }
 pub fn mantle_layers(n: i32, core: f64) -> i32 {
     let deep = deep_layers(n);

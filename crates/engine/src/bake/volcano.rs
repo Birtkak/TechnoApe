@@ -140,14 +140,13 @@ pub(crate) mod tests {
     /// lake's rim and of a pond at the spawn were written for (on hill country seed 2's spawn and crater differ).
     pub(crate) fn live_seed_v11() -> (i32, std::sync::Arc<Map>) {
         static LIVE: std::sync::LazyLock<(i32, std::sync::Arc<Map>)> = std::sync::LazyLock::new(|| {
-            (1..=12).map(|s| (s, std::sync::Arc::new(Map::bake_v11(s, 768)))).find(|(_, m)| m.volcanoes.iter().any(|v| v.alive)).expect("a live volcano on a small planet in 12 seeds")
+            (1..=12).map(|s| (s, std::sync::Arc::new(Map::bake_with(s, 768, &super::super::land::Params::before_hills())))).find(|(_, m)| m.volcanoes.iter().any(|v| v.alive)).expect("a live volcano on a small planet in 12 seeds")
         });
         LIVE.clone()
     }
 
     /// Volcanoes are the seed's (a second bake places the same, to the bit), each on the arc's land with its cone
-    /// raised over the foot and a crater under the rim, two in three alive; the bake before them (version 8) has
-    /// none.
+    /// raised over the foot and a crater under the rim, two in three alive.
     #[test]
     fn volcanoes_are_the_seeds_and_stand_on_the_arcs_land() {
         let (seed, m) = live_seed();
@@ -160,8 +159,6 @@ pub(crate) mod tests {
             assert!(m.h[c] < v.summit - v.depth * 0.5, "a crater under the rim: {} m, rim {} m", m.h[c], v.summit);
             assert!(v.chamber + v.chamber_r < m.h[c] - 20.0, "the chamber deep under the crater");
         }
-        let old = Map::bake_v8(seed, 768);
-        assert!(old.volcanoes.is_empty() && old.version == 8);
         assert_eq!(Map::from_bytes(&m.to_bytes()).unwrap().volcanoes, m.volcanoes, "a map keeps its volcanoes");
     }
 }

@@ -585,13 +585,15 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
 }
 
 impl Save {
-    /// Reads a save and checks it is this version (or 4 to 21, carried over) and its blocks are this build's blocks.
+    /// Reads a save and checks it is this version (or 4 to 26, carried over), of a generation still played
+    /// (`engine::world::known_generation`: none before `world::OLDEST`, ADR 0470) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
-        Save::parse(b, Vec::new())
+        Save::parse(b, Vec::new(), true)
     }
 
     /// `from_bytes` with `regions`' edits (a region save's, `Regions`) added before the edits are checked.
-    fn parse(b: &[u8], regions: Vec<(Block, u16)>) -> Result<Save, String> {
+    /// `played`: refuse a generation no longer played (false: the tests of the older layouts, read for their generation).
+    fn parse(b: &[u8], regions: Vec<(Block, u16)>, played: bool) -> Result<Save, String> {
         if let Ok(((version, ..), lists)) = postcard::take_from_bytes::<(u32, i32, Vec<(i32, Option<u64>)>)>(b) {
             let n = [1, 2, 2, 4, 4].get((version as usize).wrapping_sub(23)).copied().unwrap_or(0);
             if lists.iter().take(n).any(|&b| b != 0) {
@@ -855,7 +857,9 @@ impl Save {
             None => Save21::from_bytes(b)?.into(),
         };
         s.edits.extend(regions);
-        engine::world::known_generation(s.gen)?;
+        if played {
+            engine::world::known_generation(s.gen)?;
+        }
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
         let before = s.dev_heat.0.len();
         let bodies = s.bodies.clone();
@@ -984,7 +988,7 @@ impl Save {
         }
         // (in `snapshot`'s order, so a save read back is the save written)
         edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
-        Save::parse(rest, edits)
+        Save::parse(rest, edits, true)
     }
 }
 
@@ -1078,8 +1082,9 @@ mod tests {
         }
     }
 
+    /// A save read in any layout and of any generation (`Save::parse`): what its older layouts held.
     fn load(b: &[u8]) -> Result<Save21, String> {
-        Save::from_bytes(b).map(Save21::from)
+        Save::parse(b, Vec::new(), false).map(Save21::from)
     }
 
     /// 22 keeps every body in a list (0163-n-bodies): three bodies read back as written, and its bytes are not
@@ -1180,7 +1185,7 @@ mod tests {
 
     fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {
         let b = Block { body: 0, face: 1, pos: IVec3::new(3, 4, 5) };
-        Save21 { version, seed: 9, planet_n: 256, moon_n: 32, blocks, edits: vec![(b, 0)], players: Vec::new(), water: Vec::new(), made: 0, removed: 0, sea_extra: 0, tick: 7, map: Some(0x5eed), air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: Held { items: if version >= 13 { ITEMS.table() } else { Vec::new() }, piles: Vec::new(), taken: Vec::new(), furnaces: Vec::new() }, gen: 0 }
+        Save21 { version, seed: 9, planet_n: 256, moon_n: 32, blocks, edits: vec![(b, 0)], players: Vec::new(), water: Vec::new(), made: 0, removed: 0, sea_extra: 0, tick: 7, map: Some(0x5eed), air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: Held { items: if version >= 13 { ITEMS.table() } else { Vec::new() }, piles: Vec::new(), taken: Vec::new(), furnaces: Vec::new() }, gen: engine::world::GENERATION }
     }
 
     /// A hurt player in the vitals' layout of 16 and older, and the vitals it loads with: the same, thirst full.
@@ -1234,7 +1239,7 @@ mod tests {
         assert_eq!((engine::world::deep_layers(n), engine::world::deep_layers(m)), (146, 0));
         let at = |body: u16, z: i32| Block { body, face: 1, pos: IVec3::new(3, 4, z) };
         let col = engine::liquid::Col::new(0, 1, 3, 4);
-        let mut s = Save21 { planet_n: n, moon_n: m, edits: vec![(at(0, 70), 0), (at(1, 70), 0)], water: vec![(col, vec![(60, 62, 5), (70, engine::liquid::OPEN, 0)])], ..save(9, registry()) };
+        let mut s = Save21 { planet_n: n, moon_n: m, edits: vec![(at(0, 70), 0), (at(1, 70), 0)], water: vec![(col, vec![(60, 62, 5), (70, engine::liquid::OPEN, 0)])], gen: 0, ..save(9, registry()) };
         let mut bytes = s.to_bytes();
         let n = bytes.len();
         assert_eq!(bytes.split_off(n - 9), vec![0; 9], "a 9 has no `luna` (a None's one byte), `rain` (three: none, none, 0), `held` (four empty lists) nor `mantle` (false)");
@@ -1549,9 +1554,22 @@ mod tests {
     #[test]
     fn a_world_of_a_newer_generation_is_refused_with_update_the_game() {
         let newer = engine::world::GENERATION + 1;
-        let e = load(&Save21 { gen: newer, ..save(VERSION, registry()) }.to_bytes()).expect_err("a newer generation refused");
+        let e = Save::from_bytes(&Save21 { gen: newer, ..save(VERSION, registry()) }.to_bytes()).expect_err("a newer generation refused");
         assert!(e.contains(&format!("generation {newer}")) && e.contains("update the game"), "{e}");
         assert!(engine::world::known_generation(engine::world::GENERATION).is_ok());
+    }
+
+    /// A save of a generation before `world::OLDEST` (ADR 0470: its maps are no longer baked) is refused with words, in
+    /// this layout and in a 21's, which read as before; the oldest generation played still loads.
+    #[test]
+    fn a_world_of_a_dropped_generation_is_refused_made_by_an_older_build() {
+        use engine::world::OLDEST;
+        for s in [Save21 { gen: OLDEST - 1, ..save(VERSION, registry()) }, Save21 { version: 21, gen: 4, ..save(21, registry()) }] {
+            let gen = s.gen;
+            assert!(load(&s.to_bytes()).is_ok(), "the layout of {} reads", s.version);
+            assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap_err(), format!("made by an older build: generation {gen} is no longer played"));
+        }
+        assert_eq!(Save::from_bytes(&Save21 { gen: OLDEST, ..save(VERSION, registry()) }.to_bytes()).unwrap().gen, OLDEST);
     }
 
     /// 19 keeps each player's journal (draft ADR journal-data); an 18 loads its players as they were with every

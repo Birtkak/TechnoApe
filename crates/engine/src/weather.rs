@@ -687,10 +687,9 @@ mod tests {
     /// it handed never changes. A column hands at most the rain's part (1 - BASE) of its land's runoff.
     #[test]
     fn the_runoff_feeds_the_reaches_and_the_air_ledger_holds() {
-        // on the map of version 7 (54-day year) it was tuned on, and on version 8's (real gravity's year), whose first
-        // 2000 ticks rain on fewer reaches: the ledger holds on both
-        for (gen, reaches) in [(7, 3), (crate::world::REAL, 1)] {
-        let map = crate::bake::get_at(7, 1536, gen);
+        // (tuned on the maps of versions 7 and 8, dropped by ADR 0470; on today's)
+        for (gen, reaches) in [(crate::world::GENERATION, 1)] {
+        let map = crate::bake::shared(5, 1536);
         let mut w = Weather::new(map.climate.as_ref().unwrap(), None, map.year()).unwrap().feeding(&map);
         assert!(w.split.iter().all(|c| c.iter().map(|&(_, f)| f as u64).sum::<u64>() as f64 <= (1.0 - BASE) * 65536.0 + 1.0));
         let start = w.ledger();
@@ -960,7 +959,7 @@ mod tests {
     /// shortcut: the forces' bake against their live year is not checked; on an 8 km planet, a day's run.
     #[test]
     fn the_bakes_rain_is_a_year_of_live_weather_in_every_biome() {
-        let (rows, _) = rain_check(&crate::bake::get_at(5, 256, crate::world::WATER_CYCLE), 100);
+        let (rows, _) = rain_check(&crate::bake::Map::bake_with(5, 256, &crate::bake::land::Params::before_forces()), 100);
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         eprintln!("{rows:?}");
         assert!(rows.len() >= 4, "biomes seen: {rows:?}");
