@@ -208,6 +208,8 @@ struct Edge {
     north: f32,
     /// how much of the band wind per layer the ground lets through
     gate: [f32; LAYERS],
+    /// the thinner of its two columns' layers, per layer (`carry`'s face height)
+    t: [f32; LAYERS],
 }
 
 pub struct Air {
@@ -447,7 +449,8 @@ impl Air {
                 gate[0] = 1.0 / (1.0 + (ga - gb).abs() / p.block_m);
                 let (ta, tb) = (thick[a as usize * LAYERS + 1], thick[b as usize * LAYERS + 1]);
                 gate[1] = (ta.min(tb) / (p.tops[1] - p.tops[0])).clamp(0.2, 1.0);
-                Edge { a, b, normal: along, width, phi: phi as f32, east: e.dot(along) as f32, north: nn.dot(along) as f32, gate }
+                let t = std::array::from_fn(|k| thick[a as usize * LAYERS + k].min(thick[b as usize * LAYERS + k]));
+                Edge { a, b, normal: along, width, phi: phi as f32, east: e.dot(along) as f32, north: nn.dot(along) as f32, gate, t }
             })
             .collect();
         let mut deg = vec![0u32; n + 1];
@@ -1234,13 +1237,12 @@ impl Air {
 
     /// `carry`'s share of its donor's volume edge e moves in layer k, its wind there `wind`.
     fn frac_of(&self, e: usize, k: usize, wind: f32, dt: f32) -> f32 {
-        let (vol, thick) = (&self.vol, &self.thick);
+        let vol = &self.vol;
         let e = &self.edges[e];
         // the momentum step keeps the wind ungated: the ground's gate blocks its share here (the bands' is in the wind)
         let u = if self.p.momentum { wind * e.gate[k] } else { wind };
         let d = if u >= 0.0 { e.a } else { e.b } as usize;
-        let t = thick[e.a as usize * LAYERS + k].min(thick[e.b as usize * LAYERS + k]);
-        u.abs() * dt * e.width * t / vol[d * LAYERS + k]
+        u.abs() * dt * e.width * e.t[k] / vol[d * LAYERS + k]
     }
 
     /// The column an edge layer's wind (index e * 4 + k) takes from.
