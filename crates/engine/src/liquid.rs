@@ -263,6 +263,8 @@ struct GenAt {
     /// The step under way, counted from 1; 0 outside a step (and under `slow_walks`): nothing kept is read.
     step: u64,
     steps: u64,
+    /// `Ground::tide_key` of the last step: while it holds, `steps` stays and the tide kept is read on.
+    key: Option<(i64, u64)>,
 }
 
 pub trait Ground {
@@ -341,6 +343,11 @@ pub trait Ground {
     /// time the ground was taken at; 0 for a ground that never changes).
     fn moment(&self) -> i64 {
         0
+    }
+    /// What `at_tide`'s answers hang on besides the column: under the same key the same answers, so a step reads the
+    /// tide a column was given in an earlier one (`gen_of`). None: asked again each step.
+    fn tide_key(&self) -> Option<(i64, u64)> {
+        None
     }
     /// The tide's equilibrium in column `c` at this moment, units over the mean: the height the tidal potential of
     /// the bodies' real positions puts water at rest at (0177's formula; `sky::Tide::at`). Water flows by its head
@@ -3132,7 +3139,11 @@ impl Liquids {
 
     /// One step of 1/60 s for every awake node.
     pub fn step(&mut self, g: &impl Ground) {
-        self.gen_at.steps += 1;
+        // (the tide of a column was asked again each step: a third of `open_ends`, which was 40 % of a soak's water)
+        let key = g.tide_key();
+        if key.is_none() || key != self.gen_at.key {
+            (self.gen_at.steps, self.gen_at.key) = (self.gen_at.steps + 1, key);
+        }
         self.gen_at.step = self.gen_at.steps;
         #[cfg(test)]
         if self.slow_walks {
