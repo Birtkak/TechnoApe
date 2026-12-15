@@ -129,7 +129,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = DESERT_HILLS;
+pub const GENERATION: u8 = NESTED_WATER;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -242,6 +242,9 @@ pub const DESERT_HILLS: u8 = 32;
 /// lies at least `ground::DEEP_DRY` under the ground away from open water and wetland, and caves are made dry. (The
 /// desert hills' own number: the same day.)
 pub const DEEP_TABLE: u8 = 32;
+/// The generation of the water table solved coarse to fine (ADR 0465, Terra's map version 24). A world of generation
+/// 32 plays on a map of version 23.
+pub const NESTED_WATER: u8 = 33;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
