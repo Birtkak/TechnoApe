@@ -36,6 +36,7 @@ impl Server {
                     self.tiles_asked.insert(key, tick);
                     let body = body.clone();
                     rayon::spawn(move || {
+                        engine::zone!("tile job");
                         body.tile(face as u8, 0, x, y);
                     });
                 }

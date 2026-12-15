@@ -18,6 +18,7 @@ macro_rules! println {
 
 pub mod atmos;
 pub mod bake;
+pub mod prof;
 pub mod biomes;
 pub mod blocks;
 pub mod bodies;
