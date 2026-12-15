@@ -416,6 +416,7 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
             // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
             let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot(r.2 - sj);
             let streams: Vec<&(usize, f64, f64, f64)> = match ring {
+                _ if kind.shape != Shape::Gravel => Vec::new(),
                 Some([lo, hi]) => rivers.iter().filter(|r| r.0 == sf && (lo..hi).contains(&from(r))).collect(),
                 None => rivers.iter().collect(),
             };

@@ -7544,7 +7544,12 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
+    // (the rest state lands at its tick only if done: both wait for theirs, so both land at the same tick)
+    let done = |x: &Server| x.seas.iter().flat_map(|q| &q.spin).all(|(j, ..)| j.is_finished());
     for _ in 0..=2 * FAR_TICKS + FAR_TICKS / 2 {
+        while !done(&s) || !done(&t) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         s.tick();
         t.tick();
     }
