@@ -406,6 +406,8 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
         let scale = (n / crate::bodies::columns(kind.body, 6144) as f64).powi(2);
         let want = if kind.count == 0 || kind.deep() && b.mantle == 0 || kind.body != me { 0 } else { ((kind.count as f64 * scale).round() as u32).max(1) };
         let mut rng = Rng(seed ^ 0x0e0e ^ (k as u64) << 40);
+        // the dry bed's own draws: the kind's own stream stays as it was, so the other kinds' bodies never follow the spawn
+        let mut dry_rng = Rng(seed ^ 0xd7be ^ (k as u64) << 40);
         let (a, w, h) = kind.shape.axes(kind.blocks as f64);
         let (mut placed, mut tries) = (0, 0);
         while placed < want && tries < want * 600 {
@@ -420,12 +422,15 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
                 Some([lo, hi]) => rivers.iter().filter(|r| r.0 == sf && (lo..hi).contains(&from(r))).collect(),
                 None => rivers.iter().collect(),
             };
+            // (generation 32 on, the newest when this came: older worlds keep their ground to the bit)
+            let dry = kind.shape == Shape::Gravel && ring.is_some() && streams.is_empty() && b.gen >= crate::world::DESERT_HILLS;
+            let rng = if dry { &mut dry_rng } else { &mut rng };
             let (face, i, j, angle) = match (kind.shape, ring) {
                 (Shape::Gravel, _) if !streams.is_empty() => {
                     let r = streams[(rng.f() * streams.len() as f64) as usize % streams.len()];
                     (r.0, r.1, r.2, r.3)
                 }
-                (Shape::Gravel, None) => {
+                (Shape::Gravel, _) if !dry => {
                     tries += 400;
                     continue;
                 }
