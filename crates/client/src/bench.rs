@@ -98,9 +98,25 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             let b = &w.bodies[i];
             let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
             let ahead = (r - up * r.dot(up)).normalize();
-            let (yaw, pitch) = (a.get("yaw", 0f64).to_radians(), a.get("pitch", 0f64).to_radians());
+            // a film's moves, over the run: yaw2=, pitch2= and eye2= where the head ends (a pan, a tilt, a crane),
+            // move=ahead,right the metres the eye glides along yaw='s heading, level with where it began
+            let s = move_share(t, warm, q, a.get("ease", 0) == 1);
+            let to = |k: &str, k2: &str, d: f64| { let v0: f64 = a.get(k, d); v0 + (a.get(k2, v0) - v0) * s };
+            let (yaw, pitch, eye) = (to("yaw", "yaw2", 0.0).to_radians(), to("pitch", "pitch2", 0.0).to_radians(), to("eye", "eye2", 1.7));
+            let ground = b.top(up) - crate::stand_depth(a, b, up);
+            let mv: Vec<f64> = a.s("move", "").split(',').filter_map(|v| v.parse().ok()).collect();
+            let (up, ahead) = match mv[..] {
+                [f, r] if f != 0.0 || r != 0.0 => {
+                    let y0 = a.get("yaw", 0f64).to_radians();
+                    let head = ahead * y0.cos() + up.cross(ahead) * y0.sin();
+                    let m = head * f + head.cross(up) * r;
+                    let turn = glam::DQuat::from_axis_angle(up.cross(m).normalize(), m.length() * s / (ground + eye));
+                    (turn * up, turn * ahead)
+                }
+                _ => (up, ahead),
+            };
             // depth=m (or floor=k): stand that far under the ground (place= digs the room, ADR 0152)
-            let pos = b.centre + up * (b.top(up) - crate::stand_depth(a, b, up) + a.get("eye", 1.7));
+            let pos = b.centre + up * (ground + eye);
             let fwd = match a.s("look", "").as_str() {
                 // the other body's centre, now, in this body's frame
                 l if engine::bodies::find(l).is_some_and(|j| j < w.bodies.len()) => {
@@ -119,6 +135,108 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             Pose { pos, fwd, up }
         }
     }
+}
+
+/// film=file (the cinematic's footage): every frame whole, `film_fps=` a second (30). The frame thread renders a
+/// frame a tick (frame.rs) and copies it to one of these buffers, as a clip's frame is (ADR 0228); the film's
+/// thread reads it once the GPU is done and writes it raw to `<file>.raw` (8 MB a frame at 1080p: a pipe to an
+/// encoder took 27 ms a frame and lost ticks, the disk's cache takes it in 2). A tick with no frame (a slow
+/// frame, or no buffer free) gets the next frame twice, so the film keeps the run's time. At the run's end ffmpeg
+/// (`ffmpeg=` its path, else the PATH's) encodes the file by `film_enc=` and the raw one is removed.
+pub(crate) struct Film {
+    slots: Vec<(wgpu::Buffer, Arc<AtomicBool>)>,
+    tx: Option<std::sync::mpsc::Sender<(u64, wgpu::Buffer, Arc<AtomicBool>)>>,
+    done: Option<std::thread::JoinHandle<(u64, bool, [f64; 2])>>,
+    skipped: u32,
+}
+
+impl Film {
+    pub(crate) fn start(a: &Args, fps: f64, bgra: bool) -> Film {
+        let (tx, rx) = std::sync::mpsc::channel::<(u64, wgpu::Buffer, Arc<AtomicBool>)>();
+        let (path, enc) = (a.s("film", "out/film.mp4"), a.s("film_enc", "-c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p"));
+        let raw = format!("{path}.raw");
+        let mut cmd = std::process::Command::new(a.s("ffmpeg", "ffmpeg"));
+        cmd.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", if bgra { "bgra" } else { "rgba" }]);
+        cmd.args(["-s", &format!("{}x{}", w(), h()), "-r", &fps.to_string(), "-i", &raw]);
+        cmd.args(enc.split_whitespace()).arg(&path);
+        let (row, wide, high) = (row_bytes() as usize, w() as usize * 4, h() as usize);
+        let done = std::thread::spawn(move || {
+            use std::io::Write;
+            let Ok(mut file) = std::fs::File::create(&raw).map_err(|e| eprintln!("[technoape] film: {raw}: {e}")) else { return (0, false, [0.0; 2]) };
+            let (mut first, mut n, mut px) = (None, 0u64, Vec::with_capacity(wide * high));
+            // this thread's seconds reading the frames and writing them out
+            let mut spent = [0.0; 2];
+            for (tick, buf, free) in rx {
+                let t0 = Instant::now();
+                px.clear();
+                {
+                    let data = buf.slice(..).get_mapped_range().unwrap();
+                    for y in 0..high {
+                        px.extend_from_slice(&data[y * row..y * row + wide]);
+                    }
+                }
+                buf.unmap();
+                free.store(true, Ordering::Release);
+                spent[0] += t0.elapsed().as_secs_f64();
+                let t0 = Instant::now();
+                for _ in 0..film_copies(tick - *first.get_or_insert(tick), n) {
+                    n += 1;
+                    // (a write that fails, a full disk: the encoder then says so of the short file)
+                    let _ = file.write_all(&px);
+                }
+                spent[1] += t0.elapsed().as_secs_f64();
+            }
+            drop(file);
+            let ok = cmd.status().map_err(|e| eprintln!("[technoape] film: ffmpeg did not start: {e}")).is_ok_and(|s| s.success());
+            let _ = std::fs::remove_file(&raw);
+            (n, ok, spent.map(|s| s * 1e3 / n.max(1) as f64))
+        });
+        Film { slots: Vec::new(), tx: Some(tx), done: Some(done), skipped: 0 }
+    }
+
+    /// The buffer this frame copies to, if one is free: with all 8 in flight the frame is skipped, never waited for.
+    pub(crate) fn due(&mut self, device: &wgpu::Device) -> Option<usize> {
+        let i = self.slots.iter().position(|s| s.1.load(Ordering::Acquire)).or_else(|| {
+            (self.slots.len() < 8).then(|| {
+                self.slots.push((crate::gpu::capture_buf(device), Arc::new(AtomicBool::new(true))));
+                self.slots.len() - 1
+            })
+        });
+        match i {
+            Some(i) => self.slots[i].1.store(false, Ordering::Release),
+            None => self.skipped += 1,
+        }
+        i
+    }
+
+    pub(crate) fn buf(&self, i: usize) -> &wgpu::Buffer {
+        &self.slots[i].0
+    }
+
+    /// After the submit that copied tick `tick`'s frame into slot `i`: map it; the film's thread gets it once the GPU is done.
+    pub(crate) fn sent(&self, i: usize, tick: u64) {
+        let (Some(tx), (buf, free)) = (self.tx.clone(), self.slots[i].clone()) else { return };
+        self.slots[i].0.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            if r.is_ok() {
+                let _ = tx.send((tick, buf, free));
+            } else {
+                free.store(true, Ordering::Release);
+            }
+        });
+    }
+}
+
+/// How often the frame of a film's tick `k` (from its first, 0) is written, `n` frames written before it: once
+/// on time, more after ticks that got no frame, so frame k always shows tick k.
+pub(crate) fn film_copies(k: u64, n: u64) -> u64 {
+    (k + 1).saturating_sub(n)
+}
+
+/// A stand run's camera move at time t (a film's dolly, crane and pan): how far through it is, 0 to 1 over the
+/// run after its warm-up, at a steady speed (`ease=1`: slow in and out).
+pub(crate) fn move_share(t: f64, warm: f64, q: f64, ease: bool) -> f64 {
+    let s = ((t - warm) / (30.0 * q)).clamp(0.0, 1.0);
+    if ease { smooth(s) } else { s }
 }
 
 /// The yaw and pitch (degrees) of run=stand that look along `fwd` from a spot whose up is `up`.
@@ -509,6 +627,13 @@ impl App {
                 _ => eprintln!("[technoape] gif {path}: not written in 120 s"),
             }
         }
+        if let Some(mut f) = self.film.take() {
+            // the frames in flight first, then the encoding
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            f.tx = None;
+            let (n, ok, [read, wrote]) = f.done.take().and_then(|d| d.join().ok()).unwrap_or((0, false, [0.0; 2]));
+            eprintln!("[technoape] film {} ({n} frames, {} ticks without a buffer; a frame read in {read:.1} ms, written in {wrote:.1} ms{})", a.s("film", ""), f.skipped, if ok { "" } else { ", ffmpeg failed" });
+        }
         if !self.sheet.is_empty() {
             let cols = 6.min(self.sheet.len() as u32);
             let rows = (self.sheet.len() as u32 + cols - 1) / cols;
@@ -550,6 +675,30 @@ pub(crate) fn sky_time(run: &str, shot: bool, time0: f64, t: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A film keeps the run's time: a frame a tick, the ticks that got none made up by the next, none twice.
+    #[test]
+    fn a_film_keeps_time() {
+        assert_eq!(film_copies(0, 0), 1, "the first frame");
+        assert_eq!(film_copies(1, 1), 1, "on time");
+        assert_eq!(film_copies(4, 2), 3, "ticks 2 and 3 got no frame: tick 4's is written for them too");
+        assert_eq!(film_copies(1, 2), 0, "a tick written already");
+        // a run of uneven ticks ends with a frame a tick
+        let mut n = 0;
+        for k in [0, 1, 2, 5, 6, 9, 10, 11, 29] {
+            n += film_copies(k, n);
+        }
+        assert_eq!(n, 30);
+    }
+
+    /// A stand run's move starts after the warm-up and ends with the run.
+    #[test]
+    fn a_move_spans_the_run() {
+        assert_eq!(move_share(2.0, 3.0, 0.5, false), 0.0);
+        assert!((move_share(3.0 + 7.5, 3.0, 0.5, false) - 0.5).abs() < 1e-12);
+        assert_eq!(move_share(99.0, 3.0, 0.5, true), 1.0);
+        assert!(move_share(3.0 + 1.5, 3.0, 0.5, true) < 0.1, "eased: slow at first");
+    }
 
     /// `sheet=` with an extension no image format has (bugs/2026-12-01_14-46-59-crash) is written as a PNG, not a panic.
     #[test]
