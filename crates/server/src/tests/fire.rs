@@ -364,7 +364,8 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
 /// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
 /// from a campfire in freezing winter air (winter, laid 13 K colder: the spot seed 5 gives is some 3 K colder again since the desert hills, and from -18 C down a campfire a metre off does not hold the core) loses body heat before it is lit; once the near gas
 /// over the fire has warmed the air beside it, the server's own felt temperature at the ape's eye reads that air and
-/// the core stops falling. The gas's ledger closes.
+/// the fire's light, and the core falls slower. (It held until 2026-12-15, when the flame sent out 50 kW of light from a
+/// 20 kW fire: real physics, a small fire does not hold a bare ape at -16 C.) The gas's ledger closes.
 #[test]
 fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     use engine::furnace::FUEL;
@@ -393,8 +394,8 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     wait(&mut s, 1.0);
     let felt = |s: &Server| s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
     let rate = |s: &Server| s.clients[0].core.rate(felt(s), 0.0);
-    let cold = felt(&s);
-    assert!(cold < 0.0 && rate(&s) < 0.0, "freezing, the core falling: {cold:.1} C");
+    let (cold, fall) = (felt(&s), rate(&s));
+    assert!(cold < 0.0 && fall < 0.0, "freezing, the core falling: {cold:.1} C");
     l.send(ToServer::Use(at));
     s.tick();
     feed(&mut s, &l, 0, at, "oak log", 2, FUEL as u16);
@@ -405,7 +406,7 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     eprintln!("freezing {cold:.1} C felt; beside the fire {:.1} C felt, the air {air:.1} C", felt(&s));
     assert!(s.gas.closes(), "the gas's ledger");
     assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
-    assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
+    assert!(felt(&s) > cold + 1.0 && rate(&s) > fall, "beside the fire the core falls slower: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
 
 /// What one campfire beside a player costs the near gas, in the open, under a roof and in a closed room (`PLACE=` one of
