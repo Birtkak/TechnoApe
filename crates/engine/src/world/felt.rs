@@ -22,6 +22,12 @@ pub const RAY_REACH: f64 = 48.0;
 /// The emissivity a burning open fire's cell is seen with (ADR 0251): a wood fire's flame and embers fill little of
 /// its cell and its flame is thin, so a cell of it radiates about a third of a black body at the fire's heat.
 pub const FLAME_EPS: f64 = 0.3;
+/// The share of a wood fire's heat release that leaves as radiation (SFPE Handbook, Tewarson: about 0.3 for wood and
+/// most solid fuels; the rest rises with the hot gas). An open furnace's flame radiates no more than this share of its
+/// `hrr`: at `FLAME_EPS` a campfire's cell at 600 C sent out 50 kW of light from a 20 kW fire.
+pub const RADIANT_FRACTION: f64 = 0.3;
+/// The faces of a flame's cell standing on the ground that radiate, m2 (its top and four sides).
+pub const FLAME_AREA: f64 = 5.0;
 /// The cells one ray looks at, at most (48 m across the grid's three axes takes up to 83).
 pub const RAY_CELLS: u64 = 96;
 /// The cells the client's rays look at in one frame, at most (`World::march`): a full set takes a few dozen frames.
@@ -254,8 +260,8 @@ impl World {
             None => self.block(cell),
         };
         // a burning open fire's flame (ADR 0251), at its furnace's top heat
-        if let Some(t) = self.flame_heat(cell, m) {
-            return Seen::Glow(t, FLAME_EPS);
+        if let Some((t, eps)) = self.flame_heat(cell, m) {
+            return Seen::Glow(t, eps);
         }
         // a burning cell's flame (fire that spreads, ADR 0286)
         if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
@@ -433,13 +439,18 @@ impl World {
 
     /// The heat of the flame on cell b holding block m, C, while it burns (`World::fires`): an open fire's furnace top
     /// (ADR 0251), a cell of fire that spreads the fire block's (it keeps its block, ADR 0286); a closed furnace none.
-    fn flame_heat(&self, b: Block, m: u16) -> Option<f64> {
+    /// With the emissivity its rays see it with: an open furnace's no more than `RADIANT_FRACTION` of its `hrr` sent
+    /// out over `FLAME_AREA`.
+    fn flame_heat(&self, b: Block, m: u16) -> Option<(f64, f64)> {
         if self.fires.is_empty() || !self.fires.contains(&b) {
             return None;
         }
         match crate::recipes::RECIPES.furnace(m) {
-            Some(f) => f.open.then_some(f.top as f64),
-            None => Some(BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64)),
+            Some(f) => f.open.then(|| {
+                let t = f.top as f64;
+                (t, (RADIANT_FRACTION * f.hrr / (SIGMA * (t + 273.15).powi(4) * FLAME_AREA)).min(FLAME_EPS))
+            }),
+            None => Some((BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64), FLAME_EPS)),
         }
     }
 
@@ -454,7 +465,7 @@ impl World {
     /// its freeze point.
     pub fn block_temp(&self, b: Block, live: Option<f64>) -> f64 {
         let m = self.block(b);
-        if let Some(t) = self.flame_heat(b, m) {
+        if let Some((t, _)) = self.flame_heat(b, m) {
             return t;
         }
         let hot = self.dev_hot.get(&b).copied();
@@ -785,7 +796,7 @@ mod tests {
     }
 
     /// ADR 0251: a burning cooking fire warms who sits by it, its flame seen by the rays at the fire's top heat; out,
-    /// it is a stone like any other. Two metres off it is felt, ten off hardly.
+    /// it is a stone like any other. Two metres off it is felt (a 20 kW fire's 6 kW of light: a few degrees), ten off hardly.
     #[test]
     fn a_burning_campfire_warms_who_sits_by_it() {
         let mut w = lava_world();
@@ -803,8 +814,41 @@ mod tests {
         let out = time(&w);
         w.fires = fire_set;
         eprintln!("by a campfire: 2 m {cold2:.1} -> {warm2:.1} C, 10 m {cold10:.1} -> {warm10:.1} C; a whole felt {out:.0} us, {lit:.0} us with a fire burning");
-        assert!(warm2 - cold2 > 5.0 && warm2 < 60.0, "two metres off: {cold2} -> {warm2}");
+        assert!(warm2 - cold2 > 2.0 && warm2 - cold2 < 10.0, "two metres off: {cold2} -> {warm2}");
         assert!(warm10 - cold10 < 2.0, "ten off: {cold10} -> {warm10}");
+    }
+
+    /// The developer, 2026-12-15: ten minutes working 1.6 m from a campfire gave heat stroke. A real 20 kW wood fire
+    /// sends out about a third of that as light (`RADIANT_FRACTION`), so at 1.6 m it is a few degrees warmer and never
+    /// harms; nearer warmer still. (Its edge hurts by the feet in it and the near gas's plume, the server's, not here.)
+    #[test]
+    fn ten_minutes_by_a_campfire_warm_but_never_harm_at_a_working_distance() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let fire = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32))) };
+        w.set_block(fire, BLOCKS.id("campfire"));
+        w.fires.insert(fire);
+        let (c0, c1) = (eye(&w, fire, 0, 0, 1.6), eye(&w, fire, 1, 0, 1.6));
+        // d m from the fire's middle, along the ground, the eye 1.6 m up
+        let at = |d: f64| w.felt(c0 + (c1 - c0) * d, Some(10.0)).temp;
+        let ten_min = |felt: f64| {
+            let (mut v, mut k) = (crate::vitals::Vitals::default(), crate::vitals::Core::default());
+            let mut hurt_at = None;
+            for s in 0..(600.0 / crate::phys::DT) as usize {
+                v.expose(&mut k, Some(felt), 0.0, "ape");
+                if hurt_at.is_none() && v.health < crate::vitals::MAX {
+                    hurt_at = Some(s as f64 * crate::phys::DT);
+                }
+            }
+            (k.c, v.health, hurt_at)
+        };
+        let rows: Vec<(f64, f64, f64, u8, Option<f64>)> = [0.5, 1.0, 1.6, 3.0].iter().map(|&d| { let f = at(d); let (c, h, t) = ten_min(f); (d, f, c, h, t) }).collect();
+        eprintln!("by a campfire, ten minutes (m, felt C, core C, health, first hurt s): {rows:.1?}");
+        let row = |d: f64| rows.iter().find(|r| r.0 == d).unwrap();
+        assert!(rows.iter().all(|r| r.3 == crate::vitals::MAX), "never harms by its light alone: {rows:.1?}");
+        assert!(row(1.6).1 > 13.0 && row(1.6).1 < 20.0, "1.6 m a few degrees warmer than the air's 10: {rows:.1?}");
+        assert!(rows.windows(2).all(|w| w[0].1 > w[1].1), "warmer the nearer: {rows:.1?}");
     }
 
     /// bugs/2026-11-30_19-02-41: a burning log read the night air's 3 C on the look-at panel; a cell alight reads its
