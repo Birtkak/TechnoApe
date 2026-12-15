@@ -996,11 +996,12 @@ grassland; Luna, Mars and the giant are a new world's, baked as usual.
 
 ## The water table's solve
 
-### The water table solved coarse to fine, red-black on the pool (map version 24) [0465, 2026-12-15]
+### The water table solved coarse to fine, by colours on the pool (map version 24) [0465, 2026-12-15]
 The table's solve (`ground::table`, 160 cells a face edge) runs on 20, 40, 80 and then 160 cells, each grid
-started from the coarser one's heads, in red-black order on every thread (each colour's cells from the heads as
-they stood before its pass: the same bits on any number of threads), over-relaxed at 1.6, to 3e-4 m by the
-balance. Its time on the 1536 planet went from 53 s to 7 s, on the 4 km planet from 21.5 s to 5.8 s; on a
+started from the coarser one's heads, colour by colour on every thread (a greedy colouring of the grid's cells, no two
+neighbours alike, across the cube's folded edges too: a checkerboard there gave neighbours one colour and stalled
+the 768 planet; each colour's cells from the heads as they stood before its pass: the same bits on any number of threads), over-relaxed at 1.6, to 3e-4 m by the
+balance. Its time on the 1536 planet went from 53 s to 7 s, on the 4 km planet from 21.5 s to 3.5 s; on a
 test cube it rests 1.9 cm from the exact rest (the one-grid solve 5 mm), under a fiftieth of a block. Map
 version 24, the worlds of generation 33 (`world::NESTED_WATER`); generation 32 keeps version 23 and its one-grid solve
 (`Map::bake_v23`).
