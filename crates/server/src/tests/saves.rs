@@ -1,4 +1,4 @@
-//! Incremental saves (draft ADR, `save::Regions`): a header and one file per region of edits, only changed regions
+//! Incremental saves (ADR 0466, `save::Regions`): a header and one file per region of edits, only changed regions
 //! written again.
 use super::*;
 
@@ -50,6 +50,23 @@ fn an_autosave_writes_again_only_the_regions_whose_edits_changed() {
     let third = region_files(&path);
     assert_eq!(third, first.intersection(&second).cloned().collect(), "only the untouched region's first file is left");
     assert_eq!(loaded(&path), (s.world.hash(), s.snapshot().edits));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A region save read and written whole (F9's `world.sav`, the review) is one file that loads alone, away from its
+/// regions folder.
+#[test]
+fn a_region_save_kept_as_one_file_loads_without_its_regions() {
+    let (mut s, _links) = server_with(0);
+    let dir = temp_dir("one-file");
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.world.set_block(Block { body: 0, face: 0, pos: glam::IVec3::new(10, 10, 200) }, BLOCKS.id("stone"));
+    s.save_now();
+    let copy = dir.join("bug").join("world.sav");
+    Save::read(&path).unwrap().write(&copy).unwrap();
+    assert!(!copy.with_extension("regions").exists());
+    assert_eq!(loaded(&copy), (s.world.hash(), s.snapshot().edits));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

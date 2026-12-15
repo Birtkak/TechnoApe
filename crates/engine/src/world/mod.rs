@@ -879,7 +879,7 @@ pub struct World {
     /// Edits bucketed by level 0 chunk; value = material that replaces the generated one.
     pub edits: FxMap<Key, FxMap<IVec3, u16>>,
     pub edit_count: usize,
-    /// The chunks whose edits changed since the server's last save took them (incremental saves, draft ADR): only
+    /// The chunks whose edits changed since the server's last save took them (incremental saves, ADR 0466): only
     /// those regions are written again.
     pub touched: std::collections::HashSet<Key, BuildHasherDefault<Fx>>,
     /// The edits that give light, and a number that changes with them: the client's lamps come from here, so

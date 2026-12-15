@@ -993,7 +993,7 @@ const MAGIC: &[u8; 8] = b"TApeRgn1";
 /// Chunks per region edge (a region is 128 m on a side).
 pub const REGION: i32 = 4;
 
-/// A region of edits (incremental saves, draft ADR): a body's face's cube of `REGION`^3 level 0 chunks.
+/// A region of edits (incremental saves, ADR 0466): a body's face's cube of `REGION`^3 level 0 chunks.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Region {
     pub body: u16,
@@ -1013,7 +1013,7 @@ impl Region {
     }
 }
 
-/// An incremental save (draft ADR): the header (the save without its edits), the regions written now, and every
+/// An incremental save (ADR 0466): the header (the save without its edits), the regions written now, and every
 /// region with edits by the number of the save that wrote its file. `<save>` is the header; `<save stem>.regions/`
 /// the region files. Written regions first, the header last, then the files no header names are swept: a crash
 /// anywhere leaves the last whole save.

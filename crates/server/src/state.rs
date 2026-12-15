@@ -468,7 +468,7 @@ impl Server {
         Save { edits, ..self.head() }
     }
 
-    /// An incremental save to `path` (draft ADR, `save::Regions`): the header and only the regions whose edits changed
+    /// An incremental save to `path` (ADR 0466, `save::Regions`): the header and only the regions whose edits changed
     /// since the last one taken here (every region on the first save to `path`, or after a failed one).
     pub fn snapshot_regions(&mut self, path: &Path) -> save::Regions {
         use save::Region;

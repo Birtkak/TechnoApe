@@ -507,7 +507,7 @@ pub struct Server {
     /// The autosave thread still writing, if any: the next save waits for it, as both write one temp file.
     /// Whether it wrote the save whole (a failed one makes the next write every region).
     saving: Option<std::thread::JoinHandle<bool>>,
-    /// The region save on disk (draft ADR, `save::Regions`): its path, the number of the last save and the save that
+    /// The region save on disk (ADR 0466, `save::Regions`): its path, the number of the last save and the save that
     /// wrote each region's file. None until the first save of this run, and after a failed one.
     regions: Option<(std::path::PathBuf, u64, BTreeMap<save::Region, u64>)>,
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).

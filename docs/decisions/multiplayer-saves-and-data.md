@@ -213,7 +213,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 
 ## Saves
 
-- A save holds only what differs from the seed: postcard, a header and region files of edits [0016, draft].
+- A save holds only what differs from the seed: postcard, a header and region files of edits [0016, 0466].
 - Version: `server::save::VERSION` = 22 (`crates/server/src/save.rs`). Version 22 keeps every body's columns and map
   as a list in `data/bodies.toml`'s row order (`bodies: Vec<(i32, Option<u64>)>`) in place of the planet's and the
   moon's; a 21 or older lies on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna
@@ -247,7 +247,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - Players are saved by name, as `Hello` gives it; accounts come with public servers. Players who leave stay in the
   server by name, and a `Hello` with that name brings them back with what they held [0016].
 - How saving runs: the tick thread takes a snapshot every 30 s; a thread serialises and writes it, so a crash keeps the
-  last good save [0016]; the edits go into region files, only changed regions written again (below) [draft].
+  last good save [0016]; the edits go into region files, only changed regions written again (below) [0466].
 - Files: singleplayer for `run=play` saves to `saves/seed-<seed>-planet-<n>.sav` (`save=file` names another,
   `save=0` none) and saves again on quit; the dedicated server saves to `saves/server.sav`. Benchmark runs keep no
   saves [0016].
@@ -256,7 +256,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
   gate [0016].
 - A clean stop: a line `stop` on the server's stdin saves and ends it (end of stdin does not) [0130].
 
-### Incremental saves: a header and one file per region of edits [draft, 2026-12-15]
+### Incremental saves: a header and one file per region of edits [0466, 2026-12-15]
 A save is a header `<save>.sav` and a folder `<save stem>.regions/` of region files, as Minecraft's region files: the
 header is `TApeRgn1` (8 bytes), the region index (postcard `Vec<(Region, u64)>`: each region with edits and the number
 of the save that wrote its file), then the save of this version with no edits, as before. A region (`save::Region`) is
@@ -271,6 +271,9 @@ removed world's folder moves with it. Why: a save rewrote every edit ever made e
 0463). The water, players and the rest stay in the header, written whole.
 Alternatives rejected: one database file (a library, and its own crash rules); regions by column only (a deep dig
 rewrites a whole column's edits).
+An F9 report keeps its world as one single-file save (read and written whole), playable away from the folder. An
+older build cannot read a region save (it calls it an older world): no going back a build on a world. `World::touched`
+also fills where nothing saves (a client, `save=0`, a soak), bounded by the chunks ever edited.
 Open: the water by region, when a world's water makes the header slow.
 
 ## Recordings
@@ -492,7 +495,7 @@ Open: a file the new build dropped stays in the folder; the Tower's address is i
 ## No longer holds
 
 - 0016's "written whole: postcard in one file per world" and "writes `<file>.tmp` and renames it over the save": the
-  edits are in region files, only changed regions written again [draft, incremental saves].
+  edits are in region files, only changed regions written again [0466].
 
 - `Join Tower.bat` [0130]: the friends' launcher compared `version.txt`, took the zip with curl and tar and joined
   with `connect=`; replaced by the game updating itself [0297].
