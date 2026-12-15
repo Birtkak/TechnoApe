@@ -140,7 +140,7 @@ pub(crate) mod tests {
     /// lake's rim and of a pond at the spawn were written for (on hill country seed 2's spawn and crater differ).
     pub(crate) fn live_seed_v11() -> (i32, std::sync::Arc<Map>) {
         static LIVE: std::sync::LazyLock<(i32, std::sync::Arc<Map>)> = std::sync::LazyLock::new(|| {
-            (1..=12).map(|s| (s, std::sync::Arc::new(Map::bake_with(s, 768, &super::super::land::Params::before_hills())))).find(|(_, m)| m.volcanoes.iter().any(|v| v.alive)).expect("a live volcano on a small planet in 12 seeds")
+            (1..=12).map(|s| (s, std::sync::Arc::new(super::super::kept_for_tests(&format!("{s}-768-before-hills"), || Map::bake_with(s, 768, &super::super::land::Params::before_hills()))))).find(|(_, m)| m.volcanoes.iter().any(|v| v.alive)).expect("a live volcano on a small planet in 12 seeds")
         });
         LIVE.clone()
     }
