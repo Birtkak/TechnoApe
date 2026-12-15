@@ -568,18 +568,33 @@ The felt temperature's rays see a burning open furnace's cell at its `top` with 
 `FLAME_AREA` (5 m2, a cell's top and four sides) x sigma T^4, at most `FLAME_EPS` 0.3; so a fire radiates no more than
 a third of what it burns. At `FLAME_EPS` the 20 kW campfire sent out 50 kW of light and working 1.6 m from it read 43 C
 felt in 10 C air, heat stroke within 7 minutes (the developer, 2026-12-15). Now (eye 1.6 m up, air 10 C): 0.5 m 24 C,
-1 m 19 C, 1.6 m 15 C, 3 m 11.5 C felt; no harm by its light. The bare ape a metre from it at -16 C is no longer held
-(the core falls slower); the near gas's warm air (0303) adds little at the eye, as expected: the fire's 14 kW that do
+1 m 19 C, 1.6 m 15 C, 3 m 11.5 C felt; no harm by its light. (These before the amendment below; the eye's numbers.) The near gas's warm air (0303) adds little at the eye, as expected: the fire's 14 kW that do
 not leave as light rise in a plume about 0.3 m wide (Heskestad: some 150 K over the air a metre above the fire, the air's
 own a metre beside it). A cell of spreading fire is held to the same rule by its `fire::HRR` (500 kW, a fully involved
 cubic metre of wood): 150 kW of light, under the `FLAME_EPS` cap, so it reads as before (eye 1.6 m up, air 10 C, ten
 minutes: 1 m 116 C felt and 2 m 59 C, both deadly; 4 m 23 C and 8 m 10 C, harmless). An open furnace that burns
 nothing (`hrr` 0) is no flame to the rays.
-- shortcut: the felt temperature is the eye's; legs at a flame's edge are not hurt by its light, only feet in it and the
+- shortcut: the felt temperature is one point's (the body's middle since the amendment below); legs at a flame's edge are not hurt by its light, only feet in it and the
   plume over it.
 - Standing next to a fire keeps an ape warm in the cold, as a real one does (the developer, 2026-12-15): a bare ape 1 m
   from a campfire in a hard frost holds its core, by the fire's real heat (its size, radiation and the warm air by it),
   not by an exaggeration; 1.6 m from it in mild air is never a stroke.
+- Why it did not, by real numbers (amended 2026-12-15): the rays' model was faithful. A point source of radiant power
+  chi_r Q gives q = chi_r Q / (4 pi R^2) on a surface facing it; 20 kW at chi_r 0.3 is 0.48 kW/m2 at 1 m, and a body takes
+  ERF = alpha f_eff f_p q (0.95 x 0.725 x 0.3, ASHRAE Fundamentals ch. 9), about 100 W/m2, an operative rise of
+  ERF / (h_c + h_r) = 100 / 7 = 14 K at the body's middle: the rays' sphere gave the same within a few K. Two causes:
+  (1) the felt was taken at the eye, 1.6 m up, 1.5 m from a flame centred 0.5 m up when the feet are a metre off: half
+  the flux the trunk gets. ISO 7726 and ASHRAE 55 take a standing person's at 1.1 m (the abdomen): now `FELT_AT` 1.1 m
+  over the feet, the server's (which the core reads), the client's HUD and run line, the bots'. (2) 20 kW (4 to 5 kg of
+  wood an hour) is a small fire, under the 1 to 3 kW/m2 a metre off that a fire people warm themselves at gives; the
+  campfire is now 40 kW (`hrr`, about 9 kg an hour, 12 kW of light, 0.95 kW/m2 at 1 m), so fuel lasts half as long (a
+  log 15 minutes) and it breathes twice the oxygen. Its flame stays the 1 m cell: Heskestad's height for 40 kW on a
+  0.5 m bed is 0.4 m, no taller. The plume's warm air adds little beside the fire (cold air is drawn in to it), as
+  before. No fire-only factor.
+- Now, a bare ape, felt at 1.1 m, an hour (felt C / core C): air -16 C: 0.5 m 38.7 / 39.3, 1 m 11.7 / 37.0, 1.6 m
+  -3.1 / 35.0 (cools), 4 m -14.3 / 34.3 (cools); air 10 C: 0.5 m 58.5 / heat stroke, hurt after 109 s; 1 m 34.0 / 38.1,
+  1.6 m 21.1 / 37.0 (never harmed), 4 m 11.5 / 37.0. A burning log (`fire::HRR`, unchanged), air 10 C, ten minutes:
+  1 m 148 C and 2 m 63 C felt, both deadly; 4 m 23 C and 8 m 10 C, harmless.
 
 ## The journal
 

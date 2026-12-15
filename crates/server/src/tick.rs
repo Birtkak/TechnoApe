@@ -1237,7 +1237,7 @@ impl Server {
                     c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: (c.rad_rate * hour) as f32, storm });
                 }
             }
-            // the felt temperature at the eye (ADR 0296): a set of rays begun every AIR_EVERY ticks, the players
+            // the felt temperature at the body's middle (ADR 0296, 0471): a set of rays begun every AIR_EVERY ticks, the players
             // spread over them, and marched a few a tick from where the eye is then, as the client does (a whole set
             // in one tick was a spike), worked out when its last ray is in, with the live air's temperature there on
             // Terra (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
@@ -1245,7 +1245,7 @@ impl Server {
                 (c.core, c.felt, c.rays) = (vitals::Core::default(), None, Default::default());
             } else if !c.creative && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
                 let t0 = std::time::Instant::now();
-                let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
+                let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * engine::world::FELT_AT;
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
                 let t1 = std::time::Instant::now();
                 if c.rays.done >= engine::world::RAYS {

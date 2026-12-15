@@ -125,6 +125,12 @@ pub(crate) struct Sensed {
     pub(crate) cable: Option<Block>,
 }
 
+/// Where the felt temperature is taken for an eye at `eye`: the standing body's middle under it (`world::FELT_AT`, ADR
+/// 0471), as the server takes it.
+fn felt_point(w: &World, eye: DVec3) -> DVec3 {
+    eye - engine::phys::up(w, eye) * (engine::phys::EYE - engine::world::FELT_AT)
+}
+
 /// A set of rays begun farther than this from the eye, m, is begun again; a whole set from farther than `FORGET_M`
 /// is forgotten (a teleport: the air's alone until a set is whole).
 const RESTART_M: f64 = 8.0;
@@ -466,15 +472,16 @@ impl App {
         // the live air is the home's, where the player stands on it
         let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
+        let body = felt_point(&self.world, p.pos);
         let s = &mut self.sensed;
-        if s.rays.is_some_and(|(at, _)| at.distance(p.pos) > RESTART_M) {
+        if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
         }
-        if s.done.is_some_and(|(at, _)| at.distance(p.pos) > FORGET_M) {
+        if s.done.is_some_and(|(at, _)| at.distance(body) > FORGET_M) {
             s.done = None;
         }
-        let (at, r) = s.rays.get_or_insert((p.pos, engine::world::Rays::default()));
-        self.world.march(p.pos, r, engine::world::FRAME_PROBES);
+        let (at, r) = s.rays.get_or_insert((body, engine::world::Rays::default()));
+        self.world.march(body, r, engine::world::FRAME_PROBES);
         if r.done == engine::world::RAYS {
             s.done = Some((*at, *r));
             s.rays = None;
@@ -490,7 +497,7 @@ impl App {
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
-            s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
+            s.felt = Some(self.world.felt_of(body, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
@@ -514,7 +521,7 @@ impl App {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
-        (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
+        (Some(self.world.felt(felt_point(&self.world, pos), live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
 

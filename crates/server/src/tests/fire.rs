@@ -362,12 +362,12 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
 }
 
 /// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
-/// from a campfire in freezing winter air (winter, laid 13 K colder: the spot seed 5 gives is some 3 K colder again since the desert hills, and from -18 C down a campfire a metre off does not hold the core) loses body heat before it is lit; once the near gas
-/// over the fire has warmed the air beside it, the server's own felt temperature at the ape's eye reads that air and
-/// the fire's light, and the core falls slower. (It held until 2026-12-15, when the flame sent out 50 kW of light from a
-/// 20 kW fire: real physics, a small fire does not hold a bare ape at -16 C.) The gas's ledger closes.
+/// from a campfire in freezing winter air (winter, laid 13 K colder: the spot seed 5 gives is some 3 K colder again since
+/// the desert hills) loses body heat before it is lit; once it burns, the server's own felt temperature at the ape's
+/// middle reads the fire's light and the air the near gas warmed, and the core holds (ADR 0471: standing next to a fire
+/// keeps an ape warm in the cold, by a 40 kW fire's 12 kW of light). The gas's ledger closes.
 #[test]
-fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
+fn an_ape_beside_a_campfire_in_freezing_air_holds_its_core() {
     use engine::furnace::FUEL;
     let (tx, rx) = channel();
     let mut s = Server::baked(256, 128, 5, rx);
@@ -390,6 +390,9 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     }
     let at = Block { pos: under.pos + IVec3::new(1, 0, 1), ..under };
     s.world.set_block(at, BLOCKS.id("campfire"));
+    // (stood on the pad, a metre from the fire's middle: the pole is over the land's height, in the air)
+    let up = phys::up(&s.world, pole);
+    l.send(ToServer::Move { pos: (s.world.block_centre(under) + up * 0.5).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     // (the felt temperature worked out again over the pad, not the land before it)
     wait(&mut s, 1.0);
     let felt = |s: &Server| s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
@@ -407,6 +410,9 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(s.gas.closes(), "the gas's ledger");
     assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
     assert!(felt(&s) > cold + 1.0 && rate(&s) > fall, "beside the fire the core falls slower: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
+    // (held: its rest at least 36.5 C, where the body's pull back to 37 meets the cold's)
+    let held = engine::vitals::Core::default().rate(felt(&s), 0.0);
+    assert!(held >= -0.5 * engine::vitals::BACK, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, {held:.5} C/s at 37", felt(&s));
 }
 
 /// What one campfire beside a player costs the near gas, in the open, under a roof and in a closed room (`PLACE=` one of
