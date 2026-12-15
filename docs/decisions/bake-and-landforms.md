@@ -1002,7 +1002,8 @@ started from the coarser one's heads, in red-black order on every thread (each c
 they stood before its pass: the same bits on any number of threads), over-relaxed at 1.6, to 3e-4 m by the
 balance. Its time on the 1536 planet went from 53 s to 7 s, on the 4 km planet from 21.5 s to 5.8 s; on a
 test cube it rests 1.9 cm from the exact rest (the one-grid solve 5 mm), under a fiftieth of a block. Map
-version 24; version 23 keeps the one-grid solve (`Map::bake_v23`) for the saves that name it.
+version 24, the worlds of generation 33 (`world::NESTED_WATER`); generation 32 keeps version 23 and its one-grid solve
+(`Map::bake_v23`).
 Alternatives rejected: the nested solve to 1e-3 (6.7 cm off), to 1e-4 (the planets' seeping edges swing about
 it: 20,000 sweeps). Open: full multigrid V-cycles would reach millimetres as fast.
 
