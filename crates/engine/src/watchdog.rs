@@ -310,7 +310,26 @@ mod tests {
     /// beating again adds how long it lasted
     #[test]
     fn a_late_beat_writes_a_report() {
-        let root = std::env::temp_dir().join(format!("technoape-watchdog-{}", std::process::id()));
+        // (the whole of it again, up to ten times, with the same limits: on a busy PC the threads' stacks can take over
+        // the 1.2 s; the gate, 2026-12-15)
+        let whole = |m: &String| m.contains("Recovered") && (m.contains("stuck_here") || cfg!(not(all(windows, target_arch = "x86_64"))));
+        let mut md = None;
+        for k in 0..10 {
+            md = late_beat(k);
+            if md.as_ref().is_some_and(whole) {
+                break;
+            }
+        }
+        let md = md.expect("a freeze report");
+        assert!(md.contains("test loop") && md.contains("stuck loop"), "{md}");
+        assert!(md.contains("Recovered"), "{md}");
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        assert!(md.contains("stuck_here"), "the stuck thread's own stack: {md}");
+    }
+
+    /// The report of a loop that beats, stops for 1.2 s and beats once more.
+    fn late_beat(k: usize) -> Option<String> {
+        let root = std::env::temp_dir().join(format!("technoape-watchdog-{}-{k}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let r = root.clone();
         std::thread::Builder::new()
@@ -318,38 +337,21 @@ mod tests {
             .spawn(move || {
                 let b = watch(&r, "test loop", Duration::from_millis(300));
                 b.beat();
-                let _ = stuck_here(&r, "## Stacks"); // no beat until the report is there
+                let _ = stuck_here(); // 1.2 s with no beat
                 b.beat();
-                // beating on until the watchdog has seen it and said so
-                for _ in 0..600 {
-                    if freeze_md(&r).is_some_and(|m| m.contains("Recovered")) {
-                        break;
-                    }
-                    b.beat();
-                    std::thread::sleep(Duration::from_millis(100));
-                }
+                std::thread::sleep(Duration::from_millis(400)); // the watchdog sees it beat again
             })
             .unwrap()
             .join()
             .unwrap();
-        let md = freeze_md(&root).expect("a freeze report");
+        let md = freeze_md(&root);
         let _ = std::fs::remove_dir_all(&root);
-        assert!(md.contains("test loop") && md.contains("stuck loop"), "{md}");
-        assert!(md.contains("Recovered"), "{md}");
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        assert!(md.contains("stuck_here"), "the stuck thread's own stack: {md}");
+        md
     }
 
-    /// Waits for the report to hold `what`, a minute at most: the stacks of a busy PC's threads took over the 1.2 s
-    /// this slept before (the gate, 2026-12-15).
     #[inline(never)]
-    fn stuck_here(root: &Path, what: &str) -> u64 {
-        for _ in 0..600 {
-            if freeze_md(root).is_some_and(|m| m.contains(what)) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+    fn stuck_here() -> u64 {
+        std::thread::sleep(Duration::from_millis(1200));
         std::hint::black_box(1) // not a tail call: this frame stays on the stack
     }
 }

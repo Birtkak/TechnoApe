@@ -1722,17 +1722,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let open = || BTreeMap::from([("furnace".to_string(), MDoc::load("furnace", FURNACE, &pal()).unwrap())]);
         let mut docs = open();
-        assert!(kept(&docs, |_, d| d.dirty()).is_empty(), "nothing unsaved yet");
+        // (unsaved by the list's cache, as the page asks it, the model not open)
+        let (cache, next) = (Shown::default(), Shown::default());
+        assert!(kept(&docs, |n, d| shown(&cache, None, n, d).1).is_empty(), "nothing unsaved yet");
         // an edit, and a new model never saved
         let d = docs.get_mut("furnace").unwrap();
+        d.hist.push((d.m.clone(), d.life.clone(), d.paint.clone()), "Edit");
         d.m.parts[0].pivot = [3.0, 0.0, 4.0];
+        d.rev += 1;
         let edited = d.text();
         assert!(d.dirty());
         let m = d.m.clone();
         docs.insert("post".into(), MDoc { m, life: Life::default(), hist: History::default(), saved: None, rev: 0, old: String::new(), paint: NO_PAINT, paint_saved: None, paint_refused: None });
         let t0 = Instant::now();
         let mut r = Recovery::new(&root, "models", Duration::from_secs(3));
-        assert!(r.keep(t0, || kept(&docs, |_, d| d.dirty())));
+        assert!(r.keep(t0, || kept(&docs, |n, d| shown(&cache, None, n, d).1)));
         // a crash: the next start opens the files as saved and finds the set
         let mut again = open();
         let back = left(&again, Recovery::new(&root, "models", Duration::from_secs(3)).left());
@@ -1744,11 +1748,12 @@ mod tests {
         assert!(again["post"].saved.is_none(), "a new model stays new");
         // what is the file as saved is not offered
         assert!(left(&open(), vec![("furnace.toml".into(), open()["furnace"].text().into_bytes())]).is_empty(), "the file as saved is not offered");
+        assert_eq!(kept(&again, |n, d| shown(&next, None, n, d).1).len(), 2, "what came back is unsaved");
         // saved (as `save` marks it): nothing kept, the set is cleared
         for d in again.values_mut() {
             d.saved = Some(d.text());
         }
-        assert!(r.keep(t0 + Duration::from_secs(4), || kept(&again, |_, d| d.dirty())));
+        assert!(r.keep(t0 + Duration::from_secs(4), || kept(&again, |n, d| shown(&next, None, n, d).1)));
         assert!(Recovery::new(&root, "models", Duration::from_secs(3)).left().is_empty(), "cleared on save");
         let _ = std::fs::remove_dir_all(&root);
     }

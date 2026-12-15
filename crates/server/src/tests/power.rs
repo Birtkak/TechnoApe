@@ -136,6 +136,21 @@ fn a_warped_step_credits_the_sun_through_all_of_it() {
 /// last look's, and no panel marches its ray in the step.
 #[test]
 fn a_warped_step_of_200_panels_is_cheap() {
+    // (the same check on a fresh server, up to ten times: a step too dear is so every time, one that shared its core is
+    // not; beside every other test it took 7.5 ms against 1.9, 2026-12-15)
+    let mut took = (0.0, 0.0);
+    for _ in 0..10 {
+        took = plain_and_warped();
+        if took.1 - took.0 < 0.005 {
+            break;
+        }
+    }
+    let (plain, warped) = took;
+    assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
+}
+
+/// The seconds a plain step of 200 trackers takes and a warped one, the best of five each.
+fn plain_and_warped() -> (f64, f64) {
     let (mut s, _l) = server_with(0);
     s.world.time += 4.0 * engine::sky::DAY;
     let (panel, ..) = panel_wheel_lamp(&mut s);
@@ -159,17 +174,9 @@ fn a_warped_step_of_200_panels_is_cheap() {
     // (the best of five each: one timing beside the full gate's soak, views and benchmarks took 25 ms against 13)
     let plain = (0..5).map(|_| step(&mut s, 1.0)).fold(f64::MAX, f64::min);
     let made0 = s.power_ledger().made;
-    // (up to fifty for the warped: a step that is too dear is so every time, one that shared its core is not; five
-    // beside every other test took 7.5 ms against 1.9, 2026-12-15)
-    let mut warped = f64::MAX;
-    for k in 0..50 {
-        warped = warped.min(step(&mut s, 1800.0));
-        if k >= 4 && warped - plain < 0.005 {
-            break;
-        }
-    }
+    let warped = (0..5).map(|_| step(&mut s, 1800.0)).fold(f64::MAX, f64::min);
     assert!(s.power_ledger().made > made0, "the step credited the sun");
-    assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
+    (plain, warped)
 }
 
 /// ADR 0438: a tracker in the sun over 20 m of cable down to a lamp: the run carries the lamp's 60 W and loses copper's

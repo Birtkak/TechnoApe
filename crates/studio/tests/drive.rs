@@ -71,11 +71,12 @@ fn scratch(name: &str) -> PathBuf {
     let mut made = std::collections::HashSet::new();
     for (f, time) in list {
         let (from, to) = (base.join(f), dir.join("data").join(f));
-        assert_eq!(std::fs::metadata(&from).unwrap().modified().unwrap(), *time, "{}: a test or the Studio wrote into it in place", from.display());
+        assert_eq!(std::fs::metadata(&from).unwrap().modified().unwrap(), *time, "{}: a test or the Studio wrote into it in place, or data/ changed under another run of these tests", from.display());
         if made.insert(to.parent().unwrap().to_path_buf()) {
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
         }
-        std::fs::hard_link(&from, &to).unwrap();
+        // (a volume without hard links gets copies)
+        std::fs::hard_link(&from, &to).or_else(|_| std::fs::copy(&from, &to).map(|_| ())).unwrap();
     }
     dir
 }
