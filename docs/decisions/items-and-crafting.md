@@ -1180,7 +1180,8 @@ bellows and blast furnace (steel), the steel multiblock boiler, the dynamo, the 
   Steel has a cast block and a molten form as iron has (melting at 1480 C: 0.8 % carbon); neither has a recipe.
 - **Machines take stone rubble**: the crusher, the portable boiler and the blast furnace asked for stone, which a survival dig
   never gives (ADR 0093). A test now holds every recipe to what can be had. The bloomery's window shows its second input
-  (glass could not be put in by hand).
+  (glass could not be put in by hand). Since 2026-12-14 they take the rubble of any bedrock: a bot that played
+  the age found plain stone under 4.6 % of the land, 1.6 km from the spawn of seed 1337, with granite 121 m away.
 - **The chute has a model** (the developer asked what that block was): a pipe of boards, a funnel on top and an iron spout below.
   Chutes one on another are drawn as one pipe: `links::linked` joins them, and a model part named `open+y` is drawn only
   while that side is not joined, the other way round from `link+y`.
@@ -1609,6 +1610,8 @@ The first three lines of part 4 of `docs/plans/power.md`.
   formed model draws its fire doors on those two cells' outer faces; the cells over them are free but for the drum and a gauge. Formed
   it is the `boiler inlet` (two turns), a tank cell of the pipe network (`TANK` units, the head rule, told, saved and in the ledger as
   any tank's); a pipe on it feeds it. A boiler with no intake forms and stays dry.
+- Amended 2026-12-12 (commit 391462c2): a placed `boiler intake` is a tank cell before the boiler forms too, so a pipe can fill it
+  while it is being built. A boiler taken apart therefore keeps its water in its intakes; an intake dug pours it out where it stood.
 - Once a second a formed boiler whose fire burns at 100 C or more boils `hrr x 91 / 300 kW` units (91 at its 300 kW) out of its inlets
   in their pattern's order, less when they hold less, whatever its shaft asks: pipes on its walls take steam out of that (0425's rule,
   up to its pressure), the rest goes to the air's water (`vapour`, as heat's boiling does). The boiler never gives steam at an inlet's
@@ -1717,6 +1720,27 @@ pipes look too much alike, make pipes chunkier and bigger as well."
 - **Cost**: 37k quads more over the fourteen models (a pixel-quad count of the box faces), 1.34M of `MAX_MQUADS` 2.1M in
   the quick stand run; no new model, state, pipeline or shader. Looked at in the Studio's 3/4 sheet and a placed line at
   the spawn (`out/parts-after9.png`, `out/parts-final2-frame.png`).
+
+### Clear pipe segments and the copper wrench [2026-12-13, redrawn 2026-12-14]
+The developer: pipes like Create's, chunky and joined end to end and splitting; a wrench makes one segment clear and
+the actual liquid moving in it is seen. Only the default pipe is an item; the clear look is a state of a placed segment.
+- **The shape** (2026-12-14, after Create's own picture; it replaces the striped tubes of 2026-12-13): a 20 px tube with a
+  24 px flange 4 px thick at both ends of every block, painted in pixels of two (the blocks' grain) in `pipe copper`. A pipe
+  joined along one axis is a straight `run x|y|z`; one that turns or crosses is a `hub` plate with a flanged arm a joined
+  side; one with a single neighbour runs on straight to an open flange with a dark bore, one alone lies along x
+  (`models::run_on`, `RUN`). Drawn by `paint_machines.copper_pipe` and `clear_pipe`.
+- **`clear copper pipe`** (block 838) is the same pipe cell in the network (`pipes::is_pipe`, `is_cell`, `links`), drops a
+  copper pipe, and no recipe or guide names it. Its tube's sides are planes cut open in a pale frame, so one sees in and through.
+- **What it shows is the simulation's**: `ToClient::Pipes` also carries a clear pipe's flow along the grid's axes (what passed
+  its faces that second, `Pipes::flow`, sixteenths of a m/s; protocol 0x7A_0013). The client slides 12 slices of water along the
+  bore at that speed, as high as the pipe is full, steam (white) in the rest, none drawn over 90 % full (`models::bore`).
+  Water that stands still is drawn still.
+- **Wrench**: `copper wrench`, two copper ingots over a stick at a workbench. The place button with it sends
+  `ToServer::Wrench(cell)`; the server checks alive, a wrench in hand, reach and a copper or clear pipe there, turns that one
+  cell and keeps its units. A lagged pipe is left alone.
+- **Steam squeezed by water** (amends 0427): a click burst a pipe of a feed line beside a boiler. The room steam had is now the
+  most since the last `cool`, kept when the network is built again, and the water the steam condenses to counts as taking room.
+- **Checks**: `cargo test -p engine pipes::`, `-p server pipe`, `-p client pipe`.
 
 ### Pipes and cables: a band, a gauge, end terminals and worn casings [2026-12-12]
 The developer picked the next pass from the review list: the pipe's segmented look, the missing working states, the

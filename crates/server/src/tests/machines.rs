@@ -787,9 +787,10 @@ fn a_pipe_on_its_wall_takes_steam_and_its_feed_pipe_none() {
     assert_eq!(boiled, in_the_air(&s) - steam + s.pipes.boiled, "what it boiled is in the air and the pipe on its wall");
 }
 
-/// ADR 0430: the boiler parted, its inlets turn back into intakes and leave the pipes: their water lies where they stood, the ledger exact.
+/// ADR 0430 as amended: the boiler parted, its inlets turn back into intakes, which are tank cells too and keep their water; an
+/// intake dug then pours its water out where it stood, the ledger exact.
 #[test]
-fn a_parted_boiler_pours_its_inlets_water_out() {
+fn a_parted_boilers_intakes_keep_their_water_until_dug() {
     let (mut s, _l) = server_with(0);
     let (_, air) = on_land(&s);
     let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
@@ -802,8 +803,17 @@ fn a_parted_boiler_pours_its_inlets_water_out() {
     s.boilers(&mut changed);
     s.note_pipes(&changed);
     s.pipe_net();
-    assert!(inlets.iter().all(|c| s.world.block(*c) == BLOCKS.id("boiler intake") && s.pipes.net.units(*c).is_none()), "intakes again, off the pipes");
-    assert!(s.pipes.net.cells().all(|c| !inlets.contains(&c.0)), "no inlet left in the net");
+    assert!(inlets.iter().all(|c| s.world.block(*c) == BLOCKS.id("boiler intake")), "intakes again");
+    let kept: i64 = inlets.iter().map(|c| s.pipes.net.units(*c).unwrap()).sum();
+    assert!(held > 0 && kept == held, "they keep their water: {held} then {kept}");
+    assert_eq!((s.water_ledger(), s.removed, s.world.water.counted()), (ledger, removed, counted), "and none of it poured");
+    let dug: Vec<(Block, u16)> = inlets.iter().map(|c| (*c, AIR)).collect();
+    for &(b, m) in &dug {
+        s.world.set_block(b, m);
+    }
+    s.note_pipes(&dug);
+    s.pipe_net();
+    assert!(s.pipes.net.cells().all(|c| !inlets.contains(&c.0)), "dug, none left in the net");
     assert_eq!((s.water_ledger(), s.removed), (ledger, removed), "their water lies where they stood");
     assert_eq!(s.world.water.counted() - counted, held, "the world's water rose by what they held");
 }
@@ -1402,6 +1412,27 @@ fn an_inlet_over_its_pressure_hides_no_pipe_that_bursts() {
     wait(&mut s, 2.0);
     assert!(pipes.iter().any(|p| s.world.block(*p) == AIR), "a pipe burst");
     assert_eq!(s.world.block(inlet), BLOCKS.id("boiler inlet"), "the inlet stands");
+}
+
+/// Steam squeezed by water since the last second's cooling condenses in it, also when the network was built again in between (a wrench, a
+/// pipe laid on the line): it burst the pipe beside the one wrenched (2026-12-14).
+#[test]
+fn a_network_built_again_bursts_no_squeezed_steam() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |dj: i32| Block { pos: air.pos + glam::IVec3::new(4, dj, 1), ..air };
+    let pipe = lay_pipes(&mut s, at, 1)[0];
+    s.pipe_net();
+    let grains = s.pipes.net.steam_room(pipe, 1000).unwrap() / engine::pipes::GRAIN * engine::pipes::GRAIN;
+    assert!(s.pipes.net.add_steam(pipe, grains));
+    s.cool_pipes();
+    assert!(s.pipes.net.add(pipe, engine::pipes::FULL * 3 / 4));
+    let clear = BLOCKS.id("clear copper pipe");
+    s.world.set_block(pipe, clear);
+    s.note_pipes(&[(pipe, clear)]);
+    s.pipe_net();
+    s.cool_pipes();
+    assert_eq!(s.pipes.net.over(pipe), None, "{:?} hundredths of a bar", s.pipes.net.steam_bar(pipe));
 }
 
 /// The copper pipes lying loose anywhere.

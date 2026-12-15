@@ -1705,71 +1705,169 @@ def pipe_paint(axis, key, ramp="copper nugget"):
     return p
 
 
-PIPE_STATE = """
-[[clip]]
-name = "flow"
-length = 1.2
-loop = true
-key = [
-  { part = "fluid", t = 0.0, move = [0, 1.3, 0] },
-  { part = "fluid", t = 0.6, move = [1, 1.3, 0] },
-  { part = "fluid", t = 1.2, move = [2, 1.3, 0] },
-]
+# The copper pipe (the developer's reference, 2026-12-14: Create's): painted in pixels of two, the grain of the blocks round it.
+# Tones of `pipe copper`: K the dark of the bore, D dark to H light.
+PIPE_TONES = {"K": "coal lump r1", "k": "coal lump r2", "D": "pipe copper dark", "S": "pipe copper shade", "M": "pipe copper", "L": "pipe copper lit", "H": "pipe copper light"}
+# a tube's side, its length across: dark long edges, and a worn key pattern down its middle
+TUBE = ["SSSSSSSSSS",
+        "MMMMMMMMMM",
+        "LLLLLLLLLL",
+        "LLHHHHHLLL",
+        "LHHMMMHHLL",
+        "LLMMHMMHHL",
+        "LLLHHHHHLL",
+        "LLLLLLLLLL",
+        "MMMMMMMMMM",
+        "DDDDDDDDDD"]
+# a corner's or a crossing's: a plate with its edges worn bright
+HUB = ["SMMMMMMMMS",
+       "MLLLLLLLLM",
+       "MLHHHHHHLM",
+       "MLHLLLLMLM",
+       "MLHLMMLMLM",
+       "MLHLMMLMLM",
+       "MLHLLLLMLM",
+       "MLMMMMMMLM",
+       "MLLLLLLLLM",
+       "SDDDDDDDDS"]
+# a flange's end, the bore in it
+FLANGE = ["MLLLLLLLLLLM",
+          "LMSSSSSSSSML",
+          "LSDDDDDDDDSL",
+          "LSDKKKKKKDSL",
+          "LSDKKKKKKDSL",
+          "LSDKKKKKKDSL",
+          "LSDKKKKKKDSL",
+          "LSDKKKKKKDSL",
+          "LSDkkkkkkDSL",
+          "LSDDDDDDDDSL",
+          "LMSSSSSSSSML",
+          "MLLLLLLLLLLM"]
 
-[[point]]
-name = "lamp"
-part = "body"
-at = [4, 6, 4]
 
-[[state]]
-name = "filled"
-clip = "flow"
-light = { point = "lamp", colour = "ice", strength = 0.35 }
+def art(rows, across=True, dim=0):
+    """A face painted from `rows`, a letter two pixels (`PIPE_TONES`, "." none), turned a quarter where not `across`, `dim` tones darker."""
+    tones = "DSMLH"
 
-[[state]]
-name = "steam"
-clip = "flow"
-effects = [{ effect = "steam", point = "lamp" }]
-light = { point = "lamp", colour = "snow", strength = 1.0 }
-"""
+    def p(face, x, y, w, h):
+        c = rows[y // 2][x // 2] if across else rows[x // 2][y // 2]
+        if c in tones:
+            c = tones[max(0, tones.index(c) - dim)]
+        return PIPE_TONES.get(c, c if len(c) > 1 else None)
+    return p
+
+
+def pipe_sides(axis, rows, end=None):
+    """The paints of a box's faces (`sides`) for a tube along `axis` ("x", "y" or "z"): `rows` laid along it on its four sides, the one
+    underneath darker, `end` on its two ends."""
+    across = {"x": {"top": True, "bottom": True, "+z": True, "-z": True}, "z": {"top": False, "bottom": False, "+x": True, "-x": True},
+              "y": {"+x": False, "-x": False, "+z": False, "-z": False}}[axis]
+    sides = {f: art(rows, a, 1 if f == "bottom" else 0) for f, a in across.items()}
+    for f in ("+x", "-x", "top", "bottom", "+z", "-z"):
+        sides.setdefault(f, art(end or FLANGE))
+    return sides
+
+
+def along(axis, at, size):
+    """A box given along x, laid along `axis`: the same box with its x the axis's."""
+    k = "xyz".index(axis)
+    turn = lambda v: tuple(v[(i - k) % 3] for i in range(3))
+    return turn(at), turn(size)
+
+
+def pipe_arms(m):
+    """Where the pipe joins on a side: a pixel of tube in the flange's shadow, and the flange, 24 px across and 4 thick."""
+    for axis in "xyz":
+        for sign, stub, rim in [("+", 26, 28), ("-", 4, 0)]:
+            m.part(f"link{sign}{axis}", [4, 4, 4])
+            at, size = along(axis, (stub, 6, 6), (2, 20, 20))
+            # (its inner end seen through a clear pipe's window: the dark of the bore)
+            m.box(at, size, art(HUB), sides=pipe_sides(axis, list("SMMMMMMMMD"), ["K" * 10] * 10))
+            at, size = along(axis, (rim, 4, 4), (4, 24, 24))
+            near = ["SS"] + ["LM" if sign == "-" else "ML"] * 10 + ["DD"]
+            m.box(at, size, art(FLANGE), sides=pipe_sides(axis, near))
 
 
 def copper_pipe():
-    """A copper pipe with a fluid window in its body, 12 px arms and a bolted coupling at every joined face."""
+    """A chunky copper tube 20 px across, a flange at each end of every block, its bore dark where it is open; a worn plate where it
+    turns or crosses."""
     m = Parts("copper pipe")
-    copper = lambda key: pc.metal(("pipe", key), ramp="copper nugget")
-    m.box((9, 9, 9), (14, 14, 14), copper("joint"))
-    # A recessed, blue inspection window sits flush in the pipe's top, rather than a gauge bead on every cell.
-    # The inset frame catches light; the water paint has glints across its surface like fluid seen through glass.
-    rim = pc.metal("pipe window rim", ramp="copper nugget")
-    for at, size in [((10, 23, 10), (12, 2, 2)), ((10, 23, 20), (12, 2, 2)),
-                     ((10, 23, 12), (2, 2, 8)), ((20, 23, 12), (2, 2, 8))]:
-        m.box(at, size, rim)
+    for axis in "xzy":
+        m.part(f"run {axis}", [4, 4, 4])
+        m.box((6, 6, 6), (20, 20, 20), art(HUB), sides=pipe_sides(axis, TUBE))
+    m.part("hub", [4, 4, 4])
+    m.box((6, 6, 6), (20, 20, 20), art(HUB))
+    pipe_arms(m)
+    return m.write("copper", "a chunky copper tube with a flange at each end, a worn plate where it turns")
 
-    def water_window(face, x, y, w, h):
-        if face != "top":
-            return "ice"
-        if x in (0, w - 1) or y in (0, h - 1):
-            return "ice light"
-        if (x + 2 * y) % 7 == 0:
-            return "ice lit"
-        return pc.R("water", 4.0 + 1.4 * math.sin(math.pi * (x + 1) / (w + 1)))
 
-    m.box((12, 25, 12), (8, 1, 8), water_window)
-    m.part("fluid", [0, 0, 0])
-    m.box((12, 21, 13), (2, 0, 6), lambda face, x, y, w, h: "ice light" if x == 0 else "ice lit")
-    for side, arm_at, collar_at, outer in [
-            ("+x", (20, 10, 10), (32, 9, 9), "+x"),
-            ("-x", (0, 10, 10), (-1, 9, 9), "-x"),
-            ("+y", (10, 20, 10), (9, 32, 9), "top"),
-            ("-y", (10, 0, 10), (9, -1, 9), "bottom"),
-            ("+z", (10, 10, 20), (9, 9, 32), "+z"),
-            ("-z", (10, 10, 0), (9, 9, -1), "-z")]:
-        m.part(f"link{side}", [4, 4, 4])
-        m.box(arm_at, (12, 12, 12), pipe_paint("xyz".index(side[1]), (side, "arm")))
-        m.box(collar_at, (12, 12, 1) if side in ("+x", "-x") else (1, 12, 12) if side in ("+y", "-y") else (12, 12, 1),
-              lambda face, x, y, w, h: pc.R("copper nugget", 2.0 + 0.6 * pc.rnd((side, "band"), face, x, y)))
-    return m.write("copper", "a copper pipe with a blue glass window showing its water or steam, and a fat coupling where it meets the next", more=PIPE_STATE)
+# a clear pipe's side, its length across: the tube's long edges, a pale frame, the opening with a glint on the glass
+WINDOW = ["SSSSSSSSSS",
+          "IWWWWWWWWI",
+          "W........W",
+          "W.gg.....W",
+          "W.g......W",
+          "W........W",
+          "W......g.W",
+          "W........W",
+          "iIIIIIIIIi",
+          "DDDDDDDDDD"]
+# and where it turns or crosses: the same in a plate's edges
+PORT = ["SMMMMMMMMS",
+        "MIWWWWWWIM",
+        "MW......WM",
+        "MW.gg...WM",
+        "MW.g....WM",
+        "MW......WM",
+        "MW....g.WM",
+        "MW......WM",
+        "MiIIIIIIiM",
+        "SDDDDDDDDS"]
+PIPE_TONES.update({"i": "ice shade", "I": "ice", "W": "ice light", "g": "snow"})
+
+
+def fluid(part, tones):
+    """Column `i` of what flows in the bore (12 of them, then round again), row `y` of 8: streaks along the flow in five `tones`."""
+    def tone(i, y, side):
+        t = 2
+        for k in range(6):
+            row, start, n = int(pc.rnd(part, side, k) * 8), int(pc.rnd(part, side, k, "s") * 12), 4 + int(pc.rnd(part, side, k, "n") * 4)
+            if y == row and (i - start) % 12 < n:
+                t = 3 if k % 2 else 1
+                if k == 1 and (i - start) % 12 in (1, 2):
+                    t = 4
+        return tones[t]
+    return tone
+
+
+def clear_pipe():
+    """The copper pipe a wrench made clear: its tube cut open on every side in a pale frame, and what is in it in slices across the bore,
+    which the client moves along and fills as the server tells (`models::bore`)."""
+    m = Parts("clear pipe")
+    sides = {"x": ("top", "bottom", "+z", "-z"), "y": ("+x", "-x", "+z", "-z"), "z": ("top", "bottom", "+x", "-x")}
+    planes = {"+x": ((26, 6, 6), (0, 20, 20)), "-x": ((6, 6, 6), (0, 20, 20)), "top": ((6, 26, 6), (20, 0, 20)), "bottom": ((6, 6, 6), (20, 0, 20)),
+              "+z": ((6, 6, 26), (20, 20, 0)), "-z": ((6, 6, 6), (20, 20, 0))}
+    for axis in "xzy":
+        m.part(f"run {axis}", [4, 4, 4])
+        for f in sides[axis]:
+            # (a plane has its painting on its positive face's rectangle)
+            m.box(*planes[f], pipe_sides(axis, WINDOW)[f], share=f"{axis}{f}")
+    for f, name in [("+x", "+x"), ("-x", "-x"), ("top", "+y"), ("bottom", "-y"), ("+z", "+z"), ("-z", "-z")]:
+        m.part(f"hub{name}", [4, 4, 4])
+        m.box(*planes[f], art(PORT))
+    pipe_arms(m)
+    blue = ["pipe water dark", "pipe water shade", "pipe water", "pipe water lit", "pipe water light"]
+    white = ["snow shade", "snow shade", "snow", "snow lit", "snow light"]
+    for part, tones in [("water", blue), ("steam", white)]:
+        m.part(part, [4, 4, 4])
+        tone = fluid(part, tones)
+        for i in range(12):
+            # (the slices' ends meet the next's: none painted, but for the caps)
+            m.box((4 + 2 * i, 8, 8), (2, 16, 16), lambda face, x, y, w, h: None,
+                  sides={f: (lambda face, x, y, w, h, i=i, f=f: tone(i, y // 2, f)) for f in ("top", "bottom", "+z", "-z")})
+        for x in (6, 26):
+            m.box((x, 8, 8), (0, 16, 16), lambda face, x, y, w, h: tone(x // 2, y // 2, "cap"))
+    return m.write("copper", "the copper pipe cut open in pale frames, what flows in it in slices across its bore")
 
 
 def lagged_pipe():
@@ -1942,7 +2040,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

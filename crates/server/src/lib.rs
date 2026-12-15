@@ -5,6 +5,10 @@
 //! The flight recorder (ADR 0011): with `record`, every join, message and leave goes to a file with its tick,
 //! and every second a hash of the state; `replay` runs the file again headless and finds the first checkpoint
 //! where the state parts from the recording.
+// (prints that outlive their reader)
+#[macro_use(eprintln)]
+extern crate engine;
+
 pub mod report;
 pub mod save;
 pub mod soak;
@@ -168,8 +172,9 @@ const WAVE_BYTES: usize = 64 * 1024;
 const WAVE_SPIN: usize = 144;
 const WAVE_SPIN_S: f64 = 300.0;
 /// The rest state is laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells) and taken back this many ticks
-/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells, waiting if it is not done: the same tick on every
-/// run, with about four times the time it takes in hand (10 s for the 4 km planet, 25 s for the 8 km one).
+/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells (10 s for the 4 km planet, 25 s for the 8 km one),
+/// or at the first wave step after that it is done: the tick never waits for it. The same tick on every run while the
+/// PC keeps up; the sea is only shown, so a later one on a busy PC changes nothing else.
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
 /// One body's wind sea (ADR 0255): its field (None while its rest state is laid), the air column over each cell, the
@@ -508,7 +513,11 @@ pub struct Server {
     pub admin_all: bool,
     pub(crate) ops: BTreeSet<String>,
     /// The autosave thread still writing, if any: the next save waits for it, as both write one temp file.
-    saving: Option<std::thread::JoinHandle<()>>,
+    /// Whether it wrote the save whole (a failed one makes the next write every region).
+    saving: Option<std::thread::JoinHandle<bool>>,
+    /// The region save on disk (ADR 0466, `save::Regions`): its path, the number of the last save and the save that
+    /// wrote each region's file. None until the first save of this run, and after a failed one.
+    regions: Option<(std::path::PathBuf, u64, BTreeMap<save::Region, u64>)>,
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
     made: i64,
     removed: i64,
@@ -534,6 +543,8 @@ pub struct Server {
     near: FxMap<glam::IVec3, Vec<Col>>,
     /// When set, `run` adds every tick's length in ms (ADR 0025, S: the benchmark line's tick numbers).
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
+    /// `run`'s tick is watched (the freeze watchdog, ADR 0467): this many seconds late writes bugs/<UTC time>-freeze/ (0: not watched).
+    pub watchdog_s: f64,
     /// The last ticks over SLOW_MS with their parts (tick, parts), at most SLOW_KEEP (not saved).
     pub slow: VecDeque<(u64, Lap)>,
     /// TICK_LAPS=1: every tick's parts summed (`Laps`), printed when the server is dropped.

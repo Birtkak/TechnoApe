@@ -164,6 +164,12 @@ air warms the ape** (no direct warmth rule). Hostile creatures keep waiting on t
 Replaces: the vision's fine cells (0078's and 0079's plan beyond what is built), 0009's electric tiers, the
 vision's AI players that settle.
 
+### Speed and stability before more content [0463, 2026-12-15]
+The developer's call: loading times, in-game speed and the client's stability must all get much better before
+more content is added. Until then the work is the bake and the title-to-play load, the frame and tick budgets
+(principle 9, `docs/perf-debt.md`) and client crashes and hangs; no new items, creatures, ages or systems.
+Replaces: for now, 0096's order of features first and speed in batches.
+
 ## The planet's air
 
 - **One coarse air grid** around the whole planet carries heat, water, pollution and wind; weather is what the cells

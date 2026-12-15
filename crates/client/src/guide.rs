@@ -567,7 +567,7 @@ fn joined_in(scene: &Scene, cell: [i32; 3], id: u16) -> u8 {
             on |= 1 << k;
         }
     }
-    on
+    crate::models::run_on(id, on)
 }
 
 trait Zip3 {

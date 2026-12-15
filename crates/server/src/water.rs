@@ -291,8 +291,9 @@ impl Server {
     pub(super) fn step_waves(&mut self) {
         let (time, tick) = (self.world.time, self.tick);
         for s in &mut self.seas {
-            if let Some((_, at, cells)) = &s.spin {
-                if tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS {
+            if let Some((job, at, cells)) = &s.spin {
+                // never waited for: on a busy PC the 8 km planet's took 32 s and froze the tick 7 s (2026-12-15)
+                if tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS && job.is_finished() {
                     let (job, ..) = s.spin.take().unwrap();
                     s.waves = Some(job.join().expect("the wind sea's rest state"));
                     s.t = time;

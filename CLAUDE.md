@@ -56,7 +56,8 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
     asking** once its tests pass, `build/` is refreshed, and the developer is told after. Anything in
     `crates/engine`, `crates/server`, `crates/client` or a shader keeps principles 2 and 12 in full;
     principle 15 says when it is merged.
-14. **Features first, speed in batches** (the developer, 2026-11-13; ADR 0096). While features are added or
+14. **Features first, speed in batches** (the developer, 2026-11-13; ADR 0096). **For now amended by ADR 0463**
+    (2026-12-15): loading, in-game speed and client stability first; no new content until they are much better. While features are added or
     changed, do not optimise them: build it, get the look and behaviour right, measure its cost **once** and
     write the row in `docs/perf-debt.md` (what it costs on which run, CPU and GPU apart, and the ideas to make
     it cheaper). A feature over the budget of principle 9 is still merged; its commit accepts the cost
@@ -124,7 +125,8 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
   sink, hover); `hand` chooses the swing of `data/hand.toml` instead (ADR 0172: strike time, travel, speed); use it,
   not shots, to tune a gait or the swing.
 - **Bug reports:** F9 writes `bugs/<UTC time>/`: `report.md` (the developer's words, a run=stand line for the
-  same view, the F3 state, the chat), `screen.png`, and `world.sav` when there was a save. When asked to look
+  same view, the F3 state, the chat), `screen.png`, and `world.sav` when there was a save. A panic writes `bugs/<UTC time>-crash/crash.md`, a frozen
+  frame or tick (`watchdog=` s, the freeze watchdog, ADR 0467) `bugs/<UTC time>-freeze-<loop>/freeze.md` with every thread's stack. When asked to look
   at bugs, read those first.
 - To look at something: `run=stand at=x,y,z yaw=deg pitch=deg eye=m` stands anywhere on the planet, `time=s`
   sets the sky's clock (0 is 9 am at the spawn, a day is 1800 s; ADR 0022, 0041), `place=di:dj:dl:block,...` puts

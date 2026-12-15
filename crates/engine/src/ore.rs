@@ -406,24 +406,33 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
         let scale = (n / crate::bodies::columns(kind.body, 6144) as f64).powi(2);
         let want = if kind.count == 0 || kind.deep() && b.mantle == 0 || kind.body != me { 0 } else { ((kind.count as f64 * scale).round() as u32).max(1) };
         let mut rng = Rng(seed ^ 0x0e0e ^ (k as u64) << 40);
+        // the dry bed's own draws: the kind's own stream stays as it was, so the other kinds' bodies never follow the spawn
+        let mut dry_rng = Rng(seed ^ 0xd7be ^ (k as u64) << 40);
         let (a, w, h) = kind.shape.axes(kind.blocks as f64);
         let (mut placed, mut tries) = (0, 0);
         while placed < want && tries < want * 600 {
             tries += 1;
             // the first of a kind with a ring from the spawn in the ring, while it has tries
             let ring = kind.ring(b.gen).filter(|_| placed == 0 && tries < 400 && kind.body == 0);
+            // a gravel kind keeps to the streams, but its first lies in its ring even where no stream runs there: an old,
+            // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
+            let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot(r.2 - sj);
+            let streams: Vec<&(usize, f64, f64, f64)> = match ring {
+                _ if kind.shape != Shape::Gravel => Vec::new(),
+                Some([lo, hi]) => rivers.iter().filter(|r| r.0 == sf && (lo..hi).contains(&from(r))).collect(),
+                None => rivers.iter().collect(),
+            };
+            // (generation 32 on, the newest when this came: older worlds keep their ground to the bit)
+            let dry = kind.shape == Shape::Gravel && ring.is_some() && streams.is_empty() && b.gen >= crate::world::DESERT_HILLS;
+            let rng = if dry { &mut dry_rng } else { &mut rng };
             let (face, i, j, angle) = match (kind.shape, ring) {
-                (Shape::Gravel, _) => {
-                    let pick: Vec<&(usize, f64, f64, f64)> = match ring {
-                        Some([lo, hi]) => rivers.iter().filter(|r| r.0 == sf && (lo..hi).contains(&(r.1 - si).hypot(r.2 - sj))).collect(),
-                        None => rivers.iter().collect(),
-                    };
-                    if pick.is_empty() {
-                        tries += 400;
-                        continue;
-                    }
-                    let r = pick[(rng.f() * pick.len() as f64) as usize % pick.len()];
+                (Shape::Gravel, _) if !streams.is_empty() => {
+                    let r = streams[(rng.f() * streams.len() as f64) as usize % streams.len()];
                     (r.0, r.1, r.2, r.3)
+                }
+                (Shape::Gravel, _) if !dry => {
+                    tries += 400;
+                    continue;
                 }
                 (_, Some([lo, hi])) => {
                     let (dist, t) = (lo + rng.f() * (hi.min(n) - lo), rng.f() * std::f64::consts::TAU);
@@ -702,6 +711,31 @@ pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first body of every kind with a ring from the spawn lies in that ring (bugs found by the playthrough,
+    /// 2026-12-15: copper gravel 348-528 m from the spawn on three 8 km worlds in six, the ring 0-150 m). Baked worlds:
+    /// RING_SEEDS= (default 1337,1,3), RING_N= (default 12288); maps under crates/engine/saves/bakes
+    /// (cargo test -p engine --profile play --lib the_rings_kinds -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn the_rings_kinds_lie_in_their_ring_on_baked_worlds() {
+        let seeds = std::env::var("RING_SEEDS").unwrap_or("1337,1,3".into());
+        let n: i32 = std::env::var("RING_N").ok().and_then(|v| v.parse().ok()).unwrap_or(12288);
+        let mut bad = Vec::new();
+        for seed in seeds.split(',').map(|s| s.trim().parse::<i32>().unwrap()) {
+            let w = crate::world::World::baked(n, crate::bodies::moon_columns(n), seed);
+            let b = &w.bodies[0];
+            for (k, kind) in MINERALS.kinds.iter().enumerate() {
+                let Some([_, hi]) = kind.ring(b.gen) else { continue };
+                let near = b.ores.iter().filter(|o| o.kind as usize == k).map(|o| b.radius * b.dir(o.face as usize, o.at.x, o.at.y).angle_between(b.spawn)).fold(f64::MAX, f64::min);
+                eprintln!("seed {seed} planet {n}: nearest {} {near:.0} m, ring to {hi:.0}", kind.name);
+                if near > hi {
+                    bad.push(format!("seed {seed}: {} at {near:.0} m", kind.name));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "outside their ring: {bad:?}");
+    }
 
     /// An ore body is cut at the old worlds' floor on a body with a mantle as it was at layer 0 before (ADR 0152):
     /// the mantle holds no ore and the ore budget holds.

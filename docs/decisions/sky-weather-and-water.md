@@ -1356,6 +1356,31 @@ face's edge from a player heats nothing; a plume off unwatched lava is not follo
 (`Ground::gaps`), so a cell may sit in the lava's top layer or in water (its warm air is not sent there); a player
 beside 20,000 warm cells would be sent about 360 KB a second.
 
+### The near gas at rest in the game's air [0462, 2026-12-15]
+The near gas's air at rest (ADR 0254) is the world's, which cools 0.1 K a metre to 150 m and warms and cools through the
+day; the store now rests in it, so one campfire holds a plume of a few thousand cells, not the cap of 20,000 for minutes
+after it is out (found on a survival run: ticks 15-25 ms). Four changes, each with its test (`gas_tests`, `tests/fire`):
+- **Rising costs heat:** a parcel moved up a layer gives the heat of its height, the most of its weight's work (m g 1 m:
+  g / cp, 20 K a kilometre on Terra) and its heat capacity times how much colder the air at rest is a layer up, and has it
+  back moving down (`gas::climb`, booked as made; a sealed shaft's heat plus m g z is what it was and what it was given).
+  Without it the resting air was unstable and a fire's stirring fed itself.
+  In the game's air (0.1 K a metre, ten times real) the second term wins everywhere, so the resting air is neutral by
+  rule, not by its weight: heat plus m g z is then not conserved, the difference booked as made so the ledgers close.
+  shortcut: the lapse stands in for the real g / cp, until the world's air cools at the real rate.
+  The air's cooling counts up to 0.1 K a metre only (`gas::LAPSE_MAX`): steeper is a cave's warm air under the cold open
+  air (`Solid::air_at` blends to the rock's heat with depth, up to about 0.4 K a metre), whose draught must still rise,
+  or a body without air, whose stand-ins are each cell's own heat (hundreds of K a layer apart).
+- **A cell moves with its air at rest:** when that is asked anew (the live air's view landed, `/heat`, a new key), each
+  cell takes the change of its place's air at rest (each species and the heat, booked as lent), so it keeps what it was
+  off by. A cell that would go below none of a species is left as it is.
+- **`P_REST` 1e-3** (was 3e-4): a cell is at rest within 0.1 % of its pressure, under what half a kelvin makes in a shut
+  room; a pressure that matters moves a face over `V_REST`.
+- **No cell grows past `KEEP`** (40 m from every player; `Gas::step_within`): past it the gas trades with the air at rest
+  through the edge's faces, as at the cap, instead of cells grown and given back each second.
+Alternatives rejected: a looser rest for smoke and CO2 (the plume's remnant after the fire is some 1,500 cells, about 1 ms
+a tick; left as the overlay and the breath read them); damping the pressure waves (the looser tolerance was enough).
+Open: smoke still has no molar mass; the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest.
+
 ### The air grid's wind from its forces [0264, 2026-11-27]
 The air grid's wind (`bake::air`, the bake's year and the live weather) is no longer relaxed toward hand-set bands
 (easterly trades, westerlies, 2 m/s over the sea): each column's wind per layer is a vector stepped by its forces
