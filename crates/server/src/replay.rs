@@ -62,7 +62,18 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     // recording made before W6 or with another Luna version replays with other ground there (ADR 0070)
     let (bodies, seed, dt) = match evs.first() {
         Some(Ev::Start { bodies, seed, dt }) => (bodies.clone(), *seed, *dt),
-        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get_at(*seed, *moon_n, 0).hash))], *seed, *dt),
+        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => {
+            // (every such recording is of a generation before 27, ADR 0470: refused before Luna is baked for it)
+            let gen = match evs.get(1) {
+                Some(Ev::Loaded21(s)) => s.gen,
+                Some(Ev::Loaded(s)) => s.gen,
+                Some(Ev::Gen(g)) => *g,
+                Some(Ev::Mantle) => 1,
+                _ => 0,
+            };
+            engine::world::known_generation(gen).map_err(std::io::Error::other)?;
+            (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get_at(*seed, *moon_n, gen).hash))], *seed, *dt)
+        }
         _ => return Err(std::io::Error::other("not a recording: no Start")),
     };
     let (loaded, tails) = match (evs.get(1), evs.get(2)) {

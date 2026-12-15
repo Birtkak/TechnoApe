@@ -315,7 +315,9 @@ refuses a Terra map of 1 to 17 ("a map of version N that does not read"); `bake_
 and `land::Params::twelve_m` are gone (`before_hills` to `before_forces` stay as test land only, `#[cfg(test)]`).
 `world::known_generation` refuses a generation before `OLDEST` with "made by an older build: generation N is no longer
 played": a save (`Save::from_bytes`, `Save::read`; the title's list shows it as an older world and says why on a
-click), a recording's replay, a welcome to a bot or a client, and `gen=` / `mantle=0`. A save layout older than 22 is
+click), a recording's replay (before anything is baked for it), a welcome to a bot or a client (the title's join too,
+before any map is fetched), and `gen=` / `mantle=0`. Test maps baked on dropped land carry their old label (`MAP_1536` 7,
+over the hand-set year; `MAP_BANDS` 14). A save layout older than 22 is
 still read, for its generation only (every one is before 27). Luna's and Mars's map versions are untouched. The world
 code's `gen >= X` branches for X < 27 stay (dead for a played world; tests still build such worlds on today's map).
 Replaces: the "Versions on disk" lines on maps 1 to 17 and their saves (moved to "No longer holds").

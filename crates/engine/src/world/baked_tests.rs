@@ -12,7 +12,13 @@ fn world() -> World {
 /// The same planet's map with the wind by the bands (version 14, generation 22's): under the forces (ADR 0264) this
 /// small planet's year runs 9 K colder and half as wet, with no temperate forest and no rain forest left, so the tests
 /// of the forests and the spawn rule read off it use this one.
-static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_with(5, 512, &crate::bake::land::Params::before_forces())));
+// (the land of map version 14 baked as test land and labelled 14, so its rivers follow that version's rules as they
+// did; the version itself is dropped, ADR 0470)
+static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| {
+    let mut m = Map::bake_with(5, 512, &crate::bake::land::Params::before_forces());
+    m.version = 14;
+    Arc::new(m)
+});
 
 fn world_bands() -> World {
     World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, 0)

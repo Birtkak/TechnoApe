@@ -195,9 +195,10 @@ impl Map {
         m.finish(&m.to_bytes());
         m
     }
-    /// The year its climate was baked over, seconds: real gravity's on Terra's maps, else the hand-set YEAR.
+    /// The year its climate was baked over, seconds: real gravity's on Terra's maps from version 8, else the hand-set
+    /// YEAR (a test's land labelled 7, baked over it: `world::baked_tests`'s `MAP_1536`).
     pub fn year(&self) -> f64 {
-        if self.version <= VERSION { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
+        if (8..=VERSION).contains(&self.version) { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
     }
     /// The map of a bake on plates once its `life` stage has run (`run_with`).
     fn of_life(seed: i32, n: i32, swamps: bool, version: u32, mut b: land::Bake, l: life::Life, volcanoes: Vec<volcano::Volcano>, (table, solve): (Vec<f32>, (u32, f32)), t: std::time::Instant) -> Map {

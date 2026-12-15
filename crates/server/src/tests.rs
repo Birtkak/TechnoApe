@@ -259,6 +259,33 @@ fn the_live_rain_feeds_the_rivers_and_both_ledgers_hold() {
     assert!(s.weather.as_ref().unwrap().land_state().is_some(), "the coarse land steps under the air");
 }
 
+/// A save mid-air-job carries on (W5): saved while an air job is out (and, under the water cycle, the coarse land's
+/// runoff on its way), the loaded server lands that job when the running one does, and its water and air stay the same.
+/// (Until ADR 0470 on a world of generation 13, whose reaches were fed rain; every generation played has the cycle.)
+#[test]
+fn a_save_mid_rain_carries_on_to_the_same_water() {
+    let mut s = Server::baked_warp(1536, 32, 7, 0.0, engine::world::GENERATION, channel().1);
+    while s.tick < 400 || s.tick % 200 != 10 {
+        s.tick();
+    }
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let state = |s: &Server| {
+        let w = &s.world.water;
+        (postcard::to_allocvec(&(w.all(), w.sea_extra, &w.reach_extra, &w.rain_held, w.rained, w.cycle_in, w.cycle_out)).unwrap(), s.weather.as_ref().map(|w| (w.view().hash, w.ledger())))
+    };
+    for t in 0..400 {
+        s.tick();
+        back.tick();
+        if t >= 12 && state(&back) != state(&s) {
+            let (a, b) = (state(&back), state(&s));
+            let (wa, wb) = (&back.world.water, &s.world.water);
+            panic!("{t} ticks after the save (tick {} / {}): water {} air {:?} / {:?}; rained {} / {}, extra {} / {}, sea {} / {}, stored {} / {}", back.tick, s.tick, a.0 == b.0, a.1, b.1, wa.rained, wb.rained, wa.reach_extra.values().sum::<i64>(), wb.reach_extra.values().sum::<i64>(), wa.sea_extra, wb.sea_extra, wa.stored(), wb.stored());
+        }
+    }
+    assert!(s.world.water.cycle_out != 0 || s.world.water.cycle_in != 0 || s.weather.as_ref().is_some_and(|w| w.land_state().is_some()), "the cycle ran");
+    assert_eq!((back.air_ledger(), back.water_ledger()), (Some(0), 0));
+}
+
 #[test]
 fn edit_reaches_the_other_player_and_a_late_joiner() {
     let (mut s, links) = server_with(2);
@@ -7354,8 +7381,9 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// The 256 planet of seed 5 with its year's wind by the bands (a world of generation 22 had it; ADR 0470 dropped those):
-/// under the forces (ADR 0264) its small air is near calm, so the wind sea's tests stand on this, the newest generation.
+/// The 256 planet of seed 5 as the newest generation bakes it (map version 24, its label true: land, rivers and pools
+/// today's) but for its year's wind by the bands, as generation 22's was (ADR 0470 dropped that generation): under the
+/// forces (ADR 0264) this small air is near calm, so the wind sea's tests stand on this.
 fn banded(accept: Receiver<ServerLink>) -> Server {
     use std::sync::{Arc, LazyLock};
     static MAP: LazyLock<Arc<engine::bake::Map>> = LazyLock::new(|| Arc::new(engine::bake::Map::bake_with(5, 256, &engine::bake::land::Params { wind_forces: false, ..Default::default() })));
