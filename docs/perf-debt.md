@@ -231,11 +231,29 @@ tried. Newest first; strike a line out when it is done.
     518 -> 346, 8,576 -> 5,743. One thread's sweeps on 6144 after (temporary timers, us a step): sun and heat over
     550, column wind 1,900, edges' wind and fractions 625, give scale 420, carry 1,850, lift and rain 1,900.
     Tried and dropped: skipping carry's `moved` for a cell holding none (no gain).
-  - Left: five `expf` a column a step in the rain (saturation) are most of the rain sweep, and they cannot change
-    and keep the bits. The column wind's DVec3 maths per layer could be laid out as four lanes (x, y, z each a
-    [f64; 4] over the layers) for AVX2 with each value's operations in the same order: not tried. The pool's six hand-offs a step cost about as much
-    as the work at 3,456 columns: fewer sweeps (the edges' wind and fractions done by both columns beside the scale)
-    or a pool of 6 threads (it was faster than 12 in one noisy run) are where the 4 km year gains most. Neither changes the bits.
+  - Done 2026-12-15, second round (same hashes; maps of seeds 5 and 918273 on 768 and 1536 and seed 5 on 6144 the same
+    to the bit): the step's work after the column wind is one sweep over tiles of columns (`air::Tile`), so two hand-offs a step
+    for five; a column's four layers side by side in the wind, edges, carry and rain; the rain's five `expf` as lanes
+    that give the Windows library's bits (`exps`, every f32 under 4.5 tried; elsewhere the library's own).
+    `air_cost`, us a step, best of three runs (play profile, alone): one thread 256 148 -> 117, 1536 340 -> 269, 3072
+    1,420 -> 1,108, 6144 5,690 -> 4,401; pool 89 -> 65, 119 -> 94, 281 -> 240, 922 -> 778. The climate's lap, two runs:
+    768 2.34 -> 1.80 s, 1536 2.94 -> 2.31, the 4 km planet 5.4 -> 4.5.
+  - Left, the same bits: the lift's `exchange`s are still scalar, and the whole units go to f64 and back between the
+    carry, the lift and the rain (no vector instruction for it before AVX-512): kept as f64s through all three. Not
+    measured apart.
+- **The water table's nested solve (ADR 0465; 2026-12-15).** Eight cells of a colour side by side, the colours' cells and
+  links laid out in order, no allocation a pass, the passes started from inside the pool (`Aquifer::solve_red_black`; the cell by
+  cell sweeps are its test's reference): every head the same bits. The `ground water` lap, play profile, alone, one
+  run before, two after: 768 seed 5 3.8 -> 1.7 s, seed 918273 6.5 -> 3.9; 1536 7.0 -> 2.6 and 8.6 -> 3.4; 4 km 2.7 -> 1.3.
+  - Found on the way: four cells in five are at their root in 2 Newton steps, the rest take 3 to 40. Near the root
+    Newton's step rounds to no move, which falls outside the open bracket, and `root` bisects far away and comes back.
+    They are half of a sweep's time on the 1536 planet. No cell is ever at rest to the bit, so skipping still
+    cells saves nothing (tried).
+  - Ideas that change the bits (a map version each; gains guessed, not measured): `root` stops where Newton's step no
+    longer moves it (some 30 to 50 % of the solve); one Newton step a cell a sweep in place of the root (more sweeps,
+    each a third); real multigrid cycles in place of one way coarse to fine (hundreds of sweeps for thousands, most
+    of the solve); a coarse grid's solve stopped looser (seed 918273's coarse grids take 12,300 and 7,675 sweeps,
+    a third of its time); `EDGE` 160 -> 128 (about half).
 - **The ground water's solve on hill country (2026-11-25).** The 1536 test planet, seed 5: 8,675 sweeps and
   200 s against 6,875 and 118 s on the land before the hills; the 512 planet 3,625 sweeps against 1,925
   (`world/ground*.rs`, `baked_tests.rs`'s sweep bound). Steeper land converges slower: a multigrid or a better

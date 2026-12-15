@@ -110,30 +110,106 @@ impl Aquifer {
 
     /// `solve_from` in red-black order on the pool (map version 24): each sweep moves the cells of one colour
     /// (`colours`: no two neighbours share one), then the next's, each cell from the heads as they stood before its
-    /// colour's pass, so the same bits on any number of threads.
-    pub fn solve_red_black(&self, mut h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
+    /// colour's pass, so the same bits on any number of threads. The cells lie in blocks worked out side by side
+    /// (`Laid`); `red_black_by_cells` in the tests is its reference.
+    pub fn solve_red_black(&self, h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
+        // (on a thread of the pool: from outside, each pass was handed over through the pool's door)
+        rayon::scope(|_| self.sweep_blocks(h, colour, omega, tol, max))
+    }
+
+    fn sweep_blocks(&self, h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
+        let l = self.laid(colour);
+        let mut heads: Vec<f64> = l.from.iter().map(|&c| h[c as usize]).collect();
+        // (the largest of the moves is the same in any order)
+        let residual = |heads: &[f64]| {
+            let most = |p: &std::ops::Range<usize>| {
+                let others = Others { before: &heads[..p.start * LANES], after: &heads[p.end * LANES..], from: p.end * LANES };
+                let of = |(blocks, own): (&[Block], &[f64])| {
+                    let (mut late, mut root) = (Vec::new(), vec![0.0; own.len()]);
+                    roots(blocks, own, others, &mut late, &mut root);
+                    root.iter().zip(own).fold(0.0, |m: f64, (r, h)| m.max((r - h).abs()))
+                };
+                l.blocks[p.clone()].par_chunks(PIECE).zip(heads[p.start * LANES..p.end * LANES].par_chunks(PIECE * LANES)).map(of).reduce(|| 0.0, f64::max)
+            };
+            l.passes.iter().map(most).fold(0.0, f64::max)
+        };
+        let back = |heads: &[f64]| l.at.iter().map(|&p| heads[p as usize]).collect();
         let (mut omega, mut last) = (omega, f64::INFINITY);
-        let l = self.held();
-        let passes: Vec<Vec<usize>> = (0..=colour.iter().copied().max().unwrap_or(0)).map(|k| (0..h.len()).filter(|&i| l.free[i] && colour[i] == k).collect()).collect();
+        // each piece's working room
+        let mut rooms: Vec<(Vec<Late>, Vec<f64>)> = (0..l.blocks.len().div_ceil(PIECE)).map(|_| (Vec::new(), vec![0.0; PIECE * LANES])).collect();
         for sweep in 1..=max {
             if sweep % 100 == 0 {
-                let r = self.residual_by(&l, &h);
+                let r = residual(&heads);
                 if r >= last {
                     omega = 1.0 + 0.5 * (omega - 1.0);
                 }
                 last = r;
             }
-            for pass in &passes {
-                let new: Vec<f64> = pass.par_iter().with_min_len(256).map(|&i| (h[i] + omega * (self.root_by(&l, i, &h) - h[i])).clamp(self.base[i], self.ground[i])).collect();
-                for (&i, v) in pass.iter().zip(new) {
-                    h[i] = v;
+            for p in &l.passes {
+                let (before, rest) = heads.split_at_mut(p.start * LANES);
+                let (own, after) = rest.split_at_mut(p.len() * LANES);
+                let others = Others { before, after, from: p.end * LANES };
+                let run = |((blocks, own), (late, root)): ((&[Block], &mut [f64]), &mut (Vec<Late>, Vec<f64>))| {
+                    let root = &mut root[..own.len()];
+                    roots(blocks, own, others, late, root);
+                    for ((block, own), root) in blocks.iter().zip(own.as_chunks_mut::<LANES>().0).zip(root.as_chunks::<LANES>().0) {
+                        for i in 0..LANES {
+                            own[i] = (own[i] + omega * (root[i] - own[i])).max(block.lo[i]).min(block.hi[i]);
+                        }
+                    }
+                };
+                if p.len() < 3 * PIECE {
+                    l.blocks[p.clone()].chunks(PIECE).zip(own.chunks_mut(PIECE * LANES)).zip(&mut rooms).for_each(run);
+                } else {
+                    l.blocks[p.clone()].par_chunks(PIECE).zip(own.par_chunks_mut(PIECE * LANES)).zip(&mut rooms).for_each(run);
                 }
             }
-            if sweep % 25 == 0 && self.residual_by(&l, &h) < tol {
-                return (h, sweep);
+            if sweep % 25 == 0 && residual(&heads) < tol {
+                return (back(&heads), sweep);
             }
         }
-        (h, max)
+        (back(&heads), max)
+    }
+
+    /// The cells laid out for `sweep_blocks`: a whole cube's, four neighbours each.
+    fn laid(&self, colour: &[u8]) -> Laid {
+        assert!(self.nb.iter().flatten().all(|&j| j != NONE), "a cell of a cube without a neighbour");
+        let n = self.k.len();
+        let (mut from, mut passes): (Vec<u32>, Vec<_>) = (Vec::new(), Vec::new());
+        for k in 0..=colour.iter().copied().max().unwrap_or(0) {
+            let start = from.len();
+            from.extend((0..n as u32).filter(|&i| self.free(i as usize) && colour[i as usize] == k));
+            if let Some(&last) = from[start..].last() {
+                from.resize(from.len().next_multiple_of(LANES), last);
+            }
+            passes.push(start / LANES..from.len() / LANES);
+        }
+        let free = from.len();
+        from.extend((0..n as u32).filter(|&i| !self.free(i as usize)));
+        let mut at = vec![0; n];
+        for (p, &c) in from.iter().enumerate() {
+            at[c as usize] = p as u32;
+        }
+        let blocks = from[..free]
+            .chunks_exact(LANES)
+            .map(|cells| {
+                let lane = |f: &dyn Fn(usize) -> f64| -> Lanes { std::array::from_fn(|i| f(cells[i] as usize)) };
+                let to = |i: usize, k: usize| self.nb[i][k] as usize;
+                let links = |f: &dyn Fn(usize, usize) -> f64| -> [Lanes; 4] { std::array::from_fn(|k| lane(&|i| f(i, to(i, k)))) };
+                let to_at: [[u32; LANES]; 4] = std::array::from_fn(|k| std::array::from_fn(|i| at[to(cells[i] as usize, k)]));
+                Block {
+                    lo: lane(&|i| self.base[i]),
+                    hi: lane(&|i| self.ground[i]),
+                    q: lane(&|i| self.q[i]),
+                    half_k: std::array::from_fn(|k| lane(&|i| self.kl(i, to(i, k)) * 0.5)),
+                    floor: links(&|i, j| self.base[i].max(self.base[j])),
+                    top: links(&|_, j| self.ground[j]),
+                    in_row: to_at.map(|to| (0..LANES).all(|i| to[i] == to[0] + i as u32)),
+                    to: to_at,
+                }
+            })
+            .collect();
+        Laid { blocks, passes, at, from }
     }
 
     /// What the solve reads of each cell's links, made once (the sweeps' Newton steps worked out each link's K and
@@ -263,6 +339,227 @@ impl Aquifer {
 struct Held {
     links: Vec<([(usize, f64, f64, f64); 4], usize)>,
     free: Vec<bool>,
+}
+
+/// `solve_red_black`'s cells side by side: each one's root is worked out in a lane of its own, every value by `root`'s
+/// operations in their order, so the same bits.
+const LANES: usize = 8;
+type Lanes = [f64; LANES];
+/// The least blocks a pool's thread takes at a time, some 10 us; a pass of under three times as many stays on this thread.
+const PIECE: usize = 128;
+/// The Newton steps a block takes together: four cells in five are there by then. The rest, rounding keeping them from the stop,
+/// bisect away and come back, up to 40 steps: they go on in lanes refilled as each comes out (`finish`).
+const TOGETHER: usize = 2;
+
+/// Up to `LANES` free cells of one colour (a colour's last block filled up with its last cell) and all their roots
+/// read: floor, ground and recharge; a link's neighbour (as a place in `Laid`), half its K, its floor and
+/// the neighbour's ground.
+struct Block {
+    lo: Lanes,
+    hi: Lanes,
+    q: Lanes,
+    half_k: [Lanes; 4],
+    floor: [Lanes; 4],
+    top: [Lanes; 4],
+    to: [[u32; LANES]; 4],
+    /// each link's neighbours lie in a row
+    in_row: [bool; 4],
+}
+
+/// The cells laid out for the sweeps: the free ones colour by colour in index order, `LANES` a block, then the rest.
+struct Laid {
+    blocks: Vec<Block>,
+    /// each colour's blocks
+    passes: Vec<std::ops::Range<usize>>,
+    /// each cell's place in the heads, and the cell at each place
+    at: Vec<u32>,
+    from: Vec<u32>,
+}
+
+/// The heads as one colour's blocks read them: their own cells' aside (the pool moves those), the others' before and
+/// after them in `Laid::at`'s order.
+#[derive(Clone, Copy)]
+struct Others<'a> {
+    before: &'a [f64],
+    after: &'a [f64],
+    /// the place of `after`'s first
+    from: usize,
+}
+impl Others<'_> {
+    #[inline(always)]
+    fn at(&self, p: usize) -> f64 {
+        if p < self.before.len() { self.before[p] } else { self.after[p - self.from] }
+    }
+    /// The heads at `to`: where they lie in a row, read in one go.
+    #[inline(always)]
+    fn eight(&self, to: &[u32; LANES], in_row: bool) -> Lanes {
+        if in_row {
+            let p = to[0] as usize;
+            let row = if p < self.before.len() { &self.before[p..p + LANES] } else { &self.after[p - self.from..p - self.from + LANES] };
+            row.try_into().unwrap()
+        } else {
+            std::array::from_fn(|i| self.at(to[i] as usize))
+        }
+    }
+}
+
+/// A link's neighbour's thickness over the link's floor, at its head `h` under its ground `top`.
+#[inline(always)]
+fn thick(h: f64, top: f64, floor: f64) -> f64 {
+    let b = if h < top { h } else { top } - floor;
+    if b > 0.0 { b } else { 0.0 }
+}
+
+/// A cell not at its root after `TOGETHER` steps: its place among its blocks' cells, and where it stands.
+struct Late {
+    at: usize,
+    x: f64,
+    lo: f64,
+    hi: f64,
+}
+
+/// What a cell under way to its root holds (`T` f64), or `LANES` of them: where it stands, its bracket, and its
+/// balance's terms (`over`: each link's neighbour's thickness over the link's floor, `h` its head).
+#[derive(Clone, Copy, Default)]
+struct Cell<T> {
+    x: T,
+    lo: T,
+    hi: T,
+    q: T,
+    ground: T,
+    half_k: [T; 4],
+    floor: [T; 4],
+    over: [T; 4],
+    h: [T; 4],
+}
+
+impl Cell<Lanes> {
+    /// Cell `late.at` of `blocks` (the first at place 0) goes on in lane i.
+    fn set(&mut self, i: usize, late: &Late, blocks: &[Block], heads: Others) {
+        let (b, j) = (&blocks[late.at / LANES], late.at % LANES);
+        (self.x[i], self.lo[i], self.hi[i], self.q[i], self.ground[i]) = (late.x, late.lo, late.hi, b.q[j], b.hi[j]);
+        for k in 0..4 {
+            let h = heads.at(b.to[k][j] as usize);
+            (self.half_k[k][i], self.floor[k][i], self.h[k][i]) = (b.half_k[k][j], b.floor[k][j], h);
+            self.over[k][i] = thick(h, b.top[k][j], b.floor[k][j]);
+        }
+    }
+
+    /// One step of each lane as `Aquifer::root` takes it, `x` to the next; whether it is there.
+    #[inline(always)]
+    fn step(&mut self) -> Mask {
+        let (mut f, mut df) = (self.q, [0.0; LANES]);
+        for k in 0..4 {
+            let (half_k, floor, over, h) = (&self.half_k[k], &self.floor[k], &self.over[k], &self.h[k]);
+            for i in 0..LANES {
+                let b = self.x[i] - floor[i];
+                let c = half_k[i] * (if b > 0.0 { b } else { 0.0 } + over[i]);
+                let dc = if (self.x[i] > floor[i]) & (self.x[i] < self.ground[i]) { half_k[i] } else { 0.0 };
+                let d = self.x[i] - h[i];
+                f[i] -= c * d;
+                df[i] -= c + dc * d;
+            }
+        }
+        let rises = mask(|i| f[i] > 0.0);
+        self.lo = pick(&rises, &self.x, &self.lo);
+        self.hi = pick(&rises, &self.hi, &self.x);
+        let (mut n, mut mid) = ([0.0; LANES], [0.0; LANES]);
+        for i in 0..LANES {
+            n[i] = self.x[i] - f[i] / df[i];
+            mid[i] = 0.5 * (self.lo[i] + self.hi[i]);
+        }
+        let next = pick(&mask(|i| (df[i] < 0.0) & (n[i] > self.lo[i]) & (n[i] < self.hi[i])), &n, &mid);
+        let there = mask(|i| ((next[i] - self.x[i]).abs() < 1e-9) | (self.hi[i] - self.lo[i] < 1e-9));
+        self.x = next;
+        there
+    }
+}
+
+/// A yes or no a lane, all its bits or none: LLVM keeps these in one register with the f64s, bools it took apart.
+type Mask = [u64; LANES];
+#[inline(always)]
+fn mask(f: impl Fn(usize) -> bool) -> Mask {
+    let mut m = [0; LANES];
+    for (i, m) in m.iter_mut().enumerate() {
+        *m = if f(i) { u64::MAX } else { 0 };
+    }
+    m
+}
+#[inline(always)]
+fn pick(m: &Mask, yes: &Lanes, no: &Lanes) -> Lanes {
+    let mut o = [0.0; LANES];
+    for i in 0..LANES {
+        o[i] = f64::from_bits((yes[i].to_bits() & m[i]) | (no[i].to_bits() & !m[i]));
+    }
+    o
+}
+
+/// The root (`Aquifer::root`) of each cell of `blocks` from its own head and the others', into `root`; `late` is
+/// working room.
+fn roots(blocks: &[Block], own: &[f64], heads: Others, late: &mut Vec<Late>, root: &mut [f64]) {
+    late.clear();
+    for (b, ((block, own), root)) in blocks.iter().zip(own.as_chunks::<LANES>().0).zip(root.as_chunks_mut::<LANES>().0).enumerate() {
+        let h: [Lanes; 4] = std::array::from_fn(|k| heads.eight(&block.to[k], block.in_row[k]));
+        let mut over = [[0.0; LANES]; 4];
+        let (mut at_hi, mut at_lo) = (block.q, block.q);
+        for k in 0..4 {
+            let (half_k, floor) = (&block.half_k[k], &block.floor[k]);
+            for i in 0..LANES {
+                over[k][i] = thick(h[k][i], block.top[k][i], floor[i]);
+            }
+            for i in 0..LANES {
+                let b = block.hi[i] - floor[i];
+                at_hi[i] -= half_k[i] * (if b > 0.0 { b } else { 0.0 } + over[k][i]) * (block.hi[i] - h[k][i]);
+                // (a link's floor is never under its cell's own: nothing of the cell's is over it there)
+                at_lo[i] -= half_k[i] * over[k][i] * (block.lo[i] - h[k][i]);
+            }
+        }
+        let full = mask(|i| at_hi[i] >= 0.0);
+        let mut done = mask(|i| (at_hi[i] >= 0.0) | (at_lo[i] <= 0.0));
+        let mut out = pick(&full, &block.hi, &block.lo);
+        let mut c = Cell { x: [0.0; LANES], lo: block.lo, hi: block.hi, q: block.q, ground: block.hi, half_k: block.half_k, floor: block.floor, over, h };
+        for i in 0..LANES {
+            let x = if own[i] < block.lo[i] { block.lo[i] } else { own[i] };
+            c.x[i] = if x > block.hi[i] { block.hi[i] } else { x };
+        }
+        for _ in 0..TOGETHER {
+            let there = c.step();
+            out = pick(&done, &out, &c.x);
+            for i in 0..LANES {
+                done[i] |= there[i];
+            }
+        }
+        *root = out;
+        if done.iter().fold(u64::MAX, |a, d| a & d) == 0 {
+            for i in (0..LANES).filter(|&i| done[i] == 0) {
+                late.push(Late { at: b * LANES + i, x: c.x[i], lo: c.lo[i], hi: c.hi[i] });
+            }
+        }
+    }
+    finish(blocks, heads, late, root);
+}
+
+/// The cells not at their roots after `TOGETHER` steps, each on from there to its root, at most `root`'s 40 steps in all.
+fn finish(blocks: &[Block], heads: Others, late: &mut Vec<Late>, root: &mut [f64]) {
+    let mut c = Cell::<Lanes>::default();
+    // a lane's cell (none: it idles) and the steps it has left
+    let (mut at, mut left) = ([usize::MAX; LANES], [0; LANES]);
+    let mut fill = |i: usize, c: &mut Cell<Lanes>, at: &mut [usize; LANES], left: &mut [usize; LANES]| {
+        let next = late.pop();
+        (at[i], left[i]) = (next.as_ref().map_or(usize::MAX, |n| n.at), 40 - TOGETHER);
+        next.map(|n| c.set(i, &n, blocks, heads)).is_some()
+    };
+    let mut under_way = (0..LANES).filter(|&i| fill(i, &mut c, &mut at, &mut left)).count();
+    while under_way > 0 {
+        let there = c.step();
+        for i in 0..LANES {
+            left[i] = left[i].wrapping_sub(1);
+            if (there[i] != 0 || left[i] == 0) && at[i] != usize::MAX {
+                root[at[i]] = c.x[i];
+                under_way -= !fill(i, &mut c, &mut at, &mut left) as usize;
+            }
+        }
+    }
 }
 
 /// Recharge, m/s (real time), of rain `rain` mm a day less evaporation `pet` mm a day: `share` of what runs off or
@@ -397,7 +694,7 @@ const NEST_FROM: usize = 20;
 /// one's heads, in red-black order on the pool (`solve_red_black`). Gauss-Seidel's sweeps go as the square of the
 /// cells along an edge because the far, smooth part of the error crosses a cell a sweep; the coarse solves carry it,
 /// the fine one only the near. To `NEST_TOL` by the balance; its last sweeps, the fine grid's. The 1536 planet's
-/// table took 53 s and now 7 s, the 4 km planet's 21.5 s and now 5.8 s (2026-12-15).
+/// table took 53 s and now 2.6 s, the 4 km planet's 21.5 s and now 1.3 s (2026-12-15).
 fn solve_nested(build: &dyn Fn(usize) -> Aquifer, a: &Aquifer, e: usize) -> (Vec<f64>, usize) {
     // (1.9 swung on the 1536 planet's seeping edges warm-started: 6,675 fine sweeps; 1.6 took 1,825, 1.8 3,375)
     let om = 1.6;
@@ -544,12 +841,9 @@ mod tests {
         a.fixed[n - 1] = b0;
         a
     }
-    /// The solve's links made once (`held`) give each cell's root and the residual to the bit of the reference's,
-    /// which work them out link by link: on the cube's cells with uneven ground, floors, K (some none), drains and
-    /// heads (some dry on the floor, some at the ground).
-    #[test]
-    fn the_held_links_root_as_the_reference_does_to_the_bit() {
-        let e = 12;
+    /// A cube's cells with uneven ground, floors, K (some none), recharge and drains, and heads, some dry on the floor, some at
+    /// the ground.
+    fn uneven(e: usize) -> (Aquifer, Vec<f64>) {
         let n = 6 * e * e;
         let mut x = 12345u64;
         let mut rnd = || {
@@ -569,11 +863,57 @@ mod tests {
             }
         }
         let h: Vec<f64> = (0..n).map(|i| match rnd() { r if r < 0.1 => a.base[i], r if r < 0.2 => a.ground[i], r => a.base[i] + (a.ground[i] - a.base[i]) * r }).collect();
+        (a, h)
+    }
+
+    /// The solve's links made once (`held`) give each cell's root and the residual to the bit of the reference's,
+    /// which work them out link by link.
+    #[test]
+    fn the_held_links_root_as_the_reference_does_to_the_bit() {
+        let (a, h) = uneven(12);
         let l = a.held();
-        for i in (0..n).filter(|&i| a.free(i)) {
+        for i in (0..h.len()).filter(|&i| a.free(i)) {
             assert_eq!(a.root_by(&l, i, &h).to_bits(), a.root(i, &h).to_bits(), "cell {i}");
         }
         assert_eq!(a.residual_by(&l, &h).to_bits(), a.residual(&h).to_bits());
+    }
+
+    /// `solve_red_black` a cell at a time, every cell every sweep: its reference.
+    fn red_black_by_cells(a: &Aquifer, mut h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
+        let (mut omega, mut last) = (omega, f64::INFINITY);
+        let l = a.held();
+        let passes: Vec<Vec<usize>> = (0..=colour.iter().copied().max().unwrap_or(0)).map(|k| (0..h.len()).filter(|&i| l.free[i] && colour[i] == k).collect()).collect();
+        for sweep in 1..=max {
+            if sweep % 100 == 0 {
+                let r = a.residual_by(&l, &h);
+                if r >= last {
+                    omega = 1.0 + 0.5 * (omega - 1.0);
+                }
+                last = r;
+            }
+            for pass in &passes {
+                let new: Vec<f64> = pass.par_iter().with_min_len(256).map(|&i| (h[i] + omega * (a.root_by(&l, i, &h) - h[i])).clamp(a.base[i], a.ground[i])).collect();
+                for (&i, v) in pass.iter().zip(new) {
+                    h[i] = v;
+                }
+            }
+            if sweep % 25 == 0 && a.residual_by(&l, &h) < tol {
+                return (h, sweep);
+            }
+        }
+        (h, max)
+    }
+
+    /// The sweeps by blocks are the sweeps cell by cell to the bit, stopped at any sweep: on uneven ground with some cells tight, dry or at the ground, and on the cube's rolling land to its rest.
+    #[test]
+    fn the_blocks_sweeps_are_the_cells_to_the_bit() {
+        let bits = |(h, n): &(Vec<f64>, usize)| (h.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), *n);
+        for (a, max) in [(uneven(12).0, 1), (uneven(12).0, 130), (uneven(11).0, 2000), (cube(40), SWEEPS)] {
+            let h: Vec<f64> = (0..a.k.len()).map(|i| if a.fixed[i].is_nan() { a.ground[i].max(a.base[i]) } else { a.fixed[i] }).collect();
+            let colour = colours(&a);
+            let (by_cells, by_blocks) = (red_black_by_cells(&a, h.clone(), &colour, 1.6, NEST_TOL, max), a.solve_red_black(h, &colour, 1.6, NEST_TOL, max));
+            assert!(bits(&by_cells) == bits(&by_blocks), "{} cells, {} and {} sweeps", a.k.len(), by_cells.1, by_blocks.1);
+        }
     }
 
     /// Dupuit's parabola between two equal heads l apart on a flat floor: b^2 = b0^2 + (R/K) x (l - x).

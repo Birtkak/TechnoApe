@@ -17,6 +17,9 @@ who="$(basename "$(git rev-parse --show-toplevel)"): $*"
 stale() { # folder, minutes
   [ -d "$1" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ]
 }
+stale_file() { # file, minutes
+  [ -n "$(find "$1" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ]
+}
 take() { # folder, minutes -> 0 when taken
   stale "$1" "$2" && rm -rf "$1"
   mkdir "$1" 2>/dev/null && echo "$who" > "$1/who"
@@ -44,8 +47,10 @@ job)
   "$@"
   ;;
 measure)
-  until take "$out/.lock" 45; do sleep 5; done
-  trap 'rm -rf "$out/.lock"' EXIT
+  # after a measure the waiting jobs go first for a minute: a second measure took the lock the moment it was free, and
+  # ten film jobs waited half an hour (2026-12-15)
+  until { [ ! -e "$out/.gap" ] || stale_file "$out/.gap" 1; } && take "$out/.lock" 45; do sleep 5; done
+  trap 'touch "$out/.gap"; rm -rf "$out/.lock"' EXIT
   while jobs_busy; do sleep 5; done
   SLOT_HELD=1 "$@"
   ;;
