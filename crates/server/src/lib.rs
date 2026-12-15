@@ -164,8 +164,9 @@ const WAVE_BYTES: usize = 64 * 1024;
 const WAVE_SPIN: usize = 144;
 const WAVE_SPIN_S: f64 = 300.0;
 /// The rest state is laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells) and taken back this many ticks
-/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells, waiting if it is not done: the same tick on every
-/// run, with about four times the time it takes in hand (10 s for the 4 km planet, 25 s for the 8 km one).
+/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells (10 s for the 4 km planet, 25 s for the 8 km one),
+/// or at the first wave step after that it is done: the tick never waits for it. The same tick on every run while the
+/// PC keeps up; the sea is only shown, so a later one on a busy PC changes nothing else.
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
 /// One body's wind sea (ADR 0255): its field (None while its rest state is laid), the air column over each cell, the
