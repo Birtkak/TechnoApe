@@ -290,6 +290,23 @@ impl Body {
             let from = p.partition_point(|q| q.0 < k);
             return p[from..].iter().take_while(|q| q.0 == k).map(|q| (q.1, q.2)).collect();
         }
+        // (kept as the heat's part is, `heat_part`: the stored water's held rock asks its four neighbours' each second)
+        if let Some(v) = self.tiles.plants.lock().unwrap().get(&(face, i, j)) {
+            return v.clone();
+        }
+        let epoch = self.scar_epoch();
+        let v = self.col_plants_made(face, i, j);
+        let mut m = self.tiles.plants.lock().unwrap();
+        if self.scar_epoch() == epoch {
+            if m.len() >= 1 << 18 {
+                m.clear();
+            }
+            m.insert((face, i, j), v.clone());
+        }
+        v
+    }
+    /// `col_plants` made afresh, its trees' spots kept.
+    pub(super) fn col_plants_made(&self, face: u8, i: i32, j: i32) -> Vec<(i32, u16)> {
         let spots = &self.baked.as_ref().unwrap().spots;
         self.plants_with(face as usize, i, j, &mut |g, cx, cy| {
             if let Some(f) = spots.lock().unwrap().get(&(g as u8, cx, cy)) {
