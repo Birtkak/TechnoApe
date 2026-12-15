@@ -217,14 +217,18 @@ tried. Newest first; strike a line out when it is done.
   temporary timers): sun and heat over 238, column wind 495, edge wind and fractions 214, give scale 122, carry 608,
   lift and rain 370; 2,050 in all. The pool cuts that to only about 420 (5x on 12 threads); at 13,824 columns
   9,300 -> 2,700 (3.4x). The pool numbers moved 2x between runs while other jobs shared the PC.
-  - Done on branch `bake4-climate-wip` (the air state hashes for 1536 and 3072 and the fused-step tests match; the
-    maps' md5s are still to run): carry and give scale a column at a time, each edge read once for all four layers
-    (608 -> about 365 and 122 -> about 86 µs); each column's wind kept as vectors between steps (east * u +
-    north * v, made again seven times a step before; `draw` clears it); the latitudes' `sin_cos` kept; `exp(-tau)`
-    skipped without dust. Timed so far: about 2,050 -> 1,850 µs a step on one thread; the vector wind's gain was lost in
-    the PC's noise.
-  - Left: five `expf` a column a step in the rain (saturation) and `acos` and `sin` in `day_sun` are most of the
-    rain and sun sweeps, and they cannot change and keep the bits. The pool's six hand-offs a step cost about as much
+  - Done 2026-12-15 (ADR 0463's load times; `air_state_hash` 256, 1536, 6144 the same as before, bake::air tests
+    pass): `bake4-climate-wip`'s carry and give scale a column at a time, the wind kept as vectors between steps,
+    the latitudes' `sin_cos` kept, `exp(-tau)` skipped without dust; each edge's thinner layer kept (`Edge::t`); the
+    sun's `day_sun` made once a distinct latitude (the cube's faces share them) in the wind's sweep, read by the
+    sun's (`Scratch::days`). `air_cost`, us a step, best of three interleaved runs (play profile, job slot, PC shared
+    with another session's tests): pool 256 96 -> 85, 1536 153 -> 129, 6144 1,341 -> 1,023; one thread 225 -> 149,
+    518 -> 346, 8,576 -> 5,743. One thread's sweeps on 6144 after (temporary timers, us a step): sun and heat over
+    550, column wind 1,900, edges' wind and fractions 625, give scale 420, carry 1,850, lift and rain 1,900.
+    Tried and dropped: skipping carry's `moved` for a cell holding none (no gain).
+  - Left: five `expf` a column a step in the rain (saturation) are most of the rain sweep, and they cannot change
+    and keep the bits. The column wind's DVec3 maths per layer could be laid out as four lanes (x, y, z each a
+    [f64; 4] over the layers) for AVX2 with each value's operations in the same order: not tried. The pool's six hand-offs a step cost about as much
     as the work at 3,456 columns: fewer sweeps (the edges' wind and fractions done by both columns beside the scale)
     or a pool of 6 threads (it was faster than 12 in one noisy run) are where the 4 km year gains most. Neither changes the bits.
 - **The ground water's solve on hill country (2026-11-25).** The 1536 test planet, seed 5: 8,675 sweeps and
