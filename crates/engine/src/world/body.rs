@@ -189,6 +189,7 @@ impl Body {
         }
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
+        self.tiles.plants.lock().unwrap().clear();
         self
     }
     /// Luna on its bake (ADR 0070): the map's heights and kinds as a baked planet's, no sea, and its lava
@@ -584,13 +585,21 @@ impl Body {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
             let tiles: Vec<_> = m.extract_if(|k, _| on(*k)).collect();
-            (tiles, std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner())))
+            let heat = std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()));
+            (tiles, heat)
         };
         if let Some(b) = &self.baked {
             let at = |c: i32| (c * crate::biomes::SPACING).div_euclid(CS);
             let _spots: Vec<_> = b.spots.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on((k.0, 0, at(k.1), at(k.2)))).collect();
             let _levels: Vec<_> = b.levels.lock().unwrap_or_else(|e| e.into_inner()).extract_if(|k, _| on(*k)).collect();
         }
+        // (after the spots they are made from, and the epoch once more under their lock: plants made from a spot of before
+        // the scar are dropped here or not kept, `col_plants`)
+        let _plants = {
+            let mut m = self.tiles.plants.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
     pub(super) fn scar_epoch(&self) -> u64 {
@@ -754,6 +763,24 @@ impl Body {
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i, j);
         b.map.climate_at(face, x, y)
+    }
+    /// `climate_at`'s mean and swing and `sea_share` at the middle of column (face, i, j), kept.
+    pub(super) fn col_climate(&self, face: u8, i: i32, j: i32) -> Option<(f32, f32, f32)> {
+        let key = (face, i, j);
+        if let Some(&c) = self.tiles.climate.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return c;
+        }
+        let (f, fi, fj) = (face as usize, i as f64 + 0.5, j as f64 + 0.5);
+        let c = self.climate_at(f, fi, fj).map(|(theta, swing, _)| (theta, swing, self.sea_share(f, fi, fj).unwrap_or(0.0)));
+        let mut m = self.tiles.climate.lock().unwrap_or_else(|e| e.into_inner());
+        if m.len() >= 1 << 18 {
+            m.clear();
+        }
+        // (none before its map comes: asked again)
+        if c.is_some() {
+            m.insert(key, c);
+        }
+        c
     }
     /// The share of open water round face point (i, j) in columns (`bake::Map::sea_share`); None without a map
     /// that keeps a climate.
