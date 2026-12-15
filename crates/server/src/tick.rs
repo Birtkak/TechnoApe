@@ -1369,14 +1369,16 @@ impl Server {
             if self.save_owed && !(self.air_ready && self.weather.as_ref().is_some_and(|w| w.busy())) {
                 self.save_owed = false;
                 // the snapshot is taken here, between ticks; serialising and writing are a thread's
-                let (s, path, herds) = (self.snapshot(), path.clone(), self.beside());
-                if let Some(h) = self.saving.take() {
-                    let _ = h.join();
-                }
+                // (the last save's thread joined first: a failed one makes this one write every region)
+                let path = path.clone();
+                self.join_save();
+                let (s, herds) = (self.snapshot_regions(&path), self.beside());
                 self.saving = Some(std::thread::spawn(move || {
-                    if let Err(e) = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path)) {
+                    let r = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path));
+                    if let Err(e) = &r {
                         eprintln!("[technoape-server] save failed: {e}");
                     }
+                    r.is_ok()
                 }));
             }
         }

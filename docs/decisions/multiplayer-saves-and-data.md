@@ -213,7 +213,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 
 ## Saves
 
-- A save holds only what differs from the seed, written whole: postcard in one file per world [0016].
+- A save holds only what differs from the seed: postcard, a header and region files of edits [0016, draft].
 - Version: `server::save::VERSION` = 22 (`crates/server/src/save.rs`). Version 22 keeps every body's columns and map
   as a list in `data/bodies.toml`'s row order (`bodies: Vec<(i32, Option<u64>)>`) in place of the planet's and the
   moon's; a 21 or older lies on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna
@@ -246,8 +246,8 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
   never overwritten [0016]. The generation must be known (`engine::world::known_generation`) [0160].
 - Players are saved by name, as `Hello` gives it; accounts come with public servers. Players who leave stay in the
   server by name, and a `Hello` with that name brings them back with what they held [0016].
-- How saving runs: the tick thread takes a snapshot every 30 s; a thread serialises it, writes `<file>.tmp` and
-  renames it over the save, so a crash keeps the last good save [0016].
+- How saving runs: the tick thread takes a snapshot every 30 s; a thread serialises and writes it, so a crash keeps the
+  last good save [0016]; the edits go into region files, only changed regions written again (below) [draft].
 - Files: singleplayer for `run=play` saves to `saves/seed-<seed>-planet-<n>.sav` (`save=file` names another,
   `save=0` none) and saves again on quit; the dedicated server saves to `saves/server.sav`. Benchmark runs keep no
   saves [0016].
@@ -255,6 +255,23 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - The soak ends with a save and a load that must give back the same world hash and the same save; it runs in the
   gate [0016].
 - A clean stop: a line `stop` on the server's stdin saves and ends it (end of stdin does not) [0130].
+
+### Incremental saves: a header and one file per region of edits [draft, 2026-12-15]
+A save is a header `<save>.sav` and a folder `<save stem>.regions/` of region files, as Minecraft's region files: the
+header is `TApeRgn1` (8 bytes), the region index (postcard `Vec<(Region, u64)>`: each region with edits and the number
+of the save that wrote its file), then the save of this version with no edits, as before. A region (`save::Region`) is
+a body's face's cube of 4 x 4 x 4 level 0 chunks (128 m); its file `<body>_<face>_<x>_<y>_<z>_<n as 16 hex>.r` holds
+its edits, postcard `Vec<(Block, u16)>`, sorted. The world marks the chunks whose edits change (`World::touched`); an
+autosave takes only those regions' edits on the tick thread and its thread writes only their files, each under a new
+name (`n`, the run's first from the clock, then one up a save), then the header through `.tmp` and a rename, then
+sweeps the files no header names: a crash at any point leaves the last whole save. The first save of a run, and the
+one after a failed write, writes every region. Block ids are raw: a save's ids keep their names in every build (0016).
+A single-file save (every version before) loads as it did and is written again as regions on its next save; a
+removed world's folder moves with it. Why: a save rewrote every edit ever made each 30 s, slower as a world grew (ADR
+0463). The water, players and the rest stay in the header, written whole.
+Alternatives rejected: one database file (a library, and its own crash rules); regions by column only (a deep dig
+rewrites a whole column's edits).
+Open: the water by region, when a world's water makes the header slow.
 
 ## Recordings
 
@@ -473,6 +490,9 @@ Open: a file the new build dropped stays in the folder; the Tower's address is i
 `tools/deploy.sh`'s HOST.
 
 ## No longer holds
+
+- 0016's "written whole: postcard in one file per world" and "writes `<file>.tmp` and renames it over the save": the
+  edits are in region files, only changed regions written again [draft, incremental saves].
 
 - `Join Tower.bat` [0130]: the friends' launcher compared `version.txt`, took the zip with curl and tar and joined
   with `connect=`; replaced by the game updating itself [0297].
