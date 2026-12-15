@@ -49,6 +49,19 @@ const V_REST: f64 = 0.05;
 /// players or a coarser cell far up a plume.
 pub const MAX_CELLS: usize = 20_000;
 
+/// The open air's stirring (`Gas::vent`), a share a second: the surface layer's eddy diffusivity K = kappa u* z (von
+/// Karman's 0.4, the friction speed u* some 0.05 of the wind's) at 1 m up, over a 1 m cell's square: `W_MIX` a second
+/// per m/s of wind; still air's own convection `STILL_MIX` (a cell's excess halved in about 70 s). At most `VENT_MAX` a
+/// step. Tuned on `the_wind_carries_a_fires_remnant_away_but_not_out_of_a_shut_room`: at 0.04 a 3 m/s breeze left
+/// about half the plume the overlay shows over a burning fire, at 0.02 nine tenths.
+/// shortcut: the surface wind at every height (no log profile) and no advection: the plume does not drift downwind in
+/// the store, it fades into the open air where it stands; the overlay and the breath read that.
+const W_MIX: f64 = 0.02;
+const STILL_MIX: f64 = 0.01;
+const VENT_MAX: f64 = 0.5;
+/// m/s: still air's own eddies, for a stable cell's Richardson number (`Gas::vent`).
+const U_STILL: f64 = 0.3;
+
 pub const NS: usize = 6;
 pub const N2: usize = 0;
 pub const O2: usize = 1;
@@ -184,6 +197,8 @@ pub struct Cell {
     back: [u8; 6],
     /// Steps left that a source keeps it (`HOLD`).
     hold: u16,
+    /// Whether it lies in its column's open run, nothing solid over it to the sky (`vent`).
+    sky: bool,
 }
 
 /// What a cell holds, as a reader sees it.
@@ -248,6 +263,11 @@ const LAPSE_MAX: f64 = 0.1;
 /// x times f in whole units, down.
 fn part(x: i64, f: f64) -> i64 {
     (x as f64 * f).floor() as i64
+}
+
+/// Whether layer z of a column with these air runs lies in its open one, under the sky.
+fn sky(gaps: &[(i32, i32)], z: i32) -> bool {
+    gaps.last().is_some_and(|&(f, c)| c == OPEN && z >= f)
 }
 
 /// Whether layer z of column c is open (in one of its air runs).
@@ -418,7 +438,12 @@ impl Gas {
                 }
             }
         }
+        // a roof put on or taken off: the sky over the cells of an edited column, its runs asked once
+        let mut runs: FxMap<Col, Option<Vec<(i32, i32)>>> = places.iter().map(|p| (p.0, None)).collect();
         for cell in &mut self.cells {
+            if let Some(r) = runs.get_mut(&cell.p.0) {
+                cell.sky = sky(r.get_or_insert_with(|| g.gaps(cell.p.0)), cell.p.1);
+            }
             for d in 0..6 {
                 if cell.nb[d] >= BG {
                     if let Some(s) = cell.np[d].and_then(|p| ask(p, &mut shut)) {
@@ -482,7 +507,7 @@ impl Gas {
             np[k] = hz[k].map(|c| (c, p.1));
         }
         (np[UP], np[DOWN]) = (Some((p.0, p.1 + 1)), Some((p.0, p.1 - 1)));
-        let mut c = Cell { p, m: a.m, e: a.e, v: [0.0; 6], nb: [SOLID; 6], np, back: [0; 6], hold: 0 };
+        let mut c = Cell { p, m: a.m, e: a.e, v: [0.0; 6], nb: [SOLID; 6], np, back: [0; 6], hold: 0, sky: false };
         for d in 0..6 {
             let Some(q) = np[d] else { continue };
             if let Some(&o) = self.at.get(&q) {
@@ -495,6 +520,7 @@ impl Gas {
                 c.nb[d] = BG;
             }
         }
+        c.sky = sky(&runs[&p.0], p.1);
         for s in 0..NS {
             self.lent[s] += a.m[s];
         }
@@ -551,13 +577,13 @@ impl Gas {
     /// weather's view): while it is the same and every cell is on that body, each place's air at rest is kept from
     /// the last steps instead of asked of the world again (the same numbers).
     pub fn step_keyed(&mut self, g: &dyn Ground, key: Option<(u16, u64)>) {
-        self.step_within(g, key, &|_| true);
+        self.step_within(g, key, &|_| true, &|_| 0.0);
     }
 
     /// `step_keyed`, growing cells only where `within` says: past it the gas trades with the air at rest through its edge's
     /// faces, as a full store does. (Cells grown and given back there each second were a pressure wave a second, which
-    /// kept the whole store awake.)
-    pub fn step_within(&mut self, g: &dyn Ground, key: Option<(u16, u64)>, within: &dyn Fn(Pos) -> bool) {
+    /// kept the whole store awake.) `wind`: the surface wind's speed over a column, m/s (`vent`).
+    pub fn step_within(&mut self, g: &dyn Ground, key: Option<(u16, u64)>, within: &dyn Fn(Pos) -> bool, wind: &dyn Fn(Col) -> f64) {
         if self.cells.is_empty() {
             return;
         }
@@ -571,6 +597,7 @@ impl Gas {
         }
         let ca = self.fill_amb(g, !keep);
         self.transport(g, &ca);
+        self.vent(g, &ca, wind);
         self.rest(g, &ca, within);
         self.steps += 1;
     }
@@ -637,8 +664,9 @@ impl Gas {
             return;
         }
         (self.amb_key, self.amb_stale) = (None, false);
-        self.fill_amb(g, true);
+        let ca = self.fill_amb(g, true);
         self.transport_ref(g);
+        self.vent(g, &ca, &|_| 0.0);
         self.rest_ref(g);
         self.steps += 1;
     }
@@ -901,6 +929,44 @@ impl Gas {
                 c.m[s] += dm[i][s];
             }
             c.e += de[i];
+        }
+        for s in 0..NS {
+            self.lent[s] += lent[s];
+        }
+        self.lent_e += lent_e;
+    }
+
+    /// The open air's stirring: each cell under the sky (`Cell::sky`) trades a share of what it is off the air at rest by
+    /// with the air at rest there, `(W_MIX wind + STILL_MIX) open DT` a step (`open` its side faces' share not onto
+    /// solid), each species and the heat alike, so it moves straight towards its rest; booked as lent. `wind` the
+    /// surface wind over a column, m/s, asked once a column a step. A shut room or a cave has no sky and trades nothing.
+    /// A cell heavier than its rest is stirred less, over 1 + its Richardson number g (drho / rho) 1 m / (U^2 + `U_STILL`^2):
+    /// a stable layer damps the eddies, so a pool of CO2 in a hollow stays (Lake Nyos) while a breeze takes its trace.
+    fn vent(&mut self, g: &dyn Ground, ca: &[Amb], wind: &dyn Fn(Col) -> f64) {
+        let mut at: FxMap<Col, f64> = FxMap::default();
+        let (mut lent, mut lent_e) = ([0i64; NS], 0i64);
+        for (c, a) in self.cells.iter_mut().zip(ca) {
+            let open = c.nb[..4].iter().filter(|&&o| o != SOLID).count() as f64 / 4.0;
+            if !c.sky || open == 0.0 {
+                continue;
+            }
+            let u = *at.entry(c.p.0).or_insert_with(|| wind(c.p.0));
+            let ri = g.g(c.p.0.body()) * (mass(&c.m) / a.rho - 1.0).max(0.0) / (u * u + U_STILL * U_STILL);
+            let f = ((W_MIX * u + STILL_MIX) * open / (1.0 + ri) * DT).min(VENT_MAX);
+            // at least a unit towards its rest, at most all of it: a cell ends between what it held and its rest (never
+            // under none of a species), and one unit over is not kept for ever (smoke's tolerance is under a unit)
+            let to = |x: i64| match (x as f64 * f) as i64 {
+                0 => x.signum(),
+                d => d,
+            };
+            for s in 0..NS {
+                let d = to(c.m[s] - a.m[s]);
+                c.m[s] -= d;
+                lent[s] -= d;
+            }
+            let d = to(c.e - a.e);
+            c.e -= d;
+            lent_e -= d;
         }
         for s in 0..NS {
             self.lent[s] += lent[s];
