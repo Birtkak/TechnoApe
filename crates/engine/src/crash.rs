@@ -14,6 +14,16 @@ pub fn note(s: String) {
     }
 }
 
+/// The state as last noted, for a crash's or a freeze's report: never waits (the panic, or the frozen thread, may
+/// hold the lock).
+pub fn noted() -> String {
+    match NOTE.try_lock() {
+        Ok(n) if n.is_empty() => "(none noted)".into(),
+        Ok(n) => n.clone(),
+        Err(_) => "(the state was being noted at the time)".into(),
+    }
+}
+
 /// A UTC date and time for file names, from seconds since 1970: 2026-11-10_14-03-22.
 pub fn utc_stamp(secs: u64) -> String {
     // days to a civil date (Howard Hinnant's algorithm)
@@ -33,13 +43,8 @@ pub fn write(root: &std::path::Path, program: &str, what: &str) -> std::io::Resu
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let dir = root.join(format!("{}-crash", utc_stamp(now)));
     std::fs::create_dir_all(&dir)?;
-    // the panic may have come while the note was being written: never wait for it
-    let note = NOTE.try_lock().map_or_else(|_| "(the state was being noted when it crashed)".to_string(), |n| n.clone());
-    let report = format!(
-        "# Crash {}\n\n{program}\n\n{what}\n\n## State (as last noted)\n\n{}\n",
-        utc_stamp(now),
-        if note.is_empty() { "(none noted)" } else { &note }
-    );
+    let note = noted();
+    let report = format!("# Crash {}\n\n{program}\n\n{what}\n\n## State (as last noted)\n\n{note}\n", utc_stamp(now));
     std::fs::write(dir.join("crash.md"), report)?;
     Ok(dir)
 }

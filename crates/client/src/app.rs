@@ -500,6 +500,11 @@ pub(crate) struct App {
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
     pub(crate) crash_noted: f64,
+    /// The frame loop's heartbeat (the freeze watchdog, ADR 0467): `watchdog=` seconds late (5 by default, 0 off) writes
+    /// bugs/<UTC time>-freeze/freeze.md.
+    pub(crate) beat: Option<engine::watchdog::Beat>,
+    /// `freeze=s`: the frame thread sleeps s seconds once, 3 s in, to see the watchdog's report written.
+    pub(crate) freeze: f64,
     /// lines=stdin: lines another program writes to the game (the Studio's "Try in game"), each run as if
     /// typed into the chat and sent.
     pub(crate) lines: Option<std::sync::mpsc::Receiver<String>>,

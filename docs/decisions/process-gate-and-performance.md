@@ -104,6 +104,23 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
 
+### The freeze watchdog [0467, 2026-12-15]
+A loop that stops beating writes `bugs/<UTC time>-freeze/freeze.md` (`engine::watchdog`), as a panic writes
+`-crash/`: the client's frame (`watchdog=` s late, 5 by default), the server's tick (the dedicated server's
+`watchdog=`, 10; the client's own server twice the frame's), `watchdog=0` off. A beat is a clock read and a relaxed
+atomic store (some 20 ns a frame or tick); a thread named `watchdog` looks every 100 ms. The report holds the loop,
+how late, the command line, every thread's stack (the late one first) and the state last noted for a crash; one
+report a freeze, and when the loop beats again it gets a "Recovered" line and stderr
+`{"freeze_recovered":{"loop":..,"seconds":..,"report":..}}`. Nothing is ended: the client may recover, and the server's
+save needs the stuck tick's own thread. Stacks on Windows x64: each thread suspended, walked by its unwind tables
+(`RtlVirtualUnwind`) into a fixed array (nothing allocated while it is held), resumed, then named by dbghelp
+(`windows-sys`, no new crate). `freeze=s` makes the client's frame thread sleep s seconds once, 3 s in.
+Alternatives rejected: a minidump (`minidump-writer`) needs a debugger to be read, not text Claude reads; the
+`backtrace` crate reads only its own thread. Not covered: the Linux server's report has no stacks, worker pools
+(rayon) carry no beat. A walk runs on a helper thread: one stalled 1 s (its thread suspended holding the unwind
+tables' lock) is given up and the thread resumed. Folders are `<UTC time>-freeze-<loop>`; dbghelp is taken under std's
+own backtrace mutex. The beat ends before a loop's closing save and the client's run-end (GIF, sheet).
+
 ### GIF clips of the last 30 s [0228, 2026-11-26]
 Play keeps the last 30 s as 480 px wide RGB frames at 12 fps (361 at most, 140 MB of RAM); F8 (the Keys page's
 "Save the last 30 s as a GIF") writes them to `clips/<UTC time>.gif` and the chat says where. Any run with
