@@ -114,6 +114,9 @@ impl App {
         self.args.0.get("vegetation").and_then(|v| ["few", "normal", "many"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Vegetation)).min(2)
     }
     pub(crate) fn frame(&mut self) {
+        // the Tracy profiler (ADR 0468, `--features tracy`): a frame starts here, its stretches are the `lap!`s
+        engine::prof::frame_mark();
+        engine::zone!("frame");
         // a new world's bake or a server's map done: the game starts again with it
         self.poll_loading();
         if self.done {
@@ -178,8 +181,10 @@ impl App {
         // ADR 0025: each stretch of the frame thread, back to back from `now`
         let mut seg = [0f64; CPU_STAGES.len()];
         let mut mark = now;
+        let _laps = engine::prof::laps();
         macro_rules! lap {
             ($name:literal) => {{
+                engine::prof::lap($name);
                 let n = Instant::now();
                 seg[CPU_STAGES.iter().position(|s| *s == $name).unwrap()] += (n - mark).as_secs_f64();
                 mark = n;

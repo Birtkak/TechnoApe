@@ -712,6 +712,7 @@ impl Lap {
     }
     /// The time since the last mark goes to `part`.
     fn mark(&mut self, part: &'static str) {
+        engine::prof::lap(part);
         let now = Instant::now();
         self.parts.push((part, (now - self.at).as_secs_f32() * 1000.0));
         self.at = now;

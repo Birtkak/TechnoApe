@@ -703,6 +703,8 @@ pub fn run(stages: &[Stage], seed: i32, n: i32, sun_high: f64) -> Map {
 pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64) -> Map {
     use Stage::*;
     check(stages, false).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
+    crate::zone!("bake");
+    let _laps = crate::prof::laps(); // the Tracy profiler's zones at the `lap`s (ADR 0468)
     assert_eq!(stages[0], Plates, "run_with bakes on plates; a crust without them is `luna::run`");
     let p = &p.on(n);
     let (t, s) = (std::time::Instant::now(), seed as u32 as u64);
@@ -894,6 +896,7 @@ pub fn part(stage: &'static str, f: f32) {
 
 /// The bake's stage `name` has ended (its `lap`): the next one is under way.
 pub(crate) fn lap(name: &str) {
+    crate::prof::lap(name);
     // BAKE_LAPS=1: each stage's seconds on stderr, as it ends (what to speed up: `bake_laps`, ignored)
     thread_local!(static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
     if std::env::var_os("BAKE_LAPS").is_some() {
