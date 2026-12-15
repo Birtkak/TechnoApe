@@ -217,6 +217,8 @@ pub struct Air {
     pub r: f64,
     pub dir: Vec<DVec3>,
     pub lat: Vec<f32>,
+    /// `lat`'s sine and cosine (`f32::sin_cos`), made once: the sun's day took them every step
+    lat_sc: Vec<(f32, f32)>,
     pub area: Vec<f32>,
     /// mean land height, metres (0 over water), and the share of open water
     pub ground: Vec<f32>,
@@ -284,6 +286,12 @@ pub struct Air {
 struct Scratch {
     over: Vec<[f32; LAYERS]>,
     vel: Vec<f32>,
+    /// `vel` as each column's vectors per layer, east * u + north * v (the products every reader of a column's wind
+    /// made again, seven times a step), made by the step that made `vel`; `v3_ok` while they are `vel`'s (`draw`, which
+    /// follows any other write of `vel`, clears it)
+    v3: Vec<[DVec3; LAYERS]>,
+    v3_new: Vec<[DVec3; LAYERS]>,
+    v3_ok: bool,
     frac: Vec<f32>,
     scale: Vec<f32>,
     speed: Vec<f32>,
@@ -459,7 +467,7 @@ impl Air {
             }
         }
         // a first guess: the ground at its daily-mean balance at the equinox
-        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c], water[c], 0.0, 0.0)).collect();
+        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c].sin_cos(), water[c], 0.0, 0.0)).collect();
         let mut theta = vec![0f32; n * LAYERS];
         let mut vap = vec![0u32; n * LAYERS];
         for c in 0..n {
@@ -486,6 +494,7 @@ impl Air {
             n,
             r,
             dir,
+            lat_sc: lat.iter().map(|l| l.sin_cos()).collect(),
             lat,
             area,
             ice: vec![0.0; ground.len()],
@@ -679,6 +688,11 @@ impl Air {
     pub fn tau(&self, c: usize) -> f32 {
         self.tau_of(c, &self.dirt[c * LAYERS..c * LAYERS + LAYERS])
     }
+    /// exp(-`tau`) of the column with dirt `dirt`: 1 without dust (exp(-0) to the bit), which spares the bake's air
+    /// an exp a column a step.
+    fn dimmed(&self, c: usize, dirt: &[u32]) -> f32 {
+        if dirt.iter().all(|&x| x == 0) { 1.0 } else { (-self.tau_of(c, dirt)).exp() }
+    }
     /// `tau` with the column's dirt given.
     fn tau_of(&self, c: usize, dirt: &[u32]) -> f32 {
         let units: u64 = dirt.iter().map(|&x| x as u64).sum();
@@ -774,18 +788,28 @@ impl Air {
         }
         // each column's wind by its forces
         sc.vel.resize(n * LAYERS * 2, 0.0);
+        sc.v3_new.resize(n, [DVec3::ZERO; LAYERS]);
+        if !sc.v3_ok {
+            let me = &*self;
+            sc.v3 = (0..n).into_par_iter().with_min_len(SPLIT).map(|c| std::array::from_fn(|k| me.vel_at(c, k))).collect();
+        }
         {
-            let (me, over) = (&*self, &sc.over);
-            sc.vel.par_chunks_mut(LAYERS * 2).enumerate().with_min_len(SPLIT).for_each(|(c, v)| v.copy_from_slice(&me.column_wind(c, over, gk, dt)));
+            let (me, over, v3) = (&*self, &sc.over, &sc.v3);
+            sc.vel.par_chunks_mut(LAYERS * 2).zip(sc.v3_new.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (v, v3n))| {
+                v.copy_from_slice(&me.column_wind_by(c, over, gk, dt, |o, k| v3[o][k]));
+                let (ex, ey) = me.axes[c];
+                *v3n = std::array::from_fn(|k| ex * v[2 * k] as f64 + ey * v[2 * k + 1] as f64);
+            });
         }
         std::mem::swap(&mut self.vel, &mut sc.vel);
+        std::mem::swap(&mut sc.v3, &mut sc.v3_new);
         // each edge's wind drawn from its columns, and the share of its donor it moves
         let mut wind = std::mem::take(&mut self.wind);
         sc.frac.resize(ne * LAYERS, 0.0);
         {
-            let me = &*self;
+            let (me, v3) = (&*self, &sc.v3);
             wind.par_chunks_mut(LAYERS).zip(sc.frac.par_chunks_mut(LAYERS)).enumerate().with_min_len(SPLIT).for_each(|(e, (w, f))| {
-                w.copy_from_slice(&me.edge_wind(e));
+                w.copy_from_slice(&me.edge_wind_by(e, |c, k| v3[c][k]));
                 for k in 0..LAYERS {
                     f[k] = me.frac_of(e, k, w[k], dt);
                 }
@@ -798,9 +822,7 @@ impl Air {
         {
             let (me, frac) = (&*self, &sc.frac);
             sc.scale.par_chunks_mut(LAYERS).zip(sc.speed.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (s, sp))| {
-                for k in 0..LAYERS {
-                    s[k] = me.give_scale(frac, c * LAYERS + k);
-                }
+                s.copy_from_slice(&me.give_scales(frac, c));
                 *sp = me.speed_at(c);
             });
         }
@@ -820,8 +842,8 @@ impl Air {
                 .enumerate()
                 .with_min_len(SPLIT)
                 .for_each(|(c, (((th, v), (cl, di)), cv))| {
-                    for k in 0..LAYERS {
-                        (th[k], v[k], cl[k], di[k], cv[k]) = me.carried(frac, scale, c * LAYERS + k);
+                    for (k, x) in me.carried_column(frac, scale, c).into_iter().enumerate() {
+                        (th[k], v[k], cl[k], di[k], cv[k]) = x;
                     }
                 });
         }
@@ -842,6 +864,7 @@ impl Air {
         });
         self.sea += self.lift_and_rain(dt, Some(&sc.speed), sums, next.map(|x| (x, &mut sc.over[..])));
         sc.pre = next.map(|x| x.2);
+        sc.v3_ok = true;
         self.scratch = sc;
         self.t += dt as f64;
     }
@@ -887,13 +910,13 @@ impl Air {
         // the dust aloft lets exp(-tau) of the sunlight through (ADR 0339): the rest it reflects or takes in.
         // shortcut: what it takes in is not given to the upper air, and its slant path is not longer at a low sun;
         // a warmed stratosphere and a dimmer dawn when the impact winter wants them
-        let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * (-me.tau_of(c, dirt)).exp() + p.olr_b * p.heat;
+        let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * me.dimmed(c, dirt) + p.olr_b * p.heat;
         let olr = (p.olr_a + p.olr_b * *tg) * (1.0 - p.cloud_trap * cover);
         let h = p.exchange * (*tg - th[0]);
         let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
         *tg = me.on_ice(c, *tg + dt * (s_abs - olr - h) / cap);
         th[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
-        let re = balance(p, me.lat[c], w, me.ice[c], sd) + p.heat;
+        let re = balance(p, me.lat_sc[c], w, me.ice[c], sd) + p.heat;
         for k in 1..LAYERS {
             th[k] += (re + p.stable * k as f32 - th[k]) * (dt * p.relax_up);
         }
@@ -973,12 +996,12 @@ impl Air {
             let heat = |sd: &mut dyn Iterator<Item = f32>, laid: f32| {
                 let (mut g, mut t) = (*tg, [th[0], th[1], th[2], th[3]]);
                 for sd in sd {
-                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * clear + p.olr_b * laid;
+                    let s_abs = day_sun(p, me.lat_sc[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * clear + p.olr_b * laid;
                     let olr = (p.olr_a + p.olr_b * g) * (1.0 - p.cloud_trap * cover);
                     let h = p.exchange * (g - t[0]);
                     g = me.on_ice(c, g + dt * (s_abs - olr - h) / cap);
                     t[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
-                    let re = balance(p, me.lat[c], w, me.ice[c], sd) + laid;
+                    let re = balance(p, me.lat_sc[c], w, me.ice[c], sd) + laid;
                     for k in 1..LAYERS {
                         t[k] += (re + p.stable * k as f32 - t[k]) * (dt * p.relax_up);
                     }
@@ -1055,20 +1078,28 @@ impl Air {
     /// Each edge's wind per layer, the mean of its two columns' (`vel`) along its normal: ungated, as the gate blocks
     /// what the wind carries (`carry`), not the wind's state, or a hillside would take its share every step.
     fn draw(&mut self) {
+        self.scratch.v3_ok = false;
         let mut wind = std::mem::take(&mut self.wind);
         let me = &*self;
         wind.par_chunks_mut(LAYERS).enumerate().for_each(|(e, w)| w.copy_from_slice(&me.edge_wind(e)));
         self.wind = wind;
     }
 
+    /// Column c's wind in layer k as a vector, east * u + north * v (`vel`).
+    fn vel_at(&self, c: usize, k: usize) -> DVec3 {
+        let (ex, ey) = self.axes[c];
+        let i = (c * LAYERS + k) * 2;
+        ex * self.vel[i] as f64 + ey * self.vel[i + 1] as f64
+    }
+
     /// `draw` of edge e: its wind per layer from its columns' `vel`.
     fn edge_wind(&self, e: usize) -> [f32; LAYERS] {
-        let (axes, vel) = (&self.axes, &self.vel);
-        let at = |c: usize, k: usize| {
-            let (ex, ey) = axes[c];
-            let i = (c * LAYERS + k) * 2;
-            ex * vel[i] as f64 + ey * vel[i + 1] as f64
-        };
+        self.edge_wind_by(e, |c, k| self.vel_at(c, k))
+    }
+
+    /// `edge_wind` with each column's wind as a vector read by `at` (column, layer): `vel_at`, or kept.
+    #[inline(always)]
+    fn edge_wind_by(&self, e: usize, at: impl Fn(usize, usize) -> DVec3) -> [f32; LAYERS] {
         let e = &self.edges[e];
         std::array::from_fn(|k| (0.5 * (at(e.a as usize, k) + at(e.b as usize, k))).dot(e.normal) as f32)
     }
@@ -1106,10 +1137,15 @@ impl Air {
 
     /// `momentum`'s new wind of column c, east and north per layer, from every column's heat over its layers (`over`).
     fn column_wind(&self, c: usize, over: &[[f32; LAYERS]], gk: f64, dt: f32) -> [f32; LAYERS * 2] {
+        self.column_wind_by(c, over, gk, dt, |o, k| self.vel_at(o, k))
+    }
+
+    /// `column_wind` with each column's wind as a vector read by `at` (column, layer): `vel_at`, or kept.
+    #[inline(always)]
+    fn column_wind_by(&self, c: usize, over: &[[f32; LAYERS]], gk: f64, dt: f32, at: impl Fn(usize, usize) -> DVec3) -> [f32; LAYERS * 2] {
         let p = &self.p;
         let (edges, adj_at, adj, area, thick) = (&self.edges, &self.adj_at, &self.adj, &self.area, &self.thick);
         let (dir, axes, side, drag, rot) = (&self.dir, &self.axes, &self.side, &self.drag, &self.rot.1);
-        let vel = &self.vel;
         let up = dir[c];
         let (lo, hi) = (adj_at[c] as usize, adj_at[c + 1] as usize);
         // the push toward where the column over is warmer: (g / T0) grad(sum theta h)
@@ -1131,7 +1167,7 @@ impl Air {
         let mean = mean / hs;
         let (cs, sn) = rot[c];
         let (ex, ey) = axes[c];
-        let v0: [DVec3; LAYERS] = std::array::from_fn(|k| ex * vel[(c * LAYERS + k) * 2] as f64 + ey * vel[(c * LAYERS + k) * 2 + 1] as f64);
+        let v0: [DVec3; LAYERS] = std::array::from_fn(|k| at(c, k));
         let mut v = v0;
         for k in 0..LAYERS {
             let x = v[k] + (push[k] - mean) * dt as f64;
@@ -1144,11 +1180,9 @@ impl Air {
             for &e in &adj[lo..hi] {
                 let ed = &edges[e as usize];
                 let o = if ed.a as usize == c { ed.b as usize } else { ed.a as usize };
-                let (ox, oy) = axes[o];
                 let w = side[e as usize];
                 for k in 0..LAYERS {
-                    let i = (o * LAYERS + k) * 2;
-                    let vo = ox * vel[i] as f64 + oy * vel[i + 1] as f64;
+                    let vo = at(o, k);
                     let vo = vo - up * vo.dot(up);
                     lap[k] += (vo - v0[k]) * w;
                 }
@@ -1227,6 +1261,59 @@ impl Air {
             }
         }
         if out > 0.9 { 0.9 / out } else { 1.0 }
+    }
+
+    /// `give_scale` of each layer of column c, its edges read once for all layers (the fused step's).
+    fn give_scales(&self, frac: &[f32], c: usize) -> [f32; LAYERS] {
+        let mut out = [0f32; LAYERS];
+        for &e in &self.adj[self.adj_at[c] as usize..self.adj_at[c + 1] as usize] {
+            let ed = &self.edges[e as usize];
+            for k in 0..LAYERS {
+                let i = e as usize * LAYERS + k;
+                if (if self.wind[i] >= 0.0 { ed.a } else { ed.b }) as usize == c {
+                    out[k] += frac[i];
+                }
+            }
+        }
+        out.map(|o| if o > 0.9 { 0.9 / o } else { 1.0 })
+    }
+
+    /// `carried` of each layer of column c, its edges read once for all layers (the fused step's): each layer's sums
+    /// over the edges in the same order, so the same bits.
+    fn carried_column(&self, frac: &[f32], scale: &[f32], c: usize) -> [(f32, u32, u32, u32, f32); LAYERS] {
+        let (vol, theta, vap, cloud, dirt) = (&self.vol, &self.theta, &self.vap, &self.cloud, &self.dirt);
+        let r = c * LAYERS;
+        let (mut v, mut cl, mut di) = (std::array::from_fn::<i64, LAYERS, _>(|k| vap[r + k] as i64), std::array::from_fn::<i64, LAYERS, _>(|k| cloud[r + k] as i64), std::array::from_fn::<i64, LAYERS, _>(|k| dirt[r + k] as i64));
+        let (mut vout, mut vin, mut heat_in) = ([0f32; LAYERS], [0f32; LAYERS], [0f32; LAYERS]);
+        for &e in &self.adj[self.adj_at[c] as usize..self.adj_at[c + 1] as usize] {
+            let ed = &self.edges[e as usize];
+            for k in 0..LAYERS {
+                let i = e as usize * LAYERS + k;
+                let d = (if self.wind[i] >= 0.0 { ed.a } else { ed.b }) as usize;
+                let dk = d * LAYERS + k;
+                let f = frac[i] * scale[dk];
+                let moved = |amount: &Vec<u32>| (amount[dk] as f64 * f as f64) as u32 as i64;
+                let mv = (moved(vap), moved(cloud), moved(dirt));
+                if d == c {
+                    v[k] -= mv.0;
+                    cl[k] -= mv.1;
+                    di[k] -= mv.2;
+                    vout[k] += f * vol[r + k];
+                } else {
+                    v[k] += mv.0;
+                    cl[k] += mv.1;
+                    di[k] += mv.2;
+                    let vv = f * vol[dk];
+                    vin[k] += vv;
+                    heat_in[k] += vv * theta[dk];
+                }
+            }
+        }
+        std::array::from_fn(|k| {
+            let stay = vol[r + k] - vout[k];
+            let th = (theta[r + k] * stay + heat_in[k]) / (stay + vin[k]);
+            (th, v[k] as u32, cl[k] as u32, di[k] as u32, vin[k] - vout[k])
+        })
     }
 
     /// `carry` of cell layer ck: its heat, vapour, cloud and dirt after the step's moves, and the volume it gained.
@@ -1586,10 +1673,10 @@ impl Air {
     }
 }
 
-/// A column's radiative balance, C: the day's mean sunlight at latitude `lat` with the sun's declination's
+/// A column's radiative balance, C: the day's mean sunlight at latitude `lat` (its sine and cosine) with the sun's declination's
 /// sine `sd` (cos(lat) / PI of the sun at the equinox), softened toward the mean for the carry of heat. The
 /// upper layers cool toward it; it is the ground's first guess at the equinox.
-fn balance(p: &Params, lat: f32, water: f32, ice: f32, sd: f32) -> f32 {
+fn balance(p: &Params, lat: (f32, f32), water: f32, ice: f32, sd: f32) -> f32 {
     let s = day_sun(p, lat, sd);
     let open = water * p.alb_sea + (1.0 - water) * p.alb_land;
     let alb = if ice > 0.0 { ice * p.alb_snow + (1.0 - ice) * open } else { open };
@@ -1597,9 +1684,9 @@ fn balance(p: &Params, lat: f32, water: f32, ice: f32, sd: f32) -> f32 {
     0.6 * eq + 0.4 * 10.0
 }
 
-/// The day's mean sunlight at the top of the air at latitude `lat`, the sun's declination's sine `sd`, W/m^2.
-fn day_sun(p: &Params, lat: f32, sd: f32) -> f32 {
-    let (sl, cl) = lat.sin_cos();
+/// The day's mean sunlight at the top of the air at the latitude whose sine and cosine are given, the sun's declination's
+/// sine `sd`, W/m^2.
+fn day_sun(p: &Params, (sl, cl): (f32, f32), sd: f32) -> f32 {
     let cd = (1.0 - sd * sd).max(0.0).sqrt();
     // the sun's hour angle at sunset: 0 in polar night, PI in polar day
     let h0 = (-(sl * sd) / (cl * cd).max(1e-6)).clamp(-1.0, 1.0).acos();
@@ -1891,6 +1978,21 @@ mod tests {
     fn small() -> Air {
         let (g, w) = test_world(16, 1000.0);
         Air::new(16, 1000.0, g, w, Params::default())
+    }
+
+    /// The sun's dimming by dust skips its exp without dust, to the bit, and the latitudes' kept sines are `sin_cos`'s.
+    #[test]
+    fn the_kept_dimming_and_latitudes_are_the_maths_to_the_bit() {
+        let mut a = small();
+        a.loft_dirt(a.dir[3], 5.0e6, 300.0);
+        let dusty = (0..a.n).filter(|&c| a.dirt[c * LAYERS..c * LAYERS + LAYERS].iter().any(|&x| x > 0)).count();
+        assert!(dusty > 0 && dusty < a.n, "{dusty} of {} columns dusty", a.n);
+        for c in 0..a.n {
+            let d = &a.dirt[c * LAYERS..c * LAYERS + LAYERS];
+            assert_eq!(a.dimmed(c, d).to_bits(), (-a.tau_of(c, d)).exp().to_bits(), "column {c}");
+            let (s, k) = a.lat[c].sin_cos();
+            assert_eq!((a.lat_sc[c].0.to_bits(), a.lat_sc[c].1.to_bits()), (s.to_bits(), k.to_bits()), "column {c}");
+        }
     }
     /// `small` with the wind by the bands (the maps before ADR 0264).
     fn bands() -> Air {
