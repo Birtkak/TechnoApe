@@ -77,6 +77,8 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
         // 1 m blocks, ADR 0033. shortcut: one that starts from the seed alone is not told apart)
         Some(save) if save.version < 4 => return Err(std::io::Error::other("a recording of an older world (0.5 m blocks, ADR 0033)")),
         Some(save) => {
+            // (a world of a generation no longer played, ADR 0470: refused with words, as its save is)
+            engine::world::known_generation(save.gen).map_err(std::io::Error::other)?;
             let mut s = Server::from_save(save, rx);
             let rest = match evs.get(2 + tails) {
                 Some(Ev::Herds(b)) => {
@@ -102,6 +104,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                 Some(Ev::Mantle) => Some(1),
                 _ => None,
             };
+            engine::world::known_generation(gen.unwrap_or(0)).map_err(std::io::Error::other)?;
             (Server::on_map(&bodies, seed, gen.unwrap_or(0), rx), &evs[1 + gen.is_some() as usize..])
         }
     };

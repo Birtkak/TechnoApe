@@ -12,7 +12,7 @@ fn world() -> World {
 /// The same planet's map with the wind by the bands (version 14, generation 22's): under the forces (ADR 0264) this
 /// small planet's year runs 9 K colder and half as wet, with no temperate forest and no rain forest left, so the tests
 /// of the forests and the spawn rule read off it use this one.
-static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_v14(5, 512)));
+static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_with(5, 512, &crate::bake::land::Params::before_forces())));
 
 fn world_bands() -> World {
     World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, 0)
@@ -999,52 +999,6 @@ fn a_hole_in_the_polar_sheet_leaves_the_sea_under_it() {
     assert!(w.water.stored() >= 8, "the holes and their neighbours are stored");
 }
 
-/// A map of version 1 keeps the uniform detail of ADR 0043 to the bit, at every level: a save on it holds
-/// only edits, so its ground must not move (ADR 00XX). The slow path is that detail written out again.
-#[test]
-fn a_version_1_map_keeps_its_ground_to_the_bit() {
-    let m = &*MAP;
-    let v1 = Map::from_bytes(&postcard::to_stdvec(&(1u32, m.seed, m.n, m.m, &m.h, &m.biome, m.spawn)).unwrap()).unwrap();
-    let w = World::with_grid(512, 32, 5, Some(Arc::new(v1)), None, 0.0, 0);
-    let b = &w.bodies[0];
-    let bk = b.baked.as_ref().unwrap();
-    let s = bk.map.m as f64 / b.n as f64;
-    // `Map::height` as it was before ADR 00XX, written out here so a change to its arithmetic shows
-    let old_spline = |face: usize, x: f64, y: f64, k: usize| -> f32 {
-        let map = &bk.map;
-        let k = k.min(map.mips.len());
-        let (h, m) = (if k == 0 { &map.h } else { &map.mips[k - 1] }, (map.m >> k) as i32);
-        let (x, y) = (x / (1u32 << k) as f64 - 0.5, y / (1u32 << k) as f64 - 0.5);
-        let (i0, j0) = (x.floor() as i32, y.floor() as i32);
-        let (tx, ty) = ((x - i0 as f64) as f32, (y - j0 as f64) as f32);
-        let w = |t: f32| [((-0.5 * t + 1.0) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1.0, ((-1.5 * t + 2.0) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
-        let (wx, wy) = (w(tx), w(ty));
-        let mut s = 0.0;
-        for (b, wb) in wy.iter().enumerate() {
-            let mut row = 0.0;
-            for (a, wa) in wx.iter().enumerate() {
-                let (f, i, j) = fold(face, i0 - 1 + a as i32, j0 - 1 + b as i32, m);
-                row += wa * h[(f * m as usize + j as usize) * m as usize + i as usize];
-            }
-            s += wb * row;
-        }
-        s
-    };
-    for face in 0..6 {
-        for q in 0..2000 {
-            let (i, j) = ((q * 37 % 512) as f64 + 0.5, (q * 91 % 512) as f64 + 0.25);
-            let d = b.dir(face, i, j);
-            for level in [0u8, 1, 3, 5] {
-                let k = (level as i32 - (1.0 / s).log2().round() as i32).max(0) as usize;
-                let p = d * b.radius;
-                let old = old_spline(face, i * s, j * s, k) as f64 + DETAIL_M * bk.detail.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64;
-                let want = b.radius - SEA_DEPTH + old.clamp(-FLOOR, 140.0 - SEA_DEPTH - 2.0 - TALLEST as f64);
-                assert_eq!(b.height_at(face, i, j, d, level).to_bits(), want.to_bits(), "face {face} ({i}, {j}) level {level}");
-            }
-        }
-    }
-}
-
 /// A scouting tool, not a check (no asserts): the 4 km planet's slopes per map cell and a spot that sees a
 /// plain and a steep slope at once, for ADR 00XX's filmstrip (release,
 /// after `rivers_cost` kept the map: `cargo test --release -p engine detail_spot -- --ignored --nocapture`).
@@ -1117,8 +1071,14 @@ fn the_mantle_carries_the_grid_down_to_r_over_root_2() {
 }
 
 /// A small baked planet big enough for a mantle (radius 1061 m, 256 layers of mantle under the crust).
-// (its locks are of worlds before real gravity, generation 8: on the version 7 map, as they were taken)
-static MAP_1536: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_v7(5, 1536)));
+// (its tests' sites were picked on the land of map version 7, a world before real gravity: that land baked as test land,
+// labelled 7 as it was; the map version itself is dropped, ADR 0470)
+static MAP_1536: LazyLock<Arc<Map>> = LazyLock::new(|| {
+    let p = crate::bake::land::Params { volcanoes: false, ground_water: false, coarse_air: false, ..crate::bake::land::Params::before_hills() };
+    let mut m = crate::bake::run_with(&crate::bake::Stage::TERRA, 5, 1536, &p, crate::sky::YEAR);
+    m.version = 7;
+    Arc::new(m)
+});
 
 /// One generated block for every reader (ADR 0062) at any depth: in a column from over the ground down to the
 /// floor of a planet on the deep grid, the mesher's fill, `generated_under`, the physics' solid test and the
@@ -1419,17 +1379,6 @@ fn karsts(sys: &[crate::caves::System]) -> Vec<&crate::caves::System> {
     sys.iter().filter(|s| crate::caves::CAVES.kinds[s.kind as usize].shape == crate::caves::Shape::Karst).collect()
 }
 
-/// The 768 planet has no mantle (`mantle_layers` 0), so no kind of `data/caves.toml`: at generation 3 it keeps
-/// ADR 0063's limestone worm and tube worm exactly as at generation 2 (the review of 0161-karst-caves).
-#[test]
-fn a_small_planet_without_the_mantle_keeps_its_old_caves_at_generation_3() {
-    let map = crate::bake::shared(5, 768);
-    let [w2, w3] = [2, 3].map(|g| World::with_grid(768, 32, 5, Some(map.clone()), None, 0.0, g));
-    let (c2, c3) = (&w2.bodies[0].caves, &w3.bodies[0].caves);
-    assert_eq!(w3.bodies[0].mantle, 0, "the 768 planet has no mantle");
-    assert!(!c2.is_empty() && c2 == c3, "{} caves at generation 2, {} at 3", c2.len(), c3.len());
-}
-
 /// Luna's kinds of mineral and cave (0166-luna-ore-and-caves) never form on Terra: the 1536 planet of generation
 /// 4 has only the home's, and the same bodies and caves as at generation 3.
 #[test]
@@ -1440,31 +1389,6 @@ fn terra_has_none_of_lunas_minerals_or_caves() {
     assert!(!b.ores.is_empty() && b.ores.iter().all(|o| crate::ore::MINERALS.kinds[o.kind as usize].body == 0));
     assert!(b.caves.iter().all(|c| c.kind == Cave::BALL || crate::caves::CAVES.kinds[c.kind as usize].body == 0));
     assert!(b.ores == w3.bodies[0].ores && b.caves == w3.bodies[0].caves, "Terra the same at generation 3 and 4");
-}
-
-/// Karst (0161-karst-caves) is made from generation 3 only, and only in a province with limestone in its
-/// layers; from generation 3 ADR 0063's old limestone worm is not made, below it it is.
-#[test]
-fn karst_is_made_only_in_limestone_provinces_and_only_from_generation_3() {
-    let (w, sys) = dense_caves();
-    let b = &w.bodies[0];
-    let ks = karsts(&sys);
-    assert!(ks.len() >= 3, "{} karst systems on the 1536 planet", ks.len());
-    let lime = BLOCKS.id("limestone");
-    let with: Vec<u8> = ROCKS.provinces.iter().enumerate().filter(|p| p.1.layers.iter().any(|l| l.0 == lime)).map(|p| p.0 as u8).collect();
-    for s in &ks {
-        for c in &s.balls {
-            for (i, j, _) in crate::caves::cells(b, c) {
-                assert!(with.contains(&b.col_rock(s.face, i, j).province), "a karst cell at ({i}, {j}) in a {}", crate::bake::rock::NAMES[b.col_rock(s.face, i, j).province as usize]);
-            }
-        }
-    }
-    let w2 = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, 2);
-    let b2 = &w2.bodies[0];
-    assert!(karsts(&crate::caves::systems_of(b2, b2.baked_seed().unwrap(), &dense_kinds())).is_empty(), "karst at generation 2");
-    let old = |b: &Body| b.caves.iter().filter(|c| c.kind == Cave::BALL).count();
-    let w3 = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, 3);
-    assert!(old(b2) > 20 && old(&w3.bodies[0]) == 0, "the old worm's balls: {} at generation 2, {} at 3", old(b2), old(&w3.bodies[0]));
 }
 
 /// No karst cell lies below the water table of its own column (`caves::water_table`: the dry run; the water
@@ -1838,57 +1762,6 @@ fn a_cave_is_the_same_whichever_chunk_asks_first_and_runs_on_across_a_chunk_bord
     let (i1, j1) = col_of(t.axis[k + 1]);
     assert!(at(&a1[..], i, j, ka) == AIR && at(&b1[..], i1, j1, kb) == AIR, "the {shape:?} runs on across the border");
     }
-}
-
-/// A planet without the mantle (old saves, `mantle=0`) makes ADR 0063's caves alone, to the bit: the caves of
-/// this planet as they were before `data/caves.toml`.
-#[test]
-fn without_the_mantle_the_caves_are_the_ones_from_before() {
-    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, 0);
-    let b = &w.bodies[0];
-    assert!(b.caves.iter().all(|c| c.kind == Cave::BALL && c.h == c.r && c.floor == c.r));
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for c in &b.caves {
-        for v in [c.face as u64, c.at.x.to_bits(), c.at.y.to_bits(), c.at.z.to_bits(), c.r.to_bits()] {
-            h = (h ^ v).wrapping_mul(0x100_0000_01b3);
-        }
-    }
-    assert_eq!((b.caves.len(), h), (104, 15974049385019012728), "the caves of the 1536 planet without the mantle");
-}
-
-/// A world's ground as one number: its caves (every field), its ore bodies, and the rock (`Body::rock`) of a
-/// column every 37 on each face at 3 m steps from the ground down 240 m.
-fn ground_hash(w: &World) -> u64 {
-    let b = &w.bodies[0];
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    let mut put = |v: u64| h = (h ^ v).wrapping_mul(0x100_0000_01b3);
-    for c in &b.caves {
-        [c.face as u64, c.at.x.to_bits(), c.at.y.to_bits(), c.at.z.to_bits(), c.r.to_bits(), c.h.to_bits(), c.floor.to_bits(), c.kind as u64].into_iter().for_each(&mut put);
-    }
-    for o in &b.ores {
-        [o.kind as u64, o.face as u64, o.at.x.to_bits(), o.at.y.to_bits(), o.at.z.to_bits()].into_iter().for_each(&mut put);
-    }
-    for f in 0..6u8 {
-        for i in (5..b.n).step_by(37) {
-            for j in (5..b.n).step_by(37) {
-                let (g, rock) = (b.col_height(f, i, j), b.col_rock(f, i, j));
-                for k in 0..80 {
-                    put(b.rock(rock, (g - 3.0 * k as f64) as f32, 0) as u64);
-                }
-            }
-        }
-    }
-    h
-}
-
-/// Worlds of generation 0 (no mantle) and 1 (the mantle, ADR 0154) generate as they did before the generation
-/// number (ADR 0160-generation-number-and-arc-basalt), and generation 2 as before karst (0161-karst-caves): their
-/// caves, ores and rock, to the bit. A regression lock: the numbers were recorded on the code before each change, and again
-/// on 2026-12-14: d0ba7d63's caves and ADR 0457's copper are data every generation reads, as old worlds' ground may follow.
-#[test]
-fn generations_0_1_and_2_generate_as_before() {
-    let got = [0, 1, 2].map(|m| ground_hash(&World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, m)));
-    assert_eq!(got, [6619427351920027110, 3820114629953244900, 13343441938578197319], "generation 0, 1 and 2 of the 1536 planet");
 }
 
 /// Basalt flows (ADR 0160-generation-number-and-arc-basalt): a province whose row of `data/rocks.toml` states a
@@ -2352,71 +2225,6 @@ fn bake_same_as_kept() {
     assert!(now == kept, "the bake of planet {n} differs from the kept map");
 }
 
-/// What the coarser year changes on the 4 km planet: the map of version 11 against version 10 of one seed
-/// (cargo test -p engine --profile play --lib coarse_air_compare -- --ignored --nocapture).
-#[test]
-#[ignore]
-fn coarse_air_compare() {
-    // (the old map from the cache: `saves/bakes`)
-    let (new, old) = (Map::bake(1337, 6144), crate::bake::get_at(1337, 6144, crate::world::CONFORMAL));
-    let (cn, co) = (new.climate.as_ref().unwrap(), old.climate.as_ref().unwrap());
-    let stat = |a: &[f32], b: &[f32]| {
-        let n = a.len() as f64;
-        let mean = |v: &[f32]| v.iter().map(|x| *x as f64).sum::<f64>() / n;
-        let abs = a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).abs()).sum::<f64>() / n;
-        let max = a.iter().zip(b).map(|(x, y)| (*x - *y).abs()).fold(0.0f32, f32::max);
-        format!("mean {:.2} against {:.2}, differs {:.2} on average, {:.2} at most", mean(a), mean(b), abs, max)
-    };
-    println!("coarse_air: air columns {} (both), sea-level temperature C: {}", cn.theta.len(), stat(&cn.theta, &co.theta));
-    println!("coarse_air: rain mm a day: {}", stat(&cn.rain, &co.rain));
-    println!("coarse_air: day swing K: {}", stat(&cn.swing, &co.swing));
-    let same = new.biome.iter().zip(&old.biome).filter(|(a, b)| a == b).count() as f64 / new.biome.len() as f64;
-    let land = new.h.iter().zip(&new.biome).zip(&old.biome).filter(|((h, _), _)| **h > 0.0);
-    let (mut l, mut ls) = (0usize, 0usize);
-    for ((_, a), b) in land {
-        l += 1;
-        ls += (a == b) as usize;
-    }
-    println!("coarse_air: biomes the same on {:.1} % of all cells, {:.1} % of the land's; rivers {} against {}; lakes {} against {}; spawns {:.0} m apart",
-        same * 100.0, ls as f64 / l as f64 * 100.0, new.rivers.len(), old.rivers.len(), new.lakes.len(), old.lakes.len(),
-        (glam::DVec3::from_array(new.spawn) - glam::DVec3::from_array(old.spawn)).length() * 4245.0);
-    let mut share = [[0usize; 2]; 16];
-    for (a, b) in new.biome.iter().zip(&old.biome) {
-        share[(*a as usize).min(15)][0] += 1;
-        share[(*b as usize).min(15)][1] += 1;
-    }
-    let n = new.biome.len() as f64;
-    println!("coarse_air: biome shares % (new/old): {}", share.iter().enumerate().filter(|(_, s)| s[0] + s[1] > 0).map(|(k, s)| format!("{k}: {:.1}/{:.1}", s[0] as f64 / n * 100.0, s[1] as f64 / n * 100.0)).collect::<Vec<_>>().join(", "));
-}
-
-/// Does the live air rain as much from the coarse year's handover as from the fine year's end: the first days'
-/// rain on the 1536 planet of seed 7, from a map of version 11 and of version 10
-/// (cargo test -p engine --profile play --lib live_rain_compare -- --ignored --nocapture).
-#[test]
-#[ignore]
-fn live_rain_compare() {
-    for (name, map) in [("version 11", Map::bake(7, 1536)), ("version 10", Map::bake_v10(7, 1536))] {
-        let c = map.climate.as_ref().unwrap();
-        let mut a = crate::bake::air::Air::new(c.m as usize, c.r, c.ground.clone(), c.water.clone(), crate::bake::air::Params { momentum: c.forces, ..Default::default() });
-        a.year = map.year();
-        a.restore(&c.state).unwrap();
-        let area: f64 = a.area.iter().map(|x| *x as f64).sum();
-        let total = |v: &[u32]| v.iter().map(|x| *x as f64).sum::<f64>();
-        let (vap0, cloud0, soil0, snow0) = (total(&a.vap), total(&a.cloud), total(&a.soil), total(&a.snow));
-        let mut days = Vec::new();
-        for _ in 0..6 {
-            let mut fell = 0f64;
-            for _ in 0..180 {
-                a.step(10.0);
-                fell += total(&a.fell);
-            }
-            days.push(format!("{:.2}", fell / 4096.0 / area * 1000.0));
-        }
-        println!("live_rain {name}: grid {} cells a face edge; at the start vapour {:.3e}, cloud {:.3e}, soil {:.3e}, snow {:.3e} units; rain mm a day over six days: {}; the year's mean {:.2}",
-            c.m, vap0, cloud0, soil0, snow0, days.join(", "), c.rain.iter().map(|x| *x as f64).sum::<f64>() / c.rain.len() as f64);
-    }
-}
-
 
 /// Coastal cliffs (ADR 0222): on a world of generation 17 the coasts of hard rock facing the open sea stand in
 /// cliffs, a face of 6 m or more from the beach in one column; a world of generation 16 has its coasts as before,
@@ -2554,43 +2362,6 @@ fn sea_caves_open_at_the_foot_of_cliffs_from_generation_19() {
     assert!(n >= 10, "{n} sea caves");
 }
 
-/// The columns of lake `acct` in `(i0..i1, j0..j1)` of `face` that stand over a lower neighbour: (i, j, the lake's
-/// top, the neighbour's ground's first air, layers): a river's water does not hold a lake.
-fn lake_leaks(b: &Body, face: u8, acct: u32, (i0, i1): (i32, i32), (j0, j1): (i32, i32)) -> Vec<(i32, i32, f64, f64)> {
-    let wet = |i: i32, j: i32| b.water_at(face, i, j).filter(|w| w.0 > b.first_air(b.col_height(face, i, j)) as f64);
-    let mut out = Vec::new();
-    for i in i0..i1 {
-        for j in j0..j1 {
-            let Some((top, a, _)) = wet(i, j) else { continue };
-            if a != acct {
-                continue;
-            }
-            for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                let (x, y) = (i + di, j + dj);
-                let s = b.first_air(b.col_height(face, x, y)) as f64;
-                if wet(x, y).is_none_or(|w| w.1 != acct) && s < top {
-                    out.push((i, j, top, s));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// F9 2026-11-26_14-55-44: lake 816 of seed 303036600 on the 4 km planet stood at layer 1629.2 over a canyon floor at
-/// 1603 its rim did not hold. From generation 21 (`LAKE_SILLS`) no lake column stands over a lower neighbour that
-/// is not its lake: the lake stands no higher than its lowest rim column.
-#[test]
-#[ignore = "needs seed 303036600's 4 km bake (about a minute to bake, or saves/bakes/ from the game's folder)"]
-fn lake_816_stands_no_higher_than_its_rim() {
-    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
-    let w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
-    let b = w.bodies[0].clone();
-    assert_eq!(b.water_at(2, 365, 4426).map(|w| w.1), Some(816), "the report's lake");
-    let leaks = lake_leaks(&b, 2, 816, (300, 420), (4380, 4480));
-    assert!(leaks.is_empty(), "{} leaks, the first {:?}", leaks.len(), &leaks[..leaks.len().min(5)]);
-}
-
 /// Stores lake columns `cols` of world w with their shore, wakes them all and steps `steps`: the units the lake holds
 /// off what generation gave it, the lowest a column's surface stands under its generated top away from a river's
 /// mouth (8 columns from a shore column of another reach whose water moved), and the highest any stands over it.
@@ -2657,73 +2428,6 @@ fn a_lakes_columns_stored_and_stepped_keep_their_level() {
         assert!(hi < U / 8, "lake {a} rose {hi} units over its top");
         assert_eq!(w.water.counted(), 0, "lake {a}: every unit counted");
     }
-}
-
-/// F9 2026-11-26_14-55-44: lake 816 held stored near a player (`store_falls`) keeps its level, its rivers pour in,
-/// and its outflow falls over its sill into the canyon: water stands on canyon columns generation leaves dry.
-#[test]
-#[ignore = "needs seed 303036600's 4 km bake (about a minute to bake, or saves/bakes/ from the game's folder)"]
-fn lake_816_stored_falls_into_the_canyon() {
-    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
-    assert!(falls::falls_over(&map, 816), "lake 816 spills over a drop");
-    let mut w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
-    let b = w.bodies[0].clone();
-    let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
-    let t = std::time::Instant::now();
-    w.store_falls(&[at]);
-    // (stored a few columns a tick, never all at once: the server's tick does not stall on it)
-    assert!(w.water.stored() < falls::FALL_WORK * 5, "{} columns stored in one call", w.water.stored());
-    let (mut ticks, mut worst) = (0, 0.0f64);
-    loop {
-        let t = std::time::Instant::now();
-        let more = w.work_falls(falls::FALL_WORK);
-        worst = worst.max(t.elapsed().as_secs_f64() * 1e3);
-        ticks += 1;
-        if !more {
-            break;
-        }
-    }
-    eprintln!("stored {} columns in {:.0} ms over {ticks} ticks, the worst {worst:.1} ms", w.water.stored(), t.elapsed().as_secs_f64() * 1e3);
-    assert_eq!(w.water.falls.get(&816), Some(&true));
-    let t = std::time::Instant::now();
-    for _ in 0..60 * 30 {
-        w.step_water();
-    }
-    eprintln!("30 s in {:.0} ms, {} awake, {} poured", t.elapsed().as_secs_f64() * 1e3, w.water.awake(), w.water.poured);
-    let g = w.ground();
-    let canyon: i64 = (368..380).flat_map(|i| (4405..4440).map(move |j| Col::new(0, 2, i, j))).filter(|&c| g.generated(c).0 >= g.generated(c).1).map(|c| w.water.column(c).map_or(0, |ns| ns.map(|n| n.water).sum::<i64>())).sum();
-    eprintln!("{} units on the canyon's dry floor", canyon);
-    assert!(canyon > 0, "no outflow down the canyon");
-    assert_eq!(w.water.counted(), 0, "every unit counted");
-}
-
-/// A save made while lake 816's store was half done (jobs, `falls` and `pours` are not saved) is stored on after
-/// the load and lifted over its sills as a fresh one: it does not wait for its rivers to fill it.
-#[test]
-#[ignore]
-fn lake_816_saved_half_stored_is_lifted_after_the_load() {
-    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
-    let mut w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
-    let b = w.bodies[0].clone();
-    let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
-    w.store_falls(&[at]);
-    // the BFS and some of the storing
-    for _ in 0..150 {
-        w.work_falls(falls::FALL_WORK);
-    }
-    assert!(w.water.stored() > 0 && !w.fall_jobs.is_empty(), "half stored");
-    // as a load leaves it
-    w.fall_jobs.clear();
-    w.water.falls.clear();
-    w.water.pours.clear();
-    w.restore_falls();
-    while w.work_falls(falls::FALL_WORK) {}
-    let g = w.ground();
-    let lifted = w.water.all().into_iter().map(|x| x.0).filter(|&c| g.reach(c) == 816).filter(|&c| {
-        let (lo, hi) = g.generated(c);
-        lo < hi && w.water.column(c).is_some_and(|ns| ns.map(|n| n.water).sum::<i64>() > hi - lo)
-    }).count();
-    assert!(lifted > 1000, "{lifted} of the lake's columns stand over generation's level");
 }
 
 /// Findable caves (ADR 0237): the developer could not find a cave from the surface. On the planet as made, mouths

@@ -98,38 +98,6 @@ fn a_unit_in_is_a_unit_out_across_the_hand_over() {
     assert!(w.water.cycle_in > 0 && w.water.cycle_out != 0 && !w.water.inlets.is_empty(), "water crossed the edge both ways");
 }
 
-/// The developer's fall (F9 2026-11-26_14-55-44) in the water cycle: lake 816 stored near a player is fed by the coarse
-/// land (its store's head over the rest handed in, its rivers' runoff poured at its inlet), nothing poured or lifted
-/// from nowhere, and its outflow falls into the canyon and goes back to the land below, every unit kept.
-#[test]
-#[ignore = "needs seed 303036600's 4 km bake of map version 14 (about a minute to bake, kept in saves/bakes/)"]
-fn lake_816_falls_fed_by_the_coarse_land() {
-    let map = crate::bake::get_at(303036600, 6144, WATER_CYCLE);
-    let mut w = World::with_grid(6144, 32, 303036600, Some(map.clone()), None, grid_warp(WATER_CYCLE), WATER_CYCLE);
-    let mut weather = Weather::new(map.climate.as_ref().unwrap(), None, w.sky.year).unwrap().cycle(&map, None).unwrap();
-    let b = w.bodies[0].clone();
-    w.store_falls(&[b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0)]);
-    while w.work_falls(falls::FALL_WORK) {}
-    assert_eq!(w.water.falls.get(&816), Some(&true));
-    let start = weather.ledger() + w.water.rained as i128;
-    let t = std::time::Instant::now();
-    for tick in 0..20 * 120u64 {
-        w.time = tick as f64 / crate::net::TICK_HZ;
-        weather.tick_world(tick, &mut w);
-        for _ in 0..3 {
-            w.step_water();
-        }
-        if tick % 200 == 0 {
-            assert_eq!((weather.ledger() + w.water.rained as i128 - start, w.water.counted(), w.water.poured), (0, 0, 0), "tick {tick}");
-        }
-    }
-    let g = w.ground();
-    let canyon: i64 = (368..380).flat_map(|i| (4405..4440).map(move |j| Col::new(0, 2, i, j))).filter(|&c| g.generated(c).0 >= g.generated(c).1).map(|c| w.water.column(c).map_or(0, |ns| ns.map(|n| n.water).sum::<i64>())).sum();
-    eprintln!("120 s in {:.0} ms: {} stored, {} inlets, in {} out {} units, {canyon} on the canyon's dry floor", t.elapsed().as_secs_f64() * 1e3, w.water.stored(), w.water.inlets.len(), w.water.cycle_in, w.water.cycle_out);
-    assert_eq!((weather.ledger() + w.water.rained as i128 - start, w.water.counted(), w.water.poured), (0, 0, 0));
-    assert!(canyon > 0 && w.water.cycle_in > 0 && w.water.cycle_out > 0, "the fall runs, fed by the land and giving back to it");
-}
-
 /// A drained lake refills (ADR 0236 stage 3, the pace of 48x): the smallest lake with an outlet on the 1536 planet,
 /// stored, scooped dry (what was scooped booked to the sea, so the ledger holds), refills from the coarse land's rivers
 /// and the rain on it. `CYCLE_FILM=out/x.png` writes eight frames of its columns' depth, the last at the end.
