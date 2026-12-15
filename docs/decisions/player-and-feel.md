@@ -562,7 +562,7 @@ No wire change: a client keeps no node's heat, so stored lava reads its pour hea
   lake's edge by the lake rule before rays, air 15 C).
 Open: a message for the looked-at node's heat if the pour heat misleads; the felt value feeding body temperature.
 
-### An open fire radiates a third of its heat release [draft, 2026-12-15]
+### An open fire radiates a third of its heat release [0471, 2026-12-15]
 The felt temperature's rays see a burning open furnace's cell at its `top` with an emissivity of
 `RADIANT_FRACTION` (0.3, a wood fire's share of its heat release that leaves as light, SFPE/Tewarson) x its `hrr` over
 `FLAME_AREA` (5 m2, a cell's top and four sides) x sigma T^4, at most `FLAME_EPS` 0.3; so a fire radiates no more than
