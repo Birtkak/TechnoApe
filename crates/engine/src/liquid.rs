@@ -765,11 +765,13 @@ pub struct Liquids {
     /// is tried once more.
     slept: Vec<u32>,
     /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
-    /// when a player comes within reach and the cap has room (draft ADR water-budget). Not saved: a load lays all water asleep.
+    /// when a player comes within reach and the cap has room (ADR 0468). Not saved: a load lays all water asleep.
     parked: std::collections::BTreeMap<Col, std::collections::BTreeSet<Col>>,
     parked_nodes: u64,
     /// `budget`'s ranks of tiles, asked again every PARK_EVERY steps.
     ranks: FxMap<Col, Option<u32>>,
+    /// The parked tile `budget` looks at next.
+    park_at: Col,
     /// The threads that work out a big step's flows (PAR_MIN), made at the first.
     pool: Option<std::sync::Arc<rayon::ThreadPool>>,
     /// The flows on the pool (true) or the caller's thread whatever their number (tests: both against each other).
@@ -1705,6 +1707,19 @@ impl Liquids {
                 }
             }
         }
+        // water parked mid-flow (`budget`, ADR 0468) loads asleep: a column whose water would still move to or from a
+        // neighbour is parked again, so a player coming near wakes it as in the running world
+        let pu = self.push(g);
+        for (c, _) in cols {
+            let Some(ids) = self.cols.get(c) else { continue };
+            let moves = |a: u32| {
+                let n = &self.nodes[a as usize];
+                n.quiet == u16::MAX && n.links.iter().any(|l| pushes(&self.nodes, &self.cols, &pu, a, l.to) || pushes(&self.nodes, &self.cols, &pu, l.to, a))
+            };
+            if ids.iter().any(|&a| moves(a)) {
+                self.parked.entry(c.tile()).or_default().insert(*c);
+            }
+        }
     }
 
     /// After `restore` of `cols` and the save's accounts: the sea, a lake or a river over ground that changed since it was
@@ -1820,13 +1835,14 @@ impl Liquids {
         }
     }
 
-    /// The water's work budget and simulation distance before a step (draft ADR water-budget): `rank` gives a tile's distance to
+    /// The water's work budget and simulation distance before a step (ADR 0468): `rank` gives a tile's distance to
     /// the nearest player (any whole number, smaller nearer) or None out of reach, asked once a tile every PARK_EVERY
-    /// steps. Then the parked columns in reach are woken, nearest first, while the awake are under `cap`. At every step
-    /// the awake nodes out of reach are put to sleep (so water running out of reach stops at its edge), and past `cap`
-    /// awake nodes those ranked last (by rank, then node). A node put to sleep keeps its water and loses its speed, as
-    /// one that settles; its column is parked, never lost. Only counts and the players' places decide, never the clock:
-    /// a replay steps the same water.
+    /// steps. The parked tiles are looked at a share a step, each once in PARK_EVERY steps (in key order from a cursor),
+    /// and those in reach are woken whatever the cap. At every step the awake nodes out of reach are put to sleep (so
+    /// water running out of reach stops at its edge), and past `cap` awake nodes those ranked last (by rank, then node):
+    /// a parked pool a player comes to wakes while a farther flood holds the cap. A node put to sleep keeps its water
+    /// and loses its speed, as one that settles; its column is parked, never lost. Only counts and the players' places
+    /// decide, never the clock: a replay steps the same water.
     pub fn budget(&mut self, rank: impl Fn(Col) -> Option<u32>, cap: usize) {
         if self.steps % PARK_EVERY == 0 {
             self.ranks.clear();
@@ -1835,12 +1851,15 @@ impl Liquids {
         let mut rank_of = |t: Col| *ranks.entry(t).or_insert_with(|| rank(t));
         self.awake.sort_unstable();
         self.awake.dedup();
-        if self.steps % PARK_EVERY == 0 && !self.parked.is_empty() {
-            let mut near: Vec<(u32, Col)> = self.parked.keys().filter_map(|&t| rank_of(t).map(|r| (r, t))).collect();
-            near.sort_unstable();
-            for (_, t) in near {
-                if self.awake.len() >= cap {
-                    break;
+        if !self.parked.is_empty() {
+            // (a share a step: a far tile stays parked, and ranking them all on one step grew with the map)
+            let k = self.parked.len().div_ceil(PARK_EVERY as usize);
+            let from = self.park_at;
+            let look: Vec<Col> = self.parked.range(from..).chain(self.parked.range(..from)).take(k).map(|(t, _)| *t).collect();
+            self.park_at = look.last().map_or(Col(0), |t| Col(t.0 + 1));
+            for t in look {
+                if rank_of(t).is_none() {
+                    continue;
                 }
                 for c in self.parked.remove(&t).unwrap_or_default() {
                     // (`wake_col`, field by field beside the ranks)
@@ -4419,6 +4438,10 @@ pub mod test_ground {
     }
 
     /// Every column of the box stored.
+    /// Whether column (x, 0)'s top gap holds any water.
+    pub fn wet(w: &Liquids, x: i32) -> bool {
+        w.column(col(x, 0)).unwrap().last().unwrap().water > 0
+    }
     pub fn stored(g: &Box3) -> Liquids {
         let mut w = Liquids::default();
         for y in 0..g.ny {
@@ -4617,7 +4640,7 @@ mod tests {
         assert!(hi - lo < 0.02, "levels {lo}..{hi}");
     }
 
-    /// The water's budget (draft ADR water-budget): the dam break with tiles 0 and 1 (columns 0..32) in a player's reach and at most
+    /// The water's budget (ADR 0468): the dam break with tiles 0 and 1 (columns 0..32) in a player's reach and at most
     /// 40 nodes stepped. The front stops at the edge of reach, no step steps more than the cap, not a unit is lost, and
     /// when the reach widens the parked water runs on and settles as without the budget.
     #[test]
@@ -4646,6 +4669,64 @@ mod tests {
         assert_eq!((w.awake(), w.parked().0), (0, 0), "woken in reach, settles and sleeps");
         let (lo, hi) = (0..120).map(|x| level(&w, x, 0)).fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l), b.max(l)));
         assert!(hi - lo < 0.02, "levels {lo}..{hi}");
+    }
+
+    /// A tile parked out of reach wakes when a player comes near even while a flood holds the cap full (review of
+    /// ADR 0468): the flood's farthest nodes wait instead. Tile 0's pool, walled off from a dam break at x 41..120, a
+    /// cap of 10.
+    #[test]
+    fn parked_water_wakes_in_reach_while_the_cap_is_full() {
+        let mut g = Box3::new(120, 1, 8);
+        g.fill(0..120, 0..1, 0..1, true);
+        g.fill(40..41, 0..1, 0..8, true);
+        let mut w = stored(&g);
+        for x in 0..16 {
+            w.pour(&g, col(x, 0), 1, 4 * U);
+        }
+        for x in 41..80 {
+            w.pour(&g, col(x, 0), 1, 4 * U);
+        }
+        // the player by the flood: tile 0 out of reach, parked
+        for _ in 0..120 {
+            w.budget(|t| (t.i() >= 2).then_some(10 - t.i() as u32), 10);
+            w.step(&g);
+        }
+        assert!(w.parked().0 > 0 && !wet(&w, 16), "tile 0 parked, still");
+        // the player by tile 0: it wakes and runs out, though the flood holds the cap
+        for _ in 0..240 {
+            w.budget(|t| Some(t.i() as u32), 10);
+            assert!(w.awake() <= 10);
+            w.step(&g);
+        }
+        assert!(wet(&w, 16), "tile 0's pool never woke");
+    }
+
+    /// Water parked mid-flow and then saved runs on after a load as it does in the running world (review of ADR
+    /// 0468): the load parks what would still move, so a player coming near wakes it.
+    #[test]
+    fn parked_water_runs_on_after_a_load() {
+        let mut g = Box3::new(120, 1, 8);
+        g.fill(0..120, 0..1, 0..1, true);
+        let mut w = stored(&g);
+        for x in 0..40 {
+            w.pour(&g, col(x, 0), 1, 4 * U);
+        }
+        for _ in 0..60 * 60 {
+            w.budget(|t| (t.i() < 2).then_some(t.i() as u32), usize::MAX);
+            w.step(&g);
+        }
+        assert!(w.parked().0 > 0, "water out of reach is parked");
+        let mut back = Liquids::default();
+        back.steps = w.steps;
+        back.restore(&g, &w.all());
+        assert_eq!(back.all(), w.all(), "the load holds the same water");
+        for _ in 0..600 {
+            for x in [&mut w, &mut back] {
+                x.budget(|t| Some(t.i() as u32), usize::MAX);
+                x.step(&g);
+            }
+        }
+        assert_eq!(back.all(), w.all(), "the loaded water runs on as the running one");
     }
 
     /// What the cap buys (ignored; `cargo test --profile play -p engine --lib water_budget_cost -- --ignored --nocapture`):

@@ -1102,7 +1102,7 @@ impl Server {
         self.water_skipped += if self.still_water { 0 } else { (steps - wsteps) as u64 };
         let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
         for _ in 0..wsteps {
-            if (self.water_cap == usize::MAX && self.sim_reach == f64::INFINITY) {
+            if self.water_cap == usize::MAX && self.sim_reach == f64::INFINITY {
                 self.world.step_water();
             } else {
                 self.world.step_water_near(&at, self.sim_reach, self.water_cap);

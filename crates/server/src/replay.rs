@@ -111,7 +111,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     if let Some(w) = s.weather.as_mut().filter(|_| evs.iter().any(|e| matches!(e, Ev::AirReady))) {
         w.landing = engine::weather::Land::Told(Default::default());
     }
-    // a recording from before the water's budget stepped all of it (draft ADR water-budget)
+    // a recording from before the water's budget stepped all of it (ADR 0468)
     (s.water_cap, s.sim_reach) = evs.iter().find_map(|e| if let Ev::Sim { cap, reach } = e { Some((*cap as usize, *reach)) } else { None }).unwrap_or((usize::MAX, f64::INFINITY));
     if evs.iter().any(|e| matches!(e, Ev::Lazy)) {
         s.loads.replaying = true;

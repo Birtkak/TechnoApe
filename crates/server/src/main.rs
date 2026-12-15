@@ -2,7 +2,7 @@
 //! Prints one JSON line every 5 s: tick, players, edits. With `record=1` it records the session to
 //! `out/rec/server-<unix s>.rec` (`record=file` elsewhere; by default not at all). It saves every 30 s to `saves/server.sav` (`save=file`,
 //! `save=0` not at all) and carries on from that save when it exists. A line `stop` on its stdin saves and ends it.
-//! `water_cap=60000` caps the awake water nodes a step and `sim=256` sleeps water that far (m) from every player (draft ADR water-budget; 0: none).
+//! `water_cap=60000` caps the awake water nodes a step and `sim=256` sleeps water that far (m) from every player (ADR 0468; 0: none).
 //!
 //! Test harness (ADR 0011), each printing one JSON line and exiting 1 on a failure:
 //! - `soak=1 bots=50 minutes=10 seed=1 planet=256` fast-forwards seeded random bots and checks invariants every
@@ -88,7 +88,7 @@ fn main() {
     // everyone an admin for now (the developer, 2026-11-28, ADR 0271: until a full playthrough); `roles=1` gives
     // admin only to the operators the console made (ADR 0262)
     server.admin_all = num("roles", 0) == 0;
-    // the water's cap a step and its simulation distance in m (draft ADR water-budget; 0: none)
+    // the water's cap a step and its simulation distance in m (ADR 0468; 0: none)
     if let Some(c) = args.get("water_cap").and_then(|v| v.parse::<usize>().ok()) {
         server.water_cap = if c == 0 { usize::MAX } else { c };
     }

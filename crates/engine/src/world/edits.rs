@@ -144,7 +144,7 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         water.step(&Solid::at(bodies, edits, sky, *time));
     }
-    /// `step_water` within the players' reach and the cap (`Liquids::budget`, draft ADR water-budget): water of a tile whose centre
+    /// `step_water` within the players' reach and the cap (`Liquids::budget`, ADR 0468): water of a tile whose centre
     /// lies over `reach` m from every point of `at` sleeps until one comes near, and past `cap` awake nodes the farthest
     /// wait. A tile's rank is its distance in whole metres.
     pub fn step_water_near(&mut self, at: &[DVec3], reach: f64, cap: usize) {

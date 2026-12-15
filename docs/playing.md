@@ -137,7 +137,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the start, `creatures=0` makes the local server keep no animals (no herd is made, live data is off, no save is read or written), so a fixed
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
   view's shore is too (all three on every line of `tests/views/views.txt`).
-- The water's budget (draft ADR water-budget): `technoape-server water_cap=60000`
+- The water's budget (ADR 0468): `technoape-server water_cap=60000`
   steps at most that many awake water nodes a step (the farthest from the players wait), `sim=256` lets water more
   than that many metres from every player sleep until one comes near; `0` turns either off. The local server of
   `technoape` keeps the defaults. With no player on, all water out of reach waits.
