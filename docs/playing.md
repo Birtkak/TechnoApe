@@ -372,3 +372,22 @@ planet is baked:
 - `seed=` and `planet=` pick the world (1337 and 6144 left out); `survey=1` only prints how far what it needs lies; `port=` the watch server's port, on this PC only.
 - Any client looks through a player's eyes with `run=play connect=host watch=<player's name>`: it joins as a spectator, and is an ordinary one again when that player leaves.
   It needs the right to spectate (on a `roles=1` server, an operator's): refused, you play as yourself.
+
+## Profiling with Tracy
+
+One timeline of the frame, the server's tick, the bake and the worker threads (ADR [draft] in
+`process-gate-and-performance.md`, "The Tracy profiler behind a feature"). Only a build with the feature has it; the
+ordinary and `play` builds have no hooks at all.
+
+- **The GUI:** Tracy **0.15.0** (it must match: the game's `tracy-client` 0.19.1 speaks 0.15.0), the Windows zip from
+  https://github.com/wolfpld/tracy/releases/tag/v0.15.0, unpacked to `~/Tools/tracy/` (not the repository); run `tracy-profiler.exe`.
+- **Build:** `cargo build --profile play -p client --features tracy` (the client, with its own server), or
+  `-p server --features tracy` for a dedicated server. It builds into the same `target/play/` as the ordinary build:
+  build again without the feature before `tools/playtest.sh` or a measured run.
+- **Use:** start the game (`target/play/technoape.exe run=play onscreen=1`, any run), then in the GUI pick it from the
+  list (the client announces itself on the network) or Connect to `127.0.0.1` (port 8086); recording starts then, nothing is
+  kept before. A dedicated server on another machine: Connect to its address. Zones: `frame` with its stages (named as F3's
+  CPU stages), `tick` with its parts (as `TICK_LAPS=1`), `bake` with its stages (as `BAKE_LAPS=1`), `mesh job`, `tile job`;
+  threads `frame`, `server`, `worker N`. The stages are listed as `lap` in the statistics (one source location), named in the timeline.
+- **Cost:** none without the feature. With it and no GUI: a connection check (a lap also a small allocation, freed) a zone, about 50 a frame and tick. Connected: well under a
+  microsecond a zone, and the GUI's memory grows with the capture.

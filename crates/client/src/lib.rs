@@ -440,6 +440,7 @@ pub fn main() {
     // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09: the release build aborts, its message was lost)
     engine::crash::install(concat!("technoape ", env!("TECHNOAPE_BUILD")), console::crash_tail);
     console::attach();
+    engine::prof::name_thread("frame");
     let mut args = parse_args(std::env::args().skip(1));
     // crash=1: a panic on purpose, to see the crash's report written
     assert!(args.get("crash", 0) != 1, "crash=1: a panic on purpose");
@@ -464,7 +465,7 @@ pub fn main() {
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
     let low = args.get("low_workers", 1) == 1;
     LOW_WORKERS.store(low, std::sync::atomic::Ordering::Relaxed);
-    rayon::ThreadPoolBuilder::new().num_threads(threads).start_handler(move |_| if low { sys::below_normal() }).build_global().unwrap();
+    rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("worker {i}")).start_handler(move |_| if low { sys::below_normal() }).build_global().unwrap();
     // one window for the whole program (ADR 0073): the title menu and every world are sessions on one event loop,
     // each starting the next in the same window (a fresh process per world swapped windows, bug 2026-11-11_17-37-12)
     let mut el = EventLoop::new().unwrap();
@@ -642,7 +643,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 tick_log = Some(v);
                 // the client's world is this one's bodies, shared (no edits yet: those come as the server's messages)
                 shared = Some(server.world.fresh());
-                local_server = Some((stop, std::thread::spawn(move || server.run(TICK_HZ, &st))));
+                local_server = Some((stop, std::thread::Builder::new().name("server".into()).spawn(move || server.run(TICK_HZ, &st)).expect("the server's thread")));
                 let (c, s) = net::local();
                 accept_tx.send(s).unwrap();
                 if run == "sim" {

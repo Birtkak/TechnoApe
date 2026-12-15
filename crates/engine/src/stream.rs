@@ -1245,6 +1245,7 @@ impl Streamer {
         let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
         let queued = Instant::now();
         let job: Job = Box::new(move || {
+            crate::zone!("mesh job");
             let t = Instant::now();
             let wait_us = (t - queued).as_secs_f32() * 1e6;
             let mut edits = snap.edits();

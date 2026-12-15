@@ -12,6 +12,11 @@ serde.workspace = true
 postcard.workspace = true
 toml = "0.8"
 png = "0.18"
+# the Tracy profiler (ADR 0469), only in a `--features tracy` build; 0.19.1 speaks to the Tracy 0.15.0 GUI
+tracy-client = { version = "=0.19.1", optional = true, default-features = false, features = ["enable", "ondemand", "broadcast"] }
+
+[features]
+tracy = ["dep:tracy-client"]
 
 # the watchdog's stacks of other threads (the freeze watchdog, ADR 0467): suspend, walk by the unwind tables, name by dbghelp
 [target.'cfg(windows)'.dependencies]

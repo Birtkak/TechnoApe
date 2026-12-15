@@ -121,6 +121,23 @@ Alternatives rejected: a minidump (`minidump-writer`) needs a debugger to be rea
 tables' lock) is given up and the thread resumed. Folders are `<UTC time>-freeze-<loop>`; dbghelp is taken under std's
 own backtrace mutex. The beat ends before a loop's closing save and the client's run-end (GIF, sheet).
 
+### The Tracy profiler behind a feature [0469, 2026-12-15]
+One timeline of the client's frame, the server's tick, the bake and the workers in Tracy (the developer's call,
+2026-12-15, as Minecraft's Spark; under 0463), only in a build with the cargo feature `tracy` (`client`, `server`,
+`engine`): `tracy-client` 0.19.1 (pinned `=`; its C++ client is Tracy 0.15.0, the GUI to use) with only `enable`,
+`ondemand` and `broadcast`, so nothing is recorded until a GUI connects and nothing grows without one; no sampling,
+crash handler or system tracing (they need admin, or would sit beside the freeze watchdog's and crash handler's).
+Hooks in `engine::prof`: `zone!("name")` to the block's end, `laps()` and `lap(name)` (back-to-back zones named
+as each ends, at the points the frame's `lap!`, the tick's `Lap::mark` and the bake's `lap` already time),
+`frame_mark()` at each client frame (the dedicated server's: each tick), `name_thread`. Zones: `frame` and its
+CPU stages, `tick` and its parts, `bake` and its stages, `mesh job`, `tile job`; threads `frame`, `server`,
+`worker N` (rayon's pool, named in every build). Laps share one source location, so Tracy's statistics list them
+all as `lap`; the timeline shows each one's name. Without the feature every hook is an empty inline function or
+macro: no crate, no code.
+Alternatives rejected: `tracing` + `tracing-tracy`: two more crates and a subscriber on every span, and the game
+has no `tracing` spans to reuse. GPU zones (wgpu timestamps into Tracy): the GPU stages already come from
+`gpu.rs`'s queries into F3 and the JSON line; later, if wanted.
+
 ### GIF clips of the last 30 s [0228, 2026-11-26]
 Play keeps the last 30 s as 480 px wide RGB frames at 12 fps (361 at most, 140 MB of RAM); F8 (the Keys page's
 "Save the last 30 s as a GIF") writes them to `clips/<UTC time>.gif` and the chat says where. Any run with
