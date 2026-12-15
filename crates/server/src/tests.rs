@@ -259,23 +259,19 @@ fn the_live_rain_feeds_the_rivers_and_both_ledgers_hold() {
     assert!(s.weather.as_ref().unwrap().land_state().is_some(), "the coarse land steps under the air");
 }
 
-/// A save mid-rain carries on (W5): saved while an air job is out and rain is in the reaches, the loaded
-/// server hands over that job's runoff when the running one does, and its water and air stay the same.
+/// A save mid-air-job carries on (W5): saved while an air job is out (and, under the water cycle, the coarse land's
+/// runoff on its way), the loaded server lands that job when the running one does, and its water and air stay the same.
+/// (Until ADR 0470 on a world of generation 13, whose reaches were fed rain; every generation played has the cycle.)
 #[test]
 fn a_save_mid_rain_carries_on_to_the_same_water() {
-    // (a world of generation 13: on this small planet a landing hands a reach rain only where a column's runoff
-    // times the reach's share reaches a whole unit, and one reach did, barely; generation 14's coarser year spreads
-    // the same runoff, 121,600 units a landing against 124,100, more evenly, 5,800 at most a column against 8,650,
-    // and none does. What is tested is the save, not the climate.)
-    let mut s = Server::baked_warp(1536, 32, 7, 0.0, 13, channel().1);
-    while s.world.water.rain_held.is_empty() || s.tick % 200 != 10 {
+    let mut s = Server::baked_warp(1536, 32, 7, 0.0, engine::world::GENERATION, channel().1);
+    while s.tick < 400 || s.tick % 200 != 10 {
         s.tick();
-        assert!(s.tick < 3000, "no rain in the reaches");
     }
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     let state = |s: &Server| {
         let w = &s.world.water;
-        (postcard::to_allocvec(&(w.all(), w.sea_extra, &w.reach_extra, &w.rain_held, w.rained)).unwrap(), s.weather.as_ref().map(|w| (w.view().hash, w.ledger())))
+        (postcard::to_allocvec(&(w.all(), w.sea_extra, &w.reach_extra, &w.rain_held, w.rained, w.cycle_in, w.cycle_out)).unwrap(), s.weather.as_ref().map(|w| (w.view().hash, w.ledger())))
     };
     for t in 0..400 {
         s.tick();
@@ -283,9 +279,10 @@ fn a_save_mid_rain_carries_on_to_the_same_water() {
         if t >= 12 && state(&back) != state(&s) {
             let (a, b) = (state(&back), state(&s));
             let (wa, wb) = (&back.world.water, &s.world.water);
-            panic!("{t} ticks after the save (tick {} / {}): water {} air {:?} / {:?}; rained {} / {}, held {} / {}, extra {} / {}, sea {} / {}, stored {} / {}", back.tick, s.tick, a.0 == b.0, a.1, b.1, wa.rained, wb.rained, wa.rain_held.values().sum::<i64>(), wb.rain_held.values().sum::<i64>(), wa.reach_extra.values().sum::<i64>(), wb.reach_extra.values().sum::<i64>(), wa.sea_extra, wb.sea_extra, wa.stored(), wb.stored());
+            panic!("{t} ticks after the save (tick {} / {}): water {} air {:?} / {:?}; rained {} / {}, extra {} / {}, sea {} / {}, stored {} / {}", back.tick, s.tick, a.0 == b.0, a.1, b.1, wa.rained, wb.rained, wa.reach_extra.values().sum::<i64>(), wb.reach_extra.values().sum::<i64>(), wa.sea_extra, wb.sea_extra, wa.stored(), wb.stored());
         }
     }
+    assert!(s.world.water.cycle_out != 0 || s.world.water.cycle_in != 0 || s.weather.as_ref().is_some_and(|w| w.land_state().is_some()), "the cycle ran");
     assert_eq!((back.air_ledger(), back.water_ledger()), (Some(0), 0));
 }
 
@@ -1964,57 +1961,13 @@ fn a_saved_player_comes_back_with_what_it_held() {
     assert!(Save::from_bytes(b"not a save").is_err());
 }
 
-/// A client or a bot builds its world from the welcome (ADR 0160-generation-number-and-arc-basalt): told
-/// generation 1 it has the arcs' tuff, told 2 their basalt flows over part of them, and the same rock in every
-/// column of every other province.
-#[test]
-fn a_client_told_generation_1_2_or_3_builds_that_worlds_rock() {
-    let worlds = [1u8, 2, 3].map(|gen| {
-        let (tx, rx) = channel();
-        let mut s = Server::baked_warp(1536, 32, 7, 0.0, gen, rx);
-        let (c, sv) = local();
-        tx.send(sv).unwrap();
-        s.tick();
-        let welcome = drain(&c).into_iter().find_map(|m| match m {
-            ToClient::Welcome { seed, bodies, gen, .. } => Some((seed, bodies[0].0, bodies[1].0, gen)),
-            _ => None,
-        });
-        let (seed, planet_n, moon_n, told) = welcome.expect("a welcome");
-        assert_eq!(told, gen, "the welcome says the world's generation");
-        // as the bot and the client do on a welcome: the same ground as the server's, caves and all
-        // the map of the generation told (`get_at`: version 7 before real gravity), as the welcome's hash fetches it
-        let w = World::with_grid(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, told)), None, 0.0, told);
-        assert!(w.bodies[0].caves == s.world.bodies[0].caves, "generation {gen}: the client's caves differ from the server's");
-        w
-    });
-    // generation 3 is generation 2's rock with karst in it
-    assert!(worlds[2].bodies[0].caves != worlds[1].bodies[0].caves, "generation 3 has the caves of 2");
-    let (b1, b2) = (&worlds[0].bodies[0], &worlds[1].bodies[0]);
-    let (mut arc, mut other) = (0, 0);
-    for f in 0..6u8 {
-        for i in (3..b1.n).step_by(7) {
-            for j in (3..b1.n).step_by(7) {
-                let (r1, r2, g) = (b1.col_rock(f, i, j), b2.col_rock(f, i, j), b1.col_height(f, i, j));
-                let differ = (0..40).any(|k| b1.rock(r1, (g - k as f64) as f32, 0) != b2.rock(r2, (g - k as f64) as f32, 0));
-                if r1.province == engine::bake::rock::ARC {
-                    arc += differ as usize;
-                } else {
-                    assert!(!differ, "the crust of a {} column differs at ({f}, {i}, {j})", engine::bake::rock::NAMES.get(r1.province as usize).unwrap_or(&"none"));
-                    other += 1;
-                }
-            }
-        }
-    }
-    assert!(arc > 50 && other > 10_000, "{arc} arc columns differ, {other} others the same");
-}
-
-/// The grid follows from the generation (ADR 0131, `world::CONFORMAL`): a world of 13 is on the conformal grid, one of
-/// 12 on the old one; a client told the generation builds the server's grid (the same block at the same place, the
-/// same ground), and a save and its reload keep it.
+/// The grid follows from the generation (ADR 0131, `world::CONFORMAL`): a world of 13 on is on the conformal grid (every
+/// generation still played, ADR 0470); a client told the generation builds the server's grid (the same block at the
+/// same place, the same ground), and a save and its reload keep it.
 #[test]
 fn the_grid_follows_the_generation_through_the_welcome_and_the_save() {
-    use engine::world::{grid_warp, CONFORMAL};
-    for gen in [CONFORMAL - 1, CONFORMAL] {
+    use engine::world::{grid_warp, GENERATION, OLDEST};
+    for gen in [OLDEST, GENERATION] {
         let (tx, rx) = channel();
         let mut s = Server::baked_warp(256, 64, 3, 0.0, gen, rx);
         let (c, sv) = local();
@@ -2052,13 +2005,13 @@ fn the_grid_follows_the_generation_through_the_welcome_and_the_save() {
     }
 }
 
-/// A recording from the seed replays on the grid and by the generation it was made by (ADR 0152; ADR 0160-generation-number-and-arc-basalt):
-/// generation 0 on the old floor, 1 and 2 on the deep grid, 2 with its own ground; a dig in each at the same cell.
+/// A recording from the seed replays by the generation it was made by (ADR 0152; ADR 0160-generation-number-and-arc-basalt),
+/// the oldest still played and the newest (ADR 0470); a dig in each at the same cell.
 #[test]
 fn a_recording_replays_with_its_generation() {
-    for gen in [0, 1, 2, 3] {
+    for gen in [engine::world::OLDEST, engine::world::GENERATION] {
         let (tx, rx) = channel();
-        let mut s = Server::baked_warp(1536, 32, 7, 0.0, gen, rx);
+        let mut s = Server::baked_warp(256, 64, 3, 0.0, gen, rx);
         let rec = std::env::temp_dir().join(format!("technoape-test-{}-{gen}.rec", std::process::id()));
         s.record(&rec).unwrap();
         let (c, sv) = local();
@@ -2993,7 +2946,7 @@ fn lava_poured_on_land_reaches_the_client_and_the_save() {
 /// and water's ledger, its steam counted, holds through a save.
 #[test]
 fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
-    let (mut s, links) = server_of(1, 0);
+    let (mut s, links) = server_of(1, engine::world::GENERATION);
     let l = &links[0];
     let b = s.world.bodies.clone();
     let b = &b[0];
@@ -3567,7 +3520,7 @@ fn goto_a_place_stands_creative_on_the_ground_there() {
 #[test]
 fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (l, sv) = local();
     tx.send(sv).unwrap();
     l.send(ToServer::hello("ape".into()));
@@ -3610,12 +3563,12 @@ fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured
 #[test]
 fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (4, 6));
+    assert_eq!((welcome.0.len(), welcome.1), (5, engine::world::GENERATION));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
     assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
@@ -3635,9 +3588,9 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     s.tick();
     assert_eq!(s.world.edit_count, 0);
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (6, 4, (256 * 11, None)));
+    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, 5, (256 * 11, None)));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), 4);
+    assert_eq!(back.world.bodies.len(), 5);
     for p in &save.players {
         let at = glam::DVec3::from_array(p.pos);
         assert_eq!(back.world.frame_at(at), 3, "{}", p.name);
@@ -3652,7 +3605,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
 #[test]
 fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let rec = std::env::temp_dir().join(format!("technoape-lazy-{}.rec", std::process::id()));
     s.record(&rec).unwrap();
     assert!(!s.world.loaded(2) && s.world.bodies[2].map().is_none() && s.world.loader(2).is_some(), "Mars a stub at the start");
@@ -3729,16 +3682,16 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
 #[test]
 fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 7, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     assert!(!s.world.loaded(4) && s.world.loader(4).is_some(), "the icy moon a stub at the start");
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (5, 7));
+    assert_eq!((welcome.0.len(), welcome.1), (5, engine::world::GENERATION));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, engine::world::GENERATION).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -3760,18 +3713,10 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     // (as Mars's test: stood just over its ground, not in it; with no input sent the player is not stepped down)
     assert!(w.frame_at(me.pos) == 4 && over.abs() < 3.0 && !phys::inside(w, &me), "{over} m over its ground");
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len()), (7, 5));
+    assert_eq!((save.gen, save.bodies.len()), (engine::world::GENERATION, 5));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
     assert_eq!(back.world.bodies.len(), 5);
     assert!(save.players.iter().all(|p| back.world.frame_at(glam::DVec3::from_array(p.pos)) == 4));
-    // a generation 6 world: four bodies, no moon of the giant
-    let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
-    let (c, sv) = local();
-    tx.send(sv).unwrap();
-    s.tick();
-    let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies.len(), gen)) } else { None }).unwrap();
-    assert_eq!(welcome, (4, 6));
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
 
@@ -3781,7 +3726,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
 fn a_mars_baked_on_arrival_does_not_hold_the_tick() {
     let seed = 4000 + (std::process::id() % 1000) as i32;
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, seed, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, seed, 0.0, engine::world::GENERATION, rx);
     let file = engine::bodies::of(6)[2].bake.as_ref().unwrap().file(seed, s.world.bodies[2].n);
     let _ = std::fs::remove_file(&file);
     let (c, sv) = local();
@@ -3832,7 +3777,7 @@ fn a_mars_baked_on_arrival_does_not_hold_the_tick() {
 #[test]
 fn a_body_that_cannot_be_loaded_lets_its_players_go() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     s.world.lazy[2].as_mut().unwrap().hash ^= 1;
     let rec = std::env::temp_dir().join(format!("technoape-failed-{}.rec", std::process::id()));
     s.record(&rec).unwrap();
@@ -3877,7 +3822,7 @@ fn a_body_that_cannot_be_loaded_lets_its_players_go() {
 #[test]
 fn nothing_is_changed_on_a_body_not_in_yet() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
@@ -3934,7 +3879,7 @@ fn an_eager_recording_with_a_player_on_mars_replays() {
 #[test]
 fn a_map_asked_for_a_loading_body_is_queued_and_sent_once() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
@@ -3959,7 +3904,7 @@ fn a_map_asked_for_a_loading_body_is_queued_and_sent_once() {
     assert_eq!((firsts, s.loads.maps.len()), (1, 0), "the map sent once");
     // a body this build cannot load (another map's hash): its asks are dropped
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     s.world.lazy[2].as_mut().unwrap().hash ^= 1;
     let (c, sv) = local();
     tx.send(sv).unwrap();
@@ -4927,7 +4872,7 @@ fn old_play_recordings_are_pruned_and_nothing_else() {
 #[test]
 fn a_map_is_sent_once_however_often_it_is_asked() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(1536, 32, 7, 0.0, 0, rx);
+    let mut s = Server::baked_warp(1536, 32, 7, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
@@ -6086,15 +6031,10 @@ fn a_player_digs_at_the_mantles_floor_and_not_under_it() {
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Edits(vec![(wall, AIR)])), "{depth:.0} m down: {:?}", got.iter().filter(|m| matches!(m, ToClient::Done { .. })).collect::<Vec<_>>());
     assert!(got.contains(&ToClient::Done { seq: 2, ok: false }), "a dig under the floor is refused");
     assert!(depth > 300.0, "{depth} m");
-    // the save keeps the deep grid; one from before the mantle loads on today's floor, its cells where they were
+    // the save keeps the deep grid (one from before the mantle, generation 0, is no longer played: ADR 0470)
     let snap = s.snapshot();
     let back = Server::from_save(Save::from_bytes(&snap.to_bytes()).unwrap(), channel().1);
     assert_eq!((back.world.bodies[0].mantle, back.world.block(wall)), (s.world.bodies[0].mantle, AIR));
-    // (a world of generation 0 has Terra and Luna alone)
-    let old = Server::from_save(Save::from_bytes(&Save { gen: 0, bodies: snap.bodies[..2].to_vec(), ..snap }.to_bytes()).unwrap(), channel().1);
-    let ob = &old.world.bodies[0];
-    assert_eq!((ob.mantle, ob.r0.to_bits(), ob.layers), (0, engine::world::Body::new(ob.centre, ob.n, 7).r0.to_bits(), engine::world::Body::new(ob.centre, ob.n, 7).layers));
-    assert_eq!((old.world.edit(wall), old.world.edit(at(0, 3))), (Some(AIR), Some(AIR)));
 }
 
 /// The metal sea burns (draft the metal sea): a survival player whose feet are in a layer-0 cell opened down to it
@@ -6196,37 +6136,17 @@ fn a_hole_to_the_metal_sea_is_a_light_and_stays_one_through_a_save() {
     assert_eq!(back.world.lights.get(&at(0)), Some(&engine::world::CORE_LIGHT));
 }
 
-/// A save and two recordings written by the build before the bodies were a list (save version 21,
-/// `tests/fixtures`, 0163-n-bodies) load and replay as Terra and Luna to the bit: the save's world hashes as
-/// it did then and is written again as this version with the same two bodies; each recording replays with no
-/// checkpoint off, to the world it ended on then.
+/// A save and three recordings written by the build before the bodies were a list (save version 21, generation 0,
+/// `tests/fixtures`) are refused with words (ADR 0470: generations before `world::OLDEST` are no longer played).
 #[test]
-fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
+fn a_version_21_save_and_recordings_are_refused_made_by_an_older_build() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let save = Save::read(&dir.join("v21.sav")).unwrap();
-    assert_eq!((save.version, &save.bodies, save.gen), (21, &vec![(256, None), (32, None)], 0));
-    let s = Server::from_save(save, channel().1);
-    assert_eq!(s.world.hash(), 0x6a8c4af3e597fcf6, "the v21 save's world as the build before made it");
-    let again = s.snapshot();
-    assert_eq!((again.version, &again.bodies), (save::VERSION, &vec![(256, None), (32, None)]));
-    assert_eq!(Server::from_save(Save::from_bytes(&again.to_bytes()).unwrap(), channel().1).world.hash(), 0x6a8c4af3e597fcf6);
-    // (v21-moving.rec: main 2fc59dbc's server on the noise land, a player walking and jumping on Terra for 200
-    // ticks, then /goto luna and falling there for 300: every checkpoint hashes the player's motion)
-    // (every recording's player parts at its first checkpoint, tick 20, since 7a02e314 made hunger and thirst last
-    // longer (the developer, 2026-11-29): the vitals are hashed and drain at the new rate; with the old rates put back
-    // there, the replays held as before. The world is the same.)
-    for (name, parts, checks, hash) in [("v21-save.rec", Some(20), 1, 0xe96d62133385dd09u64), ("v21-seed.rec", Some(20), 1, 0x169db21dd9b67e54)] {
-        let r = replay(&dir.join(name), None).unwrap();
-        assert_eq!((r.diverged.map(|d| d.0), r.checks, r.server.world.hash()), (parts, checks, hash), "{name}");
-        assert_eq!(r.server.world.bodies.len(), 2);
+    assert_eq!(Save::read(&dir.join("v21.sav")).unwrap_err(), "made by an older build: generation 0 is no longer played");
+    for name in ["v21-save.rec", "v21-seed.rec", "v21-moving.rec"] {
+        let e = replay(&dir.join(name), None).err().unwrap_or_else(|| panic!("{name} replayed"));
+        // (the seed's recording is of generation 2, the others of 0)
+        assert!(e.to_string().starts_with("made by an older build: generation ") && e.to_string().ends_with(" is no longer played"), "{name}: {e}");
     }
-    // The walk and jumps on Terra replayed to the bit. The fall on that small Luna, whose pull is under FREE_G, does
-    // not since bug 2026-11-21_18-02-54 was fixed: a body falling near a weak moon is held upright now.
-    let r = replay(&dir.join("v21-moving.rec"), None).unwrap();
-    // Since 7a02e314's longer needs the walk parts at its first checkpoint (tick 20; before, since bug
-    // 2026-11-25_20-05-44, at tick 40 by a 1 mm slide). The replay stops there, so the goto to Luna is not reached.
-    assert_eq!(r.diverged.map(|d| d.0), Some(20), "the Terra part: {:?}", r.diverged);
-    assert_eq!((r.server.world.hash(), r.server.world.bodies.len()), (0xcbf29ce484222325, 2));
 }
 
 /// A corrupt save with no bodies is refused with the count, not an index out of range.
@@ -6300,47 +6220,12 @@ fn a_client_of_another_wire_version_is_told_why_and_let_go() {
     assert!(matches!(links[0].try_recv(), Recv::Closed), "its link closed");
 }
 
-/// A body's generated blocks (edits not seen): an FNV over every 97th column, 30 m under its ground to a metre over,
-/// each block as a u16.
-fn ground_hash(w: &engine::world::World, body: usize) -> u64 {
-    use engine::world::{fnv, Block, FNV0};
-    let (b, n) = (&w.bodies[body], w.bodies[body].n);
-    let mut h = FNV0;
-    for c in (0..6 * n * n).step_by(97) {
-        let (f, i, j) = ((c / (n * n)) as u8, c % n, (c / n) % n);
-        let at = |z| Block { body: body as u16, face: f, pos: glam::IVec3::new(i, j, z) };
-        let top = w.column_height(at(0));
-        for z in b.layer_of(top - 30.0).floor() as i32..=b.layer_of(top + 1.0).ceil() as i32 {
-            h = fnv(h, &(w.generated_block(at(z)) as u16).to_le_bytes());
-        }
-    }
-    h
-}
-
-/// A baked world of generation 4 saved by the build before Mars (`tests/fixtures/v22-gen4.sav`: seed 3, Terra
-/// 256 and Luna 64, one block dug) loads as its two bodies, to the bit, and is written again with two; a new world
-/// of generation 5 has Mars as its third body and its save round-trips with three.
+/// A baked world of generation 4 saved by the build before Mars (`tests/fixtures/v22-gen4.sav`) is refused with words
+/// (ADR 0470), not baked on a map this build no longer makes.
 #[test]
-fn a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars() {
+fn a_generation_4_save_is_refused_made_by_an_older_build() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let save = Save::read(&dir.join("v22-gen4.sav")).unwrap();
-    assert_eq!((save.version, save.gen, save.bodies.len()), (22, 4, 2));
-    let s = Server::from_save(save, channel().1);
-    assert_eq!((s.world.bodies.len(), s.world.hash()), (2, 0xf920c8a94873c097), "as the build before made it");
-    // the generated ground of both bodies, taken with this sampler on the build before Mars (7367e176)
-    let grounds = [0, 1].map(|b| format!("{:016x}", ground_hash(&s.world, b)));
-    // Terra's hash was 19f7bbb8ae2d0bc6 until ADR 0327 (alpine turf, scree, snow and crags, data and code for every
-    // generation, as the developer allows old worlds' ground to follow); Luna's is unchanged.
-    // Then 930c90c34d4bbdb2 until ADR 0457 (more and smaller surface copper, `data/minerals.toml`, for every generation too).
-    assert_eq!(grounds, ["aab70e24af7a2c8c", "c6c6da9d37d2afbe"], "Terra's (as ADR 0457 makes it) and Luna's generated blocks");
-    assert_eq!(s.snapshot().bodies.len(), 2);
-    // (a world of generation 5 has no giant: 6's, step 6a)
-    let s = Server::baked_warp(256, 64, 3, 0.0, 5, channel().1);
-    assert_eq!(s.world.bodies.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["Terra", "Luna", "Mars"]);
-    let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len()), (5, 3));
-    let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.world.bodies.len(), back.world.hash(), back.snapshot().bodies), (3, s.world.hash(), save.bodies));
+    assert_eq!(Save::read(&dir.join("v22-gen4.sav")).unwrap_err(), "made by an older build: generation 4 is no longer played");
 }
 
 /// A still view (`still_water`, the client's `flow=0`): the water lies as it was, however many ticks a load took
@@ -6368,7 +6253,7 @@ fn still_water_lies_as_it_was() {
 #[test]
 fn still_water_sends_no_wind_sea() {
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 128, 5, 0.0, engine::world::WATER_CYCLE, rx);
+    let mut s = banded(rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.still_water = true;
@@ -6483,37 +6368,6 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
             assert_eq!(back.world.water.counted_of(lava), s.world.water.counted_of(lava));
         }
     }
-}
-
-/// A world of generation 11 has no ground water (ADR 0190): the hole the test above digs under generation 12's table
-/// on the same seed and planet, watered and left a minute, touches no aquifer, so its save carries no seventh tail
-/// (its bytes end where they did) and its hash takes in none. (The old saves' bytes and hashes to the bit:
-/// `a_version_21_save_and_recordings_load_as_terra_and_luna`, `a_generation_4_save_keeps_two_bodies_...`.)
-#[test]
-fn a_generation_11_worlds_save_and_hash_hold_no_ground_water() {
-    let mut s = Server::baked_warp(1536, 32, 7, 0.0, engine::world::GEOTHERM, channel().1);
-    let b = s.world.bodies[0].clone();
-    let (f, i, j) = b.locate(b.spawn);
-    let (f, i, j) = (f as u8, i as i32, j as i32);
-    let z0 = b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
-    for z in 0..3 {
-        s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z0 + z) }, AIR);
-    }
-    let col = engine::liquid::Col::new(0, f, i, j);
-    {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
-        assert!(water.pour(&g, col, z0, U / 2));
-    }
-    for _ in 0..60 {
-        s.world.cool_fluids(1.0, |_| false);
-    }
-    let w = &s.world.water;
-    assert!(w.aquifer.is_empty() && (w.ground_extra, w.rim) == (0, 0), "no aquifer touched");
-    let snap = s.snapshot();
-    assert!(snap.ground == save::GroundTail::default(), "no seventh tail");
-    let back = Server::from_save(Save::from_bytes(&snap.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.hash(), s.hash(), "the save's world hashes as it did");
 }
 
 /// Ice blocks of the edits are followed again on load (water's phases): saved and restored twice, each is followed
@@ -6942,11 +6796,11 @@ fn a_player_coming_back_where_someone_built_since_stands_free() {
 }
 
 /// The review of the volcano fixes: `/spawn <creature> live` onto lava (or a live volcano's hot ground) says so,
-/// not "(water)". A world of the generation of hot ground; before it the animal is made there, as ever.
+/// not "(water)" (every generation still played is past hot ground's, `world::HOT_GROUND`).
 #[test]
 fn spawn_live_onto_lava_says_so() {
-    use engine::world::HOT_GROUND;
-    for gen in [HOT_GROUND - 1, HOT_GROUND] {
+    {
+        let gen = engine::world::GENERATION;
         let (tx, rx) = channel();
         let mut s = Server::baked_warp(256, 64, 3, 0.0, gen, rx);
         let (l, sv) = local();
@@ -6970,11 +6824,7 @@ fn spawn_live_onto_lava_says_so() {
         l.send(ToServer::Chat("/spawn hare live".into()));
         s.tick();
         let said = chats(&drain(&l));
-        if gen < HOT_GROUND {
-            assert!(said.iter().any(|t| t.starts_with("a hare (animal")), "generation {gen}: {said:?}");
-        } else {
-            assert!(said.iter().any(|t| t.contains("lava")) && !said.iter().any(|t| t.contains("(water)")), "generation {gen}: {said:?}");
-        }
+        assert!(said.iter().any(|t| t.contains("lava")) && !said.iter().any(|t| t.contains("(water)")), "generation {gen}: {said:?}");
     }
 }
 
@@ -7531,17 +7381,26 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// The 256 planet of seed 5 as the newest generation bakes it (map version 24, its label true: land, rivers and pools
+/// today's) but for its year's wind by the bands, as generation 22's was (ADR 0470 dropped that generation): under the
+/// forces (ADR 0264) this small air is near calm, so the wind sea's tests stand on this.
+fn banded(accept: Receiver<ServerLink>) -> Server {
+    use std::sync::{Arc, LazyLock};
+    static MAP: LazyLock<Arc<engine::bake::Map>> = LazyLock::new(|| Arc::new(engine::bake::Map::bake_with(5, 256, &engine::bake::land::Params { wind_forces: false, ..Default::default() })));
+    let gen = engine::world::GENERATION;
+    Server::with_world(World::with_grid_lazy(256, 128, 5, Some(MAP.clone()), Some(engine::bake::luna::get_at(5, 128, gen)), 0.0, gen, true), 5, accept)
+}
+
 /// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
-/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn). On a world of
-/// generation 22, the wind by the bands: under the forces (ADR 0264) this small planet's air is near calm (1.1 m/s at
+/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn). On `banded`'s map,
+/// the wind by the bands: under the forces (ADR 0264) this small planet's air is near calm (1.1 m/s at
 /// most), under the wind the viscosity takes faster than it gives (about 1.2 m/s), so no sea at all.
 #[test]
 fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (tx, rx) = channel();
-    let gen = engine::world::WATER_CYCLE;
-    let mut s = Server::baked_warp(256, 128, 5, 0.0, gen, rx);
-    let mut t = Server::baked_warp(256, 128, 5, 0.0, gen, channel().1);
+    let mut s = banded(rx);
+    let mut t = banded(channel().1);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
@@ -8200,7 +8059,7 @@ fn gas_let_out_far_from_every_player_makes_no_cell() {
 #[test]
 fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_walk() {
     let (_tx, rx) = channel();
-    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     assert!(!s.world.loaded(2), "Mars is not in");
     let m = &s.world.bodies[2];
     let p = m.centre + DVec3::X * (m.radius + 2.0);
@@ -8698,7 +8557,7 @@ fn a_copper_wrench_turns_one_pipe_segment_clear_and_back() {
 /// tick: it lands at the first wave step after it is done.
 #[test]
 fn a_slow_wind_sea_never_holds_the_tick() {
-    let mut s = Server::baked_warp(256, 128, 5, 0.0, engine::world::WATER_CYCLE, channel().1);
+    let mut s = banded(channel().1);
     while s.seas.iter().all(|x| x.spin.is_none()) {
         s.tick();
     }

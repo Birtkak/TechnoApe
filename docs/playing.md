@@ -144,9 +144,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `depth=m` stands m metres under the ground, in the rock (a new world's grid goes 1248 m down through the
   mantle, ADR 0152): `place=` with `air` digs the room around the stand cell, lamps light it, e.g.
   `run=stand depth=1000 place=0:0:0:air,0:0:1:air,0:0:2:air,1:0:1:lamp,...`; `floor=k` instead stands on the
-  bottom of layer k (`floor=3 place=...` with `air` down to `0:0:-3` opens the floor onto the metal sea). `mantle=0` (the game, the server and
-  its `report=1`) makes a new world on the 192 m floor of the worlds from before.
-- `gen=k` (the game, the server and `report=1`): a new world of generation k (ADR
+  bottom of layer k (`floor=3 place=...` with `air` down to `0:0:-3` opens the floor onto the metal sea).
+- `gen=k` (the game, the server and `report=1`): a new world of generation k, 27 (`world::OLDEST`) to the newest: ADR
+  0470 dropped every generation before 27 (and `mantle=0`); a save or recording of one is refused, "made by an older
+  build: generation N is no longer played", and the title's world list shows it as an older world. The generations,
+  for history (ADR
   0160-generation-number-and-arc-basalt): 0 the worlds before the mantle (as `mantle=0`), 1 the mantle's (ADR 0154,
   0159), 2 (arcs' basalt flows, round lava tubes, only copper placed for where the spawn is), 3 (karst), 4 (Luna's
   rock field), 5 (Mars, the third body), 6 (the gas giant, the fourth), 7 (the giant's icy moon, the
@@ -173,13 +175,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   tight land (no table), springs and their streams, the flooded caves and the depth at and round the spawn.
 - Hill country (generation 15, ADR 0207): a new world's land is hills and uplands between the ranges, most of all on
   the big planets, and trees grow up to 150 m; Mars's volcanoes are broad lobed domes. A world made before keeps
-  its land and its Mars (`gen=14` makes one).
+  its land and its Mars.
 - The bake's coarser year (generation 14, ADR 0204): a new world's climate is run on an air grid twice as coarse, so
-  the 4 km planet bakes in about a minute where it took three; `gen=13` makes a world on the year as it was run before.
+  the 4 km planet bakes in about a minute where it took three.
 - The conformal grid (generation 13, ADR 0131): every body's block tops are square, a metre at a face's middle and
   at its edges, smaller only near the cube's 8 corners (about 0.43 m 100 columns from one, 0.3 m in its last 32). A
-  world of generation 12 or older keeps the old grid (1.09 x 0.77 m tops at a face edge's middle); `gen=12` makes a
-  new one on it to compare. No keys or commands; the trial's `warp=` argument is gone, the grid follows the
+  world of generation 12 or older kept the old grid (1.09 x 0.77 m tops at a face edge's middle). No keys or commands; the trial's `warp=` argument is gone, the grid follows the
   generation.
 - Mars (generation 5): `/goto mars` lands on its day side; `run=stand body=2 at=x,y,z` stands on it (`body=0` Terra,
   `1` Luna), `look=Mars` (or `look=Terra`, `look=Luna`) faces that body's centre from where you stand; `report=1`

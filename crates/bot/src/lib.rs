@@ -961,12 +961,19 @@ mod tests {
         assert!(lazy.iter().all(|&i| !w.loaded(i)), "a body loaded on approach waits");
     }
 
-    /// Welcomes `bot` to generation 5's three bodies at small sizes, Mars on approach on the map of `mars` (a hash),
+    /// Mars's columns beside a 1536 Terra in the newest generation's bodies.
+    fn mars_n() -> i32 {
+        engine::bodies::sizes(engine::bodies::of(engine::world::GENERATION), 1536, 32)[2]
+    }
+
+    /// Welcomes `bot` to the newest generation's bodies at small sizes (each other one the seed's noise), Mars on approach on the map of `mars` (a hash),
     /// and puts it over Mars, in its frame; the server's end, kept open
     fn over_mars(bot_name: &str, mars: u64, shared: &Shared) -> (Bot, Link<ToClient, ToServer>) {
         let (c, s) = local::<ToServer, ToClient>();
         let mut bot = Bot::sharing(bot_name, c, shared);
-        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 1, bodies: vec![(1536, None), (32, None), (832, Some(mars))], blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen: 5 });
+        let gen = engine::world::GENERATION;
+        let bodies = engine::bodies::sizes(engine::bodies::of(gen), 1536, 32).into_iter().enumerate().map(|(i, n)| (n, (i == 2).then_some(mars))).collect();
+        s.send(ToClient::Welcome { version: engine::net::PROTOCOL, id: 1, seed: 1, bodies, blocks: engine::blocks::BLOCKS.hash, items: engine::items::ITEMS.hash, gen });
         bot.receive();
         let w = bot.world.as_ref().expect("welcomed");
         assert!(!w.loaded(2), "Mars waits");
@@ -987,7 +994,7 @@ mod tests {
     /// A body loaded on approach one bot of a driver built is the others' too: built once, not once a bot
     #[test]
     fn a_body_one_bot_loaded_is_the_others_of_its_driver() {
-        let mars = engine::bodies::of(5)[2].bake.as_ref().expect("Mars has a bake").get(1, 832).hash;
+        let mars = engine::bodies::of(engine::world::GENERATION)[2].bake.as_ref().expect("Mars has a bake").get(1, mars_n()).hash;
         let shared = Shared::default();
         let ((mut a, _sa), (mut b, _sb)) = (over_mars("a", mars, &shared), over_mars("b", mars, &shared));
         assert!(a.tick() && b.tick());
@@ -1490,11 +1497,11 @@ mod tests {
         assert!(dives[0] > floats + 1.0 && dives[1] < dives[0] - 0.3, "{floats} then {dives:?}");
     }
 
-    /// On the conformal grid (generation 13, ADR 0131) a bot walks over a face edge and through a cube corner, where
+    /// On the conformal grid (generation 13 on, ADR 0131; a world of `OLDEST`, whose land has the walks) a bot walks over a face edge and through a cube corner, where
     /// three faces meet and the blocks are smallest: it gets there, stands in no block and is on the ground.
     #[test]
     fn a_bot_walks_over_a_face_edge_and_through_a_corner_on_the_conformal_grid() {
-        let world = Server::baked_warp(256, 64, 3, 0.0, engine::world::CONFORMAL, channel().1).world;
+        let world = Server::baked_warp(256, 64, 3, 0.0, engine::world::OLDEST, channel().1).world;
         let b = &world.bodies[0];
         assert_eq!(b.warp, 1.0);
         let n = b.n as f64;
@@ -1522,7 +1529,7 @@ mod tests {
         let corner = (0..6).flat_map(|f| [(0.0, 0.0), (n, 0.0), (0.0, n), (n, n)].map(move |c| (f, c))).find_map(|(f, (ci, cj))| way(f, (ci, cj), (ci + if ci == 0.0 { 5.0 } else { -5.0 }, cj + if cj == 0.0 { 5.0 } else { -5.0 }))).expect("land at a corner");
         for (name, (from, to)) in [("edge", edge), ("corner", corner)] {
             let (tx, rx) = channel();
-            let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::CONFORMAL, rx);
+            let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::OLDEST, rx);
             let (c, sv) = local();
             tx.send(sv).unwrap();
             let mut bot = Bot::new(name, c);
