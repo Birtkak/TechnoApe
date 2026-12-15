@@ -502,6 +502,83 @@ pub struct Therm {
     pub solid: i64,
 }
 
+/// The heats held, by node: a list of them and each node's place in it, asked as a map is (a hash a link was most of what
+/// a big flow's heat cost: each link in carries its sender's, each step).
+#[derive(Clone, Debug, Default)]
+struct Heats {
+    /// Each node's place in `list`, from 1 (0: none held).
+    at: Vec<u32>,
+    list: Vec<(u32, Therm)>,
+}
+impl Heats {
+    fn get(&self, a: &u32) -> Option<&Therm> {
+        let k = self.at.get(*a as usize).filter(|&&k| k != 0)?;
+        Some(&self.list[*k as usize - 1].1)
+    }
+    fn get_mut(&mut self, a: &u32) -> Option<&mut Therm> {
+        let k = self.at.get(*a as usize).filter(|&&k| k != 0)?;
+        Some(&mut self.list[*k as usize - 1].1)
+    }
+    fn contains_key(&self, a: &u32) -> bool {
+        self.get(a).is_some()
+    }
+    fn or_insert(&mut self, a: u32, h: Therm) -> &mut Therm {
+        if self.at.len() <= a as usize {
+            self.at.resize(a as usize + 1, 0);
+        }
+        let k = &mut self.at[a as usize];
+        if *k == 0 {
+            self.list.push((a, h));
+            *k = self.list.len() as u32;
+        }
+        &mut self.list[*k as usize - 1].1
+    }
+    fn insert(&mut self, a: u32, h: Therm) {
+        *self.or_insert(a, h) = h;
+    }
+    fn remove(&mut self, a: &u32) -> Option<Therm> {
+        let k = std::mem::take(self.at.get_mut(*a as usize)?) as usize;
+        let h = (k != 0).then(|| self.list.swap_remove(k - 1).1)?;
+        if let Some(m) = self.list.get(k - 1) {
+            self.at[m.0 as usize] = k as u32;
+        }
+        Some(h)
+    }
+    fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+    fn iter(&self) -> impl Iterator<Item = (&u32, &Therm)> {
+        self.list.iter().map(|(a, h)| (a, h))
+    }
+    fn keys(&self) -> impl Iterator<Item = &u32> {
+        self.list.iter().map(|x| &x.0)
+    }
+}
+impl std::ops::Index<&u32> for Heats {
+    type Output = Therm;
+    fn index(&self, a: &u32) -> &Therm {
+        self.get(a).expect("a heat held")
+    }
+}
+#[cfg(test)]
+impl Heats {
+    fn len(&self) -> usize {
+        self.list.len()
+    }
+    fn values(&self) -> impl Iterator<Item = &Therm> {
+        self.list.iter().map(|x| &x.1)
+    }
+    fn clear(&mut self) {
+        *self = Heats::default();
+    }
+}
+#[cfg(test)]
+impl PartialEq for Heats {
+    fn eq(&self, o: &Heats) -> bool {
+        self.len() == o.len() && self.iter().all(|(a, h)| o.get(a) == Some(h))
+    }
+}
+
 /// A node within this of its rest heat, liquid, is at rest (`Liquids::cool`), K.
 const REST_K: f64 = 0.5;
 /// The rock's thermal effusivity sqrt(k rho c), W s^0.5 / (m^2 K): basalt and granite, k 2.0 W/(m K), rho 2700
@@ -973,7 +1050,7 @@ pub struct Liquids {
     /// `Ground::moment` at the last step: when it moves, `relay`.
     moment: i64,
     /// The heat of the nodes off their rest (`Therm`), by node: empty in a world of water only.
-    heat: FxMap<u32, Therm>,
+    heat: Heats,
     /// The last column `wake_water` looked at: the next call goes on after it (not saved).
     wake_at: Option<Col>,
     /// The last ice block `thaw` stepped, when a call steps only a share of them: the next goes on after it (not saved).
@@ -1101,7 +1178,7 @@ struct Mix {
 /// Node `a`'s heat (its `links`, its state before the step `m`) mixed by what flows in of its own fluid: its own that
 /// stays and what came, by units. `rest` answers for a node at rest; None where it does not, or nothing flows in
 /// (the bool: it did).
-fn mix(a: u32, links: &[Link], m: Mix, flows: &Flows, at: &[u32], heat: &FxMap<u32, Therm>, mut rest: impl FnMut(u32) -> Option<f64>) -> (bool, Option<Therm>) {
+fn mix(a: u32, links: &[Link], m: Mix, flows: &Flows, at: &[u32], heat: &Heats, mut rest: impl FnMut(u32) -> Option<f64>) -> (bool, Option<Therm>) {
     let (mut inn, mut sum, mut cold) = (0i64, 0.0, false);
     for l in links.iter().filter(|l| l.fin > 0) {
         // (only its own fluid mixes in: another's goes to its own layer, `layers_after`)
@@ -1681,7 +1758,7 @@ impl Liquids {
         let b = self.nodes[a as usize].links.iter().map(|l| l.to).find(|&b| self.nodes[b as usize].kind == kind && self.nodes[b as usize].water > 0);
         if let Some(b) = b {
             let t = self.heat.get(&b).map_or(h.t, |x| x.t);
-            let e = self.heat.entry(b).or_insert(Therm { t, age: h.age, frac: 0.0, solid: 0 });
+            let e = self.heat.or_insert(b, Therm { t, age: h.age, frac: 0.0, solid: 0 });
             e.solid += h.solid;
             return;
         }
@@ -1706,7 +1783,7 @@ impl Liquids {
         }
         let was = self.nodes[a as usize].water;
         let t0 = if was > 0 { self.temp_of(g, a) } else { 0.0 };
-        let e = self.heat.entry(a).or_insert(Therm { t: 0.0, age: 0.0, frac: 0.0, solid: 0 });
+        let e = self.heat.or_insert(a, Therm { t: 0.0, age: 0.0, frac: 0.0, solid: 0 });
         e.t = (t0 * was as f64 + t * units as f64) / (was + units).max(1) as f64;
     }
 
@@ -2893,7 +2970,7 @@ impl Liquids {
                 let h = self.heat[&a];
                 match self.water_heat(g, a, h, dt, ph, &mut out) {
                     Some(h) => self.heat.insert(a, h),
-                    None => self.heat.remove(&a),
+                    None => drop(self.heat.remove(&a)),
                 };
                 continue;
             }
@@ -3051,7 +3128,7 @@ impl Liquids {
                 n.kind = 0;
             }
             *self.vapour.entry(wk).or_default() += boil;
-            let h = self.heat.entry(r).or_insert(Therm { t, age: 0.0, frac: 0.0, solid: 0 });
+            let h = self.heat.or_insert(r, Therm { t, age: 0.0, frac: 0.0, solid: 0 });
             if skin == 0 {
                 h.t -= boil as f64 * e_w / (rw as f64 / U as f64 * rr.density as f64 * hr.capacity as f64);
             }
