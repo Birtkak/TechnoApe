@@ -74,7 +74,12 @@ impl Aquifer {
     /// 20,000 sweeps, 57 s, to end 0.7 mm off. (`table` asks it for maps of fewer cells than `EDGE`; the big
     /// planets' solves stop as they did, to the bit.)
     pub fn solve_by(&self, omega: f64, tol: f64, max: usize, by_balance: bool) -> (Vec<f64>, usize) {
-        let mut h: Vec<f64> = (0..self.k.len()).map(|i| if self.fixed[i].is_nan() { self.ground[i].max(self.base[i]) } else { self.fixed[i] }).collect();
+        let h: Vec<f64> = (0..self.k.len()).map(|i| if self.fixed[i].is_nan() { self.ground[i].max(self.base[i]) } else { self.fixed[i] }).collect();
+        self.solve_from(h, omega, tol, max, by_balance)
+    }
+
+    /// `solve_by` from heads `h` (a free cell's held to its floor and ground; a fixed cell's must be its fixed head).
+    pub fn solve_from(&self, mut h: Vec<f64>, omega: f64, tol: f64, max: usize, by_balance: bool) -> (Vec<f64>, usize) {
         let (mut omega, mut last) = (omega, f64::INFINITY);
         let l = self.held();
         for sweep in 1..=max {
@@ -97,6 +102,34 @@ impl Aquifer {
             }
             // a small move a sweep is no proof under over-relaxation: the balance is
             if (moved < tol || by_balance) && sweep % 25 == 0 && self.residual_by(&l, &h) < tol {
+                return (h, sweep);
+            }
+        }
+        (h, max)
+    }
+
+    /// `solve_from` in red-black order on the pool (map version 24): each sweep moves the cells of one colour
+    /// (`colours`: no two neighbours share one), then the next's, each cell from the heads as they stood before its
+    /// colour's pass, so the same bits on any number of threads.
+    pub fn solve_red_black(&self, mut h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
+        let (mut omega, mut last) = (omega, f64::INFINITY);
+        let l = self.held();
+        let passes: Vec<Vec<usize>> = (0..=colour.iter().copied().max().unwrap_or(0)).map(|k| (0..h.len()).filter(|&i| l.free[i] && colour[i] == k).collect()).collect();
+        for sweep in 1..=max {
+            if sweep % 100 == 0 {
+                let r = self.residual_by(&l, &h);
+                if r >= last {
+                    omega = 1.0 + 0.5 * (omega - 1.0);
+                }
+                last = r;
+            }
+            for pass in &passes {
+                let new: Vec<f64> = pass.par_iter().with_min_len(256).map(|&i| (h[i] + omega * (self.root_by(&l, i, &h) - h[i])).clamp(self.base[i], self.ground[i])).collect();
+                for (&i, v) in pass.iter().zip(new) {
+                    h[i] = v;
+                }
+            }
+            if sweep % 25 == 0 && self.residual_by(&l, &h) < tol {
                 return (h, sweep);
             }
         }
@@ -253,7 +286,7 @@ pub const EDGE: usize = 160;
 /// those with an aquifer, their recharge), held at the lowest drain among them (sea, lake, river); read back at each
 /// map cell's middle bilinearly, under its own ground. A solve cell's spring goes to the lowest map cell under it
 /// where the table so read meets the ground (`outlet`). Last, how the solve ended: its sweeps and residual (`Map::solve`).
-pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f32) -> (Vec<f32>, Vec<f64>, (u32, f32)) {
+pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f32, nested: bool) -> (Vec<f32>, Vec<f64>, (u32, f32)) {
     let t = std::time::Instant::now();
     let (g, rocks) = (&b.g, &*crate::rock::ROCKS);
     // (no more cells than the map has: a small planet's map, 32 to 96 cells a face edge, on 160 was each map cell
@@ -269,41 +302,48 @@ pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f3
     let drain: Vec<f64> = (0..cells)
         .map(|c| if b.ocean[c] { 0.0 } else if b.lake(c) { b.lvl[c] as f64 } else if river[c] { b.h[c] as f64 } else { f64::NAN })
         .collect();
-    let span = |a: usize| a * m / e..((a + 1) * m).div_ceil(e).clamp(a * m / e + 1, m);
-    let under = |c: usize| {
+    // the map cells under solve cell c of a grid of e cells a face edge
+    let under_of = |e: usize, c: usize| {
+        let span = move |a: usize| a * m / e..((a + 1) * m).div_ceil(e).clamp(a * m / e + 1, m);
         let (f, x, y) = (c / (e * e), c % e, (c / e) % e);
         span(y).flat_map(move |j| span(x).map(move |i| (f * m + j) * m + i))
     };
-    let k = e * e * 6;
-    let dx = n as f64 / e as f64;
-    let mut a = Aquifer { ground: vec![0.0; k], base: vec![0.0; k], k: vec![0.0; k], q: vec![0.0; k], fixed: vec![f64::NAN; k], nb: links(e) };
-    for c in 0..k {
-        let (mut ground, mut cnt, mut kk, mut base, mut wet, mut rain, mut dry, mut low) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f64::INFINITY);
-        for i in under(c) {
-            (ground, cnt) = (ground + b.h[i] as f64, cnt + 1.0);
-            if let Some((ki, fi)) = aq[i] {
-                (kk, base, wet) = (kk + ki, base + fi, wet + 1.0);
+    let under = |c: usize| under_of(e, c);
+    let build = |e: usize| {
+        let under = |c: usize| under_of(e, c);
+        let k = e * e * 6;
+        let dx = n as f64 / e as f64;
+        let mut a = Aquifer { ground: vec![0.0; k], base: vec![0.0; k], k: vec![0.0; k], q: vec![0.0; k], fixed: vec![f64::NAN; k], nb: links(e) };
+        for c in 0..k {
+            let (mut ground, mut cnt, mut kk, mut base, mut wet, mut rain, mut dry, mut low) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f64::INFINITY);
+            for i in under(c) {
+                (ground, cnt) = (ground + b.h[i] as f64, cnt + 1.0);
+                if let Some((ki, fi)) = aq[i] {
+                    (kk, base, wet) = (kk + ki, base + fi, wet + 1.0);
+                }
+                if drain[i].is_nan() {
+                    rain += recharge(l.rain[i], pet_per_c * l.temp[i].max(0.0), rocks.recharge);
+                    dry += 1.0;
+                } else {
+                    low = low.min(drain[i]);
+                }
             }
-            if drain[i].is_nan() {
-                rain += recharge(l.rain[i], pet_per_c * l.temp[i].max(0.0), rocks.recharge);
-                dry += 1.0;
+            a.ground[c] = ground / cnt;
+            if wet > 0.0 {
+                (a.k[c], a.base[c]) = (kk / wet, (base / wet).min(a.ground[c]));
             } else {
-                low = low.min(drain[i]);
+                a.base[c] = a.ground[c];
+            }
+            if low.is_finite() {
+                a.fixed[c] = low;
+            } else {
+                a.q[c] = rain / dry * dx * dx;
             }
         }
-        a.ground[c] = ground / cnt;
-        if wet > 0.0 {
-            (a.k[c], a.base[c]) = (kk / wet, (base / wet).min(a.ground[c]));
-        } else {
-            a.base[c] = a.ground[c];
-        }
-        if low.is_finite() {
-            a.fixed[c] = low;
-        } else {
-            a.q[c] = rain / dry * dx * dx;
-        }
-    }
-    let (h, sweeps) = a.solve_by(1.9, TOL, SWEEPS, e < EDGE);
+        a
+    };
+    let a = build(e);
+    let (h, sweeps) = if nested { solve_nested(&build, &a, e) } else { a.solve_by(1.9, TOL, SWEEPS, e < EDGE) };
     let solved = a.springs(&h);
     let table: Vec<f32> = (0..cells)
         .map(|c| {
@@ -317,7 +357,7 @@ pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f3
         })
         .collect();
     let mut springs = vec![0.0; cells];
-    for c in 0..k {
+    for c in 0..a.k.len() {
         if solved[c] > 0.0 {
             // (a free solve cell has no drain under it: a drain holds its head)
             if let Some(i) = outlet(under(c), &b.h, &table) {
@@ -328,6 +368,57 @@ pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f3
     let residual = a.residual(&h);
     eprintln!("[bake] ground water: {sweeps} sweeps on {e} cells a face edge, residual {residual:.1e} m, {} seeping cells: {:.1} s", solved.iter().filter(|&&s| s > 0.0).count(), t.elapsed().as_secs_f64());
     (table, springs, (sweeps as u32, residual as f32))
+}
+
+/// The nested solve's tolerance, m: warm-started and at 1.6 a sweep moves the smooth error left from the coarse grid
+/// little, so at `TOL` it stopped 6.7 cm from the exact rest where the one-grid solve stopped 5 mm from it (the test's
+/// cube); at 3e-4 1.9 cm, under a fiftieth of a block, in a seventh to a quarter of the old time.
+/// (1e-4 came to 8 mm but the planets' seeping edges swing about it: the 1536 planet ran all 20,000 sweeps.)
+pub const NEST_TOL: f64 = 3.0e-4;
+
+/// Each cell's colour for `solve_red_black`: the least none of its neighbours before it in index order took, so no
+/// two neighbours share one. (The faces' checkerboard alone gave neighbours across a folded edge one colour, moved
+/// together from each other's old heads: over-relaxed, the 768 planet's pair swung 48 m for 20,000 sweeps.) Two
+/// colours inside a face, a third or fourth along the folds.
+fn colours(a: &Aquifer) -> Vec<u8> {
+    let mut c = vec![u8::MAX; a.k.len()];
+    for i in 0..c.len() {
+        let taken: Vec<u8> = a.links(i).map(|j| c[j]).collect();
+        c[i] = (0..).find(|k| !taken.contains(k)).unwrap();
+    }
+    c
+}
+
+/// The coarsest grid `solve_nested` solves from, cells a face edge.
+const NEST_FROM: usize = 20;
+
+/// Aquifer `a` of `e` cells a face edge (`build(e)` makes it, and the coarser ones) solved coarse to fine (map
+/// version 24): on half as many cells an edge first, down to `NEST_FROM`, each finer solve starting from the coarser
+/// one's heads, in red-black order on the pool (`solve_red_black`). Gauss-Seidel's sweeps go as the square of the
+/// cells along an edge because the far, smooth part of the error crosses a cell a sweep; the coarse solves carry it,
+/// the fine one only the near. To `NEST_TOL` by the balance; its last sweeps, the fine grid's. The 1536 planet's
+/// table took 53 s and now 7 s, the 4 km planet's 21.5 s and now 5.8 s (2026-12-15).
+fn solve_nested(build: &dyn Fn(usize) -> Aquifer, a: &Aquifer, e: usize) -> (Vec<f64>, usize) {
+    // (1.9 swung on the 1536 planet's seeping edges warm-started: 6,675 fine sweeps; 1.6 took 1,825, 1.8 3,375)
+    let om = 1.6;
+    let colour = colours(a);
+    if e % 2 != 0 || e / 2 < NEST_FROM {
+        let h = (0..a.k.len()).map(|i| if a.fixed[i].is_nan() { a.ground[i].max(a.base[i]) } else { a.fixed[i] }).collect();
+        return a.solve_red_black(h, &colour, om, NEST_TOL, SWEEPS);
+    }
+    let c = e / 2;
+    let coarse = build(c);
+    let (hc, _) = solve_nested(build, &coarse, c);
+    let h0 = (0..a.k.len())
+        .map(|i| {
+            if !a.fixed[i].is_nan() {
+                return a.fixed[i];
+            }
+            let (f, x, y) = (i / (e * e), i % e, (i / e) % e);
+            hc[(f * c + y / 2) * c + x / 2].clamp(a.base[i], a.ground[i])
+        })
+        .collect();
+    a.solve_red_black(h0, &colour, om, NEST_TOL, SWEEPS)
 }
 
 /// The table at map cell `c` of a grid of `m` cells a face edge, from the solve's on `e` cells an edge (`head`: a solve
@@ -488,6 +579,48 @@ mod tests {
     /// Dupuit's parabola between two equal heads l apart on a flat floor: b^2 = b0^2 + (R/K) x (l - x).
     fn dupuit(b0: f64, r: f64, k: f64, x: f64, l: f64) -> f64 {
         (b0 * b0 + r / k * x * (l - x)).sqrt()
+    }
+
+    /// A cube's aquifer of `e` cells a face edge: rolling ground 2 km round a face, drains where it lies low, rain
+    /// on the rest; the same land at every size (`solve_nested`'s grids).
+    fn cube(e: usize) -> Aquifer {
+        let g = super::super::grid::Grid::new(e, 1000.0);
+        let k = 6 * e * e;
+        let dx = 2000.0 / e as f64;
+        let mut a = Aquifer { ground: vec![0.0; k], base: vec![0.0; k], k: vec![1e-5; k], q: vec![0.0; k], fixed: vec![f64::NAN; k], nb: links(e) };
+        for c in 0..k {
+            let d = g.d(c as u32);
+            a.ground[c] = 40.0 + 30.0 * (3.0 * d.x).sin() * (2.0 * d.y).cos() + 20.0 * d.z;
+            a.base[c] = a.ground[c] - 40.0;
+            if a.ground[c] < 22.0 {
+                a.fixed[c] = a.ground[c];
+            } else {
+                a.q[c] = recharge(3.0, 1.0, 0.4) * dx * dx;
+            }
+        }
+        a
+    }
+
+    /// The nested red-black solve (map version 24) rests where the one-grid solve does, within 3 cm, and within 2.5 cm
+    /// of the exact rest (a solve to 1e-9), with the
+    /// same cells seeping but for a few on the edge of it, and to the bit on one thread as on the pool.
+    #[test]
+    fn the_nested_solve_rests_where_the_one_grid_solve_does() {
+        let e = 40;
+        let a = cube(e);
+        let (old, _) = a.solve_by(1.9, TOL, SWEEPS, true);
+        let (new, sweeps) = solve_nested(&cube, &a, e);
+        let off = (0..old.len()).map(|i| (old[i] - new[i]).abs()).fold(0.0, f64::max);
+        let seeps = |h: &[f64]| a.springs(h).iter().map(|&s| s > 0.0).collect::<Vec<_>>();
+        let (so, sn) = (seeps(&old), seeps(&new));
+        let (n, differ) = (so.iter().filter(|&&s| s).count(), so.iter().zip(&sn).filter(|(x, y)| x != y).count());
+        println!("nested: {sweeps} sweeps, {off:.4} m off at most, {n} seeping, {differ} differ");
+        let (exact, _) = a.solve_by(1.9, 1e-9, 400_000, true);
+        let to = |h: &[f64]| (0..h.len()).map(|i| (exact[i] - h[i]).abs()).fold(0.0, f64::max);
+        println!("from the exact rest: one grid {:.4} m, nested {:.4} m", to(&old), to(&new));
+        assert!(off < 0.03 && to(&new) < 0.025 && n > 20 && differ * 20 < n, "{off} m off the one grid's, {} off the exact rest; {differ} of {n} seeping cells differ", to(&new));
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| solve_nested(&cube, &a, e));
+        assert!(one.0.iter().zip(&new).all(|(x, y)| x.to_bits() == y.to_bits()), "the same bits on one thread");
     }
 
     /// A ridge between two streams 800 m apart, 10 m of water over a flat floor at each, 600 mm a year of recharge

@@ -269,8 +269,9 @@ fn a_tiles_tide_is_every_columns() {
 fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // (the map without ground water is the same land with the table off: version 9 is the land before hill country).
     // The land is the one before the gentle rise: on this small planet the gentler land's strongest spring gives
-    // 0.8 l/s, under a stream's litre, so the rule is tested on the steeper land of map version 12.
-    let steep = Arc::new(crate::bake::Map::bake_v12(5, 1536));
+    // 0.8 l/s, under a stream's litre, so the rule is tested on the steeper land of map version 12, its table solved
+    // coarse to fine as today's (ADR 0465: version 12's one-grid solve was some 45 s of this test; the rule is the same)
+    let steep = Arc::new(crate::bake::Map::bake_with(5, 1536, &crate::bake::land::Params { nested_water: true, ..crate::bake::land::Params::before_gentle() }));
     let new = &*steep;
     let old = crate::bake::Map::bake_with(5, 1536, &crate::bake::land::Params { ground_water: false, ..crate::bake::land::Params::before_gentle() });
     let seeping = (0..new.h.len()).filter(|&c| new.table[c] != crate::bake::ground::DRY && new.table[c] >= new.h[c] - 1e-3 && new.h[c] > 0.0).count();

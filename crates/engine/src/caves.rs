@@ -1438,7 +1438,8 @@ mod tests {
 
     /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
     /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's (hers a start every 24 columns:
-    /// as made, this small a moon has none).
+    /// as made, this small a moon has none). (Terra's changed with map version 24, ADR 0465: the caves read the water
+    /// table; the cache is kept by the map's hash, so no new `CACHE_VERSION`.)
     #[test]
     fn a_planet_with_a_mantle_walks_the_caves_it_did() {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1449,7 +1450,7 @@ mod tests {
         let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
         assert!(balls.iter().all(|b| !b.is_empty()));
         let got = balls.map(|b| b.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat())));
-        assert_eq!(got, [0x46063d99b012df74, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        assert_eq!(got, [0xfcb762db5e751b6d, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
     }
 
     #[test]
