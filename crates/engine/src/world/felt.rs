@@ -151,6 +151,19 @@ pub fn operative(surr: f64, air: bool, mrt: f64) -> Felt {
     Felt { air: surr, mrt: mrt + 0.0, temp: temp - 273.15 + 0.0 }
 }
 
+/// The emissivity a flame's cell at t C is seen with so that it sends out no more than `RADIANT_FRACTION` of its heat
+/// release `hrr` W over `FLAME_AREA`, at most `FLAME_EPS`.
+fn flame_eps(t: f64, hrr: f64) -> f64 {
+    (RADIANT_FRACTION * hrr / (SIGMA * (t + 273.15).powi(4) * FLAME_AREA)).min(FLAME_EPS)
+}
+
+/// A lit furnace's flame as the rays see it, C and emissivity: an open one's at its top; none for one that burns
+/// nothing (`hrr` 0, driven or electric), which would be a glow of no light hiding what is behind it.
+fn furnace_flame(f: &crate::recipes::FurnaceDef) -> Option<(f64, f64)> {
+    let t = f.top as f64;
+    Some((t, flame_eps(t, f.hrr))).filter(|x| f.open && x.1 > 0.0)
+}
+
 impl World {
     /// The temperature felt at world point p (an eye), its rays all marched at once (`felt_of`): for a run's last
     /// line, a bot's report and tests; the client marches them a few a frame. `live`: the weather's air temperature
@@ -446,11 +459,11 @@ impl World {
             return None;
         }
         match crate::recipes::RECIPES.furnace(m) {
-            Some(f) => f.open.then(|| {
-                let t = f.top as f64;
-                (t, (RADIANT_FRACTION * f.hrr / (SIGMA * (t + 273.15).powi(4) * FLAME_AREA)).min(FLAME_EPS))
-            }),
-            None => Some((BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64), FLAME_EPS)),
+            Some(f) => furnace_flame(f),
+            None => {
+                let t = BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64);
+                Some((t, flame_eps(t, crate::fire::HRR)))
+            }
         }
     }
 
@@ -849,6 +862,43 @@ mod tests {
         assert!(rows.iter().all(|r| r.3 == crate::vitals::MAX), "never harms by its light alone: {rows:.1?}");
         assert!(row(1.6).1 > 13.0 && row(1.6).1 < 20.0, "1.6 m a few degrees warmer than the air's 10: {rows:.1?}");
         assert!(rows.windows(2).all(|w| w[0].1 > w[1].1), "warmer the nearer: {rows:.1?}");
+    }
+
+    /// An open furnace that burns nothing (`hrr` 0: driven or electric) sends out no light, and its cell is no glow
+    /// that hides what is behind it.
+    #[test]
+    fn an_open_furnace_that_burns_nothing_is_no_flame() {
+        let mut f = crate::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap().clone();
+        assert!(furnace_flame(&f).is_some_and(|x| x.1 > 0.0));
+        f.hrr = 0.0;
+        assert_eq!(furnace_flame(&f), None);
+    }
+
+    /// A cell of spreading fire burns at `fire::HRR` (500 kW, a fully involved cubic metre of wood), a third of it
+    /// light: within the `FLAME_EPS` cap. Ten minutes at a distance from one burning log, eye 1.6 m up, air 10 C.
+    #[test]
+    fn a_burning_log_is_dangerous_close_up_and_safe_farther_off() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let log = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32))) };
+        w.set_block(log, BLOCKS.id("log"));
+        w.fires.insert(log);
+        let (c0, c1) = (eye(&w, log, 0, 0, 1.6), eye(&w, log, 1, 0, 1.6));
+        let rows: Vec<(f64, f64, f64, u8)> = [1.0, 2.0, 4.0, 8.0]
+            .iter()
+            .map(|&d| {
+                let felt = w.felt(c0 + (c1 - c0) * d, Some(10.0)).temp;
+                let (mut v, mut k) = (crate::vitals::Vitals::default(), crate::vitals::Core::default());
+                for _ in 0..(600.0 / crate::phys::DT) as usize {
+                    v.expose(&mut k, Some(felt), 0.0, "ape");
+                }
+                (d, felt, k.c, v.health)
+            })
+            .collect();
+        eprintln!("by a burning log, ten minutes (m, felt C, core C, health): {rows:.1?}");
+        assert!(rows[0].3 < crate::vitals::MAX, "a metre from a burning log hurts: {rows:.1?}");
+        assert!(rows[3].3 == crate::vitals::MAX, "eight metres off it does not: {rows:.1?}");
     }
 
     /// bugs/2026-11-30_19-02-41: a burning log read the night air's 3 C on the look-at panel; a cell alight reads its

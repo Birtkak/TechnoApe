@@ -569,7 +569,12 @@ The felt temperature's rays see a burning open furnace's cell at its `top` with 
 a third of what it burns. At `FLAME_EPS` the 20 kW campfire sent out 50 kW of light and working 1.6 m from it read 43 C
 felt in 10 C air, heat stroke within 7 minutes (the developer, 2026-12-15). Now (eye 1.6 m up, air 10 C): 0.5 m 24 C,
 1 m 19 C, 1.6 m 15 C, 3 m 11.5 C felt; no harm by its light. The bare ape a metre from it at -16 C is no longer held
-(the core falls slower); the near gas's warm air (0303) adds little at the eye. A cell of spreading fire keeps `FLAME_EPS`.
+(the core falls slower); the near gas's warm air (0303) adds little at the eye, as expected: the fire's 14 kW that do
+not leave as light rise in a plume about 0.3 m wide (Heskestad: some 150 K over the air a metre above the fire, the air's
+own a metre beside it). A cell of spreading fire is held to the same rule by its `fire::HRR` (500 kW, a fully involved
+cubic metre of wood): 150 kW of light, under the `FLAME_EPS` cap, so it reads as before (eye 1.6 m up, air 10 C, ten
+minutes: 1 m 116 C felt and 2 m 59 C, both deadly; 4 m 23 C and 8 m 10 C, harmless). An open furnace that burns
+nothing (`hrr` 0) is no flame to the rays.
 - shortcut: the felt temperature is the eye's; legs at a flame's edge are not hurt by its light, only feet in it and the
   plume over it.
 Open: whether a fire should hold a bare ape in a hard frost (a taste call: an exaggerated radiant share, a bigger `hrr`,
