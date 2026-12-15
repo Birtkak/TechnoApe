@@ -57,7 +57,8 @@ S=target/play/technoape-server.exe
   wait ) &
 sim=$!
 
-if python -I tools/partest.py out/check/test.log ${FAST:+--fast}; then tests=ok; else
+# (the gate has the PC to itself, so cargo takes all its threads: 52 s for the tests' build against 97 with 6)
+if CARGO_JOBS="-j 12" python -I tools/partest.py out/check/test.log ${FAST:+--fast}; then tests=ok; else
   tests=fail; fails+=("cargo test: $(grep -E '^test .* FAILED( <[0-9.]+s>)?$' out/check/test.log | head -3 | sed -E 's/^test //;s/ \.\.\. FAILED( <[0-9.]+s>)?//' | tr '\n' ' ')")
 fi
 t_tests=$SECONDS

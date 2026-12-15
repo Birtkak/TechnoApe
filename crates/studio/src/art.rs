@@ -352,7 +352,8 @@ pub fn encode(img: &Img) -> Vec<u8> {
 
 /// The first pixel whose colour is not in the palette, as (x, y) in the file (an empty pixel has none).
 pub fn off_palette(img: &Img, pal: &Palette) -> Option<(usize, usize, [u8; 3])> {
-    img.px.iter().enumerate().find(|(_, c)| **c != EMPTY && pal.find(**c).is_none()).map(|(n, c)| (n % img.w, n / img.w, *c))
+    let known = pal.rgbs();
+    img.px.iter().enumerate().find(|(_, c)| **c != EMPTY && !known.contains(*c)).map(|(n, c)| (n % img.w, n / img.w, *c))
 }
 
 /// One texture file against the rule, the palette and the block names; the error names the file.
