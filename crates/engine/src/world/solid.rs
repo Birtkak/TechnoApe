@@ -321,7 +321,8 @@ impl Ground for Solid<'_> {
     }
     fn tide_key(&self) -> Option<(i64, u64)> {
         // `water_top` reads the tide (its whole second) and the scars and melts (each moves its body's epoch)
-        Some((self.moment(), self.bodies.iter().map(|b| b.scar_epoch()).sum::<u64>() + ((self.bodies.len() as u64) << 48)))
+        // (each body's own, mixed in order: a sum let a body put back at epoch 0 cancel another's bump)
+        Some((self.moment(), self.bodies.iter().fold(self.bodies.len() as u64, |h, b| (h ^ b.scar_epoch()).wrapping_mul(0x9E37_79B9_7F4A_7C15))))
     }
     fn tide(&self, c: Col) -> i64 {
         // the home's sea alone has a tide (`Solid::at`); in the units its generated sea stands on it (`water_tide`)
