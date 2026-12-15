@@ -7,19 +7,20 @@ another.
       its end; exit 1 if a build or a run fails. Doc-tests are not run (there are none). --fast leaves out the tests
       tools/fast-skip.txt names (the quick gate's tier; the full gate runs them all).
   python -I tools/partest.py --check
-      the runner's own test: the engine's two runs hold every engine test once.
+      the runner's own test: the engine's three runs hold every engine test once.
 
 libtest starts its tests by name, so the engine's slowest (world::volcano) started last and ended alone on an idle PC:
-the engine runs as two processes, its slow modules (SLOW) from the first second. The planets the tests share
+the engine runs as three processes, its slow modules (SLOW) from the first second. The planets the tests share
 (`bake::shared`) are kept in target/test-maps/<hash of the bake's source and the data>/<hash of a small planet baked by
-this very build> (`bake::kept_for_tests`), for both processes and the next run: other bake code never reads them.
+this very build> (`bake::kept_for_tests`), for every process and the next run: other bake code never reads them.
 """
 import hashlib, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 
-# the engine's modules that hold its slowest tests (substrings of a test's name, as libtest matches them)
-SLOW = ["bake::", "hydro::", "world::volcano"]
+# the engine's modules that hold its slowest tests, each a run of its own: (names, as libtest matches them: a
+# substring; the names to leave to another run; threads)
+SLOW = [(["world::volcano"], [], 3), (["bake::", "hydro::"], ["world::volcano"], 5)]
 # threads a run: the whole is a little over the PC's 12, as the bots mostly wait on their server's clock
-THREADS = {"bot": 12, "client": 2, "studio": 2, "server": 3}
+THREADS = {"bot": 12, "client": 2, "studio": 4, "server": 3}
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 fast = "--fast" in sys.argv[1:]
@@ -45,16 +46,17 @@ if fast:
 runs = []  # (exe, folder, threads, arguments)
 for exe, cwd, kind in bins:
     if cwd.name == "engine" and "lib" in kind:
-        runs.append((exe, cwd, 6, SLOW))
-        runs.append((exe, cwd, 6, [a for m in SLOW for a in ("--skip", m)]))
+        leave = lambda names: [a for m in names for a in ("--skip", m)]
+        runs += [(exe, cwd, n, names + leave(not_these)) for names, not_these, n in SLOW]
+        runs.append((exe, cwd, 6, leave([m for names, _, _ in SLOW for m in names])))
     else:
         runs.append((exe, cwd, THREADS.get(cwd.name, 2), []))
 if "--check" in sys.argv:
     names = lambda exe, cwd, more: re.findall(r"^(\S+): test$", subprocess.run([exe, "--list", *more], cwd=cwd, capture_output=True, text=True).stdout, re.M)
     halves = [(e, c, m) for e, c, _, m in runs if m]
     every, split = names(*halves[0][:2], []), [n for h in halves for n in names(*h)]
-    assert len(halves) == 2 and every and sorted(split) == sorted(every), (len(every), len(split))
-    print(f"{len(every)} engine tests, each in one of the two runs")
+    assert len(halves) == len(SLOW) + 1 and every and sorted(split) == sorted(every), (len(every), len(split))
+    print(f"{len(every)} engine tests, each in one of the engine's runs")
     sys.exit(0)
 # the shared planets' folder: the hash of the bake's source and all the data (the rest: the probe in kept_for_tests)
 h = hashlib.sha256()

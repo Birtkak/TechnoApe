@@ -318,9 +318,16 @@ mod tests {
             .spawn(move || {
                 let b = watch(&r, "test loop", Duration::from_millis(300));
                 b.beat();
-                let _ = stuck_here(); // 1.2 s with no beat
+                let _ = stuck_here(&r, "## Stacks"); // no beat until the report is there
                 b.beat();
-                std::thread::sleep(Duration::from_millis(400)); // the watchdog sees it beat again
+                // beating on until the watchdog has seen it and said so
+                for _ in 0..600 {
+                    if freeze_md(&r).is_some_and(|m| m.contains("Recovered")) {
+                        break;
+                    }
+                    b.beat();
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             })
             .unwrap()
             .join()
@@ -333,9 +340,16 @@ mod tests {
         assert!(md.contains("stuck_here"), "the stuck thread's own stack: {md}");
     }
 
+    /// Waits for the report to hold `what`, a minute at most: the stacks of a busy PC's threads took over the 1.2 s
+    /// this slept before (the gate, 2026-12-15).
     #[inline(never)]
-    fn stuck_here() -> u64 {
-        std::thread::sleep(Duration::from_millis(1200));
+    fn stuck_here(root: &Path, what: &str) -> u64 {
+        for _ in 0..600 {
+            if freeze_md(root).is_some_and(|m| m.contains(what)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         std::hint::black_box(1) // not a tail call: this frame stays on the stack
     }
 }
