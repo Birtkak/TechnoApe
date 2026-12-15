@@ -1,6 +1,11 @@
 //! `technoape-bot connect=host[:7777] n=1 name=bot script="wait 1; dig 0 -0.5 0; report"`
 //! `script=-` reads commands live from stdin, one per line, until `quit` or EOF. With n>1 every bot runs the
 //! same script on its own thread, named `name-i`. Output: one JSON line per report or block, on stdout.
+
+// the engine's prints, which outlive their reader (std's abort the process when the pipe closes)
+#[macro_use(eprintln, println)]
+extern crate engine;
+
 use bot::{parse, parse_script, Bot, Cmd};
 use engine::net::{tcp, DEFAULT_PORT};
 use std::collections::HashMap;

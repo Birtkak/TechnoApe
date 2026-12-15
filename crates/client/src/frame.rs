@@ -369,7 +369,7 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
-            Pose { pos: pos + up * self.eye_h(), fwd: look, up }
+            self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up })
         } else if let Some(v) = &self.view {
             v.pose(&self.world)
         } else {
@@ -1754,7 +1754,7 @@ impl App {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
             // (the dead cast none: their bodies lie, ADR 0231)
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none()).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1889,7 +1889,8 @@ impl App {
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
         let hooks = &self.hooks;
-        for o in self.globe.others.iter().filter(|o| play && o.id != me) {
+        let within = self.watched_id(); // (watch=: the view is in its head)
+        for o in self.globe.others.iter().filter(|o| play && o.id != me && Some(o.id) != within) {
             // (a dead one lies as its body, ADR 0231)
             let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
             let (feet, fwd, speed) = s.at(now);
@@ -2902,7 +2903,7 @@ impl App {
     /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
     /// the third person, the telescope's look and the dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking
     }
 }
 

@@ -18,6 +18,7 @@
 //! [flow, limit, loss, heat %] (null without).
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
+//! `scoop dx dy dz` fills the bucket in hand from the water there, `pour dx dy dz` empties it there (ADR 0020).
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
 //! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}`,
 //! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0242).
@@ -36,6 +37,11 @@
 //! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
+
+// the engine's prints, which outlive their reader (std's abort the process when the pipe closes)
+#[macro_use(eprintln)]
+extern crate engine;
+
 use engine::edit::Shape;
 use engine::items::{Holder, Slot, ITEMS};
 use engine::net::{Link, Recv, ToClient, ToServer, TICK_HZ};
@@ -75,6 +81,8 @@ pub enum Cmd {
     /// Hotbar slot k in hand; strike what is in hand on the block at this offset (ADR 0110).
     Hold(u8),
     Strike(DVec3),
+    /// The bucket in hand filled from the water at this offset (true), or poured out there (ADR 0020).
+    Bucket(DVec3, bool),
     /// A prospecting strike on the block at this offset, waiting for its answer.
     Prospect(DVec3),
     /// Walk this many metres the way the last prospecting answer pointed (ADR 0242).
@@ -144,6 +152,8 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "pick" => Cmd::Pick(v()?),
         "hold" => Cmd::Hold(num(1)? as u8),
         "strike" => Cmd::Strike(v()?),
+        "scoop" => Cmd::Bucket(v()?, true),
+        "pour" => Cmd::Bucket(v()?, false),
         "prospect" => Cmd::Prospect(v()?),
         "follow" => Cmd::Follow(num(1)?),
         "craft" if w.len() == 1 => Cmd::Craft(1),
@@ -254,6 +264,10 @@ pub struct Bot {
     pub furnace: Option<(engine::world::Block, engine::furnace::Furnace)>,
     /// Health, hunger and breath as the server last sent them.
     pub vitals: (u8, u8, u8),
+    /// Its core temperature, tenths of a degree C (ADR 0296).
+    pub core: i16,
+    /// How it last died, in the server's words (a driver takes it).
+    pub died: Option<String>,
     /// Its death mark and sleeping place as the server last sent them (draft death's cost).
     pub marks: (Option<engine::world::Block>, Option<engine::world::Block>),
     /// Its journal's entries not unknown, as the server last told them (draft ADR journal-data).
@@ -269,6 +283,19 @@ pub struct Bot {
     pub near: usize,
     /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0443): flow, limit, loss, W, and heat percent.
     cable: Option<(f32, f32, f32, u8)>,
+    /// How fast its head turns, radians a second: None at once (a script's), else it looks where it walks and acts as
+    /// a person does, and `look` holds the next command till it looks there.
+    pub turn: Option<f64>,
+    /// Where its head points (along the ground, pitch) and where `look` turns it to.
+    face: (DVec3, f64),
+    aim: Option<(DVec3, f64)>,
+}
+
+/// `face` (a look along the ground and a pitch) turned towards `goal` by at most `most` radians each way about `up`.
+fn turned(face: (DVec3, f64), goal: (DVec3, f64), up: DVec3, most: f64) -> (DVec3, f64) {
+    let f = phys::tangent(face.0, up, goal.0);
+    let angle = f.cross(goal.0).dot(up).atan2(f.dot(goal.0));
+    (glam::DQuat::from_axis_angle(up, angle.clamp(-most, most)) * f, face.1 + (goal.1 - face.1).clamp(-most, most))
 }
 
 /// A world told apart by its welcome: seed, every body's columns and map hash, generation (the grid's too, ADR 0131).
@@ -313,7 +340,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), core: 370, died: None, marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None, turn: None, face: (DVec3::ZERO, 0.0), aim: None }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -438,9 +465,10 @@ impl Bot {
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
-                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, .. }) => {
-                    self.vitals = (health, hunger, breath);
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
+                    (self.vitals, self.core) = ((health, hunger, breath), core);
                     if dead.is_some() {
+                        self.died = dead;
                         self.link.send(ToServer::Respawn);
                     }
                 }
@@ -585,20 +613,41 @@ impl Bot {
                     self.notes.push(format!("{{\"bot\":\"{}\",\"walk\":\"gave up\",\"left\":{:.2}}}", self.name, dist));
                 }
                 self.target = None;
-                self.link.send(ToServer::Input(Input::default()));
+                let (fwd, pitch) = if self.turn.is_some() { (self.face.0.as_vec3().to_array(), self.face.1 as f32) } else { ([0.0; 3], 0.0) };
+                self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
+            } else if let Some(turn) = self.turn {
+                // the feet go straight there while the head is still turning
+                let way = d / dist;
+                let down = (t - self.pos - up * phys::EYE).dot(up).atan2(dist.max(2.0)).clamp(-1.2, 1.2);
+                self.face = turned(self.face, (way, down), up, turn / TICK_HZ);
+                let f = self.face.0;
+                // (in water it keeps to the surface: a look down dives)
+                let wet = w.water_surface(self.pos + up * 0.5).is_some();
+                if wet {
+                    self.face.1 = self.face.1.max(0.0);
+                }
+                let jump = !self.crouch && (wet || dist > self.last_dist - 0.02);
+                self.link.send(ToServer::input(Input { mv: [way.dot(f) as f32, way.dot(f.cross(up)) as f32], jump, down: self.crouch, fwd: f.as_vec3().to_array(), pitch: self.face.1 as f32, ..Default::default() }));
             } else {
                 // jump when the last tick brought it no closer: a ledge is in the way (not crouched: an edge held it)
                 let jump = !self.crouch && dist > self.last_dist - 0.02;
                 self.link.send(ToServer::input(Input { mv: [1.0, 0.0], jump, fwd: (d / dist).as_vec3().to_array(), pitch, sprint: self.sprint, down: self.crouch, ..Default::default() }));
             }
             self.last_dist = dist;
+        } else if let (Some(goal), Some(turn)) = (self.aim, self.turn) {
+            let up = phys::up(w, self.pos);
+            self.face = turned(self.face, goal, up, turn / TICK_HZ);
+            if self.face.0.dot(goal.0) > 0.9998 && (self.face.1 - goal.1).abs() < 0.02 {
+                self.aim = None;
+            }
+            self.link.send(ToServer::Input(Input { fwd: self.face.0.as_vec3().to_array(), pitch: self.face.1 as f32, down: self.crouch, ..Default::default() }));
         }
         true
     }
 
     /// True while a walk or wait is still going, so the next command has to hold.
     pub fn busy(&self) -> bool {
-        self.target.is_some() || self.digging.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
+        self.target.is_some() || self.aim.is_some() || self.digging.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
     }
 
     /// Runs one command; the JSON line it produces, if any. Quit is the caller's to notice.
@@ -633,6 +682,10 @@ impl Bot {
                 self.link.send(ToServer::Hand(*k));
             }
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
+            Cmd::Bucket(d, fill) => {
+                self.seq += 1;
+                self.link.send(ToServer::Bucket { seq: self.seq, at: w.block_at(self.feet() + *d), fill: *fill });
+            }
             // along the ground the way the last answer pointed: north the body's +z, as the compass has it
             Cmd::Follow(m) => {
                 if let Some(deg) = self.way {
@@ -648,7 +701,14 @@ impl Bot {
                 self.asking = Some(self.after(2.0));
             }
             Cmd::Sprint(on) => self.sprint = *on,
-            Cmd::Crouch(on) => self.crouch = *on,
+            // (held standing still too: in water it dives)
+            Cmd::Crouch(on) => {
+                self.crouch = *on;
+                if self.target.is_none() && !self.flying {
+                    let (fwd, pitch) = (self.face.0.as_vec3().to_array(), self.face.1 as f32);
+                    self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
+                }
+            }
             Cmd::Eat => self.link.send(ToServer::Eat),
             Cmd::Beam(p, at) => {
                 let eye = self.pos + phys::up(w, self.pos) * phys::EYE;
@@ -698,7 +758,11 @@ impl Bot {
                 let to = w.block_centre(w.block_at(self.feet() + *d)) - (self.pos + up * phys::EYE);
                 let flat = to.reject_from(up);
                 let pitch = to.dot(up).atan2(flat.length()).clamp(-1.55, 1.55) as f32;
-                self.link.send(ToServer::Input(Input { fwd: flat.normalize_or(DVec3::X).as_vec3().to_array(), pitch, ..Default::default() }));
+                if self.turn.is_some() {
+                    self.aim = Some((phys::tangent(flat, up, self.face.0), pitch as f64));
+                } else {
+                    self.link.send(ToServer::Input(Input { fwd: flat.normalize_or(DVec3::X).as_vec3().to_array(), pitch, ..Default::default() }));
+                }
                 // and asks for that cell's cable reading (ADR 0443), the last one's forgotten
                 self.cable = None;
                 self.link.send(ToServer::Look(Some(w.block_at(self.feet() + *d))));
@@ -860,6 +924,23 @@ mod tests {
     use engine::net::local;
     use server::Server;
     use std::sync::mpsc::channel;
+
+    #[test]
+    fn a_head_turns_at_a_persons_speed_and_the_bucket_is_parsed() {
+        let up = DVec3::Z;
+        let goal = (DVec3::new(-1.0, 0.1, 0.0).normalize(), -0.8);
+        let mut face = (DVec3::X, 0.0f64);
+        let mut n = 0;
+        while face.0.dot(goal.0) < 0.9999 || (face.1 - goal.1).abs() > 1e-6 {
+            let next = turned(face, goal, up, 0.2);
+            assert!(next.0.dot(face.0) > 0.2f64.cos() - 1e-9 && (next.1 - face.1).abs() < 0.2 + 1e-9, "no snap");
+            (face, n) = (next, n + 1);
+            assert!(n < 20, "it gets there");
+        }
+        assert!(n >= 15, "three radians at 0.2 a tick: {n}");
+        assert_eq!(parse("scoop 1 0 -1"), Ok(Some(Cmd::Bucket(DVec3::new(1.0, 0.0, -1.0), true))));
+        assert_eq!(parse("pour 1 0 -1"), Ok(Some(Cmd::Bucket(DVec3::new(1.0, 0.0, -1.0), false))));
+    }
 
     /// A body loaded on approach (Mars, step 6b) is a stub in a bot's world too: its map is not asked at the
     /// welcome (that made the server load Mars and every bot of `run=sim` build it, while the frames were timed)
@@ -1395,6 +1476,18 @@ mod tests {
         eprintln!("swam {crossed:.2} m in {n} ticks ({secs:.2} s)");
         assert!(bot.notes.iter().all(|l| !l.contains("gave up")) && crossed > 14.0, "{crossed} m in {n} ticks: {:?}", bot.notes);
         assert!(secs < 15.0 / phys::SWIM_SLOW, "faster than the slow swim: {secs} s");
+        // the down key held standing still dives, and let go it comes up again
+        let depth = |b: &Bot| sea - (b.pos - w.bodies[0].centre).length();
+        let floats = depth(&bot);
+        let mut dives = [0.0; 2];
+        for (k, down) in [true, false].into_iter().enumerate() {
+            bot.exec(&Cmd::Crouch(down));
+            for _ in 0..if down { 30 } else { 60 } {
+                tick(&mut bot, &mut s);
+            }
+            dives[k] = depth(&bot);
+        }
+        assert!(dives[0] > floats + 1.0 && dives[1] < dives[0] - 0.3, "{floats} then {dives:?}");
     }
 
     /// On the conformal grid (generation 13, ADR 0131) a bot walks over a face edge and through a cube corner, where

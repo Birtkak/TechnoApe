@@ -64,6 +64,8 @@ pub struct Seen {
     pub live: Option<Instant>,
     pub state: u8,
     pub pitch: f32,
+    /// Its pitch as its head was when the last `Near` came: eased from there (`pitch_at`).
+    pub nod: f32,
     pub swing: u8,
     /// When its `swing` last changed: its arm's swing starts there.
     pub swung: Option<Instant>,
@@ -91,7 +93,7 @@ impl Seen {
                 let from = (s.at(now).0, s.at(now).1);
                 Seen { from, to, at: now, span, ..s }
             }
-            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, swing: 0, swung: None, hurt: 0, hit: None },
+            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, swing: 0, swung: None, hurt: 0, hit: None },
         }
     }
 
@@ -100,7 +102,7 @@ impl Seen {
         match was {
             Some(s) if s.live.is_some_and(|l| now.duration_since(l) < LIVE) => s,
             // (out of a `Near`'s sight nothing says what it does: whoever moves walks, its head level)
-            _ => Seen { live: None, state: Mover::GROUND, pitch: 0.0, ..Seen::take(was, to, now, SPAN) },
+            _ => Seen { live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, ..Seen::take(was, to, now, SPAN) },
         }
     }
 
@@ -122,7 +124,14 @@ impl Seen {
         };
         // (a pitch that is no number, or past straight up or down, is another client's garbage)
         let pitch = if m.pitch.is_finite() { m.pitch.clamp(-1.55, 1.55) } else { 0.0 };
-        Seen { live: Some(now), state: m.state, pitch, swing: m.swing, swung, hurt: m.hurt, hit, ..Seen::take(was, to, now, NEAR_SPAN) }
+        let nod = was.map_or(pitch, |s| s.pitch_at(now));
+        Seen { live: Some(now), state: m.state, pitch, nod, swing: m.swing, swung, hurt: m.hurt, hit, ..Seen::take(was, to, now, NEAR_SPAN) }
+    }
+
+    /// Its head's pitch at `now`, on its way as its feet are.
+    pub fn pitch_at(&self, now: Instant) -> f32 {
+        let k = (now.duration_since(self.at).as_secs_f64() / self.span).min(1.0) as f32;
+        self.nod + (self.pitch - self.nod) * k
     }
 
     /// Its feet, its look and its speed at `now`.
