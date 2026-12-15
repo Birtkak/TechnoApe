@@ -1383,7 +1383,7 @@ Alternatives rejected: a looser rest for smoke and CO2 (it would change what the
 damping the pressure waves (the looser tolerance was enough).
 Open: smoke still has no molar mass.
 
-### The open air's wind stirs the near gas back to rest [draft, 2026-12-15]
+### The open air's wind stirs the near gas back to rest [0472, 2026-12-15]
 The developer's call (2026-12-15, "option 1"): outdoors the wind carries a fire's leftover smoke and CO2 away, as in
 reality; a shut room or a cave keeps its own until it is aired. Each step (`Gas::vent`, between the transport and the
 rest), a cell under the sky (in its column's open run, nothing solid over it; `Cell::sky`, set as it is made and again
