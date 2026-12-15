@@ -248,29 +248,12 @@ fn gen_of(gen_at: &mut GenAt, g: &impl Ground, c: Col) -> (i64, i64) {
     let e = gen_at.map.entry(c).or_insert_with(|| (g.still(c), 0, (0, 0)));
     if step != 0 && e.1 == step {
         #[cfg(test)]
-        if check_due(0) {
-            assert_eq!(e.2, g.at_tide(c, e.0), "the tide kept for the step as asked again");
-        }
+        assert_eq!(e.2, g.at_tide(c, e.0), "the tide kept for the step as asked again");
         return e.2;
     }
     let r = g.at_tide(c, e.0);
     (e.1, e.2) = (step, r);
     r
-}
-
-/// Whether the tests check this kept answer (`site`: the tide's, an edge's) against asking again: one in 31 of a thread's,
-/// for each was most of an eruption's test. A column awake is asked twice a step, so a stale answer is soon met (one
-/// stale for a single step can slip by); a prime, so it seldom falls in step with a flow's columns; a thread's own
-/// count, so a test fails the same each time.
-#[cfg(test)]
-fn check_due(site: usize) -> bool {
-    thread_local!(static ASKED: std::cell::Cell<[u32; 2]> = const { std::cell::Cell::new([0; 2]) });
-    ASKED.with(|c| {
-        let mut n = c.get();
-        n[site] = (n[site] + 1) % 31;
-        c.set(n);
-        n[site] == 1
-    })
 }
 
 /// `gen_of`'s columns: what no tide moves, and the tide's answer with the step it was asked in. Within a step the
@@ -4284,7 +4267,7 @@ impl Liquids {
             }
         };
         #[cfg(test)]
-        if check_due(1) {
+        {
             // (by the kept `Still`, as `gen_of` answers)
             let at = |d: Col| g.at_tide(d, self.gen_at.map.get(&d).map_or_else(|| g.still(d), |x| x.0));
             let fresh: Vec<(Col, (i64, i64))> = g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)).map(|d| (d, at(d))).collect();
