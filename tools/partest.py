@@ -18,9 +18,17 @@ import hashlib, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 
 # the engine's modules that hold its slowest tests, each a run of its own: (names, as libtest matches them: a
 # substring; the names to leave to another run; threads)
-SLOW = [(["world::volcano"], [], 3), (["bake::", "hydro::"], ["world::volcano"], 5)]
+# Threads are (tests at once, rayon's workers): a pool of 12 in each of a dozen processes had every small parallel
+# step wait for a worker with no core to run on (an eruption test 162 s alone, 478 s in that crowd).
+SLOW = [(["world::volcano"], [], (3, 4)), (["bake::", "hydro::"], ["world::volcano"], (5, 5))]
+REST = (6, 4)
 # threads a run: the whole is a little over the PC's 12, as the bots mostly wait on their server's clock
-THREADS = {"bot": 12, "client": 2, "studio": 4, "server": 3}
+THREADS = {"bot": (12, 2), "client": (2, 1), "studio": (2, 1), "server": (3, 2)}
+for k, v in enumerate(filter(None, os.environ.get("PARTEST_TRY", "").split())):  # TRY
+    a, b = map(int, v.split(","))  # TRY
+    if k < 2: SLOW[k] = (*SLOW[k][:2], (a, b))  # TRY
+    elif k == 2: REST = (a, b)  # TRY
+    else: THREADS[("studio", "server")[k - 3]] = (a, b)  # TRY
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 fast = "--fast" in sys.argv[1:]
@@ -48,9 +56,9 @@ for exe, cwd, kind in bins:
     if cwd.name == "engine" and "lib" in kind:
         leave = lambda names: [a for m in names for a in ("--skip", m)]
         runs += [(exe, cwd, n, names + leave(not_these)) for names, not_these, n in SLOW]
-        runs.append((exe, cwd, 6, leave([m for names, _, _ in SLOW for m in names])))
+        runs.append((exe, cwd, REST, leave([m for names, _, _ in SLOW for m in names])))
     else:
-        runs.append((exe, cwd, THREADS.get(cwd.name, 2), []))
+        runs.append((exe, cwd, THREADS.get(cwd.name, (2, 1)), []))
 if "--check" in sys.argv:
     names = lambda exe, cwd, more: re.findall(r"^(\S+): test$", subprocess.run([exe, "--list", *more], cwd=cwd, capture_output=True, text=True).stdout, re.M)
     halves = [(e, c, m) for e, c, _, m in runs if m]
@@ -74,7 +82,7 @@ timed = ["-Z", "unstable-options", "--report-time"]
 done, t0 = [None] * len(runs), time.time()
 def one(k):
     exe, cwd, threads, more = runs[k]
-    p = subprocess.run([exe, *timed, f"--test-threads={threads}", *more, *skip], cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.run([exe, *timed, f"--test-threads={threads[0]}", *more, *skip], cwd=cwd, env=dict(env, RAYON_NUM_THREADS=str(threads[1])), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     done[k] = (p.returncode, p.stdout, time.time() - t0)
 each = [threading.Thread(target=one, args=(k,)) for k in range(len(runs))]
 [t.start() for t in each]
