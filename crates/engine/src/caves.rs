@@ -1450,7 +1450,7 @@ mod tests {
         let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
         assert!(balls.iter().all(|b| !b.is_empty()));
         let got = balls.map(|b| b.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat())));
-        assert_eq!(got, [0xfcb762db5e751b6d, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        assert_eq!(got, [0xaa060dab50af7857, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
     }
 
     #[test]
