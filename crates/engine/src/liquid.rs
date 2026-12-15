@@ -159,6 +159,8 @@ const _: () = assert!(DROP <= 4);
 pub const LAYERS: usize = 4;
 /// Steps a node stays awake after it last moved.
 const QUIET: u16 = 30;
+/// Steps between `budget`'s looks at who is in reach (a second).
+const PARK_EVERY: u64 = 60;
 /// A full gap under a ceiling holds more water under pressure: one block of head per 1/K block of excess.
 /// Without it a closed tunnel could not pass on the pressure of the lake it leads from.
 pub const K: i64 = 16;
@@ -762,6 +764,12 @@ pub struct Liquids {
     /// Nodes fallen asleep since the last `forget_matching`: a body that slept before it matched generation
     /// is tried once more.
     slept: Vec<u32>,
+    /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
+    /// when a player comes within reach and the cap has room (draft ADR water-budget). Not saved: a load lays all water asleep.
+    parked: std::collections::BTreeMap<Col, std::collections::BTreeSet<Col>>,
+    parked_nodes: u64,
+    /// `budget`'s ranks of tiles, asked again every PARK_EVERY steps.
+    ranks: FxMap<Col, Option<u32>>,
     /// The threads that work out a big step's flows (PAR_MIN), made at the first.
     pool: Option<std::sync::Arc<rayon::ThreadPool>>,
     /// The flows on the pool (true) or the caller's thread whatever their number (tests: both against each other).
@@ -1810,6 +1818,85 @@ impl Liquids {
         for a in self.cols.get(&c).cloned().unwrap_or_default() {
             self.wake(a);
         }
+    }
+
+    /// The water's work budget and simulation distance before a step (draft ADR water-budget): `rank` gives a tile's distance to
+    /// the nearest player (any whole number, smaller nearer) or None out of reach, asked once a tile every PARK_EVERY
+    /// steps. Then the parked columns in reach are woken, nearest first, while the awake are under `cap`. At every step
+    /// the awake nodes out of reach are put to sleep (so water running out of reach stops at its edge), and past `cap`
+    /// awake nodes those ranked last (by rank, then node). A node put to sleep keeps its water and loses its speed, as
+    /// one that settles; its column is parked, never lost. Only counts and the players' places decide, never the clock:
+    /// a replay steps the same water.
+    pub fn budget(&mut self, rank: impl Fn(Col) -> Option<u32>, cap: usize) {
+        if self.steps % PARK_EVERY == 0 {
+            self.ranks.clear();
+        }
+        let ranks = &mut self.ranks;
+        let mut rank_of = |t: Col| *ranks.entry(t).or_insert_with(|| rank(t));
+        self.awake.sort_unstable();
+        self.awake.dedup();
+        if self.steps % PARK_EVERY == 0 && !self.parked.is_empty() {
+            let mut near: Vec<(u32, Col)> = self.parked.keys().filter_map(|&t| rank_of(t).map(|r| (r, t))).collect();
+            near.sort_unstable();
+            for (_, t) in near {
+                if self.awake.len() >= cap {
+                    break;
+                }
+                for c in self.parked.remove(&t).unwrap_or_default() {
+                    // (`wake_col`, field by field beside the ranks)
+                    for &a in self.cols.get(&c).map_or(&[][..], |v| &v[..]) {
+                        self.nodes[a as usize].quiet = 0;
+                        self.awake.push(a);
+                    }
+                }
+            }
+            self.awake.sort_unstable();
+            self.awake.dedup();
+        }
+        let mut keep: Vec<(u32, u32)> = Vec::with_capacity(self.awake.len());
+        let mut out = Vec::new();
+        // (the awake list is by node, and a column's nodes mostly lie together: the last tile's rank is kept)
+        let mut last: Option<(Col, Option<u32>)> = None;
+        for &a in &self.awake {
+            let t = self.nodes[a as usize].col.tile();
+            let r = match last {
+                Some((lt, r)) if lt == t => r,
+                _ => rank_of(t),
+            };
+            last = Some((t, r));
+            match r {
+                Some(r) => keep.push((r, a)),
+                None => out.push(a),
+            }
+        }
+        if keep.len() > cap {
+            keep.sort_unstable();
+            out.extend(keep.drain(cap..).map(|x| x.1));
+        }
+        if out.is_empty() {
+            return;
+        }
+        self.parked_nodes += out.len() as u64;
+        out.sort_unstable();
+        self.awake.retain(|a| out.binary_search(a).is_err());
+        for a in out {
+            let n = &mut self.nodes[a as usize];
+            // (as a node falls asleep in `step`)
+            (n.quiet, n.laid) = (u16::MAX, n.eta);
+            for l in &mut n.links {
+                (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
+            }
+            let c = n.col;
+            if n.water != n.sent {
+                self.dirty.insert(c, ());
+            }
+            self.slept.push(a);
+            self.parked.entry(c.tile()).or_default().insert(c);
+        }
+    }
+    /// The columns `budget` holds parked, and the nodes it has put to sleep since the start.
+    pub fn parked(&self) -> (usize, u64) {
+        (self.parked.values().map(|v| v.len()).sum(), self.parked_nodes)
     }
 
     /// Stores column `c` (with the water generation gives it) if it is not stored yet.
@@ -3036,9 +3123,11 @@ impl Liquids {
             self.moment = g.moment();
             self.relay(g);
         }
+
         self.awake.sort_unstable();
         self.awake.dedup();
         self.open_ends(g, true);
+
         if g.cycle() {
             self.pour_inlets(g);
         }
@@ -3071,6 +3160,7 @@ impl Liquids {
             }
         }
         let awake = std::mem::take(&mut self.awake);
+
         self.stepped += awake.len() as u64;
         // 1: speeds and outflows from the old state: each node reads only its own links and its neighbours'
         // water, so all are worked out before any is written back
@@ -3239,7 +3329,9 @@ impl Liquids {
             }
             None => awake.iter().for_each(|&a| flows(a, &mut outs, &mut runs)),
         }
+
         let Moved { touched, moving, foreign } = self.carry_out(g, &awake, outs, &runs, &pulls);
+
         // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
         // difference would move
         let mut next = Vec::with_capacity(touched.len());
@@ -3290,18 +3382,22 @@ impl Liquids {
         next.sort_unstable();
         next.dedup();
         self.awake = next;
+
         if self.other {
             self.layers_after(g, foreign, &touched);
         }
         self.open_ends(g, false);
+
         self.steps += 1;
         if self.steps % SETTLE_EVERY == 0 {
             self.settle(g);
             self.forget_matching(g);
         }
+
         if self.steps % 60 == 0 && !g.cycle() {
             self.run_reaches(g);
         }
+
         self.gen_at.step = 0;
     }
 
@@ -4514,6 +4610,67 @@ mod tests {
         assert_eq!(w.awake(), 0, "settles and sleeps");
         let (lo, hi) = (0..120).map(|x| level(&w, x, 0)).fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l), b.max(l)));
         assert!(hi - lo < 0.02, "levels {lo}..{hi}");
+    }
+
+    /// The water's budget (draft ADR water-budget): the dam break with tiles 0 and 1 (columns 0..32) in a player's reach and at most
+    /// 40 nodes stepped. The front stops at the edge of reach, no step steps more than the cap, not a unit is lost, and
+    /// when the reach widens the parked water runs on and settles as without the budget.
+    #[test]
+    fn water_out_of_reach_waits_and_the_cap_holds() {
+        let mut g = Box3::new(120, 1, 8);
+        g.fill(0..120, 0..1, 0..1, true);
+        let mut w = stored(&g);
+        for x in 0..40 {
+            w.pour(&g, col(x, 0), 1, 4 * U);
+        }
+        let t = w.total();
+        let wet = |w: &Liquids, x: i32| w.column(col(x, 0)).unwrap().last().unwrap().water > 0;
+        for _ in 0..600 {
+            w.budget(|t| (t.i() < 2).then_some(t.i() as u32), 40);
+            assert!(w.awake() <= 40, "{} awake past the cap", w.awake());
+            w.step(&g);
+        }
+        assert_eq!(w.total(), t, "not a unit appears or vanishes");
+        assert!(!wet(&w, 50), "the front ran on out of reach");
+        assert!(w.parked().0 > 0, "water out of reach is parked");
+        for _ in 0..60 * 150 {
+            w.budget(|t| Some(t.i() as u32), usize::MAX);
+            w.step(&g);
+        }
+        assert_eq!(w.total(), t, "not a unit appears or vanishes");
+        assert_eq!((w.awake(), w.parked().0), (0, 0), "woken in reach, settles and sleeps");
+        let (lo, hi) = (0..120).map(|x| level(&w, x, 0)).fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l), b.max(l)));
+        assert!(hi - lo < 0.02, "levels {lo}..{hi}");
+    }
+
+    /// What the cap buys (ignored; `cargo test --profile play -p engine --lib water_budget_cost -- --ignored --nocapture`):
+    /// a flood of 300 x 300 columns, all awake, stepped whole and under a cap of 20,000 nodes, the worst step of each.
+    #[test]
+    #[ignore]
+    fn water_budget_cost() {
+        let run = |cap: usize| {
+            let mut g = Box3::new(300, 300, 8);
+            g.fill(0..300, 0..300, 0..1, true);
+            let mut w = stored(&g);
+            for x in 0..150 {
+                for y in 0..300 {
+                    w.pour(&g, col(x, y), 1, 4 * U);
+                }
+            }
+            let t = w.total();
+            let mut ms = Vec::new();
+            for _ in 0..60 {
+                let t0 = std::time::Instant::now();
+                w.budget(|t| Some(t.i() as u32), cap);
+                let n = w.awake();
+                w.step(&g);
+                ms.push((t0.elapsed().as_secs_f64() * 1000.0, n));
+            }
+            assert_eq!(w.total(), t);
+            ms
+        };
+        let (a, b) = (run(usize::MAX), run(20_000));
+        eprintln!("steps (ms, awake) whole {:?}\ncapped at 20,000 {:?}", &a[..12], &b[..12]);
     }
 
     /// Water by its body's pull (`Ground::g`): the same dam break under Terra's 19.62 and Callisto's 1.85 m/s^2

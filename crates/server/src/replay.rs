@@ -111,6 +111,8 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     if let Some(w) = s.weather.as_mut().filter(|_| evs.iter().any(|e| matches!(e, Ev::AirReady))) {
         w.landing = engine::weather::Land::Told(Default::default());
     }
+    // a recording from before the water's budget stepped all of it (draft ADR water-budget)
+    (s.water_cap, s.sim_reach) = evs.iter().find_map(|e| if let Ev::Sim { cap, reach } = e { Some((*cap as usize, *reach)) } else { None }).unwrap_or((usize::MAX, f64::INFINITY));
     if evs.iter().any(|e| matches!(e, Ev::Lazy)) {
         s.loads.replaying = true;
     } else {
@@ -131,7 +133,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     for ev in rest {
         let t = match ev {
             Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } | Ev::Roles { tick, .. } | Ev::Air { tick } => *tick,
-            Ev::Lazy | Ev::AirReady => continue,
+            Ev::Lazy | Ev::AirReady | Ev::Sim { .. } => continue,
             Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Atmos(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
         };
         run_to(&mut r.server, &mut r.slow, &links, t);
@@ -167,7 +169,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                     break;
                 }
             }
-            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Atmos(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy | Ev::AirReady => unreachable!(),
+            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Atmos(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy | Ev::AirReady | Ev::Sim { .. } => unreachable!(),
         }
     }
     if until != u64::MAX && r.diverged.is_none() {

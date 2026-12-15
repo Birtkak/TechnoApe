@@ -144,6 +144,21 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         water.step(&Solid::at(bodies, edits, sky, *time));
     }
+    /// `step_water` within the players' reach and the cap (`Liquids::budget`, draft ADR water-budget): water of a tile whose centre
+    /// lies over `reach` m from every point of `at` sleeps until one comes near, and past `cap` awake nodes the farthest
+    /// wait. A tile's rank is its distance in whole metres.
+    pub fn step_water_near(&mut self, at: &[DVec3], reach: f64, cap: usize) {
+        let bodies = &self.bodies;
+        let rank = |t: Col| {
+            let b = bodies.get(t.body() as usize)?;
+            let mid = TILE as f64 * 0.5;
+            let p = b.centre + b.dir(t.face() as usize, (t.i() * TILE) as f64 + mid, (t.j() * TILE) as f64 + mid) * b.radius;
+            let d = at.iter().map(|q| q.distance(p)).fold(f64::INFINITY, f64::min);
+            (d <= reach).then_some(d as u32)
+        };
+        self.water.budget(rank, cap);
+        self.step_water();
+    }
     /// The water cycle's trade at a landing of the weather (ADR 0236 stage 3, `Weather::tick_world`): what the stored water
     /// gave the coarse land's stores goes into them, what the land ran into the stores the stored water owns is poured at
     /// their inlets, and the land is told which stores the stored water owns now. Whole units, so nothing is lost.
