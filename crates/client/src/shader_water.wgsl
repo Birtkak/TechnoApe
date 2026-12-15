@@ -167,8 +167,9 @@ const SEA_STRIDE: u32 = 2048u;
 
 @vertex
 fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> WOut {
-    let q = quads[vi / 6u];
-    let k = vi % 6u;
+    // (indexed over `quad_index`, as the land: four corners a quad)
+    let q = quads[vi / 4u];
+    let k = corner_k(vi, false);
     let ii = inst / SEA_STRIDE;
     let local = inst % SEA_STRIDE;
     var n = SEA_SUB;
@@ -231,7 +232,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         var fine = q.y;
         let corner = u32(cu[k]) + 2u * u32(cv[k]);
         if (sloped) {
-            let hs = quads[vi / 6u + 1u];
+            let hs = quads[vi / 4u + 1u];
             let two = select(hs.y, hs.x, corner >= 2u);
             fine = (two >> (14u * (corner & 1u))) & 0x3fffu;
             fine += (((lo >> 12u) & 63u) * 4096u) - 8192u;

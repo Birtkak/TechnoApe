@@ -1072,6 +1072,21 @@ seconds=8
         assert!(stuck.is_empty(), "{stuck:?}");
     }
 
+    /// Plain stone lies under 4.6 % of a baked planet's land, 1.6 km from the spawn of seed 1337: what is built of rock takes
+    /// the rubble of whatever the land there is made of.
+    #[test]
+    fn what_takes_stone_rubble_takes_every_bedrocks() {
+        use crate::blocks::BLOCKS;
+        let stone = BLOCKS.id("stone rubble");
+        let beds: std::collections::BTreeSet<u16> = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0)).filter_map(|b| BLOCKS.get(b)?.rubble).collect();
+        let cells: Vec<_> = RECIPES.rows.iter().flat_map(|r| r.cells.iter().flatten().map(move |c| (&r.name, c))).filter(|(_, c)| c.contains(&stone)).collect();
+        assert!(!beds.is_empty() && !cells.is_empty());
+        for (r, c) in cells {
+            let refused: Vec<&str> = beds.iter().filter(|b| !c.contains(b)).map(|&b| BLOCKS.get(b).unwrap().name.as_str()).collect();
+            assert!(refused.is_empty(), "{r} refuses {refused:?}");
+        }
+    }
+
     #[test]
     fn glass_is_melted_in_the_bloomery() {
         let id = |n: &str| ITEMS.named(n).unwrap();

@@ -1116,7 +1116,7 @@ mod tests {
         assert_eq!(tabbed, ITEMS.shown);
         // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
         let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
-        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block"]);
+        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge"]);
         assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();

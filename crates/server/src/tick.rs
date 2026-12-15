@@ -179,7 +179,7 @@ impl Server {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
             if !self.pipes.told.is_empty() {
-                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3)).collect()));
+                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4)).collect()));
             }
             let boilers = self.boilers_told();
             if !boilers.is_empty() {
@@ -536,6 +536,7 @@ impl Server {
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),

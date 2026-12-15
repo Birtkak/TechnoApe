@@ -453,6 +453,13 @@ tool = "knife"
 head = "copper"
 leaves = "stick"
 
+# A copper wrench (the developer, 2026-12-13): turns a copper pipe clear, or a clear one back, the place button.
+[[item]]
+name = "copper wrench"
+tip = ["Turns a copper pipe clear, or a clear one solid again", "The place button on a pipe segment"]
+stack = 1
+look = "copper"
+
 # shortcut: no block names `tool = "hammer"`, so it digs as bare hands and never wears; it waits for smithing
 [[item]]
 name = "copper hammer"

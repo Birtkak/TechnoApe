@@ -7,7 +7,7 @@ size = [4, 3, 3]
 floor = "grass"
 
 [[step]]
-text = "Steel needs 1540 C. Build a blast furnace from a bloomery, stone rubble and iron plates."
+text = "Steel needs 1540 C. Build a blast furnace from a bloomery, rock rubble and iron plates."
 place = [{ at = [2, 0, 2], block = "blast furnace" }]
 callout = [{ at = [2, 0, 2], text = "blast furnace, to 1600 C" }]
 

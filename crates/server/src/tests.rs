@@ -6331,7 +6331,8 @@ fn a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars() {
     let grounds = [0, 1].map(|b| format!("{:016x}", ground_hash(&s.world, b)));
     // Terra's hash was 19f7bbb8ae2d0bc6 until ADR 0327 (alpine turf, scree, snow and crags, data and code for every
     // generation, as the developer allows old worlds' ground to follow); Luna's is unchanged.
-    assert_eq!(grounds, ["930c90c34d4bbdb2", "c6c6da9d37d2afbe"], "Terra's (as ADR 0327 makes it) and Luna's generated blocks");
+    // Then 930c90c34d4bbdb2 until ADR 0457 (more and smaller surface copper, `data/minerals.toml`, for every generation too).
+    assert_eq!(grounds, ["aab70e24af7a2c8c", "c6c6da9d37d2afbe"], "Terra's (as ADR 0457 makes it) and Luna's generated blocks");
     assert_eq!(s.snapshot().bodies.len(), 2);
     // (a world of generation 5 has no giant: 6's, step 6a)
     let s = Server::baked_warp(256, 64, 3, 0.0, 5, channel().1);
@@ -7544,7 +7545,12 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
+    // (the rest state lands at its tick only if done: both wait for theirs, so both land at the same tick)
+    let done = |x: &Server| x.seas.iter().flat_map(|q| &q.spin).all(|(j, ..)| j.is_finished());
     for _ in 0..=2 * FAR_TICKS + FAR_TICKS / 2 {
+        while !done(&s) || !done(&t) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         s.tick();
         t.tick();
     }
@@ -8644,4 +8650,70 @@ fn the_blockcutter_cuts_a_piece_that_is_placed_and_dug_back() {
     }
     assert_eq!(back.world.cuts.get(put), s.world.cuts.get(put));
     assert_eq!(back.designs.get("ape"), Some(&vec![("steps".to_string(), stairs)]));
+}
+
+/// A copper wrench (the developer, 2026-12-13): turns one pipe segment clear and back, its water kept across the
+/// change; refused with no wrench in hand, on a lagged pipe or from too far.
+#[test]
+fn a_copper_wrench_turns_one_pipe_segment_clear_and_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = Block { pos: under.pos + glam::IVec3::X, ..under };
+    let (copper, clear) = (BLOCKS.id("copper pipe"), BLOCKS.id("clear copper pipe"));
+    s.world.set_block(at, copper);
+    s.note_pipes(&[(at, copper)]);
+    s.tick();
+    // no wrench: nothing
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), copper, "bare hands turn nothing");
+    // a wrench in hand: clear, then back, the water staying in the cell
+    l.send(ToServer::Chat("/give copper_wrench 1".into()));
+    s.tick();
+    let k = (0..items::HOTBAR).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == ITEMS.named("copper wrench").unwrap())).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    s.tick();
+    s.pipe_net();
+    s.pipes.net.add(at, 10);
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), clear, "one segment clear");
+    assert_eq!(s.pipes.net.units(at), Some(10), "its water stayed");
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), copper, "and back");
+    assert_eq!(s.pipes.net.units(at), Some(10), "still its water");
+    // a lagged pipe is not a clear one and a clear pipe out of reach is left alone
+    let lagged = BLOCKS.id("lagged pipe");
+    s.world.set_block(at, lagged);
+    l.send(ToServer::Wrench(at));
+    s.tick();
+    assert_eq!(s.world.block(at), lagged);
+}
+
+/// A wind sea's rest state laid slower than its tick (a busy PC: 7 s on the 8 km planet, 2026-12-15) never holds the
+/// tick: it lands at the first wave step after it is done.
+#[test]
+fn a_slow_wind_sea_never_holds_the_tick() {
+    let mut s = Server::baked_warp(256, 128, 5, 0.0, engine::world::WATER_CYCLE, channel().1);
+    while s.seas.iter().all(|x| x.spin.is_none()) {
+        s.tick();
+    }
+    let sea = s.seas.iter_mut().find(|x| x.spin.is_some()).unwrap();
+    let (job, at, cells) = sea.spin.take().unwrap();
+    let w = job.join().unwrap();
+    sea.spin = Some((std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); w }), at, cells));
+    s.tick = at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS;
+    let t0 = std::time::Instant::now();
+    s.step_waves();
+    assert!(t0.elapsed().as_secs_f64() < 1.0, "the tick waited {:.1} s for the sea", t0.elapsed().as_secs_f64());
+    assert!(s.seas.iter().any(|x| x.spin.is_some()), "not landed before it is done");
+    while !s.seas.iter().flat_map(|x| &x.spin).all(|(j, ..)| j.is_finished()) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    s.step_waves();
+    assert!(s.seas.iter().all(|x| x.spin.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
 }

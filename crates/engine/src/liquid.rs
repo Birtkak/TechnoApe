@@ -4189,8 +4189,9 @@ pub mod test_ground {
         pub real: bool,
         /// `Ground::heat`, everywhere, C.
         pub heat: f32,
-        /// `Ground::air` (C, Pa), everywhere.
+        /// `Ground::air` (C, Pa), everywhere; with a `lapse` at layer 0, falling by it (K a layer) with the height.
         pub air: (f64, f64),
+        pub lapse: f64,
         /// `Ground::humidity`, everywhere (None: not followed).
         pub humid: Option<f64>,
         /// The cells generation made solid in its water (`Ground::grown`), solid too.
@@ -4207,7 +4208,7 @@ pub mod test_ground {
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), gaps_asked: Default::default(), sun: 0.0 }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), lapse: 0.0, humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), gaps_asked: Default::default(), sun: 0.0 }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -4242,7 +4243,11 @@ pub mod test_ground {
         fn heat(&self, _c: Col, _z: f64) -> f32 {
             self.heat
         }
-        fn air(&self, _c: Col, _z: f64) -> (f64, f64) {
+        fn air(&self, _c: Col, z: f64) -> (f64, f64) {
+            if self.lapse != 0.0 {
+                let (t, t0) = (self.air.0 - self.lapse * z, self.air.0 + 273.15);
+                return (t, self.air.1 * ((t + 273.15) / t0).powf(self.g * 0.02896 / (8.314 * self.lapse)));
+            }
             self.air
         }
         fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {

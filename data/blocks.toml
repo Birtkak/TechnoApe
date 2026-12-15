@@ -2430,6 +2430,24 @@ pattern = "frame"
 metal = 0.8
 tip = ["Carries water from a pump to a boiler"]
 
+# A clear pipe (the developer, 2026-12-13): a copper pipe a wrench turns to a cage, so the water moving in its bore
+# is seen; the same pipe cell as far as the water is concerned.
+[[block]]
+id = 838
+name = "clear copper pipe"
+drops = "copper pipe"
+model = "clear pipe"
+see = "glass"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.47, 0.30]
+colour2 = [0.60, 0.34, 0.20]
+pattern = "frame"
+metal = 0.8
+tip = ["A clear copper pipe: its water is seen moving in the bore", "Wrench it to make it solid copper again"]
+
 # Pressure tank (ADR 0421): a steel drum on the pipe line that holds a block of water. It was an item before, a
 # part of the steam tank and the jetpack; a save's pressure tank items load as this block.
 

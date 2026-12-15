@@ -1,5 +1,9 @@
 //! The TechnoApe client as a library: window, renderer and the benchmark runs (docs/plans/roadmap.md, "The shared
 //! benchmark"). `technoape` (main.rs) runs it; the Studio draws with `gpu` and plays with `audio`.
+// (prints that outlive their reader)
+#[macro_use(eprintln, println)]
+extern crate engine;
+
 mod app;
 pub mod audio;
 mod bench;
@@ -32,6 +36,7 @@ mod piles;
 mod ragdoll;
 mod rigid;
 mod looks;
+mod pov;
 mod proxy;
 mod play;
 mod nav;
@@ -637,6 +642,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // weather=: a forced weather from the start, for filming (ADR 0076, the server's /weather)
         if let Some(w) = args.0.get("weather") {
             link.send(ToServer::Chat(format!("/weather {w}")));
+        }
+        // watch=<player>: through its eyes, as a spectator (pov.rs)
+        if args.0.contains_key("watch") {
+            link.send(ToServer::Chat("/playmode spectator".into()));
         }
         // (mode=creative: a new world made creative on its page; a world carried on keeps each player's own mode)
         if run != "play" || args.s("mode", "") == "creative" {

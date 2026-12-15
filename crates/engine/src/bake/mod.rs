@@ -1198,7 +1198,7 @@ mod tests {
     /// is baked again on every start (the Tower, on a version 7 map, baked eleven maps a start; 2026-11-29).
     #[test]
     fn every_terra_version_reads_back_with_its_hash() {
-        for v in [VERSION, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5] {
+        for v in [VERSION, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5] {
             let mut m = Map { version: v, ..small() };
             m.finish(&m.to_bytes());
             let back = Map::from_bytes(&m.to_bytes()).unwrap_or_else(|e| panic!("version {v}: {e}"));
@@ -1213,14 +1213,14 @@ mod tests {
         assert_eq!(Map::bake_v20(77140, 256).hash, 0xf09e_0051_8add_718c);
     }
 
-    /// The newest bake runs its climate over half the year (version 22, ADR 0456): another map of a seed than
+    /// Version 22's bake runs its climate over half the year (ADR 0456): another map of a seed than
     /// version 21's, which is still baked back byte for byte for the worlds of generation 30. On a small planet,
     /// whose year runs on the live grid itself, the air is left at the whole year's turn as before.
     #[test]
     fn the_climate_is_baked_over_half_a_year_and_the_map_before_is_baked_back() {
         const V21: u64 = 0x971b_9ff2_3c80_a853;
-        let (new, old) = (Map::bake(77140, 256), Map::bake_v21(77140, 256));
-        assert_eq!(new.version, 22, "the newest bake's hash {:016x}", new.hash);
+        let (new, old) = (Map::bake_v22(77140, 256), Map::bake_v21(77140, 256));
+        assert_eq!(new.version, 22, "its hash {:016x}", new.hash);
         assert_ne!(new.hash, V21, "half a year's climate is another map");
         assert_eq!(old.hash, V21, "{:016x}", old.hash);
         let t = |m: &Map| m.climate.as_ref().unwrap().state.t;
@@ -1465,6 +1465,7 @@ mod tests {
 
     /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own
     /// `life::Life::temp` at every cell that is not a lake, after a round trip through its bytes too.
+    /// A desert cell whose hill was softened after the climate (version 23) is read at its new height: carried back to the old one.
     #[test]
     fn the_map_keeps_each_cells_baked_temperature() {
         let (seed, n) = (5, 256);
@@ -1479,7 +1480,11 @@ mod tests {
                 continue;
             }
             let (f, i, j) = (c / (m * m), c % m, (c / m) % m);
-            let t = map.temp(f, i as f64 + 0.5, j as f64 + 0.5).unwrap();
+            let mut t = map.temp(f, i as f64 + 0.5, j as f64 + 0.5).unwrap();
+            if map.biome[c] == life::DESERT {
+                let air = air::Params::default();
+                t += air.cool(map.h[c]) - air.cool(b.h[c]);
+            }
             assert!((t - l.temp[c]).abs() < 1e-4, "cell {c}: the map says {t} C, the bake {}", l.temp[c]);
             seen += 1;
         }
@@ -1658,7 +1663,7 @@ mod tests {
     #[test]
     fn a_generations_map_is_kept_under_its_own_version() {
         use crate::world::{COARSE_AIR, CONFORMAL, GENTLE_RISE, HILL_COUNTRY as HILLS};
-        for (gen, v) in [(crate::world::SHORT_YEAR, VERSION), (crate::world::SWAMPS, 21), (crate::world::ISLES, 20), (crate::world::SCALED_LAND, 19), (crate::world::WIDE_RIVERS, 18), (crate::world::TEN_M_CELLS, 17), (crate::world::HUGE_CELLS, 16), (crate::world::WIND_FORCES, 15), (crate::world::WATER_CYCLE, 14), (GENTLE_RISE, 13), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
+        for (gen, v) in [(crate::world::DESERT_HILLS, VERSION), (crate::world::SHORT_YEAR, 22), (crate::world::SWAMPS, 21), (crate::world::ISLES, 20), (crate::world::SCALED_LAND, 19), (crate::world::WIDE_RIVERS, 18), (crate::world::TEN_M_CELLS, 17), (crate::world::HUGE_CELLS, 16), (crate::world::WIND_FORCES, 15), (crate::world::WATER_CYCLE, 14), (GENTLE_RISE, 13), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
             let m = get_at(5, 256, gen);
             assert_eq!(m.version, v, "generation {gen}");
             assert!(file_at(5, 256, gen).to_str().unwrap().ends_with(&format!("-v{v}.map")), "{:?}", file_at(5, 256, gen));

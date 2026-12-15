@@ -31,7 +31,7 @@ pub(super) struct Pipes {
     stale: bool,
     /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, and its water's temperature, C (ADR 0445), as
     /// everyone was last told it (`ToClient::Pipes`).
-    pub(super) told: BTreeMap<PileKey, (u8, u16, u16, i16)>,
+    pub(super) told: BTreeMap<PileKey, (u8, u16, u16, i16, [i8; 3])>,
     /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
     /// against what came back.
     pub(super) boiled: i64,
@@ -94,7 +94,9 @@ impl Server {
         let cells: Vec<(Block, i64, bool, i64)> = p.cells.iter().map(|(&k, &m)| (unkey(k), p.net.units(unkey(k)).unwrap_or(0), !pipes::is_pipe(m), p.net.steam(unkey(k)).unwrap_or(0))).collect();
         let heat: Vec<Option<i64>> = cells.iter().map(|c| p.net.heat(c.0)).collect();
         let loose = p.net.loose;
-        (p.net, p.stale) = (pipes::Pipes::new(&cells), false);
+        let old = std::mem::replace(&mut p.net, pipes::Pipes::new(&cells));
+        p.stale = false;
+        p.net.carry(&old);
         p.net.loose = loose;
         for (c, h) in cells.iter().zip(heat) {
             h.map(|h| p.net.set_heat(c.0, h));
@@ -125,6 +127,36 @@ impl Server {
         }
         self.removed += loose / pipes::GRAIN;
         self.pipes.net.loose += loose % pipes::GRAIN;
+    }
+
+    /// Client i's wrench on pipe `at` (the developer, 2026-12-13): alive, a copper wrench in hand, within
+    /// `items::BENCH_REACH`, a copper or clear pipe there. It turns that one segment clear, or back; its water stays.
+    pub(super) fn wrench(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        if !self.exists(at) {
+            return;
+        }
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() {
+            return;
+        }
+        let st = c.slots.get(c.hand as usize).copied().flatten();
+        let holds = st.and_then(|s| ITEMS.get(s.item)).is_some_and(|d| d.name == "copper wrench");
+        if !holds || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH {
+            return;
+        }
+        let (copper, clear) = (BLOCKS.id("copper pipe"), BLOCKS.id("clear copper pipe"));
+        let now = self.world.block(at);
+        let to = if now == copper {
+            clear
+        } else if now == clear {
+            copper
+        } else {
+            return;
+        };
+        self.world.set_block(at, to);
+        changed.push((at, to));
+        // (tell its fill again: the client must hear the same cell is now clear)
+        self.pipes.told.remove(&key(at));
     }
 
     /// A pipe on a face of the pump at `b` whose head is under the pump's own height and `PUMP_HEAD`, and the units it takes
@@ -238,6 +270,9 @@ impl Server {
                 self.top_up(at, take);
             }
         }
+        // (what moved through each clear pipe this second: its window shows it)
+        let clear: Vec<Block> = self.pipes.cells.iter().filter(|c| pipes::is_clear(*c.1)).map(|c| unkey(*c.0)).collect();
+        let flows: BTreeMap<PileKey, [i8; 3]> = clear.into_iter().map(|b| (key(b), self.pipes.net.flow(b, 1.0).map(|v| (v * 16.0).round() as i8))).collect();
         let mut now = BTreeMap::new();
         for (b, u) in self.pipes.net.cells() {
             let fill = (u * 100 / self.pipes.net.full(b).unwrap_or(FULL)).clamp(0, 100) as u8;
@@ -245,13 +280,13 @@ impl Server {
             // (a cell a valve let steam out of this second told at the pressure it blew at: its valve blows off on every client)
             let steam = vented.get(&key(b)).copied().or(self.pipes.net.steam_bar(b)).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
             let temp = self.pipes.net.temp(b).unwrap_or(0).clamp(i16::MIN as i64, i16::MAX as i64) as i16;
-            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam, temp);
-            if seen != (0, 0, 0, 0) {
+            let seen = (fill, (bar * 100.0).round().clamp(0.0, u16::MAX as f64) as u16, steam, temp, flows.get(&key(b)).copied().unwrap_or_default());
+            if seen != (0, 0, 0, 0, [0; 3]) {
                 now.insert(key(b), seen);
             }
         }
-        let mut news: Vec<(Block, u8, u16, u16, i16)> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3)).collect();
-        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0, 0, 0)));
+        let mut news: Vec<(Block, u8, u16, u16, i16, [i8; 3])> = now.iter().filter(|(k, s)| self.pipes.told.get(k) != Some(s)).map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4)).collect();
+        news.extend(self.pipes.told.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), 0, 0, 0, 0, [0; 3])));
         self.pipes.told = now;
         if !news.is_empty() {
             for c in &self.clients {

@@ -1085,10 +1085,11 @@ grid = ["P", "P"]
 key = { P = "planks" }
 out = ["wooden shaft", 2]
 
+# (S in these machines is any bedrock's rubble: plain stone lies under 4.6 % of the land)
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = ["stone rubble", "stone"] }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1136,7 +1137,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = ["stone rubble", "stone"], B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
@@ -1230,6 +1231,13 @@ grid = ["PPP"]
 key = { P = "copper plate" }
 out = ["copper pipe", 3]
 
+# The copper wrench (the developer, 2026-12-13): two ingots as jaws over a stick.
+[[recipe]]
+name = "copper wrench"
+grid = ["I I", " S "]
+key = { I = "copper ingot", S = "stick" }
+out = ["copper wrench", 1]
+
 # Lagged pipe (ADR 0445): three pipes wrapped in plant fibre at the workbench.
 [[recipe]]
 name = "lagged pipe"
@@ -1285,7 +1293,7 @@ out = ["copper boots", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "stone"] }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
