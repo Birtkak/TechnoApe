@@ -28,6 +28,8 @@ impl Kept {
 const PAR_MIN: usize = 4096;
 const PAR_CHUNK: usize = if cfg!(test) { 16 } else { 1024 };
 const PAR_THREADS: usize = 4;
+/// Columns stored or taken out that `edge_dirty` holds before it drops every view instead (`Liquids::edge_changed`).
+const EDGE_DIRTY_MAX: usize = 4096;
 
 pub mod phases;
 
@@ -1087,7 +1089,7 @@ impl Liquids {
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.map.retain(|c, _| c.body() != body);
-        self.edges.clear();
+        (self.edges.clear(), self.edge_dirty.clear());
     }
     pub fn stored(&self) -> usize {
         self.cols.len()
@@ -1504,7 +1506,7 @@ impl Liquids {
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
         let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Links::default(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
         self.cols.insert(*c, ids);
-        self.edge_dirty.push(*c);
+        self.edge_changed(*c);
         self.tiles.entry(c.tile()).or_default().push(*c);
         if self.other {
             self.restack(*c);
@@ -2099,7 +2101,7 @@ impl Liquids {
         }
         let layered = ids.len() > gaps.len();
         self.cols.insert(c, ids.clone());
-        self.edge_dirty.push(c);
+        self.edge_changed(c);
         self.tiles.entry(c.tile()).or_default().push(c);
         if layered {
             self.restack(c);
@@ -2320,7 +2322,7 @@ impl Liquids {
     /// if `wake`: not when `c` is forgotten as generation gives it, which changes nothing they would see.
     fn take_out(&mut self, c: Col, wake: bool) {
         let Some(ids) = self.cols.remove(&c) else { return };
-        self.edge_dirty.push(c);
+        self.edge_changed(c);
         if self.aq_of.contains_key(&c) {
             self.aq_gone.push(c);
         }
@@ -3818,7 +3820,7 @@ impl Liquids {
         self.coarse_at.clear();
         self.river_at.clear();
         // (every view is of the last moment's tide now; dropped, so the map holds only what is looked at)
-        self.edges.clear();
+        (self.edges.clear(), self.edge_dirty.clear());
         let mut moved = Vec::new();
         let was = std::mem::take(&mut self.tile_eta);
         let (cols, nodes) = (&self.cols, &mut self.nodes);
@@ -4021,6 +4023,19 @@ impl Liquids {
             cols.dedup();
             cols.into_iter().for_each(|c| self.restack(c));
         }
+    }
+
+    /// Column c was stored or taken out: its neighbours' views go at the next look. None kept, nothing to note; past
+    /// EDGE_DIRTY_MAX all go now (a calm world dug for hours kept every change until an edge column woke).
+    fn edge_changed(&mut self, c: Col) {
+        if self.edges.is_empty() {
+            return;
+        }
+        if self.edge_dirty.len() >= EDGE_DIRTY_MAX {
+            (self.edges.clear(), self.edge_dirty.clear());
+            return;
+        }
+        self.edge_dirty.push(c);
     }
 
     /// Column c's `Edge` (outside a step, or under `slow_walks`, made afresh and not kept).
@@ -4878,6 +4893,28 @@ mod tests {
             w.step(&g);
         }
         assert!(wet(&w, 16), "tile 0's pool never woke");
+    }
+
+    /// The columns stored or taken out while no edge column looks (`edge_dirty`) stay a bounded list (review of the
+    /// edges' views): a calm world that is dug and loaded for hours never keeps every change for the first look.
+    #[test]
+    fn the_edges_changed_list_stays_bounded_while_no_edge_looks() {
+        let mut g = Box3::new(40, 4, 8);
+        g.fill(0..40, 0..4, 0..1, true);
+        let mut w = Liquids::default();
+        for y in 0..4 {
+            for x in 0..20 {
+                w.materialize(&g, col(x, y));
+            }
+        }
+        w.pour(&g, col(19, 1), 1, 2 * U);
+        w.step(&g);
+        assert!(!w.edges.is_empty(), "an edge column looked");
+        let gaps = w.col_water(col(5, 2));
+        for _ in 0..20_000 {
+            w.set_column(&gaps);
+        }
+        assert!(w.edge_dirty.len() <= EDGE_DIRTY_MAX, "{} columns kept", w.edge_dirty.len());
     }
 
     /// Water parked mid-flow and then saved runs on after a load as it does in the running world (review of ADR
