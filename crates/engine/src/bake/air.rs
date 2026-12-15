@@ -14,6 +14,7 @@ use super::grid as cube;
 use glam::DVec3;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 pub const LAYERS: usize = 4;
 /// grams of water in one unit (1/4096 of a 1 m block)
@@ -212,6 +213,69 @@ struct Edge {
     t: [f32; LAYERS],
 }
 
+/// An edge as one of its columns sees it: the column over it, whether this column is the edge's first (its `a`), the
+/// boundary's normal out of this column, its width, and the weight of the winds' mixing across it (`Air::side`).
+struct Side {
+    edge: u32,
+    to: u32,
+    first: bool,
+    width: f32,
+    out: [f64; 3],
+    mix: f64,
+}
+
+/// A column's vectors per layer, the x, y and z of all its layers each side by side.
+type V3 = [[f64; LAYERS]; 3];
+
+/// A run of columns `Air::step_forces` takes through its second sweep in one go, with its own working arrays: its edges
+/// (`own_edges`, those whose first column is its own, then `edges`, the others of its columns and of the ring of
+/// columns round it), and `near`, each column's `Side`s by the places of their edge and column in those arrays
+/// (column i's from `near_at[i]`; the ring's columns after its own).
+struct Tile {
+    columns: std::ops::Range<usize>,
+    own_edges: std::ops::Range<usize>,
+    edges: Vec<u32>,
+    near: Vec<Near>,
+    near_at: Vec<u32>,
+    wind: Vec<[f32; LAYERS]>,
+    frac: Vec<[f32; LAYERS]>,
+    scale: Vec<[f32; LAYERS]>,
+}
+struct Near {
+    edge: u32,
+    to: u32,
+    first: bool,
+}
+
+/// A tile and its columns' part of each array the second sweep writes.
+struct Part<'a> {
+    tile: &'a mut Tile,
+    wind: &'a mut [f32],
+    th: &'a mut [f32],
+    v: &'a mut [u32],
+    cl: &'a mut [u32],
+    di: &'a mut [u32],
+    soil: &'a mut [u32],
+    snow: &'a mut [u32],
+    fell: &'a mut [u32],
+    runoff: &'a mut [u32],
+    down: &'a mut [u32],
+    tg: &'a mut [f32],
+    over: &'a mut [[f32; LAYERS]],
+    conv: &'a mut [f32],
+    sums: Option<&'a mut [Sum]>,
+}
+
+/// Column c's layers in an array of every column's.
+#[inline(always)]
+fn four_of<T>(v: &[T], c: usize) -> &[T; LAYERS] {
+    v[c * LAYERS..c * LAYERS + LAYERS].try_into().unwrap()
+}
+#[inline(always)]
+fn four<T>(v: &mut [T]) -> &mut [T; LAYERS] {
+    v.try_into().unwrap()
+}
+
 pub struct Air {
     pub p: Params,
     pub m: usize,
@@ -237,6 +301,8 @@ pub struct Air {
     /// cell to its edges (CSR)
     adj_at: Vec<u32>,
     adj: Vec<u32>,
+    /// `adj`'s edges as their columns see them
+    sides: Vec<Side>,
     /// layer thickness and volume per cell, column-major (c * 4 + k)
     thick: Vec<f32>,
     vol: Vec<f32>,
@@ -292,15 +358,13 @@ pub struct Air {
 struct Scratch {
     over: Vec<[f32; LAYERS]>,
     vel: Vec<f32>,
-    /// `vel` as each column's vectors per layer, east * u + north * v (the products every reader of a column's wind
-    /// made again, seven times a step), made by the step that made `vel`; `v3_ok` while they are `vel`'s (`draw`, which
+    /// `vel` as each column's vectors per layer, east * u + north * v, made by the step that made `vel`; `v3_ok` while they are `vel`'s (`draw`, which
     /// follows any other write of `vel`, clears it)
-    v3: Vec<[DVec3; LAYERS]>,
-    v3_new: Vec<[DVec3; LAYERS]>,
+    v3: Vec<V3>,
+    v3_new: Vec<V3>,
     v3_ok: bool,
-    frac: Vec<f32>,
-    scale: Vec<f32>,
-    speed: Vec<f32>,
+    /// the second sweep's tiles, and the pool's threads they were laid out for
+    tiles: (usize, Vec<Tile>),
     theta: Vec<f32>,
     vap: Vec<u32>,
     cloud: Vec<u32>,
@@ -315,7 +379,7 @@ struct Scratch {
     /// `day_sun` per distinct latitude (`Air::lat_at`), as bits, at the declination's sine and the sunlight `Params::s0` whose bits are `days_sd`:
     /// made by each latitude's first column in the wind's sweep for the next step's sun, so each sun sweep reads it
     /// in place of an `acos` and a `sin` a column
-    days: Vec<std::sync::atomic::AtomicU32>,
+    days: Vec<AtomicU32>,
     days_sd: Option<(u32, u32)>,
 }
 
@@ -386,6 +450,53 @@ fn heat_over(th: &[f32], thick: &[f32]) -> [f32; LAYERS] {
 
 fn sat_g(p: &Params, t: f32) -> f32 {
     p.sat0 * (p.sat_k * t.clamp(-60.0, 50.0)).exp()
+}
+
+/// `sat_g` of `N` temperatures side by side.
+#[inline(always)]
+fn sats<const N: usize>(p: &Params, t: [f32; N]) -> [f32; N] {
+    let mut x = t;
+    for x in &mut x {
+        *x = p.sat_k * (if *x < -60.0 { -60.0 } else if *x > 50.0 { 50.0 } else { *x });
+    }
+    exps(x).map(|e| p.sat0 * e)
+}
+
+/// `f32::exp` of `N` numbers of at most some 80 either way, side by side and to the bit of the Windows C library's, which is this very rule
+/// (2^(j/64) from a table times a cubic, in f64; `the_exps_side_by_side_are_the_librarys` tries every f32): the five a
+/// column a step were most of the rain's sweep. Elsewhere the library's own: glibc rounds a few otherwise, and a map
+/// keeps its hash where it was baked.
+#[cfg(not(windows))]
+#[inline(always)]
+fn exps<const N: usize>(x: [f32; N]) -> [f32; N] {
+    x.map(f32::exp)
+}
+#[cfg(windows)]
+#[inline(always)]
+fn exps<const N: usize>(x: [f32; N]) -> [f32; N] {
+    static POWERS: std::sync::LazyLock<[f64; 64]> = std::sync::LazyLock::new(|| std::array::from_fn(|j| 2f64.powf(j as f64 / 64.0)));
+    // (the lowest bits of a number near 1.5 * 2^52 are its whole part)
+    const WHOLE: f64 = 6755399441055744.0;
+    let powers = &*POWERS;
+    let (mut poly, mut n) = ([0f64; N], [0u64; N]);
+    for i in 0..N {
+        let x = x[i] as f64;
+        let k = x * (64.0 / std::f64::consts::LN_2) + WHOLE;
+        n[i] = k.to_bits();
+        let r = x - (k - WHOLE) * (std::f64::consts::LN_2 / 64.0);
+        poly[i] = r + r * r * (0.5 + r * (1.0 / 6.0));
+    }
+    let mut t = [0f64; N];
+    for i in 0..N {
+        t[i] = powers[(n[i] & 63) as usize];
+    }
+    let mut out = [0f32; N];
+    for i in 0..N {
+        // times 2^(n / 64), laid on the exponent
+        let t = f64::from_bits(t[i].to_bits().wrapping_add((n[i] >> 6) << 52));
+        out[i] = (t + t * poly[i]) as f32;
+    }
+    out
 }
 
 impl Air {
@@ -507,6 +618,15 @@ impl Air {
                 (0.4 / (0.5 * h0 / z0).max(1.5).ln()).powi(2)
             })
             .collect();
+        let mut sides = Vec::with_capacity(adj.len());
+        for c in 0..n {
+            for &k in &adj[deg[c] as usize..deg[c + 1] as usize] {
+                let e = &edges[k as usize];
+                let first = e.a as usize == c;
+                let (to, out) = if first { (e.b, e.normal) } else { (e.a, -e.normal) };
+                sides.push(Side { edge: k, to, first, width: e.width, out: out.to_array(), mix: side[k as usize] });
+            }
+        }
         Air {
             p,
             m,
@@ -524,6 +644,7 @@ impl Air {
             edges,
             adj_at: deg,
             adj,
+            sides,
             thick,
             vol,
             cool,
@@ -780,26 +901,30 @@ impl Air {
         self.t += dt as f64;
     }
 
-    /// `step` with the forces' wind, its passes fused where a column or an edge needs only its own: six sweeps of
-    /// the pool a step in place of twelve, into buffers kept between steps. Each value is the same function of the
-    /// same inputs as `step_by_passes`'s (the same helpers), so the same bits: the passes were each a few
-    /// microseconds a thread on the bake's coarse grids, and the pool's hand-offs were most of the bake's year.
+    /// `step` with the forces' wind, its passes fused: two sweeps of the pool a step in place of twelve (the hand-offs
+    /// cost as much as the work on the 4 km bake's grid). The first is each column's wind, from its neighbours' heat
+    /// and wind; the second all the rest of the step, a tile of columns at a time (`Tile`), each working out for
+    /// itself the edges and the neighbours' caps it reads. Each value is the same operations on the same inputs as
+    /// `step_by_passes`'s, the four layers side by side, so the same bits.
     fn step_forces(&mut self, dt: f32) {
-        let (n, ne) = (self.n, self.edges.len());
-        let (sun, sd) = (self.sun_now(), self.season());
-        // the next step's season, as `next` below takes it
-        let sd_next = {
+        let (n, sun, sd) = (self.n, self.sun_now(), self.season());
+        // the next step's sun, for its sweep run ahead on each column here, where it follows with nothing between
+        let (sun_next, sd_next) = {
             let t = self.t;
             self.t += dt as f64;
-            let sd = self.season();
+            let next = (self.sun_now(), self.season());
             self.t = t;
-            sd
+            next
         };
         self.turn(dt);
         let gk = self.push_k();
         let mut sc = std::mem::take(&mut self.scratch);
-        if sc.days.len() != self.n {
-            sc.days = (0..self.n).map(|_| std::sync::atomic::AtomicU32::new(0)).collect();
+        if sc.days.len() != n {
+            sc.days = (0..n).map(|_| AtomicU32::new(0)).collect();
+        }
+        let threads = rayon::current_num_threads();
+        if sc.tiles.0 != threads {
+            sc.tiles = (threads, self.tiles(if threads == 1 { n } else { n.div_ceil(threads * TILES).max(SPLIT) }));
         }
         // the sun and the ground, then each column's heat over its layers (the pressure); done already when the step
         // before ran it on each column after its rain
@@ -822,90 +947,321 @@ impl Air {
         // each column's wind by its forces
         sc.days_sd = None;
         sc.vel.resize(n * LAYERS * 2, 0.0);
-        sc.v3_new.resize(n, [DVec3::ZERO; LAYERS]);
+        sc.v3_new.resize(n, [[0.0; LAYERS]; 3]);
         if !sc.v3_ok {
-            let me = &*self;
-            sc.v3 = (0..n).into_par_iter().with_min_len(SPLIT).map(|c| std::array::from_fn(|k| me.vel_at(c, k))).collect();
+            sc.v3 = (0..n).map(|c| std::array::from_fn(|i| std::array::from_fn(|k| self.vel_at(c, k)[i]))).collect();
         }
         {
             let (me, over, v3, days) = (&*self, &sc.over, &sc.v3, &sc.days);
             sc.vel.par_chunks_mut(LAYERS * 2).zip(sc.v3_new.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (v, v3n))| {
                 if me.lat_first[c] {
-                    days[me.lat_at[c] as usize].store(day_sun(&me.p, me.lat_sc[c], sd_next).to_bits(), std::sync::atomic::Ordering::Relaxed);
+                    days[me.lat_at[c] as usize].store(day_sun(&me.p, me.lat_sc[c], sd_next).to_bits(), Relaxed);
                 }
-                v.copy_from_slice(&me.column_wind_by(c, over, gk, dt, |o, k| v3[o][k]));
-                let (ex, ey) = me.axes[c];
-                *v3n = std::array::from_fn(|k| ex * v[2 * k] as f64 + ey * v[2 * k + 1] as f64);
+                *v3n = me.column_wind_lanes(c, over, v3, gk, dt, v);
             });
         }
         sc.days_sd = Some((sd_next.to_bits(), self.p.s0.to_bits()));
         std::mem::swap(&mut self.vel, &mut sc.vel);
         std::mem::swap(&mut sc.v3, &mut sc.v3_new);
-        // each edge's wind drawn from its columns, and the share of its donor it moves
-        let mut wind = std::mem::take(&mut self.wind);
-        sc.frac.resize(ne * LAYERS, 0.0);
-        {
-            let (me, v3) = (&*self, &sc.v3);
-            wind.par_chunks_mut(LAYERS).zip(sc.frac.par_chunks_mut(LAYERS)).enumerate().with_min_len(SPLIT).for_each(|(e, (w, f))| {
-                w.copy_from_slice(&me.edge_wind_by(e, |c, k| v3[c][k]));
-                for k in 0..LAYERS {
-                    f[k] = me.frac_of(e, k, w[k], dt);
-                }
-            });
-        }
-        self.wind = wind;
-        // each column's cap on what it gives, and its surface wind's speed
-        sc.scale.resize(n * LAYERS, 0.0);
-        sc.speed.resize(n, 0.0);
-        {
-            let (me, frac) = (&*self, &sc.frac);
-            sc.scale.par_chunks_mut(LAYERS).zip(sc.speed.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (s, sp))| {
-                s.copy_from_slice(&me.give_scales(frac, c));
-                *sp = me.speed_at(c);
-            });
-        }
-        // the carry into the other buffers, which become the state
-        let mut conv = std::mem::take(&mut self.conv);
+        // the rest, a tile at a time: the carry into the other buffers, which become the state
         sc.theta.resize(n * LAYERS, 0.0);
         for b in [&mut sc.vap, &mut sc.cloud, &mut sc.dirt] {
             b.resize(n * LAYERS, 0);
         }
-        {
-            let (me, frac, scale) = (&*self, &sc.frac, &sc.scale);
-            sc.theta
-                .par_chunks_mut(LAYERS)
-                .zip(sc.vap.par_chunks_mut(LAYERS))
-                .zip(sc.cloud.par_chunks_mut(LAYERS).zip(sc.dirt.par_chunks_mut(LAYERS)))
-                .zip(conv.par_chunks_mut(LAYERS))
-                .enumerate()
-                .with_min_len(SPLIT)
-                .for_each(|(c, (((th, v), (cl, di)), cv))| {
-                    for (k, x) in me.carried_column(frac, scale, c).into_iter().enumerate() {
-                        (th[k], v[k], cl[k], di[k], cv[k]) = x;
-                    }
-                });
-        }
-        self.conv = conv;
+        let ahead = sc.ahead.take();
+        let mut wind = std::mem::take(&mut self.wind);
+        let (mut conv, mut tg) = (std::mem::take(&mut self.conv), std::mem::take(&mut self.tg));
+        let (mut soil, mut snow) = (std::mem::take(&mut self.soil), std::mem::take(&mut self.snow));
+        let (mut fell, mut runoff, mut dirt_down) = (std::mem::take(&mut self.fell), std::mem::take(&mut self.runoff), std::mem::take(&mut self.dirt_down));
+        let to_sea: i64 = {
+            let me = &*self;
+            let dusty = me.dirt.iter().fold(0, |a, &d| a | d) != 0;
+            let (v3, days) = (&sc.v3, &sc.days);
+            let size = sc.tiles.1[0].columns.len();
+            let mut winds = &mut wind[..];
+            // (each tile's own slices of the arrays: the edges' are of uneven lengths)
+            let mut parts = Vec::with_capacity(sc.tiles.1.len());
+            let mut sums = sc.counting.then(|| sc.sums.chunks_mut(size));
+            let columns = sc.theta.chunks_mut(size * LAYERS).zip(sc.vap.chunks_mut(size * LAYERS)).zip(sc.cloud.chunks_mut(size * LAYERS).zip(sc.dirt.chunks_mut(size * LAYERS)));
+            let land = soil.chunks_mut(size).zip(snow.chunks_mut(size)).zip(fell.chunks_mut(size).zip(runoff.chunks_mut(size)).zip(dirt_down.chunks_mut(size)));
+            let heat = tg.chunks_mut(size).zip(sc.over.chunks_mut(size)).zip(conv.chunks_mut(size * LAYERS));
+            for (((tile, ((th, v), (cl, di))), ((soil, snow), ((fell, runoff), down))), ((tg, over), conv)) in sc.tiles.1.iter_mut().zip(columns).zip(land).zip(heat) {
+                let (w, rest) = winds.split_at_mut(tile.own_edges.len() * LAYERS);
+                winds = rest;
+                let sums = sums.as_mut().map(|s| s.next().expect("a tile's sums"));
+                parts.push(Part { tile, wind: w, th, v, cl, di, soil, snow, fell, runoff, down, tg, over, conv, sums });
+            }
+            let next = ahead.map(|dt2| (sun_next, sd_next, dt2, &days[..]));
+            parts.into_par_iter().with_max_len(1).map(|p| me.step_tile(p, v3, dusty, dt, next)).sum()
+        };
+        self.sea += to_sea;
+        (self.wind, self.conv, self.tg) = (wind, conv, tg);
+        (self.soil, self.snow) = (soil, snow);
+        (self.fell, self.runoff, self.dirt_down) = (fell, runoff, dirt_down);
         std::mem::swap(&mut self.theta, &mut sc.theta);
         std::mem::swap(&mut self.vap, &mut sc.vap);
         std::mem::swap(&mut self.cloud, &mut sc.cloud);
         std::mem::swap(&mut self.dirt, &mut sc.dirt);
-        // the lift, the rain and the land, a column at a time
-        let sums = if sc.counting { Some(&mut sc.sums[..]) } else { None };
-        // the next step's sun where it follows with nothing between
-        let next = sc.ahead.take().map(|dt2| {
-            let t = self.t;
-            self.t += dt as f64;
-            let sun = (self.sun_now(), self.season(), dt2);
-            self.t = t;
-            sun
-        });
-        let days = next.and_then(|x| (sc.days_sd == Some((x.1.to_bits(), self.p.s0.to_bits()))).then_some(&sc.days[..]));
-        self.sea += self.lift_and_rain(dt, Some(&sc.speed), sums, next.map(|x| (x, &mut sc.over[..])), days);
-        sc.pre = next.map(|x| x.2);
+        sc.pre = ahead;
         sc.v3_ok = true;
         self.scratch = sc;
         self.t += dt as f64;
+    }
+
+    /// The grid in tiles of `size` columns (`Tile`).
+    fn tiles(&self, size: usize) -> Vec<Tile> {
+        let mut first_edge = 0;
+        (0..self.n)
+            .step_by(size)
+            .map(|c0| {
+                let columns = c0..(c0 + size).min(self.n);
+                // (the edges lie in the order of their first columns)
+                let end = first_edge + self.edges[first_edge..].partition_point(|e| (e.a as usize) < columns.end);
+                let own_edges = std::mem::replace(&mut first_edge, end)..end;
+                let sides = |c: usize| &self.sides[self.adj_at[c] as usize..self.adj_at[c + 1] as usize];
+                let mut ring: Vec<u32> = columns.clone().flat_map(|c| sides(c).iter().map(|s| s.to)).filter(|&o| !columns.contains(&(o as usize))).collect();
+                ring.sort_unstable();
+                ring.dedup();
+                let mut edges: Vec<u32> = columns.clone().chain(ring.iter().map(|&o| o as usize)).flat_map(|c| sides(c).iter().map(|s| s.edge)).filter(|&e| !own_edges.contains(&(e as usize))).collect();
+                edges.sort_unstable();
+                edges.dedup();
+                let edge_at = |e: u32| if own_edges.contains(&(e as usize)) { e as usize - own_edges.start } else { own_edges.len() + edges.binary_search(&e).unwrap() } as u32;
+                let column_at = |c: u32| if columns.contains(&(c as usize)) { c as usize - columns.start } else { columns.len() + ring.binary_search(&c).unwrap() } as u32;
+                let (mut near, mut near_at) = (Vec::new(), vec![0]);
+                for c in columns.clone().chain(ring.iter().map(|&o| o as usize)) {
+                    // (a ring column's neighbours past the ring are not read)
+                    let own = columns.contains(&c);
+                    near.extend(sides(c).iter().map(|s| Near { edge: edge_at(s.edge), to: if own { column_at(s.to) } else { 0 }, first: s.first }));
+                    near_at.push(near.len() as u32);
+                }
+                let (ne, nc) = (own_edges.len() + edges.len(), columns.len() + ring.len());
+                Tile { columns, own_edges, edges, near, near_at, wind: vec![[0.0; LAYERS]; ne], frac: vec![[0.0; LAYERS]; ne], scale: vec![[0.0; LAYERS]; nc] }
+            })
+            .collect()
+    }
+
+    /// `step_forces`' second sweep of a tile: its edges' wind and the share of its donor each moves, its columns' and
+    /// their neighbours' caps on what they give, then column by column the carry, the lift, the rain and the land, the
+    /// year's sums, and the next step's sun (`next`: the sun, its season, the step, the days by latitude). The water
+    /// the sea gains.
+    fn step_tile(&self, p: Part, v3: &[V3], dusty: bool, dt: f32, next: Option<(DVec3, f32, f32, &[AtomicU32])>) -> i64 {
+        let t = p.tile;
+        for (i, e) in t.own_edges.clone().chain(t.edges.iter().map(|&e| e as usize)).enumerate() {
+            (t.wind[i], t.frac[i]) = self.edge_lanes(&self.edges[e], v3, dt);
+        }
+        p.wind.copy_from_slice(t.wind[..t.own_edges.len()].as_flattened());
+        for (i, near) in t.near_at.windows(2).enumerate() {
+            // no cell gives more than 90 % of itself in a step (`give_scale`)
+            let mut out = [0f32; LAYERS];
+            for s in &t.near[near[0] as usize..near[1] as usize] {
+                let (w, f) = (&t.wind[s.edge as usize], &t.frac[s.edge as usize]);
+                for k in 0..LAYERS {
+                    out[k] += if (w[k] >= 0.0) == s.first { f[k] } else { 0.0 };
+                }
+            }
+            t.scale[i] = out.map(|o| if o > 0.9 { 0.9 / o } else { 1.0 });
+        }
+        let mut sea = 0;
+        let mut sums = p.sums;
+        for (i, c) in t.columns.clone().enumerate() {
+            let r = i * LAYERS..i * LAYERS + LAYERS;
+            let (th, v, cl, di, cv): (&mut [f32; LAYERS], &mut [u32; LAYERS], &mut [u32; LAYERS], &mut [u32; LAYERS], &mut [f32; LAYERS]) =
+                (four(&mut p.th[r.clone()]), four(&mut p.v[r.clone()]), four(&mut p.cl[r.clone()]), four(&mut p.di[r.clone()]), four(&mut p.conv[r]));
+            let near = &t.near[t.near_at[i] as usize..t.near_at[i + 1] as usize];
+            self.carry_lanes(c, i, near, &t.wind, &t.frac, &t.scale, dusty, th, v, cl, di, cv);
+            lift_column(&self.p, &self.vol, cv, c, dt, th, v, cl, di);
+            // (`speed_at`)
+            let speed = near.iter().map(|s| t.wind[s.edge as usize][0].abs()).sum::<f32>() * 2.0 / near.len().max(1) as f32;
+            sea += self.rain_lanes(c, speed, dt, p.tg[i], dusty, th, v, cl, di, &mut p.soil[i], &mut p.snow[i], &mut p.fell[i], &mut p.runoff[i], &mut p.down[i]);
+            if let Some(s) = &mut sums {
+                s[i].add(th[0], p.fell[i], p.runoff[i], th[0] - self.cool[c * LAYERS]);
+            }
+            if let Some((sun, sd, dt2, days)) = next {
+                self.sun_column_of(c, sun, sd, dt2, &mut p.tg[i], th, cl, p.snow[i], di, Some(days));
+                p.over[i] = heat_over(th, &self.thick[c * LAYERS..c * LAYERS + LAYERS]);
+            }
+        }
+        sea
+    }
+
+    /// `edge_wind` and `frac_of` of an edge, its layers side by side.
+    #[inline(always)]
+    fn edge_lanes(&self, e: &Edge, v3: &[V3], dt: f32) -> ([f32; LAYERS], [f32; LAYERS]) {
+        let (a, b, nl) = (&v3[e.a as usize], &v3[e.b as usize], e.normal);
+        let (va, vb): (&[f32; LAYERS], &[f32; LAYERS]) = (four_of(&self.vol, e.a as usize), four_of(&self.vol, e.b as usize));
+        let (mut w, mut f) = ([0f32; LAYERS], [0f32; LAYERS]);
+        for k in 0..LAYERS {
+            w[k] = ((0.5 * (a[0][k] + b[0][k])) * nl.x + (0.5 * (a[1][k] + b[1][k])) * nl.y + (0.5 * (a[2][k] + b[2][k])) * nl.z) as f32;
+            let u = w[k] * e.gate[k];
+            f[k] = u.abs() * dt * e.width * e.t[k] / if u >= 0.0 { va[k] } else { vb[k] };
+        }
+        (w, f)
+    }
+
+    /// `carried` of column c (its tile's i-th), its layers side by side, into the given slices: whole units are
+    /// added up as f64s, exact far past a cell's most. `dusty`: whether any cell holds dirt.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    fn carry_lanes(&self, c: usize, i: usize, near: &[Near], wind: &[[f32; LAYERS]], frac: &[[f32; LAYERS]], scale: &[[f32; LAYERS]], dusty: bool, th: &mut [f32; LAYERS], v: &mut [u32; LAYERS], cl: &mut [u32; LAYERS], di: &mut [u32; LAYERS], cv: &mut [f32; LAYERS]) {
+        let of = |amount: &[u32], c: usize| -> [f64; LAYERS] { four_of(amount, c).map(|x| x as f64) };
+        let (vol, theta, own_scale) = (four_of(&self.vol, c), four_of(&self.theta, c), &scale[i]);
+        let own = [of(&self.vap, c), of(&self.cloud, c), if dusty { of(&self.dirt, c) } else { [0.0; LAYERS] }];
+        let mut held = own;
+        let tracers = if dusty { 3 } else { 2 };
+        let (mut vout, mut vin, mut heat_in) = ([0f32; LAYERS], [0f32; LAYERS], [0f32; LAYERS]);
+        for (s, side) in near.iter().zip(&self.sides[self.adj_at[c] as usize..]) {
+            let o = side.to as usize;
+            let (w, fr, so, vo, to) = (&wind[s.edge as usize], &frac[s.edge as usize], &scale[s.to as usize], four_of(&self.vol, o), four_of(&self.theta, o));
+            let mut f = [0f64; LAYERS];
+            let mut gives = [false; LAYERS];
+            for k in 0..LAYERS {
+                gives[k] = (w[k] >= 0.0) == s.first;
+                let x = fr[k] * if gives[k] { own_scale[k] } else { so[k] };
+                f[k] = x as f64;
+                vout[k] += if gives[k] { x * vol[k] } else { 0.0 };
+                let vv = if gives[k] { 0.0 } else { x * vo[k] };
+                vin[k] += vv;
+                heat_in[k] += vv * to[k];
+            }
+            for (j, amount) in [&self.vap, &self.cloud, &self.dirt].into_iter().enumerate().take(tracers) {
+                let a = of(amount, o);
+                for k in 0..LAYERS {
+                    let from = if gives[k] { own[j][k] } else { a[k] };
+                    let moved = (from * f[k]).trunc();
+                    held[j][k] += if gives[k] { -moved } else { moved };
+                }
+            }
+        }
+        for k in 0..LAYERS {
+            let stay = vol[k] - vout[k];
+            th[k] = (theta[k] * stay + heat_in[k]) / (stay + vin[k]);
+            cv[k] = vin[k] - vout[k];
+            (v[k], cl[k], di[k]) = (held[0][k] as u32, held[1][k] as u32, held[2][k] as u32);
+        }
+    }
+
+    /// `column_wind` with its layers side by side, from the columns' vectors `v3`: the new wind into `out`, east and
+    /// north a layer, and as vectors (`Scratch::v3`). Each value by the reference's operations in their order.
+    #[inline(always)]
+    fn column_wind_lanes(&self, c: usize, over: &[[f32; LAYERS]], v3: &[V3], gk: f64, dt: f32, out: &mut [f32]) -> V3 {
+        const N: usize = LAYERS;
+        let p = &self.p;
+        let sides = &self.sides[self.adj_at[c] as usize..self.adj_at[c + 1] as usize];
+        let (up, area, thick) = (self.dir[c].to_array(), self.area[c] as f64, four_of(&self.thick, c).map(|h| h as f64));
+        let dot = |a: &V3, b: &[f64; 3]| -> [f64; N] {
+            let mut d = [0.0; N];
+            for k in 0..N {
+                d[k] = a[0][k] * b[0] + a[1][k] * b[1] + a[2][k] * b[2];
+            }
+            d
+        };
+        // the push toward where the column over is warmer: (g / T0) grad(sum theta h)
+        let mut push = [[0f64; N]; 3];
+        for s in sides {
+            let (there, here) = (&over[s.to as usize], &over[c]);
+            let mut x = [0f64; N];
+            for k in 0..N {
+                x[k] = (0.5 * (there[k] - here[k]) * s.width) as f64;
+            }
+            for i in 0..3 {
+                for k in 0..N {
+                    push[i][k] += s.out[i] * x[k];
+                }
+            }
+        }
+        let g = gk / area;
+        for i in 0..3 {
+            for k in 0..N {
+                push[i][k] *= g;
+            }
+        }
+        let d = dot(&push, &up);
+        let (mut hs, mut mean) = (0f64, [0f64; 3]);
+        for i in 0..3 {
+            for k in 0..N {
+                push[i][k] -= up[i] * d[k];
+            }
+        }
+        for k in 0..N {
+            hs += thick[k];
+            for i in 0..3 {
+                mean[i] += push[i][k] * thick[k];
+            }
+        }
+        let (cs, sn) = self.rot.1[c];
+        let v0 = &v3[c];
+        let mut x = [[0f64; N]; 3];
+        for i in 0..3 {
+            let mean = mean[i] / hs;
+            for k in 0..N {
+                x[i][k] = v0[i][k] + (push[i][k] - mean) * dt as f64;
+            }
+        }
+        // -f up x V through the step
+        let mut v = [[0f64; N]; 3];
+        for i in 0..3 {
+            let (a, b) = ((i + 1) % 3, (i + 2) % 3);
+            for k in 0..N {
+                v[i][k] = x[i][k] * cs - (up[a] * x[b][k] - x[a][k] * up[b]) * sn;
+            }
+        }
+        // mixing sideways: the Laplacian over the edges, each neighbour's wind laid on this column's plane
+        if p.k_side > 0.0 {
+            let (mut lap, mut ws) = ([[0f64; N]; 3], 0f64);
+            for s in sides {
+                let o = &v3[s.to as usize];
+                let d = dot(o, &up);
+                for i in 0..3 {
+                    for k in 0..N {
+                        lap[i][k] += ((o[i][k] - up[i] * d[k]) - v0[i][k]) * s.mix;
+                    }
+                }
+                ws += s.mix;
+            }
+            let kdt = (p.k_side as f64 * dt as f64 / area).min(0.25 / ws.max(1e-9));
+            for i in 0..3 {
+                for k in 0..N {
+                    v[i][k] += lap[i][k] * kdt;
+                }
+            }
+        }
+        // mixing between layers
+        for k in 0..N - 1 {
+            let (h0, h1) = (thick[k], thick[k + 1]);
+            let (d, t0, t1) = (0.5 * (h0 + h1), dt as f64 / h0, dt as f64 / h1);
+            for v in &mut v {
+                let tau = p.k_mix as f64 * (v[k + 1] - v[k]) / d;
+                v[k] += tau * t0;
+                v[k + 1] -= tau * t1;
+            }
+        }
+        // the ground's drag on the surface layer, implicit
+        let s = 1.0 + dt as f64 * self.drag[c] * (v[0][0] * v[0][0] + v[1][0] * v[1][0] + v[2][0] * v[2][0]).sqrt() / thick[0];
+        for v in &mut v {
+            v[0] /= s;
+        }
+        let mut len = [0f64; N];
+        for k in 0..N {
+            len[k] = (v[0][k] * v[0][k] + v[1][k] * v[1][k] + v[2][k] * v[2][k]).sqrt();
+            len[k] = 30.0 / if len[k] > 30.0 { len[k] } else { 30.0 };
+        }
+        for v in &mut v {
+            for k in 0..N {
+                v[k] *= len[k];
+            }
+        }
+        let (ex, ey) = (self.axes[c].0.to_array(), self.axes[c].1.to_array());
+        let (u, w) = (dot(&v, &ex).map(|x| x as f32), dot(&v, &ey).map(|x| x as f32));
+        let mut new = [[0f64; N]; 3];
+        for i in 0..3 {
+            for k in 0..N {
+                new[i][k] = ex[i] * u[k] as f64 + ey[i] * w[k] as f64;
+            }
+        }
+        for k in 0..N {
+            (out[2 * k], out[2 * k + 1]) = (u[k], w[k]);
+        }
+        new
     }
 
     /// The spin's turn through a step of `dt` (`rot`), made when the step changes.
@@ -941,7 +1297,7 @@ impl Air {
     /// `sun_column` with the column's cloud, snow and dirt given (taken out of the grid).
     #[allow(clippy::too_many_arguments)]
     /// `days`: the sun's day per latitude at `sd` (`Scratch::days`), else made here.
-    fn sun_column_of(&self, c: usize, sun: DVec3, sd: f32, dt: f32, tg: &mut f32, th: &mut [f32], cloud: &[u32], snow: u32, dirt: &[u32], days: Option<&[std::sync::atomic::AtomicU32]>) {
+    fn sun_column_of(&self, c: usize, sun: DVec3, sd: f32, dt: f32, tg: &mut f32, th: &mut [f32], cloud: &[u32], snow: u32, dirt: &[u32], days: Option<&[AtomicU32]>) {
         let p = &self.p;
         let me = self;
         let (cover, alb) = me.cover_albedo_of(c, cloud, snow);
@@ -957,7 +1313,7 @@ impl Air {
         *tg = me.on_ice(c, *tg + dt * (s_abs - olr - h) / cap);
         th[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
         let day = match days {
-            Some(d) => f32::from_bits(d[me.lat_at[c] as usize].load(std::sync::atomic::Ordering::Relaxed)),
+            Some(d) => f32::from_bits(d[me.lat_at[c] as usize].load(Relaxed)),
             None => day_sun(p, me.lat_sc[c], sd),
         };
         let re = balance_of(p, day, w, me.ice[c]) + p.heat;
@@ -1138,14 +1494,8 @@ impl Air {
 
     /// `draw` of edge e: its wind per layer from its columns' `vel`.
     fn edge_wind(&self, e: usize) -> [f32; LAYERS] {
-        self.edge_wind_by(e, |c, k| self.vel_at(c, k))
-    }
-
-    /// `edge_wind` with each column's wind as a vector read by `at` (column, layer): `vel_at`, or kept.
-    #[inline(always)]
-    fn edge_wind_by(&self, e: usize, at: impl Fn(usize, usize) -> DVec3) -> [f32; LAYERS] {
         let e = &self.edges[e];
-        std::array::from_fn(|k| (0.5 * (at(e.a as usize, k) + at(e.b as usize, k))).dot(e.normal) as f32)
+        std::array::from_fn(|k| (0.5 * (self.vel_at(e.a as usize, k) + self.vel_at(e.b as usize, k))).dot(e.normal) as f32)
     }
 
     /// Pass 3 by the wind's forces (ADR 0264). Each column's wind per layer, a vector (`vel`), is pushed by the
@@ -1181,12 +1531,6 @@ impl Air {
 
     /// `momentum`'s new wind of column c, east and north per layer, from every column's heat over its layers (`over`).
     fn column_wind(&self, c: usize, over: &[[f32; LAYERS]], gk: f64, dt: f32) -> [f32; LAYERS * 2] {
-        self.column_wind_by(c, over, gk, dt, |o, k| self.vel_at(o, k))
-    }
-
-    /// `column_wind` with each column's wind as a vector read by `at` (column, layer): `vel_at`, or kept.
-    #[inline(always)]
-    fn column_wind_by(&self, c: usize, over: &[[f32; LAYERS]], gk: f64, dt: f32, at: impl Fn(usize, usize) -> DVec3) -> [f32; LAYERS * 2] {
         let p = &self.p;
         let (edges, adj_at, adj, area, thick) = (&self.edges, &self.adj_at, &self.adj, &self.area, &self.thick);
         let (dir, axes, side, drag, rot) = (&self.dir, &self.axes, &self.side, &self.drag, &self.rot.1);
@@ -1211,7 +1555,7 @@ impl Air {
         let mean = mean / hs;
         let (cs, sn) = rot[c];
         let (ex, ey) = axes[c];
-        let v0: [DVec3; LAYERS] = std::array::from_fn(|k| at(c, k));
+        let v0: [DVec3; LAYERS] = std::array::from_fn(|k| self.vel_at(c, k));
         let mut v = v0;
         for k in 0..LAYERS {
             let x = v[k] + (push[k] - mean) * dt as f64;
@@ -1226,7 +1570,7 @@ impl Air {
                 let o = if ed.a as usize == c { ed.b as usize } else { ed.a as usize };
                 let w = side[e as usize];
                 for k in 0..LAYERS {
-                    let vo = at(o, k);
+                    let vo = self.vel_at(o, k);
                     let vo = vo - up * vo.dot(up);
                     lap[k] += (vo - v0[k]) * w;
                 }
@@ -1306,59 +1650,6 @@ impl Air {
         if out > 0.9 { 0.9 / out } else { 1.0 }
     }
 
-    /// `give_scale` of each layer of column c, its edges read once for all layers (the fused step's).
-    fn give_scales(&self, frac: &[f32], c: usize) -> [f32; LAYERS] {
-        let mut out = [0f32; LAYERS];
-        for &e in &self.adj[self.adj_at[c] as usize..self.adj_at[c + 1] as usize] {
-            let ed = &self.edges[e as usize];
-            for k in 0..LAYERS {
-                let i = e as usize * LAYERS + k;
-                if (if self.wind[i] >= 0.0 { ed.a } else { ed.b }) as usize == c {
-                    out[k] += frac[i];
-                }
-            }
-        }
-        out.map(|o| if o > 0.9 { 0.9 / o } else { 1.0 })
-    }
-
-    /// `carried` of each layer of column c, its edges read once for all layers (the fused step's): each layer's sums
-    /// over the edges in the same order, so the same bits.
-    fn carried_column(&self, frac: &[f32], scale: &[f32], c: usize) -> [(f32, u32, u32, u32, f32); LAYERS] {
-        let (vol, theta, vap, cloud, dirt) = (&self.vol, &self.theta, &self.vap, &self.cloud, &self.dirt);
-        let r = c * LAYERS;
-        let (mut v, mut cl, mut di) = (std::array::from_fn::<i64, LAYERS, _>(|k| vap[r + k] as i64), std::array::from_fn::<i64, LAYERS, _>(|k| cloud[r + k] as i64), std::array::from_fn::<i64, LAYERS, _>(|k| dirt[r + k] as i64));
-        let (mut vout, mut vin, mut heat_in) = ([0f32; LAYERS], [0f32; LAYERS], [0f32; LAYERS]);
-        for &e in &self.adj[self.adj_at[c] as usize..self.adj_at[c + 1] as usize] {
-            let ed = &self.edges[e as usize];
-            for k in 0..LAYERS {
-                let i = e as usize * LAYERS + k;
-                let d = (if self.wind[i] >= 0.0 { ed.a } else { ed.b }) as usize;
-                let dk = d * LAYERS + k;
-                let f = frac[i] * scale[dk];
-                let moved = |amount: &Vec<u32>| (amount[dk] as f64 * f as f64) as u32 as i64;
-                let mv = (moved(vap), moved(cloud), moved(dirt));
-                if d == c {
-                    v[k] -= mv.0;
-                    cl[k] -= mv.1;
-                    di[k] -= mv.2;
-                    vout[k] += f * vol[r + k];
-                } else {
-                    v[k] += mv.0;
-                    cl[k] += mv.1;
-                    di[k] += mv.2;
-                    let vv = f * vol[dk];
-                    vin[k] += vv;
-                    heat_in[k] += vv * theta[dk];
-                }
-            }
-        }
-        std::array::from_fn(|k| {
-            let stay = vol[r + k] - vout[k];
-            let th = (theta[r + k] * stay + heat_in[k]) / (stay + vin[k]);
-            (th, v[k] as u32, cl[k] as u32, di[k] as u32, vin[k] - vout[k])
-        })
-    }
-
     /// `carry` of cell layer ck: its heat, vapour, cloud and dirt after the step's moves, and the volume it gained.
     fn carried(&self, frac: &[f32], scale: &[f32], ck: usize) -> (f32, u32, u32, u32, f32) {
         let (adj_at, adj, vol) = (&self.adj_at, &self.adj, &self.vol);
@@ -1403,17 +1694,17 @@ impl Air {
             .zip(self.vap.par_chunks_mut(LAYERS))
             .zip(self.cloud.par_chunks_mut(LAYERS).zip(self.dirt.par_chunks_mut(LAYERS)))
             .enumerate()
-            .for_each(|(c, ((th, v), (cl, di)))| lift_column(p, vol, conv, c, dt, th, v, cl, di));
+            .for_each(|(c, ((th, v), (cl, di)))| lift_column(p, vol, four_of(conv, c), c, dt, th, v, cl, di));
     }
 }
 
-/// `Air::lift` of column c: its layers' heat, vapour, cloud and dirt.
+/// `Air::lift` of column c: its layers' heat, vapour, cloud and dirt, and the volume each gained (`conv`).
 #[allow(clippy::too_many_arguments)]
-fn lift_column(p: &Params, vol: &[f32], conv: &[f32], c: usize, dt: f32, th: &mut [f32], v: &mut [u32], cl: &mut [u32], di: &mut [u32]) {
+fn lift_column(p: &Params, vol: &[f32], conv: &[f32; LAYERS], c: usize, dt: f32, th: &mut [f32], v: &mut [u32], cl: &mut [u32], di: &mut [u32]) {
     let vl = &vol[c * LAYERS..c * LAYERS + LAYERS];
     let mut push = 0f32;
     for k in 0..LAYERS - 1 {
-        let net = conv[c * LAYERS + k] + push;
+        let net = conv[k] + push;
         let (from, to, f, vol_moved) = if net > 0.0 {
             let f = (net / vl[k]).min(0.5);
             (k, k + 1, f, f * vl[k])
@@ -1427,7 +1718,7 @@ fn lift_column(p: &Params, vol: &[f32], conv: &[f32], c: usize, dt: f32, th: &mu
         push = net;
     }
     // the top cannot rise: what piled up there sinks a layer
-    let top = conv[c * LAYERS + LAYERS - 1] + push;
+    let top = conv[LAYERS - 1] + push;
     if top > 0.0 {
         let f = (top / vl[LAYERS - 1]).min(0.5);
         exchange(th, v, cl, di, vl, LAYERS - 1, LAYERS - 2, f, f * vl[LAYERS - 1]);
@@ -1446,69 +1737,23 @@ impl Air {
     /// limit falls as rain, or snow below freezing, washing dirt down; rain fills the soil, which seeps to
     /// the rivers; what it cannot hold runs off; snow melts in the warm.
     fn rain_and_land(&mut self, dt: f32) {
-        self.sea += self.lift_and_rain(dt, None, None, None, None);
-    }
-
-    /// `rain_and_land` on every column, after `lift` on it if `speed` is given (the fused step's, its surface winds'
-    /// speeds; else `rain_and_land`'s own, made here), each column then added to `sums` if given: the water the sea
-    /// gains.
-    /// `next`: the next step's sun, its season and step, and its heat over the layers to fill: each column's sun pass of
-    /// the next step run after its rain (the fused step's, in the bake's year).
-    #[allow(clippy::type_complexity)]
-    fn lift_and_rain(&mut self, dt: f32, speed: Option<&[f32]>, sums: Option<&mut [Sum]>, next: Option<((DVec3, f32, f32), &mut [[f32; LAYERS]])>, days: Option<&[std::sync::atomic::AtomicU32]>) -> i64 {
-        let made: Vec<f32>;
-        let (lift, speed) = match speed {
-            Some(s) => (true, s),
-            None => {
-                made = (0..self.n).into_par_iter().map(|c| self.speed_at(c)).collect();
-                (false, &made[..])
-            }
-        };
         let (mut theta, mut vap, mut cloud, mut dirt) = (std::mem::take(&mut self.theta), std::mem::take(&mut self.vap), std::mem::take(&mut self.cloud), std::mem::take(&mut self.dirt));
         let (mut soil, mut snow) = (std::mem::take(&mut self.soil), std::mem::take(&mut self.snow));
         let (mut fell, mut runoff, mut dirt_down) = (std::mem::take(&mut self.fell), std::mem::take(&mut self.runoff), std::mem::take(&mut self.dirt_down));
-        let mut tg = std::mem::take(&mut self.tg);
         let me = &*self;
-        let columns = theta
+        let to_sea: i64 = theta
             .par_chunks_mut(LAYERS)
             .zip(vap.par_chunks_mut(LAYERS))
             .zip(cloud.par_chunks_mut(LAYERS).zip(dirt.par_chunks_mut(LAYERS)))
             .zip(soil.par_iter_mut().zip(snow.par_iter_mut()))
             .zip(fell.par_iter_mut().zip(runoff.par_iter_mut().zip(dirt_down.par_iter_mut())))
-            .zip(tg.par_iter_mut())
             .enumerate()
-            .with_min_len(SPLIT);
-        let (next, over) = match next {
-            Some((sun, over)) => (Some(sun), Some(over)),
-            None => (None, None),
-        };
-        let column = |c: usize, (((((th, v), (cl, di)), (soil, snow)), (fell, (runoff, down))), tg): (((((&mut [f32], &mut [u32]), (&mut [u32], &mut [u32])), (&mut u32, &mut u32)), (&mut u32, (&mut u32, &mut u32))), &mut f32), over: Option<&mut [f32; LAYERS]>| {
-            if lift {
-                lift_column(&me.p, &me.vol, &me.conv, c, dt, th, v, cl, di);
-            }
-            let to_sea = me.rain_column(c, speed[c], dt, *tg, th, v, cl, di, soil, snow, fell, runoff, down);
-            let out = (to_sea, th[0], *fell, *runoff);
-            if let (Some((sun, sd, dt2)), Some(o)) = (next, over) {
-                me.sun_column_of(c, sun, sd, dt2, tg, th, cl, *snow, di, days);
-                *o = heat_over(th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
-            }
-            out
-        };
-        let add = |sum: &mut Sum, c: usize, (to_sea, th, fell, runoff): (i64, f32, u32, u32)| {
-            sum.add(th, fell, runoff, th - me.cool[c * LAYERS]);
-            to_sea
-        };
-        let sea_delta: i64 = match (sums, over) {
-            (Some(sums), Some(over)) => columns.zip(sums.par_iter_mut().zip(over.par_iter_mut())).map(|((c, x), (sum, o))| add(sum, c, column(c, x, Some(o)))).sum(),
-            (Some(sums), None) => columns.zip(sums.par_iter_mut()).map(|((c, x), sum)| add(sum, c, column(c, x, None))).sum(),
-            (None, Some(over)) => columns.zip(over.par_iter_mut()).map(|((c, x), o)| column(c, x, Some(o)).0).sum(),
-            (None, None) => columns.map(|(c, x)| column(c, x, None).0).sum(),
-        };
+            .map(|(c, ((((th, v), (cl, di)), (soil, snow)), (fell, (runoff, down))))| me.rain_column(c, me.speed_at(c), dt, me.tg[c], th, v, cl, di, soil, snow, fell, runoff, down))
+            .sum();
         (self.theta, self.vap, self.cloud, self.dirt) = (theta, vap, cloud, dirt);
         (self.soil, self.snow) = (soil, snow);
         (self.fell, self.runoff, self.dirt_down) = (fell, runoff, dirt_down);
-        self.tg = tg;
-        sea_delta
+        self.sea += to_sea;
     }
 
     /// Column c's surface wind speed (`rain_and_land`'s evaporation).
@@ -1520,19 +1765,10 @@ impl Air {
     /// `rain_and_land` of column c (its state taken out of the grid): the water its sea gains.
     #[allow(clippy::too_many_arguments)]
     fn rain_column(&self, c: usize, speed: f32, dt: f32, tg: f32, th: &mut [f32], v: &mut [u32], cl: &mut [u32], di: &mut [u32], soil: &mut u32, snow: &mut u32, fell: &mut u32, runoff: &mut u32, down: &mut u32) -> i64 {
-        let p = &self.p;
-        let (vol, cool, water, area, ground) = (&self.vol, &self.cool, &self.water, &self.area, &self.ground);
+        let (p, vol, cool) = (&self.p, &self.vol, &self.cool);
         let units = |g: f32, k: usize| (g as f64 * vol[c * LAYERS + k] as f64 / G_PER_UNIT) as i64;
-        let w = water[c];
-        let cap = (p.soil_m as f64 * area[c] as f64 * 4096.0 * (1.0 - w) as f64) as i64;
-        // evaporation into the surface layer, toward saturation at the ground's temperature
-        let t_ground = tg - p.lapse * ground[c].max(0.0);
-        let deficit = (units(sat_g(p, t_ground), 0) - v[0] as i64).max(0) as f64;
-        let rate = ((p.evap * (1.0 + p.evap_wind * speed) * dt) as f64).min(1.0);
-        let from_sea = (deficit * rate * w as f64) as i64;
-        let from_soil = ((deficit * rate * (1.0 - w) as f64 * (*soil as f64 / cap.max(1) as f64).min(1.0)) as i64).min(*soil as i64);
-        v[0] += (from_sea + from_soil) as u32;
-        *soil -= from_soil as u32;
+        let t_ground = self.t_ground(c, tg);
+        let from_sea = self.evaporate(c, speed, dt, sat_g(p, t_ground), &mut v[0], soil);
         let mut rain = 0i64;
         for k in 0..LAYERS {
             let t = th[k] - cool[c * LAYERS + k];
@@ -1554,10 +1790,40 @@ impl Air {
             v[k] = vv as u32;
             cl[k] = cc as u32;
         }
+        self.land(c, dt, t_ground, th[0] - cool[c * LAYERS], rain, soil, snow, fell, runoff) - from_sea
+    }
+
+    /// The ground's temperature of column c at its own height, from its potential temperature `tg`.
+    fn t_ground(&self, c: usize, tg: f32) -> f32 {
+        tg - self.p.lapse * self.ground[c].max(0.0)
+    }
+
+    /// What column c's soil holds at most, units.
+    fn soil_cap(&self, c: usize) -> i64 {
+        (self.p.soil_m as f64 * self.area[c] as f64 * 4096.0 * (1.0 - self.water[c]) as f64) as i64
+    }
+
+    /// Evaporation from column c's water and `soil` into its surface layer's vapour `v`, toward the ground's
+    /// saturation `sat`, g/m^3: what the sea gave.
+    fn evaporate(&self, c: usize, speed: f32, dt: f32, sat: f32, v: &mut u32, soil: &mut u32) -> i64 {
+        let (p, w) = (&self.p, self.water[c]);
+        let deficit = ((sat as f64 * self.vol[c * LAYERS] as f64 / G_PER_UNIT) as i64 - *v as i64).max(0) as f64;
+        let rate = ((p.evap * (1.0 + p.evap_wind * speed) * dt) as f64).min(1.0);
+        let from_sea = (deficit * rate * w as f64) as i64;
+        let from_soil = ((deficit * rate * (1.0 - w) as f64 * (*soil as f64 / self.soil_cap(c).max(1) as f64).min(1.0)) as i64).min(*soil as i64);
+        *v += (from_sea + from_soil) as u32;
+        *soil -= from_soil as u32;
+        from_sea
+    }
+
+    /// `rain` on column c's land, or snow in surface air `t_air` below freezing; the snow's melt, the soil's seep and
+    /// what runs off: the water the sea gains.
+    #[allow(clippy::too_many_arguments)]
+    fn land(&self, c: usize, dt: f32, t_ground: f32, t_air: f32, rain: i64, soil: &mut u32, snow: &mut u32, fell: &mut u32, runoff: &mut u32) -> i64 {
+        let (p, w, cap) = (&self.p, self.water[c], self.soil_cap(c));
         *fell = rain as u32;
         let on_land = (rain as f64 * (1.0 - w) as f64) as i64;
-        let mut to_sea = rain - on_land - from_sea;
-        let t_air = th[0] - cool[c * LAYERS];
+        let mut to_sea = rain - on_land;
         let mut s = *soil as i64;
         if t_air < 0.0 {
             *snow += on_land as u32;
@@ -1577,6 +1843,45 @@ impl Air {
         *runoff = (seep + over) as u32;
         to_sea += seep + over;
         to_sea
+    }
+
+    /// `rain_column` with its layers side by side (the fused step's); the whole units as f64s, exact.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    fn rain_lanes(&self, c: usize, speed: f32, dt: f32, tg: f32, dusty: bool, th: &mut [f32; LAYERS], v: &mut [u32; LAYERS], cl: &mut [u32; LAYERS], di: &mut [u32; LAYERS], soil: &mut u32, snow: &mut u32, fell: &mut u32, runoff: &mut u32, down: &mut u32) -> i64 {
+        let (p, cool) = (&self.p, four_of(&self.cool, c));
+        let vol = four_of(&self.vol, c).map(|x| x as f64);
+        let t_ground = self.t_ground(c, tg);
+        let from_sea = self.evaporate(c, speed, dt, sats(p, [t_ground])[0], &mut v[0], soil);
+        let mut t = [0f32; LAYERS];
+        for k in 0..LAYERS {
+            t[k] = th[k] - cool[k];
+        }
+        let sat = sats(p, t);
+        let falls = (p.rain * dt).min(1.0) as f64;
+        let (mut over, mut rained) = ([0f64; LAYERS], [0f64; LAYERS]);
+        for k in 0..LAYERS {
+            let qs = (sat[k] as f64 * vol[k] / G_PER_UNIT).trunc();
+            let (vv, cc) = (v[k] as f64, cl[k] as f64);
+            let room = qs - vv;
+            let to_cloud = if room < 0.0 { -room } else { -(if cc < room { cc } else { room }) };
+            let cc = cc + to_cloud;
+            th[k] += p.latent * (to_cloud * G_PER_UNIT / vol[k]) as f32;
+            over[k] = cc - (p.cloud_max as f64 * vol[k] / G_PER_UNIT).trunc();
+            rained[k] = if over[k] > 0.0 { (over[k] * falls).trunc() } else { 0.0 };
+            v[k] = (vv - to_cloud) as u32;
+            cl[k] = (cc - rained[k]) as u32;
+        }
+        if dusty {
+            for k in 0..LAYERS {
+                if over[k] > 0.0 {
+                    let wash = (di[k] as f64 * (p.washout * dt).min(1.0) as f64) as u32;
+                    di[k] -= wash;
+                    *down += wash;
+                }
+            }
+        }
+        self.land(c, dt, t_ground, th[0] - cool[0], rained.iter().sum::<f64>() as i64, soil, snow, fell, runoff) - from_sea
     }
 }
 
@@ -1691,6 +1996,9 @@ pub const ONE_THREAD_BELOW: usize = 2048;
 /// columns: 413 -> 366 us a step with 16 to 96; 13,824: 1,350 -> 1,286; 288 was slower than none). Each column's
 /// values are its own, so the same bits.
 const SPLIT: usize = 48;
+/// The tiles of a step's second sweep a thread of the pool (`Air::tiles`): more share the work out better, and work out more of the
+/// edges between them twice.
+const TILES: usize = 2;
 
 /// Runs `f` on `pool` when there is one, else here.
 fn on<R: Send>(pool: &Option<rayon::ThreadPool>, f: impl FnOnce() -> R + Send) -> R {
@@ -1808,6 +2116,23 @@ mod tests {
         });
         let bits = |a: &Air| (a.theta.iter().chain(&a.tg).chain(&a.wind).map(|v| v.to_bits()).collect::<Vec<_>>(), a.vap.clone(), a.cloud.clone(), a.soil.clone(), a.snow.clone(), a.sea);
         assert!(bits(&one) == bits(&pool), "one thread's steps differ from the pool's");
+    }
+
+    /// `exps` is `f32::exp` to the bit over all the saturation asks (|x| under 4.5): some of it here, every f32 with EXP_ALL=1
+    /// (2 billion, seconds on the play profile).
+    #[cfg(windows)]
+    #[test]
+    fn the_exps_side_by_side_are_the_librarys() {
+        let step = if std::env::var_os("EXP_ALL").is_some() { 1 } else { 1009 };
+        let off: usize = (0..=4.5f32.to_bits() / 4)
+            .into_par_iter()
+            .filter(|i| i % step == 0)
+            .map(|i| {
+                let x: [f32; 8] = std::array::from_fn(|k| f32::from_bits((i * 4 + k as u32 % 4) | ((k as u32 / 4) << 31)));
+                exps(x).iter().zip(x).filter(|(e, x)| e.to_bits() != x.exp().to_bits()).count()
+            })
+            .sum();
+        assert_eq!(off, 0, "of them differ");
     }
 
     /// The fused step of the forces' wind (`step_forces`) is the step pass by pass (`step_by_passes`) to the bit: on
