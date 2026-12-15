@@ -23,7 +23,7 @@ impl Server {
         if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
             return;
         }
-        let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, .. } = self;
+        let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, force, .. } = self;
         let b0 = &world.bodies[0];
         // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
         let live = |c: engine::liquid::Col, z: f64| {
@@ -59,7 +59,13 @@ impl Server {
             let x = centre(p);
             players.iter().any(|q| (x - *q).length() < KEEP)
         };
-        gas.step_within(&g, key, &kept);
+        // the surface wind over a column that stirs the open air's cells back to rest (its speed; `/weather`'s least)
+        let wind = |c: engine::liquid::Col| {
+            let Some(w) = weather.as_ref().filter(|_| c.body() == 0) else { return 0.0 };
+            let [e, n] = w.view().wind[w.column(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))];
+            force.map_or(e.hypot(n), |f| e.hypot(n).max(f.wind)) as f64
+        };
+        gas.step_within(&g, key, &kept, &wind);
         if !second {
             return;
         }

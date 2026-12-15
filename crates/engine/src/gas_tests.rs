@@ -458,3 +458,77 @@ fn a_batch_of_releases_asks_each_column_once() {
     // (the patch and the ring round it: 6 x 6 less the corners)
     assert!(g.gaps_asked.get() <= 32, "{} column runs asked for 40 releases", g.gaps_asked.get());
 }
+
+/// A fire of `kw` on the ground of column (x, y) at layer z for one step: its flame's heat into the air over it, the
+/// oxygen it breathes taken and given back as CO2 and smoke (the server's `breathe_out`).
+fn burn(gas: &mut Gas, g: &Box3, (x, y, z): (i32, i32, i32), kw: f64) {
+    gas.hot_surface(g, col(x, y), z, 800.0);
+    let took = gas.take_o2(g, col(x, y), z, kw * 1e3 / 13.1e6 * DT);
+    let t = amb(g, col(x, y), z).unwrap().t;
+    gas.release(g, col(x, y), z, CO2, took / SPECIES[O2].molar * SPECIES[CO2].molar, t);
+    gas.release(g, col(x, y), z, SMOKE, took * 0.05 / 1.332, t);
+}
+
+/// Steps with the wind at `w` m/s everywhere, every ledger checked; the ms the steps took.
+fn run_wind(gas: &mut Gas, g: &Box3, n: usize, w: f64) -> f64 {
+    let t = std::time::Instant::now();
+    for k in 0..n {
+        gas.step_within(g, None, &|_| true, &|_| w);
+        assert!(gas.closes(), "step {k}: a ledger is off");
+    }
+    t.elapsed().as_secs_f64() * 1e3
+}
+
+/// A 50 kW fire on open ground burns 30 s and goes out. In a 3 m/s wind its smoke and CO2 are carried off with the
+/// open air: its cells are back at rest and given back within 70 s, while it burnt its plume showed about as in still air. In still air some linger longer, and in a shut
+/// stone room the wind takes nothing: its CO2 stays for minutes. Every ledger closes.
+#[test]
+fn the_wind_carries_a_fires_remnant_away_but_not_out_of_a_shut_room() {
+    let open_fire = |w: f64| {
+        let mut g = Box3::new(40, 40, 24);
+        g.fill(0..40, 0..40, 0..4, true);
+        let mut gas = Gas::default();
+        // (the cells and those the overlay shows over the fire's last 10 s, a mean: a plume flickers)
+        let (mut burning, mut smoky) = (0, 0);
+        for k in 0..600 {
+            burn(&mut gas, &g, (20, 20, 4), 50.0);
+            run_wind(&mut gas, &g, 1, w);
+            if k >= 400 {
+                burning += gas.len();
+                smoky += gas.excess().iter().filter(|e| seen(&e.1, e.2).is_some()).count();
+            }
+        }
+        (burning, smoky) = (burning / 200, smoky / 200);
+        let mut left = Vec::new();
+        let mut ms = 0.0;
+        for _ in 0..12 {
+            ms += run_wind(&mut gas, &g, 200, w);
+            left.push(gas.len());
+        }
+        eprintln!("wind {w} m/s: {burning} cells ({smoky} seen) as it burns; every 10 s after: {left:?}; {:.3} ms a step", ms / 2400.0);
+        (burning, smoky, left)
+    };
+    let (still_burning, still_smoky, still) = open_fire(0.0);
+    let (burning, smoky, windy) = open_fire(3.0);
+    assert!(smoky * 4 > still_smoky * 3, "the plume still shows over the fire in a breeze: {smoky} cells seen, {still_smoky} in still air");
+    assert!(burning < still_burning, "the breeze takes the plume's thin edge: {burning} cells, {still_burning} in still air");
+    assert!(windy[6] == 0, "70 s after the fire in a 3 m/s wind the store is empty: {windy:?}");
+    assert!(still[11] > 50, "still air keeps more for minutes: {still:?}");
+
+    // a stone room 6 x 6 x 4 with its roof, the fire inside, a gale over it
+    let mut g = Box3::new(16, 16, 16);
+    g.fill(0..16, 0..16, 0..4, true);
+    g.fill(4..12, 4..12, 4..9, true);
+    g.fill(5..11, 5..11, 4..8, false);
+    let mut gas = Gas::default();
+    let rest = |gas: &Gas| gas.excess().iter().filter(|e| (4..8).contains(&e.0 .1)).map(|e| e.1[CO2] as f64).sum::<f64>();
+    for _ in 0..600 {
+        burn(&mut gas, &g, (8, 8, 4), 50.0);
+        run_wind(&mut gas, &g, 1, 10.0);
+    }
+    let made = rest(&gas);
+    run_wind(&mut gas, &g, 2400, 10.0);
+    let kept = rest(&gas);
+    eprintln!("the room: {made:.4} kg of CO2 over the rest after the fire, {kept:.4} two minutes on");
+    assert!(made > 0.0 && kept > 0.95 * made, "a shut room keeps its CO2 in a gale: {kept} of {made} kg");
+}
