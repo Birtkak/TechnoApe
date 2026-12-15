@@ -618,7 +618,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 // flow=0: the water lies as it was (`Server::still_water`): a fixed view's shore is the same however
                 // many ticks its load took
                 server.still_water = args.get("flow", 1) == 0;
-                // the in-process server's tick is watched at twice the frame's limit (the freeze watchdog, ADR draft)
+                // the in-process server's tick is watched at twice the frame's limit (the freeze watchdog, ADR 0467)
                 server.watchdog_s = 2.0 * args.get("watchdog", 5.0f64);
                 save_path = save;
                 if let Some(r) = rec.filter(|r| r != "0") {

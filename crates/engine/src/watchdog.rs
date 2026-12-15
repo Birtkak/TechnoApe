@@ -1,4 +1,4 @@
-//! A freeze writes `bugs/<UTC time>-freeze/freeze.md` (the freeze watchdog, ADR draft): a loop that owns a `Beat` (the client's frame, the
+//! A freeze writes `bugs/<UTC time>-freeze/freeze.md` (the freeze watchdog, ADR 0467): a loop that owns a `Beat` (the client's frame, the
 //! server's tick) stores the time on each pass; a watchdog thread looks every 100 ms, and a beat later than its
 //! limit gets one report: which loop, how late, the stack of every thread of the process (Windows x64) and the
 //! state last noted for a crash (`crash::note`). The process goes on; when the loop beats again the report gets

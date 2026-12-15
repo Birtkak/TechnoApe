@@ -535,7 +535,7 @@ pub struct Server {
     near: FxMap<glam::IVec3, Vec<Col>>,
     /// When set, `run` adds every tick's length in ms (ADR 0025, S: the benchmark line's tick numbers).
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
-    /// `run`'s tick is watched (the freeze watchdog, ADR draft): this many seconds late writes bugs/<UTC time>-freeze/ (0: not watched).
+    /// `run`'s tick is watched (the freeze watchdog, ADR 0467): this many seconds late writes bugs/<UTC time>-freeze/ (0: not watched).
     pub watchdog_s: f64,
     /// The last ticks over SLOW_MS with their parts (tick, parts), at most SLOW_KEEP (not saved).
     pub slow: VecDeque<(u64, Lap)>,

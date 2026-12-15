@@ -104,7 +104,7 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
 
-### The freeze watchdog [draft, 2026-12-15]
+### The freeze watchdog [0467, 2026-12-15]
 A loop that stops beating writes `bugs/<UTC time>-freeze/freeze.md` (`engine::watchdog`), as a panic writes
 `-crash/`: the client's frame (`watchdog=` s late, 5 by default), the server's tick (the dedicated server's
 `watchdog=`, 10; the client's own server twice the frame's), `watchdog=0` off. A beat is a clock read and a relaxed
