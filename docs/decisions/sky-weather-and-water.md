@@ -1333,7 +1333,7 @@ face's edge from a player heats nothing; a plume off unwatched lava is not follo
 (`Ground::gaps`), so a cell may sit in the lava's top layer or in water (its warm air is not sent there); a player
 beside 20,000 warm cells would be sent about 360 KB a second.
 
-### The near gas at rest in the game's air [draft, 2026-12-15]
+### The near gas at rest in the game's air [0462, 2026-12-15]
 The near gas's air at rest (ADR 0254) is the world's, which cools 0.1 K a metre to 150 m and warms and cools through the
 day; the store now rests in it, so one campfire holds a plume of a few thousand cells, not the cap of 20,000 for minutes
 after it is out (found on a survival run: ticks 15-25 ms). Four changes, each with its test (`gas_tests`, `tests/fire`):
