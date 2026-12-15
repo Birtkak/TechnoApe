@@ -25,3 +25,19 @@ codegen-units = 16
 # give the same bits at any opt-level (no fast-math), so this changes speed only.
 [profile.test.package.engine]
 opt-level = 2
+# The gate's tests in 10 minutes (the developer, 2026-12-15): the client's sound bank, the Studio's window and the
+# server's and bots' worlds ran unoptimised, minutes each.
+[profile.test.package.client]
+opt-level = 2
+[profile.test.package.studio]
+opt-level = 2
+[profile.test.package.server]
+opt-level = 2
+[profile.test.package.bot]
+opt-level = 2
+# and every dependency (wgpu, png, the decoders): built once into the cache, the Studio's launch 23 s -> ?
+[profile.test.package."*"]
+opt-level = 2
+# (optimised with the test profile's debug info, LLVM fails on libm: "Missing .seh_endepilogue", 2026-12-15)
+[profile.test.package.libm]
+opt-level = 0

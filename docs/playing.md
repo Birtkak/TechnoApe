@@ -51,6 +51,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `lines=stdin` runs each line another program writes to the game as if typed and sent (the Studio's Try in game),
   `seconds=` ends a play run, `stream_log=1` prints the streamer's state every 30th frame as a JSON line on stderr (`stream_t`, chunks missing, holes, requests, jobs in flight, slots: how long a /goto's ground takes), `settings=out/x.txt` keeps the real settings out of it), and a
   filmstrip shows the result.
+- A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
+  passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
+  window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or
+  `--auto` for a nearer or busiest pose. Its
+  `--check` validates the place strings and that a lawn scores nothing without running the game.
 - Bots (`technoape-bot`), the BlockCutter (ADR 0420): `design <name> <shape>` saves a design, `cut <shape>` cuts the block in the crafting grid's first cell at an open cutter, `placecut dx dy dz` places the piece in hand there, `designs` reports this player's designs; a shape is a preset (`slab`, `stairs`, `vslab`) or a design's name followed by steps `rx ry rz` (a quarter turn) and `fx fy fz` (a mirror); a `block` line carries `"cut":{"block","turn","cubes"}` for a piece.
 - Building and decorating (ADR 0419; none of it is in the journal: find the recipes in the item list, R over an item): placed with right click, used with right click, dug as any block, `/give <name>` for each. **Fences and openings:** `wooden fence` (planks and sticks, `PSP / PSP`, makes 3), `wattle fence` (sticks and plant fibre, `SFS / SFS`, 3), `palisade` (three logs one over the other, 3; taller than a block), `stone wall` (six loose stones, `RRR / RRR`, 6), `copper railing` and `iron railing` (ingots, `III / I I`, 6): each joins the fence, wall, railing or gate beside it and a whole block beside it, and no animal hops over one (the body meets it as a whole block: you can still jump onto it). `wooden gate` (`SPS / SPS`) and `wattle gate` (`FSF / FSF`) go down across the way you look; right click swings both leaves open, and shut again (not while someone stands in it). `wooden trapdoor` (six planks, `PPP / PPP`, 2) and `iron hatch` (four iron plates) are the lid of their cell, hinged on the far side as you look; right click opens it, and open it hangs down that side with rungs on it: walk into it and climb as a ladder. `iron ladder` (seven iron ingots, as the ladder's shape, 6) is the ladder in iron. Each swing has its own sound (gate, hatch, iron). A bot uses one with `use dx dy dz`, and places one facing its look with `place dx dy dz <id>` (`wooden gate` is 610).
   Doors and windows: every door is two blocks tall, faces the way you place it and swings on the place button:
@@ -221,7 +226,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
 - Luna's water, air and suit ([number at merge, 2026-12-02]): her polar shadow's ice (under 1 m of dust) digs as `ice`; ice dug out or carried into her sun sublimates (a block in a few game hours, at the energy balance), in shade or under a roof it keeps. In a furnace: ice and an `empty tank` (eight iron ingots, workbench) melt into a `water tank` at any fire; the `electrolyser` (iron, glass, copper) splits a water tank and an empty one into a `hydrogen tank` and an `oxygen tank`, and melts 2 regolith with an empty tank into an oxygen tank and silicon (1400 C, charcoal); the bloomery reduces 8 ilmenite rubble with a hydrogen tank into reduced ilmenite and a water tank. A hydrogen and an oxygen tank make `rocket propellant` (no rocket yet). The `space suit` (chest slot; leather, glass, iron, copper) keeps the vacuum off and is breathed from out of air (20 minutes), its heater holding you warm on its battery (one Luna hour of her -180 C night); the O2 and BAT bars show right of the core's sign; right click with an oxygen tank in hand fills it. Check: `cargo test -p engine suit` and `polar_ice`; `/give space_suit`, `/give oxygen_tank`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
-  shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, stone rubble) and `chute`
+  shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
   the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
@@ -233,7 +238,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
-- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 stone rubble, at a
+- The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 rubble of any rock, at a
   workbench), a block and a half tall. A shaft runs through it, laid as a shaft is (out of the side clicked, on a top
   along the look); join shafts or a crusher to either end. Right click: a water bucket in In, wood, coal or charcoal in
   Fuel; light it with the bow drill as any furnace (water first: dry, it will not light).
@@ -298,6 +303,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   where it lay. Looking at a pipe tells how full it is and its pressure over the air's. Check: `cargo test -p engine pipes::`,
   `cargo test -p server pipe`. A `pressure tank` (7 steel plates and a pipe) is a block on the line too: it holds a block of
   water, filled and drunk from like a pipe, for when the pump stops (`cargo test -p server tank`).
+  A `copper wrench` (two copper ingots over a stick) in hand, right click on a copper pipe cuts it open: what is in it is seen, as full as it is and
+  moving as fast as it does, steam white; again and it is solid.
   Steam in pipes (ADR 0425): a boiler with its fire burning and steam up fills a pipe beside it with steam, up to its own pressure;
   looking at a pipe tells its steam's pressure and heat. Steam cools to water along the line, about half of its pressure left
   after 30 blocks and next to none after 90; the water runs back to the boiler, which drinks it, along a level or rising line, but a line that runs down from
@@ -336,7 +343,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`[" G ", "BCB", "IWI"]`: a pressure gauge, 2 bronze plates, a copper pipe, 2 iron plates, copper wire), which takes 100 W while it has work and turns an `open tube`
   (`["GG", "WI"]`: 2 blown glass, copper wire, an iron plate make 2) into a `vacuum tube`. `["TWT", "WSW", "PPP"]` (2 vacuum tubes, 3 copper wire, solder, 3 planks) makes the
   `circuit`; the world's first is told to everyone. Check: `cargo test -p server dynamo`, `cargo test -p server circuit`.
-- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 stone rubble, a bloomery) with `bellows` (`["PPP", "LLL",
+- Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 rubble of any rock, a bloomery) with `bellows` (`["PPP", "LLL",
   "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
   steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
@@ -346,3 +353,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils over a rubber make 3 copper cable (rubber: strike a knife on a rubber tree's log, R, for a latex every 2 s, the tree kept; the rubber tree grows in the rain forest; two latex in any fire's In cure to a rubber; ADR 0412), one and
   a glass an electric lamp. `/give wire_drawer`. Check: `cargo test -p server wire_drawer`.
+
+## Watching the bot play the Steam Age
+
+`crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the
+planet is baked:
+
+- **Watch it live** (a window through the bot's eyes, at the clock's pace, each step in the chat; close the window to end it):
+  `cargo build --profile play -p client && cargo run --profile play -p bot --example playthrough -- watch=1`
+- **Measure it** (no window, as fast as the PC goes): `cargo run --profile play -p bot --example playthrough`. Its last line counts the shortcuts: long ways
+  are teleports charged at walking speed, and it knows where everything lies.
+- It plays to the first circuit. `keep=1` saves the world after each stage to `out/playthrough-<n>.sav`, and `from=out/playthrough-<n>` carries on from there
+  (a stage that fails can be tried again without the ones before). Its lines then say `resumed_from`: the time lost in failed tries is not counted.
+- `seed=` and `planet=` pick the world (1337 and 6144 left out); `survey=1` only prints how far what it needs lies; `port=` the watch server's port, on this PC only.
+- Any client looks through a player's eyes with `run=play connect=host watch=<player's name>`: it joins as a spectator, and is an ordinary one again when that player leaves.
+  It needs the right to spectate (on a `roles=1` server, an operator's): refused, you play as yourself.

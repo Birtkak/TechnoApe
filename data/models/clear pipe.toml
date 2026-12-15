@@ -1,0 +1,434 @@
+# A draft clear pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the copper pipe cut open in pale frames, what flows in it in slices across its bore); made by tools/-.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part]]
+name = "run x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 26.0, 6.0]
+size = [20, 0, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 0, 20]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [6.0, 6.0, 26.0]
+size = [20, 20, 0]
+uv = [80, 20]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 20, 0]
+uv = [0, 40]
+
+[[part]]
+name = "run z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 26.0, 6.0]
+size = [20, 0, 20]
+uv = [40, 40]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 0, 20]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [26.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [80, 60]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [0, 100]
+
+[[part]]
+name = "run y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [26.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [40, 100]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [80, 100]
+
+[[part.boxes]]
+at = [6.0, 6.0, 26.0]
+size = [20, 20, 0]
+uv = [0, 140]
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 20, 0]
+uv = [40, 140]
+
+[[part]]
+name = "hub+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [26.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [80, 140]
+
+[[part]]
+name = "hub-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [0, 20, 20]
+uv = [0, 180]
+
+[[part]]
+name = "hub+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 26.0, 6.0]
+size = [20, 0, 20]
+uv = [40, 180]
+
+[[part]]
+name = "hub-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 0, 20]
+uv = [0, 220]
+
+[[part]]
+name = "hub+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 26.0]
+size = [20, 20, 0]
+uv = [80, 220]
+
+[[part]]
+name = "hub-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 6.0]
+size = [20, 20, 0]
+uv = [0, 240]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [26.0, 6.0, 6.0]
+size = [2, 20, 20]
+uv = [40, 240]
+
+[[part.boxes]]
+at = [28.0, 4.0, 4.0]
+size = [4, 24, 24]
+uv = [0, 280]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 6.0, 6.0]
+size = [2, 20, 20]
+uv = [56, 280]
+
+[[part.boxes]]
+at = [0.0, 4.0, 4.0]
+size = [4, 24, 24]
+uv = [0, 328]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 26.0, 6.0]
+size = [20, 2, 20]
+uv = [0, 376]
+
+[[part.boxes]]
+at = [4.0, 28.0, 4.0]
+size = [24, 4, 24]
+uv = [0, 398]
+
+[[part]]
+name = "link-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 4.0, 6.0]
+size = [20, 2, 20]
+uv = [0, 426]
+
+[[part.boxes]]
+at = [4.0, 0.0, 4.0]
+size = [24, 4, 24]
+uv = [0, 448]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 26.0]
+size = [20, 20, 2]
+uv = [0, 476]
+
+[[part.boxes]]
+at = [4.0, 4.0, 28.0]
+size = [24, 24, 4]
+uv = [44, 476]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 6.0, 4.0]
+size = [20, 20, 2]
+uv = [0, 504]
+
+[[part.boxes]]
+at = [4.0, 4.0, 0.0]
+size = [24, 24, 4]
+uv = [44, 504]
+
+[[part]]
+name = "water"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 532]
+
+[[part.boxes]]
+at = [6.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 532]
+
+[[part.boxes]]
+at = [8.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 532]
+
+[[part.boxes]]
+at = [10.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 564]
+
+[[part.boxes]]
+at = [12.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 564]
+
+[[part.boxes]]
+at = [14.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 564]
+
+[[part.boxes]]
+at = [16.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 596]
+
+[[part.boxes]]
+at = [18.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 596]
+
+[[part.boxes]]
+at = [20.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 596]
+
+[[part.boxes]]
+at = [22.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 628]
+
+[[part.boxes]]
+at = [24.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 628]
+
+[[part.boxes]]
+at = [26.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 628]
+
+[[part.boxes]]
+at = [6.0, 8.0, 8.0]
+size = [0, 16, 16]
+uv = [0, 660]
+
+[[part.boxes]]
+at = [26.0, 8.0, 8.0]
+size = [0, 16, 16]
+uv = [32, 660]
+
+[[part]]
+name = "steam"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [64, 660]
+
+[[part.boxes]]
+at = [6.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 692]
+
+[[part.boxes]]
+at = [8.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 692]
+
+[[part.boxes]]
+at = [10.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 692]
+
+[[part.boxes]]
+at = [12.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 724]
+
+[[part.boxes]]
+at = [14.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 724]
+
+[[part.boxes]]
+at = [16.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 724]
+
+[[part.boxes]]
+at = [18.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 756]
+
+[[part.boxes]]
+at = [20.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 756]
+
+[[part.boxes]]
+at = [22.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [72, 756]
+
+[[part.boxes]]
+at = [24.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [0, 788]
+
+[[part.boxes]]
+at = [26.0, 8.0, 8.0]
+size = [2, 16, 16]
+uv = [36, 788]
+
+[[part.boxes]]
+at = [6.0, 8.0, 8.0]
+size = [0, 16, 16]
+uv = [72, 788]
+
+[[part.boxes]]
+at = [26.0, 8.0, 8.0]
+size = [0, 16, 16]
+uv = [0, 820]

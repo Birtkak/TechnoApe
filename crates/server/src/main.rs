@@ -10,6 +10,10 @@
 //! - `report=1 seed=1337 planet=6144` prints what the ground holds (`report.rs`).
 //! - `replay=file until=tick` runs a recording again and reports the first checkpoint that disagrees.
 //! - `bakemap=data/bodies.toml body=Mars seed=1` bakes a planet's map and writes its pictures.
+// (prints that outlive their reader)
+#[macro_use(eprintln, println)]
+extern crate engine;
+
 use engine::net::{tcp, DEFAULT_PORT, TICK_HZ};
 use server::{soak, Server};
 use std::collections::HashMap;

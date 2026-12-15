@@ -181,7 +181,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("no safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
-                let (fill, bar, steam, temp) = w.told_pipes.get(&b).copied().unwrap_or_default();
+                let (fill, bar, steam, temp, _) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
                 let holds = if engine::pipes::is_pipe(m) { engine::pipes::BURST_PIPE } else { engine::pipes::BURST_TANK } / 100;
                 let steam = if steam > 0 { format!("steam at {:.2} bar, {:.0} C, holds {holds} bar, ", steam as f32 / 100.0, engine::boiler::heat_of(steam as f32 / 100.0)) } else { String::new() };
@@ -1205,6 +1205,11 @@ impl App {
             "R" if self.kindle_target().is_some() => self.strike(),
             // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
             "R" if self.farm_target().is_some() => self.strike(),
+            // a copper wrench on a pipe segment makes it clear, or a clear one solid again
+            "R" if self.wrench_target().is_some() => {
+                self.link.send(ToServer::Wrench(self.wrench_target().unwrap()));
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            }
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
@@ -1875,7 +1880,7 @@ impl App {
         if !self.spectator && !(self.creative && self.flying) {
             self.scope = None;
         }
-        let want = self.scope.and_then(|s| scope_watch(eye, s));
+        let want = self.scope.and_then(|s| scope_watch(eye, s)).or(self.watched_at());
         let moved = match (want, self.watch_sent) {
             (Some(a), Some(b)) => a.distance(b) > 4.0,
             (a, b) => a.is_some() != b.is_some(),
@@ -2472,7 +2477,11 @@ impl App {
                     img.save(d.join("screen.png")).map_err(|e| e.to_string())?;
                 }
                 if let Some(s) = save.filter(|s| std::path::Path::new(s).exists()) {
-                    std::fs::copy(&s, d.join("world.sav")).map_err(|e| e.to_string())?;
+                    // a region save is a header and a folder: the report keeps the world as one file, whole on its own
+                    // (read twice: an autosave may sweep a region file between the header and its read)
+                    let p = std::path::Path::new(&s);
+                    let w = server::save::Save::read(p).or_else(|_| server::save::Save::read(p))?;
+                    w.write(&d.join("world.sav")).map_err(|e| e.to_string())?;
                 }
                 Ok(())
             })();
@@ -2722,6 +2731,18 @@ impl App {
         let (hit, _) = self.aim?;
         let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
+    }
+
+    /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
+    pub(crate) fn wrench_target(&self) -> Option<Block> {
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let wrench = engine::items::ITEMS.get(st.item).is_some_and(|d| d.name == "copper wrench");
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
+        let m = self.world.block(hit);
+        let clear = engine::pipes::is_clear(m);
+        let pipe = m == BLOCKS.id("copper pipe") || clear;
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
+        (wrench && pipe && near).then_some(hit)
     }
 
     /// The rubber log aimed at within `REACH` that the knife in hand taps for latex (the server's `tap`).
@@ -3397,7 +3418,7 @@ impl App {
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
             let now = Instant::now();
-            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
                 let feet = s.at(now).0;
                 let head = feet + p.up * (engine::phys::EYE + 0.55);
@@ -4069,7 +4090,7 @@ mod looked_tests {
         w.told_boilers.remove(&b);
         assert_eq!(says(&w), ("At full power".to_string(), "at full power".to_string()));
         let inlets = engine::boiler::inlets(&w, b);
-        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20)));
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3])), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3])));
         assert_eq!(boiler_water(&w, b), Some(60));
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.contains("water 60 %, at full power, "), "{note}");

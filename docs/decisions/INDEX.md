@@ -104,7 +104,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0093 | Mining (a): rock digs into rubble, small stacks | [mining-and-digging.md](mining-and-digging.md) - Rubble | in force |
 | 0094 | Mining (b): cracks in the rock and the drop along them | [mining-and-digging.md](mining-and-digging.md) - Cracks and the drop along them | its look replaced by 0233 |
 | 0095 | The changed rock around ore bodies | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Alteration halos | in force |
-| 0096 | Features first, speed in batches; sharing the PC | [process-gate-and-performance.md](process-gate-and-performance.md) - Sharing the PC | in force |
+| 0096 | Features first, speed in batches; sharing the PC | [process-gate-and-performance.md](process-gate-and-performance.md) - Sharing the PC | amended by 0463 |
 | 0097 | Flint: on the ground by water and limestone, and inside gravel | [mining-and-digging.md](mining-and-digging.md) - Flint | in force |
 | 0098 | Sky, shadow and hand fixes | [rendering-and-lighting.md](rendering-and-lighting.md) - Sky, shadow and hand fixes [0098] | amended by 0105 |
 | 0099 | Flora look fixes: crowns' fluff as cards over the faces, bigger clutter, taller grass | [plants-and-creatures.md](plants-and-creatures.md) - Crowns: fluff, twigs, sway, light | in force |
@@ -469,3 +469,8 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0459 | Under water the body swims and never stands: along the look at the slow swim, rising of itself with nothing held | [player-and-feel.md](player-and-feel.md) - Swimming | in force |
 | 0460 | Joint caves: a walk-in ramp to a winding passage with chambers, in any hard rock on land, at least 3 a km2 | [caves.md](caves.md) - Joint caves | in force |
 | 0461 | Ground water at least 16 m down away from open water, caves made dry: it comes out of the rock where one digs under it (generation 32) | [sky-weather-and-water.md](sky-weather-and-water.md) - The ground water lies deep and stays in the rock | in force |
+| 0462 | The near gas rests in the game's air: rising pays the world's lapse (at most 0.1 K a metre), cells follow their air at rest, a looser rest, no cell past 40 m from a player; one campfire no longer fills the store | [sky-weather-and-water.md](sky-weather-and-water.md) - The near gas at rest in the game's air | in force |
+| 0463 | Speed and stability before more content: loading, in-game speed and client stability first, no new content until then | [vision-and-scope.md](vision-and-scope.md) - Speed and stability before more content | in force |
+| 0464 | The full gate in 10 minutes; tests built optimised (workspace and dependencies); for_hash bakes each version once | [process-gate-and-performance.md](process-gate-and-performance.md) - The full gate in 10 minutes | in force |
+| 0465 | The water table solved coarse to fine, by colours on the pool, to 3e-4 m (map version 24, generation 33) | [bake-and-landforms.md](bake-and-landforms.md) - The water table solved coarse to fine | in force |
+| 0466 | Incremental saves: a header and one file per region of 4x4x4 chunks, only changed regions written again; single-file saves load and convert | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Incremental saves | in force |

@@ -105,6 +105,7 @@ impl Server {
             admin_all: true,
             ops: BTreeSet::new(),
             saving: None,
+            regions: None,
             made: 0,
             removed: 0,
             pours: Vec::new(),
@@ -465,6 +466,46 @@ impl Server {
         let mut edits: Vec<(Block, u16)> =
             self.world.edits.iter().flat_map(|(k, cells)| cells.iter().map(move |(pos, m)| (Block { body: k.body, face: k.face, pos: *pos }, *m))).collect();
         edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
+        Save { edits, ..self.head() }
+    }
+
+    /// An incremental save to `path` (ADR 0466, `save::Regions`): the header and only the regions whose edits changed
+    /// since the last one taken here (every region on the first save to `path`, or after a failed one).
+    pub fn snapshot_regions(&mut self, path: &Path) -> save::Regions {
+        use save::Region;
+        let touched: Vec<engine::world::Key> = self.world.touched.drain().collect();
+        let (n, mut index, full) = match self.regions.take() {
+            Some((p, n, index)) if p == path => (n + 1, index, false),
+            // a new number each run, so no file a header on disk names is ever written over
+            _ => (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64), BTreeMap::new(), true),
+        };
+        let mut fresh: BTreeMap<Region, Vec<(Block, u16)>> = touched.into_iter().map(|k| (Region::of(k), Vec::new())).collect();
+        for (k, cells) in &self.world.edits {
+            let r = Region::of(*k);
+            if full {
+                fresh.entry(r).or_default();
+            }
+            if let Some(v) = fresh.get_mut(&r) {
+                v.extend(cells.iter().map(|(pos, m)| (Block { body: k.body, face: k.face, pos: *pos }, *m)));
+            }
+        }
+        for (r, v) in &mut fresh {
+            v.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
+            if v.is_empty() {
+                index.remove(r);
+            } else {
+                index.insert(*r, n);
+            }
+        }
+        fresh.retain(|_, v| !v.is_empty());
+        let out = save::Regions { head: self.head(), n, fresh: fresh.into_iter().collect(), index: index.iter().map(|(r, n)| (*r, *n)).collect() };
+        self.regions = Some((path.to_path_buf(), n, index));
+        out
+    }
+
+    /// Everything a save holds but the edits.
+    fn head(&self) -> Save {
+        let edits = Vec::new();
         let mut players = self.absent.clone();
         for c in self.clients.iter().filter(|c| !c.player.name.is_empty()) {
             players.insert(c.player.name.clone(), saved_in(c, &self.world));
@@ -714,18 +755,27 @@ impl Server {
 
     /// Saves where `autosave` says, on this thread: for shutting down.
     pub fn save_now(&mut self) {
-        if let Some(h) = self.saving.take() {
-            let _ = h.join();
-        }
-        if let Some((path, _)) = &self.autosave {
-            match {
-                // the pieces' table before the save whose cells name them: it only grows, so a newer one under an
-                // older save is safe, the other way round not (ADR 0420)
-                let beside = self.beside();
-                Server::write_cuts(&beside, path).and_then(|_| self.snapshot().write(path)).and_then(|_| Server::write_herds(&beside, path))
-            } {
+        self.join_save();
+        if let Some((path, _)) = self.autosave.clone() {
+            // the pieces' table before the save whose cells name them: it only grows, so a newer one under an
+            // older save is safe, the other way round not (ADR 0420)
+            let beside = self.beside();
+            let s = self.snapshot_regions(&path);
+            match Server::write_cuts(&beside, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&beside, &path)) {
                 Ok(()) => eprintln!("[technoape-server] saved to {}", path.display()),
-                Err(e) => eprintln!("[technoape-server] save failed: {e}"),
+                Err(e) => {
+                    self.regions = None;
+                    eprintln!("[technoape-server] save failed: {e}")
+                }
+            }
+        }
+    }
+
+    /// Waits for the autosave still writing, if any; one that failed makes the next save write every region again.
+    pub(crate) fn join_save(&mut self) {
+        if let Some(h) = self.saving.take() {
+            if !h.join().unwrap_or(false) {
+                self.regions = None;
             }
         }
     }

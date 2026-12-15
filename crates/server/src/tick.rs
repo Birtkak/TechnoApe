@@ -179,7 +179,7 @@ impl Server {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
             if !self.pipes.told.is_empty() {
-                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3)).collect()));
+                link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4)).collect()));
             }
             let boilers = self.boilers_told();
             if !boilers.is_empty() {
@@ -536,6 +536,7 @@ impl Server {
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
@@ -1369,14 +1370,16 @@ impl Server {
             if self.save_owed && !(self.air_ready && self.weather.as_ref().is_some_and(|w| w.busy())) {
                 self.save_owed = false;
                 // the snapshot is taken here, between ticks; serialising and writing are a thread's
-                let (s, path, herds) = (self.snapshot(), path.clone(), self.beside());
-                if let Some(h) = self.saving.take() {
-                    let _ = h.join();
-                }
+                // (the last save's thread joined first: a failed one makes this one write every region)
+                let path = path.clone();
+                self.join_save();
+                let (s, herds) = (self.snapshot_regions(&path), self.beside());
                 self.saving = Some(std::thread::spawn(move || {
-                    if let Err(e) = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path)) {
+                    let r = Server::write_cuts(&herds, &path).and_then(|_| s.write(&path)).and_then(|_| Server::write_herds(&herds, &path));
+                    if let Err(e) = &r {
                         eprintln!("[technoape-server] save failed: {e}");
                     }
+                    r.is_ok()
                 }));
             }
         }

@@ -94,7 +94,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// (`Map::bake_v20`); 22 runs its climate over half the year (ADR 0456, `land::Params::half_year`; the layout of 21): a
 /// world of generation 30 plays on a 21 (`Map::bake_v21`); 23 gently softens relief within desert patches after
 /// biome selection and before the water table is solved (generation 31 plays on version 22).
-pub const VERSION: u32 = 23;
+pub const VERSION: u32 = 24;
 
 /// How far in longitude from the +y meridian the spawn may lie, radians (about 26 degrees: 9 am at world
 /// time 0 is then between 7 and 11 am at the spawn). shortcut: until the sky's clock takes the spawn's own
@@ -201,6 +201,13 @@ impl Map {
     pub fn bake_v21(seed: i32, n: i32) -> Map {
         let mut m = run_with(&Stage::TERRA, seed, n, &land::Params::before_half_year(), crate::world::year_of(n, crate::world::REAL));
         m.version = 21;
+        m.finish(&m.to_bytes());
+        m
+    }
+    /// The map of version 23, its water table solved on the finest grid alone (before ADR-to-come's nested solve).
+    pub fn bake_v23(seed: i32, n: i32) -> Map {
+        let mut m = run_with(&Stage::TERRA, seed, n, &land::Params::before_nested_water(), crate::world::year_of(n, crate::world::REAL));
+        m.version = 23;
         m.finish(&m.to_bytes());
         m
     }
@@ -356,7 +363,7 @@ impl Map {
             3 => postcard::to_stdvec(&(3u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, rivers(), &self.climate)),
             4 => postcard::to_stdvec(&(4u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, &self.rivers, &self.lakes, &self.climate)),
             luna::VERSION | luna::BEFORE_RIMS | luna::BEFORE_MORE | mars::VERSION | mars::CONES => postcard::to_stdvec(&(self, &self.tubes)),
-            VERSION | 22 | 21 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
+            VERSION | 23 | 22 | 21 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             9 => postcard::to_stdvec(&(self, &self.volcanoes)),
             _ => postcard::to_stdvec(self),
         }
@@ -373,7 +380,7 @@ impl Map {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { volcanoes: postcard::from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?, ..m }
             }
-            VERSION | 22 | 21 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 => {
+            VERSION | 23 | 22 | 21 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 let (volcanoes, rest) = postcard::take_from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?;
                 let (table, solve) = postcard::from_bytes(rest).map_err(|e| format!("not a map's water table: {e}"))?;
@@ -727,7 +734,7 @@ pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64
     }
     // the water table on the rivers, lakes, rain and rock, and the streams its springs start (map version 10 on)
     let table = if p.ground_water {
-        let (table, springs, solve) = ground::table(&b, &l, n as u32, lp.pet_per_c);
+        let (table, springs, solve) = ground::table(&b, &l, n as u32, lp.pet_per_c, p.nested_water);
         let streams = ground::streams(&b, &springs);
         b.rivers.extend(streams);
         lap("ground water");
@@ -735,7 +742,7 @@ pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64
     } else {
         (Vec::new(), (0, 0.0))
     };
-    Map::of_life(seed, n, p.swamps, if soften_deserts { VERSION } else { 22 }, b, l, volcanoes, table, t)
+    Map::of_life(seed, n, p.swamps, if !soften_deserts { 22 } else if p.nested_water { VERSION } else { 23 }, b, l, volcanoes, table, t)
 }
 
 /// How rough the ground of a cell is, metres of detail over the map's spline (ADR 0058): by its slope (m/m),
@@ -934,8 +941,8 @@ pub fn file(seed: i32, n: i32) -> PathBuf {
 }
 /// Where the map of a world of generation `gen` is kept (`get_at`).
 pub fn file_at(seed: i32, n: i32, gen: u8) -> PathBuf {
-    use crate::world::{COARSE_AIR, DESERT_HILLS, GENTLE_RISE, GROUND_WATER, HILL_COUNTRY, HUGE_CELLS, ISLES, REAL, SCALED_LAND, SHORT_YEAR, SWAMPS, TEN_M_CELLS, VOLCANOES, WATER_CYCLE, WIDE_RIVERS, WIND_FORCES};
-    file_v(seed, n, if gen >= DESERT_HILLS { VERSION } else if gen >= SHORT_YEAR { 22 } else if gen >= SWAMPS { 21 } else if gen >= ISLES { 20 } else if gen >= SCALED_LAND { 19 } else if gen >= WIDE_RIVERS { 18 } else if gen >= TEN_M_CELLS { 17 } else if gen >= HUGE_CELLS { 16 } else if gen >= WIND_FORCES { 15 } else if gen >= WATER_CYCLE { 14 } else if gen >= GENTLE_RISE { 13 } else if gen >= HILL_COUNTRY { 12 } else if gen >= COARSE_AIR { 11 } else if gen >= GROUND_WATER { 10 } else if gen >= VOLCANOES { 9 } else if gen >= REAL { 8 } else { 7 })
+    use crate::world::{COARSE_AIR, DESERT_HILLS, GENTLE_RISE, GROUND_WATER, HILL_COUNTRY, HUGE_CELLS, ISLES, NESTED_WATER, REAL, SCALED_LAND, SHORT_YEAR, SWAMPS, TEN_M_CELLS, VOLCANOES, WATER_CYCLE, WIDE_RIVERS, WIND_FORCES};
+    file_v(seed, n, if gen >= NESTED_WATER { VERSION } else if gen >= DESERT_HILLS { 23 } else if gen >= SHORT_YEAR { 22 } else if gen >= SWAMPS { 21 } else if gen >= ISLES { 20 } else if gen >= SCALED_LAND { 19 } else if gen >= WIDE_RIVERS { 18 } else if gen >= TEN_M_CELLS { 17 } else if gen >= HUGE_CELLS { 16 } else if gen >= WIND_FORCES { 15 } else if gen >= WATER_CYCLE { 14 } else if gen >= GENTLE_RISE { 13 } else if gen >= HILL_COUNTRY { 12 } else if gen >= COARSE_AIR { 11 } else if gen >= GROUND_WATER { 10 } else if gen >= VOLCANOES { 9 } else if gen >= REAL { 8 } else { 7 })
 }
 fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
     PathBuf::from(DIR).join(format!("seed-{seed}-planet-{n}-v{v}.map"))
@@ -944,7 +951,7 @@ fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
 /// The map of (seed, n) if it is in memory or on disk, and its hash is `hash` (any of this version, when
 /// None; a save that names one of version 1 gets that too).
 pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
-    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
+    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
 }
 
 /// `find` among maps of these versions.
@@ -984,6 +991,23 @@ fn write(path: &std::path::Path, map: &Map) {
     }
 }
 
+/// One version of (seed, n) tried for `hash` (`for_hash`): baked, unless an earlier try this process found its hash
+/// another; `kept` keeps it whether it matches or not (as the newest versions are). Each version's hash is known after
+/// its first bake: the test of every version asked for each in turn and baked 126 maps for 22 (2026-12-15).
+fn try_version(seed: i32, n: i32, hash: u64, name: &'static str, bake: fn(i32, i32) -> Map, kept: bool) -> Option<Arc<Map>> {
+    static SEEN: LazyLock<Mutex<HashMap<(i32, i32, &'static str), u64>>> = LazyLock::new(Mutex::default);
+    if SEEN.lock().unwrap().get(&(seed, n, name)).is_some_and(|&h| h != hash) {
+        return None;
+    }
+    let b = bake(seed, n);
+    SEEN.lock().unwrap().insert((seed, n, name), b.hash);
+    if kept {
+        Some(keep(b)).filter(|b| b.hash == hash)
+    } else {
+        (b.hash == hash).then(|| keep(b))
+    }
+}
+
 /// The map a save names by `hash`: from memory or disk, else baked now (a version 6 map is this bake without the
 /// polar caps, a version 5 map is this bake without the
 /// stretched peaks, a 4 that without its rock, a 3 without its lakes and flows, a 2 without its climate too, a 1
@@ -996,75 +1020,62 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     if f.hash == hash {
         return Some(f);
     }
-    let b = keep(Map::bake(seed, n));
-    if b.hash == hash {
+    if let Some(b) = try_version(seed, n, hash, "bake", Map::bake, true) {
         return Some(b);
     }
-    let b = keep(Map::bake_v22(seed, n));
-    if b.hash == hash { return Some(b); }
-    let b = keep(Map::bake_v21(seed, n));
-    if b.hash == hash {
+    if let Some(b) = try_version(seed, n, hash, "bake_v23", Map::bake_v23, true) {
         return Some(b);
     }
-    let b = keep(Map::bake_v20(seed, n));
-    if b.hash == hash {
+    if let Some(b) = try_version(seed, n, hash, "bake_v22", Map::bake_v22, true) {
         return Some(b);
     }
-    let b = keep(Map::bake_v19(seed, n));
-    if b.hash == hash {
+    if let Some(b) = try_version(seed, n, hash, "bake_v21", Map::bake_v21, true) {
         return Some(b);
     }
-    let b = keep(Map::bake_v18(seed, n));
-    if b.hash == hash {
+    if let Some(b) = try_version(seed, n, hash, "bake_v20", Map::bake_v20, true) {
         return Some(b);
     }
-    let b = Map::bake_v17(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v19", Map::bake_v19, true) {
+        return Some(b);
     }
-    let b = Map::bake_v16(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v18", Map::bake_v18, true) {
+        return Some(b);
     }
-    let b = Map::bake_v15(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v17", Map::bake_v17, false) {
+        return Some(b);
     }
-    let b = Map::bake_v14(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v16", Map::bake_v16, false) {
+        return Some(b);
     }
-    let b = Map::bake_v13(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v15", Map::bake_v15, false) {
+        return Some(b);
     }
-    let b = Map::bake_v12(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v14", Map::bake_v14, false) {
+        return Some(b);
     }
-    let b = Map::bake_v11(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v13", Map::bake_v13, false) {
+        return Some(b);
     }
-    let b = Map::bake_v10(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v12", Map::bake_v12, false) {
+        return Some(b);
     }
-    let b = Map::bake_v9(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v11", Map::bake_v11, false) {
+        return Some(b);
     }
-    let b = Map::bake_v8(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v10", Map::bake_v10, false) {
+        return Some(b);
     }
-    let b = Map::bake_v7(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v9", Map::bake_v9, false) {
+        return Some(b);
     }
-    let b = Map::bake_v6(seed, n);
-    if b.hash == hash {
-        return Some(keep(b));
+    if let Some(b) = try_version(seed, n, hash, "bake_v8", Map::bake_v8, false) {
+        return Some(b);
+    }
+    if let Some(b) = try_version(seed, n, hash, "bake_v7", Map::bake_v7, false) {
+        return Some(b);
+    }
+    if let Some(b) = try_version(seed, n, hash, "bake_v6", Map::bake_v6, false) {
+        return Some(b);
     }
     let b = Map::bake_v5(seed, n);
     if b.hash == hash {
@@ -1101,8 +1112,11 @@ pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
     if gen == crate::world::FLAT {
         return flat(seed, n);
     }
-    if gen >= crate::world::DESERT_HILLS {
+    if gen >= crate::world::NESTED_WATER {
         return get(seed, n);
+    }
+    if gen >= crate::world::DESERT_HILLS {
+        return find_in(seed, n, None, &[23]).unwrap_or_else(|| keep(Map::bake_v23(seed, n)));
     }
     if gen >= crate::world::SHORT_YEAR {
         return find_in(seed, n, None, &[22]).unwrap_or_else(|| keep(Map::bake_v22(seed, n)));
@@ -1198,7 +1212,7 @@ mod tests {
     /// is baked again on every start (the Tower, on a version 7 map, baked eleven maps a start; 2026-11-29).
     #[test]
     fn every_terra_version_reads_back_with_its_hash() {
-        for v in [VERSION, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5] {
+        for v in [VERSION, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5] {
             let mut m = Map { version: v, ..small() };
             m.finish(&m.to_bytes());
             let back = Map::from_bytes(&m.to_bytes()).unwrap_or_else(|e| panic!("version {v}: {e}"));
@@ -1213,14 +1227,14 @@ mod tests {
         assert_eq!(Map::bake_v20(77140, 256).hash, 0xf09e_0051_8add_718c);
     }
 
-    /// The newest bake runs its climate over half the year (version 22, ADR 0456): another map of a seed than
+    /// Version 22's bake runs its climate over half the year (ADR 0456): another map of a seed than
     /// version 21's, which is still baked back byte for byte for the worlds of generation 30. On a small planet,
     /// whose year runs on the live grid itself, the air is left at the whole year's turn as before.
     #[test]
     fn the_climate_is_baked_over_half_a_year_and_the_map_before_is_baked_back() {
         const V21: u64 = 0x971b_9ff2_3c80_a853;
-        let (new, old) = (Map::bake(77140, 256), Map::bake_v21(77140, 256));
-        assert_eq!(new.version, 22, "the newest bake's hash {:016x}", new.hash);
+        let (new, old) = (Map::bake_v22(77140, 256), Map::bake_v21(77140, 256));
+        assert_eq!(new.version, 22, "its hash {:016x}", new.hash);
         assert_ne!(new.hash, V21, "half a year's climate is another map");
         assert_eq!(old.hash, V21, "{:016x}", old.hash);
         let t = |m: &Map| m.climate.as_ref().unwrap().state.t;
@@ -1339,10 +1353,8 @@ mod tests {
         assert!(find(-77, 256, None).is_none(), "a new game never gets it");
         assert_eq!(find(-77, 256, Some(h)).map(|m| m.hash), Some(h));
         drop(kept);
-        let _ = std::fs::remove_file(file_v(-77, 256, 1));
-        LOADED.lock().unwrap().remove(&(-77, 256, 1));
-        assert_eq!(for_hash(-77, 256, h).map(|m| (m.version, m.hash)), Some((1, h)), "baked back for its save");
-        assert_eq!(for_hash(-77, 256, h ^ 1).map(|m| m.hash), None, "another map's hash");
+        // (baked back for its save without its file, and another map's hash refused: the test of every version, where
+        // each version's hash is already known; here each walked every version, 44 bakes)
         let _ = (std::fs::remove_file(file(-77, 256)), std::fs::remove_file(file_v(-77, 256, 1)));
     }
 
@@ -1351,7 +1363,7 @@ mod tests {
     fn every_version_a_save_names_is_baked_back_without_its_file() {
         let (seed, n) = (-79, 256);
         let gone = || {
-            for v in [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, VERSION, luna::VERSION] {
+            for v in [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 23, VERSION, luna::VERSION] {
                 let _ = std::fs::remove_file(file_v(seed, n, v));
                 LOADED.lock().unwrap().remove(&(seed, n, v));
             }
@@ -1366,6 +1378,7 @@ mod tests {
         let rivers = || b.rivers.iter().map(|r| (r.cell, r.to, r.area)).collect::<Vec<_>>();
         let layouts = [
             (VERSION, new.to_bytes()),
+            (23, Map::bake_v23(seed, n).to_bytes()),
             (17, Map::bake_v17(seed, n).to_bytes()),
             (16, Map::bake_v16(seed, n).to_bytes()),
             (15, Map::bake_v15(seed, n).to_bytes()),
@@ -1377,11 +1390,14 @@ mod tests {
             (1, postcard::to_stdvec(&(1u32, seed, n, b.m, &flat, &b.biome, b.spawn)).unwrap()),
         ];
         assert!(!b.rock.is_empty(), "the bake has what 5 adds");
-        for (v, bytes) in layouts {
-            let h = Map::from_bytes(&bytes).unwrap().hash;
+        for (v, bytes) in &layouts {
+            let h = Map::from_bytes(bytes).unwrap().hash;
             gone();
-            assert_eq!(for_hash(seed, n, h).map(|m| (m.version, m.hash)), Some((v, h)), "version {v}");
+            assert_eq!(for_hash(seed, n, h).map(|m| (m.version, m.hash)), Some((*v, h)), "version {v}");
         }
+        gone();
+        let h = Map::from_bytes(&layouts[layouts.len() - 1].1).unwrap().hash;
+        assert_eq!(for_hash(seed, n, h ^ 1).map(|m| m.hash), None, "another map's hash");
         let l = luna::bake(seed, 64).hash;
         let _ = std::fs::remove_file(file_v(seed, 64, luna::VERSION));
         LOADED.lock().unwrap().remove(&(seed, 64, luna::VERSION));
@@ -1465,6 +1481,7 @@ mod tests {
 
     /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own
     /// `life::Life::temp` at every cell that is not a lake, after a round trip through its bytes too.
+    /// A desert cell whose hill was softened after the climate (version 23) is read at its new height: carried back to the old one.
     #[test]
     fn the_map_keeps_each_cells_baked_temperature() {
         let (seed, n) = (5, 256);
@@ -1479,7 +1496,11 @@ mod tests {
                 continue;
             }
             let (f, i, j) = (c / (m * m), c % m, (c / m) % m);
-            let t = map.temp(f, i as f64 + 0.5, j as f64 + 0.5).unwrap();
+            let mut t = map.temp(f, i as f64 + 0.5, j as f64 + 0.5).unwrap();
+            if map.biome[c] == life::DESERT {
+                let air = air::Params::default();
+                t += air.cool(map.h[c]) - air.cool(b.h[c]);
+            }
             assert!((t - l.temp[c]).abs() < 1e-4, "cell {c}: the map says {t} C, the bake {}", l.temp[c]);
             seen += 1;
         }
@@ -1658,7 +1679,7 @@ mod tests {
     #[test]
     fn a_generations_map_is_kept_under_its_own_version() {
         use crate::world::{COARSE_AIR, CONFORMAL, GENTLE_RISE, HILL_COUNTRY as HILLS};
-        for (gen, v) in [(crate::world::SHORT_YEAR, VERSION), (crate::world::SWAMPS, 21), (crate::world::ISLES, 20), (crate::world::SCALED_LAND, 19), (crate::world::WIDE_RIVERS, 18), (crate::world::TEN_M_CELLS, 17), (crate::world::HUGE_CELLS, 16), (crate::world::WIND_FORCES, 15), (crate::world::WATER_CYCLE, 14), (GENTLE_RISE, 13), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
+        for (gen, v) in [(crate::world::NESTED_WATER, VERSION), (crate::world::DESERT_HILLS, 23), (crate::world::SHORT_YEAR, 22), (crate::world::SWAMPS, 21), (crate::world::ISLES, 20), (crate::world::SCALED_LAND, 19), (crate::world::WIDE_RIVERS, 18), (crate::world::TEN_M_CELLS, 17), (crate::world::HUGE_CELLS, 16), (crate::world::WIND_FORCES, 15), (crate::world::WATER_CYCLE, 14), (GENTLE_RISE, 13), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
             let m = get_at(5, 256, gen);
             assert_eq!(m.version, v, "generation {gen}");
             assert!(file_at(5, 256, gen).to_str().unwrap().ends_with(&format!("-v{v}.map")), "{:?}", file_at(5, 256, gen));

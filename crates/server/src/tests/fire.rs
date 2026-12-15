@@ -408,6 +408,100 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
 
+/// What one campfire beside a player costs the near gas, in the open, under a roof and in a closed room (`PLACE=` one of
+/// them), `FIRE_S` s (180) alight and as long after it is out: every 10 s the store's cells and the ticks' mean, p99 and
+/// worst, ms. A small planet's air differs by the metre: `PLANET=6144` is the 4 km one, its bake kept in the working folder.
+/// cargo test -p server --profile play --lib a_campfires_near_gas_cost -- --ignored --nocapture
+#[test]
+#[ignore]
+fn a_campfires_near_gas_cost() {
+    use engine::furnace::FUEL;
+    let secs: u32 = std::env::var("FIRE_S").ok().and_then(|v| v.parse().ok()).unwrap_or(180);
+    let (n, moon, seed) = std::env::var("PLANET").ok().and_then(|v| v.parse().ok()).map_or((256, 128, 5), |n| (n, 192, 1337));
+    for place in ["open", "roof", "room"].into_iter().filter(|p| std::env::var("PLACE").map_or(true, |v| v == *p)) {
+        let (tx, rx) = channel();
+        let mut s = Server::baked(n, moon, seed, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        s.tick();
+        let (pole, under) = on_land(&s);
+        l.send(ToServer::hello("ape".into()));
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        wait(&mut s, 1.0);
+        let stone = BLOCKS.id("stone");
+        for (dx, dy) in (-4i32..=4).flat_map(|x| (-4i32..=4).map(move |y| (x, y))) {
+            for dz in 0..=5 {
+                let wall = dz == 0 || (dz == 5 && place != "open") || (place == "room" && dx.abs().max(dy.abs()) == 4);
+                s.world.set_block(Block { pos: under.pos + IVec3::new(dx, dy, dz), ..under }, if wall { stone } else { AIR });
+            }
+        }
+        let at = Block { pos: under.pos + IVec3::new(2, 0, 1), ..under };
+        s.world.set_block(at, BLOCKS.id("campfire"));
+        wait(&mut s, 1.0);
+        l.send(ToServer::Use(at));
+        s.tick();
+        feed(&mut s, &l, 0, at, "oak log", 20, FUEL as u16);
+        light(&mut s, &l, 0, at, true);
+        wait(&mut s, 5.0);
+        for k in 1..=2 * secs / 10 {
+            if k == secs / 10 + 1 {
+                s.furnaces.get_mut(&key(at)).unwrap().douse();
+            }
+            let mut ms: Vec<f64> = (0..200)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    s.tick();
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            ms.sort_by(f64::total_cmp);
+            let lit = s.furnaces.get(&key(at)).is_some_and(|f| f.burning());
+            println!("{{\"place\":\"{place}\",\"s\":{},\"lit\":{lit},\"cells\":{},\"tick_mean\":{:.2},\"p99\":{:.2},\"worst\":{:.2}}}", k * 10, s.gas.len(), ms.iter().sum::<f64>() / 200.0, ms[197], ms[199]);
+            assert!(s.gas.closes());
+            drain(&l);
+        }
+    }
+}
+
+/// A campfire burning in the open and then put out holds a plume's few thousand near-gas cells, never the store's cap (the
+/// bug: the game's air cools 0.1 K a metre and warms through the day, so a fire's stirring fed itself until the store was
+/// full, 15 to 25 ms a tick while it burned and for minutes after).
+#[test]
+fn a_campfire_never_fills_the_near_gas() {
+    use engine::furnace::FUEL;
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    wait(&mut s, 1.0);
+    let at = Block { pos: under.pos + IVec3::new(2, 0, 1), ..under };
+    for (dx, dy) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
+        s.world.set_block(Block { pos: at.pos + IVec3::new(dx, dy, -1), ..at }, BLOCKS.id("stone"));
+        for dz in 0..3 {
+            s.world.set_block(Block { pos: at.pos + IVec3::new(dx, dy, dz), ..at }, AIR);
+        }
+    }
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, &l, 0, at, "oak log", 4, FUEL as u16);
+    light(&mut s, &l, 0, at, true);
+    let mut most = 0;
+    for k in 0..100 {
+        if k == 60 {
+            s.furnaces.get_mut(&key(at)).unwrap().douse();
+        }
+        wait(&mut s, 1.0);
+        most = most.max(s.gas.len());
+    }
+    assert!(s.gas.closes(), "the gas's ledger");
+    assert!(most > 500 && most < 8_000, "{most} cells at most");
+}
+
 /// ADR 0333: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
 /// mole for mole; once a second the world's air at rest is the whole air's, and every `SEND_S` seconds everyone is
 /// told the totals (this test's noise land has no map, so no seas in them).
