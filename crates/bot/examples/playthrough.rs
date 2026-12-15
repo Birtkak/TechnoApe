@@ -224,7 +224,7 @@ impl Run {
             println!("{{\"t\":{:.0},\"died\":{why:?},\"hunger\":{}}}", self.secs(), self.b.vitals.1);
         }
         if self.b.vitals.0 < self.health {
-            println!("{{\"t\":{:.0},\"health\":{},\"breath\":{},\"hunger\":{},\"core\":{:.1},\"felt\":{:.1},\"animals\":{}}}", self.secs(), self.b.vitals.0, self.b.vitals.2, self.b.vitals.1, self.b.core as f64 / 10.0, self.w().felt(self.b.pos + self.up() * phys::EYE, None).temp, self.b.animals_json());
+            println!("{{\"t\":{:.0},\"health\":{},\"breath\":{},\"hunger\":{},\"core\":{:.1},\"felt\":{:.1},\"animals\":{}}}", self.secs(), self.b.vitals.0, self.b.vitals.2, self.b.vitals.1, self.b.core as f64 / 10.0, self.w().felt(self.b.pos + self.up() * engine::world::FELT_AT, None).temp, self.b.animals_json());
         }
         self.health = self.b.vitals.0;
         if self.watch {

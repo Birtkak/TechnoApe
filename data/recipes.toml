@@ -410,8 +410,9 @@ rise = 60
 fall = 30
 open = true
 crucible = ["crucible", 1100]
-# a small wood fire burns about 4 to 5 kg of wood an hour at about 16 MJ/kg (dry wood): about 20 kW
-hrr = 20000
+# a fire kept up to warm by (ADR 0471): about 9 kg of dry wood an hour at 16 MJ/kg, 40 kW; its 12 kW of light are
+# about 1 kW/m2 a metre off. A small one of 4 to 5 kg an hour (20 kW) does not keep a bare body warm in a frost
+hrr = 40000
 
 # The bloomery (ADR 0284): closed, to 1400 C, which only charcoal's fire reaches.
 [[furnace]]
@@ -436,7 +437,7 @@ hrr = 150000
 blast = ["bellows", 300]
 
 # Fuels (ADR 0414): one item gives `energy` (J), its fire heading for `heat` (C). A fire burns it at its own power
-# (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 31 minutes in the campfire's 20 kW, 8 in the
+# (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 15 minutes in the campfire's 40 kW, 8 in the
 # bloomery's and the portable boiler's 75 kW, 4 in the blast furnace's 150 kW, 2 in the steel boiler's 300 kW.
 # The energy is the real heat of burning of what the item stands for, over the world's 300 (`interior::HEAT_PACE` x
 # `LIGHT`: what stored heat holds back runs 300 times real), not of its `mass` in data/items.toml:

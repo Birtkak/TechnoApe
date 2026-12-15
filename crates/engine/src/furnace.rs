@@ -302,7 +302,7 @@ mod tests {
             let secs = (stick.energy / def.hrr) as f32;
             assert!((lit - secs).abs() < 1e-3 && (burned - secs).abs() <= 0.25, "{n}: a stick lit for {lit} s, burned {burned} s, of {secs} s");
         }
-        assert!((burns(fire("campfire"), "raw fish").0 / burns(fire("bloomery"), "bog iron").0 - 75.0 / 20.0).abs() < 1e-3);
+        assert!((burns(fire("campfire"), "raw fish").0 / burns(fire("bloomery"), "bog iron").0 - 75.0 / 40.0).abs() < 1e-3);
     }
 
     /// Bellows at about a third of their rate (a line with two crushers on it too) still make steel; with them standing no
