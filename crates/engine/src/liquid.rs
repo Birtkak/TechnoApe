@@ -592,7 +592,7 @@ pub struct Node {
     press: i64,
     pub stack: u8,
     pub layer: u8,
-    links: Vec<Link>,
+    links: Links,
     quiet: u16,
     /// Its neighbour columns are stored (once stored, a column stays stored).
     rim: bool,
@@ -637,6 +637,92 @@ struct Link {
     /// What came in through this link last step, and how fast: water carries its speed on (`step`).
     fin: i32,
     vin: i32,
+}
+
+/// A node's links, the first `INLINE` in the node itself: a list a node in its own allocation was a cache miss a node in
+/// each of the flows, `carry_out` and the wake pass. Pushed and swap-removed as a `Vec`, so in the same order.
+#[derive(Clone, Debug)]
+enum Links {
+    Inline(u8, [Link; INLINE]),
+    Heap(Vec<Link>),
+}
+/// Links a node holds inline: a gap of one fluid has one to each side, a column's few gaps rarely more.
+const INLINE: usize = 4;
+const NO_LINK: Link = Link { to: 0, back: 0, dir: 0, v: 0, out: 0, frac: 0, fin: 0, vin: 0 };
+impl Default for Links {
+    fn default() -> Links {
+        Links::Inline(0, [NO_LINK; INLINE])
+    }
+}
+impl std::ops::Deref for Links {
+    type Target = [Link];
+    fn deref(&self) -> &[Link] {
+        match self {
+            Links::Inline(n, a) => &a[..*n as usize],
+            Links::Heap(v) => v,
+        }
+    }
+}
+impl std::ops::DerefMut for Links {
+    fn deref_mut(&mut self) -> &mut [Link] {
+        match self {
+            Links::Inline(n, a) => &mut a[..*n as usize],
+            Links::Heap(v) => v,
+        }
+    }
+}
+impl<'a> IntoIterator for &'a Links {
+    type Item = &'a Link;
+    type IntoIter = std::slice::Iter<'a, Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl<'a> IntoIterator for &'a mut Links {
+    type Item = &'a mut Link;
+    type IntoIter = std::slice::IterMut<'a, Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+impl IntoIterator for Links {
+    type Item = Link;
+    type IntoIter = std::vec::IntoIter<Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        match self {
+            Links::Inline(n, a) => a[..n as usize].to_vec().into_iter(),
+            Links::Heap(v) => v.into_iter(),
+        }
+    }
+}
+impl Links {
+    fn push(&mut self, l: Link) {
+        match self {
+            Links::Inline(n, a) if (*n as usize) < INLINE => {
+                a[*n as usize] = l;
+                *n += 1;
+            }
+            Links::Inline(_, a) => {
+                let mut v = a.to_vec();
+                v.push(l);
+                *self = Links::Heap(v);
+            }
+            Links::Heap(v) => v.push(l),
+        }
+    }
+    fn swap_remove(&mut self, k: usize) -> Link {
+        match self {
+            Links::Inline(n, a) => {
+                let last = *n as usize - 1;
+                assert!(k <= last, "a link past the end");
+                let l = a[k];
+                a[k] = a[last];
+                *n -= 1;
+                l
+            }
+            Links::Heap(v) => v.swap_remove(k),
+        }
+    }
 }
 
 impl Node {
@@ -1416,7 +1502,7 @@ impl Liquids {
             return;
         }
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
-        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
+        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Links::default(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
         self.cols.insert(*c, ids);
         self.edge_dirty.push(*c);
         self.tiles.entry(c.tile()).or_default().push(*c);
@@ -1459,7 +1545,7 @@ impl Liquids {
         let ids = self.cols[&c].clone();
         let first = ids.iter().position(|&i| self.nodes[i as usize].floor == floor).expect("the gap is stored");
         let s = &self.nodes[ids[first] as usize];
-        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
+        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Links::default(), quiet: 0, rim: s.rim, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
         let a = self.alloc(n);
         let width = ids[first..].iter().take_while(|&&i| self.nodes[i as usize].floor == floor).count();
         self.cols.get_mut(&c).unwrap().insert(first + at.min(width), a);
@@ -2008,7 +2094,7 @@ impl Liquids {
             };
             let layers = if stack.is_empty() { vec![(0, 0)] } else { stack };
             for (kind, water) in layers {
-                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
+                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Links::default(), quiet: 0, rim: false, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
             }
         }
         let layered = ids.len() > gaps.len();
