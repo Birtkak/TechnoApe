@@ -877,6 +877,25 @@ stacks were solid to a walk, so a full pack could not cross a death heap: they a
 both); a cooled loose scoria was counted as a flying bomb. Kept: a corrupt save tail drops every one-cell body, since
 the loose cannot be told from the rest without it; the count of loose bodies has no cap or despawn (perf-debt row).
 
+### A crowd of dropped stacks is poured, not solved [XXXX, 2026-12-15]
+Stacks let go at one spot lie in each other, and the solver's contacts grow with the square of their number: 100 were
+2.7 million contacts and 3.7 s a tick, 500 were 15 million and 28 s (test build, shared PC), every bit of it in the
+solver. So past a crowd size a loose stack (0341) is **poured**: it falls by itself, as a point, through thirds of a
+cell a side. A third that holds four stacks at rest is ground to it; it slides down the heap's side while there is a
+lower third beside it and sleeps, lying flat, where there is none. One let go inside the heap goes up to its top. What
+comes of it is a heap about as large as its stacks (1,500 of them some 6 m to its edge on a slope).
+A stack is of a crowd when **over 48** loose stacks lie in the 3 m cube round it (or it is within 2 m more of such a
+place), or **over 18** in its own third of a metre. A death's 36 stacks and anything smaller still tumble and heap on
+each other as before. It is worked out each step from where the stacks are, so nothing new is saved or sent, a loaded
+world goes on alike, and every run is the same. No stack is merged or lost, and no count changes.
+A poured stack still feels gravity, a liquid, a gas body's cloud tops, a belt and a build's blocks under it; picking
+up, digging the ground away and the death's mark work as for any other.
+What lies over a stack taken from a crowd's heap, or over ground dug away, wakes and comes down (up to 8 m over it).
+Rejected: merging like stacks (a mixed heap has none), a cap on contacts or pairs (the stacks in each other never
+part), sleeping a crowd where it is (it hangs in the air, and wakes into the same cost), the old piles (a load turns
+them into loose stacks again).
+Shortcuts: a poured stack strikes nothing on its way, and lies a little into its neighbours and into a wall beside it.
+
 ### Dev tools: the dev laser and the dev heat gun [0361, 2026-12-02]
 Two items, `dev laser` and `dev heat gun` (data/items.toml, models by tools/paint_clutter.py), with no recipe: `/give`
 or creative's items tab hands them out, and only an operator fires one (`Server::admin`: everyone on singleplayer's

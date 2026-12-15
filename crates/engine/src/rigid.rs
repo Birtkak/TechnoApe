@@ -18,7 +18,7 @@
 //! held up by the weight of what it puts aside, slowed by a drag, and pushed down the surface's slope.
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, FxMap, World};
-use glam::{DMat3, DQuat, DVec3, IVec3};
+use glam::{DMat3, DQuat, DVec3, I64Vec3, IVec3};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,6 +60,16 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// form drag (its speed's square) and the waves a bobbing body makes, not derived: at 8 a 20 cm log bobs out within
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
+/// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR XXXX): it is poured
+/// (`Bodies::pour`), not solved. Over a death's 36, so what a player lets go tumbles as ever.
+pub const CROWD: usize = 48;
+/// Or more than this in one third of a metre a side: they are in each other, every pair a hundred contacts (36 let go at
+/// one point were half a second a tick).
+const TIGHT: usize = 18;
+/// A poured stack rests in a third of a cell a side (about 33 cm); this many fit in one.
+const THIRD_HOLDS: u32 = 4;
+/// How fast a poured stack slides down its heap's side, m/s.
+const SLIDE: f64 = 2.0;
 
 /// A dropped stack as a body (ADR 0341): what it is, its box (m, along the body's x, y, z; z its thin side lying
 /// flat) and its mass (kg).
@@ -348,6 +358,33 @@ fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
     (under, density, fall(t1) + fall(t2))
 }
 
+/// What the world does to an awake body in `h` seconds, contacts apart: its weight, the liquid it is in, a gas body's
+/// cloud tops.
+fn pull(b: &mut Rigid, world: &World, h: f64) {
+    let g = world.gravity(b.pos);
+    b.v += g * h;
+    // in a liquid: held up by the weight of what it puts aside, slowed, and pushed down the surface
+    let (under, density, slope) = wetted(world, b);
+    if under > 0.0 {
+        let sh = b.sh();
+        b.v -= g * (density * sh.volume * under * sh.inv_mass) * h;
+        b.v += slope * g.length() * under * h;
+        let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
+        (b.v, b.w) = (b.v * keep, b.w * keep);
+    }
+    // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
+    if b.loose.is_some() {
+        let body = &world.bodies[world.nearest(b.pos)];
+        let d = b.pos - body.centre;
+        let top = body.radius + b.sh().radius;
+        if body.gas && d.length() < top {
+            let up = d.normalize_or(DVec3::Z);
+            b.pos = body.centre + up * top;
+            b.v -= up * b.v.dot(up).min(0.0);
+        }
+    }
+}
+
 /// Whether either body's centre is in a solid cell of the other. Such a pair is deep however shallow its faces say it
 /// is: two alike at one point (a death's stacks let go under a low roof, bugs/2026-12-09_19-45-46) touch face to face
 /// both ways at no depth, the pushes cancel and they never part.
@@ -368,6 +405,19 @@ fn apart(a: u32, b: u32) -> DVec3 {
         ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 52) as f64 - 1.0
     };
     DVec3::new(next(), next(), next()).try_normalize().unwrap_or(DVec3::Z)
+}
+
+/// Whether what lies `d` off a place is in the heap over it: within a metre of its plumb line, up to 8 m over it.
+fn heaped(d: DVec3, up: DVec3) -> bool {
+    let h = d.dot(up);
+    (0.0..8.0).contains(&h) && (d - up * h).length_squared() < 1.0
+}
+
+/// The eight thirds round one, and the metre boxes up to `by` off `m` each way, with its own.
+const AROUND: [(i32, i32); 8] = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)];
+fn around(m: I64Vec3, by: i64) -> impl Iterator<Item = I64Vec3> {
+    let n = 2 * by + 1;
+    (0..n * n * n).map(move |k| m + I64Vec3::new(k % n - by, (k / n) % n - by, k / (n * n) - by))
 }
 
 fn outer(a: DVec3, b: DVec3) -> DMat3 {
@@ -536,6 +586,12 @@ pub struct Bodies {
     pub born: Vec<u32>,
     #[serde(skip)]
     pub gone: Vec<u32>,
+    /// How many contacts the last tick's substeps solved: the solver's load, the same on every run.
+    #[serde(skip)]
+    pub contacts_made: u64,
+    /// Within a step: the bodies of a crowd its islands leave out, by index (empty: none). Empty between steps.
+    #[serde(skip)]
+    out: Vec<bool>,
 }
 
 impl Bodies {
@@ -617,7 +673,16 @@ impl Bodies {
     }
 
     pub fn get(&self, id: u32) -> Option<&Rigid> {
-        self.list.iter().find(|b| b.id == id)
+        self.index(id).map(|k| &self.list[k])
+    }
+
+    pub fn get_mut(&mut self, id: u32) -> Option<&mut Rigid> {
+        self.index(id).map(|k| &mut self.list[k])
+    }
+
+    fn index(&self, id: u32) -> Option<usize> {
+        // (in id order but for a tick's ejecta put back at the end: those are looked for one by one)
+        self.list.binary_search_by_key(&id, |b| b.id).ok().or_else(|| self.list.iter().position(|b| b.id == id))
     }
 
     pub fn awake(&self) -> usize {
@@ -626,6 +691,7 @@ impl Bodies {
 
     /// One server tick of the world's time (1 / `TICK_HZ` s): as many steps of `DT` as it holds.
     pub fn tick(&mut self, world: &World) {
+        self.contacts_made = 0;
         for _ in 0..(1.0 / (crate::net::TICK_HZ * DT)).round() as usize {
             self.step(world);
         }
@@ -643,6 +709,12 @@ impl Bodies {
         // a loose stack at a body whose ground is not in yet (Luna before anyone goes) would fall through it: held
         // where it is, its motion kept, until the ground comes in (ADR 0341 review)
         let held: Vec<(usize, DVec3, DQuat, DVec3, DVec3)> = self.list.iter().enumerate().filter(|(_, b)| !b.asleep && b.loose.is_some() && unloaded_under(world, b.pos)).map(|(i, b)| (i, b.pos, b.rot, b.v, b.w)).collect();
+        // a crowd's stacks are poured, and only the rest solved
+        let crowd = self.crowd();
+        if !crowd.is_empty() {
+            self.pour(&ground, &crowd, &held);
+            self.out = self.left_out(&crowd);
+        }
         // each island of bodies that could touch takes the substeps its own fastest needs (ADR 0449); no contact
         // spans two, so none is solved at two rates
         let islands = self.islands(world);
@@ -662,6 +734,7 @@ impl Bodies {
             }
             self.warm.extend(warm.into_iter().flatten());
         }
+        self.out = Vec::new();
         for &(i, pos, rot, v, w) in &held {
             let b = &mut self.list[i];
             (b.pos, b.rot, b.v, b.w) = (pos, rot, v, w);
@@ -683,6 +756,150 @@ impl Bodies {
                 }
             } else {
                 (b.idle, b.rest) = (0.0, (b.pos, b.rot));
+            }
+        }
+    }
+
+    /// The metre box of shared space body `b` is in.
+    fn metre(b: &Rigid) -> I64Vec3 {
+        b.pos.floor().as_i64vec3()
+    }
+
+    /// Which bodies are loose stacks of a crowd: over `CROWD` of them, at rest or not, in the 27 metre boxes round
+    /// their own, which hold everything a stack can touch, or over `TIGHT` in their own third of a metre, and those
+    /// within two boxes of the first. So no stack the solver takes has more than `CROWD` to touch. Empty when there is
+    /// no crowd. Worked out from where they are, so a loaded world goes on alike.
+    fn crowd(&self) -> Vec<bool> {
+        if self.list.iter().filter(|b| b.loose.is_some()).count() <= TIGHT {
+            return Vec::new();
+        }
+        let small = |b: &Rigid| (b.pos * 3.0).floor().as_i64vec3();
+        let (mut boxes, mut tight): (FxMap<I64Vec3, usize>, FxMap<I64Vec3, usize>) = Default::default();
+        for b in self.list.iter().filter(|b| b.loose.is_some()) {
+            *boxes.entry(Self::metre(b)).or_default() += 1;
+            *tight.entry(small(b)).or_default() += 1;
+        }
+        let full: FxMap<I64Vec3, bool> = boxes.keys().map(|&m| (m, around(m, 1).filter_map(|k| boxes.get(&k)).sum::<usize>() > CROWD)).collect();
+        if !full.values().any(|&f| f) && tight.values().all(|&n| n <= TIGHT) {
+            return Vec::new();
+        }
+        // (and two boxes on, or one sliding off the heap's edge is solved against those it lies in, which wake in turn)
+        let full: FxMap<I64Vec3, bool> = full.iter().map(|(&m, &f)| (m, f || around(m, 2).any(|k| full.get(&k) == Some(&true)))).collect();
+        self.list.iter().map(|b| b.loose.is_some() && (full[&Self::metre(b)] || tight[&small(b)] > TIGHT)).collect()
+    }
+
+    /// The bodies the islands need not look at: the crowd's, but for its sleepers a solved body may strike this step.
+    fn left_out(&self, crowd: &[bool]) -> Vec<bool> {
+        let mut near: FxMap<I64Vec3, ()> = FxMap::default();
+        let mut large = Vec::new();
+        for (b, _) in self.list.iter().zip(crowd).filter(|x| !x.0.asleep && !*x.1) {
+            if b.loose.is_some() {
+                near.extend(around(Self::metre(b), 1).map(|k| (k, ())));
+            } else {
+                large.push((b.pos, b.sh().radius + (b.v.length() + b.w.length() * b.sh().radius) * DT + 1.0));
+            }
+        }
+        self.list.iter().zip(crowd).map(|(b, &c)| c && !(b.asleep && (near.contains_key(&Self::metre(b)) || large.iter().any(|(p, r)| p.distance_squared(b.pos) < r * r)))).collect()
+    }
+
+    /// The awake stacks of a crowd one step on (ADR XXXX). Solving them costs their number squared where they are in
+    /// each other, seconds a tick for a thousand, so each falls by itself as a point through thirds of cells: one
+    /// that holds `THIRD_HOLDS` at rest is ground to it, it slides down the heap's side while there is a lower third
+    /// beside, and sleeps where there is none. A heap as large as its stacks, for a few probes a stack a step.
+    /// shortcut: a poured stack strikes nothing and lies flat, a little into its neighbours and a wall beside it.
+    fn pour(&mut self, ground: &Ground, crowd: &[bool], held: &[(usize, DVec3, DQuat, DVec3, DVec3)]) {
+        let world = ground.world;
+        let third = |p: DVec3| {
+            let (bi, face, g) = world.grid_at(p);
+            (bi, face, (g * 3.0).floor().as_ivec3())
+        };
+        let mut rest: FxMap<(usize, usize, IVec3), u32> = FxMap::default();
+        for b in self.list.iter().filter(|b| b.asleep && b.loose.is_some()) {
+            *rest.entry(third(b.pos)).or_default() += 1;
+        }
+        let builds: Vec<usize> = (0..self.list.len()).filter(|&k| self.list[k].loose.is_none()).collect();
+        for i in (0..self.list.len()).filter(|&i| crowd[i]) {
+            if self.list[i].asleep || held.binary_search_by_key(&i, |h| h.0).is_ok() {
+                continue;
+            }
+            pull(&mut self.list[i], world, DT);
+            let (list, b) = (&self.list, &self.list[i]);
+            let solid = |p: DVec3| {
+                let (bi, face, g) = world.grid_at(p);
+                (!world.bodies[bi].gas && world.loaded(bi) && ground.solid(bi, face, g.floor().as_ivec3()))
+                    || builds.iter().any(|&k| p.distance_squared(list[k].pos) < list[k].sh().radius.powi(2) && list[k].solid(list[k].to_local(p).floor().as_ivec3()))
+            };
+            let full = |p: DVec3| rest.get(&third(p)).is_some_and(|&n| n >= THIRD_HOLDS);
+            let (mut p, mut v) = (b.pos, b.v);
+            let up = (p - world.bodies[world.nearest(p)].centre).normalize_or(DVec3::Z);
+            // let go inside the heap (it grew over the place) or in rock: out of it upwards, under a roof it stays
+            if full(p) || solid(p) {
+                let inside = solid(p);
+                if let Some(q) = (1..=96).map(|k| p + up * (k as f64 / 3.0)).take_while(|&q| inside || !solid(q)).find(|&q| !full(q) && !solid(q)) {
+                    (p, v) = (q, DVec3::ZERO);
+                }
+            }
+            // (no more than a third at a time, so nothing is passed through)
+            let n = ((v.length() * DT / 0.3).ceil() as usize).clamp(1, 64);
+            let h = DT / n as f64;
+            let mut lies = false;
+            for _ in 0..n {
+                let here = third(p);
+                let open = |q: DVec3| !solid(q) && (third(q) == here || !full(q));
+                let (rise, mut aside) = (up * v.dot(up), v - up * v.dot(up));
+                if open(p + aside * h) {
+                    p += aside * h;
+                } else {
+                    aside = DVec3::ZERO;
+                }
+                // (a third's floor is asked from where it is now)
+                let here = third(p);
+                let open = |q: DVec3| !solid(q) && (third(q) == here || !full(q));
+                if open(p + rise * h) {
+                    p += rise * h;
+                    v = aside + rise;
+                    continue;
+                }
+                v = aside;
+                if rise.dot(up) > 0.0 {
+                    continue;
+                }
+                // on the ground or the heap: a belt carries it on, else down the side, the way it tries first its own
+                let (bi, face, t) = here;
+                let low = world.grid_at(p).2.z;
+                v = crate::belt::touched(world, p - up * (low - low.floor()), up);
+                if v != DVec3::ZERO {
+                    break;
+                }
+                let way = (0..8).map(|k| AROUND[(k + list[i].id as usize) % 8]).map(|(x, y)| ground.at(bi, face, (t + IVec3::new(x, y, 0)).as_dvec3() / 3.0 + 0.5 / 3.0)).find(|&q| open(q) && open(q - up / 3.0));
+                match way {
+                    Some(q) => v = ((q - p) - up * (q - p).dot(up)).normalize_or_zero() * SLIDE,
+                    None => {
+                        lies = true;
+                        break;
+                    }
+                }
+            }
+            if lies {
+                let (bi, face, t) = third(p);
+                let n = rest.entry((bi, face, t)).or_default();
+                // one over the other up the third, a little off its middle and turned, each its own way
+                let own = apart(list[i].id, 0);
+                let half = 0.5 * list[i].size().z;
+                let z = (t.z as f64 + ((*n).min(THIRD_HOLDS - 1) as f64 + 0.5) / THIRD_HOLDS as f64) / 3.0;
+                let floor = (t.z as f64 / 3.0).floor();
+                let g = DVec3::new((t.x as f64 + 0.5 + own.x * 0.3) / 3.0, (t.y as f64 + 0.5 + own.y * 0.3) / 3.0, z.max(floor + half));
+                *n += 1;
+                let (turn, _) = cell_turn(world, Block { body: bi as u16, face: face as u8, pos: g.floor().as_ivec3() });
+                let b = &mut self.list[i];
+                (b.pos, b.rot) = (ground.at(bi, face, g), turn * DQuat::from_xyzw(0.0, 0.0, own.x, own.y + 1.5).normalize());
+                (b.v, b.w, b.asleep, b.idle, b.rest) = (DVec3::ZERO, DVec3::ZERO, true, 0.0, (b.pos, b.rot));
+                b.wet = wetted(world, b).0 > 0.0;
+            } else {
+                let b = &mut self.list[i];
+                let w = b.w;
+                (b.pos, b.v) = (p, v);
+                b.rot = (b.rot + DQuat::from_xyzw(w.x, w.y, w.z, 0.0) * b.rot * (0.5 * DT)).normalize();
             }
         }
     }
@@ -721,13 +938,14 @@ impl Bodies {
             }
             i
         }
+        let on: Vec<usize> = (0..n).filter(|&i| !self.out.get(i).copied().unwrap_or(false)).collect();
         let mut count = n + 1;
         for _ in 0..GROW_ROUNDS {
             // (a set's root is its lowest index)
             let mut root: Vec<usize> = (0..n).collect();
             let r = |i: usize| self.list[i].sh().radius + reach[i];
             let lo = |i: usize| self.list[i].pos.x - r(i);
-            let mut order: Vec<usize> = (0..n).collect();
+            let mut order = on.clone();
             order.sort_by(|&i, &j| lo(i).total_cmp(&lo(j)).then(i.cmp(&j)));
             for (oi, &i) in order.iter().enumerate() {
                 for &j in &order[oi + 1..] {
@@ -741,16 +959,16 @@ impl Bodies {
                 }
             }
             let (mut vmax, mut smax) = (vec![0.0f64; n], vec![0.0f64; n]);
-            for i in 0..n {
+            for &i in &on {
                 let k = find(&mut root, i);
                 vmax[k] = vmax[k].max(speed[i]);
                 smax[k] = smax[k].max(slack[i]);
             }
-            let roots = (0..n).filter(|&i| root[i] == i).count();
+            let roots = on.iter().filter(|&&i| root[i] == i).count();
             if roots == count {
                 let mut out: Vec<(Vec<usize>, usize)> = vec![];
                 let mut slot = vec![usize::MAX; n];
-                for i in 0..n {
+                for &i in &on {
                     let k = find(&mut root, i);
                     if slot[k] == usize::MAX {
                         slot[k] = out.len();
@@ -762,14 +980,14 @@ impl Bodies {
                 return out;
             }
             count = roots;
-            for i in 0..n {
+            for &i in &on {
                 let k = find(&mut root, i);
                 reach[i] = vmax[k] * DT + smax[k];
             }
         }
         // (a long row joining one a round: all as one, always safe)
         let vmax = speed.iter().copied().fold(0.0, f64::max);
-        vec![((0..n).collect(), ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8))]
+        vec![(on, ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8))]
     }
 
     fn gather(&self, ground: &Ground, m: &[usize]) -> Vec<Raw> {
@@ -868,37 +1086,15 @@ impl Bodies {
     #[allow(clippy::too_many_arguments)]
     fn substep(&mut self, ground: &Ground, h: f64, m: &[usize], ids: &[u32], warm: &BTreeMap<Key, (DVec3, f64, [f64; 2])>, inv: &mut [(f64, DMat3)], vel: &mut [(DVec3, DVec3)]) -> BTreeMap<Key, (DVec3, f64, [f64; 2])> {
         for &i in m {
-            let b = &mut self.list[i];
-            if !b.asleep {
-                let g = ground.world.gravity(b.pos);
-                b.v += g * h;
-                // in a liquid: held up by the weight of what it puts aside, slowed, and pushed down the surface
-                let (under, density, slope) = wetted(ground.world, b);
-                if under > 0.0 {
-                    let sh = b.sh();
-                    b.v -= g * (density * sh.volume * under * sh.inv_mass) * h;
-                    b.v += slope * g.length() * under * h;
-                    let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
-                    (b.v, b.w) = (b.v * keep, b.w * keep);
-                }
-                // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
-                if b.loose.is_some() {
-                    let bi = ground.world.nearest(b.pos);
-                    let body = &ground.world.bodies[bi];
-                    let d = b.pos - body.centre;
-                    let top = body.radius + b.sh().radius;
-                    if body.gas && d.length() < top {
-                        let up = d.normalize_or(DVec3::Z);
-                        b.pos = body.centre + up * top;
-                        b.v -= up * b.v.dot(up).min(0.0);
-                    }
-                }
+            if !self.list[i].asleep {
+                pull(&mut self.list[i], ground.world, h);
             }
         }
         let mut raw = self.gather(ground, m);
+        self.contacts_made += raw.len() as u64;
         // (the islands' bound held: no body outside this island is near enough to one in it for a contact)
         #[cfg(test)]
-        for (j, o) in self.list.iter().enumerate().filter(|(j, _)| m.binary_search(j).is_err()) {
+        for (j, o) in self.list.iter().enumerate().filter(|(j, _)| m.binary_search(j).is_err() && !self.out.get(*j).copied().unwrap_or(false)) {
             for &i in m {
                 let a = &self.list[i];
                 assert!((a.asleep && o.asleep) || (a.pos - o.pos).length() > a.sh().radius + o.sh().radius + MARGIN, "bodies {i} and {j} of two islands touch");
@@ -1075,11 +1271,30 @@ impl Bodies {
         self.list = keep;
     }
 
-    /// Wakes the sleeping bodies near cell `b`, whose ground just changed.
+    /// Wakes the sleeping bodies near cell `b`, whose ground just changed, and the loose stacks heaped over it.
     pub fn wake_near(&mut self, world: &World, b: Block) {
         let p = world.block_centre(b);
+        let up = crate::phys::up(world, p);
         for body in &mut self.list {
-            if body.asleep && (body.pos - p).length() < body.shape().radius + 1.5 {
+            if body.asleep && ((body.pos - p).length() < body.shape().radius + 1.5 || body.loose.is_some() && heaped(body.pos - p, up)) {
+                body.asleep = false;
+                body.idle = 0.0;
+            }
+        }
+    }
+
+    /// Loose stack `id` is taken (`remove`): what of its crowd's heap lay over it comes down. A small heap lies on, as
+    /// it did before crowds: it is no higher than it is wide.
+    pub fn take(&mut self, world: &World, id: u32) {
+        let Some(b) = self.get(id) else { return };
+        let (p, m) = (b.pos, Self::metre(b));
+        self.remove(id);
+        if self.list.iter().filter(|b| b.loose.is_some() && (Self::metre(b) - m).abs().max_element() <= 1).count() < CROWD {
+            return;
+        }
+        let up = crate::phys::up(world, p);
+        for body in &mut self.list {
+            if body.asleep && body.loose.is_some() && heaped(body.pos - p, up) {
                 body.asleep = false;
                 body.idle = 0.0;
             }
@@ -1851,6 +2066,8 @@ mod tests {
             most = most.max(islands_ordered(&a, w));
             a.step(w);
             b.step_ref(w);
+            // (the reference does not count its contacts)
+            a.contacts_made = 0;
             assert!(format!("{a:?}") == format!("{b:?}"), "{what}: the islands' step differs from the reference after step {k}");
         }
         most

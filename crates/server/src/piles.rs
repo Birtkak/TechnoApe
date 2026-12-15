@@ -834,13 +834,15 @@ impl Server {
             // the loose stacks within reach of its feet (ADR 0341), in id order
             let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !waits(l.wait, c.player.id, *tick)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
             for id in near {
-                let Some(l) = world.rigid.list.iter_mut().find(|b| b.id == id).and_then(|b| b.loose.as_mut()) else { continue };
+                let Some(l) = world.rigid.get_mut(id).and_then(|b| b.loose.as_mut()) else { continue };
                 let left = items::give(&mut c.slots, l.stack);
                 if left < l.stack.n {
                     c.inv_dirty = true;
                     l.stack.n = left;
                     if left == 0 {
-                        world.rigid.remove(id);
+                        let mut rigid = std::mem::take(&mut world.rigid);
+                        rigid.take(world, id);
+                        world.rigid = rigid;
                     } else {
                         world.rigid.changed(id);
                     }
