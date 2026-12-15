@@ -264,9 +264,9 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // its animals (ADR 0083) and its waypoints go with it, so the next world of that name starts with none and this one
+    // its animals (ADR 0083), its region files (incremental saves) and its waypoints go with it, so the next world of that name starts with none and this one
     // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
-    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into())];
+    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into())];
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
         if let Err(e) = std::fs::rename(&a, &b) {

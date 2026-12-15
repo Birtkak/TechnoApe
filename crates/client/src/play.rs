@@ -2477,7 +2477,11 @@ impl App {
                     img.save(d.join("screen.png")).map_err(|e| e.to_string())?;
                 }
                 if let Some(s) = save.filter(|s| std::path::Path::new(s).exists()) {
-                    std::fs::copy(&s, d.join("world.sav")).map_err(|e| e.to_string())?;
+                    // a region save is a header and a folder: the report keeps the world as one file, whole on its own
+                    // (read twice: an autosave may sweep a region file between the header and its read)
+                    let p = std::path::Path::new(&s);
+                    let w = server::save::Save::read(p).or_else(|_| server::save::Save::read(p))?;
+                    w.write(&d.join("world.sav")).map_err(|e| e.to_string())?;
                 }
                 Ok(())
             })();

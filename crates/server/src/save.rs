@@ -587,6 +587,11 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
 impl Save {
     /// Reads a save and checks it is this version (or 4 to 21, carried over) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
+        Save::parse(b, Vec::new())
+    }
+
+    /// `from_bytes` with `regions`' edits (a region save's, `Regions`) added before the edits are checked.
+    fn parse(b: &[u8], regions: Vec<(Block, u16)>) -> Result<Save, String> {
         if let Ok(((version, ..), lists)) = postcard::take_from_bytes::<(u32, i32, Vec<(i32, Option<u64>)>)>(b) {
             let n = [1, 2, 2, 4, 4].get((version as usize).wrapping_sub(23)).copied().unwrap_or(0);
             if lists.iter().take(n).any(|&b| b != 0) {
@@ -849,6 +854,7 @@ impl Save {
             }
             None => Save21::from_bytes(b)?.into(),
         };
+        s.edits.extend(regions);
         engine::world::known_generation(s.gen)?;
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
         let before = s.dev_heat.0.len();
@@ -963,8 +969,80 @@ impl Save {
         synced(&self.to_bytes(), &path.with_extension("tmp"), path)
     }
 
+    /// Reads a save: one file (every version before region saves), or a region save's header and the region files it
+    /// names (`Regions`).
     pub fn read(path: &Path) -> Result<Save, String> {
-        Save::from_bytes(&std::fs::read(path).map_err(|e| e.to_string())?)
+        let b = std::fs::read(path).map_err(|e| e.to_string())?;
+        let Some(head) = b.strip_prefix(MAGIC) else { return Save::from_bytes(&b) };
+        let (index, rest) = postcard::take_from_bytes::<Vec<(Region, u64)>>(head).map_err(|e| format!("the save's region index: {e}"))?;
+        let dir = path.with_extension("regions");
+        let mut edits = Vec::new();
+        for (r, n) in &index {
+            let f = dir.join(r.file(*n));
+            let bytes = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+            edits.extend(postcard::from_bytes::<Vec<(Block, u16)>>(&bytes).map_err(|e| format!("{}: {e}", f.display()))?);
+        }
+        // (in `snapshot`'s order, so a save read back is the save written)
+        edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
+        Save::parse(rest, edits)
+    }
+}
+
+/// A region save's header starts with these bytes; a single-file save (every version before) starts with its version.
+const MAGIC: &[u8; 8] = b"TApeRgn1";
+/// Chunks per region edge (a region is 128 m on a side).
+pub const REGION: i32 = 4;
+
+/// A region of edits (incremental saves, ADR 0466): a body's face's cube of `REGION`^3 level 0 chunks.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Region {
+    pub body: u16,
+    pub face: u8,
+    pub pos: [i32; 3],
+}
+
+impl Region {
+    pub fn of(k: engine::world::Key) -> Region {
+        let p = k.pos.div_euclid(glam::IVec3::splat(REGION));
+        Region { body: k.body, face: k.face, pos: p.to_array() }
+    }
+    /// Its file in the regions' folder as the save numbered `n` wrote it: a new name each save, so a header still on
+    /// disk never names a file being written.
+    fn file(&self, n: u64) -> String {
+        format!("{}_{}_{}_{}_{}_{n:016x}.r", self.body, self.face, self.pos[0], self.pos[1], self.pos[2])
+    }
+}
+
+/// An incremental save (ADR 0466): the header (the save without its edits), the regions written now, and every
+/// region with edits by the number of the save that wrote its file. `<save>` is the header; `<save stem>.regions/`
+/// the region files. Written regions first, the header last, then the files no header names are swept: a crash
+/// anywhere leaves the last whole save.
+pub struct Regions {
+    pub head: Save,
+    pub n: u64,
+    pub fresh: Vec<(Region, Vec<(Block, u16)>)>,
+    pub index: Vec<(Region, u64)>,
+}
+
+impl Regions {
+    pub fn write(&self, path: &Path) -> std::io::Result<()> {
+        let dir = path.with_extension("regions");
+        std::fs::create_dir_all(&dir)?;
+        for (r, edits) in &self.fresh {
+            let f = dir.join(r.file(self.n));
+            synced(&postcard::to_allocvec(edits).expect("edits serialise"), &f.with_extension("tmp"), &f)?;
+        }
+        let mut b = MAGIC.to_vec();
+        b.extend(postcard::to_allocvec(&self.index).expect("the index serialises"));
+        b.extend(self.head.to_bytes());
+        synced(&b, &path.with_extension("tmp"), path)?;
+        let named: std::collections::HashSet<String> = self.index.iter().map(|(r, n)| r.file(*n)).collect();
+        for e in std::fs::read_dir(&dir)?.flatten() {
+            if !e.file_name().to_str().is_some_and(|f| named.contains(f)) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        Ok(())
     }
 }
 
