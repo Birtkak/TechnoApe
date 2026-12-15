@@ -8687,3 +8687,27 @@ fn a_copper_wrench_turns_one_pipe_segment_clear_and_back() {
     s.tick();
     assert_eq!(s.world.block(at), lagged);
 }
+
+/// A wind sea's rest state laid slower than its tick (a busy PC: 7 s on the 8 km planet, 2026-12-15) never holds the
+/// tick: it lands at the first wave step after it is done.
+#[test]
+fn a_slow_wind_sea_never_holds_the_tick() {
+    let mut s = Server::baked_warp(256, 128, 5, 0.0, engine::world::WATER_CYCLE, channel().1);
+    while s.seas.iter().all(|x| x.spin.is_none()) {
+        s.tick();
+    }
+    let sea = s.seas.iter_mut().find(|x| x.spin.is_some()).unwrap();
+    let (job, at, cells) = sea.spin.take().unwrap();
+    let w = job.join().unwrap();
+    sea.spin = Some((std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); w }), at, cells));
+    s.tick = at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS;
+    let t0 = std::time::Instant::now();
+    s.step_waves();
+    assert!(t0.elapsed().as_secs_f64() < 1.0, "the tick waited {:.1} s for the sea", t0.elapsed().as_secs_f64());
+    assert!(s.seas.iter().any(|x| x.spin.is_some()), "not landed before it is done");
+    while !s.seas.iter().flat_map(|x| &x.spin).all(|(j, ..)| j.is_finished()) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    s.step_waves();
+    assert!(s.seas.iter().all(|x| x.spin.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
+}
