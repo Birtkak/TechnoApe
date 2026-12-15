@@ -221,6 +221,10 @@ pub struct Air {
     pub lat: Vec<f32>,
     /// `lat`'s sine and cosine (`f32::sin_cos`), made once: the sun's day took them every step
     lat_sc: Vec<(f32, f32)>,
+    /// each column's latitude among the grid's distinct ones (by its bits; the cube's faces share most), and whether
+    /// the column is that latitude's first: the sun's day is the same function of it on each (`Scratch::days`)
+    lat_at: Vec<u32>,
+    lat_first: Vec<bool>,
     pub area: Vec<f32>,
     /// mean land height, metres (0 over water), and the share of open water
     pub ground: Vec<f32>,
@@ -308,6 +312,11 @@ struct Scratch {
     /// runs the next one's first on each column too; `pre`: this step's first sweep was so run.
     ahead: Option<f32>,
     pre: Option<f32>,
+    /// `day_sun` per distinct latitude (`Air::lat_at`), as bits, at the declination's sine and the sunlight `Params::s0` whose bits are `days_sd`:
+    /// made by each latitude's first column in the wind's sweep for the next step's sun, so each sun sweep reads it
+    /// in place of an `acos` and a `sin` a column
+    days: Vec<std::sync::atomic::AtomicU32>,
+    days_sd: Option<(u32, u32)>,
 }
 
 /// A column's sums over the year's counted steps (`Air::year`): its surface air's potential temperature, rain and
@@ -482,6 +491,13 @@ impl Air {
         }
         let soil: Vec<u32> = (0..n).map(|c| (0.5 * p.soil_m as f64 * area[c] as f64 * 4096.0 * (1.0 - water[c]) as f64) as u32).collect();
         let ne = edges.len();
+        let (mut lat_at, mut lat_first, mut seen) = (Vec::with_capacity(n), Vec::with_capacity(n), std::collections::HashMap::new());
+        for l in &lat {
+            let k = seen.len() as u32;
+            let at = *seen.entry(l.to_bits()).or_insert(k);
+            lat_at.push(at);
+            lat_first.push(at == k);
+        }
         let axes: Vec<(DVec3, DVec3)> = dir.iter().map(|&d| basis(d)).collect();
         let side: Vec<f64> = edges.iter().map(|e| e.width as f64 / ((dir[e.b as usize] - dir[e.a as usize]).length() * r)).collect();
         let drag: Vec<f64> = (0..n)
@@ -498,6 +514,8 @@ impl Air {
             r,
             dir,
             lat_sc: lat.iter().map(|l| l.sin_cos()).collect(),
+            lat_at,
+            lat_first,
             lat,
             area,
             ice: vec![0.0; ground.len()],
@@ -769,9 +787,20 @@ impl Air {
     fn step_forces(&mut self, dt: f32) {
         let (n, ne) = (self.n, self.edges.len());
         let (sun, sd) = (self.sun_now(), self.season());
+        // the next step's season, as `next` below takes it
+        let sd_next = {
+            let t = self.t;
+            self.t += dt as f64;
+            let sd = self.season();
+            self.t = t;
+            sd
+        };
         self.turn(dt);
         let gk = self.push_k();
         let mut sc = std::mem::take(&mut self.scratch);
+        if sc.days.len() != self.n {
+            sc.days = (0..self.n).map(|_| std::sync::atomic::AtomicU32::new(0)).collect();
+        }
         // the sun and the ground, then each column's heat over its layers (the pressure); done already when the step
         // before ran it on each column after its rain
         let pre = sc.pre.take();
@@ -781,15 +810,17 @@ impl Air {
             let (mut tg, mut theta) = (std::mem::take(&mut self.tg), std::mem::take(&mut self.theta));
             sc.over.resize(n, [0.0; LAYERS]);
             {
-                let me = &*self;
+                let (me, days) = (&*self, (sc.days_sd == Some((sd.to_bits(), self.p.s0.to_bits()))).then_some(&sc.days[..]));
                 tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).zip(sc.over.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, ((tg, th), o))| {
-                    me.sun_column(c, sun, sd, dt, tg, th);
+                    let r = c * LAYERS..c * LAYERS + LAYERS;
+                    me.sun_column_of(c, sun, sd, dt, tg, th, &me.cloud[r.clone()], me.snow[c], &me.dirt[r], days);
                     *o = heat_over(th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
                 });
             }
             (self.tg, self.theta) = (tg, theta);
         }
         // each column's wind by its forces
+        sc.days_sd = None;
         sc.vel.resize(n * LAYERS * 2, 0.0);
         sc.v3_new.resize(n, [DVec3::ZERO; LAYERS]);
         if !sc.v3_ok {
@@ -797,13 +828,17 @@ impl Air {
             sc.v3 = (0..n).into_par_iter().with_min_len(SPLIT).map(|c| std::array::from_fn(|k| me.vel_at(c, k))).collect();
         }
         {
-            let (me, over, v3) = (&*self, &sc.over, &sc.v3);
+            let (me, over, v3, days) = (&*self, &sc.over, &sc.v3, &sc.days);
             sc.vel.par_chunks_mut(LAYERS * 2).zip(sc.v3_new.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, (v, v3n))| {
+                if me.lat_first[c] {
+                    days[me.lat_at[c] as usize].store(day_sun(&me.p, me.lat_sc[c], sd_next).to_bits(), std::sync::atomic::Ordering::Relaxed);
+                }
                 v.copy_from_slice(&me.column_wind_by(c, over, gk, dt, |o, k| v3[o][k]));
                 let (ex, ey) = me.axes[c];
                 *v3n = std::array::from_fn(|k| ex * v[2 * k] as f64 + ey * v[2 * k + 1] as f64);
             });
         }
+        sc.days_sd = Some((sd_next.to_bits(), self.p.s0.to_bits()));
         std::mem::swap(&mut self.vel, &mut sc.vel);
         std::mem::swap(&mut sc.v3, &mut sc.v3_new);
         // each edge's wind drawn from its columns, and the share of its donor it moves
@@ -865,7 +900,8 @@ impl Air {
             self.t = t;
             sun
         });
-        self.sea += self.lift_and_rain(dt, Some(&sc.speed), sums, next.map(|x| (x, &mut sc.over[..])));
+        let days = next.and_then(|x| (sc.days_sd == Some((x.1.to_bits(), self.p.s0.to_bits()))).then_some(&sc.days[..]));
+        self.sea += self.lift_and_rain(dt, Some(&sc.speed), sums, next.map(|x| (x, &mut sc.over[..])), days);
         sc.pre = next.map(|x| x.2);
         sc.v3_ok = true;
         self.scratch = sc;
@@ -899,12 +935,13 @@ impl Air {
     /// `sun_ground` of column c: its ground heat `tg` and its layers' `th` (taken out of the grid).
     fn sun_column(&self, c: usize, sun: DVec3, sd: f32, dt: f32, tg: &mut f32, th: &mut [f32]) {
         let r = c * LAYERS..c * LAYERS + LAYERS;
-        self.sun_column_of(c, sun, sd, dt, tg, th, &self.cloud[r.clone()], self.snow[c], &self.dirt[r]);
+        self.sun_column_of(c, sun, sd, dt, tg, th, &self.cloud[r.clone()], self.snow[c], &self.dirt[r], None);
     }
 
     /// `sun_column` with the column's cloud, snow and dirt given (taken out of the grid).
     #[allow(clippy::too_many_arguments)]
-    fn sun_column_of(&self, c: usize, sun: DVec3, sd: f32, dt: f32, tg: &mut f32, th: &mut [f32], cloud: &[u32], snow: u32, dirt: &[u32]) {
+    /// `days`: the sun's day per latitude at `sd` (`Scratch::days`), else made here.
+    fn sun_column_of(&self, c: usize, sun: DVec3, sd: f32, dt: f32, tg: &mut f32, th: &mut [f32], cloud: &[u32], snow: u32, dirt: &[u32], days: Option<&[std::sync::atomic::AtomicU32]>) {
         let p = &self.p;
         let me = self;
         let (cover, alb) = me.cover_albedo_of(c, cloud, snow);
@@ -919,7 +956,11 @@ impl Air {
         let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
         *tg = me.on_ice(c, *tg + dt * (s_abs - olr - h) / cap);
         th[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
-        let re = balance(p, me.lat_sc[c], w, me.ice[c], sd) + p.heat;
+        let day = match days {
+            Some(d) => f32::from_bits(d[me.lat_at[c] as usize].load(std::sync::atomic::Ordering::Relaxed)),
+            None => day_sun(p, me.lat_sc[c], sd),
+        };
+        let re = balance_of(p, day, w, me.ice[c]) + p.heat;
         for k in 1..LAYERS {
             th[k] += (re + p.stable * k as f32 - th[k]) * (dt * p.relax_up);
         }
@@ -1405,7 +1446,7 @@ impl Air {
     /// limit falls as rain, or snow below freezing, washing dirt down; rain fills the soil, which seeps to
     /// the rivers; what it cannot hold runs off; snow melts in the warm.
     fn rain_and_land(&mut self, dt: f32) {
-        self.sea += self.lift_and_rain(dt, None, None, None);
+        self.sea += self.lift_and_rain(dt, None, None, None, None);
     }
 
     /// `rain_and_land` on every column, after `lift` on it if `speed` is given (the fused step's, its surface winds'
@@ -1414,7 +1455,7 @@ impl Air {
     /// `next`: the next step's sun, its season and step, and its heat over the layers to fill: each column's sun pass of
     /// the next step run after its rain (the fused step's, in the bake's year).
     #[allow(clippy::type_complexity)]
-    fn lift_and_rain(&mut self, dt: f32, speed: Option<&[f32]>, sums: Option<&mut [Sum]>, next: Option<((DVec3, f32, f32), &mut [[f32; LAYERS]])>) -> i64 {
+    fn lift_and_rain(&mut self, dt: f32, speed: Option<&[f32]>, sums: Option<&mut [Sum]>, next: Option<((DVec3, f32, f32), &mut [[f32; LAYERS]])>, days: Option<&[std::sync::atomic::AtomicU32]>) -> i64 {
         let made: Vec<f32>;
         let (lift, speed) = match speed {
             Some(s) => (true, s),
@@ -1448,7 +1489,7 @@ impl Air {
             let to_sea = me.rain_column(c, speed[c], dt, *tg, th, v, cl, di, soil, snow, fell, runoff, down);
             let out = (to_sea, th[0], *fell, *runoff);
             if let (Some((sun, sd, dt2)), Some(o)) = (next, over) {
-                me.sun_column_of(c, sun, sd, dt2, tg, th, cl, *snow, di);
+                me.sun_column_of(c, sun, sd, dt2, tg, th, cl, *snow, di, days);
                 *o = heat_over(th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
             }
             out
@@ -1679,7 +1720,11 @@ impl Air {
 /// sine `sd` (cos(lat) / PI of the sun at the equinox), softened toward the mean for the carry of heat. The
 /// upper layers cool toward it; it is the ground's first guess at the equinox.
 fn balance(p: &Params, lat: (f32, f32), water: f32, ice: f32, sd: f32) -> f32 {
-    let s = day_sun(p, lat, sd);
+    balance_of(p, day_sun(p, lat, sd), water, ice)
+}
+
+/// `balance` with the day's mean sunlight `s` given (`day_sun`).
+fn balance_of(p: &Params, s: f32, water: f32, ice: f32) -> f32 {
     let open = water * p.alb_sea + (1.0 - water) * p.alb_land;
     let alb = if ice > 0.0 { ice * p.alb_snow + (1.0 - ice) * open } else { open };
     let eq = (s * (1.0 - alb) * 0.8 - p.olr_a) / p.olr_b;
