@@ -3364,11 +3364,29 @@ impl Liquids {
 
         // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
         // difference would move
+        // a node that did not move asks every link whether a level difference would move fluid across it, whatever the
+        // order: on the pool for a big step, a bit a link (none of it reads what this pass writes)
+        let still = |(&a, &mv): (&u32, &bool)| -> u64 {
+            let n = &self.nodes[a as usize];
+            if mv || n.links.len() > 64 {
+                return 0;
+            }
+            let push = |x: u32, y: u32| pushes(&self.nodes, &self.cols, &pu, x, y);
+            n.links.iter().enumerate().fold(0, |m, (j, l)| m | ((push(a, l.to) || push(l.to, a)) as u64) << j)
+        };
+        let pre: Vec<u64> = match self.pool.as_ref().filter(|_| par) {
+            Some(pool) => {
+                use rayon::prelude::*;
+                pool.install(|| touched.par_iter().zip(&moving).with_min_len(PAR_CHUNK).map(still).collect())
+            }
+            None => touched.iter().zip(&moving).map(still).collect(),
+        };
         let mut next = Vec::with_capacity(touched.len());
-        for (&a, mv) in touched.iter().zip(moving) {
+        for (k, (&a, mv)) in touched.iter().zip(moving).enumerate() {
             let n = &self.nodes[a as usize];
             let mut pull = false;
-            for l in &n.links {
+            let kept = !mv && n.links.len() <= 64;
+            for (j, l) in n.links.iter().enumerate() {
                 // (by its place: the awake come first in `touched`, and one that fell asleep or woke below is put right)
                 let up = (1..=awake.len() as u32).contains(&self.at[l.to as usize]);
                 debug_assert_eq!(up, self.nodes[l.to as usize].quiet != u16::MAX);
@@ -3377,7 +3395,7 @@ impl Liquids {
                     continue;
                 }
                 let push = |x: u32, y: u32| pushes(&self.nodes, &self.cols, &pu, x, y);
-                if push(a, l.to) || push(l.to, a) {
+                if if kept { pre[k] >> j & 1 != 0 } else { push(a, l.to) || push(l.to, a) } {
                     pull = true;
                     if !up {
                         next.push(l.to);
