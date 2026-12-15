@@ -86,17 +86,25 @@ fn air_that_cools_with_height_does_not_feed_a_puff_of_warm_air() {
 
 /// The work of rising comes out of the air's heat and back as it sinks: in a sealed shaft stirred by a warm floor the
 /// heat and the height (m g z) together are what they were and what the floor gave.
+/// In air that cools faster than g / cp (the game's 0.1 K a metre) the cost is the air's cooling instead: heat plus
+/// cp x lapse x z is what it was and what the floor gave.
 #[test]
 fn rising_air_pays_its_height_in_heat() {
+    for lapse in [0.0065, 0.1] {
+        pays_its_height(lapse);
+    }
+}
+
+fn pays_its_height(lapse: f64) {
     let mut g = Box3::new(6, 6, 16);
     g.fill(0..6, 0..6, 0..16, true);
     g.fill(1..5, 1..5, 1..15, false);
-    g.lapse = 0.0065;
+    g.lapse = lapse;
     let mut gas = Gas::default();
     let all = || (1..5).flat_map(|x| (1..5).flat_map(move |y| (1..15).map(move |z| (x, y, z))));
     // every cell kept all through, so nothing is lent or given back on the way
     let keep = |gas: &mut Gas| all().for_each(|(x, y, z)| assert!(gas.heat(&g, col(x, y), z, 0.0)));
-    let held = |gas: &Gas| -> (f64, f64) { (gas.energy() as f64 / 1000.0, gas.cells.iter().map(|c| mass(&c.m) * g.g * c.p.1 as f64).sum()) };
+    let held = |gas: &Gas| -> (f64, f64) { (gas.energy() as f64 / 1000.0, gas.cells.iter().map(|c| (mass(&c.m) * g.g).max(heat_cap(&c.m) * lapse) * c.p.1 as f64).sum()) };
     // (a kilogram of CO2 at the top, to sink through it)
     gas.release(&g, col(3, 3), 14, CO2, 1.0, 288.0);
     keep(&mut gas);
@@ -108,7 +116,7 @@ fn rising_air_pays_its_height_in_heat() {
     }
     let (e, h) = held(&gas);
     assert!((h - h0).abs() > 20.0, "the air moved up or down: {} J", h - h0);
-    assert!((e - e0 + h - h0 - 20_000.0).abs() < 1.0, "heat {:.1} J and height {:.1} J of 20,000 given", e - e0, h - h0);
+    assert!((e - e0 + h - h0 - 20_000.0).abs() < 1.0, "at {lapse} K/m heat {:.1} J and height {:.1} J of 20,000 given", e - e0, h - h0);
 }
 
 /// The day's warming of the resting air is the cells' too: a cell keeps what it is off the air at rest by as that moves
@@ -125,9 +133,36 @@ fn cells_follow_the_air_at_rest_through_the_day() {
             assert!(gas.heat(&g, col(6, 6), 4, 100.0 * DT));
             run(&mut gas, &g, 1);
             *n = (*n).max(gas.len());
+            assert!(gas.closes(), "step {k}: the ledgers");
         }
     }
     assert!(most[1] <= most[0] + most[0] / 10, "a 100 W plume holds {} cells in still air, {} as the day warms it", most[0], most[1]);
+}
+
+/// A cave's warm air under the cold open air (the air at rest 0.5 K warmer a metre down, as at a cave's mouth) still
+/// rises as a draught: a warm plume there climbs higher than in air as warm at every height. And a body without
+/// air, whose stand-ins can differ by hundreds of K a layer, makes no more heat a climb than the world's lapse does.
+#[test]
+fn cave_air_rises_out_into_colder_air() {
+    let mut top = [0; 2];
+    for (n, lapse) in top.iter_mut().zip([0.0, 0.5]) {
+        let mut g = Box3::new(12, 12, 40);
+        g.fill(0..12, 0..12, 0..4, true);
+        g.lapse = lapse;
+        let mut gas = Gas::default();
+        for _ in 0..400 {
+            assert!(gas.heat(&g, col(6, 6), 4, 1000.0 * DT));
+            run(&mut gas, &g, 1);
+        }
+        assert!(gas.closes());
+        *n = gas.cells().filter(|((c, z), p)| p.t - amb(&g, *c, *z).unwrap().t > 1.0).map(|((_, z), _)| z).max().unwrap();
+    }
+    eprintln!("the plume warm to layer {} in still air, {} out of a cave", top[0], top[1]);
+    // (paying the cave's whole 0.5 K a metre it would rise no higher than in still air)
+    assert!(top[1] > top[0], "a cave's draught rose to layer {}, still air's to {}", top[1], top[0]);
+    let mut m = [0; NS];
+    m[0] = 1_000_000;
+    assert_eq!(climb(&m, 9.81, 300.0), climb(&m, 9.81, LAPSE_MAX), "a stand-in's 300 K a layer");
 }
 
 /// The store holds nothing where nothing happens: a disturbance inside the rest's tolerance is kept while its source

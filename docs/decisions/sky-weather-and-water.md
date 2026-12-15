@@ -1344,6 +1344,9 @@ after it is out (found on a survival run: ticks 15-25 ms). Four changes, each wi
   In the game's air (0.1 K a metre, ten times real) the second term wins everywhere, so the resting air is neutral by
   rule, not by its weight: heat plus m g z is then not conserved, the difference booked as made so the ledgers close.
   shortcut: the lapse stands in for the real g / cp, until the world's air cools at the real rate.
+  The air's cooling counts up to 0.1 K a metre only (`gas::LAPSE_MAX`): steeper is a cave's warm air under the cold open
+  air (`Solid::air_at` blends to the rock's heat with depth, up to about 0.4 K a metre), whose draught must still rise,
+  or a body without air, whose stand-ins are each cell's own heat (hundreds of K a layer apart).
 - **A cell moves with its air at rest:** when that is asked anew (the live air's view landed, `/heat`, a new key), each
   cell takes the change of its place's air at rest (each species and the heat, booked as lent), so it keeps what it was
   off by. A cell that would go below none of a species is left as it is.

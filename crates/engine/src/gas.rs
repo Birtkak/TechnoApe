@@ -236,9 +236,14 @@ fn face(behind: f64, donor: f64, to: f64, c: f64) -> f64 {
 /// kilometre on Terra), or the resting air's own cooling where that is more. The game's air cools 100 K a kilometre (its
 /// mountains are low, `bake::air::Params::cool`) and yet rests: without this every parcel that rose was warmer than the
 /// air round it and rose on, so one fire's stirring fed itself until the store was full, and never died.
+/// The resting air's cooling counts up to the world's own lapse (`bake::air::Params::lapse`): steeper is a cave's warm
+/// air under the cold open air (a draught that must rise) or a body without air, whose stand-ins are each cell's own heat.
 fn climb(m: &[i64; NS], g: f64, lapse: f64) -> i64 {
-    ((mass(m) * g).max(heat_cap(m) * lapse) * 1000.0).round() as i64
+    ((mass(m) * g).max(heat_cap(m) * lapse.min(LAPSE_MAX)) * 1000.0).round() as i64
 }
+
+/// K a metre: the game's air's cooling with height near the ground (`bake::air::Params::default().lapse`).
+const LAPSE_MAX: f64 = 0.1;
 
 /// x times f in whole units, down.
 fn part(x: i64, f: f64) -> i64 {
