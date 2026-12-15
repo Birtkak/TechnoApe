@@ -1379,9 +1379,36 @@ after it is out (found on a survival run: ticks 15-25 ms). Four changes, each wi
   room; a pressure that matters moves a face over `V_REST`.
 - **No cell grows past `KEEP`** (40 m from every player; `Gas::step_within`): past it the gas trades with the air at rest
   through the edge's faces, as at the cap, instead of cells grown and given back each second.
-Alternatives rejected: a looser rest for smoke and CO2 (the plume's remnant after the fire is some 1,500 cells, about 1 ms
-a tick; left as the overlay and the breath read them); damping the pressure waves (the looser tolerance was enough).
-Open: smoke still has no molar mass; the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest.
+Alternatives rejected: a looser rest for smoke and CO2 (it would change what the overlay and the breath read);
+damping the pressure waves (the looser tolerance was enough).
+Open: smoke still has no molar mass.
+
+### The open air's wind stirs the near gas back to rest [0472, 2026-12-15]
+The developer's call (2026-12-15, "option 1"): outdoors the wind carries a fire's leftover smoke and CO2 away, as in
+reality; a shut room or a cave keeps its own until it is aired. Each step (`Gas::vent`, between the transport and the
+rest), a cell under the sky (in its column's open run, nothing solid over it; `Cell::sky`, set as it is made and again
+when its column is edited) and not kept by a source (`hold`: a second after a source gave to it; stirred, the cell over
+a lava pool, thinner than its rest, was fed the rest's air each step and the pit drew cool air in, 43 C over it came to
+33) trades `(W_MIX U + STILL_MIX) x open x DT` of what it is off the air at rest by with the air
+at rest there, each species and the heat alike (so it moves straight to its rest, pressure and temperature with it),
+booked as lent, at least one unit towards it (smoke's tolerance is under a unit), never past it. `open` is the share of
+its four side faces not onto solid; a cell heavier than its rest is stirred over 1 + its Richardson number,
+g (drho / rho) 1 m / (U^2 + 0.3^2) (a stable layer damps the eddies: a pool of CO2 in a pit stays, Lake Nyos). `U` the live air grid's
+surface wind over the column (its speed, `/weather`'s least; 0 off Terra or without a live grid), asked once a column a
+step. `W_MIX` 0.02 a second per m/s: the surface layer's eddy diffusivity kappa u* z at 1 m (u* some 0.05 U) over a 1 m
+cell; `STILL_MIX` 0.01 a second (still air's own convection, a cell's excess halved in 70 s); at most `VENT_MAX` 0.5 a
+step. Only state is read (the weather's view, the forced weather), so a replay is the same to the unit.
+A 50 kW fire burnt 30 s on open ground (`gas_tests`): over it the overlay shows 21 cells in a 3 m/s breeze, 23 in still
+air; 70 s after it is out the breeze's store is empty, still air's holds 186 cells at two minutes (759 without the
+stirring, and growing); in a shut stone room under a 10 m/s gale its 0.157 kg of CO2 is all there two minutes on.
+Stepping the store the two minutes after the fire: 0.48 ms a step before, 0.17 in still air, 0.026 in the breeze.
+shortcut: the surface wind at every height (no log profile; aloft a plume fades no faster) and no advection: the
+plume fades where it stands instead of drifting downwind in the store; the fire's smoke particles still drift by the
+wind on the client.
+Alternatives rejected: a tenth of the wind over the cell (sigma_u / 1 m, `W_MIX` 0.1): over a burning fire in a 3 m/s
+breeze the overlay showed a third of still air's plume; carrying the cells downwind with the wind (a second transport, faces onto cells the
+store does not hold): more than the call asked.
+Replaces: 0462's open remnant (the fire's CO2 lying for minutes at 56 ppm over the rest, outdoors).
 
 ### The air grid's wind from its forces [0264, 2026-11-27]
 The air grid's wind (`bake::air`, the bake's year and the live weather) is no longer relaxed toward hand-set bands
@@ -1610,6 +1637,9 @@ Open: the recorded wind, rain, thunder and chime takes (CC0) are still to be dow
 
 ## No longer holds
 
+- 0462's "the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest" (open) and its rejected "left as the
+  overlay and the breath read them": outdoors the wind stirs it back to rest, the draft "The open air's wind stirs the
+  near gas back to rest" (2026-12-15); a shut room keeps it.
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
   and sky faster by the real year over the game's (about 52.5, derived from the sky's rows), so a winter grew a real
   winter's ice; heat a source drives (a fire, a furnace, lava, the rock's own heat) at real rates, a pot's loss to the
