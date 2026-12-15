@@ -7,16 +7,46 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let e = e.unwrap();
-        if e.file_type().unwrap().is_dir() {
-            copy(&e.path(), &to.join(e.file_name()));
-        } else {
-            std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+/// Every file under `dir`, as its path from there.
+fn files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut todo = vec![PathBuf::new()];
+    while let Some(at) = todo.pop() {
+        for e in std::fs::read_dir(dir.join(&at)).unwrap().flatten() {
+            let p = at.join(e.file_name());
+            if e.file_type().unwrap().is_dir() { todo.push(p) } else { out.push(p) }
         }
     }
+    out
+}
+
+/// The one copy of the repository's `data/` every scratch folder links to, kept between runs: a copy a test cost
+/// 10 s (a virus scanner reads every new file) and as much again at the Studio's first look at it. Each file with
+/// its time, by which a write into it is noticed (`scratch`).
+static BASE: std::sync::LazyLock<(PathBuf, Vec<(PathBuf, std::time::SystemTime)>)> = std::sync::LazyLock::new(|| {
+    let (from, base) = (root().join("data"), root().join("out/drive/base"));
+    std::fs::create_dir_all(&base).unwrap();
+    let kept = files(&from);
+    for old in files(&base).into_iter().filter(|f| !kept.contains(f)) {
+        std::fs::remove_file(base.join(old)).unwrap();
+    }
+    let list = kept.into_iter().map(|f| {
+        let (new, to) = (std::fs::read(from.join(&f)).unwrap(), base.join(&f));
+        if std::fs::read(&to).ok().as_ref() != Some(&new) {
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            put(&to, new);
+        }
+        let time = std::fs::metadata(&to).unwrap().modified().unwrap();
+        (f, time)
+    });
+    let list = list.collect();
+    (base, list)
+});
+
+/// Writes a scratch file in its place: never into it, as it may be a link to the shared copy.
+fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+    let _ = std::fs::remove_file(path);
+    std::fs::write(path, bytes).unwrap();
 }
 
 /// A scratch folder whose `block` has no painting yet (the repository's blocks are painted, ADR 0084).
@@ -32,11 +62,21 @@ fn scratch_unpainted(name: &str, block: &str) -> PathBuf {
     dir
 }
 
-/// A fresh scratch folder with the repository's `data/` in it.
+/// A fresh scratch folder with the repository's `data/` in it, as links to the shared copy: the Studio saves through a
+/// temporary file renamed over the old one, which leaves the copy alone. A write into it fails the next test by name.
 fn scratch(name: &str) -> PathBuf {
     let dir = root().join("out/drive").join(name);
     let _ = std::fs::remove_dir_all(&dir);
-    copy(&root().join("data"), &dir.join("data"));
+    let (base, list) = &*BASE;
+    let mut made = std::collections::HashSet::new();
+    for (f, time) in list {
+        let (from, to) = (base.join(f), dir.join("data").join(f));
+        assert_eq!(std::fs::metadata(&from).unwrap().modified().unwrap(), *time, "{}: a test or the Studio wrote into it in place", from.display());
+        if made.insert(to.parent().unwrap().to_path_buf()) {
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        }
+        std::fs::hard_link(&from, &to).unwrap();
+    }
     dir
 }
 
@@ -93,7 +133,7 @@ fn a_fine_painting_paints_at_its_size_and_a_new_face_takes_it() {
     let mut w = e.write_header().unwrap();
     w.write_image_data(&grass.repeat(64 * 32)).unwrap();
     w.finish().unwrap();
-    std::fs::write(dir.join("data/textures/shrub_top.png"), out).unwrap();
+    put(&dir.join("data/textures/shrub_top.png"), out);
     // the top: erase near its far corner; All (no file yet): erase near its near corner
     studio(&dir, &["open=shrub", "input=click @facetab:1; key X; click @face:0.9,0.9; click @facetab:0; click @face:0.1,0.1; key Ctrl+S"]);
     let alpha = |f: &str, x: u32, y: u32| {
@@ -158,7 +198,7 @@ fn models_save_keeps_comments_above_a_part_and_a_clip_and_crlf() {
     let file = dir.join("data/models/furnace.toml");
     let text = std::fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
     let text = text.replacen("[[part]]\nname = \"door\"", "# the door swings in work\n[[part]]\nname = \"door\"", 1).replacen("[[clip]]\nname = \"work\"", "# the clip of the open door\n[[clip]]\nname = \"work\"", 1);
-    std::fs::write(&file, text.replace('\n', "\r\n")).unwrap();
+    put(&file, text.replace('\n', "\r\n"));
     let line = studio(&dir, &["cmd=open:Models:furnace", "input=key P; click @view:0.5,0.55; key Ctrl+S"]);
     assert!(line.contains("\"undo\":[\"Paint\"]") && line.contains("\"unsaved\":[]"), "{line}");
     let after = std::fs::read_to_string(&file).unwrap();
