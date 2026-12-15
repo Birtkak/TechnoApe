@@ -28,6 +28,8 @@ impl Kept {
 const PAR_MIN: usize = 4096;
 const PAR_CHUNK: usize = if cfg!(test) { 16 } else { 1024 };
 const PAR_THREADS: usize = 4;
+/// Columns stored or taken out that `edge_dirty` holds before it drops every view instead (`Liquids::edge_changed`).
+const EDGE_DIRTY_MAX: usize = 4096;
 
 pub mod phases;
 
@@ -263,6 +265,8 @@ struct GenAt {
     /// The step under way, counted from 1; 0 outside a step (and under `slow_walks`): nothing kept is read.
     step: u64,
     steps: u64,
+    /// `Ground::tide_key` of the last step: while it holds, `steps` stays and the tide kept is read on.
+    key: Option<(i64, u64)>,
 }
 
 pub trait Ground {
@@ -341,6 +345,11 @@ pub trait Ground {
     /// time the ground was taken at; 0 for a ground that never changes).
     fn moment(&self) -> i64 {
         0
+    }
+    /// What `at_tide`'s answers hang on besides the column: under the same key the same answers, so a step reads the
+    /// tide a column was given in an earlier one (`gen_of`). None: asked again each step.
+    fn tide_key(&self) -> Option<(i64, u64)> {
+        None
     }
     /// The tide's equilibrium in column `c` at this moment, units over the mean: the height the tidal potential of
     /// the bodies' real positions puts water at rest at (0177's formula; `sky::Tide::at`). Water flows by its head
@@ -585,7 +594,7 @@ pub struct Node {
     press: i64,
     pub stack: u8,
     pub layer: u8,
-    links: Vec<Link>,
+    links: Links,
     quiet: u16,
     /// Its neighbour columns are stored (once stored, a column stays stored).
     rim: bool,
@@ -630,6 +639,92 @@ struct Link {
     /// What came in through this link last step, and how fast: water carries its speed on (`step`).
     fin: i32,
     vin: i32,
+}
+
+/// A node's links, the first `INLINE` in the node itself: a list a node in its own allocation was a cache miss a node in
+/// each of the flows, `carry_out` and the wake pass. Pushed and swap-removed as a `Vec`, so in the same order.
+#[derive(Clone, Debug)]
+enum Links {
+    Inline(u8, [Link; INLINE]),
+    Heap(Vec<Link>),
+}
+/// Links a node holds inline: a gap of one fluid has one to each side, a column's few gaps rarely more.
+const INLINE: usize = 4;
+const NO_LINK: Link = Link { to: 0, back: 0, dir: 0, v: 0, out: 0, frac: 0, fin: 0, vin: 0 };
+impl Default for Links {
+    fn default() -> Links {
+        Links::Inline(0, [NO_LINK; INLINE])
+    }
+}
+impl std::ops::Deref for Links {
+    type Target = [Link];
+    fn deref(&self) -> &[Link] {
+        match self {
+            Links::Inline(n, a) => &a[..*n as usize],
+            Links::Heap(v) => v,
+        }
+    }
+}
+impl std::ops::DerefMut for Links {
+    fn deref_mut(&mut self) -> &mut [Link] {
+        match self {
+            Links::Inline(n, a) => &mut a[..*n as usize],
+            Links::Heap(v) => v,
+        }
+    }
+}
+impl<'a> IntoIterator for &'a Links {
+    type Item = &'a Link;
+    type IntoIter = std::slice::Iter<'a, Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl<'a> IntoIterator for &'a mut Links {
+    type Item = &'a mut Link;
+    type IntoIter = std::slice::IterMut<'a, Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+impl IntoIterator for Links {
+    type Item = Link;
+    type IntoIter = std::vec::IntoIter<Link>;
+    fn into_iter(self) -> Self::IntoIter {
+        match self {
+            Links::Inline(n, a) => a[..n as usize].to_vec().into_iter(),
+            Links::Heap(v) => v.into_iter(),
+        }
+    }
+}
+impl Links {
+    fn push(&mut self, l: Link) {
+        match self {
+            Links::Inline(n, a) if (*n as usize) < INLINE => {
+                a[*n as usize] = l;
+                *n += 1;
+            }
+            Links::Inline(_, a) => {
+                let mut v = a.to_vec();
+                v.push(l);
+                *self = Links::Heap(v);
+            }
+            Links::Heap(v) => v.push(l),
+        }
+    }
+    fn swap_remove(&mut self, k: usize) -> Link {
+        match self {
+            Links::Inline(n, a) => {
+                let last = *n as usize - 1;
+                assert!(k <= last, "a link past the end");
+                let l = a[k];
+                a[k] = a[last];
+                *n -= 1;
+                l
+            }
+            Links::Heap(v) => v.swap_remove(k),
+        }
+    }
 }
 
 impl Node {
@@ -751,6 +846,16 @@ fn generated_wet(g: &impl Ground, c: Col) -> Vec<(i64, i64, i64, u8)> {
     wet
 }
 
+/// `open_ends`' view of a column: its neighbours that are not stored (kept until a column beside it is stored or taken
+/// out, `edge_dirty`), and its own and their generated water (`gen_of`) at the tide's epoch `stamp` (`GenAt::step`).
+#[derive(Clone, Copy)]
+struct Edge {
+    stamp: u64,
+    own: (i64, i64),
+    nb: [(Col, (i64, i64)); 4],
+    n: u8,
+}
+
 #[derive(Default)]
 pub struct Liquids {
     nodes: Vec<Node>,
@@ -795,6 +900,10 @@ pub struct Liquids {
     /// that trades with the sea asks for the same columns every step. Pruned to the stored columns by `relay` when
     /// grown to twice their number.
     gen_at: GenAt,
+    /// `open_ends`' columns (`Edge`), and the columns stored or taken out since it last looked, whose neighbours' views
+    /// are dropped (the map's lookups were most of the soak's `open_ends`).
+    edges: FxMap<Col, Edge>,
+    edge_dirty: Vec<Col>,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
@@ -980,6 +1089,7 @@ impl Liquids {
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.map.retain(|c, _| c.body() != body);
+        (self.edges.clear(), self.edge_dirty.clear());
     }
     pub fn stored(&self) -> usize {
         self.cols.len()
@@ -1394,8 +1504,9 @@ impl Liquids {
             return;
         }
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
-        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
+        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Links::default(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0, no_well: false })).collect();
         self.cols.insert(*c, ids);
+        self.edge_changed(*c);
         self.tiles.entry(c.tile()).or_default().push(*c);
         if self.other {
             self.restack(*c);
@@ -1436,7 +1547,7 @@ impl Liquids {
         let ids = self.cols[&c].clone();
         let first = ids.iter().position(|&i| self.nodes[i as usize].floor == floor).expect("the gap is stored");
         let s = &self.nodes[ids[first] as usize];
-        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
+        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Links::default(), quiet: 0, rim: s.rim, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid, no_well: false };
         let a = self.alloc(n);
         let width = ids[first..].iter().take_while(|&&i| self.nodes[i as usize].floor == floor).count();
         self.cols.get_mut(&c).unwrap().insert(first + at.min(width), a);
@@ -1985,11 +2096,12 @@ impl Liquids {
             };
             let layers = if stack.is_empty() { vec![(0, 0)] } else { stack };
             for (kind, water) in layers {
-                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
+                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Links::default(), quiet: 0, rim: false, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta, no_well: false }));
             }
         }
         let layered = ids.len() > gaps.len();
         self.cols.insert(c, ids.clone());
+        self.edge_changed(c);
         self.tiles.entry(c.tile()).or_default().push(c);
         if layered {
             self.restack(c);
@@ -2210,6 +2322,7 @@ impl Liquids {
     /// if `wake`: not when `c` is forgotten as generation gives it, which changes nothing they would see.
     fn take_out(&mut self, c: Col, wake: bool) {
         let Some(ids) = self.cols.remove(&c) else { return };
+        self.edge_changed(c);
         if self.aq_of.contains_key(&c) {
             self.aq_gone.push(c);
         }
@@ -3132,7 +3245,11 @@ impl Liquids {
 
     /// One step of 1/60 s for every awake node.
     pub fn step(&mut self, g: &impl Ground) {
-        self.gen_at.steps += 1;
+        // (the tide of a column was asked again each step: a third of `open_ends`, which was 40 % of a soak's water)
+        let key = g.tide_key();
+        if key.is_none() || key != self.gen_at.key {
+            (self.gen_at.steps, self.gen_at.key) = (self.gen_at.steps + 1, key);
+        }
         self.gen_at.step = self.gen_at.steps;
         #[cfg(test)]
         if self.slow_walks {
@@ -3353,11 +3470,29 @@ impl Liquids {
 
         // 3: who stays awake: moving nodes, nodes that just received, and the sleeping neighbours a level
         // difference would move
+        // a node that did not move asks every link whether a level difference would move fluid across it, whatever the
+        // order: on the pool for a big step, a bit a link (none of it reads what this pass writes)
+        let still = |(&a, &mv): (&u32, &bool)| -> u64 {
+            let n = &self.nodes[a as usize];
+            if mv || n.links.len() > 64 {
+                return 0;
+            }
+            let push = |x: u32, y: u32| pushes(&self.nodes, &self.cols, &pu, x, y);
+            n.links.iter().enumerate().fold(0, |m, (j, l)| m | ((push(a, l.to) || push(l.to, a)) as u64) << j)
+        };
+        let pre: Vec<u64> = match self.pool.as_ref().filter(|_| par) {
+            Some(pool) => {
+                use rayon::prelude::*;
+                pool.install(|| touched.par_iter().zip(&moving).with_min_len(PAR_CHUNK).map(still).collect())
+            }
+            None => touched.iter().zip(&moving).map(still).collect(),
+        };
         let mut next = Vec::with_capacity(touched.len());
-        for (&a, mv) in touched.iter().zip(moving) {
+        for (k, (&a, mv)) in touched.iter().zip(moving).enumerate() {
             let n = &self.nodes[a as usize];
             let mut pull = false;
-            for l in &n.links {
+            let kept = !mv && n.links.len() <= 64;
+            for (j, l) in n.links.iter().enumerate() {
                 // (by its place: the awake come first in `touched`, and one that fell asleep or woke below is put right)
                 let up = (1..=awake.len() as u32).contains(&self.at[l.to as usize]);
                 debug_assert_eq!(up, self.nodes[l.to as usize].quiet != u16::MAX);
@@ -3366,7 +3501,7 @@ impl Liquids {
                     continue;
                 }
                 let push = |x: u32, y: u32| pushes(&self.nodes, &self.cols, &pu, x, y);
-                if push(a, l.to) || push(l.to, a) {
+                if if kept { pre[k] >> j & 1 != 0 } else { push(a, l.to) || push(l.to, a) } {
                     pull = true;
                     if !up {
                         next.push(l.to);
@@ -3684,6 +3819,8 @@ impl Liquids {
         }
         self.coarse_at.clear();
         self.river_at.clear();
+        // (every view is of the last moment's tide now; dropped, so the map holds only what is looked at)
+        (self.edges.clear(), self.edge_dirty.clear());
         let mut moved = Vec::new();
         let was = std::mem::take(&mut self.tile_eta);
         let (cols, nodes) = (&self.cols, &mut self.nodes);
@@ -3888,6 +4025,61 @@ impl Liquids {
         }
     }
 
+    /// Column c was stored or taken out: its neighbours' views go at the next look. None kept, nothing to note; past
+    /// EDGE_DIRTY_MAX all go now (a calm world dug for hours kept every change until an edge column woke).
+    fn edge_changed(&mut self, c: Col) {
+        if self.edges.is_empty() {
+            return;
+        }
+        if self.edge_dirty.len() >= EDGE_DIRTY_MAX {
+            (self.edges.clear(), self.edge_dirty.clear());
+            return;
+        }
+        self.edge_dirty.push(c);
+    }
+
+    /// Column c's `Edge` (outside a step, or under `slow_walks`, made afresh and not kept).
+    fn edge(&mut self, g: &impl Ground, c: Col) -> Edge {
+        for d in std::mem::take(&mut self.edge_dirty) {
+            self.edges.remove(&d);
+            g.neighbours(d).into_iter().flatten().for_each(|x| drop(self.edges.remove(&x)));
+        }
+        let step = self.gen_at.step;
+        let kept = self.edges.get(&c).copied().filter(|_| step != 0);
+        let mut e = match kept {
+            Some(e) if e.stamp == step => e,
+            // the same neighbours, at another tide
+            Some(mut e) => {
+                e.own = gen_of(&mut self.gen_at, g, c);
+                for k in 0..e.n as usize {
+                    e.nb[k].1 = gen_of(&mut self.gen_at, g, e.nb[k].0);
+                }
+                e
+            }
+            None => {
+                let mut e = Edge { stamp: step, own: gen_of(&mut self.gen_at, g, c), nb: [(Col(0), (0, 0)); 4], n: 0 };
+                for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
+                    e.nb[e.n as usize] = (d, gen_of(&mut self.gen_at, g, d));
+                    e.n += 1;
+                }
+                e
+            }
+        };
+        #[cfg(test)]
+        {
+            // (by the kept `Still`, as `gen_of` answers)
+            let at = |d: Col| g.at_tide(d, self.gen_at.map.get(&d).map_or_else(|| g.still(d), |x| x.0));
+            let fresh: Vec<(Col, (i64, i64))> = g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)).map(|d| (d, at(d))).collect();
+            let own = at(c);
+            assert_eq!((e.own, &e.nb[..e.n as usize]), (own, &fresh[..]), "the edge kept as made again");
+        }
+        if step != 0 {
+            e.stamp = step;
+            self.edges.insert(c, e);
+        }
+        e
+    }
+
     /// The edge of the stored water against open water that is not stored (the sea, a lake, a river reach).
     /// At the start of a step (`start`): moving water may reach any neighbour, so those are stored before
     /// anything moves, and an open river upstream pours in its flow. At its end: an open end that holds a level
@@ -3899,11 +4091,13 @@ impl Liquids {
         cols.sort_unstable();
         cols.dedup();
         for c in cols {
-            let open = self.cols[&c].iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
-            let own = gen_of(&mut self.gen_at, g, c);
+            let e = self.edge(g, c);
+            let own = e.own;
+            let ids = &self.cols[&c];
+            let open = ids.iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
             let mut sea = None;
             // water under a roof at or under generation's level (a sea or lake under its ice), from its bed up
-            let under = self.cols[&c].iter().copied().find(|&a| {
+            let under = ids.iter().copied().find(|&a| {
                 let n = &self.nodes[a as usize];
                 n.ceil != OPEN && n.floor as i64 * U == own.0 && own.0 < own.1 && n.ceil as i64 * U <= own.1 && n.kind == crate::fluids::WATER && n.stack == 1
             });
@@ -3911,8 +4105,7 @@ impl Liquids {
             let mut grow: Vec<Col> = Vec::new();
             let mut feed: Vec<(i64, u32)> = Vec::new();
             let mut rainfed: Vec<(i64, u32)> = Vec::new();
-            for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
-                let (lo, hi) = gen_of(&mut self.gen_at, g, d);
+            for &(d, (lo, hi)) in &e.nb[..e.n as usize] {
                 // (that water beside the gap itself, not over a higher bed with rock between)
                 if !start && lo < hi && hi == own.1 && under.is_some_and(|a| lo < self.nodes[a as usize].ceil as i64 * U) {
                     roofed = Some(acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d));
@@ -4008,7 +4201,8 @@ impl Liquids {
                     }
                 }
             }
-            if sea.is_none() && self.cols[&c].len() > 0 && g.neighbours(c).into_iter().flatten().all(|d| self.cols.contains_key(&d)) {
+            // (a column with every neighbour stored before the pass has them all now)
+            if sea.is_none() && self.cols[&c].len() > 0 && (e.n == 0 || g.neighbours(c).into_iter().flatten().all(|d| self.cols.contains_key(&d))) {
                 for &a in &self.cols[&c] {
                     self.nodes[a as usize].rim = true;
                 }
@@ -4701,6 +4895,28 @@ mod tests {
         assert!(wet(&w, 16), "tile 0's pool never woke");
     }
 
+    /// The columns stored or taken out while no edge column looks (`edge_dirty`) stay a bounded list (review of the
+    /// edges' views): a calm world that is dug and loaded for hours never keeps every change for the first look.
+    #[test]
+    fn the_edges_changed_list_stays_bounded_while_no_edge_looks() {
+        let mut g = Box3::new(40, 4, 8);
+        g.fill(0..40, 0..4, 0..1, true);
+        let mut w = Liquids::default();
+        for y in 0..4 {
+            for x in 0..20 {
+                w.materialize(&g, col(x, y));
+            }
+        }
+        w.pour(&g, col(19, 1), 1, 2 * U);
+        w.step(&g);
+        assert!(!w.edges.is_empty(), "an edge column looked");
+        let gaps = w.col_water(col(5, 2));
+        for _ in 0..20_000 {
+            w.set_column(&gaps);
+        }
+        assert!(w.edge_dirty.len() <= EDGE_DIRTY_MAX, "{} columns kept", w.edge_dirty.len());
+    }
+
     /// Water parked mid-flow and then saved runs on after a load as it does in the running world (review of ADR
     /// 0468): the load parks what would still move, so a player coming near wakes it.
     #[test]
@@ -4757,6 +4973,50 @@ mod tests {
         };
         let (a, b) = (run(usize::MAX), run(20_000));
         eprintln!("steps (ms, awake) whole {:?}\ncapped at 20,000 {:?}", &a[..12], &b[..12]);
+    }
+
+    /// The water's whole state after a flood over steps, a lava flow beside it and a cap, as one hash: a speed-up of the
+    /// step must print the same as the code before it (cargo test -p engine --profile play --lib water_state_hash --
+    /// --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn water_state_hash() {
+        use std::hash::{Hash, Hasher};
+        let mut g = Box3::new(160, 100, 8);
+        g.fill(0..160, 0..100, 0..1, true);
+        g.fill(60..100, 20..80, 1..3, true);
+        g.fill(120..121, 0..100, 1..2, true);
+        let mut w = stored(&g);
+        for x in 0..50 {
+            for y in 0..100 {
+                w.pour(&g, col(x, y), 1, 3 * U);
+            }
+        }
+        for x in 130..140 {
+            for y in 40..60 {
+                assert!(w.pour_kind(&g, col(x, y), 1, 2 * U, LAVA));
+            }
+        }
+        // (WATER_PAR=0: the flows on the caller's thread, which must print the same)
+        if std::env::var("WATER_PAR").is_ok_and(|v| v == "0") {
+            w.par = Some(false);
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let t0 = std::time::Instant::now();
+        for s in 0..900 {
+            w.budget(|t| Some(t.i() as u32), if s < 450 { usize::MAX } else { 6_000 });
+            w.step(&g);
+            if s % 150 == 0 {
+                (w.awake(), w.parked()).hash(&mut h);
+            }
+        }
+        println!("900 steps {:.0} ms", t0.elapsed().as_secs_f64() * 1e3);
+        w.all().hash(&mut h);
+        for (c, f, t) in w.heats() {
+            (c, f, format!("{t:?}")).hash(&mut h);
+        }
+        (w.total(), w.counted_of(LAVA), w.awake(), w.parked()).hash(&mut h);
+        println!("water_state_hash: {:016x}", h.finish());
     }
 
     /// Water by its body's pull (`Ground::g`): the same dam break under Terra's 19.62 and Callisto's 1.85 m/s^2
