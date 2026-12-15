@@ -124,6 +124,16 @@ parallel LZW); quantising each frame as it comes (the ring would hold less, but 
 - `crates/client/src/main.rs` is split by moves only into `main.rs` (`Args`, event loop, `main()`), `app.rs`, `gpu.rs`,
   `bench.rs`, `frame.rs`, `menu.rs`, `play.rs`; `App` is the one struct every part takes by reference [0025 L].
 
+### The full gate in 10 minutes; tests built optimised [0464, 2026-12-15]
+The developer's call: the full gate takes about 10 minutes; longer is slow or redundant testing to fix, not
+to wait out (it had grown to 30). Every test is built at opt-level 2, the workspace's crates and their
+dependencies (`[profile.test.package."*"]`; libm stays at 0, which LLVM fails to build optimised with the test
+profile's debug info). Floats give the same bits at any opt-level, so only speed changes: alone, the client's
+tests went from 630 to 26 s, a Studio launch from 23.5 to 5.6 s. `bake::for_hash` bakes each map version of a
+(seed, n) once a process and skips a version whose hash is known to be another (the test of every version
+baked 126 maps for 22: 619 s, now 98).
+Alternatives rejected: keeping the tests' bakes on disk (a bake changed without a new version would test stale maps).
+
 ## Sharing the PC
 
 - **Two slots for builds, tests and pictures; the PC alone for kept speed numbers** (`tools/slot.sh`) [0096]:

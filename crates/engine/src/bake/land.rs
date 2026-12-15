@@ -99,6 +99,9 @@ pub struct Params {
     pub half_year: bool,
     /// Smooth only local desert relief after the climate assigns biomes (map version 23).
     pub desert_hills: bool,
+    /// The water table solved coarse to fine (`ground::table`, map version 24): the same rest to its tolerance in a
+    /// tenth of the sweeps.
+    pub nested_water: bool,
 }
 
 impl Params {
@@ -142,11 +145,15 @@ impl Params {
     }
     /// The maps whose climate ran the whole year (version 21).
     pub fn before_half_year() -> Params {
-        Params { half_year: false, desert_hills: false, ..Params::default() }
+        Params { half_year: false, desert_hills: false, nested_water: false, ..Params::default() }
     }
     /// The map of version 22: the current climate and caves, before desert hills were softened.
     pub fn before_desert_hills() -> Params {
-        Params { desert_hills: false, ..Params::default() }
+        Params { desert_hills: false, nested_water: false, ..Params::default() }
+    }
+    /// The map of version 23: desert hills softened, the water table solved on its finest grid alone.
+    pub fn before_nested_water() -> Params {
+        Params { nested_water: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
@@ -209,6 +216,7 @@ impl Default for Params {
             swamps: true,
             half_year: true,
             desert_hills: true,
+            nested_water: true,
         }
     }
 }

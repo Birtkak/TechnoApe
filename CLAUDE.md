@@ -56,7 +56,8 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
     asking** once its tests pass, `build/` is refreshed, and the developer is told after. Anything in
     `crates/engine`, `crates/server`, `crates/client` or a shader keeps principles 2 and 12 in full;
     principle 15 says when it is merged.
-14. **Features first, speed in batches** (the developer, 2026-11-13; ADR 0096). While features are added or
+14. **Features first, speed in batches** (the developer, 2026-11-13; ADR 0096). **For now amended by ADR 0463**
+    (2026-12-15): loading, in-game speed and client stability first; no new content until they are much better. While features are added or
     changed, do not optimise them: build it, get the look and behaviour right, measure its cost **once** and
     write the row in `docs/perf-debt.md` (what it costs on which run, CPU and GPU apart, and the ideas to make
     it cheaper). A feature over the budget of principle 9 is still merged; its commit accepts the cost
