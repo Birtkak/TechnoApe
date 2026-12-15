@@ -577,8 +577,9 @@ minutes: 1 m 116 C felt and 2 m 59 C, both deadly; 4 m 23 C and 8 m 10 C, harmle
 nothing (`hrr` 0) is no flame to the rays.
 - shortcut: the felt temperature is the eye's; legs at a flame's edge are not hurt by its light, only feet in it and the
   plume over it.
-- A fire does not hold a bare ape in a hard frost (the developer, 2026-12-15: "keep it realistic"): its warmth slows the
-  cold, clothes and shelter keep it out; no exaggerated radiant share, no bigger campfire.
+- Standing next to a fire keeps an ape warm in the cold, as a real one does (the developer, 2026-12-15): a bare ape 1 m
+  from a campfire in a hard frost holds its core, by the fire's real heat (its size, radiation and the warm air by it),
+  not by an exaggeration; 1.6 m from it in mild air is never a stroke.
 
 ## The journal
 
