@@ -1199,6 +1199,25 @@ fn mix(a: u32, links: &[Link], m: Mix, flows: &Flows, at: &[u32], heat: &Heats, 
     let t = (t0 * m.own as f64 + sum) / (m.own + inn) as f64;
     (true, Some(Therm { t, ..h.unwrap_or(Therm { t, age: 0.0, frac: 0.0, solid: 0 }) }))
 }
+/// `f` of each item, in order: on the caller's thread and the pool's, each taking the next, so a step waits for no thread
+/// to wake before it starts (handed to the pool whole, the wait was half of a flow's step); without a pool on the
+/// caller's.
+fn spread<T: Send, R: Send>(pool: Option<&rayon::ThreadPool>, items: Vec<T>, f: impl Fn(T) -> R + Sync) -> Vec<R> {
+    let Some(pool) = pool else { return items.into_iter().map(f).collect() };
+    let cells: Vec<std::sync::Mutex<(Option<T>, Option<R>)>> = items.into_iter().map(|x| std::sync::Mutex::new((Some(x), None))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        while let Some(c) = cells.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let mut c = c.lock().unwrap();
+            c.1 = c.0.take().map(&f);
+        }
+    };
+    pool.in_place_scope(|s| {
+        (1..cells.len().min(PAR_THREADS)).for_each(|_| s.spawn(|_| work()));
+        work();
+    });
+    cells.into_iter().map(|c| c.into_inner().unwrap().1.expect("each item done")).collect()
+}
 /// The nodes of each run of `ch` in `ids` (sorted), a slice each with the id it starts at, so each is written on its own
 /// thread.
 fn runs_of<'a>(mut nodes: &'a mut [Node], ids: &[u32], ch: usize) -> Vec<(u32, &'a mut [Node])> {
@@ -3419,7 +3438,7 @@ impl Liquids {
         #[cfg(test)]
         let par = self.par.unwrap_or(par);
         if par && self.pool.is_none() {
-            let pool = rayon::ThreadPoolBuilder::new().num_threads(PAR_THREADS).thread_name(|i| format!("water {i}")).build();
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(PAR_THREADS - 1).thread_name(|i| format!("water {i}")).build();
             self.pool = pool.ok().map(std::sync::Arc::new);
         }
         let nodes = &self.nodes;
@@ -3572,14 +3591,8 @@ impl Liquids {
             p
         };
         let mut first = vec![0; awake.len()];
-        let parts = match self.pool.as_ref().filter(|_| par) {
-            Some(pool) => {
-                use rayon::prelude::*;
-                pool.install(|| awake.par_chunks(ch).zip(first.par_chunks_mut(ch)).map(part).collect())
-            }
-            None => awake.chunks(ch).zip(first.chunks_mut(ch)).map(part).collect(),
-        };
         let pool = self.pool.clone().filter(|_| par);
+        let parts = spread(pool.as_deref(), awake.chunks(ch).zip(first.chunks_mut(ch)).collect(), part);
         let Moved { touched, states, foreign } = self.carry_out(g, &awake, Flows { sh: ch.trailing_zeros(), first, parts }, &pulls, pool.as_deref());
         self.awake = self.stay(awake, &touched, &states, &pu, pool.as_deref());
 
@@ -3637,13 +3650,7 @@ impl Liquids {
             }
             (woken, still)
         };
-        let asked: Vec<(Vec<u32>, Vec<(u32, bool)>)> = match pool {
-            Some(pool) => {
-                use rayon::prelude::*;
-                pool.install(|| look.par_chunks(PAR_CHUNK).map(ask).collect())
-            }
-            None => vec![ask(&look)],
-        };
+        let asked = spread(pool.filter(|_| look.len() > PAR_CHUNK), look.chunks(PAR_CHUNK).collect(), ask);
         let mut more = touched[awake.len()..].to_vec();
         let mut fell = false;
         for (woken, still) in asked {
@@ -3849,13 +3856,7 @@ impl Liquids {
             came
         };
         let runs = runs_of(&mut self.nodes, awake, ch);
-        let mut came: Vec<Came> = match pool {
-            Some(pool) => {
-                use rayon::prelude::*;
-                pool.install(|| runs.into_par_iter().zip(awake.par_chunks(ch)).zip(0..flows.parts.len()).map(some).collect())
-            }
-            None => runs.into_iter().zip(awake.chunks(ch)).zip(0..).map(some).collect(),
-        };
+        let mut came = spread(pool, runs.into_iter().zip(awake.chunks(ch)).zip(0..).collect(), some);
         let mut rest = Came::default();
         for &a in &touched[awake.len()..] {
             gather(a, &mut self.nodes[a as usize], &[], &mut rest);
