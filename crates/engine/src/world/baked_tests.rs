@@ -2205,16 +2205,17 @@ fn tile_cost() {
     }
 }
 
-/// The 4 km planet's bake, stage by stage (and the 8 km one's with BAKE_N=12288)
+/// The 4 km planet's bake, stage by stage (and the 8 km one's with BAKE_N=12288; BAKE_SEED=), and the map's hash, which a speed-up keeps
 /// (BAKE_LAPS=1 cargo test -p engine --profile play --lib bake_laps -- --ignored --nocapture).
 #[test]
 #[ignore]
 fn bake_laps() {
-    let n: i32 = std::env::var("BAKE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(6144);
+    let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (n, seed) = (env("BAKE_N", 6144), env("BAKE_SEED", 1337));
     crate::bake::lap("start");
     let t = std::time::Instant::now();
-    let m = Map::bake(1337, n);
-    eprintln!("[bake] planet {n}: {:.1} s in all, {} map cells a face edge, {} bytes", t.elapsed().as_secs_f64(), m.m, m.to_bytes().len());
+    let m = Map::bake(seed, n);
+    eprintln!("[bake] planet {n} seed {seed}: {:.1} s in all, {} map cells a face edge, {} bytes, hash {:016x}", t.elapsed().as_secs_f64(), m.m, m.to_bytes().len(), m.hash);
 }
 
 /// A speed-up of the bake makes the same map: the planet of BAKE_N (768) baked now against the file of this map
