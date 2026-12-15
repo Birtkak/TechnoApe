@@ -107,6 +107,9 @@ pub enum Ev {
     Air { tick: u64 },
     /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0333, `<save>.atmos`).
     Atmos(Vec<u8>),
+    /// At the first tick: the water's cap and simulation distance (ADR 0468, `Server::water_cap`, `sim_reach`); a
+    /// recording without it stepped all the water.
+    Sim { cap: u64, reach: f64 },
 }
 
 /// A new world's generation from the arguments: `flat=1` the flat world (`world::FLAT`), else `gen=` when given (-1:
@@ -145,6 +148,11 @@ const WATER_BUDGET: usize = 60_000;
 /// (F9 2026-11-26_14-53-31); nearest first, so a burst of far tiles waits behind the near ones. Its cost is a row of
 /// docs/perf-debt.md (4 times the tiles a client is sent, keeps and the tide meshes again).
 const WATER_RANGE: f64 = 256.0;
+/// The awake water nodes a step may step (ADR 0468, `Server::water_cap`): WATER_BUDGET's, so a tick's water stays near
+/// its 7 ms however big the flood; the rest wait, the farthest from the players first.
+pub const WATER_CAP: usize = WATER_BUDGET;
+/// The simulation distance of the water (m, ADR 0468, `Server::sim_reach`): as far as a client is sent it whole.
+pub const SIM_REACH: f64 = WATER_RANGE;
 const WATER_BYTES: usize = 16 * 1024;
 /// How often (ticks: 5 s) stored water past WATER_RANGE goes to a client as a coarse copy (`ToClient::FarWater`).
 const FAR_TICKS: u64 = 100;
@@ -569,6 +577,11 @@ pub struct Server {
     /// the flow, the falls' store and work and the water's step: rain's runoff, freezing and eruptions still run.
     /// Not saved or recorded: a recording made with it replays with the water moving.
     pub still_water: bool,
+    /// The water's work budget and simulation distance (ADR 0468, `World::step_water_near`): at most `water_cap`
+    /// awake nodes a step, and water more than `sim_reach` m from every player asleep until one comes near.
+    /// usize::MAX and infinity: none (a recording without `Ev::Sim` replays so).
+    pub water_cap: usize,
+    pub sim_reach: f64,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
     herds_loaded: Option<Vec<u8>>,
     /// The bodies' air read beside the save, recorded once (`Ev::Atmos`).

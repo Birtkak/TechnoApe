@@ -65,6 +65,31 @@ The server simulates; clients show it [0020].
   held swims up at 2 m/s, walking is slower by how deep you are [0020]. (also player-and-feel: the sprint's `sub`
   share and the dive key are in 0118.)
 
+### The water's work budget and simulation distance [0468, 2026-12-15]
+Two deterministic limits on the water's step, so a flood is a short delay of the water, not a long tick (the
+developer's speed-and-stability round, 2026-12-15; `Liquids::budget`, `World::step_water_near`, ADR 0468 in
+code). **Cap:** at most `water_cap` awake nodes a step (default `WATER_CAP` = WATER_BUDGET's 60,000, about 7 ms of
+steady step); past it the nodes ranked last (by their tile's distance to the nearest player in whole metres, then by
+node) are put to sleep as a settling node is (water kept, speeds dropped) and their columns parked. **Simulation
+distance:** water of a tile whose centre lies over `sim_reach` m (default `SIM_REACH` = WATER_RANGE, 256 m: as far as
+a client is sent the water whole) from every player sleeps likewise at every step, so a flow running out of reach
+stops at its edge; with no player on, all of it waits. Once a second (60 steps) the tiles' ranks are asked again; the
+parked tiles are looked at a sixtieth a step (in key order from a cursor) and each in reach is woken whatever the cap,
+the cap's pass then putting the farthest back, so a pool a player comes to wakes while a farther flood holds the cap. Only counts and the players'
+places decide, never the clock: a recording logs `Ev::Sim { cap, reach }` at its first tick and a replay steps with
+it; a recording without it replays with neither limit. Parked columns are not saved: a load parks again every
+column whose water would still move to or from a neighbour (`pushes`), so water parked mid-flow runs on when a player
+comes near, as in the running world (`parked_water_runs_on_after_a_load`). Server arguments `water_cap=` and `sim=` (0: none). Herds (sites near players), the near gas,
+live snow and fire's breathing were already near-player only; no other system needed a distance.
+Measured: `water_budget_cost` (ignored test, a 300 x 300 flood of 45,000 awake nodes, play build): steady step
+8.5-9 ms whole, 3.8-4.1 ms under a cap of 20,000. The 2-minute soak (20 bots, planet 256, play build, PC shared)
+never reaches the cap (4,000-7,000 awake nodes); its water spikes (tick max 76-150 ms before, 23-69 ms after in
+runs side by side) were the flows phase taking 10-30 ms for 4-7k nodes, some 3-6 us a node against about 0.1, in
+serial and pooled runs alike: the PC's other load, not the water's work, which no work budget removes.
+Alternatives rejected: a wall-clock budget (replays would not replay); stepping a share of the awake nodes in turn
+(a node not stepped keeps its last outflows, which the step's gather reads as sent: units lost).
+Open: the soak's spikes under a shared PC (thread priority, or fewer pool threads); cap and reach as taste.
+
 ### Real water, in stages [0236, 2026-11-26]
 The developer's call (above): no fake liquid logic. What stays is 0177's one exception, held by a test per formula:
 untouched fluid follows a formula only where storing it and stepping it moves nothing. Everything else is stored and

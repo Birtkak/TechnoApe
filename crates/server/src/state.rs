@@ -129,6 +129,8 @@ impl Server {
             defs_seen: None,
             live_data: false,
             still_water: false,
+            water_cap: WATER_CAP,
+            sim_reach: SIM_REACH,
             herds_loaded: None,
             atmos_loaded: None,
             falls: Default::default(),

@@ -102,6 +102,7 @@ impl Server {
             if self.air_ready {
                 self.log(Ev::AirReady);
             }
+            self.log(Ev::Sim { cap: self.water_cap as u64, reach: self.sim_reach });
             // (only a server that gives no one admin by default: a recording without it is all admins)
             if !self.admin_all {
                 self.log_roles();
@@ -1101,8 +1102,13 @@ impl Server {
         // (a still view's water lies as it was: `still_water`)
         let wsteps = if self.still_water { 0 } else if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
         self.water_skipped += if self.still_water { 0 } else { (steps - wsteps) as u64 };
+        let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
         for _ in 0..wsteps {
-            self.world.step_water();
+            if self.water_cap == usize::MAX && self.sim_reach == f64::INFINITY {
+                self.world.step_water();
+            } else {
+                self.world.step_water_near(&at, self.sim_reach, self.water_cap);
+            }
         }
         // what happened, before the edits that show it
         lap.mark("water");
