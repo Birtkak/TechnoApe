@@ -11,6 +11,8 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
   noise biomes.
 - **The climate baked over half a year** [0456]: 2026-12-12, for a sooner new world, on a trial's numbers (the same
   means, 4 to 5 % of land cells another biome); the game's own year is not touched.
+- **Old generations dropped** [0470, 2026-12-15]: "yes drop older versions" (old generations may be dropped while in
+  development): Terra's maps 1 to 17 and the worlds before generation 27 are no longer played.
 - **Biome list** [0042]: land: ice, tundra, cold forest, temperate forest, grassland, dry scrub, desert, savanna, rain
   forest, wetland, alpine, beach. Sea: shelf, deep, warm reef. Each had to be shown on a look sheet before it was
   accepted. Per biome: its ground blocks and still plants made as plain blocks (trees, shrubs, cacti) [0042, 0043].
@@ -72,31 +74,16 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
   The file name, the in-memory cache and the hash all key on the version, so the bodies' maps never meet [0070].
-- A new game takes only the current version (7 for Terra); `bake::get(seed, n)` takes the map from memory, else from
+- A new game takes only the current version (`bake::VERSION`, 24 for Terra); `bake::get(seed, n)` takes the map from memory, else from
   `saves/bakes/seed-<s>-planet-<n>-v<VERSION>.map`, else bakes and keeps it [0043, 0056].
-- A save names its map by hash. `for_hash` reads an older map, or bakes it back from a fresh bake when its file is gone:
-  `Map::bake_v6` (the rules before the caps, `LifeParams::capless`), `Map::bake_v5` (no stretch, the old lapse, same
-  under 150 m), from which layouts 4 to 1 are made as before; Luna's 102 is baked back by its hash. Luna's 101 is not
-  rebuilt (no save names it) [0059, 0060, 0070, 0105, 0107]. `every_version_a_save_names_is_baked_back_without_its_file`
-  holds this (it caught `from_bytes` refusing a 6, and was red on 4 first).
-- Old saves on a v1 or v2 map need their bake file while it is in `saves/bakes/`, which a bake never deletes: the bake's
-  climate changed (0060), so a fresh bake no longer gives their hash. Without it the game stops, as for any map that
-  comes out different [0060]. Likewise a save whose rebaked map comes out different stops the game [0043].
-- Maps of versions 3, 2 and 1 still read, with dry beds and no lakes [0059]; a v2 map is read as it was and gives back
-  its own bytes, so its hash holds [0060]. Bytes from a server are checked before the lines are built: a river cell
-  drains into a neighbouring cell (across a seam too), its area is a positive number; a climate whose state does not fit
-  its grid, or holds NaN or impossible amounts, is refused (a cell over 2^28 units of water is refused); the range of
-  `m` is checked first [0056, 0060].
-- **Save versions the bake owns** (the save format itself is multiplayer-saves-and-data.md): a save of version 6 names
-  its map's hash; versions 4 and 5 load on the noise land [0043]. Version 8 keeps the air grid's state (4 to 7 load as
-  before, their air starts from the map's); 9 is 8 plus `reaches`; 11 carries `luna` (a 10 or 9 keeps Luna on her hills);
-  12 appends `rain`. An 11 or older loads with none of the rain state [0059, 0060, 0070].
-- **Generation 4** (`world::GENERATION` 3 to 4; `known_generation` takes 4 and refuses 5): every body carries its
-  world's generation (`Body::gen`); from 4, `Body::rock_at` answers on Luna, before 4 it answers `Rock::NONE` there.
-  Terra is the same at 3 and 4 [0165] (also rock-minerals-and-ore.md, which holds the generation number).
-- **Old worlds keep the noise land.** `World::new` is the noise land (tests, saves from before the bake); new games use
-  `World::baked` and `Server::baked` [0043]. A world saved on a v2 map before ADR 0058 moved under its edits (the hash is
-  unchanged so it is not detected; accepted, v2 was a day old) [0058].
+- A save names its map by hash. `for_hash` reads an older map of 18 to 23, or bakes it back when its file is gone
+  (`Map::bake_v18` to `bake_v23`); Luna's are baked back by their hash [0470].
+  `every_version_a_save_names_is_baked_back_without_its_file` holds this. A map that comes out different stops the game [0043].
+- Bytes from a server are checked before the lines are built: a river cell drains into a neighbouring cell (across a seam
+  too), its area is a positive number; a climate whose state does not fit its grid, or holds NaN or impossible amounts, is
+  refused (a cell over 2^28 units of water is refused); the range of `m` is checked first [0056, 0060].
+- **Old worlds keep the noise land.** `World::new` is the noise land (tests); new games use `World::baked` and
+  `Server::baked` [0043].
 
 ### Hill country, and Mars's shields as domes: world generation 15 [0207, 2026-11-25]
 The developer: "make planets more irregular and hilly all over the board so our huge volcano and mountains don't
@@ -320,11 +307,25 @@ not rise; no quake; **the flow itself was not seen in a film**: the server holds
 `run=stand` nor a played run's filmstrip over the crater showed lava outside the lake (the plume, glow and sound do
 show), so the client's drawing of stored lava far from the spawn wants a look by the renderer's owner.
 
+### Terra's maps 1 to 17 and the generations before 27 dropped [0470, 2026-12-15]
+The developer's call ("yes drop older versions"; the test of every map version baked 15 of them, 225 s of the gate).
+`world::OLDEST` = 27 (`WIDE_RIVERS`, the first on map version 18) is the oldest generation played; Terra's maps 18 to 24
+are the ones read and baked back (`for_hash`, `find`, `get_at`, `file_at` by `bake::version_at`). `Map::from_bytes`
+refuses a Terra map of 1 to 17 ("a map of version N that does not read"); `bake_v5` to `bake_v17`, the layouts 1 to 4
+and `land::Params::twelve_m` are gone (`before_hills` to `before_forces` stay as test land only, `#[cfg(test)]`).
+`world::known_generation` refuses a generation before `OLDEST` with "made by an older build: generation N is no longer
+played": a save (`Save::from_bytes`, `Save::read`; the title's list shows it as an older world and says why on a
+click), a recording's replay (before anything is baked for it), a welcome to a bot or a client (the title's join too,
+before any map is fetched), and `gen=` / `mantle=0`. Test maps baked on dropped land carry their old label (`MAP_1536` 7,
+over the hand-set year; `MAP_BANDS` 14). A save layout older than 22 is
+still read, for its generation only (every one is before 27). Luna's and Mars's map versions are untouched. The world
+code's `gen >= X` branches for X < 27 stay (dead for a played world; tests still build such worlds on today's map).
+Replaces: the "Versions on disk" lines on maps 1 to 17 and their saves (moved to "No longer holds").
+
 ### Locked hashes and byte-identity
 
-- Terra's map bytes at seed 5, n 256 (v6 and v5 of it): `16ee32bb94308b73`, `065e789cbd17a892`, `5bfb7a403005f7d7`;
-  Luna's map (seed 7, 416) `cb20ef2abc8ed3a7`; the stage lock `the_stages_bake_terra_and_luna_to_the_bit_as_before`
-  holds them [0165, 0167].
+- Luna's map (seed 7, 416) `cb20ef2abc8ed3a7`; the stage lock `the_stages_bake_luna_to_the_bit_as_before` holds it
+  [0165, 0167, 0470].
 - Luna's generated blocks, small Luna (`luna_blocks_hash`): `a22a376de6be21ba` at generation 0 and 3,
   `ca3af00891b21215` at generation 4 [0165].
 - `made_hash` (Terra's caves and ores, seed 1 planet 6144): `bfb878ce14d32b75` (generation 4; mantle=0 `0926f028ddcd85a7`,
@@ -1009,6 +1010,33 @@ Alternatives rejected: the nested solve to 1e-3 (6.7 cm off), to 1e-4 (the plane
 it: 20,000 sweeps). Open: full multigrid V-cycles would reach millimetres as fast.
 
 ## No longer holds
+
+- Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:
+  > - A save names its map by hash. `for_hash` reads an older map, or bakes it back from a fresh bake when its file is gone:
+  > `Map::bake_v6` (the rules before the caps, `LifeParams::capless`), `Map::bake_v5` (no stretch, the old lapse, same
+  > under 150 m), from which layouts 4 to 1 are made as before; Luna's 102 is baked back by its hash. Luna's 101 is not
+  > rebuilt (no save names it) [0059, 0060, 0070, 0105, 0107]. `every_version_a_save_names_is_baked_back_without_its_file`
+  > holds this (it caught `from_bytes` refusing a 6, and was red on 4 first).
+  > - Old saves on a v1 or v2 map need their bake file while it is in `saves/bakes/`, which a bake never deletes: the bake's
+  > climate changed (0060), so a fresh bake no longer gives their hash. Without it the game stops, as for any map that
+  > comes out different [0060]. Likewise a save whose rebaked map comes out different stops the game [0043].
+  > - Maps of versions 3, 2 and 1 still read, with dry beds and no lakes [0059]; a v2 map is read as it was and gives back
+  > its own bytes, so its hash holds [0060]. Bytes from a server are checked before the lines are built: a river cell
+  > drains into a neighbouring cell (across a seam too), its area is a positive number; a climate whose state does not fit
+  > its grid, or holds NaN or impossible amounts, is refused (a cell over 2^28 units of water is refused); the range of
+  > `m` is checked first [0056, 0060].
+  > - **Save versions the bake owns** (the save format itself is multiplayer-saves-and-data.md): a save of version 6 names
+  > its map's hash; versions 4 and 5 load on the noise land [0043]. Version 8 keeps the air grid's state (4 to 7 load as
+  > before, their air starts from the map's); 9 is 8 plus `reaches`; 11 carries `luna` (a 10 or 9 keeps Luna on her hills);
+  > 12 appends `rain`. An 11 or older loads with none of the rain state [0059, 0060, 0070].
+  > - **Generation 4** (`world::GENERATION` 3 to 4; `known_generation` takes 4 and refuses 5): every body carries its
+  > world's generation (`Body::gen`); from 4, `Body::rock_at` answers on Luna, before 4 it answers `Rock::NONE` there.
+  > Terra is the same at 3 and 4 [0165] (also rock-minerals-and-ore.md, which holds the generation number).
+  > - **Old worlds keep the noise land.** `World::new` is the noise land (tests, saves from before the bake); new games use
+  > `World::baked` and `Server::baked` [0043]. A world saved on a v2 map before ADR 0058 moved under its edits (the hash is
+  > unchanged so it is not detected; accepted, v2 was a day old) [0058].
+- 0165's Terra map locks at seed 5, n 256 (v7, v6, v5: `16ee32bb94308b73`, `065e789cbd17a892`, `5bfb7a403005f7d7`): those
+  maps are gone (0470); Luna's `cb20ef2abc8ed3a7` is still locked.
 
 - 0292's (and 0293's) 24 fine erosion steps on the 8 km planet: replaced by 0320's 48, as on every smaller planet (24 left
   the inland a field of undrained lakes); generation 25 to 27 worlds keep their maps.

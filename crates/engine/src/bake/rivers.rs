@@ -22,32 +22,6 @@ pub struct Reach {
     pub flow: f32,
 }
 
-/// A map as version 2 wrote it (rivers without their flow, no lakes: a lake's cells were flats at its level).
-#[derive(Serialize, Deserialize)]
-pub(super) struct V2 {
-    pub version: u32,
-    pub seed: i32,
-    pub n: i32,
-    pub m: u32,
-    pub h: Vec<f32>,
-    pub biome: Vec<u8>,
-    pub spawn: [f64; 3],
-    pub rivers: Vec<(u32, u32, f32)>,
-}
-
-/// A map as version 1 wrote it (no rivers).
-#[derive(Deserialize)]
-pub(super) struct V1 {
-    #[allow(dead_code)]
-    pub version: u32,
-    pub seed: i32,
-    pub n: i32,
-    pub m: u32,
-    pub h: Vec<f32>,
-    pub biome: Vec<u8>,
-    pub spawn: [f64; 3],
-}
-
 /// The drained area of the smallest river, m^2 (`land::Params::river_area_m2`).
 const A0: f32 = 1.5e5;
 /// How far past its half width a bed's bank cuts the ground, metres, at a slope of 1.
@@ -635,20 +609,6 @@ mod tests {
         assert!(beside > 20, "only {beside} cells beside a lake");
     }
 
-    /// A map of version 3 (W3's: lakes are flats, no flows) keeps dry beds: no river or lake water, even where
-    /// a bed by the coast is carved under the sea's level.
-    #[test]
-    fn a_version_3_map_has_dry_beds() {
-        let rivers: Vec<(u32, u32, f32)> = MAP.rivers.iter().map(|r| (r.cell, r.to, r.area)).collect();
-        let v3 = postcard::to_stdvec(&(3u32, MAP.seed, MAP.n, MAP.m, &MAP.h, &MAP.biome, MAP.spawn, rivers, &MAP.climate)).unwrap();
-        let old = Map::from_bytes(&v3).unwrap();
-        let m = old.m as i32;
-        assert!((0..6).all(|f| MAP.wet_near(f, 0, 0, m - 1, m - 1).is_some()), "the version 4 map has water on every face");
-        let wet: Vec<usize> = (0..6).filter(|&f| old.wet_near(f, 0, 0, m - 1, m - 1).is_some()).collect();
-        let cells = (0..6 * m * m).filter(|&c| old.maybe_wet((c / (m * m)) as usize, (c % m) as f64 + 0.5, ((c / m) % m) as f64 + 0.5)).count();
-        assert_eq!((wet, cells), (vec![], 0), "water on a map of version 3");
-    }
-
     /// Two diagonal reaches that cross (a 2 x 2 of cells draining crosswise) would give two beds where they
     /// meet. Steepest descent cannot make one (each diagonal needs the other's end lower); a flat's flood
     /// order could.
@@ -695,12 +655,11 @@ mod tests {
             }
         }
         assert!(cut > tried / 4, "{cut} of {tried} points cut");
-        // the rivers survive the round trip, and a map of version 1 still reads (with none)
+        // the rivers survive the round trip, and a map of version 1 (none) is refused (ADR 0470)
         let back = Map::from_bytes(&map.to_bytes()).unwrap();
         assert_eq!((back.rivers.len(), back.lines.segs.len()), (map.rivers.len(), segs.len()));
         let v1 = postcard::to_stdvec(&(1u32, map.seed, map.n, map.m, &map.h, &map.biome, map.spawn)).unwrap();
-        let old = Map::from_bytes(&v1).unwrap();
-        assert_eq!((old.version, old.rivers.len()), (1, 0));
+        assert!(Map::from_bytes(&v1).is_err());
     }
 
     /// The walk test (worldgen-plan W2): along every river from its spring, the ground of the game's own
