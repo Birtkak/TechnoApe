@@ -30,7 +30,7 @@ impl Server {
 
     pub fn tick(&mut self) {
         engine::zone!("tick");
-        let _laps = engine::prof::laps(); // the Tracy profiler's zones at `lap.mark`s (ADR 0468)
+        let _laps = engine::prof::laps(); // the Tracy profiler's zones at `lap.mark`s (ADR 0469)
         let mut lap = Lap::new();
         if self.live_data && self.tick % TICK_HZ as u64 == 0 {
             self.watch_defs();

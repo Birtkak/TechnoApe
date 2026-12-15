@@ -121,7 +121,7 @@ Alternatives rejected: a minidump (`minidump-writer`) needs a debugger to be rea
 tables' lock) is given up and the thread resumed. Folders are `<UTC time>-freeze-<loop>`; dbghelp is taken under std's
 own backtrace mutex. The beat ends before a loop's closing save and the client's run-end (GIF, sheet).
 
-### The Tracy profiler behind a feature [draft, 2026-12-15]
+### The Tracy profiler behind a feature [0469, 2026-12-15]
 One timeline of the client's frame, the server's tick, the bake and the workers in Tracy (the developer's call,
 2026-12-15, as Minecraft's Spark; under 0463), only in a build with the cargo feature `tracy` (`client`, `server`,
 `engine`): `tracy-client` 0.19.1 (pinned `=`; its C++ client is Tracy 0.15.0, the GUI to use) with only `enable`,

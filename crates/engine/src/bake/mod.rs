@@ -704,7 +704,7 @@ pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64
     use Stage::*;
     check(stages, false).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     crate::zone!("bake");
-    let _laps = crate::prof::laps(); // the Tracy profiler's zones at the `lap`s (ADR 0468)
+    let _laps = crate::prof::laps(); // the Tracy profiler's zones at the `lap`s (ADR 0469)
     assert_eq!(stages[0], Plates, "run_with bakes on plates; a crust without them is `luna::run`");
     let p = &p.on(n);
     let (t, s) = (std::time::Instant::now(), seed as u32 as u64);

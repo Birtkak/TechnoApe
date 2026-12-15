@@ -8,7 +8,7 @@ name = "technoape"
 path = "src/main.rs"
 
 [features]
-# the Tracy profiler's zones (ADR 0468): `cargo build --profile play -p client --features tracy`
+# the Tracy profiler's zones (ADR 0469): `cargo build --profile play -p client --features tracy`
 tracy = ["engine/tracy", "server/tracy"]
 
 [dependencies]

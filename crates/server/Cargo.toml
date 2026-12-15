@@ -16,5 +16,5 @@ postcard.workspace = true
 rayon.workspace = true
 
 [features]
-# the Tracy profiler's zones (ADR 0468): `--features tracy`
+# the Tracy profiler's zones (ADR 0469): `--features tracy`
 tracy = ["engine/tracy"]

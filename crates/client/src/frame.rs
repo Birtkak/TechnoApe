@@ -114,7 +114,7 @@ impl App {
         self.args.0.get("vegetation").and_then(|v| ["few", "normal", "many"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Vegetation)).min(2)
     }
     pub(crate) fn frame(&mut self) {
-        // the Tracy profiler (ADR 0468, `--features tracy`): a frame starts here, its stretches are the `lap!`s
+        // the Tracy profiler (ADR 0469, `--features tracy`): a frame starts here, its stretches are the `lap!`s
         engine::prof::frame_mark();
         engine::zone!("frame");
         // a new world's bake or a server's map done: the game starts again with it

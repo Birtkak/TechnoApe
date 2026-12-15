@@ -1,4 +1,4 @@
-//! The Tracy profiler's hooks (ADR 0468): one timeline of the client's frame, the server's tick, the bake and the
+//! The Tracy profiler's hooks (ADR 0469): one timeline of the client's frame, the server's tick, the bake and the
 //! workers. Only a `--features tracy` build has them; without it every hook below is empty and compiles away.
 //! Tracy's client starts before `main` and, built `ondemand`, records nothing until a Tracy GUI connects.
 
