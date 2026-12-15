@@ -1037,7 +1037,7 @@ volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own 
 is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.
 *Amended 2026-12-03:* furnaces that burn fuel need oxygen as fire does (0311): one does not light under `fire::MIN_O2`
 and chokes when the air round it falls under it, and while it burns near a player it breathes its oxygen out of the
-near gas at its own heat release (`hrr` on its row: the campfire 20 kW, the bloomery 75 kW). One with no open cell
+near gas at its own heat release (`hrr` on its row: the campfire 20 kW (40 kW since 0471), the bloomery 75 kW). One with no open cell
 beside it (packed among others, in a wall) draws the air at rest of its place, its chimney and draught. The electrolyser is exempt by a data flag on its furnace row (`electric = true` in recipes.toml, not a
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
@@ -1289,7 +1289,7 @@ The developer's calls, on `docs/research/multiblocks-and-electricity.md`. **Deci
   burning of what the item stands for, over the world's 300 (`HEAT_PACE` x `LIGHT`: what stored heat holds back runs 300 times
   real), not of its `mass`, which is a hand's weight. A log 37 MJ (a cubic metre of oak), charcoal 17.5 MJ (what charring leaves of
   that log), a coal lump 60 MJ (half a block of coal); a stick 7.4 MJ and tinder 2.8 MJ are taste defaults, their old share of a
-  log. So a log burns 31 min in the campfire (20 kW), 8 in the bloomery and the portable boiler (75 kW), 4 in the blast furnace
+  log. So a log burns 31 min in the campfire (20 kW; 15 min at 40 kW since 0471), 8 in the bloomery and the portable boiler (75 kW), 4 in the blast furnace
   (150 kW), 2 in the steel boiler (300 kW), where every fuel had one time in every fire (a log 40 s). An electric furnace has a
   power too (the electrolyser 75 kW, burning its hearth's fuel). A fire saved burning keeps its seconds.
 - **The water a boiler boils follows its fire's heat** (a block in about 45 s at the steel boiler's full fire), and its steam goes to

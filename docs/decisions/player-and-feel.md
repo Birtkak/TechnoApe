@@ -588,7 +588,7 @@ nothing (`hrr` 0) is no flame to the rays.
   over the feet, the server's (which the core reads), the client's HUD and run line, the bots'. (2) 20 kW (4 to 5 kg of
   wood an hour) is a small fire, under the 1 to 3 kW/m2 a metre off that a fire people warm themselves at gives; the
   campfire is now 40 kW (`hrr`, about 9 kg an hour, 12 kW of light, 0.95 kW/m2 at 1 m), so fuel lasts half as long (a
-  log 15 minutes) and it breathes twice the oxygen. Its flame stays the 1 m cell: Heskestad's height for 40 kW on a
+  log 15 minutes) and it breathes twice the oxygen and puts twice the heat into the near gas. Its flame stays the 1 m cell: Heskestad's height for 40 kW on a
   0.5 m bed is 0.4 m, no taller. The plume's warm air adds little beside the fire (cold air is drawn in to it), as
   before. No fire-only factor.
 - Now, a bare ape, felt at 1.1 m, an hour (felt C / core C): air -16 C: 0.5 m 38.7 / 39.3, 1 m 11.7 / 37.0, 1.6 m

@@ -24,7 +24,7 @@ pub const RAY_REACH: f64 = 48.0;
 pub const FLAME_EPS: f64 = 0.3;
 /// The share of a wood fire's heat release that leaves as radiation (SFPE Handbook, Tewarson: about 0.3 for wood and
 /// most solid fuels; the rest rises with the hot gas). An open furnace's flame radiates no more than this share of its
-/// `hrr`: at `FLAME_EPS` a campfire's cell at 600 C sent out 50 kW of light from a 20 kW fire (now 40 kW: 12 kW).
+/// `hrr`: the campfire's 40 kW sends out 12 kW (at `FLAME_EPS` its cell at 600 C sent out 50 kW, ADR 0471).
 pub const RADIANT_FRACTION: f64 = 0.3;
 /// The faces of a flame's cell standing on the ground that radiate, m2 (its top and four sides).
 pub const FLAME_AREA: f64 = 5.0;
@@ -813,7 +813,7 @@ mod tests {
     }
 
     /// ADR 0251: a burning cooking fire warms who sits by it, its flame seen by the rays at the fire's top heat; out,
-    /// it is a stone like any other. Two metres off it is felt (a 20 kW fire's 6 kW of light: a few degrees), ten off hardly.
+    /// it is a stone like any other. Two metres off it is felt (a 40 kW fire's 12 kW of light: some degrees), ten off hardly.
     #[test]
     fn a_burning_campfire_warms_who_sits_by_it() {
         let mut w = lava_world();

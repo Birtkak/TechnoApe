@@ -220,7 +220,7 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
     assert!(s.gas.closes(), "the gas's ledger");
 }
 
-/// Review of S11: a campfire breathes at its own heat release (about 20 kW, data/recipes.toml), not a spreading
+/// Review of S11: a campfire breathes at its own heat release (40 kW, data/recipes.toml, ADR 0471), not a spreading
 /// fire's 500 kW: in a sealed hut of 4 x 4 x 3 m of air it burns on for five minutes (its air lasts tens of them).
 #[test]
 fn a_campfire_in_a_sealed_hut_burns_for_minutes() {

@@ -125,10 +125,10 @@ pub(crate) struct Sensed {
     pub(crate) cable: Option<Block>,
 }
 
-/// Where the felt temperature is taken for an eye at `eye`: the standing body's middle under it (`world::FELT_AT`, ADR
-/// 0471), as the server takes it.
-fn felt_point(w: &World, eye: DVec3) -> DVec3 {
-    eye - engine::phys::up(w, eye) * (engine::phys::EYE - engine::world::FELT_AT)
+/// Where the felt temperature is taken for an eye at `eye`, `eye_h` over the feet (`App::eye_h`: crouched, seated, lying):
+/// `world::FELT_AT` over the feet (ADR 0471), as the server takes it.
+fn felt_point(w: &World, eye: DVec3, eye_h: f64) -> DVec3 {
+    eye - engine::phys::up(w, eye) * (eye_h - engine::world::FELT_AT)
 }
 
 /// A set of rays begun farther than this from the eye, m, is begun again; a whole set from farther than `FORGET_M`
@@ -472,7 +472,7 @@ impl App {
         // the live air is the home's, where the player stands on it
         let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
-        let body = felt_point(&self.world, p.pos);
+        let body = felt_point(&self.world, p.pos, self.eye_h());
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -521,7 +521,7 @@ impl App {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
-        (Some(self.world.felt(felt_point(&self.world, pos), live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
+        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
 
