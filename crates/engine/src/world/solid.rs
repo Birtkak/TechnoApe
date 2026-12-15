@@ -75,13 +75,14 @@ impl<'a> Solid<'a> {
             None if c.body() == 0 => {
                 let d = b.dir(face, fi, fj);
                 let ap = crate::bake::air::Params::default();
-                let clim = match b.climate_at(face, fi, fj) {
+                let year = b.col_climate(c.face(), c.i(), c.j());
+                let clim = match year {
                     Some((theta, swing, _)) => Some(((theta - ap.cool(over.max(0.0) as f32)) as f64, swing as f64)),
                     None => b.biome_at(face, fi, fj, d).map(crate::sky::biome_climate),
                 };
                 match clim {
                     Some((mean, swing)) => {
-                        let lag = crate::sky::season_lag(b.sea_share(face, fi, fj).unwrap_or(0.0) as f64, a.sky.year);
+                        let lag = crate::sky::season_lag(year.map_or(0.0, |y| y.2) as f64, a.sky.year);
                         crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t - lag), a.sky.hour_angle(a.t, d))
                     }
                     None => ground(),

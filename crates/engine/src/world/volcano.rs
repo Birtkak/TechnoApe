@@ -564,6 +564,29 @@ mod tests {
         assert!(heights(), "the heights, across the scar");
     }
 
+    /// A column's plants where no tile holds them, kept until a scar, and its baked year: both as made afresh.
+    #[test]
+    fn a_columns_plants_and_year_are_kept_as_made() {
+        let w = world(false);
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let cols: Vec<(u8, i32, i32)> = (-24..24).flat_map(|a| (-24..24).map(move |e| (f as u8, i as i32 + a, j as i32 + e))).collect();
+        let made = || cols.iter().map(|&(f, i, j)| b.col_plants_made(f, i, j)).collect::<Vec<_>>();
+        let kept = || cols.iter().map(|&(f, i, j)| b.col_plants(f, i, j)).collect::<Vec<_>>();
+        let before = made();
+        assert!(before.iter().any(|p| !p.is_empty()), "no plant round the spawn");
+        assert_eq!((kept(), kept()), (before.clone(), before.clone()), "made, then kept");
+        b.add_scar(crate::world::Scar { dir: b.spawn, radius: 12.0, depth: 6.0, rim: 1.0 });
+        let after = made();
+        assert_ne!(after, before, "the scar moved no plant");
+        assert_eq!((kept(), kept()), (after.clone(), after), "across the scar");
+        for &(f, i, j) in &cols {
+            let (g, x, y) = (f as usize, i as f64 + 0.5, j as f64 + 0.5);
+            let year = b.climate_at(g, x, y).map(|c| (c.0, c.1, b.sea_share(g, x, y).unwrap_or(0.0)));
+            assert_eq!((b.col_climate(f, i, j), b.col_climate(f, i, j)), (year, year));
+        }
+    }
+
     /// Lava lights what is round it as a lamp block does (lava basics): a lamp at a stored pool's surface beside the
     /// block next to it, in lava's light, and none for water; a live crater's lake, untouched, gives lamps too.
     #[test]
