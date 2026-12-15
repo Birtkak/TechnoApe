@@ -20,15 +20,10 @@ import hashlib, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 # substring; the names to leave to another run; threads)
 # Threads are (tests at once, rayon's workers): a pool of 12 in each of a dozen processes had every small parallel
 # step wait for a worker with no core to run on (an eruption test 162 s alone, 478 s in that crowd).
-SLOW = [(["world::volcano"], [], (3, 4)), (["bake::", "hydro::"], ["world::volcano"], (5, 5))]
-REST = (6, 4)
+SLOW = [(["world::volcano"], [], (2, 3)), (["bake::", "hydro::"], ["world::volcano"], (5, 4))]
+REST = (6, 3)
 # threads a run: the whole is a little over the PC's 12, as the bots mostly wait on their server's clock
-THREADS = {"bot": (12, 2), "client": (2, 1), "studio": (2, 1), "server": (3, 2)}
-for k, v in enumerate(filter(None, os.environ.get("PARTEST_TRY", "").split())):  # TRY
-    a, b = map(int, v.split(","))  # TRY
-    if k < 2: SLOW[k] = (*SLOW[k][:2], (a, b))  # TRY
-    elif k == 2: REST = (a, b)  # TRY
-    else: THREADS[("studio", "server")[k - 3]] = (a, b)  # TRY
+THREADS = {"bot": (12, 2), "client": (2, 1), "studio": (4, 1), "server": (3, 2)}
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 fast = "--fast" in sys.argv[1:]
