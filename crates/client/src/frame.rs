@@ -23,6 +23,9 @@ const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 /// Land nearer than this, m, has its depth drawn before its light, so the light runs once a pixel. Past it the quads
 /// are small and come near to far, so little is lit twice, and drawing them twice cost more than it saved.
 const PREPASS_M: f32 = 100.0;
+/// Looking down steeper than this (the sine) all the land has it: a forest's crowns and the ground under them are about as
+/// far then, near to far does not sort them, and most of what is under was lit first.
+const PREPASS_DOWN: f64 = 0.4;
 
 /// Chunk-table entry `ci`'s `n` quads from quad `first`, as indexed draws over `quad_index` (ADR 0103: four corners
 /// a quad, so the vertex shader runs four times a quad, not six), split at `QUAD_INDEX` quads; `key` sorts them.
@@ -150,7 +153,7 @@ impl App {
         let warm: f64 = a.get("warmup", (10.0 * q).max(3.0));
         let speed: f64 = a.get("speed", 60.0);
         let alt: f64 = a.get("alt", 20.0);
-        let upload_mb: f64 = a.get("upload_mb", 16.0);
+        let upload_mb: f64 = a.get("upload_mb", if self.loaded_at.is_some() { 4.0 } else { 16.0 });
         // film= (bench.rs `Film`): a frame a tick of the film, so the frame thread waits for the next tick here
         let film_fps: f64 = a.get("film_fps", 30.0);
         let filming = a.0.contains_key("film") && self.loaded_at.is_some();
@@ -1352,8 +1355,10 @@ impl App {
         // QUAD_INDEX quads or by the ways they face can reach, the farthest are not drawn: when a view holds over 20,000)
         // near to far, so the depth test drops what is hidden before its fragments trace their rays (ADR 0025, D)
         args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        // those near enough for a depth prepass of their own (`PREPASS_M`)
-        let pre = args.partition_point(|a| a.0 < self.args.get("prepass_m", PREPASS_M)).min(MAX_CHUNKS);
+        // those near enough for their light texels to span pixels (`tl_worth`), and those with a depth prepass of their own:
+        // these, or all of them looking down (`PREPASS_DOWN`)
+        let asks = args.partition_point(|a| a.0 < self.args.get("prepass_m", PREPASS_M)).min(MAX_CHUNKS);
+        let pre = if -p.fwd.dot(self.world.up_at(p.pos)) > self.args.get("prepass_down", PREPASS_DOWN) { args.len().min(MAX_CHUNKS) } else { asks };
         let args: Vec<DrawIndexed> = args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
         cut_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let cut_args: Vec<DrawIndexed> = cut_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
@@ -2365,7 +2370,7 @@ impl App {
                 if tl {
                     // the seen land asks for its light texels, each is lit once, and the lit pass goes on in a pass
                     // of its own (the table's writes done before it reads them)
-                    each(&mut rp, &gpu.land_request_pipeline, IND_LAND, &args[..pre]);
+                    each(&mut rp, &gpu.land_request_pipeline, IND_LAND, &args[..asks]);
                     drop(rp);
                     stamp(&mut enc, 12);
                     {
@@ -2594,6 +2599,12 @@ impl App {
                 gi.gas(&mut rp, true, gas.clone());
             }
             sc_cut!(4);
+            // from over the clouds: no water or glass is shaded where they hide it whole (not with anything drawn after that
+            // tests this depth: the gas, its cells, the outline); `clouds_hide=0` shades it all
+            if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.ghost_n == 0 && self.args.get("clouds_hide", 1) == 1 {
+                gi.clouds_hide(&mut rp);
+                rp.set_bind_group(0, &gpu.bind, &[]);
+            }
             // glass over the water (ADR 0081; shortcut: glass under the water's surface draws over it; when
             // anyone builds under water, sort the two by chunk)
             clear(&mut rp, [&gpu.sea_pipeline, &gpu.water_pipeline, &gpu.glass_pipeline], None);

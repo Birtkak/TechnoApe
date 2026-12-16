@@ -15,6 +15,7 @@ pub mod mars;
 pub mod pictures;
 pub mod rivers;
 pub mod rock;
+mod steps;
 pub mod swamp;
 pub mod ground;
 pub mod volcano;
@@ -677,14 +678,14 @@ impl Progress {
 }
 
 /// The bake's stages in order (the `lap` names of `land::bake` and `life::life`, then `Map::bake`'s own end)
-/// and each one's seconds in the 8 km bake the title makes (seed 4242, play build, 2026-12-12), so the bar moves at
+/// and each one's seconds in the 8 km bake the title makes (seed 4242, play build, 2026-12-12; the erosion 2026-12-16), so the bar moves at
 /// the bake's pace. A lap of another name is passed over.
 const STAGES: [(&str, f32); 15] = [
     ("grid", 0.1),
     ("plates and boundaries", 2.05),
-    ("erosion, coarse", 13.95),
+    ("erosion, coarse", 3.79),
     ("refine", 0.34),
-    ("erosion, fine", 18.6),
+    ("erosion, fine", 7.25),
     ("sea and coast", 0.8),
     ("rivers and lakes", 0.07),
     ("gentle rise", 1.32),
