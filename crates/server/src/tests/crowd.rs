@@ -92,21 +92,24 @@ fn a_crowd_of_stacks_holds_the_tick_and_loses_nothing() {
 /// A crowd half poured goes on from a save as it does unsaved, and alike on every run.
 #[test]
 fn a_crowd_goes_on_from_a_save_alike() {
-    let run = || {
-        let (mut s, links, at) = spot();
-        pour(&mut s, &links, at, 300, 6, false);
-        s
-    };
-    let (mut a, again) = (run(), run());
-    assert_eq!(a.world.rigid.hash(), again.world.rigid.hash(), "two runs alike");
-    assert!(a.world.rigid.awake() > 20, "still pouring: {}", a.world.rigid.awake());
-    let (_tx, rx) = channel();
-    let mut b = Server::from_save(Save::from_bytes(&a.snapshot().to_bytes()).unwrap(), rx);
-    assert_eq!(counted(lying(&a).iter()), counted(lying(&b).iter()));
-    settle(&mut a, 5.0);
-    settle(&mut b, 5.0);
-    let at = |s: &Server| s.world.rigid.list.iter().map(|b| (b.id, b.pos, b.rot, b.loose.map(|l| l.stack))).collect::<Vec<_>>();
-    assert!(at(&a) == at(&b), "the loaded crowd lies elsewhere");
+    // (300 are a crowd; 40 at one point are poured for lying in each other, which the save carries)
+    for (n, more) in [(300, 6), (40, 4)] {
+        let run = || {
+            let (mut s, links, at) = spot();
+            pour(&mut s, &links, at, n, more, false);
+            s
+        };
+        let (mut a, again) = (run(), run());
+        assert_eq!(a.world.rigid.hash(), again.world.rigid.hash(), "two runs alike");
+        assert!(a.world.rigid.awake() > 20, "still pouring: {}", a.world.rigid.awake());
+        let (_tx, rx) = channel();
+        let mut b = Server::from_save(Save::from_bytes(&a.snapshot().to_bytes()).unwrap(), rx);
+        assert_eq!(counted(lying(&a).iter()), counted(lying(&b).iter()));
+        settle(&mut a, 5.0);
+        settle(&mut b, 5.0);
+        let at = |s: &Server| s.world.rigid.list.iter().map(|b| (b.id, b.pos, b.rot, b.loose.map(|l| l.stack))).collect::<Vec<_>>();
+        assert!(at(&a) == at(&b), "the loaded crowd lies elsewhere");
+    }
 }
 
 /// The ground dug from under a crowd's heap lets it down, and nothing goes through the floor.
@@ -133,7 +136,8 @@ fn a_crowds_heap_falls_when_its_floor_is_dug() {
 fn hanging(s: &Server) -> usize {
     let list = &s.world.rigid.list;
     let up = |p: DVec3| phys::up(&s.world, p);
-    list.iter().filter(|b| !BLOCKS.solid(s.world.block(s.world.block_at(b.pos - up(b.pos) * 0.45))) && !list.iter().any(|o| o.id != b.id && o.pos.distance(b.pos) < 0.7 && (o.pos - b.pos).dot(up(b.pos)) < -0.02)).count()
+    let on = |p: DVec3| BLOCKS.solid(s.world.block(s.world.block_at(p))) || list.iter().any(|o| o.loose.is_none() && o.solid(o.to_local(p).floor().as_ivec3()));
+    list.iter().filter(|b| b.loose.is_some() && !on(b.pos - up(b.pos) * 0.45) && !list.iter().any(|o| o.id != b.id && o.pos.distance(b.pos) < 0.7 && (o.pos - b.pos).dot(up(b.pos)) < -0.02)).count()
 }
 
 /// A player who takes what it can from a crowd's heap leaves none of it in the air, and the ledger holds.
@@ -152,4 +156,192 @@ fn a_crowds_heap_comes_down_as_it_is_taken() {
     settle(&mut s, 10.0);
     assert_eq!((s.world.rigid.awake(), hanging(&s)), (0, 0));
     assert_eq!(s.item_ledger(), vec![]);
+}
+
+/// The most contacts a tick the solver may be given for stacks in one place: some 50 ms in the test build.
+const LOAD: u64 = 22_000;
+
+/// `ticks` ticks watched: the most contacts a tick, how many are awake at the end.
+fn watch(s: &mut Server, links: &[Link<ToServer, ToClient>], ticks: usize, what: &str) -> (u64, usize) {
+    let (mut contacts, mut ms) = (0, Vec::new());
+    for _ in 0..ticks {
+        let t0 = std::time::Instant::now();
+        s.tick();
+        ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+        contacts = contacts.max(s.world.rigid.contacts_made);
+        drain(&links[0]);
+    }
+    let (worst, slow) = (ms.iter().copied().fold(0.0, f64::max), ms.iter().filter(|&&m| m > 50.0).count());
+    let awake = s.world.rigid.awake();
+    eprintln!("{what}: worst {worst:.1} ms, mean {:.1}, first second {:.1}, {slow} of {ticks} over 50 ms, {contacts} contacts at most, {awake} awake", ms.iter().sum::<f64>() / ticks as f64, ms.iter().take(20).sum::<f64>() / 20.0);
+    (contacts, awake)
+}
+
+/// `n` stacks of the mix, in the ledger.
+fn some(s: &mut Server, n: usize) -> Vec<Stack> {
+    let all: Vec<Stack> = (0..n).map(mixed).collect();
+    all.iter().for_each(|st| *s.item_made.entry(st.item).or_default() += st.n as i64);
+    all
+}
+
+/// Let go together (as a death or a broken chest does), or each at the very same point, few enough to be no crowd by
+/// their number: the solver's load is held all the same, and they come to rest.
+#[test]
+fn stacks_just_under_a_crowd_hold_the_tick() {
+    let mut bad = Vec::new();
+    for (n, one_point) in [(18, true), (36, true), (48, true), (36, false), (48, false)] {
+        let (mut s, links, at) = spot();
+        let all = some(&mut s, n);
+        if one_point {
+            all.into_iter().for_each(|st| drop(s.lay(at, vec![st], (0, 0))));
+        } else {
+            s.lay(at, all, (0, 0));
+        }
+        let (contacts, awake) = watch(&mut s, &links, 240, &format!("{n} let go {}", if one_point { "at one point" } else { "together" }));
+        if contacts >= LOAD || awake > 0 {
+            bad.push((n, one_point, contacts, awake));
+        }
+        assert_eq!(s.item_ledger(), vec![]);
+    }
+    assert!(bad.is_empty(), "(stacks, at one point, contacts, awake): {bad:?}");
+}
+
+/// A solid body falls on a crowd's heap: what it wakes is not solved stack against stack, and all come to rest.
+#[test]
+fn a_body_dropped_on_a_crowds_heap_holds_the_tick() {
+    let mut bad = Vec::new();
+    for n in [1, 3] {
+        let (mut s, links, at) = spot();
+        pour(&mut s, &links, at, 800, 300, false);
+        let top = s.world.block_centre(Block { pos: at.pos + glam::IVec3::Z * 4, ..at });
+        let (turn, _) = engine::rigid::cell_turn(&s.world, at);
+        s.world.rigid.spawn(glam::IVec3::splat(n), vec![BLOCKS.id("stone"); (n * n * n) as usize], top, turn, false);
+        let (contacts, awake) = watch(&mut s, &links, 240, &format!("a {n} m body on 800"));
+        if contacts >= LOAD || awake > 0 || hanging(&s) > 0 {
+            bad.push((n, contacts, awake, hanging(&s)));
+        }
+        assert_eq!(s.item_ledger(), vec![]);
+    }
+    assert!(bad.is_empty(), "(body, contacts, awake, hanging): {bad:?}");
+}
+
+/// A heap thinned to less than a crowd and woken is still stacks lying in each other.
+#[test]
+fn a_thinned_heap_holds_the_tick() {
+    let (mut s, links, at) = spot();
+    pour(&mut s, &links, at, 400, 300, false);
+    let mid = s.world.rigid.list.iter().map(|b| b.pos).sum::<DVec3>() / 400.0;
+    let mut by: Vec<(f64, u32)> = s.world.rigid.list.iter().map(|b| (b.pos.distance(mid), b.id)).collect();
+    by.sort_by(|a, b| a.0.total_cmp(&b.0));
+    by[48..].iter().for_each(|x| drop(s.world.rigid.remove(x.1)));
+    let mut r = std::mem::take(&mut s.world.rigid);
+    let cell = s.world.block_at(mid);
+    (-2..=2).for_each(|z| r.wake_near(&s.world, Block { pos: cell.pos + glam::IVec3::Z * z, ..cell }));
+    s.world.rigid = r;
+    assert!(s.world.rigid.awake() > 40, "woken");
+    let (contacts, awake) = watch(&mut s, &links, 240, "400 thinned to 48");
+    assert!(contacts < LOAD, "{contacts} contacts");
+    assert_eq!((awake, hanging(&s)), (0, 0));
+}
+
+/// A room of one cell whose four walls leave the cells diagonally below open: no stack tries for ever to slide there.
+#[test]
+fn a_crowd_in_a_room_with_open_diagonals_sleeps() {
+    for n in [30, 60, 100] {
+        let (mut s, links, at) = spot();
+        let stone = BLOCKS.id("stone");
+        let cell = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
+        s.world.set_block(Block { pos: cell.pos - glam::IVec3::Z, ..cell }, stone);
+        for z in 0..3 {
+            for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                s.world.set_block(Block { pos: cell.pos + glam::IVec3::new(x, y, z), ..cell }, stone);
+            }
+        }
+        for st in some(&mut s, n) {
+            s.lay(cell, vec![st], (0, 0));
+        }
+        let (contacts, awake) = watch(&mut s, &links, 300, &format!("{n} in a room"));
+        assert!(contacts < LOAD, "{contacts} contacts");
+        assert_eq!(awake, 0, "{n} in a room");
+        assert!(loose_at(&s).iter().all(|(_, b, _)| (b.pos.x, b.pos.y) == (cell.pos.x, cell.pos.y)), "none through a wall");
+    }
+}
+
+/// A dig in the cellar leaves a small pile on the floor over it asleep, as before there were crowds.
+#[test]
+fn an_edit_under_a_floor_lets_the_pile_on_it_sleep() {
+    let (mut s, links, at) = spot();
+    let floor = Block { pos: at.pos + glam::IVec3::Z * 2, ..at };
+    for (x, y) in (-3..=3).flat_map(|x| (-3..=3).map(move |y| (x, y))) {
+        s.world.set_block(Block { pos: floor.pos + glam::IVec3::new(x, y, 0), ..floor }, BLOCKS.id("stone"));
+    }
+    let all = some(&mut s, 10);
+    s.lay(Block { pos: floor.pos + glam::IVec3::Z, ..floor }, all, (0, 0));
+    assert_eq!(watch(&mut s, &links, 200, "a small pile").1, 0);
+    let mut r = std::mem::take(&mut s.world.rigid);
+    r.wake_near(&s.world, Block { pos: at.pos - glam::IVec3::Z * 3, ..at });
+    assert_eq!(r.awake(), 0, "the pile upstairs woke");
+}
+
+/// Stacks taken from a crowd's heap by whatever takes them (a belt, a command), and a ship that leaves from under one:
+/// nothing is left in the air.
+#[test]
+fn nothing_hangs_when_stacks_or_a_ship_are_taken_from_under() {
+    let (mut s, links, at) = spot();
+    pour(&mut s, &links, at, 800, 300, false);
+    let mid = s.world.rigid.list.iter().map(|b| b.pos).sum::<DVec3>() / 800.0;
+    let low: Vec<u32> = s.world.rigid.list.iter().filter(|b| {
+        let cell = s.world.block_at(b.pos - phys::up(&s.world, b.pos) * 0.35);
+        b.pos.distance(mid) < 2.0 && BLOCKS.solid(s.world.block(cell))
+    }).map(|b| b.id).collect();
+    assert!(low.len() > 50, "{}", low.len());
+    low.iter().for_each(|&id| drop(s.world.rigid.remove(id)));
+    assert_eq!(watch(&mut s, &links, 240, "a hole in 800").1, 0);
+    assert_eq!(hanging(&s), 0, "after the removal");
+
+    let (mut s, links, at) = spot();
+    let deck = s.world.block_centre(Block { pos: at.pos + glam::IVec3::Z * 5, ..at });
+    let (turn, _) = engine::rigid::cell_turn(&s.world, at);
+    let ship = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], deck, turn, false);
+    s.world.rigid.get_mut(ship).unwrap().asleep = true;
+    for st in some(&mut s, 80) {
+        s.lay(Block { pos: at.pos + glam::IVec3::Z * 6, ..at }, vec![st], (0, 0));
+    }
+    watch(&mut s, &links, 120, "80 on a deck");
+    let b = s.world.rigid.get_mut(ship).unwrap();
+    (b.asleep, b.pos) = (false, b.pos + turn * DVec3::X * 10.0);
+    assert_eq!(watch(&mut s, &links, 240, "80 left by their ship").1, 0);
+    assert_eq!(hanging(&s), 0, "after the ship left");
+    assert_eq!(s.item_ledger(), vec![]);
+}
+
+/// What a step costs with one stack awake and many asleep far apart, to read (finding 6 of the review).
+#[test]
+#[ignore = "a measure, not a check"]
+fn field_cost() {
+    let (mut s, _links, at) = spot();
+    s.lay(at, (0..5000).map(mixed).collect(), (0, 0));
+    let c = s.world.bodies[0].centre;
+    for (k, b) in s.world.rigid.list.iter_mut().enumerate() {
+        let d = DVec3::new((k % 71) as f64 * 2.0, (k / 71) as f64 * 2.0, 0.0);
+        (b.pos, b.v, b.asleep) = (c + DVec3::Z * (c.length() + 5000.0) + d, DVec3::ZERO, true);
+    }
+    let up = DVec3::Z * 400.0;
+    for what in ["5000 asleep", "and a heap of 60"] {
+        for _ in 0..3 {
+            let b = &mut s.world.rigid.list[0];
+            (b.asleep, b.v) = (false, up);
+            let t0 = std::time::Instant::now();
+            for _ in 0..20 {
+                let mut r = std::mem::take(&mut s.world.rigid);
+                r.list[0].asleep = false;
+                r.tick(&s.world);
+                s.world.rigid = r;
+            }
+            eprintln!("{what}: {:.1} ms a tick", t0.elapsed().as_secs_f64() * 50.0);
+        }
+        for (k, b) in s.world.rigid.list.iter_mut().rev().take(60).enumerate() {
+            b.pos = c + DVec3::Z * (c.length() + 5200.0) + DVec3::new((k % 5) as f64, (k / 5 % 4) as f64, (k / 20) as f64) * 0.3;
+        }
+    }
 }

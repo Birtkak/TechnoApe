@@ -840,9 +840,7 @@ impl Server {
                     c.inv_dirty = true;
                     l.stack.n = left;
                     if left == 0 {
-                        let mut rigid = std::mem::take(&mut world.rigid);
-                        rigid.take(world, id);
-                        world.rigid = rigid;
+                        world.rigid.remove(id);
                     } else {
                         world.rigid.changed(id);
                     }
