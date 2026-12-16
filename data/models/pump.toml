@@ -1,5 +1,5 @@
 # A draft pump (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a copper body in bronze trim on a dark bed, a grey head with a glass front, a bronze wheel turning behind it); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a copper body in bronze trim on a dark bed, a grey head open in front, a bronze wheel turning in it); made by tools/paint_machines.py.
 colours = ["copper"]
 
 [[part]]
@@ -60,19 +60,14 @@ size = [4, 14, 4]
 uv = [106, 53]
 
 [[part.boxes]]
-at = [1.7, 5.0, 8.0]
-size = [0, 19, 16]
-uv = [122, 53]
-
-[[part.boxes]]
 at = [9.0, 9.0, 0.0]
 size = [14, 14, 6]
-uv = [154, 53]
+uv = [122, 53]
 
 [[part.boxes]]
 at = [9.0, 9.0, 26.0]
 size = [14, 14, 6]
-uv = [154, 53]
+uv = [122, 53]
 
 [[part]]
 name = "shaft"
@@ -85,47 +80,47 @@ voxels = "."
 [[part.boxes]]
 at = [3.0, 12.53, 14.47]
 size = [28, 7, 3]
-uv = [194, 53]
+uv = [162, 53]
 
 [[part.boxes]]
 at = [3.002, 14.53, 12.47]
 size = [28, 3, 7]
-uv = [0, 88]
+uv = [0, 78]
 
 [[part.boxes]]
 at = [3.004, 12.53, 14.47]
 size = [28, 7, 3]
 turn = [45.0, 0.0, 0.0]
-uv = [194, 53]
+uv = [162, 53]
 
 [[part.boxes]]
 at = [3.006, 14.53, 12.47]
 size = [28, 3, 7]
 turn = [45.0, 0.0, 0.0]
-uv = [0, 88]
+uv = [0, 78]
 
 [[part.boxes]]
 at = [5.0, 14.0, 8.0]
 size = [4, 4, 16]
-uv = [70, 88]
+uv = [70, 78]
 
 [[part.boxes]]
 at = [5.0, 14.0, 8.0]
 size = [4, 4, 16]
 turn = [45.0, 0.0, 0.0]
-uv = [70, 88]
+uv = [70, 78]
 
 [[part.boxes]]
 at = [5.0, 14.0, 8.0]
 size = [4, 4, 16]
 turn = [90.0, 0.0, 0.0]
-uv = [70, 88]
+uv = [70, 78]
 
 [[part.boxes]]
 at = [5.0, 14.0, 8.0]
 size = [4, 4, 16]
 turn = [135.0, 0.0, 0.0]
-uv = [70, 88]
+uv = [70, 78]
 
 [[part]]
 name = "link-z"
@@ -138,18 +133,18 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [110, 88]
+uv = [110, 78]
 
 [[part.boxes]]
 at = [0.5, 10.5, 10.5]
 size = [3, 11, 11]
-uv = [122, 88]
+uv = [122, 78]
 
 [[part.boxes]]
 at = [0.3, 10.5, 10.5]
 size = [3, 11, 11]
 turn = [45.0, 0.0, 0.0]
-uv = [122, 88]
+uv = [122, 78]
 
 [[part]]
 name = "link+z"
@@ -162,18 +157,18 @@ voxels = "."
 [[part.boxes]]
 at = [31.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [150, 88]
+uv = [150, 78]
 
 [[part.boxes]]
 at = [28.5, 10.5, 10.5]
 size = [3, 11, 11]
-uv = [122, 88]
+uv = [122, 78]
 
 [[part.boxes]]
 at = [28.3, 10.5, 10.5]
 size = [3, 11, 11]
 turn = [45.0, 0.0, 0.0]
-uv = [122, 88]
+uv = [122, 78]
 
 # working: it turns while its shaft does (the server's `ToClient::Turning`)
 [[clip]]

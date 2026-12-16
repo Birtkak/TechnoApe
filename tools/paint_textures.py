@@ -521,35 +521,28 @@ def lamp(rng, r):
 
 
 def riveted(rng, r, v=0):
-    """One steel plate a face: a calm grain, a lit top and left edge, a dark foot and right, a seam across
-    the middle with a lit lip, and rivets at its corners and along the seam, each a light head over its shadow.
-    Three variants: clean, sooty along the foot, and worn with bare scratches; a special part uses the clean one."""
-    c = grain(rng, r, "sm", (0.45, 0.55), 8, 0.25)
-    for x in range(N):
-        put(c, x, 0, r["l"])
-        put(c, 0, x, r["l"])
-        put(c, x, N - 1, r["d"])
-        put(c, N - 1, x, r["d"])
-    for x in range(1, N - 1):
-        put(c, x, 8, r["d"])
-        put(c, x, 7, r["l"])
-    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12), (3, 8), (12, 8)):
-        put(c, x, y, r["L"])
-        put(c, x + 1, y, r["l"])
-        put(c, x, y + 1, r["s"])
-        put(c, x + 1, y + 1, r["d"])
-    if v == 1:  # soot gathering along the foot and one corner
-        for x, y in ((2, 14), (3, 13), (4, 14), (5, 13), (6, 14), (11, 2), (12, 2), (13, 3)):
-            put(c, x, y, r["d"])
-        for x in range(1, 7):
-            put(c, x, 15, r["d"])
-    elif v == 2:  # worn: a bare scratch and a rivet pulled out
-        for x, y in ((5, 7), (6, 6), (7, 6), (8, 5), (9, 4), (10, 4)):
-            put(c, x, y, r["L"])
-        for x, y in ((6, 7), (7, 7), (8, 6), (9, 5)):
-            put(c, x, y, r["l"])
-        put(c, 12, 8, r["d"])
-        put(c, 13, 8, r["d"])
+    """One steel plate a face (the developer's references, 2026-12-16; ADR 0477): a lit edge over a dark joint, a frame a pixel wide round a
+    calm plate, and dark rivets inside it, two each way from every corner. Three variants, told apart by a worn pixel or two only: a wall of them is one machine."""
+    c = np.full((N, N), r["m"], dtype=object)
+    for y in range(2, N - 2):
+        for x in range(2, N - 2):
+            c[y, x] = r["s"] if y > 9 and rng.random() < (y - 8) / 40 else r["m"]
+    for k in range(N):
+        put(c, k, 0, r["l"])
+        put(c, 0, k, r["l"])
+    for k in range(N):
+        put(c, k, N - 1, r["d"])
+        put(c, N - 1, k, r["d"])
+    for k in range(1, N - 1):
+        put(c, k, N - 2, r["s"])
+        put(c, N - 2, k, r["s"])
+    for k in range(2, N - 2):
+        put(c, k, 2, r["l"])
+        put(c, 2, k, r["l"])
+    for x, y in [(x, y) for x in (4, 6, 9, 11) for y in (4, 6, 9, 11) if 4 in (x, y) or 11 in (x, y)]:
+        put(c, x, y, r["d"])
+    for x, y in (((9, 2), (12, 6)), ((2, 9), (8, 9), (9, 8)), ((6, 2), (5, 12)))[v]:
+        put(c, x, y, r["m"] if c[y, x] == r["l"] else r["l"])
     return c
 
 
@@ -2413,8 +2406,19 @@ def build(pal, blocks):
                     spoke = abs(x - y) < 1.2 or abs(x + y - 15) < 1.2
                     c[y, x] = fly["d"] if d > 6 else fly["l"] if d > 4.4 else gold["m"] if d < 1.8 else fly["m"] if spoke else fly["d"]
         return c
-    tex("electric flywheel", 1, rotor)
-    tex("electric flywheel_top", 1, lambda g, v: riveted(g, fly))
+    casing_r, bronze_r = R("boiler casing"), R("bronze")
+
+    def wheel(g, v):
+        """A steel wheel in a hatch's frame on a casing (ADR 0477): its copper coil round it, a bronze hub in it."""
+        c = riveted(g, casing_r)
+        for y in range(1, 15):
+            for x in range(1, 15):
+                ring = min(x - 1, 14 - x, y - 1, 14 - y)
+                r = np.hypot(x - 7.5, y - 7.5)
+                c[y, x] = casing_r["L" if x == 1 or y == 1 else "l"] if ring == 0 else casing_r["d"] if ring == 1 or r > 5.6 else (bronze_r["l"] if (x + y) % 2 else bronze_r["s"]) if r > 4.4 else casing_r["d"] if r > 3.7 else bronze_r["l"] if r < 1.2 else casing_r["l" if abs(x - 7.5) < 1 or abs(y - 7.5) < 1 else "m"]
+        return c
+    tex("electric flywheel", 1, wheel)
+    tex("electric flywheel_top", 1, lambda g, v: riveted(g, casing_r))
     es, wet = R("steel"), R("cell water", [0.25, 0.55, 0.78])
 
     def electrolyser(g, v):

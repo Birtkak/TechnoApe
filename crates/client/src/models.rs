@@ -300,14 +300,14 @@ impl Loaded {
             for b in p.boxes.iter().filter(|_| paint.is_some()) {
                 // a box over `TILE` px a side drawn in tiles of it, each moved to its place (ADR 0323): the quad's
                 // corner has 6 bits
-                let mut tiles: std::collections::BTreeMap<[u8; 3], Vec<[u32; 4]>> = Default::default();
+                let mut tiles: std::collections::BTreeMap<[u8; 3], Vec<_>> = Default::default();
                 for (q, c) in b.pixel_quads(paint.unwrap()) {
                     let t = q.at.map(|v| v / engine::models::TILE as u8);
                     let at = [0, 1, 2].map(|a| q.at[a] - t[a] * engine::models::TILE as u8);
-                    tiles.entry(t).or_default().push(pack(&engine::models::Quad { at, ..q }, c));
+                    tiles.entry(t).or_default().push((engine::models::Quad { at, ..q }, c));
                 }
                 for (t, qs) in tiles {
-                    quads.push(qs);
+                    quads.push(engine::models::Bx::merged(qs).iter().map(|(q, c)| pack(q, *c)).collect());
                     boxes.push((i, b.frame() * Mat4::from_translation(Vec3::from(t.map(|v| (v as u32 * engine::models::TILE) as f32)))));
                 }
             }
@@ -3424,7 +3424,7 @@ want {want:?}");
         assert_eq!(l.name, "held:granite");
         assert!(l.painted_item());
         assert_eq!(l.quads.len(), 2, "its one empty voxel part, then its painted box");
-        assert_eq!(l.quads[1].len(), 6 * 16 * 16, "six faces, a quad a texel");
+        assert_eq!(l.quads[1].iter().map(|q| (q[1] & 63) * (q[1] >> 6 & 63)).sum::<u32>(), 6 * 16 * 16, "six faces, every texel once (neighbours of one colour are one quad)");
         let dirs: std::collections::BTreeSet<u32> = l.quads[1].iter().map(|q| q[0] >> 18 & 7).collect();
         assert_eq!(dirs, (0..6).collect(), "all six faces");
         assert!((l.bounds[0] - Vec3::splat(0.25)).length() < 1e-6 && (l.bounds[1] - Vec3::splat(0.75)).length() < 1e-6, "half a metre, centred in its cell: {:?}", l.bounds);
@@ -3432,10 +3432,10 @@ want {want:?}");
         assert_eq!(l.model.item, Some(BLOCK_M));
         // the top's texels on the top face, the side's on a side
         let rgba = |c: [u8; 4]| u32::from_le_bytes(c);
-        let face = |dir: u32| l.quads[1].iter().find(|q| q[0] >> 18 & 7 == dir).copied().unwrap();
-        assert_eq!(face(2)[2], rgba(top[0]), "the top's first texel on +y");
-        assert_eq!(face(0)[2], rgba(side[0]), "the side's first texel on +x");
-        assert_eq!(face(1)[2], rgba(side[0]), "on -x too");
+        let has = |dir: u32, c: [u8; 4]| l.quads[1].iter().any(|q| q[0] >> 18 & 7 == dir && q[2] == rgba(c));
+        assert!(has(2, top[0]), "the top's first texel on +y");
+        assert!(has(0, side[0]), "the side's first texel on +x");
+        assert!(has(1, side[0]), "on -x too");
         // and what a block's name is
         assert!(block_in_hand("granite"), "a block with no model of its own");
         assert!(!block_in_hand("flint"), "a painted item, not a block");
