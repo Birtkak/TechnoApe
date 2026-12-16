@@ -20,7 +20,7 @@ import hashlib, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 # substring; the names to leave to another run; threads)
 # Threads are (tests at once, rayon's workers): a pool of 12 in each of a dozen processes had every small parallel
 # step wait for a worker with no core to run on (an eruption test 162 s alone, 478 s in that crowd).
-SLOW = [(["world::volcano"], [], (2, 3)), (["bake::", "hydro::"], ["world::volcano"], (5, 4))]
+SLOW = [(["world::volcano"], [], (2, 3)), (["bake::air", "bake::land", "bake::rivers", "hydro::"], [], (5, 4))]
 REST = (6, 3)
 # threads a run: the whole is a little over the PC's 12, as the bots mostly wait on their server's clock
 THREADS = {"bot": (12, 2), "client": (2, 1), "studio": (4, 1), "server": (3, 2)}
