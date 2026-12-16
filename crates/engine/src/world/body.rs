@@ -173,9 +173,8 @@ impl Body {
         // place, its height stays in layers (near a corner a tube was a third as wide as it was high; the review
         // of generation 13). The old grid's caves are as they were, to the bit.
         if self.warp != 0.0 {
-            for c in &mut caves {
-                c.r /= self.col_m(c.face as usize, c.at.x, c.at.y);
-            }
+            use rayon::prelude::*;
+            caves.par_iter_mut().with_min_len(1024).for_each(|c| c.r /= self.col_m(c.face as usize, c.at.x, c.at.y));
         }
         self.set_caves(caves);
         if laps {
@@ -1281,39 +1280,11 @@ impl Body {
                 }
             }
         }
-        // each cave's spans into its columns' footprints (a span needs |i + 0.5 - x| < r: inside `cells`' square,
-        // and inside the footprints `cave_tiles` gives it), then each column's merged
-        let mut cols: FxMap<(u8, i32, i32), Vec<(u16, i32, i32)>> = FxMap::default();
-        for c in &caves {
-            let r = c.r.ceil() as i32 + 1;
-            let (ci, cj) = (c.at.x.floor() as i32, c.at.y.floor() as i32);
-            for (i, j) in (ci - r..=ci + r).flat_map(|i| (cj - r..=cj + r).map(move |j| (i, j))) {
-                if let Some((lo, hi)) = c.span(i, j) {
-                    let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
-                    cols.entry((c.face, x, y)).or_default().push((((i - x * CS) + (j - y * CS) * CS) as u16, lo, hi));
-                }
-            }
-        }
-        self.cave_cols = cols
-            .into_iter()
-            .map(|(k, mut v)| {
-                v.sort_unstable();
-                let mut t = CaveCols::default();
-                for (col, lo, hi) in v {
-                    match t.spans.last_mut() {
-                        Some(last) if t.cols.last().is_some_and(|c| c.0 == col) && lo <= last.1 => last.1 = last.1.max(hi),
-                        _ => {
-                            if t.cols.last().is_none_or(|c| c.0 != col) {
-                                t.cols.push((col, t.spans.len() as u32));
-                            }
-                            t.spans.push((lo, hi));
-                        }
-                    }
-                }
-                t.cols.push((u16::MAX, t.spans.len() as u32));
-                (k, t)
-            })
-            .collect();
+        // each footprint's columns' spans of the caves that reach it, merged: footprint by footprint on the pool (a span
+        // needs |i + 0.5 - x| < r: inside the footprints `cave_tiles` gives it)
+        use rayon::prelude::*;
+        let tiles: Vec<_> = self.cave_tiles.iter().collect();
+        self.cave_cols = tiles.into_par_iter().filter_map(|(&k, on)| Some((k, CaveCols::of(k.1, k.2, on.iter().map(|&c| &caves[c as usize]))?))).collect::<Vec<_>>().into_iter().collect();
         self.caves = caves;
     }
     /// Puts these ore bodies in the ground, in place of any before.
