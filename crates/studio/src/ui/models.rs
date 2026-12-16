@@ -91,9 +91,9 @@ impl MDoc {
 
 const NO_PAINT: Img = Img { w: 0, h: 0, px: vec![] };
 
-/// The unsaved models as files for the recovery set (`recover.rs`): `<name>.toml` and the text a save writes.
-fn kept(docs: &BTreeMap<String, MDoc>) -> Vec<(String, Vec<u8>)> {
-    docs.iter().filter(|(_, d)| d.dirty()).map(|(n, d)| (format!("{n}.toml"), d.text().into_bytes())).collect()
+/// The unsaved models (`dirty`) as files for the recovery set (`recover.rs`): `<name>.toml` and the text a save writes.
+fn kept(docs: &BTreeMap<String, MDoc>, dirty: impl Fn(&str, &MDoc) -> bool) -> Vec<(String, Vec<u8>)> {
+    docs.iter().filter(|(n, d)| dirty(n, d)).map(|(n, d)| (format!("{n}.toml"), d.text().into_bytes())).collect()
 }
 
 /// Of what a crash left, what is not the file as saved (that much is offered back).
@@ -215,6 +215,10 @@ fn shown(cache: &Shown, open: Option<&str>, n: &str, d: &MDoc) -> (Img, bool) {
 }
 
 impl Models {
+    /// Whether a model is unsaved, by the file list's cache: all 600 written out to text took 0.3 s, five times a start.
+    fn is_dirty(&self, n: &str, d: &MDoc) -> bool {
+        shown(&self.shown, self.open.as_deref(), n, d).1
+    }
     pub fn new(app: &App) -> Models {
         let at = |i: usize| app.pal.colours.get(i).or(app.pal.colours.first()).map_or([128; 3], |c| c.rgb);
         let mut docs = BTreeMap::new();
@@ -1626,10 +1630,10 @@ impl Page for Models {
     }
 
     fn unsaved(&self) -> Vec<String> {
-        self.docs.iter().filter(|(_, d)| d.dirty()).map(|(n, _)| format!("{n}.toml")).collect()
+        self.docs.iter().filter(|(n, d)| self.is_dirty(n, d)).map(|(n, _)| format!("{n}.toml")).collect()
     }
     fn unsaved_count(&self) -> usize {
-        self.docs.iter().filter(|(n, d)| shown(&self.shown, self.open.as_deref(), n, d).1).count()
+        self.docs.iter().filter(|(n, d)| self.is_dirty(n, d)).count()
     }
 
     fn save_all(&mut self, app: &mut App) {
@@ -1642,7 +1646,7 @@ impl Page for Models {
     }
 
     fn kept(&self) -> Option<Vec<(String, Vec<u8>)>> {
-        Some(kept(&self.docs))
+        Some(kept(&self.docs, |n, d| self.is_dirty(n, d)))
     }
     fn unsaved_of(&self, files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
         left(&self.docs, files)
@@ -1718,17 +1722,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let open = || BTreeMap::from([("furnace".to_string(), MDoc::load("furnace", FURNACE, &pal()).unwrap())]);
         let mut docs = open();
-        assert!(kept(&docs).is_empty(), "nothing unsaved yet");
+        // (unsaved by the list's cache, as the page asks it, the model not open)
+        let (cache, next) = (Shown::default(), Shown::default());
+        assert!(kept(&docs, |n, d| shown(&cache, None, n, d).1).is_empty(), "nothing unsaved yet");
         // an edit, and a new model never saved
         let d = docs.get_mut("furnace").unwrap();
+        d.hist.push((d.m.clone(), d.life.clone(), d.paint.clone()), "Edit");
         d.m.parts[0].pivot = [3.0, 0.0, 4.0];
+        d.rev += 1;
         let edited = d.text();
         assert!(d.dirty());
         let m = d.m.clone();
         docs.insert("post".into(), MDoc { m, life: Life::default(), hist: History::default(), saved: None, rev: 0, old: String::new(), paint: NO_PAINT, paint_saved: None, paint_refused: None });
         let t0 = Instant::now();
         let mut r = Recovery::new(&root, "models", Duration::from_secs(3));
-        assert!(r.keep(t0, || kept(&docs)));
+        assert!(r.keep(t0, || kept(&docs, |n, d| shown(&cache, None, n, d).1)));
         // a crash: the next start opens the files as saved and finds the set
         let mut again = open();
         let back = left(&again, Recovery::new(&root, "models", Duration::from_secs(3)).left());
@@ -1740,11 +1748,12 @@ mod tests {
         assert!(again["post"].saved.is_none(), "a new model stays new");
         // what is the file as saved is not offered
         assert!(left(&open(), vec![("furnace.toml".into(), open()["furnace"].text().into_bytes())]).is_empty(), "the file as saved is not offered");
+        assert_eq!(kept(&again, |n, d| shown(&next, None, n, d).1).len(), 2, "what came back is unsaved");
         // saved (as `save` marks it): nothing kept, the set is cleared
         for d in again.values_mut() {
             d.saved = Some(d.text());
         }
-        assert!(r.keep(t0 + Duration::from_secs(4), || kept(&again)));
+        assert!(r.keep(t0 + Duration::from_secs(4), || kept(&again, |n, d| shown(&next, None, n, d).1)));
         assert!(Recovery::new(&root, "models", Duration::from_secs(3)).left().is_empty(), "cleared on save");
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -564,6 +564,53 @@ mod tests {
         assert!(heights(), "the heights, across the scar");
     }
 
+    /// A column's plants where no tile holds them, kept until a scar, and its baked year: both as made afresh.
+    #[test]
+    fn a_columns_plants_and_year_are_kept_as_made() {
+        let w = world(false);
+        let b = w.bodies[0].clone();
+        assert!(b.tiles.plants.lock().unwrap().is_empty(), "plants looked at for the spawn, before the caves, were kept");
+        let (f, i, j) = b.locate(b.spawn);
+        let cols: Vec<(u8, i32, i32)> = (-24..24).flat_map(|a| (-24..24).map(move |e| (f as u8, i as i32 + a, j as i32 + e))).collect();
+        let made = || cols.iter().map(|&(f, i, j)| b.col_plants_made(f, i, j)).collect::<Vec<_>>();
+        let kept = || cols.iter().map(|&(f, i, j)| b.col_plants(f, i, j)).collect::<Vec<_>>();
+        let before = made();
+        assert!(before.iter().any(|p| !p.is_empty()), "no plant round the spawn");
+        assert_eq!((kept(), kept()), (before.clone(), before.clone()), "made, then kept");
+        assert!(cols.iter().all(|c| b.tiles.plants.lock().unwrap().contains_key(c)), "a column's plants were not kept");
+        b.add_scar(crate::world::Scar { dir: b.spawn, radius: 12.0, depth: 6.0, rim: 1.0 });
+        let after = made();
+        assert_ne!(after, before, "the scar moved no plant");
+        assert_eq!((kept(), kept()), (after.clone(), after), "across the scar");
+        for &(f, i, j) in &cols {
+            let (g, x, y) = (f as usize, i as f64 + 0.5, j as f64 + 0.5);
+            let year = b.climate_at(g, x, y).map(|c| (c.0, c.1, b.sea_share(g, x, y).unwrap_or(0.0)));
+            assert_eq!((b.col_climate(f, i, j), b.col_climate(f, i, j)), (year, year));
+        }
+    }
+
+    /// Plants made while a scar is landing, from a tree's spot it has not dropped yet, are not kept: the epoch moves once
+    /// more after the spots are gone (`reshaped`).
+    #[test]
+    fn plants_made_while_a_scar_lands_are_not_kept() {
+        let w = world(false);
+        let b = w.bodies[0].clone();
+        let before = b.scar_epoch();
+        std::thread::scope(|s| {
+            // the scar stops at the spots, its epoch already moved
+            let spots = b.baked.as_ref().unwrap().spots.lock().unwrap();
+            let scar = s.spawn(|| b.add_scar(crate::world::Scar { dir: b.spawn, radius: 12.0, depth: 6.0, rim: 1.0 }));
+            while b.scar_epoch() == before {
+                assert!(!scar.is_finished(), "the scar landed without moving the epoch");
+                std::thread::yield_now();
+            }
+            let asked = b.scar_epoch();
+            drop(spots);
+            scar.join().unwrap();
+            assert_ne!(b.scar_epoch(), asked, "`col_plants` would keep what it made from a spot of before the scar");
+        });
+    }
+
     /// Lava lights what is round it as a lamp block does (lava basics): a lamp at a stored pool's surface beside the
     /// block next to it, in lava's light, and none for water; a live crater's lake, untouched, gives lamps too.
     #[test]
