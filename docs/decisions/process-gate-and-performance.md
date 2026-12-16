@@ -200,7 +200,8 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
 
 ## Speed rules that hold
 
-- **mimalloc is the global allocator** (client, server, bot); a C dependency built by `cc` [0012].
+- **mimalloc is the global allocator** (client, server, bot); a C dependency built by `cc` [0012]. In the client
+  it keeps what is freed (`keep_freed`, purge delay -1): its purge each second held the frame thread up to 17 ms [2026-12-16].
 - **One terrain lookup per column** in `phys::blocked` and **Fx hasher** for `World::edits` [0012].
 - **Rayon workers run below normal priority** (`low_workers=0` turns it off); the frame thread is not raised above normal
   (no gain under load) [0012].
@@ -225,7 +226,8 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
   the old way, which is the tests' reference [2026-12-08].
 - **What cannot be seen is not sent to the GPU** [2026-12-08]: a chunk's quads are grouped by the six ways they face and
   the groups that look away from the camera are left out (`Facing`, worked out by the mesh job; `facing=0` draws them);
-  only land within 100 m has a depth prepass (`PREPASS_M`); the low plants, last in a chunk's still quads, are drawn and
+  only land within 100 m has a depth prepass (`PREPASS_M`), all of it looking steeply down (`PREPASS_DOWN`, 2026-12-16); water
+  under whole cloud is not shaded (`clouds_hide=0` shades it); the low plants, last in a chunk's still quads, are drawn and
   put in its BLAS only within their reach.
 - **A buffer for what most worlds use little of starts small and grows** [2026-12-08]: the map's pictures, the wind seas, the
   2D layer, the gas overlay. `gpu_list=1` on a run lists what holds the graphics memory, by name.
