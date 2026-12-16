@@ -110,11 +110,15 @@ impl Bake {
 /// share nothing, and the home's erosion keeps a few of the threads busy while the others bake on the rest (the 8 km
 /// world's Luna, Mars and Callisto took 25 s after Terra's 161 s one by one). The first runs on this thread, so the
 /// bar `bake::reporting` draws follows it.
+/// The rest share a pool of their own, a third of the threads: on the home's pool its erosion's short passes waited for
+/// the others' long pieces (the 8 km world's fine steps 10.8 s, 7.4 so; 2026-12-16).
 pub fn get_all(todo: Vec<(Bake, i32, i32)>, gen: u8) -> Vec<std::sync::Arc<crate::bake::Map>> {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads((rayon::current_num_threads() / 3).max(3)).build().unwrap();
+    let pool = &pool;
     std::thread::scope(|s| {
         let mut todo = todo.iter();
         let first = todo.next();
-        let rest: Vec<_> = todo.map(|(b, seed, k)| s.spawn(move || b.get_at(*seed, *k, gen))).collect();
+        let rest: Vec<_> = todo.map(|(b, seed, k)| s.spawn(move || pool.install(|| b.get_at(*seed, *k, gen)))).collect();
         let first = first.map(|(b, seed, k)| b.get_at(*seed, *k, gen));
         first.into_iter().chain(rest.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
     })
