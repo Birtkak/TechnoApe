@@ -1144,6 +1144,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sheet: Vec::new(),
         clips,
         next_cap: 0.0,
+        film: None,
+        film_tick: 0,
         done: false,
         cap_prev: false,
         title_note: None,

@@ -422,6 +422,10 @@ pub(crate) struct App {
     /// The last 30 s as small frames for a GIF clip (ADR 0228): play, or any run with gif=.
     pub(crate) clips: Option<clip::Clips>,
     pub(crate) next_cap: f64,
+    /// film=: the run's frames on their way to ffmpeg (bench.rs `Film`).
+    pub(crate) film: Option<crate::bench::Film>,
+    /// The film's tick this frame is (frame.rs).
+    pub(crate) film_tick: u64,
     pub(crate) done: bool,
     pub(crate) cap_prev: bool,
     /// A line the title shows under its name instead of the engine's: why a join was refused or failed
