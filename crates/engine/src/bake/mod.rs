@@ -300,7 +300,12 @@ impl Map {
         Ok(m)
     }
     fn finish(&mut self, bytes: &[u8]) {
-        self.hash = crate::world::fnv(crate::world::FNV0, bytes);
+        // (byte after byte, so on one thread: beside the rest)
+        let (hash, ()) = rayon::join(|| crate::world::fnv(crate::world::FNV0, bytes), || self.derive());
+        self.hash = hash;
+    }
+    /// What is made of a map's own cells: its mips, its lines, its roughness and its air's grid.
+    fn derive(&mut self) {
         self.mips.clear();
         let mut m = self.m as usize;
         while m % 2 == 0 && m > 2 {
@@ -1212,6 +1217,31 @@ mod tests {
             assert!(Map::from_bytes(&m.to_bytes()).is_err(), "n {n}, m {mm}");
         }
         assert!(Map::from_bytes(&Map { rivers: river, ..small() }.to_bytes()).is_ok());
+    }
+
+    /// A kept map's read by its parts (MAP_FILE= the file), three times: cargo test -p engine --profile play --lib
+    /// a_maps_read_cost -- --ignored --nocapture.
+    #[test]
+    #[ignore]
+    fn a_maps_read_cost() {
+        let path = std::env::var("MAP_FILE").expect("MAP_FILE= a map");
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            let lap = |name: &str| eprintln!("[map] {name} by {:.3} s", t.elapsed().as_secs_f64());
+            let bytes = std::fs::read(&path).unwrap();
+            lap("the file");
+            let hash = crate::world::fnv(crate::world::FNV0, &bytes);
+            lap("its hash");
+            drop(postcard::take_from_bytes::<Map>(&bytes).unwrap());
+            lap("parsed");
+            let m = Map::from_bytes(&bytes).unwrap();
+            lap("from_bytes, all of it");
+            assert_eq!(m.hash, hash);
+            drop(Lines::new(&m));
+            lap("its lines again");
+            drop(m.roughs());
+            lap("its roughness again");
+        }
     }
 
     /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own

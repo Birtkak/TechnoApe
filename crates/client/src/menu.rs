@@ -1673,7 +1673,7 @@ pub fn bake_only(args: &[String]) -> i32 {
     let num = |k: &str| args.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
     if let (Some(seed), Some(n), false) = (num("seed"), num("planet"), gen == engine::world::FLAT) {
         let moon = num("moon").unwrap_or(engine::bodies::moon_columns(n));
-        engine::bake::reporting(world.clone(), || drop(engine::world::World::with_grid_lazy(n, moon, seed, Some(engine::bake::get_at(seed, n, gen)), Some(engine::bake::luna::get_at(seed, moon, gen)), 0.0, gen, true)));
+        engine::bake::reporting(world.clone(), || drop(engine::world::World::baked_lazy(n, moon, seed, 0.0, gen, true)));
     } else {
         world.set("done", 1.0);
     }

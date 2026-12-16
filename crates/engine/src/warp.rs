@@ -61,6 +61,28 @@ fn read(t: &[[f64; 2]], a: f64, b: f64) -> [f64; 2] {
     [sa * v(0), sb * v(1)]
 }
 
+/// The most the whole warp draws a step out, over the face: its Jacobian's larger singular value at every table cell's
+/// corners (bilinear, so its entries and any norm of them are largest there).
+pub fn stretch() -> f64 {
+    static MOST: LazyLock<f64> = LazyLock::new(|| {
+        let (t, h) = (&*TABLE, (N - 1) as f64 * 0.5);
+        let d = |p: [f64; 2], q: [f64; 2], k: usize| (q[k] - p[k]) * h;
+        let mut most = 0.0f64;
+        for i in 0..N - 1 {
+            for j in 0..N - 1 {
+                let c = [t[i * N + j], t[(i + 1) * N + j], t[i * N + j + 1], t[(i + 1) * N + j + 1]];
+                for (a, b) in [(c[0], c[1]), (c[2], c[3])].into_iter().flat_map(|a| [(c[0], c[2]), (c[1], c[3])].map(|b| (a, b))) {
+                    let (p, q, r, s) = (1.0 + d(a.0, a.1, 0), d(b.0, b.1, 0), d(a.0, a.1, 1), 1.0 + d(b.0, b.1, 1));
+                    let (e, f, g, i) = ((p + s) / 2.0, (p - s) / 2.0, (r + q) / 2.0, (r - q) / 2.0);
+                    most = most.max(e.hypot(i) + f.hypot(g));
+                }
+            }
+        }
+        most
+    });
+    *MOST
+}
+
 /// (a, b) warped with strength w.
 pub fn warp(a: f64, b: f64, w: f64) -> (f64, f64) {
     let v = value(a, b);
