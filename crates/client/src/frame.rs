@@ -153,7 +153,7 @@ impl App {
         let warm: f64 = a.get("warmup", (10.0 * q).max(3.0));
         let speed: f64 = a.get("speed", 60.0);
         let alt: f64 = a.get("alt", 20.0);
-        let upload_mb: f64 = a.get("upload_mb", 16.0);
+        let upload_mb: f64 = a.get("upload_mb", if self.loaded_at.is_some() { 4.0 } else { 16.0 });
         // film= (bench.rs `Film`): a frame a tick of the film, so the frame thread waits for the next tick here
         let film_fps: f64 = a.get("film_fps", 30.0);
         let filming = a.0.contains_key("film") && self.loaded_at.is_some();

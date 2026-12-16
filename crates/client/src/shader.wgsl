@@ -535,6 +535,15 @@ fn fs(i: VOut) -> GOut {
 fn texels_under(i: VOut, dx: vec3f, dy: vec3f) -> vec3f {
     let k = smoothstep(0.35, 0.75, TEXELS * max(length(dx), length(dy)));
     if (k == 0.0) { return ground_tint(i, terrain_texel(i).rgb); }
+    // (where they are all the same, one: a coarse level's leaves have one colour, and far grass the meadow's)
+    let info = looks[quad_id(i.mat)].info;
+    if (((info >> 25u) & 1u) == 1u && ((chunks[i.ci].info >> 3u) & 31u) > 0u) { return terrain_texel(i).rgb; }
+    // (and under a far wood, which hides half of the ground or more, `canopy_mix`)
+    if (((chunks[i.ci].info >> 3u) & 31u) > 0u && (i.mat >> 24u) != 0u && ((i.mat >> 20u) & 15u) >= 8u) { return ground_tint(i, terrain_texel(i).rgb); }
+    if (i.dir == 4u && (info & 255u) == GRASS && length(i.rel) > max(300.0, still_far())) {
+        let c = terrain_texel(i).rgb;
+        if (leafy(c)) { return ground_tint(i, c); }
+    }
     var at = array<vec2f, 4>(vec2f(-0.125, -0.375), vec2f(0.375, -0.125), vec2f(0.125, 0.375), vec2f(-0.375, 0.125));
     var sum = vec3f(0.0);
     for (var s = 0; s < 4; s++) {
@@ -752,10 +761,11 @@ fn lit_point(i: VOut, fpx: f32) -> LitPt {
     o.bn = vec3f(0.0);
     o.key = vec4u(0u);
     o.k = 0.0;
-    if (fpx >= 0.0 && !sloped) {
+    let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), max(fpx, 0.0));
+    // (k 0: the pixel's own point, nothing to find)
+    if (fpx >= 0.0 && !sloped && k > 0.0) {
         let gr = body_grid(b);
         let gp = grid(c, i.local);
-        let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), fpx);
         let gs = tx_snap(gp, i.dir / 2u, k);
         o.key = vec4u(bitcast<vec3u>(gs), (i.ci << 3u) | i.dir);
         o.k = k;
@@ -919,6 +929,8 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     let found = refl_quad_ok && g.n_lamps.w != 0u && tl_worth(lp, fpx) && tl_find(lp.key, &l);
     if (!found) {
         bump_n = lp.bn;
+        // (the soft edge of a tree's shadow is some 0.15 m)
+        sun_soft = 1.0 - smoothstep(0.1, 0.2, fpx);
         l = light(lp.at, lp.ln, body);
         bump_n = vec3f(0.0);
     }

@@ -81,6 +81,9 @@ fn ray(p: vec3f, n: vec3f, d: vec3f, body: u32, tmax: f32) -> f32 {
 var<private> ray_tint: vec3f;
 // set while `seen` lights what a ray hit: one shadow ray to the sun and to each lamp is enough there (ADR 0108)
 var<private> one_ray: bool = false;
+// the share of the sun's width its shadows keep: less where a pixel is as wide as a shadow's soft edge, and at 0 one ray
+// is enough (`terrain_lit`)
+var<private> sun_soft: f32 = 1.0;
 // set while the water is lit (`fs_water`, ADR 0444): one shadow ray to each lamp, to its nearest point, as at a
 // bounce's hit: a lamp's soft edge on rippled water does not show (`wl=0` the old 2 to 4 rays)
 var<private> lamp_one: bool = false;
@@ -206,14 +209,14 @@ fn hit_texel(ci: u32, q: vec2u, prim: u32, bc: vec2f, sn: vec3f) -> vec4f {
 // that got out. The pairs lie on the disc's diagonals, in a frame of the sun's path over this place (across it and
 // along it, from the local up), so no edge's way is favoured and nothing flips as the sun goes over.
 fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
-    if ((g.opt.x & 1u) != 0u || one_ray) { return ray(p, n, sd, body, 1e5); }
+    if ((g.opt.x & 1u) != 0u || one_ray || sun_soft <= 0.0) { return ray(p, n, sd, body, 1e5); }
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let across = cross(sd, up);
     // (the sun straight overhead: any way across)
     let t = normalize(select(across, cross(sd, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(sd.y) > 0.9)), dot(across, across) < 1e-6));
     let bt = cross(sd, t);
     // (0.7 of the radius: about the middles of the disc's quarters by area)
-    let r = ar * 0.7 * 0.70710678;
+    let r = ar * 0.7 * 0.70710678 * sun_soft;
     var v = 0.0;
     var k = 0.0;
     var tint = vec3f(0.0);
