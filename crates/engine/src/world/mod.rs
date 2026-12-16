@@ -23,6 +23,8 @@ mod solid;
 pub use solid::*;
 mod frames;
 pub use frames::lazy_row;
+mod reach;
+pub(crate) use reach::Reach;
 mod edits;
 mod far;
 mod water;
@@ -419,6 +421,38 @@ pub(crate) struct CaveCols {
 }
 
 impl CaveCols {
+    /// Footprint (x, y)'s columns that any of `caves` hollows; None where none does.
+    fn of<'a>(x: i32, y: i32, caves: impl Iterator<Item = &'a Cave>) -> Option<CaveCols> {
+        let mut v: Vec<(u16, i32, i32)> = Vec::new();
+        for c in caves {
+            let r = c.r.ceil() as i32 + 1;
+            let (ci, cj) = (c.at.x.floor() as i32 - x * CS, c.at.y.floor() as i32 - y * CS);
+            for j in (cj - r).max(0)..=(cj + r).min(CS - 1) {
+                for i in (ci - r).max(0)..=(ci + r).min(CS - 1) {
+                    if let Some((lo, hi)) = c.span(x * CS + i, y * CS + j) {
+                        v.push(((i + j * CS) as u16, lo, hi));
+                    }
+                }
+            }
+        }
+        v.sort_unstable();
+        let mut t = CaveCols::default();
+        for (col, lo, hi) in v {
+            match t.spans.last_mut() {
+                Some(last) if t.cols.last().is_some_and(|c| c.0 == col) && lo <= last.1 => last.1 = last.1.max(hi),
+                _ => {
+                    if t.cols.last().is_none_or(|c| c.0 != col) {
+                        t.cols.push((col, t.spans.len() as u32));
+                    }
+                    t.spans.push((lo, hi));
+                }
+            }
+        }
+        (!t.cols.is_empty()).then(|| {
+            t.cols.push((u16::MAX, t.spans.len() as u32));
+            t
+        })
+    }
     /// Column k's spans (k = di + dj CS inside the footprint).
     fn get(&self, k: u16) -> &[(i32, i32)] {
         match self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0) {

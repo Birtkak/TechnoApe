@@ -116,6 +116,18 @@ impl Seg {
         let t = ((p - self.a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
         (t as f32, (p - (self.a + ab * t)).length() as f32)
     }
+    /// The lowest its cut may be within `wide` m of p, and the highest its channel may hold the ground up there
+    /// (`Lines::cut_of`); None where it cuts nothing.
+    pub fn least_cut(&self, p: DVec3, wide: f64) -> Option<(f32, f32)> {
+        let d = self.nearest(p).1 - wide as f32 - 0.01;
+        let hw = self.hw[0].max(self.hw[1]);
+        if self.lake || d >= hw + BANK {
+            return None;
+        }
+        let (bed, top) = (self.bed[0].min(self.bed[1]), self.bed[0].max(self.bed[1]));
+        // (over the bank it is the bed, the least depth and how far past the widest channel)
+        Some(if d >= hw { (bed + self.depth[0].min(self.depth[1]) + d - hw, f32::NEG_INFINITY) } else { (bed, top) })
+    }
 }
 
 /// The cut a river makes at a point: the ground goes no higher than `cut`, and inside a channel no lower
@@ -177,7 +189,8 @@ impl Lines {
             let (f, i, j) = (c as usize / (m * m) as usize, c % m, (c / m) % m);
             dir(m, f, i as f64 + off, j as f64 + off) * r
         };
-        let node: HashMap<u32, usize> = map.rivers.iter().enumerate().map(|(k, v)| (v.cell, k)).collect();
+        use rayon::prelude::*;
+        let node: crate::world::FxMap<u32, usize> = map.rivers.iter().enumerate().map(|(k, v)| (v.cell, k)).collect();
         // the lakes: connected cells of the map's lake list, each its own id
         let level: HashMap<u32, f32> = map.lakes.iter().copied().collect();
         let (mut lake_of, mut lake_level) = (crate::world::FxMap::default(), Vec::new());
@@ -215,7 +228,7 @@ impl Lines {
         }
         let segs: Vec<Seg> = map
             .rivers
-            .iter()
+            .par_iter()
             .enumerate()
             .map(|(k, v)| {
                 let (d0, w0) = (depth_at(v.area, map.version), half_width_at(v.area, map.version));
@@ -234,8 +247,9 @@ impl Lines {
         let (reaches, lake_reach) = reaches(map, &mut segs, &lake_of, lake_level.len());
         // where each segment's cut may reach: the cells around three points along it
         let cell = r * FRAC_PI_2 / m as f64;
-        let mut at = Vec::new();
-        for (k, g) in segs.iter().enumerate() {
+        // (a segment at a time on the pool; sorted and each once, the list is the same in whatever order they come)
+        let cells_of = |(k, g): (usize, &Seg)| {
+            let mut at = Vec::new();
             let reach = (g.hw[0].max(g.hw[1]) + BANK) as f64 + 0.25 * (g.b - g.a).length();
             // equi-angular cells are at least 0.7 of the nominal edge; +1 for where in its cell a point lies
             let kc = (reach / (0.7 * cell)).ceil() as i32 + 1;
@@ -249,20 +263,25 @@ impl Lines {
                     }
                 }
             }
-        }
-        at.sort_unstable();
+            // (its three points' squares overlap: the fewer for the sort)
+            at.sort_unstable();
+            at.dedup();
+            at
+        };
+        let mut at: Vec<(u32, u32)> = segs.par_iter().enumerate().flat_map_iter(cells_of).collect();
+        at.par_sort_unstable();
         at.dedup();
         let mut near = vec![0u64; (6 * m as usize * m as usize).div_ceil(64)];
         for &(c, _) in &at {
             near[c as usize / 64] |= 1 << (c % 64);
         }
         let mut wet = vec![0u64; near.len()];
-        let mut mark = |f: usize, i: i32, j: i32| {
+        let cell_at = |f: usize, i: i32, j: i32| {
             let (f, i, j) = fold(f, i, j, m as i32);
-            let c = (f as u32 * m + j as u32) * m + i as u32;
-            wet[c as usize / 64] |= 1 << (c % 64);
+            (f as u32 * m + j as u32) * m + i as u32
         };
-        for g in segs.iter().filter(|g| !g.lake && g.wl.iter().zip(&g.bed).any(|(w, b)| w > b)) {
+        let channel = |g: &Seg| {
+            let mut on = Vec::new();
             // samples a quarter cell apart: a point of the channel lies within its half width and an eighth of
             // a cell of one, and cells are at least 0.7 of the nominal edge
             let kc = ((g.hw[0].max(g.hw[1]) as f64 + 0.15 * cell) / (0.7 * cell)).ceil() as i32;
@@ -272,18 +291,28 @@ impl Lines {
                 let (i0, j0) = ((x.floor() as i32).clamp(0, m as i32 - 1), (y.floor() as i32).clamp(0, m as i32 - 1));
                 for dj in -kc..=kc {
                     for di in -kc..=kc {
-                        mark(f, i0 + di, j0 + dj);
+                        on.push(cell_at(f, i0 + di, j0 + dj));
                     }
                 }
             }
-        }
+            on.sort_unstable();
+            on.dedup();
+            on
+        };
+        let mut mark = |c: u32| wet[c as usize / 64] |= 1 << (c % 64);
+        let wets: Vec<u32> = segs.par_iter().filter(|g| !g.lake && g.wl.iter().zip(&g.bed).any(|(w, b)| w > b)).flat_map_iter(channel).collect();
+        wets.into_iter().for_each(&mut mark);
         for &c in lake_of.keys() {
             let (f, i, j) = (c as usize / (m * m) as usize, (c % m) as i32, ((c / m) % m) as i32);
             for (di, dj) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))) {
-                mark(f, i + di, j + dj);
+                mark(cell_at(f, i + di, j + dj));
             }
         }
         Lines { segs, near, wet, at, reaches, lake_of, lake_level, lake_reach }
+    }
+    /// Whether some segment's cut may reach into map cell c (`around` is not empty).
+    pub fn near_cell(&self, c: u32) -> bool {
+        self.near.get(c as usize / 64).is_some_and(|w| w & (1 << (c % 64)) != 0)
     }
     /// The segments whose cut may reach into map cell c.
     pub fn around(&self, c: u32) -> &[(u32, u32)] {
@@ -333,7 +362,7 @@ impl Lines {
 /// Each segment's water at rest: its depth from the runoff of its catchment, its flow, and its level, from the
 /// sea up (a river never stands under the lake or the sea it runs into, nor falls downstream).
 fn water(map: &Map, segs: &mut [Seg], level: &HashMap<u32, f32>) {
-    let node: HashMap<u32, usize> = map.rivers.iter().enumerate().map(|(k, v)| (v.cell, k)).collect();
+    let node: crate::world::FxMap<u32, usize> = map.rivers.iter().enumerate().map(|(k, v)| (v.cell, k)).collect();
     let mut per: Vec<f32> = map.rivers.iter().filter(|r| r.flow > 0.0).map(|r| r.flow / r.area).collect();
     per.sort_by(f32::total_cmp);
     let mid = per.get(per.len() / 2).copied().unwrap_or(0.0);
@@ -625,6 +654,15 @@ mod tests {
                 }
             })
             .count()
+    }
+
+    /// The ground by the shorter way (`world::reach`) beside rivers that flow, which the small planet of
+    /// `the_grounds_bounds_hold_the_ground` has none of.
+    #[test]
+    fn the_grounds_bounds_hold_beside_rivers() {
+        assert!(MAP.lines.segs.iter().filter(|g| !g.lake).count() > 100);
+        let w = crate::world::World::with_grid(1536, 32, 2, Some(MAP.clone()), None, 0.0, crate::world::GENERATION);
+        assert!(w.bodies[0].check_bounds(10_000, 3) > 10_000);
     }
 
     #[test]
