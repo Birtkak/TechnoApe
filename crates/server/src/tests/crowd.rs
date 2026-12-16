@@ -112,23 +112,33 @@ fn a_crowd_goes_on_from_a_save_alike() {
     }
 }
 
-/// The ground dug from under a crowd's heap lets it down, and nothing goes through the floor.
+/// A shaft of one cell, its floor at `at`'s layer + 3 and 6 m of walls, 400 stacks let go in it: a column some 4 m tall.
+fn shaft(s: &mut Server, links: &[Link<ToServer, ToClient>], at: Block) -> Block {
+    let stone = BLOCKS.id("stone");
+    let cell = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
+    s.world.set_block(Block { pos: cell.pos - glam::IVec3::Z, ..cell }, stone);
+    for (z, (x, y)) in (0..6).flat_map(|z| [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|d| (z, d))) {
+        s.world.set_block(Block { pos: cell.pos + glam::IVec3::new(x, y, z), ..cell }, stone);
+    }
+    pour(s, links, cell, 400, 200, false);
+    assert_eq!((s.world.rigid.awake(), hanging(s)), (0, 0), "the column lies");
+    cell
+}
+
+/// The ground dug from under a crowd's heap lets all of it down, not only what the dig wakes, and nothing goes through
+/// the floor.
 #[test]
 fn a_crowds_heap_falls_when_its_floor_is_dug() {
     let (mut s, links, at) = spot();
-    pour(&mut s, &links, at, 400, 300, false);
-    let feet = Block { pos: at.pos - glam::IVec3::Z * 3, ..at };
-    let low = |s: &Server| s.world.rigid.list.iter().map(|b| (b.pos - s.world.bodies[0].centre).length()).fold(f64::MAX, f64::min);
-    let before = low(&s);
+    let cell = shaft(&mut s, &links, at);
+    let feet = Block { pos: cell.pos - glam::IVec3::Z, ..cell };
     s.world.set_block(feet, engine::blocks::AIR);
     let mut r = std::mem::take(&mut s.world.rigid);
     r.wake_near(&s.world, feet);
     s.world.rigid = r;
     settle(&mut s, 10.0);
-    assert!(low(&s) < before - 0.5, "some fell in: {} of {before}", low(&s));
-    assert_eq!(s.world.rigid.awake(), 0);
+    assert_eq!((s.world.rigid.awake(), hanging(&s)), (0, 0));
     assert!(loose_at(&s).iter().all(|(_, b, _)| !BLOCKS.solid(s.world.block(*b))));
-    assert_eq!(hanging(&s), 0);
     assert_eq!(s.item_ledger(), vec![]);
 }
 
@@ -140,22 +150,146 @@ fn hanging(s: &Server) -> usize {
     list.iter().filter(|b| b.loose.is_some() && !on(b.pos - up(b.pos) * 0.45) && !list.iter().any(|o| o.id != b.id && o.pos.distance(b.pos) < 0.7 && (o.pos - b.pos).dot(up(b.pos)) < -0.02)).count()
 }
 
-/// A player who takes what it can from a crowd's heap leaves none of it in the air, and the ledger holds.
+/// A player who takes all it can reach of a crowd's heap leaves none of the rest in the air.
 #[test]
 fn a_crowds_heap_comes_down_as_it_is_taken() {
     let (mut s, links, at) = spot();
-    pour(&mut s, &links, at, 800, 300, false);
-    assert_eq!(hanging(&s), 0, "before");
-    let place = s.world.block_centre(Block { pos: at.pos - glam::IVec3::Z * 2, ..at });
-    s.clients[0].phys.pos = place;
+    let cell = shaft(&mut s, &links, at);
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: cell.pos - glam::IVec3::Z, ..cell });
     s.clients[0].spectator = false;
-    s.pick_up();
+    // (its slots emptied as they fill, so it takes all it can reach)
+    for _ in 0..40 {
+        s.clients[0].slots.iter_mut().for_each(|x| *x = None);
+        s.pick_up();
+    }
     let left = s.world.rigid.list.len();
-    assert!(left < 780, "taken: {left} left of 800");
+    assert!((50..350).contains(&left), "taken: {left} left of 400");
     s.clients[0].spectator = true;
     settle(&mut s, 10.0);
     assert_eq!((s.world.rigid.awake(), hanging(&s)), (0, 0));
+}
+
+/// `n` stacks let go over a deck of 9 x 9 m under way at 2 m/s, 8 m up: how many are aboard 6 s later, how many sleep on
+/// nothing then, and how many once the deck is gone.
+fn under_way(n: usize) -> (usize, usize, usize) {
+    let (mut s, links, at) = spot();
+    let up = phys::up(&s.world, s.world.block_centre(at));
+    let start = s.world.block_centre(at) + up * 8.0;
+    let (turn, _) = engine::rigid::cell_turn(&s.world, at);
+    let deck = s.world.rigid.spawn(glam::IVec3::new(9, 9, 1), vec![BLOCKS.id("stone"); 81], start, turn, false);
+    let all = some(&mut s, n);
+    s.let_go(start + up * 2.0, DVec3::ZERO, all, (0, 0), 0);
+    let along = turn * DVec3::X * 2.0;
+    for t in 0..120 {
+        // (held on its course, as thrusters would)
+        let b = s.world.rigid.get_mut(deck).unwrap();
+        (b.pos, b.rot, b.v, b.w, b.asleep, b.idle) = (start + along * (t as f64 * 0.05), turn, along, DVec3::ZERO, false, 0.0);
+        s.tick();
+        drain(&links[0]);
+    }
+    let b = s.world.rigid.get(deck).unwrap();
+    let aboard = s.world.rigid.list.iter().filter(|o| o.loose.is_some()).filter(|o| {
+        let p = b.to_local(o.pos);
+        (0.0..9.0).contains(&p.x) && (0.0..9.0).contains(&p.y) && (0.9..4.0).contains(&p.z)
+    }).count();
+    let asleep_on_nothing = hanging(&s);
+    s.world.rigid.remove(deck);
+    settle(&mut s, 12.0);
     assert_eq!(s.item_ledger(), vec![]);
+    let r = (aboard, asleep_on_nothing, hanging(&s) + s.world.rigid.awake());
+    eprintln!("{n} on a deck under way: {aboard} aboard, {} hang, {} once it is gone", r.1, r.2);
+    r
+}
+
+/// A deck under way keeps what is let go on it, poured or solved, and nothing sleeps in the air behind it.
+#[test]
+fn a_deck_under_way_carries_its_stacks() {
+    let got: Vec<_> = [10, 30, 40, 48, 60, 200].map(|n| (n, under_way(n))).into();
+    assert!(got.iter().all(|&(n, (aboard, a, b))| aboard * 10 >= n * 8 && a == 0 && b == 0), "(stacks, (aboard, hanging, after)): {got:?}");
+}
+
+/// A small pile, solved and never poured, asleep when what is under it goes: the ship it lies on sets off, or its lower
+/// stacks are taken. None stays in the air.
+#[test]
+fn a_small_pile_asleep_wakes_when_its_floor_goes() {
+    let mut got = Vec::new();
+    for ship in [true, false] {
+        let (mut s, links, at) = spot();
+        // (moored on a quay of stone)
+        let quay = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
+        for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
+            s.world.set_block(Block { pos: quay.pos + glam::IVec3::new(x, y, 0), ..quay }, BLOCKS.id("stone"));
+        }
+        let up = phys::up(&s.world, s.world.block_centre(quay));
+        let (turn, _) = engine::rigid::cell_turn(&s.world, quay);
+        let deck = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], s.world.block_centre(quay) + up * 1.05, turn, false);
+        settle(&mut s, 3.0);
+        let all = some(&mut s, 30);
+        let deck_at = s.world.rigid.get(deck).unwrap().pos;
+        s.let_go(deck_at + up, DVec3::ZERO, all, (0, 0), 0);
+        settle(&mut s, 15.0);
+        assert_eq!((s.world.rigid.awake(), hanging(&s)), (0, 0), "the pile lies on the deck");
+        if ship {
+            let (start, v) = (deck_at + up * 0.3, turn * DVec3::X * 2.0);
+            for t in 0..200 {
+                let b = s.world.rigid.get_mut(deck).unwrap();
+                (b.pos, b.rot, b.v, b.w, b.asleep, b.idle) = (start + v * (t as f64 * 0.05), turn, v, DVec3::ZERO, false, 0.0);
+                s.tick();
+                drain(&links[0]);
+            }
+            got.push((ship, hanging(&s)));
+            s.world.rigid.remove(deck);
+        } else {
+            // (so few lie side by side: one is laid on another by hand)
+            let ids: Vec<u32> = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).map(|b| b.id).collect();
+            let (p, rot) = s.world.rigid.get(ids[0]).map(|b| (b.pos + up * 0.26, b.rot)).unwrap();
+            let b = s.world.rigid.get_mut(ids[1]).unwrap();
+            (b.pos, b.rot) = (p, rot);
+            settle(&mut s, 1.0);
+            assert!(s.world.rigid.get(ids[1]).unwrap().pos.distance(p) < 0.05, "it lies on the other");
+            s.world.rigid.remove(ids[0]);
+            settle(&mut s, 2.0);
+            let fell = (p - s.world.rigid.get(ids[1]).unwrap().pos).dot(up);
+            assert!(fell > 0.2, "what lay on the one taken fell {fell:.2} m");
+        }
+        settle(&mut s, 12.0);
+        got.push((ship, hanging(&s) + s.world.rigid.awake()));
+    }
+    assert!(got.iter().all(|g| g.1 == 0), "(the ship left, hanging): {got:?}");
+}
+
+/// Rubble that goes back into the grid on a heap leaves no stack in its blocks.
+#[test]
+fn rubble_on_a_heap_leaves_no_stack_in_rock() {
+    let (mut s, links, at) = spot();
+    pour(&mut s, &links, at, 300, 200, false);
+    let (turn, _) = engine::rigid::cell_turn(&s.world, at);
+    for k in 0..5 {
+        let p = s.world.block_centre(Block { pos: at.pos + glam::IVec3::new(k % 3 - 1, k / 3, 4 + k), ..at });
+        s.world.rigid.spawn(glam::IVec3::ONE, vec![BLOCKS.id("stone")], p, turn, true);
+    }
+    watch(&mut s, &links, 300, "rubble on 300");
+    assert_eq!(s.world.rigid.list.len(), 300, "the rubble is ground again");
+    let buried = loose_at(&s).iter().filter(|(_, b, _)| BLOCKS.solid(s.world.block(*b))).count();
+    assert_eq!((buried, hanging(&s), s.world.rigid.awake()), (0, 0, 0), "(in rock, hanging, awake)");
+}
+
+/// Rubble on a small heap, to read (finding 3 of the second review).
+#[test]
+#[ignore = "a measure, not a check"]
+fn rubble_cost() {
+    for _ in 0..3 {
+        let (mut s, links, at) = spot();
+        let all = some(&mut s, 40);
+        s.lay(at, all, (0, 0));
+        watch(&mut s, &links, 240, "40 let go");
+        let (turn, _) = engine::rigid::cell_turn(&s.world, at);
+        for k in 0..5 {
+            let p = s.world.block_centre(Block { pos: at.pos + glam::IVec3::new(k % 3 - 1, k / 3, 4 + k), ..at });
+            s.world.rigid.spawn(glam::IVec3::ONE, vec![BLOCKS.id("stone")], p, turn, true);
+        }
+        watch(&mut s, &links, 400, "rubble on 40");
+    }
 }
 
 /// The most contacts a tick the solver may be given for stacks in one place: some 50 ms in the test build.

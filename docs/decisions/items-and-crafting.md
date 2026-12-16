@@ -887,21 +887,25 @@ comes of it is a heap about as large as its stacks (1,500 of them some 6 m to it
 **The rule: stacks that lie in each other are never solved against each other**, wherever they come from. Poured are:
 - a crowd: **over 48** loose stacks in the 3 m cube round one, and those within 2 m more of such a place;
 - an island (0449) of any size whose stacks touch at over 1,700 points, or with more pairs deep in each other than it
-  has stacks (some 18 let go at one point, a thinned heap woken). One once poured is poured until it lies; the save
-  keeps that among the contacts' deep pairs, as the stack paired with itself.
+  has stacks (some 18 let go at one point, a thinned heap woken). One once poured stays poured, lying or not, until it
+  is taken; the save keeps that among the contacts' deep pairs, as the stack paired with itself.
 A poured stack touches nothing: a block or a boulder that falls on a crowd's heap goes through it to the ground, and
-what it comes over goes up to its top and down its sides. A death's 36 stacks let go together are under both and
-tumble and heap as before. Worked out from where the stacks are, so a loaded world goes on alike, and every run is
+what it comes over goes up to its top and down its sides. A death's 36 mixed stacks let go together are
+under both and tumble and heap as before; 36 large ones (full stacks of copper ingots) touch at more points and pour.
+Worked out from where the stacks are, so a loaded world goes on alike, and every run is
 the same. No stack is merged or lost, and no count changes.
 A crowd's sleeper whose third below no longer holds it wakes and falls, whatever took what it lay on (a player, a
-belt, a command, a dig, a ship that left). It still feels gravity, a liquid, a gas body's cloud tops, a belt and a
+belt, a command, a dig, a ship that left), and one in rock (rubble gone back into the grid, a block placed) goes up to
+the first free place over it. What lies on a build under way goes with it: a poured stack over the build's blocks, or
+on a lower one that is, is moved and turned by what the build moved and turned in the step, asleep or not. It still feels gravity, a liquid, a gas body's cloud tops, a belt and a
 build's blocks under it; the death's mark works as for any other.
 Rejected: merging like stacks (a mixed heap has none), a cap on contacts or pairs (the stacks in each other never
 part), sleeping a crowd where it is (it hangs in the air, and wakes into the same cost), the old piles (a load turns
 them into loose stacks again).
 Shortcuts: a poured stack strikes nothing on its way, and lies a little into its neighbours and into a wall beside it.
-A ship under way does not carry a crowd on its deck along: it slides from under it. The last 48 of a thinned heap lie
-on if what is under them is taken, as any small pile does.
+On a deck under way a heap's thirds are the planet's, not the deck's: what lies is carried exactly, what is let go on
+it meanwhile heaps a little unevenly. A poured stack left alone falls flat, it does not tumble. A pile that never was
+poured is the solver's; one asleep wakes too when what it touches from above moves off, is taken or loses a block.
 
 ### Dev tools: the dev laser and the dev heat gun [0361, 2026-12-02]
 Two items, `dev laser` and `dev heat gun` (data/items.toml, models by tools/paint_clutter.py), with no recipe: `/give`

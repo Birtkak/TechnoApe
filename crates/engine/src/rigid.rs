@@ -68,6 +68,8 @@ pub const CROWD: usize = 48;
 const PACK: usize = 1_700;
 /// A poured stack rests in a third of a cell a side (about 33 cm); this many fit in one.
 const THIRD_HOLDS: u32 = 4;
+/// How far over a build's reach its heap of stacks may go, m.
+const HEAP: f64 = 8.0;
 /// How fast a poured stack slides down its heap's side, m/s.
 const SLIDE: f64 = 2.0;
 
@@ -582,7 +584,7 @@ pub struct Bodies {
     pub next: u32,
     #[serde(skip)]
     warm: BTreeMap<Key, (DVec3, f64, [f64; 2])>,
-    /// The pairs parting along their centres, and (id, id) a stack being poured.
+    /// The pairs parting along their centres, and (id, id) a stack once poured: it stays so, lying or not.
     #[serde(skip)]
     deep: BTreeSet<(u32, u32)>,
     /// Bodies made since the last `take_news` (sent whole), and gone (snapped, removed).
@@ -602,6 +604,9 @@ pub struct Bodies {
     settled: bool,
     #[serde(skip)]
     moving: usize,
+    /// The sleepers a build under way took along in the last tick (`riders`): their poses are news though they sleep.
+    #[serde(skip)]
+    pub carried: BTreeSet<u32>,
 }
 
 /// Alike in all but a step's own notes (its load, what it left out, what `rouse` need not ask again).
@@ -709,6 +714,7 @@ impl Bodies {
     /// One server tick of the world's time (1 / `TICK_HZ` s): as many steps of `DT` as it holds.
     pub fn tick(&mut self, world: &World) {
         self.contacts_made = 0;
+        self.carried.clear();
         for _ in 0..(1.0 / (crate::net::TICK_HZ * DT)).round() as usize {
             self.step(world);
         }
@@ -716,7 +722,7 @@ impl Bodies {
 
     /// One step (`DT`): every awake body falls, collides and moves; bodies at rest long enough fall asleep.
     pub fn step(&mut self, world: &World) {
-        if self.settled && self.list.iter().all(|b| b.asleep) {
+        if self.settled && self.moving == 0 && self.list.iter().all(|b| b.asleep) {
             return;
         }
         for b in &mut self.list {
@@ -724,8 +730,9 @@ impl Bodies {
         }
         let ground = Ground::new(world);
         self.out = self.crowd();
-        // (one being poured goes on until it lies: solved again half way it would part, be poured again, and never rest)
-        for (i, _) in self.list.iter().enumerate().filter(|(_, b)| b.loose.is_some() && !b.asleep && self.deep.contains(&(b.id, b.id))) {
+        // (one poured stays poured: solved again half way it would part, be poured again, and never rest, and one that
+        // lies is held by the rule it lies by, `rouse`)
+        for (i, _) in self.list.iter().enumerate().filter(|(_, b)| b.loose.is_some() && self.deep.contains(&(b.id, b.id))) {
             self.out.resize(self.list.len(), false);
             self.out[i] = true;
         }
@@ -741,31 +748,55 @@ impl Bodies {
         // spans two, so none is solved at two rates
         let mut islands = self.islands(world);
         // a crowd's stacks are poured and touch nothing; so are an island's that lie in each other, however few
-        let packed: Vec<usize> = islands.iter().filter(|(m, _)| self.packed(&ground, m)).flat_map(|(m, _)| m).copied().filter(|&i| self.list[i].loose.is_some()).collect();
+        let (mut packed, mut first): (Vec<usize>, Vec<Option<Vec<Raw>>>) = (Vec::new(), Vec::new());
+        for (m, _) in &islands {
+            let (over, raw) = self.packed(&ground, m);
+            if over {
+                packed.extend(m.iter().filter(|&&i| self.list[i].loose.is_some()));
+            }
+            first.push(raw);
+        }
         if !packed.is_empty() {
             self.out.resize(self.list.len(), false);
             packed.iter().for_each(|&i| self.out[i] = true);
             self.settled = false;
             self.rouse(&ground);
-            islands = self.islands(world);
+            (islands, first) = (self.islands(world), Vec::new());
         }
         self.pour(&ground, &held);
+        let riders = self.riders(world);
+        let was: BTreeMap<usize, (DVec3, DQuat)> = riders.iter().map(|&(_, k)| (k, (self.list[k].pos, self.list[k].rot))).collect();
         let mut stepped: Vec<u32> = islands.iter().flat_map(|(m, _)| m.iter().map(|&i| self.list[i].id)).collect();
         stepped.sort_unstable();
         // (a pair no island steps is apart: dropped, as a substep over every body did)
-        self.deep.retain(|k| stepped.binary_search(&k.0).is_ok());
+        let list = &self.list;
+        self.deep.retain(|k| stepped.binary_search(&k.0).is_ok() || k.0 == k.1 && list.binary_search_by_key(&k.0, |b| b.id).is_ok());
         self.deep.extend(self.list.iter().zip(&self.out).filter(|(b, o)| **o && !b.asleep).map(|(b, _)| (b.id, b.id)));
         let old = std::mem::take(&mut self.warm);
         let n = self.list.len();
         let (mut inv, mut vel) = (vec![(0.0, DMat3::ZERO); n], vec![(DVec3::ZERO, DVec3::ZERO); n]);
-        for (m, subs) in &islands {
+        first.resize_with(islands.len(), || None);
+        for ((m, subs), mut first) in islands.iter().zip(first) {
             let mut ids: Vec<u32> = m.iter().map(|&i| self.list[i].id).collect();
             ids.sort_unstable();
             let mut warm = None;
             for _ in 0..*subs {
-                warm = Some(self.substep(&ground, DT / *subs as f64, m, &ids, warm.as_ref().unwrap_or(&old), &mut inv, &mut vel));
+                warm = Some(self.substep(&ground, DT / *subs as f64, m, &ids, warm.as_ref().unwrap_or(&old), &mut inv, &mut vel, first.take()));
             }
             self.warm.extend(warm.into_iter().flatten());
+        }
+        // what lies on a build goes where it went
+        for (i, k) in riders {
+            let ((pos, rot), to) = (was[&k], &self.list[k]);
+            let turn = to.rot * rot.inverse();
+            let p = to.pos + turn * (self.list[i].pos - pos);
+            if (pos, rot) != (to.pos, to.rot) && !self.solid_at(&ground, &[], p) {
+                let b = &mut self.list[i];
+                (b.pos, b.rot) = (p, (turn * b.rot).normalize());
+                if b.asleep {
+                    self.carried.insert(b.id);
+                }
+            }
         }
         self.out = Vec::new();
         for &(i, pos, rot, v, w) in &held {
@@ -819,23 +850,61 @@ impl Bodies {
         self.list.iter().map(|b| b.loose.is_some() && wide.contains_key(&Self::metre(b))).collect()
     }
 
-    /// Whether island `m`'s stacks touch each other at more than `PACK` points.
-    fn packed(&self, ground: &Ground, m: &[usize]) -> bool {
+    /// Whether island `m`'s stacks touch each other at more than `PACK` points or are deep in each other, and the
+    /// contacts it looked at, which are its first substep's.
+    fn packed(&self, ground: &Ground, m: &[usize]) -> (bool, Option<Vec<Raw>>) {
         let loose = |i: usize| self.list[i].loose.is_some();
         let n = m.iter().filter(|&&i| loose(i)).count();
         if n <= 6 {
-            return false;
+            return (false, None);
         }
         let mut touching = 0;
         let mut inside: BTreeSet<(usize, usize)> = BTreeSet::new();
-        for r in self.gather(ground, m) {
+        let raw = self.gather(ground, m);
+        for r in &raw {
             let Some(b) = r.b.filter(|&b| loose(r.a) && loose(b)) else { continue };
             touching += 1;
             if r.depth > DEEP.min(0.5 * self.list[r.a].thin().min(self.list[b].thin())) {
                 inside.insert((r.a, b));
             }
         }
-        touching > PACK || inside.len() > n
+        // (a gas body's cloud tops move a stack before it is asked, `pull`)
+        let gas = ground.world.bodies[ground.world.nearest(self.list[m[0]].pos)].gas;
+        (touching > PACK || inside.len() > n, (!gas).then_some(raw))
+    }
+
+    /// The poured stacks lying or sliding on an awake build, or on stacks that do, each with its build: lowest first,
+    /// one is of the build its middle is over or of a lower stack close by, unless the ground is right under it.
+    fn riders(&self, world: &World) -> Vec<(usize, usize)> {
+        let movers: Vec<usize> = (0..self.list.len()).filter(|&k| self.list[k].loose.is_none() && !self.list[k].asleep).collect();
+        let near = |i: usize| movers.iter().any(|&k| self.list[k].pos.distance(self.list[i].pos) < self.list[k].sh().radius + HEAP);
+        let mut all: Vec<(f64, usize, DVec3)> = (0..self.out.len())
+            .filter(|&i| self.out[i] && near(i))
+            .map(|i| {
+                let d = self.list[i].pos - world.bodies[world.nearest(self.list[i].pos)].centre;
+                (d.length(), i, d.normalize_or(DVec3::Z))
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let mut on: FxMap<I64Vec3, Vec<(usize, usize, f64)>> = FxMap::default();
+        let mut out = Vec::new();
+        for (h, i, up) in all {
+            let p = self.list[i].pos;
+            let under = |k: &usize| (1..=4).any(|n| self.in_build(&[*k], p - up * (n as f64 * 0.1)));
+            let cell = (p * 2.0).floor().as_i64vec3();
+            let by = movers.iter().copied().find(under).or_else(|| {
+                if BLOCKS.solid(world.block(world.block_at(p - up * 0.35))) {
+                    return None;
+                }
+                let close = |&&(j, _, at): &&(usize, usize, f64)| at < h - 0.01 && self.list[j].pos.distance(p) < 0.5;
+                around(cell, 1).filter_map(|c| on.get(&c)).flatten().find(close).map(|x| x.1)
+            });
+            if let Some(k) = by {
+                on.entry(cell).or_default().push((i, k, h));
+                out.push((i, k));
+            }
+        }
+        out
     }
 
     /// Whether `p` is in a solid cell of the ground or of body `k` of `builds`.
@@ -857,8 +926,8 @@ impl Bodies {
         rest
     }
 
-    /// Wakes the poured sleepers (`out`) nothing holds up any more, by the rule they lie by (`pour`), and those a moving
-    /// build came over. Asked while a build moves near one, and once after a body was taken or woke or the ground
+    /// Wakes the poured sleepers (`out`) nothing holds up any more, by the rule they lie by (`pour`) or as a build under
+    /// way carries them (`riders`), and those in rock or a build: `pour` takes them up out of it. Asked while a build moves near one, and once after a body was taken or woke or the ground
     /// changed: whatever took what they lay on.
     fn rouse(&mut self, ground: &Ground) {
         let movers: Vec<usize> = (0..self.list.len()).filter(|&k| self.list[k].loose.is_none() && !self.list[k].asleep).collect();
@@ -866,7 +935,7 @@ impl Bodies {
             self.settled = false;
         }
         let all: Vec<usize> = (0..self.out.len()).filter(|&i| self.out[i] && self.list[i].asleep).collect();
-        let stirs = |i: usize| movers.iter().any(|&k| self.list[k].pos.distance(self.list[i].pos) < self.list[k].sh().radius + 2.0);
+        let stirs = |i: usize| movers.iter().any(|&k| self.list[k].pos.distance(self.list[i].pos) < self.list[k].sh().radius + HEAP);
         if self.settled && !all.iter().any(|&i| stirs(i)) {
             return;
         }
@@ -877,6 +946,7 @@ impl Bodies {
         let world = ground.world;
         let builds: Vec<usize> = (0..self.list.len()).filter(|&k| self.list[k].loose.is_none()).collect();
         let mut rest = self.rests(world);
+        let riders: BTreeSet<usize> = self.riders(world).into_iter().map(|r| r.0).collect();
         // (lowest first, so one that wakes lets go of those over it at once)
         let mut all: Vec<(i32, usize)> = all.into_iter().map(|i| (third(world, self.list[i].pos).2.z, i)).collect();
         all.sort_unstable();
@@ -888,10 +958,10 @@ impl Bodies {
                 // (by the grid: a layer is not quite a metre high)
                 let (bi, face, g) = world.grid_at(p);
                 let under = ground.at(bi, face, DVec3::new(g.x, g.y, ((g.z * 3.0).floor() - 0.05) / 3.0));
-                let held = self.solid_at(ground, &[], under) || rest.get(&third(world, under)).is_some_and(|&n| n >= THIRD_HOLDS) || (1..=4).any(|k| self.in_build(&builds, p - up * (k as f64 * 0.1)));
+                let held = riders.contains(&i) || self.solid_at(ground, &[], under) || rest.get(&third(world, under)).is_some_and(|&n| n >= THIRD_HOLDS) || (1..=4).any(|k| self.in_build(&builds, p - up * (k as f64 * 0.1)));
                 // (one afloat is held by its liquid)
                 let floats = || b.wet && b.loose.is_some_and(|l| wetted(world, b).1 * b.sh().volume > l.kg);
-                if self.in_build(&movers, p) || !held && !floats() {
+                if self.solid_at(ground, &builds, p) || !held && !floats() {
                     if let Some(n) = rest.get_mut(&third(world, p)) {
                         *n -= 1;
                     }
@@ -988,9 +1058,11 @@ impl Bodies {
                 let g = DVec3::new((t.x as f64 + 0.5 + own.x * 0.3) / 3.0, (t.y as f64 + 0.5 + own.y * 0.3) / 3.0, z.max(floor + half));
                 *n += 1;
                 let (turn, _) = cell_turn(world, Block { body: bi as u16, face: face as u8, pos: g.floor().as_ivec3() });
-                // (on a build, whose top is at no third's floor, as high as it came down, or just there)
+                // (on a build, whose top is at no third's floor, as high as it came down, or just there; never past its edge)
+                let over = |q: DVec3| (1..=4).any(|k| self.in_build(&builds, q - up * (k as f64 * 0.1)));
+                let on = over(p);
                 let low = world.grid_at(p).2.z;
-                let q = [g, DVec3 { z: low, ..g }].map(|g| ground.at(bi, face, g)).into_iter().find(|&q| !self.in_build(&builds, q)).unwrap_or(p);
+                let q = [g, DVec3 { z: low, ..g }].map(|g| ground.at(bi, face, g)).into_iter().find(|&q| !self.in_build(&builds, q) && (!on || over(q))).unwrap_or(p);
                 let b = &mut self.list[i];
                 (b.pos, b.rot) = (q, turn * DQuat::from_xyzw(0.0, 0.0, own.x, own.y + 1.5).normalize());
                 (b.v, b.w, b.asleep, b.idle, b.rest) = (DVec3::ZERO, DVec3::ZERO, true, 0.0, (b.pos, b.rot));
@@ -1184,13 +1256,13 @@ impl Bodies {
     /// One substep of island `m` (indices, `ids` their ids sorted), warm started from `warm`; its contacts' warm starts.
     /// `inv` and `vel` are scratch by index, only the island's read.
     #[allow(clippy::too_many_arguments)]
-    fn substep(&mut self, ground: &Ground, h: f64, m: &[usize], ids: &[u32], warm: &BTreeMap<Key, (DVec3, f64, [f64; 2])>, inv: &mut [(f64, DMat3)], vel: &mut [(DVec3, DVec3)]) -> BTreeMap<Key, (DVec3, f64, [f64; 2])> {
+    fn substep(&mut self, ground: &Ground, h: f64, m: &[usize], ids: &[u32], warm: &BTreeMap<Key, (DVec3, f64, [f64; 2])>, inv: &mut [(f64, DMat3)], vel: &mut [(DVec3, DVec3)], found: Option<Vec<Raw>>) -> BTreeMap<Key, (DVec3, f64, [f64; 2])> {
         for &i in m {
             if !self.list[i].asleep {
                 pull(&mut self.list[i], ground.world, h);
             }
         }
-        let mut raw = self.gather(ground, m);
+        let mut raw = found.unwrap_or_else(|| self.gather(ground, m));
         self.contacts_made += raw.len() as u64;
         // (the islands' bound held: no body outside this island is near enough to one in it for a contact)
         #[cfg(test)]
@@ -1240,14 +1312,15 @@ impl Bodies {
                 }
             }
         }
-        // a sleeping body wakes when an awake one strikes it, never from resting depth
+        // a sleeping body wakes when an awake one strikes it, never from resting depth, and a stack when what it lies
+        // on goes
         for r in &raw {
             if let Some(bi) = r.b {
                 let (a, b) = (&self.list[r.a], &self.list[bi]);
                 if a.asleep != b.asleep {
                     let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
-                    if dv.dot(r.n) < -0.1 {
-                        let s = if a.asleep { r.a } else { bi };
+                    let (s, n) = if a.asleep { (r.a, r.n) } else { (bi, -r.n) };
+                    if dv.dot(r.n) < -0.1 || self.leaves(ground.world, s, n, dv) {
                         self.list[s].asleep = false;
                         self.list[s].idle = 0.0;
                         self.settled = false;
@@ -1364,6 +1437,8 @@ impl Bodies {
                     changed.push((t, m));
                 }
                 self.gone.push(b.id);
+                // (a stack may be in those blocks now)
+                self.settled = false;
             } else {
                 b.debris = false;
                 keep.push(b);
@@ -1395,7 +1470,14 @@ impl Bodies {
     pub fn changed(&mut self, id: u32) {
         if self.get(id).is_some_and(|b| b.cells.iter().all(|&m| m == AIR)) {
             self.remove(id);
-        } else if !self.born.contains(&id) {
+            return;
+        }
+        // (a build dug from under a pile)
+        if let Some(mut b) = self.get(id).filter(|b| b.loose.is_none()).cloned() {
+            b.shape();
+            self.let_down(&b);
+        }
+        if !self.born.contains(&id) {
             self.born.push(id);
         }
     }
@@ -1419,6 +1501,24 @@ impl Bodies {
         self.list.retain(|b| !gone.contains(&b.id));
     }
 
+    /// Whether sleeper `s` is a stack whose touching neighbour, the way `-n` from it, is under it and moving away.
+    fn leaves(&self, world: &World, s: usize, n: DVec3, dv: DVec3) -> bool {
+        let b = &self.list[s];
+        b.loose.is_some() && dv.length_squared() > 0.01 && (b.pos - world.bodies[world.nearest(b.pos)].centre).normalize_or(DVec3::Z).dot(n) > 0.3
+    }
+
+    /// Wakes the sleeping stacks that touched body `b`, which is gone or lost a block. (The poured ones are asked what
+    /// holds them, `rouse`.)
+    fn let_down(&mut self, b: &Rigid) {
+        self.settled = false;
+        let reach = b.sh().radius + MARGIN;
+        for o in self.list.iter_mut().filter(|o| o.asleep && o.loose.is_some() && o.pos.distance(b.pos) < reach + o.shape.as_ref().map_or(0.5, |s| s.radius)) {
+            if !self.deep.contains(&(o.id, o.id)) {
+                (o.asleep, o.idle) = (false, 0.0);
+            }
+        }
+    }
+
     /// Wakes the sleeping bodies of `ids`.
     pub fn wake(&mut self, ids: &[u32]) {
         for b in self.list.iter_mut().filter(|b| b.asleep && ids.contains(&b.id)) {
@@ -1428,14 +1528,12 @@ impl Bodies {
 
     /// Removes body `id`; whether it was there.
     pub fn remove(&mut self, id: u32) -> bool {
-        let n = self.list.len();
-        self.list.retain(|b| b.id != id);
-        let gone = self.list.len() < n;
-        if gone {
-            self.settled = false;
-            self.gone.push(id);
-        }
-        gone
+        let Some(k) = self.index(id) else { return false };
+        let mut b = self.list.remove(k);
+        b.shape();
+        self.let_down(&b);
+        self.gone.push(id);
+        true
     }
 
     /// The bodies made and gone since the last call.
@@ -1686,8 +1784,8 @@ mod tests {
                     let (a, b) = (&self.list[r.a], &self.list[bi]);
                     if a.asleep != b.asleep {
                         let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
-                        if dv.dot(r.n) < -0.1 {
-                            let s = if a.asleep { r.a } else { bi };
+                        let (s, n) = if a.asleep { (r.a, r.n) } else { (bi, -r.n) };
+                        if dv.dot(r.n) < -0.1 || self.leaves(ground.world, s, n, dv) {
                             self.list[s].asleep = false;
                             self.list[s].idle = 0.0;
                         }
