@@ -261,7 +261,7 @@ pub fn at(n: &FastNoiseLite, d: DVec3, freq: f64) -> f32 {
 }
 
 /// f32 to a u32 that sorts the same way (negatives too)
-fn key(v: f32) -> u32 {
+pub(super) fn key(v: f32) -> u32 {
     let b = v.to_bits();
     if b >> 31 == 1 {
         !b
@@ -540,7 +540,7 @@ fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift
 /// 20 % of each other's area and the share is checked by area in the report).
 /// `quantile` with the cells `skip` marks counted as deep sea, as they were before the islands raised them (all as
 /// they are when it is empty).
-fn quantile_without(h: &[f32], share: f32, skip: &[bool]) -> f32 {
+pub(super) fn quantile_without(h: &[f32], share: f32, skip: &[bool]) -> f32 {
     if skip.is_empty() {
         return quantile(h, share);
     }
@@ -605,7 +605,7 @@ impl Drainage {
 
 /// A lake: the filled surface stands this much over the ground (model metres).
 pub const LAKE: f32 = 0.05;
-const EPS: f32 = 1e-4;
+pub(super) const EPS: f32 = 1e-4;
 
 /// The ocean: the regions under the sea level big enough to be a sea (0.2 % of the surface). A smaller
 /// hollow under the sea level inland is a basin: it fills to a lake at its spill point.
@@ -1173,14 +1173,14 @@ unsafe fn basins_par(order: &[u32], recv: &[u32], ocean: &[bool], pos: Shared<u3
 
 /// Writes from parallel land masses or basins into one slice: sound because they share no cell.
 #[derive(Clone, Copy)]
-struct Shared<T>(*mut T);
+pub(super) struct Shared<T>(pub *mut T);
 unsafe impl<T> Send for Shared<T> {}
 unsafe impl<T> Sync for Shared<T> {}
 impl<T: Copy> Shared<T> {
-    unsafe fn get(&self, i: usize) -> T {
+    pub unsafe fn get(&self, i: usize) -> T {
         *self.0.add(i)
     }
-    unsafe fn set(&self, i: usize, v: T) {
+    pub unsafe fn set(&self, i: usize, v: T) {
         *self.0.add(i) = v
     }
 }
@@ -1351,75 +1351,68 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, tiled: usize, side: usize
     Drainage { w, lvl, recv, order, area, ocean, cells, start }
 }
 
-/// Stage 3 at one level: uplift against stream-power erosion, solved implicitly along the receivers
-/// (Braun and Willett 2013; the scheme of Cordonnier et al. 2016), with hillslope diffusion, the sea level
-/// cut at the ocean share every step. Returns the largest change of the last step (metres).
+/// Stage 3 at one level: `iters` of `erode_step`, by the fast steps (`steps::Steps`) that give its heights to the bit.
+/// Returns the largest change of the last step (metres).
 /// `skip`: cells the sea's level counts as deep sea (the island chains'; empty: none).
-#[allow(clippy::too_many_arguments)]
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
-    let n = g.n();
-    let laps = std::env::var_os("BAKE_LAPS").is_some();
+    let mut steps = super::steps::Steps::new(g, u, p, dt, skip);
     for k in 0..iters {
         super::within(k as f32 / iters as f32);
-        let mut t = std::time::Instant::now();
-        let sea = quantile_without(h, p.ocean_share, skip);
-        if laps && k < 2 {
-            eprintln!("[erode] step {k} (m {}): quantile {:.3} s", g.m, t.elapsed().as_secs_f64());
-            t = std::time::Instant::now();
-        }
-        let d = drain_in(g, h, sea);
-        if laps && k < 2 {
-            eprintln!("[erode] step {k}: drain {:.3} s", t.elapsed().as_secs_f64());
-            t = std::time::Instant::now();
-        }
-        let before: Vec<f32> = h.par_iter().copied().collect();
-        let hs = Shared(h.as_mut_ptr());
-        (0..d.start.len() - 1).into_par_iter().for_each(|k| {
-            for &c in &d.cells[d.start[k]..d.start[k + 1]] {
-                let c = c as usize;
-                // SAFETY: c and its receiver are in basin k, which no other thread touches
-                let hc = unsafe { hs.get(c) };
-                if d.lake(c, hc) {
-                    // a lake floor: it fills, nothing cuts it
-                    unsafe { hs.set(c, hc + dt * u[c].max(0.0)) };
-                    continue;
-                }
-                let r = d.recv[c] as usize;
-                let base = if d.ocean[r] { sea } else { let hr = unsafe { hs.get(r) }; if d.lake(r, hr) { d.lvl[r] } else { hr } };
-                let f = dt * p.k * d.area[c].powf(p.m_exp) / g.dist(c as u32, r as u32);
-                unsafe { hs.set(c, ((hc + dt * u[c]) + f * base) / (1.0 + f)) };
-            }
-        });
-        // the sea floor rises with the arcs and sinks into the trenches, within bounds
-        h.par_iter_mut().enumerate().filter(|(c, _)| d.ocean[*c]).for_each(|(c, hc)| *hc = (*hc + dt * u[c] * 0.5).max(-120.0));
-        if laps && k < 2 {
-            eprintln!("[erode] step {k}: the erosion pass {:.3} s", t.elapsed().as_secs_f64());
-            t = std::time::Instant::now();
-        }
-        // hillslope diffusion on land; the sea's neighbours count at the waterline, so coasts stay
-        let snap: Vec<f32> = h.par_iter().copied().collect();
-        h.par_iter_mut().enumerate().for_each(|(c, hv)| {
-            if d.ocean[c] {
-                return;
-            }
-            let (nb, k) = g.neigh(c as u32);
-            let (mut s, mut wsum) = (0.0, 0.0);
-            for &o in &nb[..k] {
-                let l2 = g.dist(c as u32, o).powi(2);
-                s += (if d.ocean[o as usize] { sea.max(snap[o as usize]) } else { snap[o as usize] } - snap[c]) / l2;
-                wsum += 1.0 / l2;
-            }
-            let a = (dt * p.kappa * wsum).min(0.5) / wsum.max(1e-12);
-            *hv = snap[c] + a * s;
-        });
-        // (a largest of numbers that are none of them NaN is the same in any order)
-        last = (0..n).into_par_iter().filter(|&c| !d.ocean[c]).map(|c| (h[c] - before[c]).abs()).reduce(|| 0.0, f32::max);
-        if laps && k < 2 {
-            eprintln!("[erode] step {k}: the diffusion and the delta {:.3} s", t.elapsed().as_secs_f64());
-        }
+        let before = if k + 1 == iters { h.to_vec() } else { Vec::new() };
+        let slow = (!steps.step(h)).then(|| erode_step(g, h, u, p, dt, skip));
+        let ocean = slow.as_ref().unwrap_or(&steps.ocean);
+        last = (0..before.len()).filter(|&c| !ocean[c]).fold(0.0, |a, c| f32::max(a, (h[c] - before[c]).abs()));
+    }
+    if std::env::var_os("BAKE_LAPS").is_some() {
+        let ms: Vec<String> = steps.spent.iter().map(|(s, t)| format!("{s} {:.2}", t * 1000.0 / iters as f64)).collect();
+        eprintln!("[erode] {iters} steps of {} cells, ms a step: {}", g.n(), ms.join(", "));
     }
     last
+}
+
+/// One step: uplift against stream-power erosion, solved implicitly along the receivers (Braun and Willett 2013; the
+/// scheme of Cordonnier et al. 2016), with hillslope diffusion, the sea level cut at the ocean share. Returns the sea's
+/// cells. The reference of `steps::Steps`, and the way taken when the ground stands too high for it.
+pub(super) fn erode_step(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, dt: f32, skip: &[bool]) -> Vec<bool> {
+    let sea = quantile_without(h, p.ocean_share, skip);
+    let d = drain_in(g, h, sea);
+    let hs = Shared(h.as_mut_ptr());
+    (0..d.start.len() - 1).into_par_iter().for_each(|k| {
+        for &c in &d.cells[d.start[k]..d.start[k + 1]] {
+            let c = c as usize;
+            // SAFETY: c and its receiver are in basin k, which no other thread touches
+            let hc = unsafe { hs.get(c) };
+            if d.lake(c, hc) {
+                // a lake floor: it fills, nothing cuts it
+                unsafe { hs.set(c, hc + dt * u[c].max(0.0)) };
+                continue;
+            }
+            let r = d.recv[c] as usize;
+            let base = if d.ocean[r] { sea } else { let hr = unsafe { hs.get(r) }; if d.lake(r, hr) { d.lvl[r] } else { hr } };
+            let f = dt * p.k * d.area[c].powf(p.m_exp) / g.dist(c as u32, r as u32);
+            unsafe { hs.set(c, ((hc + dt * u[c]) + f * base) / (1.0 + f)) };
+        }
+    });
+    // the sea floor rises with the arcs and sinks into the trenches, within bounds
+    h.par_iter_mut().enumerate().filter(|(c, _)| d.ocean[*c]).for_each(|(c, hc)| *hc = (*hc + dt * u[c] * 0.5).max(-120.0));
+    // hillslope diffusion on land; the sea's neighbours count at the waterline, so coasts stay
+    let snap: Vec<f32> = h.par_iter().copied().collect();
+    h.par_iter_mut().enumerate().for_each(|(c, hv)| {
+        if d.ocean[c] {
+            return;
+        }
+        let (nb, k) = g.neigh(c as u32);
+        let (mut s, mut wsum) = (0.0, 0.0);
+        for &o in &nb[..k] {
+            let l2 = g.dist(c as u32, o).powi(2);
+            s += (if d.ocean[o as usize] { sea.max(snap[o as usize]) } else { snap[o as usize] } - snap[c]) / l2;
+            wsum += 1.0 / l2;
+        }
+        let a = (dt * p.kappa * wsum).min(0.5) / wsum.max(1e-12);
+        *hv = snap[c] + a * s;
+    });
+    d.ocean
 }
 
 /// The coarse field at each fine cell: a tent filter over the coarse cell the fine cell lies in and its
@@ -1533,9 +1526,9 @@ pub fn bake(planet_n: u32, seed: u64, p: &Params) -> Bake {
 /// The crust by plates (the bake's `plates` stage, 0165-bake-stages): the grids, the plates and their
 /// boundaries' uplift.
 pub struct Crust {
-    gc: Grid,
+    pub(super) gc: Grid,
     gf: Grid,
-    tc: Tectonics,
+    pub(super) tc: Tectonics,
     r: f64,
     times: Vec<(&'static str, f64)>,
     t: Instant,

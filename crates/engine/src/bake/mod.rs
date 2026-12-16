@@ -15,6 +15,7 @@ pub mod mars;
 pub mod pictures;
 pub mod rivers;
 pub mod rock;
+mod steps;
 pub mod swamp;
 pub mod ground;
 pub mod volcano;
