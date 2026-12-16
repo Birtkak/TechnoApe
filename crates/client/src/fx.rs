@@ -2704,7 +2704,6 @@ mod tests {
         }
     }
 
-    /// ADR 0093: a survival dig of rock leaves its rubble, solid to solid; it breaks (one effect), it does not place.
     #[test]
     fn a_models_bits_are_smaller_and_start_nearer_its_middle() {
         let w = World::new(768, 256, 1);
@@ -2721,6 +2720,7 @@ mod tests {
         assert!(pipe.0 < stone.0 * 0.7 && pipe.1 < stone.1 * 0.7, "a pipe's {pipe:?} against a stone's {stone:?}");
     }
 
+    /// ADR 0093: a survival dig of rock leaves its rubble, solid to solid; it breaks (one effect), it does not place.
     #[test]
     fn rock_dug_into_its_rubble_plays_a_break() {
         let w = world();

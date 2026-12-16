@@ -1963,11 +1963,15 @@ impl App {
             });
         }
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
-        self.turned.retain(|id, _| *id == me || figures.iter().any(|f| f.id == *id));
-        // (this player's own with no figure drawn too, in first person: its shadow comes round as its body would)
-        if !figures.iter().any(|f| f.id == me) {
-            let z = crate::watch::follow(crate::watch::facing(&self.turned, me, cf, eye.fwd), eye.fwd, eye.up, dt_w);
-            self.turned.insert(me, (cf, z));
+        // (whose head the view is in has no figure drawn: its shadow comes round as its body would)
+        let head = within.unwrap_or(me);
+        self.turned.retain(|id, _| *id == head || figures.iter().any(|f| f.id == *id));
+        if !figures.iter().any(|f| f.id == head) {
+            let z = crate::watch::follow(crate::watch::facing(&self.turned, head, cf, eye.fwd), eye.fwd, eye.up, dt_w);
+            self.turned.insert(head, (cf, z));
+        }
+        for f in figures.iter().filter(|f| f.lean == crate::looks::LIE_LEAN) {
+            self.turned.insert(f.id, (f.body, f.fwd));
         }
         for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
             let was = crate::watch::facing(&self.turned, f.id, f.body, f.fwd);
