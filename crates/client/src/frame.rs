@@ -856,12 +856,15 @@ impl App {
                         let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
                         if let Some(over) = valve {
                             // (its valve put in another place: the old one is quiet)
-                            if let Some(old) = self.blowing.insert(b, over).filter(|o| *o != over) {
+                            if let Some(old) = self.blowing.insert(b, over).filter(|o| !self.blowing.values().any(|v| v == o)) {
                                 self.models.set_state(old, None);
                             }
                             self.models.set_state(over, Some("working"));
                         } else if let Some(over) = self.blowing.remove(&b) {
-                            self.models.set_state(over, None);
+                            // (a valve in a wall two boilers share blows while either does, ADR 0477)
+                            if !self.blowing.values().any(|v| *v == over) {
+                                self.models.set_state(over, None);
+                            }
                         }
                     }
                 }

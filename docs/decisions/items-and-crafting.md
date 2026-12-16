@@ -1688,10 +1688,10 @@ hatches look, how u can share textures ... with this id like to see our boiler l
 
 - **A wall may be two machines'.** A piece one has formed counts as placed for the next, in cells that are in an outer face of it
   (`Pattern::outer`); a formed piece stays formed while any machine of its stands (`multiblocks::owners`). Boilers stand side by side
-  (2 blocks apart) or back to back (4). One over another shares nothing: the upper one's interface would be in the layer between. A
+  (2 blocks apart) or back to back (4). One straight over another shares nothing: the upper one's interface would be in the layer between. A
   wall's casing dug, or either boiler burst, parts both.
-- **What is in the wall serves both**: an inlet feeds both fires (each takes its water in turn, so none is made or lost), an outlet or a generator
-  joins both shafts into one line. A click on the wall opens the first's window, and a pipe on it takes the first's steam.
+- **What is in the wall serves both**: an inlet feeds both fires (a thin feed is split between them, so neither runs dry beside the other), an outlet or a generator
+  joins both shafts into one line. A click on the wall opens the first's window, and a pipe on it takes the steam of whichever has some.
 - **The casing is calm**: a lit edge, a frame, a plain plate with rivets two each way from its corners; its ramp a neutral grey, not blue.
 - **Every hatch has one frame** (`hatch` in `tools/paint_machines.py`), drawn over the casing's own texture, and an inlay that says
   what it is: the intake the pipes' copper flange, the shaft outlet a bronze bearing with the shaft's end, the generator a copper coil

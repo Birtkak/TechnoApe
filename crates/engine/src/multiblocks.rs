@@ -267,7 +267,7 @@ pub fn of(w: &World, b: Block) -> Option<Block> {
 }
 
 /// Every formed heart the block in `b` is a piece of.
-fn owners(w: &World, b: Block) -> impl Iterator<Item = Block> + '_ {
+pub fn owners(w: &World, b: Block) -> impl Iterator<Item = Block> + '_ {
     let m = w.edit(b).filter(|m| MULTIBLOCKS.formed.contains_key(m));
     let own = m.filter(|m| MULTIBLOCKS.hearts.contains_key(m)).map(|_| b);
     // (the cells that take `m` in each turn, their heart that far back formed and turned so)

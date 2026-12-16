@@ -136,10 +136,11 @@ impl Server {
     }
 
     /// Once a second each formed steel boiler whose fire burns at 100 C or more boils what its fire does (`pipes::BOILS` at 300 kW) out of
-    /// its inlets in their pattern's order, less when they hold less (ADR 0430).
+    /// its inlets in their pattern's order, less when they hold less (ADR 0430); an inlet in a wall two share gives each its part (ADR 0477).
     /// Returns what each boiled, for the pipes beside it to take as steam (`steam_up`) and the rest the air.
     pub(super) fn boil(&mut self) -> BTreeMap<PileKey, i64> {
         let (mut left, mut seen) = (BTreeMap::new(), BTreeMap::new());
+        let mut fires = Vec::new();
         for k in self.boilers.hearts.clone() {
             let b = unkey(k);
             let m = self.world.block(b);
@@ -152,9 +153,14 @@ impl Server {
             let (w, h) = inlets.iter().fold((0, 0), |(w, h), c| (w + self.pipes.net.units(*c).unwrap_or(0), h + self.pipes.net.heat(*c).unwrap_or(0)));
             let feed = if w > 0 { h.div_euclid(w) } else { engine::pipes::COLD };
             let could = RECIPES.furnace(m).filter(|_| hot).map_or(0, |d| boiler::boils_fed((d.hrr * super::pipes::BOILS as f64 / 300_000.0) as i64, feed));
-            let mut n = 0;
-            for c in inlets {
-                let take = self.pipes.net.units(c).unwrap_or(0).clamp(0, could - n);
+            fires.push((k, inlets, could));
+        }
+        for (i, (k, inlets, could)) in fires.iter().enumerate() {
+            let (k, could, mut n) = (*k, *could, 0);
+            for &c in inlets {
+                // (those still to boil this second that drink from it too are left theirs)
+                let others = fires[i + 1..].iter().filter(|f| f.2 > 0 && f.1.contains(&c)).count() as i64;
+                let take = (self.pipes.net.units(c).unwrap_or(0) / (1 + others)).clamp(0, could - n);
                 self.pipes.net.add(c, -take);
                 n += take;
             }
@@ -212,8 +218,13 @@ impl Server {
 
     /// The boiler at `n` (its own cell, or the heart of the formed steel boiler `n` is a wall of) that is a shaft's engine.
     pub(super) fn engine_at(&self, n: Block) -> Option<Block> {
-        let at = multiblocks::of(&self.world, n).unwrap_or(n);
-        SHAFTS.of(self.world.edit(at)?).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })).then_some(at)
+        self.engines_at(n).next()
+    }
+
+    /// `engine_at`, each of them where boilers share the wall.
+    pub(super) fn engines_at(&self, n: Block) -> impl Iterator<Item = Block> + '_ {
+        let own = multiblocks::of(&self.world, n).is_none().then_some(n);
+        own.into_iter().chain(multiblocks::owners(&self.world, n)).filter(|at| self.world.edit(*at).and_then(|m| SHAFTS.of(m)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. })))
     }
 
     /// The boiler's cell a step of `sides` from `b` with room in its bucket for a bucket's hundredth or more, and that room, in units. Not

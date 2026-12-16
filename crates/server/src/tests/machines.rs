@@ -1094,14 +1094,11 @@ fn a_turned_steel_boiler_forms_and_bursts_whole() {
     assert_eq!(s.world.block(around), BLOCKS.id("stone"));
 }
 
-/// ADR 0477: a second boiler built onto the first's side shares its wall: both stand, and burn on the one inlet in it, no water made or
-/// lost; a casing of that wall dug parts both.
-#[test]
-fn two_boilers_run_with_one_wall() {
-    let (mut s, _l) = server_with(0);
-    let (_, air) = on_land(&s);
+/// Two steel boilers lit side by side with one wall, and the wall's inlet, the only one.
+fn two_boilers(s: &mut Server) -> ([Block; 2], Block) {
+    let (_, air) = on_land(s);
     let a = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
-    steel_boiler_with(&mut s, a, 0, |d, m| m == BLOCKS.id("boiler intake") && d.y == 1);
+    steel_boiler_with(s, a, 0, |d, m| m == BLOCKS.id("boiler intake") && d.y == 1);
     let b = Block { pos: a.pos + glam::IVec3::new(0, 2, 0), ..a };
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
     let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
@@ -1115,9 +1112,19 @@ fn two_boilers_run_with_one_wall() {
     assert!(inlets.len() == 1 && inlets == engine::boiler::inlets(&s.world, b), "one inlet, in the wall");
     s.furnaces.insert(key(b), s.furnaces[&key(a)].clone());
     s.pipe_net();
-    let (held, ledger) = (s.pipes.net.units(inlets[0]).unwrap(), s.water_ledger());
+    ([a, b], inlets[0])
+}
+
+/// ADR 0477: a second boiler built onto the first's side shares its wall: both stand, and burn on the one inlet in it, no water made or
+/// lost; a casing of that wall dug parts both.
+#[test]
+fn two_boilers_run_with_one_wall() {
+    let (mut s, _l) = server_with(0);
+    let ([a, b], inlet) = two_boilers(&mut s);
+    let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+    let (held, ledger) = (s.pipes.net.units(inlet).unwrap(), s.water_ledger());
     wait(&mut s, 10.0);
-    let left = s.pipes.net.units(inlets[0]).unwrap();
+    let left = s.pipes.net.units(inlet).unwrap();
     assert!(left < held && s.water_ledger() == ledger, "{held} to {left}, the ledger {ledger} to {}", s.water_ledger());
     assert!([a, b].iter().all(|h| s.boils_now(key(*h))), "both boil");
     let wall = Block { pos: a.pos + glam::IVec3::new(1, 1, 2), ..a };
@@ -1125,6 +1132,34 @@ fn two_boilers_run_with_one_wall() {
     s.boilers(&mut vec![(wall, AIR)]);
     for h in [a, b] {
         assert!(p.cells(0).all(|(d, _)| engine::multiblocks::formed(s.world.block(Block { pos: h.pos + d, ..h })).is_none()), "both apart");
+    }
+}
+
+/// Review of ADR 0477: a wall's inlet with less water than both fires boil is shared between them: neither is dry (and bursts).
+#[test]
+fn two_boilers_share_a_thin_feed() {
+    let (mut s, _l) = server_with(0);
+    let (hearts, inlet) = two_boilers(&mut s);
+    for k in 0..6 {
+        let held = s.pipes.net.units(inlet).unwrap();
+        s.pipes.net.add(inlet, 60 - held);
+        wait(&mut s, 1.0);
+        assert!(hearts.iter().all(|h| s.boils_now(key(*h))), "second {k}: {:?}", hearts.map(|h| s.boils_now(key(h))));
+    }
+}
+
+/// Review of ADR 0477: a pipe on a wall two boilers share takes the steam of whichever has some.
+#[test]
+fn a_pipe_on_a_shared_wall_takes_steam_from_the_lit_boiler() {
+    for cold in [0, 1] {
+        let (mut s, _l) = server_with(0);
+        let (hearts, _) = two_boilers(&mut s);
+        s.furnaces.remove(&key(hearts[cold]));
+        let pipe = Block { pos: hearts[0].pos + glam::IVec3::new(1, 1, 3), ..hearts[0] };
+        s.world.set_block(pipe, BLOCKS.id("copper pipe"));
+        s.note_pipes(&[(pipe, BLOCKS.id("copper pipe"))]);
+        wait(&mut s, 5.0);
+        assert!(s.pipes.net.steam(pipe).unwrap() > 0, "boiler {cold} cold");
     }
 }
 
