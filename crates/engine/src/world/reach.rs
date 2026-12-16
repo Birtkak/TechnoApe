@@ -215,6 +215,23 @@ impl Body {
         let all = self.reach(far, up).expect("a baked body's bounds");
         let sea = self.radius - SEA_DEPTH;
         let n = self.n as f64;
+        // a point's: the ground by the shorter way, and whether it reaches a height at, near and far from it
+        let point = |f: usize, x: f64, y: f64| -> bool {
+            let g = self.ground_r(f, x, y);
+            assert_eq!(self.ground_by(Some(&all), f, x, y).to_bits(), g.to_bits(), "face {f} ({x}, {y})");
+            for over in [-30.0, -8.0, -1.0, -0.01, 0.0, 0.01, 1.0, 8.0, 30.0] {
+                assert_eq!(self.ground_reaches(Some(&all), f, x, y, g + over), g >= g + over, "face {f} ({x}, {y}): {g} and {over}");
+            }
+            self.calm(&all, f, x, y).is_some()
+        };
+        // (the rivers and the lakes are too few for places drawn anywhere: along each of their segments)
+        let segs = &self.baked.as_ref().unwrap().map.lines.segs;
+        assert!(!segs.is_empty());
+        segs.par_iter().enumerate().for_each(|(k, g)| (0..32).for_each(|q| {
+            let r = |c: u64| unit(mix(seed ^ (k as u64) << 16 ^ q << 8 ^ c)) as f64;
+            let (f, i, j) = self.locate((g.a + (g.b - g.a) * r(0)).normalize());
+            point(f, (i + 24.0 * (r(1) - 0.5)).clamp(0.0, n), (j + 24.0 * (r(2) - 0.5)).clamp(0.0, n));
+        }));
         (0..6 * count).into_par_iter().map(|q| {
             let f = (q % 6) as usize;
             let r = |k: u64| unit(mix(seed ^ q << 8 ^ k)) as f64;
@@ -226,13 +243,7 @@ impl Body {
             let (x2, y2) = (x + d2 * t2.cos(), y + d2 * t2.sin());
             let (a, c) = (self.ground_r(f, x, y) - sea, self.ground_r(f, x2, y2) - sea);
             assert!(a >= lo && c >= lo && a <= hi && c <= hi && c - a <= rise, "face {f} ({x}, {y}): {a} and {c} of {lo} to {hi}, rise {rise}");
-            // (the point's: the ground by the shorter way, and whether it reaches a height at, near and far from it)
-            let g = self.ground_r(f, x, y);
-            assert_eq!(self.ground_by(Some(&all), f, x, y).to_bits(), g.to_bits(), "face {f} ({x}, {y})");
-            for over in [-30.0, -8.0, -1.0, -0.01, 0.0, 0.01, 1.0, 8.0, 30.0] {
-                assert_eq!(self.ground_reaches(Some(&all), f, x, y, g + over), g >= g + over, "face {f} ({x}, {y}): {g} and {over}");
-            }
-            self.calm(&all, f, x, y).is_some() as usize
+            point(f, x, y) as usize
         }).sum()
     }
 }

@@ -656,6 +656,15 @@ mod tests {
             .count()
     }
 
+    /// The ground by the shorter way (`world::reach`) beside rivers that flow, which the small planet of
+    /// `the_grounds_bounds_hold_the_ground` has none of.
+    #[test]
+    fn the_grounds_bounds_hold_beside_rivers() {
+        assert!(MAP.lines.segs.iter().filter(|g| !g.lake).count() > 100);
+        let w = crate::world::World::with_grid(1536, 32, 2, Some(MAP.clone()), None, 0.0, crate::world::GENERATION);
+        assert!(w.bodies[0].check_bounds(10_000, 3) > 10_000);
+    }
+
     #[test]
     fn the_lines_run_downstream_and_the_index_finds_every_cut() {
         let map = &*MAP;
