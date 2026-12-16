@@ -141,7 +141,7 @@ impl Grid {
     /// The 8 neighbours (7 at a corner cell), and how many.
     #[inline]
     pub fn neigh(&self, c: u32) -> ([u32; 8], usize) {
-        if self.border[c as usize / 64] & 1 << (c % 64) == 0 {
+        if self.inner(c) {
             let (c, m) = (c as i64, self.m as i64);
             (OFFS.map(|(di, dj)| (c + di + dj * m) as u32), 8)
         } else {
@@ -149,13 +149,24 @@ impl Grid {
             (e, e.iter().take_while(|&&o| o != NONE).count())
         }
     }
+    /// The cell lies inside its face: all 8 neighbours at fixed steps.
+    #[inline]
+    pub fn inner(&self, c: u32) -> bool {
+        self.border[c as usize / 64] & 1 << (c % 64) == 0
+    }
+    /// The neighbour of slot `k` in `neigh`.
+    #[inline]
+    pub fn nth(&self, c: u32, k: usize) -> u32 {
+        if self.inner(c) { (c as i64 + OFFS[k].0 + OFFS[k].1 * self.m as i64) as u32 } else { self.edge[&c][k] }
+    }
     pub fn around(&self, c: u32) -> impl Iterator<Item = u32> {
         let (a, k) = self.neigh(c);
         a.into_iter().take(k)
     }
 }
 
-const OFFS: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+/// The steps (in i and j) to the neighbours of a cell inside its face, in the order of `neigh`.
+pub const OFFS: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
 
 #[cfg(test)]
 mod tests {
