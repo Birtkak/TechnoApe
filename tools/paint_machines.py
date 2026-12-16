@@ -1876,14 +1876,26 @@ def along(axis, at, size):
     return turn(at), turn(size)
 
 
+BORE = ["SSSSSSSSSS",
+        "SMMMMMMMMS",
+        "SMSSSSSSMS",
+        "SMSDDDDSMS",
+        "SMSDkkDSMS",
+        "SMSDkkDSMS",
+        "SMSDDDDSMS",
+        "SMSSSSSSMS",
+        "SMMMMMMMMS",
+        "SSSSSSSSSS"]
+
+
 def pipe_arms(m):
     """Where the pipe joins on a side: a pixel of tube in the flange's shadow, and the flange, 24 px across and 4 thick."""
     for axis in "xyz":
         for sign, stub, rim in [("+", 26, 28), ("-", 4, 0)]:
             m.part(f"link{sign}{axis}", [4, 4, 4])
             at, size = along(axis, (stub, 6, 6), (2, 20, 20))
-            # (its inner end seen through a clear pipe's window: the dark of the bore)
-            m.box(at, size, art(HUB), sides=pipe_sides(axis, list("SMMMMMMMMD"), ["K" * 10] * 10))
+            # (its inner end seen through a clear pipe's window: a copper ring round the dark of the bore)
+            m.box(at, size, art(HUB), sides=pipe_sides(axis, list("SMMMMMMMMD"), BORE))
             at, size = along(axis, (rim, 4, 4), (4, 24, 24))
             # (dark where it meets the next one, bright behind: two flanges read as two rims and a seam, on an upright pipe too)
             near = ["DS"] + ["DH" if sign == "-" else "HD"] * 10 + ["DD"]
