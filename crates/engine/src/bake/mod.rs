@@ -920,13 +920,34 @@ pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
     find_in(seed, n, None, &[18]).unwrap_or_else(|| keep(Map::bake_v18(seed, n)))
 }
 
-/// One bake of (seed, n) for every test that only reads it: baked once per test run, kept in memory only (never
-/// in saves/bakes/); two sizes or seeds bake side by side. A test that changes its map copies it first.
+/// One bake of (seed, n) for every test that only reads it: baked once per test run, kept in memory (never in
+/// saves/bakes/); two sizes or seeds bake side by side. A test that changes its map copies it first. The gate's
+/// runner names a folder for this very source (`TECHNOAPE_TEST_MAPS`, tools/partest.py) where it is kept on disk too.
 #[cfg(test)]
 pub(crate) fn shared(seed: i32, n: i32) -> Arc<Map> {
     static MAPS: LazyLock<Mutex<HashMap<(i32, i32), Arc<std::sync::OnceLock<Arc<Map>>>>>> = LazyLock::new(Mutex::default);
     let cell = MAPS.lock().unwrap().entry((seed, n)).or_default().clone();
-    cell.get_or_init(|| Arc::new(Map::bake(seed, n))).clone()
+    cell.get_or_init(|| Arc::new(kept_for_tests(&format!("{seed}-{n}"), || Map::bake(seed, n)))).clone()
+}
+
+/// A test's map `name` from the runner's folder, if it names one, else baked (and kept there). The folder is the
+/// bake's own source and the data; the little the bake reads of the rest of the engine is held by a probe: one small
+/// planet is baked now and its hash names the folder inside.
+#[cfg(test)]
+pub(crate) fn kept_for_tests(name: &str, bake: impl FnOnce() -> Map) -> Map {
+    static DIR: LazyLock<Option<std::path::PathBuf>> = LazyLock::new(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("TECHNOAPE_TEST_MAPS")?);
+        // each engine's maps in a folder of their own, so two runs at once never clear one another's
+        Some(dir.join(format!("{:016x}", Map::bake(5, 256).hash)))
+    });
+    let Some(dir) = DIR.as_ref() else { return bake() };
+    let path = dir.join(format!("{name}.map"));
+    std::fs::read(&path).ok().and_then(|b| Map::from_bytes(&b).ok()).unwrap_or_else(|| {
+        let m = bake();
+        std::fs::create_dir_all(dir).unwrap();
+        write(&path, &m);
+        m
+    })
 }
 
 #[cfg(test)]

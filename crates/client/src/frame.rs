@@ -151,11 +151,28 @@ impl App {
         let speed: f64 = a.get("speed", 60.0);
         let alt: f64 = a.get("alt", 20.0);
         let upload_mb: f64 = a.get("upload_mb", 16.0);
+        // film= (bench.rs `Film`): a frame a tick of the film, so the frame thread waits for the next tick here
+        let film_fps: f64 = a.get("film_fps", 30.0);
+        let filming = a.0.contains_key("film") && self.loaded_at.is_some();
+        if let Some(l) = self.loaded_at.filter(|_| filming) {
+            let wait = (self.film_tick + 1) as f64 / film_fps - l.elapsed().as_secs_f64();
+            if wait > 0.0 {
+                std::thread::sleep(Duration::from_secs_f64(wait));
+            }
+        }
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f64();
         let between = self.frame_end.map_or(0.0, |e| (now - e).as_secs_f64());
         self.last_frame = now;
         let t = self.loaded_at.map(|l| (now - l).as_secs_f64()).unwrap_or(0.0);
+        // (and the run's time is the tick's own, not when its frame came: the camera's moves are even)
+        let t = if filming {
+            self.film_tick = (t * film_fps) as u64;
+            self.film_tick as f64 / film_fps
+        } else {
+            t
+        };
+        let film_now = filming && t >= a.get("film_from", if self.run == "play" { 0.0 } else { warm });
         let keep = keeps_frames(&self.run, a);
         let measuring = self.loaded_at.is_some() && t >= warm && keep;
         // the tick and job numbers count from the measuring on, and play keeps none
@@ -2604,12 +2621,14 @@ impl App {
                 rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
                 rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
             }
-            if self.ghost_n > 0 {
+            // hud=0: a film's frames without the outline, the HUD and the menus
+            let hud = self.args.get("hud", 1) == 1;
+            if self.ghost_n > 0 && hud {
                 rp.set_pipeline(&gpu.ghost_pipeline);
                 rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
                 rp.draw(0..self.ghost_n, 0..9); // nine times, a pixel apart: overlay.wgsl ghost_vs
             }
-            if self.ui_n > 0 {
+            if self.ui_n > 0 && hud {
                 rp.set_pipeline(&gpu.ui_pipeline);
                 rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
                 // (a guide's picture lies over the rects before it and under those after, guide.rs)
@@ -2655,6 +2674,23 @@ impl App {
                 wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
             );
         }
+        // a film's frame: a buffer of its own too, read on the film's thread
+        let film_slot = if film_now {
+            let bgra = matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
+            self.film.get_or_insert_with(|| bench::Film::start(&self.args, film_fps, bgra)).due(&gpu.device)
+        } else {
+            None
+        };
+        if let (Some(i), Some(f)) = (film_slot, &self.film) {
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: f.buf(i),
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes()), rows_per_image: Some(h()) },
+                },
+                wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            );
+        }
         if cap_now || bug_now || view_now {
             enc.copy_texture_to_buffer(
                 frame.texture.as_image_copy(),
@@ -2670,6 +2706,9 @@ impl App {
         gpu.queue.submit([enc.finish()]);
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
+        if let (Some(i), Some(f)) = (film_slot, &self.film) {
+            f.sent(i, self.film_tick);
+        }
         if let (Some(i), Some(c)) = (clip_slot, &mut self.clips) {
             c.sent(i, t, matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb));
         }
