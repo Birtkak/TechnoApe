@@ -162,9 +162,7 @@ impl Server {
         belts.sort_unstable_by_key(|b| key(b.0));
         let mut rigid = std::mem::take(&mut self.world.rigid);
         // one that waited asleep behind another goes on
-        for r in rigid.list.iter_mut().filter(|r| r.asleep && on.contains(&r.id)) {
-            (r.asleep, r.idle) = (false, 0.0);
-        }
+        rigid.wake(&on);
         for (b, d) in belts {
             let from = [0, 1].map(|z| Block { pos: b.pos - d + glam::IVec3::Z * z, ..b }).map(|c| engine::multiblocks::of(&self.world, c).unwrap_or(c));
             if from.iter().all(|c| self.holds(*c).is_none()) {

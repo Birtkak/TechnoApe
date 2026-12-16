@@ -21,6 +21,11 @@ inherits = "release"
 lto = false
 codegen-units = 16
 
+# Panics and stacks keep their lines and names; the rest of the debug info was a third of the tests' build after an
+# engine change (119 and 52 s -> 63 and 37, 2026-12-16).
+[profile.test]
+debug = "line-tables-only"
+
 # The bake's air runs a year even on the tests' small planets (W3): unoptimised it took minutes. Floats
 # give the same bits at any opt-level (no fast-math), so this changes speed only.
 [profile.test.package.engine]
