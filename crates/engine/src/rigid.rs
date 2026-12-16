@@ -60,7 +60,7 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// form drag (its speed's square) and the waves a bobbing body makes, not derived: at 8 a 20 cm log bobs out within
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
-/// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR XXXX): it is poured
+/// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR 0474): it is poured
 /// (`Bodies::pour`), not solved. Over a death's 36, so what a player lets go tumbles as ever.
 pub const CROWD: usize = 48;
 /// Nor does the solver take an island whose stacks touch each other at more points than this: they lie in each other
@@ -972,7 +972,7 @@ impl Bodies {
         }
     }
 
-    /// The awake stacks of `out` one step on (ADR XXXX). Solving them costs their number squared where they are in
+    /// The awake stacks of `out` one step on (ADR 0474). Solving them costs their number squared where they are in
     /// each other, seconds a tick for a thousand, so each falls by itself as a point through thirds of cells: one
     /// that holds `THIRD_HOLDS` at rest is ground to it, it slides down the heap's side while there is a lower third
     /// beside, and sleeps where there is none. A heap as large as its stacks, for a few probes a stack a step.

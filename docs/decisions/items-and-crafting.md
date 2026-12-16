@@ -877,7 +877,7 @@ stacks were solid to a walk, so a full pack could not cross a death heap: they a
 both); a cooled loose scoria was counted as a flying bomb. Kept: a corrupt save tail drops every one-cell body, since
 the loose cannot be told from the rest without it; the count of loose bodies has no cap or despawn (perf-debt row).
 
-### A crowd of dropped stacks is poured, not solved [XXXX, 2026-12-15]
+### A crowd of dropped stacks is poured, not solved [0474, 2026-12-16]
 Stacks let go at one spot lie in each other, and the solver's contacts grow with the square of their number: 100 were
 2.7 million contacts and 3.7 s a tick, 500 were 15 million and 28 s (test build, shared PC), every bit of it in the
 solver. So past a crowd size a loose stack (0341) is **poured**: it falls by itself, as a point, through thirds of a
