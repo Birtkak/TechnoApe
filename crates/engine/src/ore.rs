@@ -695,12 +695,20 @@ pub fn count_halo(b: &Body) -> Vec<Vec<u32>> {
 /// The cells (i, j, layer) of body `k` as generated.
 pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
     let o = &b.ores[k];
-    let mut out = Vec::new();
+    let (mut out, mut before) = (Vec::new(), Vec::new());
     for (i, j) in o.columns() {
-        let ground = b.col_height(o.face, i, j);
+        // (`Body::col_height` without its look at the heights kept, whose locks every thread of `count` would wait for)
+        let ground = b.ground_r(o.face as usize, i as f64 + 0.5, j as f64 + 0.5);
         let Some((lo, hi)) = o.span(b, i, j, ground) else { continue };
-        for z in lo..hi {
-            if b.ore_at(o.face, i, j, z, ground) == Some(k as u32) {
+        // (`Body::ore_at` of each cell, what is the column's asked once: the bodies before this one, which win a cell
+        // they share, and the caves)
+        let on = b.tile_ores(o.face, i.div_euclid(crate::world::CS), j.div_euclid(crate::world::CS));
+        let Some(at) = on.iter().position(|&q| q == k as u32) else { continue };
+        before.clear();
+        before.extend(on[..at].iter().filter_map(|&q| b.ores[q as usize].span(b, i, j, ground)));
+        let caves = b.col_caves(o.face, i, j);
+        for z in lo.max(0)..hi {
+            if ground >= b.layer_r(z as f64 + 0.5) && !before.iter().chain(caves).any(|&(l, h)| (l..h).contains(&z)) {
                 out.push(glam::IVec3::new(i, j, z));
             }
         }
@@ -711,6 +719,37 @@ pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `cells` asks a column's bodies and caves once: the cells `Body::ore_at` gives the body, cell by cell, with
+    /// bodies that share cells and caves through them among them.
+    #[test]
+    fn a_bodys_cells_are_those_ore_at_gives_it() {
+        let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        // (no two of its bodies share a cell: each is laid a second time, a step aside)
+        let ores = w.bodies[0].ores.clone();
+        let aside = ores.iter().map(|o| OreBody { at: o.at + DVec3::new(2.0, 1.0, 0.0), ..*o });
+        w.body_mut(0).set_ores(ores.iter().copied().chain(aside).collect());
+        let (mut shared, mut hollow) = (0, 0);
+        for b in &w.bodies[..2] {
+            for k in 0..b.ores.len() {
+                let o = &b.ores[k];
+                let mut slow = Vec::new();
+                for (i, j) in o.columns() {
+                    let ground = b.col_height(o.face, i, j);
+                    let Some((lo, hi)) = o.span(b, i, j, ground) else { continue };
+                    for z in lo..hi {
+                        match b.ore_at(o.face, i, j, z, ground) {
+                            Some(q) if q == k as u32 => slow.push(glam::IVec3::new(i, j, z)),
+                            Some(_) => shared += 1,
+                            None => hollow += b.col_caves(o.face, i, j).iter().any(|&(l, h)| (l..h).contains(&z)) as u32,
+                        }
+                    }
+                }
+                assert_eq!(cells(b, k), slow, "{} body {k}", b.name);
+            }
+        }
+        assert!(shared > 0 && hollow > 0, "{shared} cells shared, {hollow} hollowed");
+    }
 
     /// The first body of every kind with a ring from the spawn lies in that ring (bugs found by the playthrough,
     /// 2026-12-15: copper gravel 348-528 m from the spawn on three 8 km worlds in six, the ring 0-150 m). Baked worlds:
