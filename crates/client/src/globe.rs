@@ -252,7 +252,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
 }
 
 /// A button of the map's page: the bodies' (by their place in `order`), then `WORDS`, then the modes' tabs, then the
-/// two under the waypoint picked (`PICKED`), there only while one is (ADR 0475).
+/// two under the waypoint picked (`PICKED`), there only while one is (ADR 0476).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Body(usize),

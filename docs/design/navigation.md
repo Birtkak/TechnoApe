@@ -23,17 +23,17 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 ## 2. The compass and waypoints (built)
 - **The compass** is a strip top middle: 60° either side of where you look, a tick every 15°, the four
   winds by letter, north in the accent colour.
-- **A waypoint** is a name at a place on a body. N drops one where you stand; the pause menu's Waypoints
-  page lists them and a right click or Delete takes one away. It shows in the world as its icon with its
+- **A waypoint** is a name at a place on a body. It is made and changed on the globe map (ADR 0476): two
+  quick clicks make one there, a click on one offers Edit and Delete, a button marks where you stand. It shows in the world as its icon with its
   name and distance (the nearest sixteen), and on the compass at its bearing, held at the strip's end
   when it is further round. Kept beside the save, as the player's own notes.
-- **A waypoint's page** (ADR 0036): click one in the list to type its name, step its colour (six), its icon
+- **A waypoint's page** (ADR 0036): Edit on the map opens it, to type its name, pick its colour (twenty), its icon
   (diamond, square, plus, ring) and where it shows: on its own body (the default), always (from Luna or
   space too), or within 0.5 to 100 km of it. K (rebindable) switches all the marks off and on; the
   setting "Waypoints shown" on Accessibility holds it.
 - **Survival has the waypoints and the compass; the coordinates are earned** (the developer, 2026-11-13,
-  replacing 2026-11-11's "all three earned"): survival drops, sees and uses waypoints (N, the compass strip,
-  the globe map, ADR 0077); where you are in numbers comes with the first tool that gives it, creative has it
+  replacing 2026-11-11's "all three earned"): survival drops, sees and uses waypoints (the globe map, ADR 0077,
+  the compass strip); where you are in numbers comes with the first tool that gives it, creative has it
   always.
 
 Still to do here: a "Home" mark set by the first bed or base, sharing a waypoint in chat, and the tool itself

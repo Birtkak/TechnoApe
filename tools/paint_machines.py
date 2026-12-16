@@ -1125,7 +1125,7 @@ def shaft_outlet():
 
 
 def pump():
-    """A pump in the pipes' style (ADR 0475): a riveted copper housing with a pipe's flange before, behind, over and under it, the
+    """A pump in the pipes' style (ADR 0476): a riveted copper housing with a pipe's flange before, behind, over and under it, the
     shaft through it, and on each side of it a bronze wheel that turns with it."""
     m = Parts("pump", w=256, turn=[0, -90, 0])
     m.box((5, 4, 4), (22, 24, 24), plated("pump"))
@@ -1722,7 +1722,7 @@ def plated(key, tones=PIPE_TONES):
 
 def sockets(m, sides, thick, lo=0):
     """A pipe's flange standing on each of `sides` (as `pipe_arms` draws one), `thick` px out to the cell's face, so what a pipe
-    joins has the pipes' own joint (ADR 0475); `lo` px further out, over the cell beside."""
+    joins has the pipes' own joint (ADR 0476); `lo` px further out, over the cell beside."""
     for side in sides:
         sign, axis = side
         at, size = along(axis, (32 - thick + lo if sign == "+" else -lo, 4, 4), (thick, 24, 24))
@@ -1856,7 +1856,7 @@ def lagged_pipe():
 
 
 def pressure_tank():
-    """A tank in the pipes' style (ADR 0475): riveted copper plates in a bronze frame, and a pipe's flange on every face, since
+    """A tank in the pipes' style (ADR 0476): riveted copper plates in a bronze frame, and a pipe's flange on every face, since
     pipes join it on any."""
     m = Parts("pressure tank", w=256)
     m.box((2, 2, 2), (28, 28, 28), plated("tank"))

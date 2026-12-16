@@ -970,7 +970,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - A place is a body, a latitude, a longitude and a height. North is the body's spin axis; Terra's longitude 0 runs
   through the spawn, a moon's through the middle of the face turned to its planet (`crates/client/src/nav.rs`) [0030].
 - A compass strip and waypoints: earned in survival, always there in creative (the tool that earns them does not exist
-  yet). Made and changed on the map alone (ADR 0475 below); kept beside the save as `<save>.waypoints` and go with
+  yet). Made and changed on the map alone (ADR 0476 below); kept beside the save as `<save>.waypoints` and go with
   a removed world [0030]. (The pickers and hiding one: ADR 0458 below.)
 - A waypoint has a colour, an icon (diamond, square, plus, ring) and a view: on its own body (default), always, or within
   a radius (0.5 to 100 km). File line `body|x|y|z|colour|icon|view|name`; old `body|x|y|z|name` lines still read.
@@ -1002,7 +1002,7 @@ From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
   has `off ` before it (`off body`). An older build reads such a line as the first format, with the fields in its name.
 - Not built: groups, sharing one in chat, more icons, sorting by name, waypoints kept for a remote server.
 
-### Waypoints live on the map; held things and turning bodies; the pipes' style [0475, 2026-12-16]
+### Waypoints live on the map; held things and turning bodies; the pipes' style [0476, 2026-12-16]
 
 From the developer's reports bugs/2026-12-16_18-29-08, 18-30-05, 18-30-58-crash, a clip of their play, and their words:
 "remove the hotkey to make a waypoint and have it just be a single but good and clear system in the map", "when u double

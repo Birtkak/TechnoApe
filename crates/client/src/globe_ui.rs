@@ -2,7 +2,7 @@
 //! zooms out to the system"): M opens it as a menu page over the world. A drag turns the globe, the wheel zooms,
 //! out past the whole globe into the system round the focused body (every body where the sky has it, its orbit,
 //! its name); a double click on the globe makes a waypoint there and opens its settings, a click on
-//! one picks it, to edit or delete (ADR 0475); a click on a body in the system focuses it; a button a body goes to its globe from any zoom. What it
+//! one picks it, to edit or delete (ADR 0476); a click on a body in the system focuses it; a button a body goes to its globe from any zoom. What it
 //! draws comes from `globe.rs`; what the GPU gets from here is a 128-byte view a frame while it is open, the
 //! pictures as they are made and the seen-masks when they changed.
 use crate::app::App;
@@ -326,7 +326,7 @@ impl App {
 
     /// The buttons' boxes: a body's a row, a moon's indented under its planet, then `globe::WORDS`; then the modes' tabs in a row
     /// along the top, in the middle of a page `lw` wide; then the picked waypoint's two under it.
-    fn globe_boxes(&self, lw: f32) -> Vec<[f32; 4]> {
+    fn globe_boxes(&self, lw: f32, lh: f32) -> Vec<[f32; 4]> {
         let order = self.globe_order();
         let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
         boxes.extend((0..globe::WORDS.len()).map(|k| [24.0, 78.0 + 36.0 * (order.len() + k) as f32, 248.0, 30.0]));
@@ -337,7 +337,9 @@ impl App {
             x += w + 6.0;
         }
         if let Some((_, (x, y))) = self.globe_picked() {
-            boxes.extend([[x - 108.0, y + 18.0, 100.0, 30.0], [x - 2.0, y + 18.0, 124.0, 30.0]]);
+            // (whole on the page wherever the waypoint is, over the hint at its foot)
+            let (x, y) = (x.clamp(112.0, lw - 126.0), (y + 18.0).min(lh - 140.0));
+            boxes.extend([[x - 108.0, y, 100.0, 30.0], [x - 2.0, y, 124.0, 30.0]]);
         }
         boxes
     }
@@ -635,7 +637,7 @@ impl App {
         }
         // the buttons (the focused body's lit), the body's name, and the place under the pointer in the compass's
         // notation
-        let boxes = self.globe_boxes(lw);
+        let boxes = self.globe_boxes(lw, lh);
         let items = self.globe_items();
         let order = self.globe_order();
         for (k, bx) in boxes.iter().enumerate() {
@@ -703,7 +705,8 @@ impl App {
         // how waypoints are made and changed, beside a mouse with its left button lit
         if marks {
             let (w, h) = (380.0, 56.0);
-            let (x, y) = ((lw - w) / 2.0, lh - h - 44.0);
+            // (left of the legend on a narrow page)
+            let (x, y) = (((lw - w) / 2.0).min(lw - 336.0 - w), lh - h - 44.0);
             p.rect(x, y, w, h, [0.08, 0.08, 0.11, 0.88], 0);
             p.rect(x + 14.0, y + 10.0, 24.0, 36.0, [0.85, 0.85, 0.9, 1.0], 0);
             p.rect(x + 16.0, y + 12.0, 20.0, 32.0, [0.15, 0.15, 0.2, 1.0], 0);

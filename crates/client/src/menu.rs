@@ -728,7 +728,8 @@ impl App {
             }
             return;
         }
-        let v = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+        // (the last drawn is on top: the map's Edit and Delete may lie over its other buttons)
+        let v = self.menu_boxes.iter().rposition(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         // a click anywhere but on the row typed into keeps what was typed, as Enter does
         if let Some(e) = self.edit.as_ref().map(|e| e.0) {
             if keeps_typing(e, v.map(|v| v + self.scroll), self.menu_sliders().get(e).is_some_and(|s| s.is_some())) {
@@ -789,6 +790,10 @@ impl App {
 
     /// The keyboard's place in the menu moves by `d` rows; the window of rows follows it.
     pub(crate) fn select(&mut self, d: i32) {
+        // (the map shows no row lit and all its buttons at once: a scroll here would move what a click hits)
+        if self.menu == Some(Menu::Globe) {
+            return;
+        }
         let n = self.menu_items().len();
         if n == 0 {
             return;
@@ -1141,6 +1146,8 @@ impl App {
     pub(crate) fn remove_waypoint(&mut self, k: usize) {
         if k < self.waypoints.len() {
             let w = self.waypoints.remove(k);
+            // (the next one has its place in the list now)
+            self.globe.picked = None;
             self.note(format!("{} removed", w.name));
             self.save_waypoints();
         }

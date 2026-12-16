@@ -78,6 +78,15 @@ pub fn turn_to(was: DVec3, want: DVec3, up: DVec3, dt: f64) -> DVec3 {
     z * step.cos() + up.cross(z) * step.sin()
 }
 
+/// A figure's body after its look: as `turn_to`, and never further behind than its head turns, so a fast spin drags it
+/// along and it never goes back the other way round.
+pub fn follow(was: DVec3, look: DVec3, up: DVec3, dt: f64) -> DVec3 {
+    let z = turn_to(was, look, up, dt);
+    let a = angle(z, look, up);
+    let over = a - a.clamp(-MAX_TURN as f64, MAX_TURN as f64);
+    z * over.cos() + up.cross(z) * over.sin()
+}
+
 /// The part a model's watch turns: its `neck` under a parent other than its head, else a `head` that has a parent
 /// (a snake's head is its root: it has none to turn).
 pub fn part(names: &[(&str, &str)]) -> Option<usize> {
@@ -109,6 +118,14 @@ mod tests {
         let run = |n: usize| (0..n).fold(at(0.0), |z, _| turn_to(z, at(40.0), up, 0.2 / n as f64));
         assert!(run(6).angle_between(run(48)) < 0.02);
         assert!(turn_to(at(0.0), up, up, 0.01).is_finite());
+        // a spin of 360 degrees in 0.3 s: the body goes round after it, always the same way, its head never off its neck
+        let mut z = at(0.0);
+        for k in 1..=36 {
+            let look = at(10.0 * k as f64);
+            let now = follow(z, look, up, 1.0 / 120.0);
+            assert!(angle(z, now, up) > 0.0 && angle(now, look, up).abs() <= MAX_TURN as f64 + 1e-9, "frame {k}");
+            z = now;
+        }
     }
 
     #[test]

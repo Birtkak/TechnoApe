@@ -1958,10 +1958,12 @@ impl App {
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
         self.turned.retain(|id, _| figures.iter().any(|f| f.id == *id));
         for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
-            let z = self.turned.entry(f.id).or_insert(f.fwd);
-            *z = crate::watch::turn_to(*z, f.fwd, f.up, dt_w);
-            f.look_side = (crate::watch::angle(*z, f.fwd, f.up) as f32).clamp(-crate::watch::MAX_TURN, crate::watch::MAX_TURN);
-            f.fwd = *z;
+            // (a heading in another body's frame says nothing in this one)
+            let was = self.turned.get(&f.id).filter(|t| t.0 == f.body).map_or(f.fwd, |t| t.1);
+            let z = crate::watch::follow(was, f.fwd, f.up, dt_w);
+            self.turned.insert(f.id, (f.body, z));
+            f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
+            f.fwd = z;
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();
@@ -2935,6 +2937,8 @@ impl crate::app::App {
                     let (feet, fwd, _) = s.at(now);
                     (feet, fwd)
                 };
+                // (it falls the way its body was drawn)
+                let fwd = self.turned.get(by).filter(|t| t.0 == self.world.frame_at(feet)).map_or(fwd, |t| t.1);
                 let model = if *by == self.globe.id { self.models.look.clone() } else { look };
                 // its live figure goes now, not at the next `Near` (the next after its respawn shows it again)
                 if let Some(s) = self.seen.get_mut(by) {
