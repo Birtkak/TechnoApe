@@ -806,7 +806,7 @@ mod air_tests {
         assert!(mean > 4.0, "the map's live sea wind {mean} m/s (2.4 from two days of rest)");
     }
 
-    /// Other lengths of the bake's climate on one seed's land, by hand: each `share of the year:days before it` of
+    /// Other lengths of the bake's climate on one seed's land, by hand: each `share of the year:days before it:step` of
     /// TRIALS against the first (the second by default is the first a day longer in its start: the weather's chance
     /// alone), their seconds, means, biomes' shares of the land, cells of another biome, and a picture each in out/
     /// (BAKE_SEED=, BAKE_N=; cargo test -p engine --profile play --lib climate_trials -- --ignored --nocapture).
@@ -819,9 +819,9 @@ mod air_tests {
         let b = crate::bake::land::erosion(crate::bake::land::crust(n, seed, &lp), n, seed, &lp);
         let year = crate::world::year_of(n as i32, crate::world::REAL);
         let mut first: Option<(Life, [f64; ALL_BIOMES])> = None;
-        for trial in env("TRIALS", "0.5:18;0.5:19").split(';') {
-            let (share, spin) = trial.split_once(':').unwrap();
-            let p = LifeParams { year, alpine_m: 150.0, air_year: share.parse().unwrap(), air_spin: spin.parse().unwrap(), ..LifeParams::default() };
+        for trial in env("TRIALS", "0.5:18:10;0.5:19:10").split(';') {
+            let [share, spin, dt]: [f64; 3] = trial.split(':').map(|x| x.parse().unwrap()).collect::<Vec<_>>().try_into().unwrap();
+            let p = LifeParams { year, alpine_m: 150.0, air_year: share, air_spin: spin as usize, air_dt: dt as f32, ..LifeParams::default() };
             let t = Instant::now();
             let y = climate(&b, &p);
             let secs = t.elapsed().as_secs_f64();
