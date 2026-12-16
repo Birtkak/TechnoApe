@@ -630,6 +630,25 @@ fn fs_clouds_mirror(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f(c.col * (1.0 - far), (1.0 - c.tr) * far + c.tr);
 }
 
+// Where `fs_clouds_up` will hide all of a pixel (every ray that counts there ended in a cloud that lets nothing through):
+// the nearest depth, so the water and the glass under it are not shaded.
+@vertex
+fn vs_clouds_hide(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 1.0, 1.0);
+}
+@fragment
+fn fs_clouds_hide(@builtin(position) pos: vec4f) {
+    if (u.ctr.w <= 0.0 || u.sun_col.w <= 0.0 || u.cloud.w <= 0.0) { discard; }
+    let px = vec2i(pos.xy);
+    let dist = gload(gbuf, px).w;
+    let d = select(CL_SKY, dist, dist > 0.0);
+    let h0 = vec2i(floor((vec2f(px) - 0.5) * 0.5));
+    for (var k = 0; k < 4; k++) {
+        let tap = cl_tap(textureLoad(clh_span, clamp(h0 + vec2i(k & 1, k >> 1u), vec2i(0), vec2i(textureDimensions(clh_col)) - 1), 0), d);
+        if (tap.ok && tap.a < 1.0) { discard; }
+    }
+}
+
 @fragment
 fn fs_clouds_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let px = vec2i(pos.xy);
