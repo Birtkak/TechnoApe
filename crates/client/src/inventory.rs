@@ -116,7 +116,7 @@ const CARD_PX: f32 = hud::SMALL;
 /// The Sort button's name.
 const SORT: &str = "Sort";
 /// Two clicks on a slot this close (s) are a double-click.
-const DOUBLE_S: f32 = 0.35;
+pub(crate) const DOUBLE_S: f32 = 0.35;
 /// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
 const HOTBAR_KEYS: [crate::settings::Act; 9] = {
     use crate::settings::Act::*;

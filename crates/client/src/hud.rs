@@ -672,13 +672,7 @@ fn pic(p: &mut Paint, cx: f32, cy: f32, kind: usize, c: [f32; 4]) {
     }
 }
 
-/// A button beside a menu row's box, as high: the waypoint list's Hide and Show.
-pub fn side_box(b: [f32; 4]) -> [f32; 4] {
-    [b[0] + b[2] + 18.0, b[1], SIDE_W, b[3]]
-}
-const SIDE_W: f32 = 96.0;
-
-/// Draws a button (`side_box`, a picker's tile): lit under the pointer, in brackets when it is `now`'s choice.
+/// Draws a button (a picker's tile): lit under the pointer, in brackets when it is `now`'s choice.
 pub fn button(p: &mut Paint, b: [f32; 4], text: &str, picture: Option<(usize, [f32; 4])>, lit: bool, now: bool) {
     cut(p, b[0], b[1], b[2], b[3], if lit { CYAN } else { [PANEL[0], PANEL[1], PANEL[2], 0.8] });
     if now {

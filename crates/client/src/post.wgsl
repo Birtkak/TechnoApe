@@ -111,6 +111,7 @@ fn temporal(@builtin(global_invocation_id) id: vec3u) {
     if (hp.x >= hs.x || hp.y >= hs.y) { return; }
     let s = guide(hp);
     let gb = gload(gbuf, s);
+    let held = textureLoad(gbuf, s, 0).y & 1u;
     if (gb.w <= 0.0) {
         textureStore(dst, hp, vec4f(0.0));
         return;
@@ -128,14 +129,17 @@ fn temporal(@builtin(global_invocation_id) id: vec3u) {
     }
     let was = at + u.delta.xyz;
     let c = u.prev_vp * vec4f(was, 1.0);
+    // what is in hand goes along with the camera: it was at this very pixel, not where the world there was, which
+    // slid its old light over it at every step (the developer's clip, 2026-12-16)
+    let far = select(length(was), gb.w, held == 1u);
     var len = 1.0;
     var out = cur;
-    if (u.delta.w == 0.0 && c.w > 0.0) {
+    if (u.delta.w == 0.0 && (c.w > 0.0 || held == 1u)) {
         let uv = c.xy / c.w;
-        let q = vec2i(vec2f((uv.x + 1.0) * 0.5, (1.0 - uv.y) * 0.5) * vec2f(size));
+        let q = select(vec2i(vec2f((uv.x + 1.0) * 0.5, (1.0 - uv.y) * 0.5) * vec2f(size)), s, held == 1u);
         if (all(q >= vec2i(0)) && all(q < size)) {
             let pg = gload(gbuf_prev, q);
-            let same = abs(pg.w - length(was)) < 0.04 * pg.w + 0.05 && dot(pg.xyz, gb.xyz) > 0.9;
+            let same = (textureLoad(gbuf_prev, q, 0).y & 1u) == held && abs(pg.w - far) < 0.04 * pg.w + 0.05 && dot(pg.xyz, gb.xyz) > 0.9;
             if (same) {
                 let h = textureLoad(hist_prev, min(q / 2, hs - 1), 0);
                 if (usable) {

@@ -92,9 +92,16 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
     out
 }
 
+/// How wide a dropped item lies, m across its footprint's corners, and a tool: each at one size, so a bundle of fibre
+/// is seen in the grass as a stone is (bugs/2026-12-16_18-29-08). Its box on the server is smaller.
+const LIES_M: f32 = 0.6;
+const TOOL_LIES_M: f32 = 0.8;
+/// The most a small one is enlarged to lie so, and a dropped block's cube to its box.
+const LARGER: f32 = 1.5;
+
 /// The loose stacks near `me` as drawn (ADR 0341): a block's as a cube of its look turned with its body, an item's as
 /// its model (`footprint`: its lying footprint's half width, as a pile's) lying on its box's floor with the box's
-/// turn, shrunk to fit the box.
+/// turn, `LIES_M` wide.
 pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<crate::piles::Lying>, Vec<FxGpu>) {
     let (mut models, mut cubes) = (Vec::new(), Vec::new());
     for s in seen.values() {
@@ -112,13 +119,16 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         if let Some(half) = footprint(&name, is_item, tool) {
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
-            let fit = (l.size.x.min(l.size.y) as f32 * 0.5 / half).min(1.0);
+            let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
             models.push(crate::piles::Lying { name: name.to_string(), item: is_item, tool, body: bi as u16, p: (floor - centre).as_vec3(), axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
         let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
-        cubes.push(FxGpu { p: (pos - centre).as_vec3().to_array(), size: l.size.x as f32, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9), body: fx::slot_word(bi as u16) });
+        // (larger than its box, raised by as much as it would sink)
+        let size = l.size.x as f32 * LARGER;
+        let p = pos - centre + world.up_at(pos) * ((size as f64 - l.size.x) * 0.5);
+        cubes.push(FxGpu { p: p.as_vec3().to_array(), size, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9), body: fx::slot_word(bi as u16) });
     }
     (models, cubes)
 }

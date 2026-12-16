@@ -1536,8 +1536,11 @@ def make():
                 m.box((x + 1, low, z + 1), (sx - 2, sy - low, sz - 2), stone(("pebble", alt, k, "cap")), (0, 25 * k, 0))
         written += m.write("stone", "a few stones")
     m = Model("stick")
-    m.box((3, 1, 14), (26, 4, 4), rock("twig", "stick"), (0, 15, 4))
-    written += m.write("log", "one stick, lying tilted")
+    # a thin crooked branch, a fork and a broken stub on it (bugs/2026-12-16_18-30-05: one thick bar was no stick)
+    for k, (at, size, turn) in enumerate([((2, 0.5, 13), (11, 2, 2), 10), ((11.5, 0.5, 13), (9, 2, 2), -12), ((19.5, 0.75, 14.25), (10, 1, 1), 14),
+                                          ((15.5, 1, 18), (8, 1, 1), -42), ((8, 1, 11), (4, 1, 1), 55)]):
+        m.box(at, size, rock("twig", ("stick", k)), (0, turn, 0))
+    written += m.write("log", "one crooked stick with a fork")
     m = Model("loose stone")
     for k, (x, y, z, sx, sy, sz) in enumerate([(10, 0, 10, 12, 4, 10), (11, 4, 11, 10, 2, 8), (13, 6, 12, 6, 1, 5)]):
         m.box((x, y, z), (sx, sy, sz), stone(("stone", k), moss=0.5 if k == 2 else 0.25), (0, 20, 0))

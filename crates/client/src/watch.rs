@@ -1,5 +1,6 @@
 //! Animals watch the player (ADR 0269): a calm one near this player turns its neck (or head) after them, eased,
-//! as far as a neck goes. Drawn only: the server's minds are unchanged.
+//! as far as a neck goes; and a body comes round to its heading in a moment, never at once (`turn_to`). Drawn only:
+//! the server's minds are unchanged.
 
 use glam::DVec3;
 
@@ -55,6 +56,28 @@ pub fn ease(was: f32, want: f32, dt: f64) -> f32 {
     was + (want - was) * (1.0 - (-EASE * dt).exp()) as f32
 }
 
+/// How fast a drawn body comes round to its heading, a second, and the most it turns, radians a second.
+const TURN: f64 = 9.0;
+const TURN_MAX: f64 = 7.0;
+
+/// The angle from heading `z` (a unit tangent) to `want` about `up`, towards the right positive.
+pub fn angle(z: DVec3, want: DVec3, up: DVec3) -> f64 {
+    want.dot(up.cross(z)).atan2(want.dot(z))
+}
+
+/// The heading drawn now: `was` brought round towards `want` about `up` over `dt` seconds, the short way. The server's
+/// animals turn at once, a player as fast as the mouse.
+pub fn turn_to(was: DVec3, want: DVec3, up: DVec3, dt: f64) -> DVec3 {
+    let z = was.reject_from(up).normalize_or_zero();
+    let want = want.reject_from(up).normalize_or_zero();
+    if z == DVec3::ZERO || want == DVec3::ZERO {
+        return want;
+    }
+    let a = angle(z, want, up);
+    let step = (a * (1.0 - (-TURN * dt).exp())).clamp(-TURN_MAX * dt, TURN_MAX * dt);
+    z * step.cos() + up.cross(z) * step.sin()
+}
+
 /// The part a model's watch turns: its `neck` under a parent other than its head, else a `head` that has a parent
 /// (a snake's head is its root: it has none to turn).
 pub fn part(names: &[(&str, &str)]) -> Option<usize> {
@@ -64,6 +87,29 @@ pub fn part(names: &[(&str, &str)]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-12-16: an animal's heading changes by a quarter or a half turn in one tick; its body comes round to it.
+    #[test]
+    fn a_body_comes_round_to_its_heading_the_short_way() {
+        let up = DVec3::Y;
+        let at = |deg: f64| DVec3::new(deg.to_radians().sin(), 0.0, deg.to_radians().cos());
+        for (from, to) in [(0.0, 90.0), (170.0, -170.0), (0.0, 180.0), (20.0, -60.0)] {
+            let (mut z, want) = (at(from), at(to));
+            let mut left = angle(z, want, up).abs();
+            assert!((turn_to(z, want, up, 1.0 / 120.0).angle_between(z)) < 0.06, "no jump in a frame, {from} to {to}");
+            for _ in 0..120 {
+                z = turn_to(z, want, up, 1.0 / 120.0);
+                let now = angle(z, want, up).abs();
+                assert!(now <= left + 1e-9 && (z.length() - 1.0).abs() < 1e-6, "never away from it");
+                left = now;
+            }
+            assert!(left < 0.02, "there within a second, {from} to {to}: {left}");
+        }
+        // the frame rate does not change the turn; and looking straight up has no heading to give
+        let run = |n: usize| (0..n).fold(at(0.0), |z, _| turn_to(z, at(40.0), up, 0.2 / n as f64));
+        assert!(run(6).angle_between(run(48)) < 0.02);
+        assert!(turn_to(at(0.0), up, up, 0.01).is_finite());
+    }
 
     #[test]
     fn a_calm_animal_turns_after_a_player_near() {

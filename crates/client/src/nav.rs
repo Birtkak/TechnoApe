@@ -194,31 +194,9 @@ pub fn next_colour(list: &[Waypoint]) -> usize {
     (0..COLOURS.len()).min_by_key(used).unwrap()
 }
 
-/// The order of a list of waypoints `far` metres away: the nearest first.
-pub fn nearest_first(far: &[f64]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..far.len()).collect();
-    order.sort_by(|&a, &b| far[a].total_cmp(&far[b]));
-    order
-}
-
-/// A distance as the marks in the world and the list say it.
+/// A distance as the marks in the world and on the map say it.
 pub fn far_text(m: f64) -> String {
     if m >= 1e6 { format!("{:.0} km", m / 1000.0) } else if m >= 1000.0 { format!("{:.1} km", m / 1000.0) } else { format!("{m:.0} m") }
-}
-
-/// The waypoint list's rows from (name, distance, body), in columns `cols` characters wide at the most: a long name is
-/// cut. Each starts with the room its icon takes (`hud::PIC`).
-pub fn list_rows(rows: &[(String, String, String)], cols: usize) -> Vec<String> {
-    let widest = |f: fn(&(String, String, String)) -> &String| rows.iter().map(|r| f(r).chars().count()).max().unwrap_or(0);
-    // (a distance keeps the room of the longest usual one, so the columns stand still as you move)
-    let (far, body) = (widest(|r| &r.1).max(7), widest(|r| &r.2));
-    let name = widest(|r| &r.0).min(cols.saturating_sub(crate::hud::PIC + 2 + far + 2 + body)).max(4);
-    rows.iter()
-        .map(|(n, f, b)| {
-            let n = if n.chars().count() > name { n.chars().take(name - 2).chain("..".chars()).collect() } else { n.clone() };
-            format!("{:pic$}{n:<name$}  {f:>far$}  {b:<body$}", "", pic = crate::hud::PIC)
-        })
-        .collect()
 }
 
 /// The waypoints' file: a line each, `body|x|y|z|colour|icon|view|name` (view: always, body, or a radius in km; "off "
@@ -547,13 +525,8 @@ mod tests {
     }
 
     #[test]
-    fn the_list_is_nearest_first_in_columns_and_a_long_name_is_cut() {
-        assert_eq!(nearest_first(&[50.0, f64::INFINITY, 3.0, 50.0]), [2, 0, 3, 1]);
+    fn a_distance_reads_in_metres_then_kilometres() {
         assert_eq!([far_text(4.4), far_text(1234.0), far_text(2_345_678.0)], ["4 m", "1.2 km", "2346 km"]);
-        let r = |n: &str, f: &str, b: &str| (n.to_string(), f.to_string(), b.to_string());
-        let rows = list_rows(&[r("Home", "4 m", "Terra"), r("A cave with a very long name", "1.2 km", "Luna")], 36);
-        assert!(rows.iter().all(|l| l.chars().count() == 36), "{rows:?}");
-        assert!(rows[0].starts_with("   Home ") && rows[0].contains("    4 m  Terra") && rows[1].contains("..") && rows[1].contains(" 1.2 km  Luna"), "{rows:?}");
     }
 
     #[test]

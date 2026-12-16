@@ -1139,6 +1139,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prints: Default::default(),
         ambience: Default::default(),
         watch: Default::default(),
+        turned: Default::default(),
         watch_t: 0.0,
         coarse_since: None,
         sheet: Vec::new(),

@@ -1,8 +1,8 @@
 //! The globe map in the game (docs/design/navigation.md part 3, ADR 0077; the system view, ADR 0201, "The map
 //! zooms out to the system"): M opens it as a menu page over the world. A drag turns the globe, the wheel zooms,
 //! out past the whole globe into the system round the focused body (every body where the sky has it, its orbit,
-//! its name); a click on the globe drops a waypoint or opens the one under the pointer, a right click on one takes
-//! it away, a click on a body in the system focuses it; a button a body goes to its globe from any zoom. What it
+//! its name); a double click on the globe makes a waypoint there and opens its settings, a click on
+//! one picks it, to edit or delete (ADR 0475); a click on a body in the system focuses it; a button a body goes to its globe from any zoom. What it
 //! draws comes from `globe.rs`; what the GPU gets from here is a 128-byte view a frame while it is open, the
 //! pictures as they are made and the seen-masks when they changed.
 use crate::app::App;
@@ -133,13 +133,14 @@ impl App {
 
     /// The globe's inputs (`act`): map opens or closes it; globe:spin:dx:dy turns it as a drag of that many
     /// pixels, globe:zoom:f zooms by f, globe:zoomto:z sets the zoom (1 the whole globe, under 1 the system, 0 the
-    /// whole system), globe:focus:<body> goes to that body's globe as its button does, globe:click and
-    /// globe:rclick click at the pointer (acts=).
+    /// whole system), globe:focus:<body> goes to that body's globe as its button does, globe:click
+    /// clicks at the pointer (acts=).
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
             "map" if self.menu.is_none() && !self.texting() => {
+                self.globe.picked = None;
                 let on = self.world.frame_at(self.me.pos);
                 self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
                 self.set_menu(Some(Menu::Globe));
@@ -155,7 +156,7 @@ impl App {
                     None => self.note(format!("no body '{name}' on the map")),
                 }
             }
-            "globe:click" | "globe:rclick" => self.globe_click(a == "globe:rclick"),
+            "globe:click" => self.globe_click(),
             "globe:mode" => self.globe.mode = self.globe.mode.next(),
             a if a.starts_with("globe:mode:") => match globe::Mode::ALL.iter().find(|m| m.name().eq_ignore_ascii_case(&a["globe:mode:".len()..])) {
                 Some(&m) => self.globe.mode = m,
@@ -178,12 +179,8 @@ impl App {
 
     /// A press on the globe (not on a button): a drag begins; it is a click if the pointer has not moved
     /// when it is let go (`globe_release`).
-    pub(crate) fn globe_press(&mut self, back: bool) {
-        if back {
-            self.globe_click(true);
-        } else {
-            self.globe.drag = Some((self.pointer, false));
-        }
+    pub(crate) fn globe_press(&mut self) {
+        self.globe.drag = Some((self.pointer, false));
     }
 
     /// The pointer moved to `to` (UI pixels): a drag turns the globe with it.
@@ -200,7 +197,7 @@ impl App {
 
     pub(crate) fn globe_release(&mut self) {
         if let Some((_, false)) = self.globe.drag.take() {
-            self.globe_click(false);
+            self.globe_click();
         }
     }
 
@@ -211,7 +208,7 @@ impl App {
         self.waypoints
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.body == b && !p.hidden)
+            .filter(|(_, p)| p.body == b)
             .filter_map(|(k, p)| g.at(b, &g.view, p.rel).map(|(px, py)| (k, (px - x).hypot(py - y))))
             .filter(|(_, d)| *d < 12.0)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -225,14 +222,18 @@ impl App {
     }
 
     /// A click at the pointer. In the system: on a body it focuses it, as near as it was (the same pixels a
-    /// metre); on the focused body's disc once its marks show, it is the globe's. On the globe, a click on a
-    /// waypoint opens its page; clicking elsewhere leaves the map unchanged. Right-clicking a waypoint removes it.
-    fn globe_click(&mut self, back: bool) {
+    /// metre); on the focused body's disc once its marks show, it is the globe's. On the globe, a click
+    /// picks the waypoint there (or none), and a double click opens its settings, or on bare ground makes a waypoint
+    /// there (survival only on land it has charted, ADR 0077) and opens its.
+    fn globe_click(&mut self) {
+        let (at, now) = (self.pointer, Instant::now());
+        let last = self.globe.clicked.replace((at, now));
+        let double = last.is_some_and(|((x, y), t)| (at.0 - x).hypot(at.1 - y) < 8.0 && (now - t).as_secs_f32() < crate::inventory::DOUBLE_S);
         if globe::system(self.globe.zoom) {
             let d = self.globe_dots();
             match globe::system_click(&d[..self.world.bodies.len()], self.globe.body, self.pointer.0 as f64, self.pointer.1 as f64, MARKS_PX) {
                 globe::SystemClick::Globe => {}
-                globe::SystemClick::Focus(k) if !back => {
+                globe::SystemClick::Focus(k) => {
                     let (was, zoom) = (self.world.bodies[self.globe.body].radius, self.globe.zoom);
                     self.globe_focus(k, false);
                     self.globe.zoom = (zoom * self.world.bodies[k].radius / was).clamp(self.globe_least(), globe::ZOOM_MAX);
@@ -241,12 +242,41 @@ impl App {
                 _ => return,
             }
         }
-        match (self.globe_mark_under(), back) {
-            (Some(k), true) => self.remove_waypoint(k),
-            (Some(k), false) => self.set_menu(Some(Menu::Waypoint(k))),
-            (None, true) => {}
-            (None, false) => {}
+        self.globe.picked = self.globe_mark_under();
+        if !double {
+            return;
         }
+        // (the next click begins anew)
+        self.globe.clicked = None;
+        if let Some(k) = self.globe.picked {
+            return self.set_menu(Some(Menu::Waypoint(k)));
+        }
+        let b = self.globe.body;
+        let Some(Some(seen)) = self.globe.seen.get(b) else { return };
+        let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64) else { return };
+        let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
+        if !self.creative && !seen.get(globe::texel(lat, lon, seen.size)) {
+            self.note("that land is not charted yet: go and see it first".into());
+            return;
+        }
+        let body = &self.world.bodies[b];
+        self.drop_waypoint(b, body.stand_point(d) - body.centre);
+        self.open_new_waypoint();
+    }
+
+    /// The settings of the waypoint just made, picked on the map behind them.
+    fn open_new_waypoint(&mut self) {
+        let k = self.waypoints.len() - 1;
+        self.globe.picked = Some(k);
+        self.set_menu(Some(Menu::Waypoint(k)));
+    }
+
+    /// The picked waypoint where the map shows it now: which, and its place on the page.
+    fn globe_picked(&self) -> Option<(usize, (f32, f32))> {
+        let (b, g) = (self.globe.body, &self.globe);
+        let k = g.picked?;
+        let p = self.waypoints.get(k).filter(|p| p.body == b && g.view.r >= MARKS_PX)?;
+        g.at(b, &g.view, p.rel).map(|(x, y)| (k, (x as f32, y as f32)))
     }
 
     /// The bodies in the buttons' order, each with how deep a moon it is: every body that circles the sun in row
@@ -255,22 +285,31 @@ impl App {
         globe::order(&self.world.bodies.iter().map(|b| b.parent).collect::<Vec<_>>())
     }
 
-    /// Button k of the globe's page: a body's (its globe, from any zoom), then Back, then the modes' tabs.
+    /// Button k of the globe's page (`globe::button`).
     pub(crate) fn globe_button(&mut self, k: usize) {
-        let n = self.globe_order().len();
-        match self.globe_order().get(k) {
-            Some(&(b, _)) => self.globe_focus(b, false),
-            None if k == n => self.set_menu(None),
-            None if k == n + 1 => {
+        use globe::Button;
+        let order = self.globe_order();
+        match globe::button(k, order.len()) {
+            Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
+            Some(Button::Back) => self.set_menu(None),
+            Some(Button::Edit) => self.set_menu(self.globe.picked.map(Menu::Waypoint).or(self.menu)),
+            Some(Button::Delete) => {
+                if let Some(k) = self.globe.picked.take() {
+                    self.remove_waypoint(k);
+                }
+            }
+            Some(Button::Here) => {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
-                if body == engine::world::INERTIAL {
+                if body == INERTIAL {
                     self.note("no waypoints out in space yet: stand on a body".into());
                 } else {
                     self.drop_waypoint(body, at - self.world.bodies[body].centre);
+                    self.open_new_waypoint();
                 }
             }
-            None => self.globe.mode = globe::Mode::ALL[(k - n - 2).min(globe::Mode::ALL.len() - 1)],
+            Some(Button::Tab(m)) => self.globe.mode = m,
+            None => {}
         }
     }
 
@@ -282,21 +321,23 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(["Back to game".to_string(), "Create waypoint here".to_string()]).chain(modes).collect()
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe_picked().map(|_| globe::PICKED.map(String::from)).into_iter().flatten()).collect()
     }
 
-    /// The buttons' boxes: a body's a row, a moon's indented under its planet, then Back; then the modes' tabs in a row
-    /// along the top, in the middle of a page `lw` wide.
+    /// The buttons' boxes: a body's a row, a moon's indented under its planet, then `globe::WORDS`; then the modes' tabs in a row
+    /// along the top, in the middle of a page `lw` wide; then the picked waypoint's two under it.
     fn globe_boxes(&self, lw: f32) -> Vec<[f32; 4]> {
         let order = self.globe_order();
         let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
-        boxes.push([24.0, 78.0 + 36.0 * order.len() as f32, 200.0, 30.0]);
-        boxes.push([24.0, 114.0 + 36.0 * order.len() as f32, 200.0, 30.0]);
+        boxes.extend((0..globe::WORDS.len()).map(|k| [24.0, 78.0 + 36.0 * (order.len() + k) as f32, 248.0, 30.0]));
         let widths: Vec<f32> = globe::Mode::ALL.iter().map(|m| hud::text_width(m.name()) + 28.0).collect();
         let mut x = (lw - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32) / 2.0;
         for w in widths {
             boxes.push([x, 16.0, w, 30.0]);
             x += w + 6.0;
+        }
+        if let Some((_, (x, y))) = self.globe_picked() {
+            boxes.extend([[x - 108.0, y + 18.0, 100.0, 30.0], [x - 2.0, y + 18.0, 124.0, 30.0]]);
         }
         boxes
     }
@@ -516,14 +557,18 @@ impl App {
                 p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
             }
         }
-        // the waypoints (K hides them)
-        if self.settings.on(crate::settings::S::Marks) && marks {
-            for wp in self.waypoints.iter().filter(|wp| wp.body == b && !wp.hidden) {
+        // the waypoints, each with how far it is (a hidden one faint, so it can be shown again; K's are the world's)
+        if marks {
+            for wp in self.waypoints.iter().filter(|wp| wp.body == b) {
+                let a = if wp.hidden { 0.35 } else { 1.0 };
                 if let Some((x, y)) = at(wp.rel) {
                     let c = nav::COLOURS[wp.colour % nav::COLOURS.len()];
-                    hud::icon(p, x + 1.5, y + 1.5, 8.0, wp.icon, [0.0, 0.0, 0.0, 0.8]);
-                    hud::icon(p, x, y, 8.0, wp.icon, [c[0], c[1], c[2], 1.0]);
-                    p.text_px(x + 11.0, y - 6.0, &wp.name, [c[0], c[1], c[2], 0.95], hud::SMALL);
+                    hud::icon(p, x + 1.5, y + 1.5, 8.0, wp.icon, [0.0, 0.0, 0.0, 0.8 * a]);
+                    hud::icon(p, x, y, 8.0, wp.icon, [c[0], c[1], c[2], a]);
+                    let far = self.waypoint_far(wp).map_or(String::new(), |m| format!("  {}", nav::far_text(m)));
+                    let t = format!("{}{far}", wp.name);
+                    p.rect(x + 10.0, y - 8.0, hud::text_width(&t) * hud::SMALL / hud::PX + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55 * a], 0);
+                    p.text_px(x + 12.0, y - 6.0, &t, [c[0], c[1], c[2], a], hud::SMALL);
                 }
             }
         }
@@ -594,11 +639,31 @@ impl App {
         let items = self.globe_items();
         let order = self.globe_order();
         for (k, bx) in boxes.iter().enumerate() {
-            let tab = k.checked_sub(order.len() + 1).map(|t| globe::Mode::ALL[t]);
-            let lit = order.get(k).is_some_and(|o| o.0 == b) || tab == Some(g.mode) || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
-            p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [0.95, 0.85, 0.45, 0.9] } else { [0.15, 0.15, 0.2, 0.85] }, 0);
+            let what = globe::button(k, order.len());
+            // (the waypoints' three: your own gold marks where you are, green edits, red deletes)
+            let tint = match what {
+                Some(globe::Button::Here) => Some(([1.0, 0.85, 0.2], 3)),
+                Some(globe::Button::Edit) => Some(([0.35, 0.9, 0.4], 1)),
+                Some(globe::Button::Delete) => Some(([1.0, 0.35, 0.3], usize::MAX)),
+                _ => None,
+            };
+            let on = match what {
+                Some(globe::Button::Body(k)) => order[k].0 == b,
+                Some(globe::Button::Tab(m)) => m == g.mode,
+                _ => false,
+            };
+            let lit = on || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
+            let [r, gr, bl] = tint.map_or([0.95, 0.85, 0.45], |t| t.0);
+            p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [r, gr, bl, 0.9] } else if tint.is_some() { [r * 0.25, gr * 0.25, bl * 0.25, 0.9] } else { [0.15, 0.15, 0.2, 0.85] }, 0);
             let ink = if lit { [0.05, 0.05, 0.08, 1.0] } else { [1.0, 1.0, 1.0, 0.95] };
-            p.text_flat(bx[0] + 12.0, bx[1] + 8.0, &items[k], ink, hud::PX);
+            let mut x = bx[0] + 12.0;
+            if let Some(([r, gr, bl], kind)) = tint {
+                let (c, y) = (if lit { ink } else { [r, gr, bl, 1.0] }, bx[1] + bx[3] / 2.0);
+                // (a minus for Delete, beside `hud::icon`'s plus)
+                if kind == usize::MAX { p.rect(x, y - 3.0, 18.0, 6.0, c, 0) } else { hud::icon(p, x + 9.0, y, 9.0, kind, c) }
+                x += 28.0;
+            }
+            p.text_flat(x, bx[1] + 8.0, &items[k], ink, hud::PX);
         }
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
         if !sys {
@@ -629,11 +694,24 @@ impl App {
         let hint = if sys {
             "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
         } else {
-            "Drag turns the globe, the wheel zooms. Click a waypoint to open it; right-click to remove it. Create waypoint here marks your position. M or Esc closes."
+            "Drag turns the globe, the wheel zooms. M or Esc closes."
         };
         p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
         if let Some(s) = under {
             p.text_px(24.0, lh - 34.0 - hud::LINE * 1.6, &s, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.25);
+        }
+        // how waypoints are made and changed, beside a mouse with its left button lit
+        if marks {
+            let (w, h) = (380.0, 56.0);
+            let (x, y) = ((lw - w) / 2.0, lh - h - 44.0);
+            p.rect(x, y, w, h, [0.08, 0.08, 0.11, 0.88], 0);
+            p.rect(x + 14.0, y + 10.0, 24.0, 36.0, [0.85, 0.85, 0.9, 1.0], 0);
+            p.rect(x + 16.0, y + 12.0, 20.0, 32.0, [0.15, 0.15, 0.2, 1.0], 0);
+            p.rect(x + 16.0, y + 12.0, 9.0, 13.0, [0.35, 0.9, 0.4, 1.0], 0);
+            p.rect(x + 16.0, y + 25.0, 20.0, 2.0, [0.85, 0.85, 0.9, 1.0], 0);
+            p.rect(x + 25.0, y + 12.0, 2.0, 13.0, [0.85, 0.85, 0.9, 1.0], 0);
+            p.text_px(x + 52.0, y + 12.0, "Double click: new waypoint", [0.35, 0.9, 0.4, 1.0], hud::PX * 0.8);
+            p.text_px(x + 52.0, y + 33.0, "Click a waypoint: edit or delete", [0.9, 0.9, 0.95, 1.0], hud::PX * 0.8);
         }
         boxes
     }

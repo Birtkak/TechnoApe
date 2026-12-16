@@ -970,8 +970,8 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - A place is a body, a latitude, a longitude and a height. North is the body's spin axis; Terra's longitude 0 runs
   through the spawn, a moon's through the middle of the face turned to its planet (`crates/client/src/nav.rs`) [0030].
 - A compass strip and waypoints: earned in survival, always there in creative (the tool that earns them does not exist
-  yet). N drops a waypoint; the pause menu lists and removes them; kept beside the save as `<save>.waypoints` and go with
-  a removed world [0030]. (The list, the pickers and hiding one: ADR 0458 below.)
+  yet). Made and changed on the map alone (ADR 0475 below); kept beside the save as `<save>.waypoints` and go with
+  a removed world [0030]. (The pickers and hiding one: ADR 0458 below.)
 - A waypoint has a colour, an icon (diamond, square, plus, ring) and a view: on its own body (default), always, or within
   a radius (0.5 to 100 km). File line `body|x|y|z|colour|icon|view|name`; old `body|x|y|z|name` lines still read.
   Waypoints on another body are drawn where that body is now (`World::place`). A waypoint set to "always" is drawn
@@ -985,7 +985,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
-### Waypoints: a list by distance, choices drawn, a click away keeps the name [0458, 2026-12-12]
+### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
 From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
 
@@ -998,12 +998,37 @@ From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
 - **20 colours** (`nav::COLOURS`). The file keeps a colour's place in the list, so colours are only ever added at its
   end; a line of the first format, which has none, still takes its by turn through the first six. A test keeps every two,
   and the Death mark's bone white, at least 0.2 apart in RGB. A new waypoint takes the first colour the fewest have.
-- **The list** is sorted nearest first as it opens (and stands still while open), in columns: icon in its colour, name,
-  distance, body. Its first row makes one where you stand and opens its name to type over. Latitude and longitude
-  (creative's) moved to the waypoint's page.
-- **Hide and Show** on the row: a hidden waypoint shows nowhere, the globe too, and keeps its view; in the file the view
+- **A hidden waypoint** shows nowhere in the world and keeps its view; in the file the view
   has `off ` before it (`off body`). An older build reads such a line as the first format, with the fields in its name.
 - Not built: groups, sharing one in chat, more icons, sorting by name, waypoints kept for a remote server.
+
+### Waypoints live on the map; held things and turning bodies; the pipes' style [0475, 2026-12-16]
+
+From the developer's reports bugs/2026-12-16_18-29-08, 18-30-05, 18-30-58-crash, a clip of their play, and their words:
+"remove the hotkey to make a waypoint and have it just be a single but good and clear system in the map", "when u double
+click on the map it will make one with the new create settings ... if its a existing one u can click edit or delete".
+
+- **One place for waypoints: the map.** Two quick clicks on the globe make a waypoint there and open its settings; a click
+  on one shows a green Edit and a red Delete under it; a gold button marks where you stand. A picture of a mouse with its
+  left button lit says so at the map's foot. The key N, the `waypoint` act, the pause menu's list, its distances in
+  columns and the right click that removed one are gone; the map writes each one's distance beside its name instead.
+  Survival still makes one only on charted land (ADR 0077). The map shows a hidden waypoint faint, else nothing could show
+  it again.
+- **The page's buttons have one order** (`globe::button`) that their words, boxes, drawing and clicks go by: a button
+  added to three of the four made every open of the map a crash.
+- **What is in hand keeps its light.** The bounce light's history followed the ground behind a held thing, so old light
+  slid over it at every step. The G-buffer's distance gives its last bit to say "in hand" (`gb_pack`, `fs_model`), and
+  such a pixel's history is the same pixel's of the frame before. The offhand's thing is treated as the hand's (it was
+  shaded by the player's own body, and cut by walls).
+- **Bodies turn, not snap.** An animal's drawn heading and a figure's body come round at up to 7 rad/s, eased
+  (`watch::turn_to`); a figure's head looks at once, the body follows.
+- **Things on the ground** are drawn larger (0.6 m across, tools 0.8, at most 1.5 times): the drawing alone, not the
+  server's box.
+- **Fluid blocks share the pipes' look**: the pump, pressure tank, lagged pipe, boiler intake and safety valve are painted
+  in the pipes' plates with the pipes' own flange where one joins, and a joint is a dark seam between two bright rims, so
+  an upright pipe's joints read too. The pump is one block tall now and no longer reaches into the ground.
+
+Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
