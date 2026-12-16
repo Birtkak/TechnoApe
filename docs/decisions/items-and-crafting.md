@@ -1937,6 +1937,28 @@ Line 6 of part 5 of `docs/plans/power.md`, on 0438's flows and 0440's heat.
 Alternatives rejected: every reading to every client once a second (a cost for each cable nobody looks at); the reading worked
 out on the client (it has no flows).
 
+### The prospecting drill, and coke and boiler plate as steps to steel [0475, 2026-12-16]
+The developer's calls, decided and not yet built. A miner that brings rock up comes later in the game; the Steam Age's
+drill finds ore, it does not mine it.
+- **The prospecting drill** is the steam digger remade: 2 x 2, standing on stone only, on a shaft. It bores 64 blocks
+  down and takes nothing out: the 2 x 2 column under it turns to cracked stone, which stays (a mark of the survey, and
+  quicker to dig by hand). A hole wears out one steel drill bit, a new item; the rig is picked up and moved.
+- **Its finding**: every ore body within 16 m of the hole (ore, richness, depth) and the column's rock layers from
+  top to bottom. A button in the machine's screen saves the finding.
+- **On the map** a saved finding is a blotch in its ore's colour, as the rock colours are, shared by everyone on the
+  server with the finder's name. Hovering it reads the details. The map filters by ore, and a blotch can be marked
+  mined out, which dims it.
+- **Boiler plate**: rivets (iron, at the trip hammer) and plates make it; the steel boiler and the pressure tank need it.
+- **Coke**: coal baked in a closed oven; steel needs it, so charcoal alone no longer makes steel.
+Alternatives rejected: only the hole's own column read, or the nearest body of each ore however far (too many holes,
+or no search); a firebox of its own or the worn steam tank as its power; a hole that costs only time; findings kept
+by each player alone.
+Replaces, when built: 0402's steam digger (a 3 x 3 hole, 64 deep, rubble into a chest beside it), and charcoal as the
+blast furnace's fuel for steel (0399).
+Open: coal becomes a must-find before steel, to be held against "nothing near the spawn but copper"; the recipes, the
+drill's time and the bit's cost (taste defaults, tuned by playing); a bronze bearing and a pressure valve with a
+gauge as the optional items; when it is built, given ADR 0463 (speed and stability before content).
+
 ## No longer holds
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
   middle): any outer casing (0452).
