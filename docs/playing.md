@@ -281,7 +281,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The `grapple gun` (a steel ingot, a pipe, a steel plate, 2 copper wire, a bronze cog, a stick): hold the place button on a block within 24 m and it
   pulls you onto it, or hangs you from it; let go to drop. A second of pull takes a second of steam, hanging none.
   Off-screen: `acts="1:say:/give steam tank,2:wear,3:say:/give grapple gun,4:pitch:35,5:R,8:r"`.
-- The steel boiler (ADR 0402, 0455): hold a `steel boiler interface` (5 steel plates, 2 iron plates, a pressure gauge and a portable
+- The steel boiler (ADR 0402, 0455): boilers side by side or back to back may share the wall between them (ADR 0477: build the next onto it). hold a `steel boiler interface` (5 steel plates, 2 iron plates, a pressure gauge and a portable
   boiler) and the whole boiler shows where it would stand, 3 x 3 x 3 behind it. Put it down, front to you, and fill the 26 cells with
   `boiler casing`s (4 steel plates make 4); the last block makes them the boiler. An empty cell shows its block solid in a blue outline,
   a right one is outlined green, a wrong one red (the ground too: dig it). It shows while you look at the interface, or hold one of its

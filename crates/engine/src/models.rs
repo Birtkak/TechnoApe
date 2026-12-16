@@ -706,6 +706,31 @@ impl Bx {
         out
     }
 
+    /// `pixel_quads`' quads (of a box, or of one tile of it) with neighbours of one colour on one face drawn as one rectangle: first along the
+    /// face's one way, then its other. The same pixels in far fewer quads where a painting is calm (ADR 0477).
+    pub fn merged(mut quads: Vec<(Quad, [u8; 3])>) -> Vec<(Quad, [u8; 3])> {
+        // (a quad's `w` runs along the axis after its face's, its `h` along the one after that, as `vs_model` spans it)
+        for along in [0, 1] {
+            let way = |q: &Quad| (q.dir as usize / 2 + 1 + along) % 3;
+            let side = |q: &Quad| (q.dir as usize / 2 + 2 - along) % 3;
+            quads.sort_unstable_by_key(|(q, _)| (q.dir, q.at[q.dir as usize / 2], q.at[side(q)], q.at[way(q)]));
+            let mut out: Vec<(Quad, [u8; 3])> = Vec::with_capacity(quads.len());
+            for (q, c) in quads {
+                if let Some((l, _)) = out.last_mut().filter(|(l, lc)| {
+                    let (a, s, w) = (q.dir as usize / 2, side(&q), way(&q));
+                    let (long, same) = if along == 0 { (l.w, l.h == q.h) } else { (l.h, l.w == q.w) };
+                    *lc == c && l.dir == q.dir && same && l.at[a] == q.at[a] && l.at[s] == q.at[s] && l.at[w] + long == q.at[w]
+                }) {
+                    if along == 0 { l.w += q.w } else { l.h += q.h }
+                } else {
+                    out.push((q, c));
+                }
+            }
+            quads = out;
+        }
+        quads
+    }
+
     /// From `pixel_quads`' grid to its part's voxels: at its corner, turned about its middle, a plane flattened.
     pub fn frame(&self) -> Mat4 {
         let s = Vec3::from(self.size.map(|v| v as f32));
@@ -1063,6 +1088,41 @@ key = [
                 let got = f.transform_point3(mid);
                 assert!((got - *want).length() < 0.02, "{b:?} dir {}: {got} against {want}", q.dir);
             }
+        }
+    }
+
+    /// Merged quads cover the same pixels in the same colours, each once, and a calm painting takes few of them: every machine's own.
+    #[test]
+    fn merged_quads_paint_the_same_pixels() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
+        let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
+        for name in ["safety valve", "pump", "clear pipe", "sawmill", "stick"] {
+            let m = Model::parse(name, &std::fs::read_to_string(format!("{root}models/{name}.toml")).unwrap(), &p).unwrap();
+            let paint = painting(&std::fs::read(format!("{root}models/{name}.png")).unwrap(), &p).unwrap();
+            let (mut all, mut few) = (0, 0);
+            for b in m.parts.iter().flat_map(|p| &p.boxes) {
+                let one = b.pixel_quads(&paint);
+                let some = Bx::merged(one.clone());
+                (all, few) = (all + one.len(), few + some.len());
+                let mut spread: Vec<_> = some
+                    .iter()
+                    .flat_map(|&(q, c)| {
+                        let a = q.dir as usize / 2;
+                        (0..q.w).flat_map(move |x| (0..q.h).map(move |y| (x, y))).map(move |(x, y)| {
+                            let mut at = q.at;
+                            at[(a + 1) % 3] += x;
+                            at[(a + 2) % 3] += y;
+                            (q.dir, at, c)
+                        })
+                    })
+                    .collect();
+                let mut want: Vec<_> = one.iter().map(|&(q, c)| (q.dir, q.at, c)).collect();
+                spread.sort_unstable();
+                want.sort_unstable();
+                assert_eq!(spread, want, "{name} {b:?}");
+            }
+            assert!(few * 10 < all * 9, "{name}: {few} of {all}");
+            println!("{name}: {few} quads of {all} pixels");
         }
     }
 

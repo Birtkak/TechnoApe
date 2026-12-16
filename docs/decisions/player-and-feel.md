@@ -1027,9 +1027,9 @@ click on the map it will make one with the new create settings ... if its a exis
 - **Fluid blocks share the pipes' look**: the pressure tank, lagged pipe, boiler intake and safety valve are painted
   in the pipes' plates with the pipes' own flange where one joins, and a joint is a dark seam between two bright rims, so
   an upright pipe's joints read too.
-- **The pump** follows the developer's picture: a copper body in bronze trim with two vents on a dark bed, a grey head with a
-  glass front and the wheel turning behind it, a dark port where pipes join. One block tall; it no longer reaches into the
-  ground. A shaft that joins in front comes through the glass in a bronze collar; with none the glass is whole.
+- **The pump** follows the developer's picture: a copper body in bronze trim with two vents on a dark bed, a grey head
+  open in front (no glass, their call) with the wheel turning in it, a dark port where pipes join. One block tall; it no longer
+  reaches into the ground. A shaft that joins in front ends in a bronze collar.
 - **A shaft is a true octagon** on every machine ("that shaft does not look right": two crossed squares were a star).
 
 Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.

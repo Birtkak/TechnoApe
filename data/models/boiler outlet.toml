@@ -1,5 +1,5 @@
 # A draft boiler outlet (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block with a big bolted bronze bearing and the shaft's end in each face); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted steel block with a bronze bearing and the shaft's end in the frame on each face); made by tools/paint_machines.py.
 colours = ["hematite"]
 
 [[part]]
@@ -13,34 +13,64 @@ size = [32, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [-2.0, 7.0, 7.0]
-size = [2, 18, 18]
+at = [-0.9, 2.0, 2.0]
+size = [1, 28, 28]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [31.9, 2.0, 2.0]
+size = [1, 28, 28]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [2.0, -0.9, 2.0]
+size = [28, 1, 28]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [32.0, 7.0, 7.0]
-size = [2, 18, 18]
-uv = [40, 64]
+at = [2.0, 31.9, 2.0]
+size = [28, 1, 28]
+uv = [0, 64]
 
 [[part.boxes]]
-at = [7.0, -2.0, 7.0]
-size = [18, 2, 18]
-uv = [0, 100]
+at = [2.0, 2.0, -0.9]
+size = [28, 28, 1]
+uv = [112, 64]
 
 [[part.boxes]]
-at = [7.0, 32.0, 7.0]
-size = [18, 2, 18]
-uv = [0, 120]
+at = [2.0, 2.0, 31.9]
+size = [28, 28, 1]
+uv = [112, 64]
 
 [[part.boxes]]
-at = [7.0, 7.0, -2.0]
-size = [18, 18, 2]
-uv = [72, 120]
+at = [-2.0, 6.0, 6.0]
+size = [2, 20, 20]
+uv = [170, 64]
 
 [[part.boxes]]
-at = [7.0, 7.0, 32.0]
-size = [18, 18, 2]
-uv = [0, 140]
+at = [32.0, 6.0, 6.0]
+size = [2, 20, 20]
+uv = [170, 64]
+
+[[part.boxes]]
+at = [6.0, -2.0, 6.0]
+size = [20, 2, 20]
+uv = [0, 104]
+
+[[part.boxes]]
+at = [6.0, 32.0, 6.0]
+size = [20, 2, 20]
+uv = [0, 104]
+
+[[part.boxes]]
+at = [6.0, 6.0, -2.0]
+size = [20, 20, 2]
+uv = [80, 104]
+
+[[part.boxes]]
+at = [6.0, 6.0, 32.0]
+size = [20, 20, 2]
+uv = [80, 104]
 
 [[part]]
 name = "axle x"
@@ -51,14 +81,58 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [-3.0, 13.0, 13.0]
-size = [4, 8, 8]
-uv = [40, 140]
+at = [-3.0, 12.5, 14.5]
+size = [3, 7, 3]
+uv = [124, 104]
 
 [[part.boxes]]
-at = [31.0, 13.0, 13.0]
-size = [4, 8, 8]
-uv = [40, 140]
+at = [32.0, 12.5, 14.5]
+size = [3, 7, 3]
+uv = [124, 104]
+
+[[part.boxes]]
+at = [-3.01, 14.5, 12.5]
+size = [3, 3, 7]
+uv = [136, 104]
+
+[[part.boxes]]
+at = [32.01, 14.5, 12.5]
+size = [3, 3, 7]
+uv = [136, 104]
+
+[[part.boxes]]
+at = [-3.02, 12.5, 14.5]
+size = [3, 7, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [124, 104]
+
+[[part.boxes]]
+at = [32.02, 12.5, 14.5]
+size = [3, 7, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [124, 104]
+
+[[part.boxes]]
+at = [-3.03, 14.5, 12.5]
+size = [3, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [136, 104]
+
+[[part.boxes]]
+at = [32.03, 14.5, 12.5]
+size = [3, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [136, 104]
+
+[[part.boxes]]
+at = [-4.04, 14.5, 14.5]
+size = [1, 3, 3]
+uv = [156, 104]
+
+[[part.boxes]]
+at = [35.04, 14.5, 14.5]
+size = [1, 3, 3]
+uv = [156, 104]
 
 [[part]]
 name = "axle y"
@@ -69,14 +143,58 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [13.0, -3.0, 13.0]
-size = [8, 4, 8]
-uv = [64, 140]
+at = [14.5, -3.0, 12.5]
+size = [3, 3, 7]
+uv = [164, 104]
 
 [[part.boxes]]
-at = [13.0, 31.0, 13.0]
-size = [8, 4, 8]
-uv = [64, 140]
+at = [14.5, 32.0, 12.5]
+size = [3, 3, 7]
+uv = [164, 104]
+
+[[part.boxes]]
+at = [12.5, -3.01, 14.5]
+size = [7, 3, 3]
+uv = [184, 104]
+
+[[part.boxes]]
+at = [12.5, 32.01, 14.5]
+size = [7, 3, 3]
+uv = [184, 104]
+
+[[part.boxes]]
+at = [14.5, -3.02, 12.5]
+size = [3, 3, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [164, 104]
+
+[[part.boxes]]
+at = [14.5, 32.02, 12.5]
+size = [3, 3, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [164, 104]
+
+[[part.boxes]]
+at = [12.5, -3.03, 14.5]
+size = [7, 3, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [184, 104]
+
+[[part.boxes]]
+at = [12.5, 32.03, 14.5]
+size = [7, 3, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [184, 104]
+
+[[part.boxes]]
+at = [14.5, -4.04, 14.5]
+size = [3, 1, 3]
+uv = [204, 104]
+
+[[part.boxes]]
+at = [14.5, 35.04, 14.5]
+size = [3, 1, 3]
+uv = [204, 104]
 
 [[part]]
 name = "axle z"
@@ -87,14 +205,58 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [13.0, 13.0, -3.0]
-size = [8, 8, 4]
-uv = [96, 140]
+at = [12.5, 14.5, -3.0]
+size = [7, 3, 3]
+uv = [216, 104]
 
 [[part.boxes]]
-at = [13.0, 13.0, 31.0]
-size = [8, 8, 4]
-uv = [96, 140]
+at = [12.5, 14.5, 32.0]
+size = [7, 3, 3]
+uv = [216, 104]
+
+[[part.boxes]]
+at = [14.5, 12.5, -3.01]
+size = [3, 7, 3]
+uv = [236, 104]
+
+[[part.boxes]]
+at = [14.5, 12.5, 32.01]
+size = [3, 7, 3]
+uv = [236, 104]
+
+[[part.boxes]]
+at = [12.5, 14.5, -3.02]
+size = [7, 3, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [216, 104]
+
+[[part.boxes]]
+at = [12.5, 14.5, 32.02]
+size = [7, 3, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [216, 104]
+
+[[part.boxes]]
+at = [14.5, 12.5, -3.03]
+size = [3, 7, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [236, 104]
+
+[[part.boxes]]
+at = [14.5, 12.5, 32.03]
+size = [3, 7, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [236, 104]
+
+[[part.boxes]]
+at = [14.5, 14.5, -4.04]
+size = [3, 3, 1]
+uv = [248, 104]
+
+[[part.boxes]]
+at = [14.5, 14.5, 35.04]
+size = [3, 3, 1]
+uv = [248, 104]
 
 # working: it turns while its shaft does (the server's `ToClient::Turning`)
 [[clip]]

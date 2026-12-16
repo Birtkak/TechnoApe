@@ -1681,6 +1681,29 @@ The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wi
 - Looking at a generator cell shows its own power line ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's steam
   and water.
 
+### Machines share a wall, and every hatch one frame [0477, 2026-12-16]
+
+The developer's words, with pictures of GregTech's machines: "how it can be multiple multiblocks together with a shared wall, how the
+hatches look, how u can share textures ... with this id like to see our boiler look reworked too".
+
+- **A wall may be two machines'.** A piece one has formed counts as placed for the next, in cells that are in an outer face of it
+  (`Pattern::outer`); a formed piece stays formed while any machine of its stands (`multiblocks::owners`). Boilers stand side by side
+  (2 blocks apart) or back to back (4). One over another shares nothing: the upper one's interface would be in the layer between. A
+  wall's casing dug, or either boiler burst, parts both.
+- **What is in the wall serves both**: an inlet feeds both fires (each takes its water in turn, so none is made or lost), an outlet or a generator
+  joins both shafts into one line. A click on the wall opens the first's window, and a pipe on it takes the first's steam.
+- **The casing is calm**: a lit edge, a frame, a plain plate with rivets two each way from its corners; its ramp a neutral grey, not blue.
+- **Every hatch has one frame** (`hatch` in `tools/paint_machines.py`), drawn over the casing's own texture, and an inlay that says
+  what it is: the intake the pipes' copper flange, the shaft outlet a bronze bearing with the shaft's end, the generator a copper coil
+  round a fan that turns, the safety valve louvres with a dark steel stack on top, its cap lifting as it blows off, the interface its fire's door, a dial and two lamps (red while only placed, green as a
+  machine). A machine to come draws its hatches with the same frame on its own casing.
+- **This look is the default for every machine** (the developer, seeing it: "have this style be the default from now. rework our machines we
+  have now in this vibe too"; the safety valve's copper top with its lever was turned down for the plain steel stack). Every machine of
+  `tools/paint_machines.py` is painted with the same `metal`, `wood` and `stone`: pixels of two, a calm middle, a lit edge and a dark foot,
+  rivets on the large plates, iron and steel in the casing's greys. Shapes and moving parts are as they were.
+- **Painted boxes are drawn in merged quads** (`Bx::merged`): neighbours of one colour on a face are one quad, as a calm painting allows. All models
+  together had grown past their share of the GPU's buffer (1 478 320 of 2 097 152); the safety valve's 23 900 pixels are now 874 quads.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:

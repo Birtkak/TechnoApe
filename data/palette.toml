@@ -7305,27 +7305,27 @@ ramp = "wolf eye rich"
 
 [[colour]]
 name = "boiler casing dark"
-rgb = "#3b4350"
+rgb = "#3a3c42"
 ramp = "boiler casing"
 
 [[colour]]
 name = "boiler casing shade"
-rgb = "#4e5765"
+rgb = "#505259"
 ramp = "boiler casing"
 
 [[colour]]
 name = "boiler casing"
-rgb = "#626c7b"
+rgb = "#65686f"
 ramp = "boiler casing"
 
 [[colour]]
 name = "boiler casing lit"
-rgb = "#788392"
+rgb = "#7e8188"
 ramp = "boiler casing"
 
 [[colour]]
 name = "boiler casing light"
-rgb = "#939dac"
+rgb = "#a3a6ac"
 ramp = "boiler casing"
 
 [[colour]]
