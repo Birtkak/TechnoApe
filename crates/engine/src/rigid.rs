@@ -576,7 +576,7 @@ struct Contact {
 }
 
 /// Every body of the world, in id order.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Bodies {
     pub list: Vec<Rigid>,
     pub next: u32,
@@ -602,6 +602,13 @@ pub struct Bodies {
     settled: bool,
     #[serde(skip)]
     moving: usize,
+}
+
+/// Alike in all but a step's own notes (its load, what it left out, what `rouse` need not ask again).
+impl PartialEq for Bodies {
+    fn eq(&self, o: &Bodies) -> bool {
+        (&self.list, self.next, &self.warm, &self.deep, &self.born, &self.gone) == (&o.list, o.next, &o.warm, &o.deep, &o.born, &o.gone)
+    }
 }
 
 impl Bodies {
