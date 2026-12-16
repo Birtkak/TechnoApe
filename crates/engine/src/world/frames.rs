@@ -14,7 +14,21 @@ impl World {
     /// `baked`, the planet of generation `gen` (`with_grid`), every body's block grid warped by `warp` or by the
     /// generation's (`grid_warp`), the more of the two.
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8) -> Self {
-        World::with_grid(planet_n, moon_n, seed, Some(crate::bake::get_at(seed, planet_n, gen)), Some(crate::bake::luna::get_at(seed, moon_n, gen)), warp, gen)
+        World::baked_lazy(planet_n, moon_n, seed, warp, gen, false)
+    }
+    /// `baked_warp`, with `lazy` as `with_grid_lazy`'s: every body's map is read (or baked) side by side first, and held
+    /// while the world takes them from memory.
+    pub fn baked_lazy(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, lazy: bool) -> Self {
+        let rows = crate::bodies::of(gen);
+        let t = std::time::Instant::now();
+        let todo = crate::bodies::sizes(rows, planet_n, moon_n).into_iter().zip(rows).filter_map(|(n, r)| Some((r.bake.clone()?, seed, n))).collect();
+        let maps = crate::bodies::get_all(todo, gen);
+        if std::env::var_os("WORLD_LAPS").is_some() {
+            eprintln!("[world] the maps read side by side: {:.2} s", t.elapsed().as_secs_f64());
+        }
+        // (the home's is the first; its moon's after those of the rows before it)
+        let luna = crate::bodies::moon(rows).map(|m| maps[rows[..m].iter().filter(|r| r.bake.is_some()).count()].clone());
+        World::with_grid_lazy(planet_n, moon_n, seed, Some(maps[0].clone()), luna, warp, gen, lazy)
     }
     /// The planet on `map` when one is given (its seed and size must be these), else on the noise land; Luna
     /// on its hills.

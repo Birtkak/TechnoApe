@@ -14,7 +14,7 @@ impl Server {
     /// save and the welcome say it, and the block grid follows from it (`world::grid_warp`, ADR 0131). `warp`
     /// warps the grid of a world of an earlier generation (tests; it is in no save).
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, accept: Receiver<ServerLink>) -> Server {
-        let lazy = World::with_grid_lazy(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, gen)), Some(engine::bake::luna::get_at(seed, moon_n, gen)), warp, gen, true);
+        let lazy = World::baked_lazy(planet_n, moon_n, seed, warp, gen, true);
         Server::with_world(lazy, seed, accept)
     }
     /// A server on `bodies` (columns and baked map's hash of every row, as a save has them; 0163-n-bodies),
@@ -31,6 +31,15 @@ impl Server {
         if !baked {
             return Server::with_world(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, gen), seed, accept);
         }
+        let bake = |row: &'static engine::bodies::Row| row.bake.as_ref().unwrap_or_else(|| panic!("{} has no bake in data/bodies.toml, but this world has a map of it", row.name));
+        // the maps it stands on at once, read side by side (the home's on this thread: a bake's bar is this one's)
+        let now: Vec<_> = bodies.iter().zip(rows.iter()).enumerate().filter_map(|(i, (&(n, h), row))| h.filter(|_| !engine::world::lazy_row(rows, i)).map(|h| (bake(row), n, h))).collect();
+        let mut maps = std::thread::scope(|s| {
+            let rest: Vec<_> = now.iter().skip(1).map(|&(b, n, h)| s.spawn(move || b.for_hash(seed, n, h))).collect();
+            let first = now.first().map(|&(b, n, h)| b.for_hash(seed, n, h));
+            first.into_iter().chain(rest.into_iter().map(|t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect::<Vec<_>>()
+        })
+        .into_iter();
         // (a body loaded on approach is checked against its hash when it comes in, `World::loader`)
         let list = bodies
             .iter()
@@ -39,9 +48,9 @@ impl Server {
             .map(|(i, (&(n, h), row))| match h {
                 Some(h) if engine::world::lazy_row(rows, i) => (n, engine::world::Source::Later(h)),
                 h => {
-                    let m = h.map(|h| {
-                        let bake = row.bake.as_ref().unwrap_or_else(|| panic!("{} has no bake in data/bodies.toml, but this world has a map of it", row.name));
-                        bake.for_hash(seed, n, h).unwrap_or_else(|| panic!("this world was played on another map of {} of seed {seed} (map version {}): it cannot be carried on", row.name, bake.version()))
+                    let m = h.map(|_| {
+                        let bake = bake(row);
+                        maps.next().flatten().unwrap_or_else(|| panic!("this world was played on another map of {} of seed {seed} (map version {}): it cannot be carried on", row.name, bake.version()))
                     });
                     (n, engine::world::Source::Now(m))
                 }

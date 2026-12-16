@@ -173,9 +173,8 @@ impl Body {
         // place, its height stays in layers (near a corner a tube was a third as wide as it was high; the review
         // of generation 13). The old grid's caves are as they were, to the bit.
         if self.warp != 0.0 {
-            for c in &mut caves {
-                c.r /= self.col_m(c.face as usize, c.at.x, c.at.y);
-            }
+            use rayon::prelude::*;
+            caves.par_iter_mut().with_min_len(1024).for_each(|c| c.r /= self.col_m(c.face as usize, c.at.x, c.at.y));
         }
         self.set_caves(caves);
         if laps {
@@ -383,6 +382,10 @@ impl Body {
         let h = self.height_raw(face, i, j, d, level);
         if level == 0 && self.gen >= LAKE_SILLS && self.baked.is_some() {
             let (i, j) = (i.floor() as i32, j.floor() as i32);
+            // (most columns: no lake in their map cell or round it, `Lines::wet_cell`, so no sill and no face under one)
+            if !self.by_lake(face, i, j) {
+                return h;
+            }
             if let Some((top, drop)) = self.sill(face, i, j, h) {
                 // a lip over a fall is ragged: 0 to 2 blocks over the lake, so it spills through its notches
                 // (every third column along a lip is a notch, so a narrow outlet always spills)
@@ -394,6 +397,14 @@ impl Body {
             }
         }
         h
+    }
+    /// False where column (i, j) surely holds no lake and lies in no map cell beside one: `sill` and `sill_face` are None.
+    fn by_lake(&self, face: usize, i: i32, j: i32) -> bool {
+        let Some(b) = &self.baked else { return false };
+        let m = b.map.m as i32;
+        let (x, y) = self.map_xy(m as f64 / self.n as f64, i as f64 + 0.5, j as f64 + 0.5);
+        let (cx, cy) = (x.floor() as i32, y.floor() as i32);
+        !(0..m).contains(&cx) || !(0..m).contains(&cy) || b.map.lines.wet_cell(((face as i32 * m + cy) * m + cx) as u32)
     }
     /// A lake column's sill (ADR 0236 stage 1, generation 21): where a lake's water stands over column (i, j) of
     /// `face`, its ground at radius `h`, and a neighbour neither holds that lake nor has ground as high as its top (a
@@ -664,6 +675,10 @@ impl Body {
         if let Some(c) = b.map.river(face, i * s, j * s, d, (1u32 << level) as f32) {
             h = h.min(c.cut as f64).max(c.floor as f64);
         }
+        self.held_ground(b, h)
+    }
+    /// The radius of ground `h` metres over the sea's datum, held within what the body's layers leave it.
+    pub(super) fn held_ground(&self, b: &Baked, h: f64) -> f64 {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
         let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
@@ -715,17 +730,18 @@ impl Body {
         if b.map.crust() || b.map.rock.is_empty() {
             return 0.0;
         }
+        // (inland first: it ends here for most columns)
+        let k = (CLIFF_BLUR * b.map.m as f64 / self.n as f64).log2().round().max(0.0) as usize;
+        let blur = b.map.height(face, x, y, k) as f64;
+        let t = ((CLIFF_LAND - blur) / (CLIFF_LAND - CLIFF_SEA)).clamp(0.0, 1.0);
+        if t == 0.0 {
+            return 0.0;
+        }
         let (x0, y0) = ((x - 0.5).floor(), (y - 0.5).floor());
         let (fx, fy) = (x - 0.5 - x0, y - 0.5 - y0);
         let c = |dx: f64, dy: f64| b.map.rock(face, x0 + dx + 0.5, y0 + dy + 0.5).and_then(|p| ROCKS.provinces.get(p as usize)).map_or(0.0, |p| p.cliff as f64);
         let top = (c(0.0, 0.0) * (1.0 - fx) + c(1.0, 0.0) * fx) * (1.0 - fy) + (c(0.0, 1.0) * (1.0 - fx) + c(1.0, 1.0) * fx) * fy;
         if top <= 0.0 {
-            return 0.0;
-        }
-        let k = (CLIFF_BLUR * b.map.m as f64 / self.n as f64).log2().round().max(0.0) as usize;
-        let blur = b.map.height(face, x, y, k) as f64;
-        let t = ((CLIFF_LAND - blur) / (CLIFF_LAND - CLIFF_SEA)).clamp(0.0, 1.0);
-        if t == 0.0 {
             return 0.0;
         }
         // shortcut: a lake by the sea keeps its bed and level (its shore is raised round it); a lake's level that
@@ -1281,39 +1297,11 @@ impl Body {
                 }
             }
         }
-        // each cave's spans into its columns' footprints (a span needs |i + 0.5 - x| < r: inside `cells`' square,
-        // and inside the footprints `cave_tiles` gives it), then each column's merged
-        let mut cols: FxMap<(u8, i32, i32), Vec<(u16, i32, i32)>> = FxMap::default();
-        for c in &caves {
-            let r = c.r.ceil() as i32 + 1;
-            let (ci, cj) = (c.at.x.floor() as i32, c.at.y.floor() as i32);
-            for (i, j) in (ci - r..=ci + r).flat_map(|i| (cj - r..=cj + r).map(move |j| (i, j))) {
-                if let Some((lo, hi)) = c.span(i, j) {
-                    let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
-                    cols.entry((c.face, x, y)).or_default().push((((i - x * CS) + (j - y * CS) * CS) as u16, lo, hi));
-                }
-            }
-        }
-        self.cave_cols = cols
-            .into_iter()
-            .map(|(k, mut v)| {
-                v.sort_unstable();
-                let mut t = CaveCols::default();
-                for (col, lo, hi) in v {
-                    match t.spans.last_mut() {
-                        Some(last) if t.cols.last().is_some_and(|c| c.0 == col) && lo <= last.1 => last.1 = last.1.max(hi),
-                        _ => {
-                            if t.cols.last().is_none_or(|c| c.0 != col) {
-                                t.cols.push((col, t.spans.len() as u32));
-                            }
-                            t.spans.push((lo, hi));
-                        }
-                    }
-                }
-                t.cols.push((u16::MAX, t.spans.len() as u32));
-                (k, t)
-            })
-            .collect();
+        // each footprint's columns' spans of the caves that reach it, merged: footprint by footprint on the pool (a span
+        // needs |i + 0.5 - x| < r: inside the footprints `cave_tiles` gives it)
+        use rayon::prelude::*;
+        let tiles: Vec<_> = self.cave_tiles.iter().collect();
+        self.cave_cols = tiles.into_par_iter().filter_map(|(&k, on)| Some((k, CaveCols::of(k.1, k.2, on.iter().map(|&c| &caves[c as usize]))?))).collect::<Vec<_>>().into_iter().collect();
         self.caves = caves;
     }
     /// Puts these ore bodies in the ground, in place of any before.
