@@ -1121,8 +1121,8 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
 ## The globe map (`crates/client/src/globe.rs`) [0077]
 
 - **Opening.** M (rebindable, "Globe map", Keys page) opens `Menu::Globe`: an orthographic globe, north up; a drag
-  turns it, the wheel zooms 1 to 64 times (and out past 1 to the system, ADR 0201 below). A click drops a waypoint on the
-  ground there, a click on a waypoint opens its page, a right click removes it. Buttons: every body, then Back. Latitude and longitude under the pointer use
+  turns it, the wheel zooms 1 to 64 times (and out past 1 to the system, ADR 0201 below). Two quick clicks make a
+  waypoint on the ground there, a click on one offers Edit and Delete (ADR 0476). Buttons: every body, then Back and Mark my position. Latitude and longitude under the pointer use
   `nav::geo_text`. Holding M does not flicker it (key repeat does not reach the menu's close).
 - **Picture.** The bake's map at mip 0, resampled once on a worker into latitude-longitude RGBA8 (Terra 1024 x 512,
   Luna 512 x 256): biome colours, sea by depth, lakes, every river cell, hillshade from the NW (ice cells in the ice
@@ -1135,7 +1135,7 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
   every 60 s and on exit. Creative shows everything; survival shows what was seen. It is client-side beside the
   save, like waypoints; a client joined with `connect=` has no save, so it lasts a session there (shortcut until
   per-server files). Luna is told by its map's version (Luna's count from 101, `bake::luna`).
-- **Waypoints in survival** are on the globe and in the same places as N and the compass strip, in both modes; where
+- **Waypoints in survival** are on the globe, the compass strip and in the world, in both modes; where
   you are in numbers stays creative's (the compass strip names only the body, the chat's line for a new waypoint has
   no latitude and longitude, the globe shows none under the pointer); survival can drop a waypoint only on land it
   has charted. Defaults, open to change.
@@ -1162,7 +1162,7 @@ didn't update when you build or mine", "add it so the server holds them".
   it is now, each segment clipped to the screen (one crossing it with both ends off it shows), as 2 px dots a dot
   apart, 12000 at most; a moon's under 8 px is left out. Every name shows; a name whose box would lie on an earlier
   one joins its label ("Terra, Luna"). A click on a body focuses it at the same pixels a metre; on the focused
-  body's disc once its marks show (40 px in radius) it is a click on its globe (a waypoint), and focusing the
+  body's disc once its marks show (40 px in radius) it is a click on its globe (ADR 0476), and focusing the
   focused body never turns it back; the player is a ring, others white dots, at their inertial places.
 - **Any body's globe.** Every row with a bake has a picture and a seen-mask (a planet's 1024 x 512, a smaller
   body's 512 x 256; Mars and Callisto too), made on a worker of its own once its body's map is in (a body loaded on

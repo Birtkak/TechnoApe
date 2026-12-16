@@ -1867,11 +1867,13 @@ impl App {
         self.watch.retain(|id, _| drawn.contains(id));
         for b in &mut herd {
             let up = engine::phys::up(&self.world, b.pos);
+            let (y, z) = self.watch.entry(b.id).or_insert((0.0, b.fwd));
+            *z = crate::watch::turn_to(*z, b.fwd, up, dt_w);
+            b.fwd = *z;
             let want = if watched { crate::watch::target(b.act, self.me.pos - b.pos, up, b.fwd) } else { 0.0 };
             // with nobody to watch, a standing one looks about now and then (ADR 0270)
             // (played runs only: a filmed or measured one keeps its animals' heads ahead, the review of 0270)
             let want = if want == 0.0 && b.act == 0 && self.run == "play" { crate::watch::glance(b.id, self.watch_t) } else { want };
-            let y = self.watch.entry(b.id).or_insert(0.0);
             *y = crate::watch::ease(*y, want, dt_w);
             b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
         }
@@ -1911,7 +1913,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1950,7 +1952,18 @@ impl App {
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
                 crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
+                look_side: 0.0,
             });
+        }
+        // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
+        self.turned.retain(|id, _| figures.iter().any(|f| f.id == *id));
+        for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
+            // (a heading in another body's frame says nothing in this one)
+            let was = self.turned.get(&f.id).filter(|t| t.0 == f.body).map_or(f.fwd, |t| t.1);
+            let z = crate::watch::follow(was, f.fwd, f.up, dt_w);
+            self.turned.insert(f.id, (f.body, z));
+            f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
+            f.fwd = z;
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();
@@ -2907,13 +2920,14 @@ impl crate::app::App {
                 }
                 // its last drawn place, so it falls where it was seen
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
+                let fwd = self.watch.get(id).map_or(DVec3::from_array(fwd.map(f64::from)), |w| w.1);
                 self.animals.remove(id);
                 self.animal_hits.remove(id);
                 // knocked away from the one who killed it, when that was you near it (ADR 0232)
                 let up = (feet - self.world.bodies[0].centre).normalize_or(DVec3::Z);
                 let away = (feet - self.me.pos).reject_from(up);
                 let push = if away.length() < 8.0 { away.normalize_or_zero() * 2.5 } else { DVec3::ZERO } + up * 1.5;
-                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd: DVec3::from_array(fwd.map(f64::from)), scale, push, t: 0.0 }
+                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd, scale, push, t: 0.0 }
             }
             Event::Died { by } => {
                 let name = self.globe.others.iter().find(|o| o.id == *by).map_or_else(String::new, |o| o.name.clone());
@@ -2923,6 +2937,8 @@ impl crate::app::App {
                     let (feet, fwd, _) = s.at(now);
                     (feet, fwd)
                 };
+                // (it falls the way its body was drawn)
+                let fwd = self.turned.get(by).filter(|t| t.0 == self.world.frame_at(feet)).map_or(fwd, |t| t.1);
                 let model = if *by == self.globe.id { self.models.look.clone() } else { look };
                 // its live figure goes now, not at the next `Near` (the next after its respawn shows it again)
                 if let Some(s) = self.seen.get_mut(by) {
@@ -2940,10 +2956,11 @@ impl crate::app::App {
         self.corpses.push((corpse, now));
     }
 
-    /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over one tick.
+    /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over a
+    /// tick and a half, so a view a little late does not stop it in between (as `looks::NEAR_SPAN`).
     pub(crate) fn animal_at(&self, id: u32, now: Instant) -> Option<DVec3> {
         let (a, from, at) = self.animals.get(&id)?;
-        let k = (now.duration_since(*at).as_secs_f64() * engine::net::TICK_HZ).min(1.0);
+        let k = (now.duration_since(*at).as_secs_f64() * engine::net::TICK_HZ / 1.5).min(1.0);
         Some(from.lerp(DVec3::from_array(a.pos), k))
     }
 }

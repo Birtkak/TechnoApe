@@ -835,6 +835,8 @@ pub struct Figure {
     pub since: f32,
     /// How far it leans over its hips crouching (radians; 0 standing, `CROUCH_LEAN` crouched; bugs/2026-11-30_18-28-02).
     pub crouch: f32,
+    /// Its head turned to its right, where it looks ahead of its body (radians; `watch::turn_to`).
+    pub look_side: f32,
 }
 
 /// A crouching figure's lean forward over its hips, its legs kept upright (radians).
@@ -1046,7 +1048,7 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
 
 /// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
 /// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
-/// `look` turns an animal's neck about its up (ADR 0269, `watch::part`), radians to its right.
+/// `look` turns an animal's neck, or a figure's head, about its up (ADR 0269, `watch::part`), radians to its right.
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
@@ -1055,15 +1057,16 @@ fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouc
         }
     };
     let part = |name: &str| m.parts.iter().position(|p| p.name == name);
+    // (to the side first: a figure's head then tips about its own right)
+    if look != 0.0 {
+        let names: Vec<(&str, &str)> = m.parts.iter().map(|p| (p.name.as_str(), p.parent.as_str())).collect();
+        turn(crate::watch::part(&names), Mat4::from_rotation_y(look));
+    }
     if pitch != 0.0 {
         turn(part(HEAD), Mat4::from_rotation_x(-pitch));
     }
     if swing != 0.0 {
         turn(part(ARM), Mat4::from_rotation_x(-swing * SWING_ARM));
-    }
-    if look != 0.0 {
-        let names: Vec<(&str, &str)> = m.parts.iter().map(|p| (p.name.as_str(), p.parent.as_str())).collect();
-        turn(crate::watch::part(&names), Mat4::from_rotation_y(look));
     }
     // a crouch: everything but the legs (and what hangs from them) turned forward about the root's pivot, the hips
     if crouch != 0.0 {
@@ -1952,12 +1955,12 @@ impl Models {
                 Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
             };
-            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0, g.crouch));
+            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, g.look_side, g.crouch));
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
             if g.hurt > 0 {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, g.look_side, g.crouch);
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
@@ -1965,7 +1968,7 @@ impl Models {
             let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
             for (side, (i, a)) in held_by.enumerate() {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, g.look_side, g.crouch);
                 let hand = whole * pose[a];
                 let part = &l.model.parts[a];
                 let at = hand.transform_point3(Vec3::new(part.size[0] as f32 * 0.5, 0.0, part.size[2] as f32 * 0.5));
@@ -2314,9 +2317,10 @@ impl Models {
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
-                    let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
+                    let mine = [held, held_off].contains(&Some((m, k)));
+                    let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
                     // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash, 16-23 its cracks; vs_model)
-                    let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16;
+                    let look = mine as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16;
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
@@ -3710,7 +3714,7 @@ want {want:?}");
                 let x = m.pose(Some("turn"), t)[p] * b.frame();
                 (0..8).map(|k| x.transform_point3(Vec3::new((k & 1) as f32 * b.size[0] as f32, (k >> 1 & 1) as f32 * b.size[1] as f32, (k >> 2) as f32 * b.size[2] as f32)) / PIXEL).collect()
             };
-            let axle = |m: &Model| m.parts.iter().position(|p| p.name == "shaft").map(|p| (p, m.parts[p].boxes.iter().position(|b| b.size == [32, 6, 6]).expect("the shaft from end to end"))).unwrap();
+            let axle = |m: &Model| m.parts.iter().position(|p| p.name == "shaft").map(|p| (p, m.parts[p].boxes.iter().position(|b| b.size == [32, 7, 3]).expect("the shaft from end to end"))).unwrap();
             let ((p0, b0), (_, b1)) = (axle(&line.model), axle(m));
             for k in 0..=80 {
                 let t = k as f32 / 20.0;

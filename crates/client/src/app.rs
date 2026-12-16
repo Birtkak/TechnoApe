@@ -414,7 +414,10 @@ pub(crate) struct App {
     /// Birds, crickets and the ground they live on (ADR 0268).
     pub(crate) ambience: crate::ambience::Ambience,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
-    pub(crate) watch: std::collections::HashMap<u32, f32>,
+    pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
+    /// Each drawn figure's body heading and the body whose frame it is in, by its player: it comes round to the look
+    /// (`watch::follow`).
+    pub(crate) turned: std::collections::HashMap<u32, (usize, glam::DVec3)>,
     pub(crate) watch_t: f64,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,

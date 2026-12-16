@@ -251,6 +251,34 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     (out, relief)
 }
 
+/// A button of the map's page: the bodies' (by their place in `order`), then `WORDS`, then the modes' tabs, then the
+/// two under the waypoint picked (`PICKED`), there only while one is (ADR 0476).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Body(usize),
+    Back,
+    Here,
+    Tab(Mode),
+    Edit,
+    Delete,
+}
+/// The buttons under the bodies', and the picked waypoint's, in `button`'s order.
+pub const WORDS: [&str; 2] = ["Back to game", "Mark my position"];
+pub const PICKED: [&str; 2] = ["Edit", "Delete"];
+
+/// Button `k` of a page of `bodies` bodies: the one order its words, its boxes, its drawing and its click go by.
+pub fn button(k: usize, bodies: usize) -> Option<Button> {
+    Some(match k.checked_sub(bodies) {
+        None => Button::Body(k),
+        Some(0) => Button::Back,
+        Some(1) => Button::Here,
+        Some(t) => match t - WORDS.len() {
+            t if t < Mode::ALL.len() => Button::Tab(Mode::ALL[t]),
+            t => *[Button::Edit, Button::Delete].get(t - Mode::ALL.len())?,
+        },
+    })
+}
+
 /// What the globe's picture shows (ADR 0241, "The map's view modes"): the ground as it looks, or one field of the
 /// bake or the air painted over the same relief. Tab or the tabs on the map's page switch it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -611,6 +639,10 @@ pub struct State {
     pub body: usize,
     /// Where a press on the globe began, and whether it has moved since (a drag, not a click).
     pub drag: Option<((f32, f32), bool)>,
+    /// The waypoint picked by a click, and where (UI pixels) and when the last click was (a second there soon after is
+    /// a double click).
+    pub picked: Option<usize>,
+    pub clicked: Option<((f32, f32), std::time::Instant)>,
     pub file: Option<String>,
     /// Each body's meridian (`App::meridian`).
     pub zeros: Vec<DVec3>,
@@ -669,6 +701,8 @@ impl State {
             zoom: 1.0,
             body: 0,
             drag: None,
+            picked: None,
+            clicked: None,
             file,
             zeros,
             saved: std::time::Instant::now(),
@@ -1916,6 +1950,11 @@ mod tests {
         assert_eq!(ramp(&r, 5.0), [50.0, 100.0, 25.0]);
         assert_eq!(ramp(&r, -3.0), [0.0; 3]);
         assert_eq!(ramp(&r, 99.0), [100.0, 200.0, 50.0]);
+        // bugs/2026-12-16_18-30-58-crash: every button there is has its meaning, the last tab the last mode
+        let n = 5 + WORDS.len() + Mode::ALL.len();
+        assert_eq!((button(4, 5), button(5, 5), button(6, 5)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here)));
+        assert_eq!((button(7, 5), button(n - 1, 5)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Rock))));
+        assert_eq!((button(n, 5), button(n + 1, 5), button(n + 2, 5)), (Some(Button::Edit), Some(Button::Delete), None));
         assert_eq!(Mode::ALL.iter().map(|m| m.next()).collect::<Vec<_>>()[5], Mode::Terrain, "Tab comes round");
     }
 

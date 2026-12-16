@@ -302,8 +302,8 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     // hurt: its red flash over its colours, bits 8-15 of `_b` (models.rs `flash`, ADR 0349)
     let c = unpack4x8unorm(q.z);
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
-    // in hand (models.rs): the body it passes through, plus one (ADR 0119)
-    o.a = m._a;
+    // in hand (models.rs): the body it passes through, plus one (ADR 0119); the top bit, the first person's view model
+    o.a = m._a | (m._b & 1u) << 31u;
     // a block being dug: how far (bits 16-23), and where on its part this is, in texels (`model_cracked`)
     o.k = f32((m._b >> 16u) & 255u) / 255.0;
     o.uvw = v.xyz * vec3f(length(vec3f(m.x0.x, m.x1.x, m.x2.x)), length(vec3f(m.x0.y, m.x1.y, m.x2.y)), length(vec3f(m.x0.z, m.x1.z, m.x2.z))) * 32.0;
@@ -392,7 +392,10 @@ fn model_cracked(i: FxOut) -> bool {
 
 @fragment
 fn fs_model(i: FxOut) -> GOut {
-    if (i.a > 0u) { skip_proxy = PROXY_INST + i.a - 1u; }
+    let own = i.a & 0x7fffffffu;
+    if (own > 0u) { skip_proxy = PROXY_INST + own - 1u; }
     let l = light(i.rel, normalize(i.normal), i.body);
-    return fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l);
+    var o = fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l);
+    o.gbuf.y |= i.a >> 31u;
+    return o;
 }
