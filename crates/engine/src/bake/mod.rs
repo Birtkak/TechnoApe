@@ -9,6 +9,7 @@ pub mod climate;
 pub mod grid;
 pub mod icy;
 pub mod land;
+mod lanes;
 pub mod life;
 pub mod luna;
 pub mod mars;
