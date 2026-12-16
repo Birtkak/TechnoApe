@@ -806,6 +806,52 @@ mod air_tests {
         assert!(mean > 4.0, "the map's live sea wind {mean} m/s (2.4 from two days of rest)");
     }
 
+    /// Other lengths of the bake's climate on one seed's land, by hand: each `share of the year:days before it` of
+    /// TRIALS against the first (the second by default is the first a day longer in its start: the weather's chance
+    /// alone), their seconds, means, biomes' shares of the land, cells of another biome, and a picture each in out/
+    /// (BAKE_SEED=, BAKE_N=; cargo test -p engine --profile play --lib climate_trials -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn climate_trials() {
+        let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
+        let (seed, n): (u64, u32) = (env("BAKE_SEED", "4242").parse().unwrap(), env("BAKE_N", "12288").parse().unwrap());
+        let lp = crate::bake::land::Params::default().on(n as i32);
+        let b = crate::bake::land::erosion(crate::bake::land::crust(n, seed, &lp), n, seed, &lp);
+        let year = crate::world::year_of(n as i32, crate::world::REAL);
+        let mut first: Option<(Life, [f64; ALL_BIOMES])> = None;
+        for trial in env("TRIALS", "0.5:18;0.5:19").split(';') {
+            let (share, spin) = trial.split_once(':').unwrap();
+            let p = LifeParams { year, alpine_m: 150.0, air_year: share.parse().unwrap(), air_spin: spin.parse().unwrap(), ..LifeParams::default() };
+            let t = Instant::now();
+            let y = climate(&b, &p);
+            let secs = t.elapsed().as_secs_f64();
+            let l = life_of(&b, seed, &p, y);
+            let (c, s) = (&l.climate, shares(&b, &l));
+            let mean = |v: &[f32]| v.iter().map(|&x| x as f64).sum::<f64>() / v.len() as f64;
+            let land: Vec<usize> = (0..b.g.n()).filter(|&c| b.land(c)).collect();
+            let ice = |l: &Life| (0..b.g.n()).filter(|&c| l.biome[c] == ICE).count() as f64 * 100.0 / b.g.n() as f64;
+            eprintln!("trial {trial}: {secs:.2} s; air {:.2} C, day swing {:.2} K, rain {:.3} mm a day, ice {:.2} % of the planet", mean(&c.theta), mean(&c.swing), mean(&c.rain), ice(&l));
+            if let Some((l0, s0)) = &first {
+                let other = land.iter().filter(|&&c| l.biome[c] != l0.biome[c]).count() as f64 * 100.0 / land.len() as f64;
+                let rms = |a: &[f32], b: &[f32]| (land.iter().map(|&c| ((a[c] - b[c]) as f64).powi(2)).sum::<f64>() / land.len() as f64).sqrt();
+                let mut d: Vec<(f64, u8)> = (0..ALL_BIOMES).filter(|&k| is_land(k as u8)).map(|k| ((s[k] - s0[k]) * 100.0, k as u8)).collect();
+                d.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
+                let d: Vec<String> = d[..5].iter().map(|&(d, k)| format!("{} {:.2}{d:+.2}", named(k).unwrap().0, s0[k as usize] * 100.0)).collect();
+                eprintln!("    {other:.2} % of land cells another biome; rms temp {:.3} C, rain {:.3} mm; shares moved most: {}", rms(&l.temp, &l0.temp), rms(&l.rain, &l0.rain), d.join(", "));
+            }
+            let (w, h) = (1600usize, 800usize);
+            let mut img = crate::bake::pictures::Img { w, h, px: vec![[0; 3]; w * h] };
+            for (k, px) in img.px.iter_mut().enumerate() {
+                let (lon, lat) = (((k % w) as f64 + 0.5) / w as f64 * std::f64::consts::TAU, (0.5 - ((k / w) as f64 + 0.5) / h as f64) * std::f64::consts::PI);
+                *px = named(l.biome[b.g.locate(glam::DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())) as usize]).unwrap().1;
+            }
+            img.save(&format!("{}/../../out/climate-{seed}-{n}-{}.png", env!("CARGO_MANIFEST_DIR"), trial.replace(':', "-"))).unwrap();
+            if first.is_none() {
+                first = Some((l, s));
+            }
+        }
+    }
+
     /// The bake runs its air twice as coarse as the live grid from generation 14 (a year of weather was 147 s of
     /// the 4 km planet's 187, 531 of the 8 km one's): half the cells a face edge on the real planets, the same
     /// grid where the live one is already at its least.
