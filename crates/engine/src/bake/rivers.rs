@@ -693,6 +693,17 @@ mod tests {
             }
         }
         assert!(cut > tried / 4, "{cut} of {tried} points cut");
+        // its cells in order, and within each the segments (the ground's answer hangs on it), each once; and no water out
+        // of a cell said to have none
+        let at = &map.lines.at;
+        assert!(at.is_sorted() && at.windows(2).all(|w| w[0] != w[1]));
+        for (k, g) in segs.iter().enumerate().filter(|(_, g)| !g.lake) {
+            for _ in 0..64 {
+                let p = (g.a + (g.b - g.a) * rng.f() + rng.dir() * (g.hw[0].max(g.hw[1]) + BANK) as f64).normalize();
+                let (f, x, y) = locate(map.m, p);
+                assert!(map.maybe_wet(f, x, y) || map.water_among(f, x, y, p, std::iter::once(k as u32)).is_none(), "segment {k} at {p}");
+            }
+        }
         // the rivers survive the round trip, and a map of version 1 (none) is refused (ADR 0470)
         let back = Map::from_bytes(&map.to_bytes()).unwrap();
         assert_eq!((back.rivers.len(), back.lines.segs.len()), (map.rivers.len(), segs.len()));

@@ -1219,9 +1219,6 @@ mod tests {
         assert!(Map::from_bytes(&Map { rivers: river, ..small() }.to_bytes()).is_ok());
     }
 
-    /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own
-    /// `life::Life::temp` at every cell that is not a lake, after a round trip through its bytes too.
-    /// A desert cell whose hill was softened after the climate (version 23) is read at its new height: carried back to the old one.
     /// A kept map's read by its parts (MAP_FILE= the file), three times: cargo test -p engine --profile play --lib
     /// a_maps_read_cost -- --ignored --nocapture.
     #[test]
@@ -1247,6 +1244,9 @@ mod tests {
         }
     }
 
+    /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own
+    /// `life::Life::temp` at every cell that is not a lake, after a round trip through its bytes too.
+    /// A desert cell whose hill was softened after the climate (version 23) is read at its new height: carried back to the old one.
     #[test]
     fn the_map_keeps_each_cells_baked_temperature() {
         let (seed, n) = (5, 256);
