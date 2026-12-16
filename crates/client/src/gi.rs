@@ -136,6 +136,7 @@ pub struct Gi {
     /// the two distances and what is hidden up to each, in 32-bit floats: an orbit is far) and the upsample's group 1 that reads them.
     clouds_half: wgpu::RenderPipeline,
     clouds_up: wgpu::RenderPipeline,
+    clouds_hide: wgpu::RenderPipeline,
     cloud_half: [[wgpu::TextureView; 3]; 2],
     cloud_up: [wgpu::BindGroup; 2],
     /// One in four of its pixels marched a frame, and the pass that joins them with the last picture (its group 1 by
@@ -581,6 +582,29 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
+        // its depth alone where they hide all that is behind them (post.wgsl fs_clouds_hide)
+        let clouds_hide = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("clouds-hide"),
+            layout: Some(&ulayout),
+            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_clouds_hide"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &post,
+                entry_point: Some("fs_clouds_hide"),
+                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: None, write_mask: wgpu::ColorWrites::empty() })],
+                compilation_options: Default::default(),
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache,
+        });
         // the volumetric fog (ADR 0275): the march at half resolution with the trace's group 0, then its upsample
         let cs = wgpu::ShaderStages::COMPUTE;
         let fbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -721,7 +745,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -849,6 +873,15 @@ impl Gi {
         if half {
             rp.set_bind_group(1, &self.cloud_up[((self.frame + 1) % 2) as usize], &[]);
         }
+        rp.draw(0..3, 0..1);
+    }
+
+    /// The half-resolution clouds' depth where they will hide all behind them, before the water that `clouds` goes over.
+    pub fn clouds_hide(&self, rp: &mut wgpu::RenderPass) {
+        let p = ((self.frame + 1) % 2) as usize;
+        rp.set_pipeline(&self.clouds_hide);
+        rp.set_bind_group(0, &self.comp[p], &[]);
+        rp.set_bind_group(1, &self.cloud_up[p], &[]);
         rp.draw(0..3, 0..1);
     }
 
