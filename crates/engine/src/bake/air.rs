@@ -1227,8 +1227,7 @@ impl Air {
             }
         }
         // `sun_column_of`, the next step's
-        if let Some((sun, sd, dt, days)) = next {
-            let _ = sd;
+        if let Some((sun, _, dt, days)) = next {
             let per_m2 = (w[1][0] + w[1][1] + w[1][2] + w[1][3]).narrow() / area;
             let cover = per_m2 / (per_m2 + f(p.cover_half));
             let (ice, ones) = (of(&self.ice), f(1.0));
@@ -2263,7 +2262,9 @@ mod tests {
     fn the_fused_step_is_the_step_by_passes() {
         let r = 3000.0;
         let made = |m: usize| {
-            let (ground, water) = test_world(m, r);
+            let (ground, mut water) = test_world(m, r);
+            // (coasts: a column part land, part sea)
+            water.iter_mut().step_by(5).for_each(|w| *w = 0.37);
             let mut a = Air::new(m, r, ground, water, Params::default());
             a.set_ice((0..a.n).map(|c| if a.lat[c].abs() > 1.2 { 0.7 } else { 0.0 }).collect());
             a.loft_dirt(DVec3::new(0.3, 0.9, 0.1).normalize(), 5e9, 600.0);
@@ -2312,7 +2313,12 @@ mod tests {
     /// after each (the year before the fused step), to the bit.
     #[test]
     fn the_fused_years_means_are_the_passes() {
-        let (m, r) = (24, 3000.0);
+        // (9 cells a face edge: two columns over the fours)
+        [24, 9].map(the_years_means);
+    }
+
+    fn the_years_means(m: usize) {
+        let r = 3000.0;
         let made = || {
             let (ground, water) = test_world(m, r);
             let mut a = Air::new(m, r, ground, water, Params::default());

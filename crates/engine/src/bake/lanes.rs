@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn the_registers_and_the_arrays_give_the_same_bits() {
         macro_rules! all {
-            ($m:ident, $a:expr, $b:expr, $u:expr) => {{
+            ($m:ident, $a:expr, $b:expr, $u:expr, $nan:expr) => {{
                 use super::$m::{D4, F4};
                 let (a, b, u): ([f64; 4], [f64; 4], [u32; 4]) = ($a, $b, $u);
                 let (x, y) = (D4::of(&a), D4::of(&b));
@@ -286,7 +286,10 @@ mod tests {
                 let m = p.gt(q).mask();
                 let d = [x + y, x - y, x * y, x / y, x.min(y), x.max(y), x.gt(y), x.trunc(), x.ceil(), (x * x).sqrt(), m, x.only(m), m.pick(x, y), p.wide(), n, D4::all(a[0])];
                 let turned = (F4::turned([p, q, p + q, p - q]).map(F4::get), D4::turned([x, y, x + y, x - y]).map(D4::get));
-                (f.map(|v| v.get().map(f32::to_bits)), d.map(|v| v.get().map(f64::to_bits)), (n.to_units(), (n * D4::all(0.37)).trunc().to_units()), (turned.0.map(|v| v.map(f32::to_bits)), turned.1.map(|v| v.map(f64::to_bits))))
+                // (a NaN's own bits are the CPU's affair: one is as good as another where there are any)
+                let b4 = |x: f32| if $nan && x.is_nan() { f32::NAN.to_bits() } else { x.to_bits() };
+                let b8 = |x: f64| if $nan && x.is_nan() { f64::NAN.to_bits() } else { x.to_bits() };
+                (f.map(|v| v.get().map(b4)), d.map(|v| v.get().map(b8)), (n.to_units(), (n * D4::all(0.37)).trunc().to_units()), (turned.0.map(|v| v.map(b4)), turned.1.map(|v| v.map(b8))))
             }};
         }
         let mut s = 0x9e37_79b9_7f4a_7c15u64;
@@ -305,7 +308,15 @@ mod tests {
             let a: [f64; 4] = std::array::from_fn(|_| num());
             let b: [f64; 4] = std::array::from_fn(|i| if k % 7 == 0 { a[i] } else { num() });
             let u: [u32; 4] = std::array::from_fn(|i| if k < 8 { [0, 1, u32::MAX, 1 << 31][(i + k) % 4] } else { next() as u32 >> (k % 32) });
-            assert_eq!(all!(imp, a, b, u), all!(plain, a, b, u), "{a:?} {b:?} {u:?}");
+            assert_eq!(all!(imp, a, b, u, false), all!(plain, a, b, u, false), "{a:?} {b:?} {u:?}");
+        }
+        // every pair of the numbers that make trouble
+        let odd = [0.0, -0.0, 1.5, -0.5, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 1e300, -1e300, 1e-310, f32::MAX as f64, 1e-40];
+        for (i, &x) in odd.iter().enumerate() {
+            for &y in &odd {
+                let (a, b) = ([x, y, x, 1.0], [y, x, odd[(i + 1) % odd.len()], x]);
+                assert_eq!(all!(imp, a, b, [7; 4], true), all!(plain, a, b, [7; 4], true), "{a:?} {b:?}");
+            }
         }
     }
 }

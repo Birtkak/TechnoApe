@@ -218,7 +218,7 @@ tried. Newest first; strike a line out when it is done.
   - Left, ms of a fine step of 130 at 8 km: lakes 72 (the last rounds are one large lake on one thread), basins 34,
     diffusion 10, the rest 15.
   - Found in review, left: the other bodies' pool runs at normal priority (the client's workers are below it), about three
-    threads while a world is made inside the game; `menu::prebake_bar`'s share of the maps (0.85) wants setting again.
+    threads while a world is made inside the game.
   - Tried and dropped, the same bits: few lakes one by one, each taking in those it meets (3 % off a fine step); a
     whole flood for the first steps (another 2 %): not worth their code.
   - Tried and dropped, other worlds (4 km, seeds 4242 and 4243; two controls, 4 fine or 20 coarse steps fewer, move

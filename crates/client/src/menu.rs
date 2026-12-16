@@ -1623,20 +1623,20 @@ fn a_killed_bakes_temporary_files_are_cleared_and_a_live_ones_kept() {
     assert!(sys::alive(std::process::id()) && !sys::alive(0xFFFF_FFF0), "this process lives, no process has that id");
 }
 
-/// A pre-bake's one bar from its two parts: the maps' bake, `MAPS` of it (77 s of the 8 km world's 93), then the world
+/// A pre-bake's one bar from its two parts: the maps' bake, `MAPS` of it (some 28 s of the 8 km world's 38), then the world
 /// built once on them (its caves' walk).
 fn prebake_bar(maps: (&'static str, f32), world: (&'static str, f32)) -> (&'static str, f32) {
-    const MAPS: f32 = 0.85;
+    const MAPS: f32 = 0.75;
     (if world.1 > 0.0 { world.0 } else { maps.0 }, MAPS * maps.1 + (1.0 - MAPS) * world.1)
 }
 
 #[test]
 fn a_pre_bakes_bar_runs_through_its_maps_and_then_its_caves() {
     let at = |maps: f32, world: f32| prebake_bar(("biomes", maps), ("the caves", world));
-    assert_eq!(at(0.5, 0.0), ("biomes", 0.425));
-    assert_eq!(at(1.0, 0.0), ("biomes", 0.85), "the maps done, the caves still to walk: not yet made");
+    assert_eq!(at(0.5, 0.0), ("biomes", 0.375));
+    assert_eq!(at(1.0, 0.0), ("biomes", 0.75), "the maps done, the caves still to walk: not yet made");
     assert_eq!(at(1.0, 0.5).0, "the caves");
-    assert!(at(1.0, 0.5).1 > 0.85 && at(1.0, 1.0).1 == 1.0);
+    assert!(at(1.0, 0.5).1 > 0.75 && at(1.0, 1.0).1 == 1.0);
 }
 
 /// `bake_only=1` (the title's pre-bake, `Prebake`): the bodies of the new world the other arguments name, baked and
