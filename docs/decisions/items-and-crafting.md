@@ -877,6 +877,36 @@ stacks were solid to a walk, so a full pack could not cross a death heap: they a
 both); a cooled loose scoria was counted as a flying bomb. Kept: a corrupt save tail drops every one-cell body, since
 the loose cannot be told from the rest without it; the count of loose bodies has no cap or despawn (perf-debt row).
 
+### A crowd of dropped stacks is poured, not solved [0474, 2026-12-16]
+Stacks let go at one spot lie in each other, and the solver's contacts grow with the square of their number: 100 were
+2.7 million contacts and 3.7 s a tick, 500 were 15 million and 28 s (test build, shared PC), every bit of it in the
+solver. So past a crowd size a loose stack (0341) is **poured**: it falls by itself, as a point, through thirds of a
+cell a side. A third that holds four stacks at rest is ground to it; it slides down the heap's side while there is a
+lower third beside it and sleeps, lying flat, where there is none. One let go inside the heap goes up to its top. What
+comes of it is a heap about as large as its stacks (1,500 of them some 6 m to its edge on a slope).
+**The rule: stacks that lie in each other are never solved against each other**, wherever they come from. Poured are:
+- a crowd: **over 48** loose stacks in the 3 m cube round one, and those within 2 m more of such a place;
+- an island (0449) of any size whose stacks touch at over 1,700 points, or with more pairs deep in each other than it
+  has stacks (some 18 let go at one point, a thinned heap woken). One once poured stays poured, lying or not, until it
+  is taken; the save keeps that among the contacts' deep pairs, as the stack paired with itself.
+A poured stack touches nothing: a block or a boulder that falls on a crowd's heap goes through it to the ground, and
+what it comes over goes up to its top and down its sides. A death's 36 mixed stacks let go together are
+under both and tumble and heap as before; 36 large ones (full stacks of copper ingots) touch at more points and pour.
+Worked out from where the stacks are, so a loaded world goes on alike, and every run is
+the same. No stack is merged or lost, and no count changes.
+A crowd's sleeper whose third below no longer holds it wakes and falls, whatever took what it lay on (a player, a
+belt, a command, a dig, a ship that left), and one in rock (rubble gone back into the grid, a block placed) goes up to
+the first free place over it. What lies on a build under way goes with it: a poured stack over the build's blocks, or
+on a lower one that is, is moved and turned by what the build moved and turned in the step, asleep or not. It still feels gravity, a liquid, a gas body's cloud tops, a belt and a
+build's blocks under it; the death's mark works as for any other.
+Rejected: merging like stacks (a mixed heap has none), a cap on contacts or pairs (the stacks in each other never
+part), sleeping a crowd where it is (it hangs in the air, and wakes into the same cost), the old piles (a load turns
+them into loose stacks again).
+Shortcuts: a poured stack strikes nothing on its way, and lies a little into its neighbours and into a wall beside it.
+On a deck under way a heap's thirds are the planet's, not the deck's: what lies is carried exactly, what is let go on
+it meanwhile heaps a little unevenly. A poured stack left alone falls flat, it does not tumble. A pile that never was
+poured is the solver's; one asleep wakes too when what it touches from above moves off, is taken or loses a block.
+
 ### Dev tools: the dev laser and the dev heat gun [0361, 2026-12-02]
 Two items, `dev laser` and `dev heat gun` (data/items.toml, models by tools/paint_clutter.py), with no recipe: `/give`
 or creative's items tab hands them out, and only an operator fires one (`Server::admin`: everyone on singleplayer's

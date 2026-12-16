@@ -15,6 +15,7 @@ mod machines;
 mod leaves;
 mod building;
 mod saves;
+mod crowd;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)
