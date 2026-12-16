@@ -241,7 +241,7 @@ impl<'a> Steps<'a> {
             let (mut below, mut v, mut ok) = (0usize, Vec::new(), true);
             for (x, part) in ch.chunks(L).enumerate() {
                 let (at, len) = ((k << 15) + x * L, part.len());
-                let mut a = [f32::NEG_INFINITY; L];
+                let mut a = [f32::NAN; L]; // (the lanes past the end count nowhere)
                 a[..len].copy_from_slice(part);
                 ok &= a[..len].iter().fold(true, |ok, x| ok & (x.abs() < 1024.0));
                 if !skip.is_empty() {
@@ -252,7 +252,7 @@ impl<'a> Steps<'a> {
                     under += (x < lo) as u32;
                     inside += (x >= lo && x <= hi) as u32;
                 }
-                below += under as usize - (L - len); // (the lanes past the end are minus infinity)
+                below += under as usize;
                 if inside > 0 {
                     v.extend(a.into_iter().filter(|&x| x >= lo && x <= hi));
                 }
@@ -1057,6 +1057,11 @@ mod tests {
             hold(&format!("terraces, m {m} sea {share}"), &g, &flat, &u, &p, &[], 12);
         }
         assert!(raised > 500, "few lakes to test: {raised} cells");
+        // (more left out than the sea's share: its level is minus infinity)
+        let g = Grid::new(5, 200.0);
+        let (h, u) = ((0..g.n()).map(|c| (c * 37 % 100) as f32).collect::<Vec<f32>>(), vec![0.5; g.n()]);
+        let most: Vec<bool> = (0..g.n()).map(|c| c % 5 != 0).collect();
+        hold("most left out", &g, &h, &u, &Params { ocean_share: 0.5, ..p }, &most, 6);
     }
 
     /// Heights an epsilon may not move, or that are no numbers, are left as they are for the slow step.
