@@ -435,11 +435,11 @@ impl Body {
         0.5 * (w(0.5, 0.0) + w(0.0, 0.5))
     }
     /// `dir` from its two tangents: a tile computes them once per row and column, to the same bits.
-    fn dir_tan(&self, face: usize, ta: f64, tb: f64) -> DVec3 {
+    pub(super) fn dir_tan(&self, face: usize, ta: f64, tb: f64) -> DVec3 {
         let [n, s, t] = AX[face];
         (n.as_dvec3() + s.as_dvec3() * ta + t.as_dvec3() * tb).normalize()
     }
-    fn col_tan(&self, i: f64) -> f64 {
+    pub(super) fn col_tan(&self, i: f64) -> f64 {
         let th = FRAC_PI_2 / self.n as f64;
         let h = self.n as f64 * 0.5;
         ((i - h) * th).tan()

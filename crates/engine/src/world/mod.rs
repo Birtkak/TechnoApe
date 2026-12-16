@@ -23,6 +23,8 @@ mod solid;
 pub use solid::*;
 mod frames;
 pub use frames::lazy_row;
+mod reach;
+pub(crate) use reach::Reach;
 mod edits;
 mod far;
 mod water;

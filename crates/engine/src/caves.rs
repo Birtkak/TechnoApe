@@ -4,7 +4,7 @@
 //! (0161-karst-caves). Made from the map and the seed when a planet loads, on the server and every
 //! client alike, as balls of air (`world::Cave`) that the readers ask through `Body::col_caves`.
 use crate::rock::{Caves, Rock, ROCKS};
-use crate::world::{Body, Cave, FxMap, SEA_DEPTH};
+use crate::world::{Body, Reach, Cave, FxMap, SEA_DEPTH};
 use glam::DVec3;
 use serde::Deserialize;
 
@@ -253,34 +253,70 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     // in `axes` and a fork's parent are its place in the list, compared only with its own face's), so their lists
     // one after the other, kind by kind, are the one walk's, to the bit (`systems_of_slow`, the test's reference)
     let walks: Vec<(usize, u8)> = kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)).flat_map(|(k, _)| (0..6u8).map(move |f| (k, f))).collect();
-    // handed out the heaviest first (the closest spacing, a hillside's before the rest: `cave_walk_cost`), each to
-    // the next free worker: the hillside kinds, last in the file, started last and held a load 3.6 s where the walks
-    // are 20 s of work in all and 1.6 s at most one
-    let mut order: Vec<usize> = (0..walks.len()).collect();
-    order.sort_by_key(|&w| (kinds[walks[w].0].spacing, kinds[walks[w].0].shape != Shape::Hill));
+    // a hillside's and a sea cave's starts, most of the work, are asked by bands of rows first: which would make a cave
+    // on a face without others. Its neighbours only ever end a passage sooner (`crowds`), so the starts that make none
+    // there make none, and the face's walk, in order, asks only the rest again
+    let split = |k: usize| matches!(kinds[k].shape, Shape::Hill | Shape::Sea);
+    let rows = |k: usize| b.n / kinds[k].spacing;
+    // (walk, its band's first row; None: the whole walk) the whole walks, the longest pieces, before the bands
+    let mut jobs: Vec<(usize, Option<i32>)> = (0..walks.len()).filter(|&w| !split(walks[w].0)).map(|w| (w, None)).collect();
+    jobs.sort_by_key(|&(w, _)| kinds[walks[w].0].spacing);
+    jobs.extend((0..walks.len()).filter(|&w| split(walks[w].0)).flat_map(|w| (0..rows(walks[w].0)).step_by(BAND_ROWS as usize).map(move |r| (w, Some(r)))));
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done = std::sync::atomic::AtomicUsize::new(0);
     // (the walks run on the pool, which cannot see this thread's sink: they take it and the bar's window here)
     let sink = crate::bake::sink();
     let (wa, wb) = crate::bake::window_now();
-    let total = walks.len().max(1) as f32;
+    let total = jobs.len().max(1) as f32;
+    let laps = std::env::var_os("WORLD_LAPS").is_some();
+    let bounds = start_bounds(b, kinds);
     let lists: Vec<std::sync::Mutex<Vec<System>>> = walks.iter().map(|_| Default::default()).collect();
-    (0..rayon::current_num_threads().min(walks.len())).into_par_iter().for_each(|_| loop {
-        let Some(&w) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
+    let starts: Vec<std::sync::Mutex<Vec<(i32, i32)>>> = walks.iter().map(|_| Default::default()).collect();
+    (0..rayon::current_num_threads().min(jobs.len())).into_par_iter().for_each(|_| loop {
+        let Some(&(w, band)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
         let (k, face) = walks[w];
         let t = std::time::Instant::now();
-        walk_face(b, seed, k, &kinds[k], face, false, &mut lists[w].lock().unwrap());
+        if let Some(r) = band {
+            let mut probe = Probe::new(b, face, kinds[k].body == 0, bounds.as_ref(), false);
+            let (mut found, mut made) = (Vec::new(), Vec::new());
+            for cy in r..(r + BAND_ROWS).min(rows(k)) {
+                for cx in 0..rows(k) {
+                    walk_start(&mut probe, seed, k, &kinds[k], cx, cy, &mut made);
+                    if !made.is_empty() {
+                        found.push((cy, cx));
+                        made.clear();
+                        probe.forget(0);
+                    }
+                }
+            }
+            starts[w].lock().unwrap().extend(found);
+        } else {
+            walk_face(b, seed, k, &kinds[k], face, bounds.as_ref(), false, &mut lists[w].lock().unwrap());
+            if laps {
+                eprintln!("[world]   the caves' walk {} face {face}: {:.2} s", kinds[k].name, t.elapsed().as_secs_f64());
+            }
+        }
         // the load's bar: the walks are most of a body's work, so it moves as each one ends
         let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         if let Some(p) = &sink {
             let f = 0.05 + 0.9 * n as f32 / total;
             p.set("the caves", wa + (wb - wa) * f);
         }
-        if std::env::var_os("WORLD_LAPS").is_some() {
-            eprintln!("[world]   the caves' walk {} face {face}: {:.2} s", kinds[k].name, t.elapsed().as_secs_f64());
-        }
+    });
+    starts.into_par_iter().enumerate().filter(|&(w, _)| split(walks[w].0)).for_each(|(w, s)| {
+        let ((k, face), mut s) = (walks[w], s.into_inner().unwrap());
+        s.sort_unstable();
+        let mut probe = Probe::new(b, face, kinds[k].body == 0, bounds.as_ref(), false);
+        let mut out = lists[w].lock().unwrap();
+        s.into_iter().for_each(|(cy, cx)| walk_start(&mut probe, seed, k, &kinds[k], cx, cy, &mut out));
     });
     apart(lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect(), kinds)
+}
+
+/// The ground's bounds for `Probe::refuses`, where a kind that asks them is walked.
+fn start_bounds(b: &Body, kinds: &[Kind]) -> Option<Reach> {
+    let asked = kinds.iter().any(|k| matches!(k.shape, Shape::Hill | Shape::Sea) && walked(b, k));
+    asked.then(|| b.reach(HILL_REACH.max(SEA_REACH) as f64, STEEP as f64)).flatten()
 }
 
 /// `systems_of` as it was walked before, one face after the other into one list.
@@ -292,7 +328,7 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
     let mut out = Vec::new();
     for (k, kind) in kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)) {
         for face in 0..6u8 {
-            walk_face(b, seed, k, kind, face, true, &mut out);
+            walk_face(b, seed, k, kind, face, None, true, &mut out);
         }
     }
     apart(out, kinds)
@@ -306,39 +342,55 @@ fn walked(b: &Body, kind: &Kind) -> bool {
 
 /// Kind k's systems on one face, after `out`'s; `slow` checks a ball as before (`Probe::fits_slow`, the tests').
 #[allow(clippy::too_many_arguments)]
-fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, slow: bool, out: &mut Vec<System>) {
-    let s = kind.spacing;
-    let mut probe = Probe { b, face, home: kind.body == 0, cols: FxMap::default(), axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow };
-    for cy in 0..b.n / s {
-        for cx in 0..b.n / s {
-            let mut rng = Rng(seed ^ 0xca5e_4b1d ^ (k as u64) << 60 ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
-            let (i, j) = ((cx * s) as f64 + rng.f() * s as f64, (cy * s) as f64 + rng.f() * s as f64);
-            if rng.f() >= kind.chance || probe.off(i, j, 0.0) {
-                continue;
-            }
-            // (a tube and a karst start in their provinces; a fissure looks for a border first, a joint cave for high ground)
-            if !matches!(kind.shape, Shape::Fissure | Shape::Joint) && !kind.provinces.contains(&probe.col(i as i32, j as i32).0.province) {
-                continue;
-            }
-            match kind.shape {
-                Shape::Tube if b.gen >= 2 => round_tube(&mut probe, kind, k as u8, &mut rng, i, j, None, 2, out),
-                Shape::Tube => {
-                    let a = rng.f() * std::f64::consts::TAU;
-                    tube(&mut probe, kind, k as u8, &mut rng, i, j, a, None, 2, out);
-                }
-                Shape::Fissure => fissure(&mut probe, kind, k as u8, &mut rng, i, j, out),
-                Shape::Karst => karst(&mut probe, kind, k as u8, &mut rng, i, j, out),
-                Shape::Sea => sea_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
-                Shape::Hill => hill_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
-                Shape::Joint => joint_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
-            }
-            // a column's rock and ground are asked again only near the next start
-            if probe.cols.len() > 1 << 16 {
-                probe.cols.clear();
-                probe.tables.clear();
-            }
+fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, bounds: Option<&Reach>, slow: bool, out: &mut Vec<System>) {
+    let mut probe = Probe::new(b, face, kind.body == 0, bounds, slow);
+    for cy in 0..b.n / kind.spacing {
+        for cx in 0..b.n / kind.spacing {
+            walk_start(&mut probe, seed, k, kind, cx, cy, out);
         }
     }
+}
+
+/// Rows of starts a band of `systems_of` holds.
+const BAND_ROWS: i32 = 8;
+
+/// The walk from one start, the one of its kind's square (cx, cy) on the probe's face.
+fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: i32, out: &mut Vec<System>) {
+    let (b, face, s) = (probe.b, probe.face, kind.spacing);
+    let mut rng = Rng(seed ^ 0xca5e_4b1d ^ (k as u64) << 60 ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
+    let (i, j) = ((cx * s) as f64 + rng.f() * s as f64, (cy * s) as f64 + rng.f() * s as f64);
+    if rng.f() >= kind.chance || probe.off(i, j, 0.0) || probe.refuses(kind.shape, i, j, kind.height[0]) {
+        return;
+    }
+    // (a tube and a karst start in their provinces; a fissure looks for a border first, a joint cave for high ground)
+    if !matches!(kind.shape, Shape::Fissure | Shape::Joint) && !kind.provinces.contains(&probe.rock(i as i32, j as i32).province) {
+        return;
+    }
+    match kind.shape {
+        Shape::Tube if b.gen >= 2 => round_tube(probe, kind, k as u8, &mut rng, i, j, None, 2, out),
+        Shape::Tube => {
+            let a = rng.f() * std::f64::consts::TAU;
+            tube(probe, kind, k as u8, &mut rng, i, j, a, None, 2, out);
+        }
+        Shape::Fissure => fissure(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Karst => karst(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Sea => sea_cave(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Hill => hill_cave(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Joint => joint_cave(probe, kind, k as u8, &mut rng, i, j, out),
+    }
+    // a column's rock and ground are asked again only near the next start
+    if probe.cols.len() > 1 << 16 {
+        probe.cols.clear();
+        probe.tables.clear();
+    }
+}
+
+/// What a walk has asked of a column so far: each part is made when it is first asked.
+#[derive(Clone, Copy, Default)]
+struct Col {
+    rock: Option<Rock>,
+    ground: Option<f64>,
+    wet: Option<bool>,
 }
 
 /// A face's columns as a kind's walk asks them: rock and ground, kept while it walks.
@@ -347,7 +399,11 @@ struct Probe<'a> {
     face: u8,
     /// The kind is the home's: it keeps off the spawn (on another body nothing is placed for a spawn).
     home: bool,
-    cols: FxMap<(i32, i32), (Rock, f64, bool)>,
+    cols: FxMap<(i32, i32), Col>,
+    /// The spawn, as `Body::locate` gives it.
+    spawn: (usize, f64, f64),
+    /// What the ground may do near a start (`refuses`); None where the body has no such bounds, or in the tests' walk.
+    bounds: Option<&'a Reach>,
     /// The round tubes made on the face so far (generation 2): their axes' points (i, j, radius, the system's
     /// index in the output) by `AXES` x `AXES` columns, which a later tube keeps off (`crowds`).
     axes: FxMap<(i32, i32), Vec<(f64, f64, f64, usize)>>,
@@ -359,7 +415,6 @@ struct Probe<'a> {
     next: usize,
     kept: Option<usize>,
     /// Check a ball cell by cell as before (`fits_slow`): the tests' reference walk.
-    #[cfg_attr(not(test), allow(dead_code))]
     slow: bool,
 }
 
@@ -391,24 +446,60 @@ pub(crate) const MOUTH_DROP: f64 = 3.0;
 /// not rock.
 const BAND: f64 = 4.0;
 
-impl Probe<'_> {
+impl<'a> Probe<'a> {
+    fn new(b: &'a Body, face: u8, home: bool, bounds: Option<&'a Reach>, slow: bool) -> Probe<'a> {
+        Probe { b, face, home, cols: FxMap::default(), spawn: b.locate(b.spawn), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow }
+    }
     /// Column (i, j)'s rock, ground radius, and whether generated water stands over its ground.
     fn col(&mut self, i: i32, j: i32) -> (Rock, f64, bool) {
+        (self.rock(i, j), self.ground(i, j), self.flooded(i, j))
+    }
+    fn rock(&mut self, i: i32, j: i32) -> Rock {
         let (b, f) = (self.b, self.face);
-        *self.cols.entry((i, j)).or_insert_with(|| {
-            let ground = b.col_height(f, i, j);
-            (b.col_rock(f, i, j), ground, b.water_at(f, i, j).is_some_and(|w| b.layer_r(w.0) > ground))
-        })
+        // (`Body::col_rock` without its look at the tiles made, which every walk's thread would wait for)
+        let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
+        *self.cols.entry((i, j)).or_default().rock.get_or_insert_with(|| b.rock_at(f as usize, x, y, b.dir(f as usize, x, y)))
+    }
+    fn ground(&mut self, i: i32, j: i32) -> f64 {
+        let (b, f, o) = (self.b, self.face as usize, self.bounds);
+        *self.cols.entry((i, j)).or_default().ground.get_or_insert_with(|| b.ground_by(o, f, i as f64 + 0.5, j as f64 + 0.5))
+    }
+    /// Whether generated water stands over the ground of column (i, j): its height made only where the ground's bounds
+    /// leave it open.
+    fn flooded(&mut self, i: i32, j: i32) -> bool {
+        let (b, f, o) = (self.b, self.face, self.bounds);
+        let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
+        let c = self.cols.entry((i, j)).or_default();
+        if let Some(w) = c.wet {
+            return w;
+        }
+        let wet = b.water_at(f, i, j).is_some_and(|w| match (b.layer_r(w.0), c.ground) {
+            (top, Some(g)) => top > g,
+            (top, None) => !b.ground_reaches(o, f as usize, x, y, top),
+        });
+        c.wet = Some(wet);
+        wet
+    }
+    /// Whether no cave of this shape can come of a start at (i, j), its mouth at least `h0` high: what the walk looks
+    /// for lies nowhere in its reach. (A hillside's: ground over the sea's margin, and a rise of the roof and a block in
+    /// 10 m; a sea cave's: the sea, and ground over its roof.)
+    fn refuses(&self, shape: Shape, i: f64, j: f64, h0: f64) -> bool {
+        let Some((lo, hi, rise)) = self.bounds.map(|o| o.at(self.b, self.face as usize, i, j)) else { return false };
+        match shape {
+            Shape::Hill => rise < h0 + 1.0 || self.b.sea.is_some() && hi < DRY + h0,
+            Shape::Sea => lo >= 0.0 || hi < FLOOR_OVER_SEA + h0 + 1.0,
+            _ => false,
+        }
     }
     /// Too near a face's seam (a ball is cut there, `col_caves`; the slope is read 4 columns out) or the spawn.
     fn off(&self, i: f64, j: f64, r: f64) -> bool {
         let (n, m) = (self.b.n as f64, SEAM + r + 4.0);
-        let (sf, si, sj) = self.b.locate(self.b.spawn);
+        let (sf, si, sj) = self.spawn;
         i < m || j < m || i > n - m || j > n - m || (self.home && self.face as usize == sf && (i - si).hypot(j - sj) < SPAWN_KINDS + r)
     }
     /// Water stands over the ground of column (i, j): the sea, a lake or a river would flood an opening there.
     fn wet(&mut self, i: f64, j: f64) -> bool {
-        self.col(i.floor() as i32, j.floor() as i32).2
+        self.flooded(i.floor() as i32, j.floor() as i32)
     }
     /// Whether ball c may be cut: every cell it hollows under the ground is, as generated without it, one of the
     /// kind's hosts (rock by `Body::rock` under the soil band), in a column of one of its provinces, with no
@@ -431,12 +522,13 @@ impl Probe<'_> {
         let (ci, cj) = (c.at.x.floor() as i32, c.at.y.floor() as i32);
         for (i, j) in (ci - r..=ci + r).flat_map(|i| (cj - r..=cj + r).map(move |j| (i, j))) {
             let Some((lo, hi)) = c.span(i, j) else { continue };
-            let (rock, ground, _) = self.col(i, j);
+            let ground = self.ground(i, j);
             // (`cells_with`'s cells: the span's layers under the ground)
             let n = (lo..hi).take_while(|&z| b.layer_r(z as f64 + 0.5) < ground).count() as i32;
             if n == 0 {
                 continue;
             }
+            let rock = self.rock(i, j);
             if !kind.provinces.contains(&rock.province) || self.drains(i, j, lo, kind) {
                 return false;
             }
@@ -461,7 +553,7 @@ impl Probe<'_> {
     /// floor stays where it is).
     fn drains(&mut self, i: i32, j: i32, lo: i32, kind: &Kind) -> bool {
         let (b, f) = (self.b, self.face);
-        (-1..=1).any(|a| (-1..=1).any(|d| self.col(i + a, j + d).2 && (kind.shape != Shape::Sea || b.water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
+        (-1..=1).any(|a| (-1..=1).any(|d| self.flooded(i + a, j + d) && (kind.shape != Shape::Sea || b.water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
     }
     /// `fits` cell by cell, as it was.
     #[cfg(test)]
@@ -484,13 +576,26 @@ impl Probe<'_> {
         }
         true
     }
+    /// Whether somewhere 2 to `STEEP` m from (i, j) along (ux, uy) the ground stands at radius r or over it.
+    fn steep(&self, i: f64, j: f64, ux: f64, uy: f64, r: f64) -> bool {
+        // (the farthest first: uphill it is the likeliest)
+        (2..=STEEP).rev().any(|d| self.reaches(i + d as f64 * ux, j + d as f64 * uy, r))
+    }
+    /// Whether the ground at (i, j) stands at radius r or over it.
+    fn reaches(&self, i: f64, j: f64, r: f64) -> bool {
+        self.b.ground_reaches(self.bounds, self.face as usize, i, j, r)
+    }
+    /// The ground's radius at (i, j) (`Body::ground_r`).
+    fn r(&self, i: f64, j: f64) -> f64 {
+        self.b.ground_by(self.bounds, self.face as usize, i, j)
+    }
     /// The ground's slope at (i, j), metres a column, uphill.
     fn grad(&self, i: f64, j: f64) -> (f64, f64) {
         self.grad_over(i, j, 4.0)
     }
     /// `grad` read `d` columns either side.
     fn grad_over(&self, i: f64, j: f64, d: f64) -> (f64, f64) {
-        let g = |a: f64, c: f64| self.b.ground_r(self.face as usize, i + a, j + c);
+        let g = |a: f64, c: f64| self.r(i + a, j + c);
         ((g(d, 0.0) - g(-d, 0.0)) / (2.0 * d), (g(0.0, d) - g(0.0, -d)) / (2.0 * d))
     }
 }
@@ -528,7 +633,7 @@ fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64
         if p.off(i, j, r) {
             break;
         }
-        let ground = b.ground_r(face as usize, i, j);
+        let ground = p.r(i, j);
         if ground - sea < DRY + hgt || p.wet(i, j) {
             break;
         }
@@ -577,7 +682,7 @@ fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64
         let e = (s + if trench { 20.0 + rng.f() * 30.0 } else { 3.0 + rng.f() * 2.0 } as usize).min(n - 1);
         let mut shaft = Vec::new();
         for q in &axis[s..=e] {
-            let zg = b.layer_of(b.ground_r(face as usize, q.x, q.y)) + 1.0;
+            let zg = b.layer_of(p.r(q.x, q.y)) + 1.0;
             let zc = b.layer_of(q.z) + fl;
             shaft.push(Cave { face, at: DVec3::new(q.x, q.y, zg), r: r * if trench { 0.9 } else { 0.8 }, h: 1.6 * (zg - zc), floor: zg - zc, kind: k });
         }
@@ -686,7 +791,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
         if p.off(i, j, r) || p.crowds(i, j, r, except.filter(|_| step < FORK)) {
             break;
         }
-        let ground = b.ground_r(face as usize, i, j);
+        let ground = p.r(i, j);
         if ground - sea < DRY + r || p.wet(i, j) {
             break;
         }
@@ -746,7 +851,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
         let e = (s + if trench { 20.0 + rng.f() * 30.0 } else { 3.0 + rng.f() * 2.0 } as usize).min(n - 1);
         let mut shaft = Vec::new();
         for (q, c) in axis[s..=e].iter().zip(&balls[s..=e]) {
-            let zg = b.layer_of(b.ground_r(face as usize, q.x, q.y)) + 1.0;
+            let zg = b.layer_of(p.r(q.x, q.y)) + 1.0;
             let zc = c.at.z;
             shaft.push(Cave { face, at: DVec3::new(q.x, q.y, zg), r: (c.r * if trench { 0.9 } else { 0.8 }).max(2.3), h: 1.6 * (zg - zc), floor: zg - zc, kind: k });
         }
@@ -819,7 +924,7 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         if p.off(i, j, r) {
             break;
         }
-        let ground = b.ground_r(face as usize, i, j);
+        let ground = p.r(i, j);
         if ground - sea < DRY {
             break;
         }
@@ -905,12 +1010,12 @@ fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, e
                 if best.is_some_and(|m| d >= m.0) || p.off(x, y, r) || p.wet(x, y) {
                     break;
                 }
-                let g = b.ground_r(p.face as usize, x, y);
+                let g = p.r(x, y);
                 if g < q.z + MOUTH_OPEN * height * r {
                     // a steep face: `MOUTH_LIP` back toward the passage the ground stands a block over its roof, so
                     // the mouth is an arch in the slope, not a trench cut down a gentle one
                     let lip = (d as f64 - MOUTH_LIP).max(0.0);
-                    if g > q.z - MOUTH_DROP && b.ground_r(p.face as usize, q.x + dx * lip, q.y + dy * lip) >= q.z + height * r + 1.0 {
+                    if g > q.z - MOUTH_DROP && p.r(q.x + dx * lip, q.y + dy * lip) >= q.z + height * r + 1.0 {
                         best = Some((d, dx, dy));
                     }
                     break;
@@ -952,7 +1057,7 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
     let len = lerp(rng, kind.length) as usize;
     let phase = rng.f() * std::f64::consts::TAU;
-    if b.ground_r(face, i, j) > sea + SEA_HIGH {
+    if p.refuses(Shape::Sea, i, j, h0) || p.r(i, j) > sea + SEA_HIGH {
         return;
     }
     let mut shore = false;
@@ -962,7 +1067,7 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
         }
         if p.wet(i, j) {
             // the sea's, not a river's or a lake's over the sea
-            shore = b.ground_r(face, i, j) < sea;
+            shore = p.r(i, j) < sea;
             break;
         }
         let (gx, gy) = p.grad(i, j);
@@ -978,8 +1083,8 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     let (gx, gy) = p.grad(i, j);
     let a0 = gy.atan2(gx);
     let f = sea + FLOOR_OVER_SEA;
-    // a cliff: somewhere 2 to 10 m up the slope the ground stands a block over the mouth's roof
-    if !(2..=10).any(|d| b.ground_r(face, i + d as f64 * a0.cos(), j + d as f64 * a0.sin()) >= f + h0 + 1.0) {
+    // a cliff: somewhere 2 to `STEEP` m up the slope the ground stands a block over the mouth's roof
+    if !p.steep(i, j, a0.cos(), a0.sin(), f + h0 + 1.0) {
         return;
     }
     into_cliff(p, kind, k, i, j, a0, f, (w0, h0, len, phase), out);
@@ -995,6 +1100,8 @@ fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64
     // its middle 0.4 of its height over the floor, filled under it: flat at the floor, its roof `h` over it
     let pf = p.face;
     let ball = |i: f64, j: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
+    // (the fewest steps past its mouth it is made with, and how many of its balls are known to fit)
+    let (least, mut fit) = (SEA_RUN.max(SEA_LIP + 3), 0);
     let (mut axis, mut balls, mut rs, mut mouth) = (Vec::new(), Vec::new(), Vec::new(), None);
     for s in 0..len + 12 {
         // (narrowing from its mouth on)
@@ -1003,7 +1110,7 @@ fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64
         if p.off(i, j, w / 2.0) || p.crowds(i, j, w / 2.0, None) {
             break;
         }
-        let ground = b.ground_r(face, i, j);
+        let ground = p.r(i, j);
         // (the water's edge: on to where it meets the ground, at most a few metres)
         if mouth.is_none() && ground >= f {
             mouth = Some(axis.len());
@@ -1012,18 +1119,26 @@ fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64
         if mouth.is_none() && s >= 12 || mouth.is_some() && axis.len() >= len || mouth.is_some() && p.wet(i, j) || !lip && ground < f + h + kind.depth[0] {
             break;
         }
-        let c = ball(i, j, w, h);
-        if !p.fits_with(&c, kind, false, lip) {
-            break;
-        }
         axis.push(DVec3::new(i, j, f));
-        balls.push(c);
+        balls.push(ball(i, j, w, h));
         rs.push(w / 2.0);
+        // what each ball would hollow is asked once the passage is long enough to be made: most end before, under too
+        // little ground
+        if p.slow || mouth.is_some_and(|m| axis.len() >= m + least) {
+            let bad = (fit..balls.len()).find(|&q| !p.fits_with(&balls[q], kind, false, mouth.is_none_or(|m| q < m + SEA_LIP)));
+            fit = balls.len();
+            if let Some(q) = bad {
+                axis.truncate(q);
+                balls.truncate(q);
+                rs.truncate(q);
+                break;
+            }
+        }
         let a = a0 + 0.4 * (s as f64 / 11.0 + phase).sin();
         (i, j) = (i + a.cos(), j + a.sin());
     }
     let Some(m) = mouth else { return };
-    if axis.len() < m + SEA_RUN.max(SEA_LIP + 3) {
+    if axis.len() < m + least {
         return;
     }
     let me = out.len();
@@ -1033,6 +1148,8 @@ fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64
 
 /// A hillside cave looks for the foot of a steep face down the slope from its start, up to this many metres.
 const HILL_REACH: usize = 48;
+/// How far up the slope from a cave's foot the ground must stand over its roof, metres.
+const STEEP: i32 = 10;
 
 /// A hillside cave near (i, j) (generation 20, ADR 0237): where a valley or a slope has cut a steep face into a rock
 /// that water dissolves (limestone, marble: karst) or that is jointed (basalt flows, sandstone, granite...), water and
@@ -1046,9 +1163,16 @@ fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
     let len = lerp(rng, kind.length) as usize;
     let phase = rng.f() * std::f64::consts::TAU;
+    if p.refuses(Shape::Hill, i, j, h0) {
+        return;
+    }
     for _ in 0..HILL_REACH {
-        let f = b.ground_r(face, i, j);
-        if p.off(i, j, w0) || p.wet(i, j) || f < sea + DRY + h0 {
+        // (the cheapest first; they all end it)
+        if p.off(i, j, w0) {
+            return;
+        }
+        let f = p.r(i, j);
+        if f < sea + DRY + h0 || p.wet(i, j) {
             return;
         }
         let (gx, gy) = p.grad(i, j);
@@ -1057,8 +1181,7 @@ fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
             return;
         }
         let (ux, uy) = (gx / g, gy / g);
-        let steep = (2..=10).any(|d| b.ground_r(face, i + d as f64 * ux, j + d as f64 * uy) >= f + h0 + 1.0);
-        if steep && b.ground_r(face, i - 2.0 * ux, j - 2.0 * uy) > f - MOUTH_DROP {
+        if p.steep(i, j, ux, uy, f + h0 + 1.0) && p.r(i - 2.0 * ux, j - 2.0 * uy) > f - MOUTH_DROP {
             into_cliff(p, kind, k, i, j, uy.atan2(ux), f - 0.5, (w0, h0, len, phase), out);
             return;
         }
@@ -1098,11 +1221,11 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
         if from.is_some() || p.off(i, j, w0) || p.wet(i, j) {
             continue;
         }
-        let start = b.ground_r(face, i, j);
+        let start = p.r(i, j);
         let (gx, gy) = p.grad_over(i, j, FLANK);
         let a0 = if gx.hypot(gy) > 0.02 { gy.atan2(gx) } else { any };
         // (the ramp's foot: covered, and over the ground water)
-        let foot = (1..RAMP_LONG).map(|s| (s, start - s as f64 * RAMP)).find(|&(s, f)| b.ground_r(face, i + s as f64 * a0.cos(), j + s as f64 * a0.sin()) - f - h0 >= kind.depth[0]);
+        let foot = (1..RAMP_LONG).map(|s| (s, start - s as f64 * RAMP)).find(|&(s, f)| p.r(i + s as f64 * a0.cos(), j + s as f64 * a0.sin()) - f - h0 >= kind.depth[0]);
         if start - sea > DRY && foot.is_some_and(|(s, f)| f > table(i + s as f64 * a0.cos(), j + s as f64 * a0.sin(), w0 / 2.0) + OVER_TABLE) {
             from = Some((i, j, start, a0));
         }
@@ -1114,7 +1237,7 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
     while let Some((mut i, mut j, mut f, a0, len)) = todo.pop() {
         let (ph, ph2, fall, mut last) = (rng.f() * TAU, rng.f() * TAU, 0.1 + rng.f() * 0.25, 0);
         for s in 0..len {
-            let ground = b.ground_r(face, i, j);
+            let ground = p.r(i, j);
             if ramp.is_none() && ground - f - h0 >= kind.depth[0] {
                 ramp = Some(axis.len());
             }
@@ -1143,7 +1266,7 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
             }
             (i, j) = (i + a.cos(), j + a.sin());
             // down toward its depth, never nearer the ground water under the next metres; up with it, a block in four
-            let low = (b.ground_r(face, i, j) - deep).max(table(i, j, w0 * 0.5 + 3.0) + OVER_TABLE + 0.2);
+            let low = (p.r(i, j) - deep).max(table(i, j, w0 * 0.5 + 3.0) + OVER_TABLE + 0.2);
             f = if lip { f - RAMP } else { low.clamp(f - fall * (1.0 - swell), f + 0.25) };
         }
         if ramp.is_none() || axis.len() < JOINT_RUN {
@@ -1255,7 +1378,7 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         if p.off(i, j, r) || p.crowds(i, j, r, fork.map(|f| f.0).filter(|_| step < FORK)) {
             break;
         }
-        let ground = b.ground_r(face as usize, i, j);
+        let ground = p.r(i, j);
         if ground - sea < DRY + hgt || p.wet(i, j) {
             break;
         }
@@ -1352,7 +1475,7 @@ fn sinkhole(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, c: &Cave, id: usiz
     let wb = lerp(rng, kind.sinkhole);
     let rb = wb / 2.0 + 0.5;
     let ring = (0..16).map(|q| q as f64 * std::f64::consts::TAU / 16.0).flat_map(|t| [0.5, 1.0].map(|s| (s * rb * t.cos(), s * rb * t.sin())));
-    let gs: Vec<f64> = std::iter::once((0.0, 0.0)).chain(ring).map(|(x, y)| b.ground_r(face as usize, c.at.x + x, c.at.y + y)).collect();
+    let gs: Vec<f64> = std::iter::once((0.0, 0.0)).chain(ring).map(|(x, y)| p.r(c.at.x + x, c.at.y + y)).collect();
     let (lo, hi) = gs.iter().fold((f64::MAX, f64::MIN), |(l, h), &g| (l.min(g), h.max(g)));
     let depth = (wb / 4.0).max((hi - lo + 1.5) / 0.5);
     let bowl = Cave { face, at: DVec3::new(c.at.x, c.at.y, b.layer_of(hi) + 0.5), r: rb, h: depth, floor: depth, kind: k };
@@ -1426,10 +1549,13 @@ mod tests {
         let t = std::time::Instant::now();
         let all = systems(b, seed);
         println!("systems: {:.2} s, {} systems", t.elapsed().as_secs_f64(), all.len());
+        let t = std::time::Instant::now();
+        let bounds = start_bounds(b, &CAVES.kinds);
+        println!("the ground's bounds: {:.3} s", t.elapsed().as_secs_f64());
         for (k, kind) in CAVES.kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)) {
             let ms: Vec<String> = (0..6u8).map(|f| {
                 let (t, mut out) = (std::time::Instant::now(), Vec::new());
-                walk_face(b, seed, k, kind, f, false, &mut out);
+                walk_face(b, seed, k, kind, f, bounds.as_ref(), false, &mut out);
                 format!("{:.0}", t.elapsed().as_secs_f64() * 1e3)
             }).collect();
             println!("{} ({:?}, spacing {}): faces {} ms", kind.name, kind.shape, kind.spacing, ms.join(" "));
@@ -1505,7 +1631,7 @@ mod tests {
     #[test]
     fn two_widest_round_tubes_converging_keep_the_full_wall() {
         let b = Body::new(DVec3::ZERO, 256, 1);
-        let mut p = Probe { b: &b, face: 0, home: true, cols: FxMap::default(), axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow: false };
+        let mut p = Probe::new(&b, 0, true, None, false);
         let r = CAVES.kinds.iter().filter(|k| k.shape == Shape::Tube && k.generations[0] >= 2).map(|k| k.width[1]).fold(0.0, f64::max) / 2.0;
         assert!(r >= 3.5, "the widest round tube {r} m in radius");
         // tube 0 just under j = 0 (the bottom of a grid cell, the far side from tube 1); tube 1 comes in at 30

@@ -1348,6 +1348,17 @@ fn caves_walked_by_face_in_parallel_are_the_walk_in_order() {
     }
 }
 
+/// The ground's bounds (`world::reach`) hold the ground made: round a walk's start by blocks, and at a point, where they
+/// answer as the made height does. A planet with coasts, rivers, lakes and peaks, on the warped grid. (Luna's map is finer than
+/// the bounds are made for: she has none.)
+#[test]
+fn the_grounds_bounds_hold_the_ground() {
+    let w = World::baked(1536, crate::bodies::moon_columns(1536), 7);
+    let settled = w.bodies[0].check_bounds(60_000, 1);
+    assert!(settled > 100_000, "{settled} points of 360,000 calm");
+    assert!(w.bodies[1].reach(48.0, 10.0).is_none());
+}
+
 /// `dense_caves`'s kinds: a start every 16 columns for tubes, 48 for the others, every one grown.
 fn dense_kinds() -> Vec<crate::caves::Kind> {
     crate::caves::CAVES
