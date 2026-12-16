@@ -3714,7 +3714,7 @@ want {want:?}");
                 let x = m.pose(Some("turn"), t)[p] * b.frame();
                 (0..8).map(|k| x.transform_point3(Vec3::new((k & 1) as f32 * b.size[0] as f32, (k >> 1 & 1) as f32 * b.size[1] as f32, (k >> 2) as f32 * b.size[2] as f32)) / PIXEL).collect()
             };
-            let axle = |m: &Model| m.parts.iter().position(|p| p.name == "shaft").map(|p| (p, m.parts[p].boxes.iter().position(|b| b.size == [32, 6, 6]).expect("the shaft from end to end"))).unwrap();
+            let axle = |m: &Model| m.parts.iter().position(|p| p.name == "shaft").map(|p| (p, m.parts[p].boxes.iter().position(|b| b.size == [32, 7, 3]).expect("the shaft from end to end"))).unwrap();
             let ((p0, b0), (_, b1)) = (axle(&line.model), axle(m));
             for k in 0..=80 {
                 let t = k as f32 / 20.0;

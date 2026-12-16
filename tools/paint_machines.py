@@ -16,6 +16,7 @@ under it, its children too) is drawn only while the neighbour on that side is jo
 `link+y` and `link-y` are over and under it; `open+y` and so on are drawn only while that neighbour is not joined.
 """
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -44,8 +45,12 @@ class Parts(pc.Model):
         self.of += [self.parts[-1][0]] * (len(self.boxes) - n)
 
     def write(self, colours, note, item=None, more=""):
-        files = super().write(colours, note, item)
         path = OUT / f"{self.name}.toml"
+        # what the file has after its boxes (clips, states, and the sounds, effects and points added by hand) is kept; take it out there
+        # to have this script's again
+        kept = re.search(r"(?:^#[^\n]*\n)*^\[\[(?!part).*", path.read_text(encoding="utf-8"), re.M | re.S) if path.exists() else None
+        more = "\n" + kept[0] if kept else more
+        files = super().write(colours, note, item)
         head = path.read_text(encoding="utf-8").split("\n[[part]]")[0].replace("clutter, ADR 0082", "a block's model, ADR 0374")
         head = head.replace("made by tools/paint_clutter.py", "made by tools/paint_machines.py")
         lines = [head.rstrip("\n")]
@@ -122,23 +127,17 @@ def water_wheel():
 
 
 def wooden_shaft():
-    """An octagonal oak axle along x (two boxes, one turned 45 degrees, so its corners are taken off), an iron key
-    laid along its top, an iron collar with its bolts at each end where it meets the next, and a bolted coupling
-    flange at either end."""
+    """An octagonal oak axle along x, an iron collar at each end where it meets the next, and a bolted coupling flange at either end."""
     m = Parts("wooden shaft", turn=[0, -90, 0])
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("shaft"))
-    # (half a pixel short of either end, and the collars a pixel in: two boxes' ends on one plane flicker)
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("shaft corners"), (45, 0, 0))
-    # the key: a slim iron bar in the axle's top, its ends under the collars
-    m.box((4, 19, 15), (24, 1, 2), pc.metal("key", ramp="wrought iron"))
+    axle(m, "shaft")
     for k, x in enumerate([1, 28]):
         m.box((x, 12, 12), (3, 8, 8), pc.metal(("collar", k), ramp="wrought iron"))
     # joined: a bolted coupling flange at that end, turning with the shaft
     for side, x in [("-z", 0), ("+z", 31)]:
         m.part(f"link{side}", [4, 4, 4], parent="shaft")
         coupling(m, x, ("shaft coupling", side))
-    return m.write("log", "an octagonal oak axle with a key, iron collars and a coupling", more=TURNING % (("shaft",) * 5))
+    return m.write("log", "an octagonal oak axle with iron collars and a coupling", more=TURNING % (("shaft",) * 5))
 
 
 def coupling(m, x, key):
@@ -182,8 +181,7 @@ def crusher():
         m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
     # the shaft, as `wooden_shaft` draws it, so a run of shafts goes on through, and the roller on it
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("crusher shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("crusher shaft corners"), (45, 0, 0))
+    axle(m, "crusher shaft")
     for k, x in enumerate([1, 30]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
     m.box((7, 10, 10), (18, 12, 12), iron("roller"))
@@ -237,8 +235,7 @@ def sawmill():
         m.box((12, 12, z), (8, 8, 3), iron(("side housing", side)))
     # the shaft, as `wooden_shaft` draws it, and the blade on it: two crossed plates and its teeth
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("sawmill shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("sawmill shaft corners"), (45, 0, 0))
+    axle(m, "sawmill shaft")
     for k, x in enumerate([1, 30]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
     for k in range(2):
@@ -313,8 +310,7 @@ def trip_hammer():
     m.box((8, 14, 35), (16, 2, 10), copper("head band"))
     # the shaft, as `wooden_shaft` draws it, and the cams on it
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("hammer shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("hammer shaft corners"), (45, 0, 0))
+    axle(m, "hammer shaft")
     for k, x in enumerate([1, 30]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
     for k in range(3):
@@ -405,8 +401,7 @@ def wire_drawer():
         disc(m, x, 2, 17, pc.wood("reel flange"), reel, "reel flange")
     # the shaft, as `wooden_shaft` draws it, and the drum on it
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("drawer shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("drawer shaft corners"), (45, 0, 0))
+    axle(m, "drawer shaft")
     for k, x in enumerate([1, 30]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
     disc(m, 9.5, 13, 17, wound, (16, 16), "drum coil")
@@ -525,8 +520,7 @@ def bellows():
     lifts("board", 1)
     # the shaft, as `wooden_shaft` draws it, and the eccentric wheel on it, its high side to -z at the start, so on top a quarter turn later
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("bellows shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("bellows shaft corners"), (45, 0, 0))
+    axle(m, "bellows shaft")
     for k, x in enumerate([0.75, 30.25]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
     disc(m, 13.5, 5, across, iron("eccentric"), (16, 16 - throw), "eccentric")
@@ -788,8 +782,7 @@ def portable_boiler():
         m.box((19.25, y, 11.25), (1, 1, 9), iron(("yoke end", k)))
     # the shaft itself, as `wooden_shaft` draws it, so a run of shafts goes on through
     m.part("shaft", [4, 4, 4])
-    m.box((0, 13, 13), (32, 6, 6), pc.wood("boiler shaft"))
-    m.box((0.5, 13, 13), (31, 6, 6), pc.wood("boiler shaft corners"), (45, 0, 0))
+    axle(m, "boiler shaft")
     m.box((7, 19, 15), (20, 1, 2), iron("key"))
     for k, x in enumerate([1, 30]):
         m.box((x, 12, 12), (1, 8, 8), iron(("collar", k)))
@@ -1125,20 +1118,94 @@ def shaft_outlet():
 
 
 def pump():
-    """A pump in the pipes' style (ADR 0476): a riveted copper housing with a pipe's flange before, behind, over and under it, the
-    shaft through it, and on each side of it a bronze wheel that turns with it."""
+    """A pump (the developer's picture, 2026-12-16; ADR 0476): on a dark bed a copper body in bronze trim with two vents on top, and before
+    it a grey head with a glass front, the shaft's wheel turning behind it. A dark port on the sides where pipes join."""
     m = Parts("pump", w=256, turn=[0, -90, 0])
-    m.box((5, 4, 4), (22, 24, 24), plated("pump"))
-    sockets(m, ["+y", "-y", "+z", "-z"], 4)
-    for x in (4, 26):
-        m.box((x, 9, 9), (2, 14, 14), plated("pump bearing", BRASS), share="pump bearing")
+    copper = {"D": "pipe copper dark", "S": "pipe copper shade", "M": "pipe copper", "L": "pipe copper lit", "H": "pipe copper light"}
+    noise = lambda key, face, i, j: pc.rnd("pump", key, face, i, j)
+
+    # (every painting in the pipes' pixels of two)
+    def grey(key, lift=0.0):
+        def p(face, x, y, w, h):
+            i, j, n, k = x // 2, y // 2, (w + 1) // 2, (h + 1) // 2
+            t = 3.4 + lift + 0.8 * (noise(key, face, i, j) - 0.5) + {"top": 1.0, "bottom": -1.2}.get(face, 0.0)
+            return pc.R("wrought iron", t + (0.9 if j == 0 else -0.9 if j == k - 1 else 0.0))
+        return p
+
+    def bed(face, x, y, w, h):
+        i, j = x // 2, y // 2
+        edge = min(i, w // 2 - 1 - i, j, (h + 1) // 2 - 1 - j) == 0
+        if face == "bottom" and max(abs(x - 15.5), abs(y - 15.5)) < 6:
+            return pc.R("coal lump", 0)
+        return pc.R("coal lump", 2.0 + (0.9 if edge else 0.0) + 0.9 * (noise("bed", face, i, j) - 0.5))
+
+    def body(face, x, y, w, h):
+        i, j, n, k = x // 2, y // 2, w // 2, (h + 1) // 2
+        ring = min(i, n - 1 - i, j, k - 1 - j)
+        corner = min(i, n - 1 - i) <= 1 and min(j, k - 1 - j) <= 1
+        if face == "top":
+            if ring == 0:
+                return copper["S" if corner else "L" if noise("top", face, i, j) > 0.3 else "M"]
+            for a in (2, 7):
+                u, v = min(i - 2, 6 - i), min(j - a, a + 3 - j)
+                if u >= 0 and v >= 0:
+                    return pc.R("coal lump", 1.0 if u and v else 2.6)
+            return pc.R("bronze", 5) if ring == 1 else copper["M"]
+        if ring == 0:
+            return copper["D" if j == k - 1 else "H" if j == 0 else "M"]
+        if corner or ring == 1 and i in (1, n - 2):
+            return pc.R("bronze", 5 if j < k // 2 else 4)
+        return copper["S" if j in (1, k - 2) or j % 4 == 1 else "D"]
+
+    def plate(face, x, y, w, h):
+        i, j = x // 2, y // 2
+        if w < 14 or h < 14:
+            return pc.R("wrought iron", 2)
+        if 2 <= i <= 4 and 2 <= j <= 4:
+            return pc.R("wrought iron", 5 if j == 2 else 2)
+        return pc.R("wrought iron", 4.4 if min(i, j) == 0 else 2.4 if max(i, j) == 6 else 3.4)
+
+    def port(face, x, y, w, h):
+        i, j = x // 2, y // 2
+        if w < 14 or h < 14:
+            return pc.R("wrought iron", 4 if face == "top" else 2.4)
+        ring = min(i, 6 - i, j, 6 - j)
+        return pc.R("wrought iron", 4) if ring == 0 else pc.R("wrought iron", 1.4) if ring == 1 else pc.R("coal lump", 0)
+
+    def glass(face, x, y, w, h):
+        i, j, n, k = x // 2, y // 2, (w + 1) // 2, (h + 1) // 2
+        if min(i, n - 1 - i, j, k - 1 - j) == 0:
+            return "ice light" if j == 0 or i == 0 else "ice shade" if j == k - 1 else "ice"
+        return "snow" if (i, j) in ((1, 3), (2, 2), (3, 1)) else None
+
+    def lid(face, x, y, w, h):
+        # (cooling slots across it)
+        if face == "top" and x // 2 in (1, 3, 5) and 2 <= y // 2 <= h // 2 - 3:
+            return pc.R("wrought iron", 1.6)
+        return grey("lid", 0.5)(face, x, y, w, h)
+
+    m.box((0, 0, 0), (32, 5, 32), bed)
+    m.box((13, 5, 3), (18, 27, 26), body)
+    m.box((30.5, 9, 9), (1, 14, 14), plate)
+    m.box((1, 24, 5), (13, 3, 22), lid)
+    for z, wall, post in ((5, 5.5, 1), (24, 25.5, 27)):
+        m.box((1, 5, z), (3, 19, 3), grey("pillar"), share="pump pillar")
+        m.box((3.3, 4.4, wall), (11, 20, 1), grey("wall", -1.2), share="pump wall")
+        m.box((3, 5, post), (4, 14, 4), grey("post", 0.4), share="pump post")
+    m.box((1.7, 5, 8), (0, 19, 16), glass)
+    for z in (0, 26):
+        m.box((9, 9, z), (14, 14, 6), port, share="pump port")
     m.part("shaft", [4, 4, 4])
-    axle(m, "pump shaft")
-    for x in (1, 28):
-        m.box((x, 8, 8), (3, 16, 16), plated("pump wheel", BRASS), share="pump wheel")
-        m.box((x - 0.2, 18.5, 14.5), (3, 3, 3), pc.metal("pump crank", ramp="steel"), share="pump crank")
-    ends(m, "pump coupling")
-    return m.write("copper", "a riveted copper pump with a pipe flange on four sides, a bronze wheel turning with the shaft on the others", more=working(about("x", "shaft"), more='sound = "pump.chug"\n'))
+    # (behind the glass; where a shaft joins in front, its end comes through in a bronze collar)
+    axle(m, "pump shaft", 3, 28)
+    for a in (0, 45, 90, 135):
+        m.box((5, 14, 8), (4, 4, 16), pc.metal("pump wheel", ramp="bronze"), (a, 0, 0), share="pump wheel")
+    for part, x in (("link-z", 0), ("link+z", 28)):
+        m.part(part, [4, 4, 4], "shaft")
+        coupling(m, 0 if x == 0 else 31, "pump coupling")
+        for a in (0, 45):
+            m.box((x + (0.3 if a else 0.5), 10.5, 10.5), (3, 11, 11), pc.metal("pump collar", ramp="bronze"), (a, 0, 0), share="pump collar")
+    return m.write("copper", "a copper body in bronze trim on a dark bed, a grey head with a glass front, a bronze wheel turning behind it", more=working(about("x", "shaft"), more='sound = "pump.chug"\n'))
 
 
 def about(axis, part, secs=4.0, turn=360):
@@ -1166,9 +1233,17 @@ clip = "turn"
 
 
 def axle(m, key, x=0, long=32):
-    """A length of the wooden shaft along x, as `wooden_shaft` draws it."""
-    m.box((x, 13, 13), (long, 6, 6), pc.wood(key))
-    m.box((x + 0.5, 13, 13), (long - 1, 6, 6), pc.wood((key, "corners")), (45, 0, 0))
+    """A length of the wooden shaft along x: a true octagon 7 px across, of four slabs a side wide (two crossed squares are a star)."""
+
+    def grain(face, px, y, w, h):
+        # (a stave's worn middle between darker edges, the same on every side since it turns; its cut end dark)
+        if face in ("+x", "-x"):
+            return pc.R("bench wood", 2.4)
+        edge = min(px, y) if w < h else y
+        return pc.R("bench wood", (4.6 if edge == 1 else 3.4) + 1.4 * (pc.rnd(key, face, (y if w < h else px) // 4, edge) - 0.5))
+    for k, (size, turn) in enumerate([((7, 3), 0), ((3, 7), 0), ((7, 3), 45), ((3, 7), 45)]):
+        # (the sides a hair off what is on the axle: two on one plane flicker; the ends are one colour, and stay in the cell)
+        m.box((x + 0.002 * k, 16.03 - size[0] / 2, 15.97 - size[1] / 2), (long, *size), grain, (turn, 0, 0), share=f"{key} stave {size[0]}")
 
 
 def ends(m, key, parent="shaft"):
@@ -1863,9 +1938,9 @@ def pressure_tank():
     for axis in "xyz":
         for u in (1, 26):
             for v in (1, 26):
-                # (a bar a hair longer an axis, so no two ends lie on one plane at a corner)
-                k = "xyz".index(axis)
-                at, size = along(axis, (1 - 0.04 * k, u - 0.02 * k, v - 0.02 * k), (30, 5, 5))
+                # (a hair apart an axis, and the ends further out, so no two faces lie on one plane at a corner)
+                k = 0.02 * "xyz".index(axis)
+                at, size = along(axis, (0.94, u - k, v - k), (30, 5, 5))
                 m.box(at, size, plated(("tank frame", axis), BRASS), share=f"tank frame {axis}")
     sockets(m, ["+x", "-x", "+y", "-y", "+z", "-z"], 2)
     return m.write("copper", "a riveted copper tank in a bronze frame, a pipe flange on every face")

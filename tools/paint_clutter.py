@@ -1537,8 +1537,8 @@ def make():
         written += m.write("stone", "a few stones")
     m = Model("stick")
     # a thin crooked branch, a fork and a broken stub on it (bugs/2026-12-16_18-30-05: one thick bar was no stick)
-    for k, (at, size, turn) in enumerate([((2, 0.5, 13), (11, 2, 2), 10), ((11.5, 0.5, 13), (9, 2, 2), -12), ((19.5, 0.75, 14.25), (10, 1, 1), 14),
-                                          ((15.5, 1, 18), (8, 1, 1), -42), ((8, 1, 11), (4, 1, 1), 55)]):
+    for k, (at, size, turn) in enumerate([((2, 0.5, 14), (24, 2, 2), 8), ((25.3, 0.75, 13.8), (6, 1, 1), -20),
+                                          ((16, 1, 16.8), (8, 1, 1), -42), ((8, 1, 13.5), (4, 1, 1), 55)]):
         m.box(at, size, rock("twig", ("stick", k)), (0, turn, 0))
     written += m.write("log", "one crooked stick with a fork")
     m = Model("loose stone")
