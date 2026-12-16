@@ -1872,7 +1872,9 @@ pub fn changed(fx: &mut Fx, world: &World, b: Block, was: u16, now: u16) {
             let at = At::cell(world, b, was);
             fx.fall_through(&at);
             if play {
-                fx.play(id("break"), &at);
+                // (a thing with a model fills less of its cell and is made of finer parts than a block: smaller bits, nearer its middle)
+                let small = Scale { far: 0.6, size: 0.55, count: 1.0 };
+                fx.play_by("break", &at, if BLOCKS.get(was).is_some_and(|d| d.model.is_some()) { small } else { Scale::ONE });
                 // (rubble left standing in the cell: nothing vanishes)
                 if !BLOCKS.solid(now) {
                     fx.play(id("vanish"), &at);
@@ -2703,6 +2705,22 @@ mod tests {
     }
 
     /// ADR 0093: a survival dig of rock leaves its rubble, solid to solid; it breaks (one effect), it does not place.
+    #[test]
+    fn a_models_bits_are_smaller_and_start_nearer_its_middle() {
+        let w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        let thrown = |name: &str| {
+            let mut fx = Fx::new(true, 64, 1.0, 1);
+            changed(&mut fx, &w, b, BLOCKS.id(name), AIR);
+            let mid = At::cell(&w, b, 0).p;
+            let bits: Vec<_> = fx.pool.iter().filter(|p| fx.set.rows[p.row as usize].name == "break").collect();
+            assert!(!bits.is_empty(), "{name}");
+            (bits.iter().map(|p| p.size).fold(0.0, f32::max), bits.iter().map(|p| (p.p - mid).length()).fold(0.0, f32::max))
+        };
+        let (stone, pipe) = (thrown("granite"), thrown("copper pipe"));
+        assert!(pipe.0 < stone.0 * 0.7 && pipe.1 < stone.1 * 0.7, "a pipe's {pipe:?} against a stone's {stone:?}");
+    }
+
     #[test]
     fn rock_dug_into_its_rubble_plays_a_break() {
         let w = world();

@@ -87,6 +87,13 @@ pub fn follow(was: DVec3, look: DVec3, up: DVec3, dt: f64) -> DVec3 {
     z * over.cos() + up.cross(z) * over.sin()
 }
 
+/// Where the body of player `id` is turned on body `body` (`follow`'s last word in `turned`), its look `fwd` until one is known: what its
+/// figure, its shadow and its fall go by.
+pub fn facing(turned: &std::collections::HashMap<u32, (usize, DVec3)>, id: u32, body: usize, fwd: DVec3) -> DVec3 {
+    // (a heading in another body's frame says nothing in this one)
+    turned.get(&id).filter(|t| t.0 == body).map_or(fwd, |t| t.1)
+}
+
 /// The part a model's watch turns: its `neck` under a parent other than its head, else a `head` that has a parent
 /// (a snake's head is its root: it has none to turn).
 pub fn part(names: &[(&str, &str)]) -> Option<usize> {

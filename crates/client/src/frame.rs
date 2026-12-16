@@ -1784,7 +1784,10 @@ impl App {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
             // (the dead cast none: their bodies lie, ADR 0231)
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| {
+                let feet = eye.pos - eye.up * self.eye_h();
+                (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
+            });
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1799,6 +1802,7 @@ impl App {
             let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
             let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
                 if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
+                    let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }
                 o
@@ -1959,10 +1963,14 @@ impl App {
             });
         }
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
-        self.turned.retain(|id, _| figures.iter().any(|f| f.id == *id));
+        self.turned.retain(|id, _| *id == me || figures.iter().any(|f| f.id == *id));
+        // (this player's own with no figure drawn too, in first person: its shadow comes round as its body would)
+        if !figures.iter().any(|f| f.id == me) {
+            let z = crate::watch::follow(crate::watch::facing(&self.turned, me, cf, eye.fwd), eye.fwd, eye.up, dt_w);
+            self.turned.insert(me, (cf, z));
+        }
         for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
-            // (a heading in another body's frame says nothing in this one)
-            let was = self.turned.get(&f.id).filter(|t| t.0 == f.body).map_or(f.fwd, |t| t.1);
+            let was = crate::watch::facing(&self.turned, f.id, f.body, f.fwd);
             let z = crate::watch::follow(was, f.fwd, f.up, dt_w);
             self.turned.insert(f.id, (f.body, z));
             f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
@@ -2941,7 +2949,7 @@ impl crate::app::App {
                     (feet, fwd)
                 };
                 // (it falls the way its body was drawn)
-                let fwd = self.turned.get(by).filter(|t| t.0 == self.world.frame_at(feet)).map_or(fwd, |t| t.1);
+                let fwd = crate::watch::facing(&self.turned, *by, self.world.frame_at(feet), fwd);
                 let model = if *by == self.globe.id { self.models.look.clone() } else { look };
                 // its live figure goes now, not at the next `Near` (the next after its respawn shows it again)
                 if let Some(s) = self.seen.get_mut(by) {
