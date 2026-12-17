@@ -155,6 +155,10 @@ impl Fluids {
     pub fn kind(&self, name: &str) -> Option<u8> {
         self.rows.iter().position(|r| r.name == name).map(|k| k as u8)
     }
+    /// Every fluid row, by kind.
+    pub fn all(&self) -> &[Fluid] {
+        &self.rows
+    }
     pub fn get(&self, kind: u8) -> &Fluid {
         // a kind no row has (a save or a message from another build) is water: the one every older world means,
         // never the last row's fluid by its position

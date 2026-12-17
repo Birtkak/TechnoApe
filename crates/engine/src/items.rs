@@ -702,6 +702,23 @@ impl Items {
             }
             tabs[t].push(id);
         }
+        // any liquid in a bucket ([draft]): every empty bucket holds every fluid poured under the heat its metal melts at, as
+        // "<bucket> of <fluid>" made here unless a row of the file gives it (the water bucket); the units it holds are the
+        // stack's payload, as before. In no tab: a bucket is filled where the fluid is. One over that heat has none: the
+        // bucket melts in it (`Server::bucket`).
+        let fluids = crate::fluids::FLUIDS.now();
+        for b in (0..defs.len()).filter(|&k| defs[k].melts.is_some()).collect::<Vec<_>>() {
+            let (empty, melts) = (defs[b].id, defs[b].melts.unwrap());
+            for f in fluids.all().iter().filter(|f| f.heat.as_ref().map_or(15.0, |h| h.pour) < melts) {
+                if defs.iter().any(|d| d.full.as_ref().is_some_and(|x| x.1 == empty && x.0 == f.name)) {
+                    continue;
+                }
+                let e = &defs[b];
+                let tip = vec!["yellow: Shift and right click pours it out".to_string(), format!("yellow: Hold right click on {} to fill it up", f.name)];
+                let d = Def { id: ITEM_BASE + defs.len() as u16, name: format!("{} of {}", e.name, f.name), stack: 1, pack: 0, look: e.look, tool: None, feeds: 0, melts: None, full: Some((f.name.clone(), empty)), tip, mass: 0.0, density: 0.0, crop: None, wear: None, warmth: 0.0, armour: 0.0, suit: None, steam: None, grapple: false, breathes: None };
+                defs.push(d);
+            }
+        }
         let mut shown = tabs.concat();
         shown.sort_unstable();
         Ok(Items { defs, tabs, shown, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
@@ -1074,6 +1091,28 @@ pub fn tip_line(line: &str) -> ([f32; 3], &str) {
 
 #[cfg(test)]
 mod tests {
+    /// Any liquid in a bucket ([draft]): every bucket holds every fluid poured under the heat its metal melts at, each as an item made at
+    /// load ("<bucket> of <fluid>"), the water bucket's own row kept; one over it has none (the bucket melts).
+    #[test]
+    fn a_bucket_holds_every_fluid_its_metal_survives() {
+        let (copper, steel) = (ITEMS.named("bucket").unwrap(), ITEMS.named("steel bucket").unwrap());
+        let fluids = crate::fluids::FLUIDS.now();
+        assert_eq!(ITEMS.filled(copper, "water"), ITEMS.named("water bucket"));
+        assert_eq!(ITEMS.filled(copper, "molten tin").map(|i| ITEMS.name(i)), Some("bucket of molten tin"));
+        assert_eq!(ITEMS.filled(steel, "lava").map(|i| ITEMS.name(i)), Some("steel bucket of lava"));
+        assert_eq!(ITEMS.get(steel).and_then(|d| d.melts), Some(1480.0), "steel's melting point, as data/fluids.toml's freeze");
+        for (b, melts) in [(copper, 1085.0), (steel, 1480.0)] {
+            for f in fluids.all() {
+                let heat = f.heat.as_ref().map_or(15.0, |h| h.pour);
+                let full = ITEMS.filled(b, &f.name);
+                assert_eq!(full.is_some(), heat < melts, "{} of {}", ITEMS.name(b), f.name);
+                if let Some(d) = full.and_then(|i| ITEMS.get(i)) {
+                    assert_eq!((d.stack, d.full.as_ref().map(|f| f.1)), (1, Some(b)));
+                }
+            }
+        }
+    }
+
     /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0321).
     #[test]
     fn the_offhand_counts_and_pays() {
@@ -1136,7 +1175,8 @@ mod tests {
         tabbed.sort_unstable();
         assert_eq!(tabbed, ITEMS.shown);
         // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
-        let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
+        // (and a bucket full of a fluid, made at load: filled where the fluid is)
+        let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none()) && ITEMS.get(i).is_none_or(|d| d.full.is_none())).map(|&i| ITEMS.name(i)).collect();
         assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge"]);
         assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not

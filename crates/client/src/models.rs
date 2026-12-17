@@ -1267,7 +1267,13 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     if engine::cut::is(s.item) {
         return format!("{HELD}{CUT}{}", s.item).into();
     }
-    let n: &'static str = engine::items::ITEMS.name(s.item);
+    let items = &engine::items::ITEMS;
+    // a bucket of any fluid ([draft]) is drawn as its bucket's water bucket
+    // shortcut: not tinted by the fluid's colour; the model draw has no tint of a part, give it one when a lava bucket must glow
+    let n: &'static str = match items.get(s.item).and_then(|d| d.full.as_ref()).filter(|f| f.0 != "water") {
+        Some(f) => items.filled(f.1, "water").map_or(items.name(s.item), |w| items.name(w)),
+        None => items.name(s.item),
+    };
     match fill_band(s) {
         0 => n.into(),
         b => format!("{n} {b}").into(),
@@ -3186,10 +3192,13 @@ mod tests {
         let u = engine::liquid::U;
         assert_eq!([0, 1, u / 3, u / 2, u * 2 / 3 + 1, u - 1, u].map(name), ["water bucket", "water bucket 1", "water bucket 1", "water bucket 2", "water bucket 3", "water bucket 3", "water bucket"]);
         assert_eq!(stack_name(Stack { payload: 5, ..Stack::new(ITEMS.named("flint axe").unwrap(), 1) }), "flint axe", "a tool's payload is its wear");
+        let tin = ITEMS.named("bucket of molten tin").unwrap();
+        assert_eq!(stack_name(Stack { payload: (u / 2) as u64, ..Stack::new(tin, 1) }), "water bucket 2", "any fluid as the bucket's water");
+        assert_eq!(stack_name(Stack::new(ITEMS.named("steel bucket of lava").unwrap(), 1)), "steel bucket of water");
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let mut high = Vec::new();
-        for d in ITEMS.defs.iter().filter(|d| d.full.is_some()) {
+        for d in ITEMS.defs.iter().filter(|d| d.full.as_ref().is_some_and(|f| f.0 == "water")) {
             for n in [format!("{} 1", d.name), format!("{} 2", d.name), format!("{} 3", d.name), d.name.clone()] {
                 let text = std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap_or_else(|e| panic!("{n}: {e}"));
                 let m = Model::parse(&n, &text.replace("\r\n", "\n"), &pal).unwrap();
@@ -3197,7 +3206,7 @@ mod tests {
                 high.push(water.boxes[0].size[1]);
             }
         }
-        assert!(high.len() >= 4 && high.windows(2).all(|h| h[0] < h[1]), "more water, higher: {high:?}");
+        assert!(high.len() >= 8 && high.chunks(4).all(|c| c.windows(2).all(|h| h[0] < h[1])), "more water, higher: {high:?}");
         // every fill is held, laid and pictured as the empty bucket is, standing, and its water is seen over the rim
         let load = |n: &str| {
             let model = Model::parse(n, &std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap().replace("\r\n", "\n"), &pal).unwrap();
