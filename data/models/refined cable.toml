@@ -1,0 +1,169 @@
+# A draft refined cable (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a thick cable in black cloth with a copper stripe, refined copper inside); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 10.0, 10.0]
+size = [12, 12, 12]
+uv = [0, 0]
+
+[[part]]
+name = "link+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [20.0, 13.0, 11.0]
+size = [12, 6, 10]
+uv = [48, 0]
+
+[[part]]
+name = "end+x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [22.0, 12.0, 12.0]
+size = [2, 8, 8]
+uv = [92, 0]
+
+[[part]]
+name = "link-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.0, 11.0]
+size = [12, 6, 10]
+uv = [0, 24]
+
+[[part]]
+name = "end-x"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 12.0, 12.0]
+size = [2, 8, 8]
+uv = [44, 24]
+
+[[part]]
+name = "link+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 20.0, 13.0]
+size = [10, 12, 6]
+uv = [64, 24]
+
+[[part]]
+name = "end+y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 22.0, 12.0]
+size = [8, 2, 8]
+uv = [96, 24]
+
+[[part]]
+name = "link-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 0.0, 13.0]
+size = [10, 12, 6]
+uv = [0, 42]
+
+[[part]]
+name = "end-y"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 8.0, 12.0]
+size = [8, 2, 8]
+uv = [32, 42]
+
+[[part]]
+name = "link+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 13.0, 20.0]
+size = [10, 6, 12]
+uv = [64, 42]
+
+[[part]]
+name = "end+z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 22.0]
+size = [8, 8, 2]
+uv = [108, 42]
+
+[[part]]
+name = "link-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 13.0, 0.0]
+size = [10, 6, 12]
+uv = [0, 60]
+
+[[part]]
+name = "end-z"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 12.0, 8.0]
+size = [8, 8, 2]
+uv = [44, 60]

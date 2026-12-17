@@ -12,8 +12,9 @@
 # use: `watts` it draws (a block with a window: only while it has work, at the share it gets); `lit`: the blocks it is while it
 #   has power, from dimmest to full (they give light): dark under 0.2 of its network's share, the last from 0.97, the others
 #   sharing the span between; a block kept until the share is 0.02 past a border (ADR 0442).
-# wire: carries power between the machines it joins; `copper` (mm2, its ohm a metre copper's 1.72e-8 ohm m over it) and
-#   `carries` (W, the most it takes before it would heat).
+# wire: carries power between the machines it joins; `copper` (mm2, its ohm a metre copper's resistivity over it: the crucible's
+#   2.15e-8 ohm m, `refined` 1.72e-8, [draft]) and `carries` (W, the most it takes before it would heat); `bare`: no coat, it
+#   leaks to ground where it is wet ([draft]).
 
 # A flat panel of silicon cells under glass: 20 % (taste default; good silicon today, 15 to 23 %).
 [[machine]]
@@ -47,26 +48,47 @@ watts = 60.0
 lit = ["electric lamp dim", "electric lamp lit"]
 
 # The thin cable (research E3): 1.5 mm2 of copper, safe to about 15 A, 3.6 kW at the one 240 V. 100 m of it at 3 kW
-# loses 6 %.
+# loses 7.5 % (the crucible's copper; refined, 6 %).
 [[machine]]
 block = "copper cable"
 kind = "wire"
 copper = 1.5
 carries = 3600.0
 
-# The thick cable (ADR 0439): 16 mm2, real copper's 75 A at the one 240 V is 18 kW. 100 m of it at 3 kW loses 0.6 %.
+# The thick cable (ADR 0439): 16 mm2, real copper's 75 A at the one 240 V is 18 kW. 100 m of it at 3 kW loses 0.7 %.
 [[machine]]
 block = "thick cable"
 kind = "wire"
 copper = 16.0
 carries = 18000.0
 
-# The bus bar (ADR 0439): 150 mm2 of bare copper, about 300 A, 72 kW. 100 m of it at 3 kW loses about 1.8 W.
+# The bus bar (ADR 0439): 150 mm2 of bare copper, about 300 A, 72 kW. 100 m of it at 3 kW loses about 2.2 W. Bare ([draft]):
+# wet, it leaks to ground.
 [[machine]]
 block = "bus bar"
 kind = "wire"
 copper = 150.0
 carries = 72000.0
+bare = true
+
+# Bare wire ([draft], Electric step 2): 1.5 mm2 of copper with no coat, no rubber to buy. In free air it sheds its heat better
+# than the coated cable (about 20 A, 4.8 kW); wet, it leaks to ground: about 58 W a metre in rain open to the sky, about
+# 960 W a metre touching water (engine::power::LEAK_OHM, SHORT_OHM), enough in a stream to overload and melt it.
+[[machine]]
+block = "bare wire"
+kind = "wire"
+copper = 1.5
+carries = 4800.0
+bare = true
+
+# Refined cable ([draft], Electric step 6): the thick cable's 16 mm2 of refined copper (`refined`: 1.72e-8 ohm m, the crucible's
+# copper's 2.15e-8 less a fifth): a fifth less loss, and for the same heat the square root of 1.25 more current, 20 kW.
+[[machine]]
+block = "refined cable"
+kind = "wire"
+copper = 16.0
+carries = 20000.0
+refined = true
 
 # The dynamo (ADR 0402): its shaft's 240 W (data/shafts.toml) less a sixth lost in its windings.
 [[machine]]
