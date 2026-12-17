@@ -5,6 +5,8 @@ use engine::meteorites as mf;
 
 /// A fall's strike is quiet within this many metres of where it was foreseen (`quiet_at`).
 const QUIET_M: f64 = 32.0;
+/// A level 0 chunk's diagonal, 32 cells a side (`built_near`).
+const CHUNK_REACH: f64 = 56.0;
 
 impl Server {
     /// This tick's fall, if the clock's step since the last tick crossed a slot's moment: the slot's first place on land
@@ -27,7 +29,7 @@ impl Server {
             let Some((hit, _)) = edit::aim(&self.world, top, -f.dir, 6000.0) else { continue };
             let p = self.world.block_centre(hit);
             // (a sea slows it to a sink on its floor, nothing found: falls on land alone are made)
-            if !mf::clear(p, &keep) || self.world.fluid_surface(p + (p - c).normalize()).is_some() {
+            if !mf::clear(p, &keep) || self.built_near(p) || self.world.fluid_surface(p + (p - c).normalize()).is_some() {
                 continue;
             }
             let (north, east) = mf::north_east((p - c).normalize());
@@ -53,12 +55,24 @@ impl Server {
     }
 
     /// Where a fall must not come down, on the home: every player's home (bed), here or away, and the base blocks the
-    /// server keeps: chests, furnaces and benches with their slots, and farmland's crops.
-    /// shortcut: a base of other blocks alone (walls, pipes, cables, machines without slots) is not seen.
+    /// server keeps (chests, furnaces and benches with their slots, farmland's crops); any other built block is
+    /// `built_near`'s.
     fn bases(&self) -> Vec<DVec3> {
         let homes = self.clients.iter().filter_map(|c| c.marks.home).chain(self.absent.values().filter_map(|p| p.marks.home));
         let kept = self.chests.keys().chain(self.furnaces.keys()).chain(self.crops.iter()).map(|k| unkey(*k));
         homes.chain(kept).filter(|b| b.body == 0).map(|b| self.world.block_centre(b)).collect()
+    }
+
+    /// Whether a block was put within `CLEAR_M` of `p` on the home: a chunk's edits are looked through only when one of
+    /// its cells lies within `CLEAR_M` and `CHUNK_REACH` (every other cell of its is within that of it).
+    /// shortcut: a put block is any edit to a solid block, a past crater's ejecta too; a fall is rare, so the edited
+    /// chunks are walked when one comes rather than kept up as edits come in.
+    fn built_near(&self, p: DVec3) -> bool {
+        let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: 0, face, pos });
+        (self.world.edits.iter().filter(|(k, _)| k.body == 0)).any(|(k, m)| {
+            m.keys().next().is_some_and(|q| at(k.face, *q).distance(p) <= mf::CLEAR_M + CHUNK_REACH)
+                && m.iter().any(|(q, &v)| BLOCKS.solid(v) && at(k.face, *q).distance(p) <= mf::CLEAR_M)
+        })
     }
 
     /// Whether cell `hit` is where a fall that came by itself strikes: its numbers are not said to everyone.

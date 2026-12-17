@@ -12,17 +12,29 @@ const FIRST_ZOOM: f64 = 16.0;
 /// Further than this from its telescope, metres, the player has stepped away from it.
 const AWAY_M: f64 = 3.0;
 
-/// The telescope looked through: its cell, and since when the dig button is held (mapping Luna).
+/// The telescope looked through: its cell, since when the dig button is held (mapping Luna), and its body's turn last
+/// frame (the clock drive, `drive`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Mount {
     pub at: Block,
     pub held: Option<Instant>,
+    pub sky: Option<glam::DQuat>,
+}
+
+/// The clock drive: the look `look` (a unit vector in the shared coordinates of the body that turned from `was` to
+/// `now`, `up` the eye's up there) as the change of yaw about `up` and the new pitch over its horizon that keep it on
+/// the same point of the sky.
+pub(crate) fn drive(was: glam::DQuat, now: glam::DQuat, look: DVec3, up: DVec3) -> (f64, f64) {
+    let to = now.inverse() * was * look;
+    let (h, th) = ((look - up * look.dot(up)).normalize_or_zero(), (to - up * to.dot(up)).normalize_or_zero());
+    let yaw = if h == DVec3::ZERO || th == DVec3::ZERO { 0.0 } else { h.cross(th).dot(up).atan2(h.dot(th)) };
+    (yaw, to.dot(up).clamp(-1.0, 1.0).asin())
 }
 
 impl App {
     /// The place button on star telescope `b`: the view goes through it, and Luna's map is asked for if it is not in.
     pub(crate) fn mount_use(&mut self, b: Block) {
-        self.mount = Some(Mount { at: b, held: None });
+        self.mount = Some(Mount { at: b, held: None, sky: None });
         self.glass = self.glass.max(FIRST_ZOOM);
         if let Some(luna) = engine::bodies::moon(&self.world.rows) {
             if let Some(l) = self.world.lazy.get(luna).and_then(Option::as_ref).filter(|l| !l.loaded) {
@@ -69,17 +81,19 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
     }
     let line = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
     line(paint, lh - 160.0, "Star telescope: the wheel zooms, right click or Esc leaves", [1.0, 1.0, 1.0, 0.7]);
+    // (a band at the foot of the view, clear of Luna's disc at any zoom)
     if let Some((s, k)) = app.luna_sight(eye, fwd) {
-        line(paint, cy + 30.0, &s, [1.0, 0.85, 0.45, 1.0]);
+        line(paint, lh - 196.0, &s, [1.0, 0.85, 0.45, 1.0]);
         if k > 0.0 && k < 1.0 {
-            paint.rect(cx - 60.0, cy + 52.0, 120.0, 4.0, [0.1, 0.1, 0.12, 0.8], 0);
-            paint.rect(cx - 60.0, cy + 52.0, 120.0 * k, 4.0, [1.0, 0.85, 0.45, 1.0], 0);
+            paint.rect(cx - 60.0, lh - 176.0, 120.0, 4.0, [0.1, 0.1, 0.12, 0.8], 0);
+            paint.rect(cx - 60.0, lh - 176.0, 120.0 * k, 4.0, [1.0, 0.85, 0.45, 1.0], 0);
         }
     }
     // the meteorites coming in, as `play::meteor_trails` draws them (its path a point a tick)
     let on = app.world.frame_at(eye);
     let now = Instant::now();
-    let mut y = 60.0;
+    // (in the band at the foot of the view too, over the Luna line, clear of the HUD at the top)
+    let mut y = lh - 222.0;
     for m in app.meteors.iter().filter(|m| m.1.body as usize == on && m.2.len() > 1) {
         let t = now.duration_since(m.0).as_secs_f64();
         let x = t * engine::net::TICK_HZ;
@@ -88,7 +102,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
         let c = app.world.bodies[on].centre;
         let s = format!("Meteorite coming in: will land near {} in {:.0} s", engine::meteorites::way(c, eye, app.world.block_centre(m.1)), (m.3 - t).max(0.0));
         line(paint, y, &s, [1.0, 0.6, 0.35, 1.0]);
-        y += 22.0;
+        y -= 22.0;
         let clip = *vp * (p - eye).as_vec3().extend(1.0);
         if clip.w > 0.01 {
             let (sx, sy) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
@@ -101,5 +115,30 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
                 paint.text_px(sx + r + 6.0, sy - 6.0, "meteorite", orange, hud::SMALL);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The clock drive keeps a look on the same point of the sky as the body turns under it: a star due east on the
+    /// horizon at the equator, the body a quarter turn on, is overhead; the pole star stays put on the north horizon.
+    #[test]
+    fn the_clock_drive_follows_the_sky() {
+        let (was, now) = (glam::DQuat::IDENTITY, glam::DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2));
+        // at the equator on +x, up is +x; east is +y (the body turns about +z, east-ward)
+        let (_, pitch) = drive(was, now, DVec3::Y, DVec3::X);
+        assert!((pitch.to_degrees() - 90.0).abs() < 1e-6, "{pitch}");
+        let (yaw, pitch) = drive(was, glam::DQuat::from_rotation_z(0.01), DVec3::Z, DVec3::X);
+        assert!(yaw.abs() < 1e-9 && pitch.abs() < 1e-9, "the pole star on the north horizon at the equator: {yaw} {pitch}");
+        // a small turn: the look moves by as much over the sky
+        let a = 0.02;
+        let look = DVec3::new(1.0, 1.0, 0.5).normalize();
+        let (yaw, pitch) = drive(was, glam::DQuat::from_rotation_z(a), look, DVec3::X);
+        let h = (look - DVec3::X * look.x).normalize();
+        let back = glam::DQuat::from_axis_angle(DVec3::X, yaw) * h;
+        let got = glam::DQuat::from_axis_angle(back.cross(DVec3::X).normalize(), pitch) * back;
+        assert!(got.distance(glam::DQuat::from_rotation_z(-a) * look) < 1e-9, "{got} {}", glam::DQuat::from_rotation_z(-a) * look);
     }
 }

@@ -267,6 +267,10 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // (looking through a star telescope the feet stay put)
+            if self.mount.is_some() {
+                (inp.mv, inp.jump) = ([0.0; 2], false);
+            }
             // a crouch lowers the eye, eased over about a tenth of a second
             let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
             self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
@@ -393,6 +397,16 @@ impl App {
             // the body as last stepped, with the turn, tilt and roll the next step takes shown now; the head's
             // pitch over its horizon
             let up = self.me.body_up(phys::up(&self.world, pos));
+            // a star telescope's clock drive (`telescope::drive`): the look turns with the sky
+            let on = self.world.frame_at(pos);
+            if let Some(m) = self.mount.as_mut().filter(|_| on != engine::world::INERTIAL) {
+                let now = self.world.pose(on, self.world.time).rot;
+                let h = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
+                let look = DQuat::from_axis_angle(h.cross(up).normalize(), self.pitch) * h;
+                let (yaw, pitch) = crate::telescope::drive(m.sky.replace(now).unwrap_or(now), now, look, up);
+                self.turn += yaw;
+                self.pitch = pitch.clamp(-1.55, 1.55);
+            }
             let fwd = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
             let tilt = DQuat::from_axis_angle(fwd.cross(up).normalize(), self.tilt);
             let (up, fwd) = (tilt * up, tilt * fwd);

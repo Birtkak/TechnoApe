@@ -9,8 +9,9 @@ use glam::DVec3;
 
 /// No fall comes down within this many metres of a bed or a base block.
 pub const CLEAR_M: f64 = 100.0;
-/// Places tried for one slot's fall; when every one is near a base the slot has none.
-pub const TRIES: u32 = 16;
+/// Places tried for one slot's fall; when every one is near a base or under a sea the slot has none (64: some 70 % of a
+/// planet is sea, and a crowded small one has few clear places left).
+pub const TRIES: u32 = 64;
 /// Seconds a fall is seen coming before it strikes: from far out in space, time to find it in a telescope.
 pub const COMING_S: f64 = 60.0;
 /// The share of falls that leave a lump of taenite (the nickel-rich iron) beside their meteoric iron.

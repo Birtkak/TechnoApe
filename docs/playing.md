@@ -52,13 +52,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `seconds=` ends a play run, `stream_log=1` prints the streamer's state every 30th frame as a JSON line on stderr (`stream_t`, chunks missing, holes, requests, jobs in flight, slots: how long a /goto's ground takes), `settings=out/x.txt` keeps the real settings out of it), and a
   filmstrip shows the result.
 - The star telescope ([draft], Steam Age: glass, three bronze ingots and two sticks, `["GBB", " B ", "S S"]`): placed, right click
-  looks through it (the handheld telescope's zoom with no button held, 16x at first, the wheel 2x to 64x, the mouse aims; right
-  click again, Esc or a step of 3 m away leaves it); held left click on Luna for half a second names her rock province there and the
+  looks through it (the handheld telescope's zoom with no button held, 16x at first, the wheel 2x to 64x, the mouse aims, a clock
+  drive turns the view with the sky so what you aim at stays put, the feet stay still; right click again, Esc or a step of 3 m away
+  leaves it); held left click on Luna for half a second names her rock province there and the
   minerals that form in it, from her baked map ("Luna, kreep terrane: merrillite pocket (thorium)"); a meteorite coming in is boxed
-  where it is, with "will land near 2.4 km north-east in 40 s" at the top. Off-screen: `acts="2:playtest:10,6:say:/place star
+  where it is, with "will land near 2.4 km north-east in 40 s" in the band at the foot of the view, under Luna's line. Off-screen: `acts="2:playtest:10,6:say:/place star
   telescope,7:mount,8:glass:24,9:L"` (`mount` looks through the star telescope under the feet; F10's "Luna full" row first).
   Meteorite falls ([draft]): `falls` in data/bodies.toml (Terra 4 a year, some 27 hours of play) by themselves, from the seed and
-  the clock, seen coming 60 s from space; on land, never within 100 m of a bed, a chest, a furnace or a crop; each player who saw it is
+  the clock, seen coming 60 s from space; on land, never within 100 m of a bed, a chest, a furnace, a crop or any block put; each player who saw it is
   told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
   block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
