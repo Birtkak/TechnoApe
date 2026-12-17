@@ -306,13 +306,13 @@ mod tests {
     }
 
     /// Bellows at about a third of their rate (a line with two crushers on it too) still make steel; with them standing no
-    /// charcoal is lit for it, and while it is warm it goes on by itself when they turn again.
+    /// coke is lit for it, and while it is warm it goes on by itself when they turn again.
     #[test]
     fn a_blast_furnace_lights_no_fuel_its_bellows_cannot_make_hot_enough() {
         let def = RECIPES.furnace(id("blast furnace")).unwrap();
         let mut f = Furnace { heat: 1000.0, ..Default::default() };
         f.slots[IN] = Some(Stack::new(id("iron ingot"), 2));
-        f.slots[FUEL] = Some(Stack::new(id("charcoal"), 32));
+        f.slots[FUEL] = Some(Stack::new(id("coke"), 32));
         let run = |f: &mut Furnace, secs: u32, drive: f32| (0..secs * 20).for_each(|_| drop(f.step(def, &RECIPES, 0.05, drive)));
         run(&mut f, 20, 0.0);
         assert!(f.slots[FUEL].unwrap().n == 32 && f.lit(), "{f:?}");

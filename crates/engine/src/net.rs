@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0013;
+pub const PROTOCOL: u32 = 0x7A_0014;
 
 impl ToServer {
     /// This build's first message.
@@ -175,6 +175,10 @@ pub enum ToServer {
     /// The place button with a copper wrench on pipe cell `at` (the developer, 2026-12-13): alive, a wrench in
     /// hand, within `items::BENCH_REACH`, a copper or clear pipe there. It turns that one segment clear, or back.
     Wrench(Block),
+    /// The prospecting drill's page: its finding saved to everyone's map (ADR 0475): alive, within `items::BENCH_REACH`, a hole done.
+    Survey(Block),
+    /// The finding saved at this drill's cell marked mined out on everyone's map, or not.
+    Mined(Block, bool),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -384,6 +388,11 @@ pub enum ToClient {
     /// once when the look is set: the flow through it, its limit and its loss, W, and its run's heat, percent (smoking
     /// from 50). To that player only.
     Cable { at: Block, flow: f32, limit: f32, loss: f32, heat: u8 },
+    /// The prospecting drill this player used (`Use`, ADR 0475): how it stands in words, what its hole found when it is done, and whether that is on
+    /// the map.
+    Drill { at: Block, line: String, found: Option<crate::survey::Finding>, saved: bool },
+    /// Findings on the map (ADR 0475), each in place of one of the same cell: all of them to a joining client, then each saved or marked one.
+    Findings(Vec<crate::survey::Finding>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

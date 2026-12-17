@@ -1,5 +1,5 @@
 //! Server: rails turned to meet each other, and the carts on them (ADR 0402; `engine::rail` steps them). An ore cart is a chest wherever it stands:
-//! its slots are kept in `chests` under its cell and go with it, so chutes, conveyors, a digger and the chest's window all find it.
+//! its slots are kept in `chests` under its cell and go with it, so chutes, conveyors and the chest's window all find it.
 use super::*;
 use engine::rail::{self, Cart};
 use engine::recipes::mass;

@@ -28,14 +28,15 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] Bursting when dry or over pressure, and the safety valve against it
 
 ## 5. A factory on shafts
-- [x] The steam digger: bores down and fills a chest
+- [x] The prospecting drill: bores 64 m, takes nothing, saves the ore about its hole to everyone's map (ADR 0475, 0478)
+- [x] Coke for steel, rivets and boiler plate for the steel boiler (ADR 0475, 0478)
 - [x] The conveyor: items sideways
 - [x] The flywheel and the clutch lever
 - [x] Upright shafts, and gear ratios
 
 ## 6. Minecarts and rails
 - [x] Rails that turn to meet each other, climb and bend; the driven rail on a shaft
-- [x] The minecart to ride, the ore cart that chutes, conveyors and the digger fill
+- [x] The minecart to ride, the ore cart that chutes, and conveyors fill
 
 ## 7. To the first circuit
 - [x] Lead, and solder

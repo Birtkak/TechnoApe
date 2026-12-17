@@ -337,14 +337,19 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `conveyor` (2 planks, leather, 2 copper ingots and a wooden shaft make 4; ADR 0402): it runs the way you look when you place it, while a shaft turns it or any
   belt joined to it: about a metre a second, twice that on a line twice as fast, 2 at most. It carries what lies on it and who stands on it. The chest or machine
   behind its start (at its level or one up) gives it up to 8 of an item every 2 seconds; the chest, machine or chute at its end takes what comes.
-- The `steam digger` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0402): put it on a shaft (300 W: one portable boiler) with a chest beside
-  it, between its legs. It bores 3 x 3 straight down, 64 blocks deep, a block of stone in 1.5 s, and the chest fills with rubble and ore. It stands when the chest is
-  full or it meets a machine or a chest. Check: `cargo test -p engine belt`, `cargo test -p server conveyors`, `cargo test -p server digger`.
+- The `prospecting drill` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0475, 0478): it stands over a 2 x 2 (its cell, and the next ones
+  forward and left of it), on bare rock under all four, on a shaft (one portable boiler). Use a `steel drill bit` (3 steel ingots, `["I I", " I "]`) on it to fit one;
+  it bores 64 m down in about 3 minutes and takes nothing: the rock turns to `cracked stone`, ore and caves are left. The place button on it opens its page: how far
+  it is or what holds it, and once done every ore body within 16 m (depth, how far beside, about how many blocks) and the rock top down, with `Save to the map`.
+  On the map (M) a saved hole is a blotch in its ores' colours, the same for everyone; the pointer over it reads it, the ore buttons under the tabs keep the map to one
+  ore, a click on a blotch offers `Mined out`. A hole wears the bit out: take the drill up and move it. `/give prospecting drill 1`, `/give steel drill bit 4`
+  (F10's give rows). Check: `cargo test -p engine survey`, `cargo test -p server prospecting`, `cargo test -p client the_map_keeps`.
+- Checks for the conveyor: `cargo test -p engine belt`, `cargo test -p server conveyors`.
 - The `rail` (6 iron ingots round a stick, `["I I", "ISI", "I I"]`, make 16; ADR 0402): lies along your look and turns to meet the rails beside it, round a bend or up a
   block. The `driven rail` (`["IGI", "ISI", "IGI"]`: 6 iron ingots, 2 bronze cogs and a wooden shaft make 4) on a shaft pulls a cart on while the shaft turns, 8 m/s off
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
   the way you look, back brakes, jump gets out, the dig button takes it up. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
-  it to push it. A conveyor that ends at the rail, a chute over it and a digger beside it fill it where it stands; a chute under its rail and a conveyor that starts beside it
+  it to push it. A conveyor that ends at the rail, and a chute over it fill it where it stands; a chute under its rail and a conveyor that starts beside it
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
   (`["WIW", "ISI", "WIW"]`: 4 copper wire, 4 iron plates, a wooden shaft) takes 240 W by shaft and gives up to 200 W by wire: about 90 W straight on a portable boiler's
@@ -353,10 +358,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`["GG", "WI"]`: 2 blown glass, copper wire, an iron plate make 2) into a `vacuum tube`. `["TWT", "WSW", "PPP"]` (2 vacuum tubes, 3 copper wire, solder, 3 planks) makes the
   `circuit`; the world's first is told to everyone. Check: `cargo test -p server dynamo`, `cargo test -p server circuit`.
 - Steel (ADR 0399): the `blast furnace` (`["ISI", "SBS", "SSS"]`: 2 iron plates, 6 rubble of any rock, a bloomery) with `bellows` (`["PPP", "LLL",
-  "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on charcoal gives a
-  steel ingot (1540 C, 12 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
+  "ISC"]`: 3 planks, 3 leather, an iron plate, a wooden shaft, a copper pipe) beside it, turned by a shaft: an iron ingot on `coke` gives a
+  steel ingot (1540 C, 12 s); charcoal is not hot enough. Coke: a coal lump in a bloomery (1000 C, 10 s). Its window says "Needs turning bellows" without them; then it does a bloomery's works, and lights no
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
-  hammer makes steel plates. Check: `cargo test -p server bellows`.
+  hammer makes steel plates, and beats an iron plate into 8 `iron rivet`s; 4 rivets and 2 steel plates make 2 `boiler plate`, which the
+  boiler casing, the steel boiler interface and the pressure tank take. Check: `cargo test -p server bellows`.
 - Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (12 s). A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the

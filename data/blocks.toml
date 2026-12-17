@@ -3277,8 +3277,8 @@ colour = [0.40, 0.43, 0.47]
 colour2 = [0.30, 0.33, 0.36]
 pattern = "plain"
 
-# The conveyor (ADR 0402; crates/engine/src/belt.rs): placed along the look, it runs the way its turn points while its line turns. The steam digger
-# (crates/server/src/diggers.rs): on a shaft, it bores under itself into a chest beside it.
+# The conveyor (ADR 0402; crates/engine/src/belt.rs): placed along the look, it runs the way its turn points while its line turns. The prospecting
+# drill (crates/server/src/drills.rs, ADR 0475): on a shaft, it cracks the 2 x 2 column under itself and tells the ore about it.
 
 [[block]]
 id = 395
@@ -3336,8 +3336,10 @@ pattern = "planks"
 
 [[block]]
 id = 399
-name = "steam digger"
-model = "steam digger"
+name = "prospecting drill"
+was = ["steam digger"]
+model = "prospecting drill"
+window = "drill"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -5263,3 +5265,16 @@ sound = "metal"
 colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
+
+# What a prospecting drill leaves of the rock it went through (ADR 0475): stays where it is, a third of stone's time to dig.
+[[block]]
+id = 839
+name = "cracked stone"
+tip = ["Rock a prospecting drill went through", "Quicker to dig than stone"]
+drops = "stone rubble"
+hardness = 2.5
+tool = "pick"
+grade = 1
+stack = 16
+colour = [0.46, 0.46, 0.48]
+pattern = "stone"

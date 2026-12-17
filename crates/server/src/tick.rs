@@ -130,6 +130,9 @@ impl Server {
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
             }
+            if !self.findings.is_empty() {
+                link.send(ToClient::Findings(self.findings.clone()));
+            }
             let melts = self.melts();
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
@@ -540,6 +543,8 @@ impl Server {
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
+                    Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
@@ -650,8 +655,8 @@ impl Server {
         self.burn(&mut changed);
         lap.mark("b_burn");
         self.bursts(&mut changed);
-        self.diggers(&mut changed);
-        lap.mark("diggers");
+        self.drills(&mut changed);
+        lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
         self.send_beams();

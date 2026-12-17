@@ -502,6 +502,32 @@ def plate(metal_name, ramp, look):
     return m.write(look, "a beaten plate, its corners off", item=0.4)
 
 
+def steel_steps():
+    """The steps to steel and the drill's bit (ADR 0475): coke, grey lumps dull as pumice; a rivet, a round head on a short shank; boiler
+    plate, a steel plate with a row of rivet heads down each side; the drill bit, a steel shank to a cross of four cutting edges."""
+    written = []
+    m = Model("coke")
+    m.box((8, 0, 11), (9, 5, 8), rock("coal lump", "coke"), (0, 25, 0))
+    m.box((16, 0, 14), (8, 6, 7), rock("coal lump", "coke 2"), (0, 60, 0))
+    written += m.write("coal", "two lumps of coke, grey and dull", item=0.4)
+    m = Model("iron rivet")
+    m.box((14, 0, 14), (4, 6, 4), metal("shank", None, "wrought iron"))
+    m.box((12, 6, 12), (8, 2, 8), metal("head", None, "wrought iron"))
+    written += m.write("hematite", "a rivet, its round head on a short shank", item=0.3)
+    m = Model("boiler plate")
+    m.box((7, 0, 9), (18, 1, 14), metal("plate", None, "steel"))
+    for k in range(4):
+        for x in (8, 22):
+            m.box((x, 1, 10 + 3 * k), (2, 1, 2), metal("rivet", None, "wrought iron"), share="rivet")
+    written += m.write("iron", "a steel plate, a row of rivets down each side", item=0.4)
+    m = Model("steel drill bit")
+    m.box((15, 0, 15), (2, 20, 2), metal("shank", None, "steel"))
+    m.box((12, 20, 15), (8, 4, 2), metal("edge", None, "steel"))
+    m.box((15, 20, 12), (2, 4, 8), metal("edge 2", None, "steel"))
+    written += m.write("iron", "a steel shank to a cross of cutting edges", item=0.5)
+    return written
+
+
 def wire():
     """A wire drawer's coil (ADR 0399): a ring of bright windings lying flat, tied in two places."""
     def wound(face, x, y, w, h):
@@ -1514,7 +1540,7 @@ def chemistry():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + steel_steps() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools() + chemistry()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

@@ -263,9 +263,9 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // its animals (ADR 0083), its region files (incremental saves) and its waypoints go with it, so the next world of that name starts with none and this one
+    // its animals (ADR 0083), its region files (incremental saves), its waypoints and its drills' findings (ADR 0475) go with it, so the next world of that name starts with none and this one
     // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
-    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into())];
+    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into()), (from.with_extension("survey"), to.with_extension("survey"))];
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
         if let Err(e) = std::fs::rename(&a, &b) {
@@ -405,6 +405,8 @@ pub(crate) enum Menu {
     Console,
     /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
     Sleep,
+    /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
+    Drill,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
     Lost,
 }
@@ -528,6 +530,9 @@ impl App {
                 })
                 .collect();
         }
+        if self.menu == Some(Menu::Drill) {
+            return self.drill_rows().into_iter().map(|r| r.1).collect();
+        }
         let Some(Menu::Page(p)) = self.menu else { return Vec::new() };
         let rows = self.page_rows(p);
         // a page's groups each in a colour: the heading, and the values under it (bugs/2026-11-29_08-09-26)
@@ -541,6 +546,14 @@ impl App {
                 (_, Some(t)) => 3 + t,
             })
             .collect()
+    }
+
+    /// The drill's page, each row with its tone: the save button, the ores, the rock, Back; Back alone until the hole is done.
+    fn drill_rows(&self) -> Vec<(String, u8)> {
+        let Some((_, _, Some(f), saved)) = &self.drill else { return vec![("Back".into(), 0)] };
+        let heads = |h: &str, l: Vec<String>| std::iter::once((h.to_string(), 2)).chain(l.into_iter().map(|l| (l, 3))).collect::<Vec<_>>();
+        let save = if *saved { ("On the map".into(), 0) } else { ("Save to the map".into(), hud::ACTION) };
+        [vec![save], heads("Ore", f.ore_lines()), heads("Rock, from the top down", f.layer_lines()), vec![("Back".into(), 0)]].concat()
     }
 
     /// The menu's buttons on its open page, all of them: the menu shows as many as fit, from `scroll` on.
@@ -589,6 +602,7 @@ impl App {
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
+            Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoint(k)) => {
@@ -908,6 +922,13 @@ impl App {
                 self.set_menu(None);
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
+            (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
+            (Some(Menu::Drill), 0) => {
+                if let Some((at, _, _, saved @ false)) = &mut self.drill {
+                    *saved = true;
+                    self.link.send(ToServer::Survey(*at));
+                }
+            }
             // the right button on a world asks whether to remove it
             (Some(Menu::Worlds), k) if k < self.worlds.len() && back => self.set_menu(Some(Menu::Remove(k))),
             (Some(Menu::Remove(k)), row) if row == remove_row(k) && !back => {

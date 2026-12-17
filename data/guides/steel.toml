@@ -2,7 +2,7 @@
 # turn 0, along z; the furnace stands beside the bellows, not at their shaft's end.
 title = "Steel"
 group = "Fire and metal"
-of = ["bellows", "blast furnace", "steel ingot", "steel plate"]
+of = ["bellows", "blast furnace", "steel ingot", "steel plate", "coke"]
 size = [4, 3, 3]
 floor = "grass"
 
@@ -22,7 +22,7 @@ place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block 
 callout = [{ at = [1, 0, 0], text = "up to 375 W" }]
 
 [[step]]
-text = "Add iron ingots and charcoal, then light the furnace. Hammer steel into plates."
+text = "Bake coal in a bloomery for coke. Add iron ingots and coke, then light the furnace."
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },
@@ -30,7 +30,7 @@ state = [
     { at = [2, 0, 2], state = "working" },
 ]
 highlight = [[2, 0, 2]]
-callout = [{ at = [2, 0, 2], from = ["iron ingot", "charcoal"], to = ["steel ingot"] }]
+callout = [{ at = [2, 0, 2], from = ["iron ingot", "coke"], to = ["steel ingot"] }]
 
 [[step]]
 text = "Without driven bellows, the furnace works as a bloomery."

@@ -8,6 +8,8 @@
 use crate::app::App;
 use crate::menu::Menu;
 use crate::{globe, hud, nav};
+use engine::blocks::BLOCKS;
+use engine::survey::Finding;
 use engine::world::INERTIAL;
 use glam::DVec3;
 use std::time::Instant;
@@ -140,7 +142,7 @@ impl App {
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
             "map" if self.menu.is_none() && !self.texting() => {
-                self.globe.picked = None;
+                (self.globe.picked, self.globe.finding) = (None, None);
                 let on = self.world.frame_at(self.me.pos);
                 self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
                 self.set_menu(Some(Menu::Globe));
@@ -215,6 +217,31 @@ impl App {
             .map(|(k, _)| k)
     }
 
+    /// Where a finding is drawn (ADR 0475) and half its blotch's width: the hole's reach, or enough to see; none in the system.
+    fn globe_blotch(&self, f: &Finding) -> Option<(f32, f32, f32)> {
+        let (b, g) = (self.globe.body, &self.globe);
+        if globe::system(g.zoom) || f.at.body as usize != b {
+            return None;
+        }
+        let body = &self.world.bodies[b];
+        let r = (engine::survey::REACH * g.view.r / body.radius).max(8.0);
+        g.at(b, &g.view, self.world.block_centre(f.at) - body.centre).map(|(x, y)| (x as f32, y as f32, r as f32))
+    }
+
+    /// The finding drawn nearest the pointer, within its blotch.
+    fn globe_finding_under(&self) -> Option<&Finding> {
+        let far = |f: &Finding| self.globe_blotch(f).map(|(x, y, r)| ((x - self.pointer.0).hypot(y - self.pointer.1), r));
+        let near = self.globe.blotches(self.globe.body).into_iter().filter_map(|(f, _)| far(f).filter(|d| d.0 < d.1 + 2.0).map(|d| (f, d.0)));
+        near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|f| f.0)
+    }
+
+    /// The picked finding while the map shows it, and its blotch.
+    fn globe_found(&self) -> Option<(&Finding, (f32, f32, f32))> {
+        let at = self.globe.finding?;
+        let f = self.globe.blotches(self.globe.body).into_iter().find(|f| f.0.at == at)?.0;
+        self.globe_blotch(f).map(|b| (f, b))
+    }
+
     /// The system view's dots now (`globe::dots`): every body, then the sun.
     fn globe_dots(&self) -> Vec<globe::Dot> {
         let (g, w) = (&self.globe, &self.world);
@@ -243,7 +270,9 @@ impl App {
             }
         }
         self.globe.picked = self.globe_mark_under();
-        if !double {
+        self.globe.finding = self.globe_finding_under().map(|f| f.at).filter(|_| self.globe.picked.is_none());
+        // (a double click on a finding makes no waypoint over it)
+        if !double || self.globe.finding.is_some() {
             return;
         }
         // (the next click begins anew)
@@ -267,7 +296,7 @@ impl App {
     /// The settings of the waypoint just made, picked on the map behind them.
     fn open_new_waypoint(&mut self) {
         let k = self.waypoints.len() - 1;
-        self.globe.picked = Some(k);
+        (self.globe.picked, self.globe.finding) = (Some(k), None);
         self.set_menu(Some(Menu::Waypoint(k)));
     }
 
@@ -289,7 +318,16 @@ impl App {
     pub(crate) fn globe_button(&mut self, k: usize) {
         use globe::Button;
         let order = self.globe_order();
-        match globe::button(k, order.len()) {
+        let ores = self.globe.ores(self.globe.body);
+        let found = self.globe_found().map(|(f, _)| (f.at, f.mined));
+        match globe::button(k, order.len(), ores.len(), found.is_some()) {
+            // (the ore shown alone, pressed again: all of them)
+            Some(Button::Ore(k)) => self.globe.ore = Some(ores[k].0.clone()).filter(|o| self.globe.ore.as_ref() != Some(o)),
+            Some(Button::Mined) => {
+                if let Some((at, mined)) = found {
+                    self.link.send(engine::net::ToServer::Mined(at, !mined));
+                }
+            }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
             Some(Button::Back) => self.set_menu(None),
             Some(Button::Edit) => self.set_menu(self.globe.picked.map(Menu::Waypoint).or(self.menu)),
@@ -321,11 +359,20 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe_picked().map(|_| globe::PICKED.map(String::from)).into_iter().flatten()).collect()
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
+    }
+
+    /// The words of the buttons under what is picked: a finding's one, or a waypoint's two.
+    fn globe_picks(&self) -> Vec<String> {
+        match (self.globe_found(), self.globe_picked()) {
+            (Some((f, _)), _) => vec![if f.mined { "Not mined out" } else { "Mined out" }.into()],
+            (_, Some(_)) => globe::PICKED.map(String::from).into(),
+            _ => Vec::new(),
+        }
     }
 
     /// The buttons' boxes: a body's a row, a moon's indented under its planet, then `globe::WORDS`; then the modes' tabs in a row
-    /// along the top, in the middle of a page `lw` wide; then the picked waypoint's two under it.
+    /// along the top, in the middle of a page `lw` wide; the ores' in rows under them; then those under what is picked.
     fn globe_boxes(&self, lw: f32, lh: f32) -> Vec<[f32; 4]> {
         let order = self.globe_order();
         let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
@@ -336,7 +383,20 @@ impl App {
             boxes.push([x, 16.0, w, 30.0]);
             x += w + 6.0;
         }
-        if let Some((_, (x, y))) = self.globe_picked() {
+        // (between the bodies' column and the air's)
+        let (mut x, mut y) = (288.0, 52.0);
+        for (o, _) in self.globe.ores(self.globe.body) {
+            let w = hud::text_width(&o) + 48.0;
+            if x + w > lw - 280.0 && x > 288.0 {
+                (x, y) = (288.0, y + 36.0);
+            }
+            boxes.push([x, y, w, 30.0]);
+            x += w + 6.0;
+        }
+        if let Some((_, (x, y, r))) = self.globe_found() {
+            let w = hud::text_width("Not mined out") + 24.0;
+            boxes.push([(x - w / 2.0).clamp(4.0, lw - w - 4.0), (y + r + 8.0).min(lh - 140.0), w, 30.0]);
+        } else if let Some((_, (x, y))) = self.globe_picked() {
             // (whole on the page wherever the waypoint is, over the hint at its foot)
             let (x, y) = (x.clamp(112.0, lw - 126.0), (y + 18.0).min(lh - 140.0));
             boxes.extend([[x - 108.0, y, 100.0, 30.0], [x - 2.0, y, 124.0, 30.0]]);
@@ -559,6 +619,24 @@ impl App {
                 p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
             }
         }
+        // what the prospecting drills found (ADR 0475): a blotch in its ores' colours on a dark edge, faint once mined out; a hole that
+        // met none is grey
+        for (f, ores) in g.blotches(b) {
+            let Some((x, y, r)) = self.globe_blotch(f).filter(|&(x, y, r)| on_screen(x as f64, y as f64, r as f64)) else { continue };
+            let a = if f.mined { 0.3 } else { 1.0 };
+            let c = r / 2.5;
+            let cells = (0..25usize).map(|k| (k % 5, k / 5)).filter(|(i, j)| (i % 4, j % 4) != (0, 0));
+            for (i, j) in cells.clone() {
+                p.rect(x - r + i as f32 * c - 1.5, y - r + j as f32 * c - 1.5, c + 3.0, c + 3.0, [0.0, 0.0, 0.0, a], 0);
+            }
+            for (i, j) in cells {
+                let m = ores.get((i + 2 * j) % ores.len().max(1)).and_then(|m| BLOCKS.get(*m));
+                let [cr, cg, cb] = m.map_or([0.5; 3], |d| d.colour);
+                // (a shade off its neighbour's, as an ore's block is speckled)
+                let k = if (i * 3 + j * 5) % 4 == 0 { 0.8 } else { 1.0 };
+                p.rect(x - r + i as f32 * c, y - r + j as f32 * c, c, c, [cr * k, cg * k, cb * k, a], 0);
+            }
+        }
         // the waypoints, each with how far it is (a hidden one faint, so it can be shown again; K's are the world's)
         if marks {
             for wp in self.waypoints.iter().filter(|wp| wp.body == b) {
@@ -640,8 +718,9 @@ impl App {
         let boxes = self.globe_boxes(lw, lh);
         let items = self.globe_items();
         let order = self.globe_order();
+        let ores = g.ores(b);
         for (k, bx) in boxes.iter().enumerate() {
-            let what = globe::button(k, order.len());
+            let what = globe::button(k, order.len(), ores.len(), self.globe_found().is_some());
             // (the waypoints' three: your own gold marks where you are, green edits, red deletes)
             let tint = match what {
                 Some(globe::Button::Here) => Some(([1.0, 0.85, 0.2], 3)),
@@ -652,6 +731,7 @@ impl App {
             let on = match what {
                 Some(globe::Button::Body(k)) => order[k].0 == b,
                 Some(globe::Button::Tab(m)) => m == g.mode,
+                Some(globe::Button::Ore(k)) => g.ore.as_ref() == Some(&ores[k].0),
                 _ => false,
             };
             let lit = on || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
@@ -664,6 +744,12 @@ impl App {
                 // (a minus for Delete, beside `hud::icon`'s plus)
                 if kind == usize::MAX { p.rect(x, y - 3.0, 18.0, 6.0, c, 0) } else { hud::icon(p, x + 9.0, y, 9.0, kind, c) }
                 x += 28.0;
+            }
+            // (an ore's button has its colour)
+            if let Some([r, gr, bl]) = ores.get(if let Some(globe::Button::Ore(k)) = what { k } else { usize::MAX }).and_then(|o| BLOCKS.get(o.1)).map(|d| d.colour) {
+                p.rect(x - 1.0, bx[1] + 8.0, 14.0, 14.0, [0.0, 0.0, 0.0, 1.0], 0);
+                p.rect(x, bx[1] + 9.0, 12.0, 12.0, [r, gr, bl, 1.0], 0);
+                x += 20.0;
             }
             p.text_flat(x, bx[1] + 8.0, &items[k], ink, hud::PX);
         }
@@ -715,6 +801,20 @@ impl App {
             p.rect(x + 25.0, y + 12.0, 2.0, 13.0, [0.85, 0.85, 0.9, 1.0], 0);
             p.text_px(x + 52.0, y + 12.0, "Double click: new waypoint", [0.35, 0.9, 0.4, 1.0], hud::PX * 0.8);
             p.text_px(x + 52.0, y + 33.0, "Click a waypoint: edit or delete", [0.9, 0.9, 0.95, 1.0], hud::PX * 0.8);
+        }
+        // the finding under the pointer: who found it, its ores and its rock
+        if let Some(f) = self.globe_finding_under().filter(|_| self.globe.drag.is_none()) {
+            let head = format!("Found by {}{}", f.by, if f.mined { ", mined out" } else { "" });
+            let lines = [vec![head], f.ore_lines(), vec!["Rock, from the top down".into()], f.layer_lines()].concat();
+            let step = 8.0 * hud::SMALL + 6.0;
+            let pw = lines.iter().map(|l| hud::text_width(l)).fold(0.0, f32::max) * hud::SMALL / hud::PX + 24.0;
+            let ph = step * lines.len() as f32 + 14.0;
+            let (x, y) = ((self.pointer.0 + 18.0).min(lw - pw - 4.0).max(4.0), (self.pointer.1 - ph - 8.0).max(4.0));
+            p.rect(x, y, pw, ph, [0.08, 0.08, 0.11, 0.94], 0);
+            for (k, l) in lines.iter().enumerate() {
+                let ink = if k == 0 || k == 1 + f.ore_lines().len() { [0.95, 0.85, 0.45, 1.0] } else { [0.92, 0.92, 0.96, 1.0] };
+                p.text_px(x + 12.0, y + 10.0 + step * k as f32, l, ink, hud::SMALL);
+            }
         }
         boxes
     }

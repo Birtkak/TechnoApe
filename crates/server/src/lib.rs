@@ -46,7 +46,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
-mod diggers;
+mod drills;
 mod chutes;
 mod gas;
 mod atmos;
@@ -647,8 +647,10 @@ pub struct Server {
     boilers: boilers::Boilers,
     /// The copper pipes, the pressure tanks and their water (`pipes::Pipes`, ADR 0418).
     pipes: pipes::Pipes,
-    /// What each steam digger is at (`diggers`, ADR 0402).
-    diggers: BTreeMap<PileKey, diggers::Bore>,
+    /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
+    /// `<save>.survey`.
+    drills: BTreeMap<PileKey, drills::Drill>,
+    findings: Vec<engine::survey::Finding>,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,
