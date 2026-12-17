@@ -72,6 +72,21 @@ today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came fr
   the server's way, level [0023].
 - C held zooms 3x (eased over about 0.1 s, the mouse 3x slower). Creative is `/playmode` only [0023].
 
+### A fall goes on past a wall [draft, 0XXX, 2026-12-17]
+
+- **Context:** a fall down a dug shaft stopped on its side (play-test, a shaft 345 m down on Callisto). A column's walls
+  run to the body's centre, so they lean in as a box of fixed metres falls past them, and the pull leans off the radius
+  by a tide; a box touching a wall (pressed into it, or left a hair off it by the bisected slide) met it a little lower,
+  the vertical move stopped, and the stop counted as ground: the player stood on the wall's side.
+- **Decision:** a fall stopped by a wall alone goes on from a hair aside (`phys::off_wall`: `LEAN` 0.01 of the fall
+  plus `CONTACT`, along the grid's two lines or between them), and a wall the box touches is not ground. Only when the
+  cell under the box's middle is not solid, so a standing player pays one look-up.
+- **Consequences:** only away from a wall: a shift is taken only where the box, lifted `CONTACT` off the floor, meets
+  something a hair the other way, so a box held on a floor's edge by half a millimetre stays on it. The walk's snag
+  (`SKIM`) and step rules are unchanged. Tests: `phys::tests::a_fall_down_a_shaft_never_stops_on_its_walls`,
+  `ground_stays_ground_where_a_fall_goes_past_walls` (floor, pressed against a wall, an edge down to 0.5 mm, landed on
+  it, crouched at it, a slab, a rigid body: on the ground every one of 60 ticks).
+
 ### The third-person view on F5 [0208, 2026-11-25]
 F5 (the action `person`, rebindable; the act `f5`) turns the view: first person, third person from behind, third
 person from the front, first person again. The camera sits `CAM_REACH` 4 m from the eye along the look (behind it, or
