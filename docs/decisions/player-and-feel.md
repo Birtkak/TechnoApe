@@ -1244,7 +1244,7 @@ The developer's call (from a picture of another game's character screen, "the la
   boots (`head`, `chest`, `legs`, `feet`); down the right the pack, then a chest plate and leggings level with the shirt and trousers.
   An empty one shows a faint cyan outline of what goes in it. Under the panel: warmth and armour, and in the inventory health and hunger.
   Creative's screen has the same panel, the offhand under it.
-- **Armour has two slots of its own** (`chest armour`, `legs armour`), worn over the shirt and trousers; the cap's and the boots'
+- **Armour has two slots of its own** (`chest armour`, `legs armour`; four since 0481), worn over the shirt and trousers; the cap's and the boots'
   slots are shared, a helmet or copper boots go there. Seen by others the armour hides what is under it. The slots come after the
   offhand (`items::ARMOUR_AT`), so a save of before keeps its offhand; a chest plate or leggings it wore in the clothes' slot moves
   to its own when loaded. Protocol 0x7A_0015.
@@ -1252,6 +1252,18 @@ The developer's call (from a picture of another game's character screen, "the la
   it does the warming. Its armour is as before.
 Alternatives rejected: armour and clothes in one slot each (the old way); metal that makes the cold worse (a sign change in warmth).
 Replaces: 0298's four worn slots in a 2 x 2 under the ape; 0402's copper armour as warm as leather.
+Amended by 0481: the helmet and boots have armour slots of their own too, the pack under the ape.
+
+### Four armour slots, worn armour as plates [0481, 2026-12-17]
+The developer's call ("add a helmet/boots slot for armour actually, and have the pattern on armour be different since it's ugly"):
+- **Armour has four slots** (`head armour`, `feet armour` after 0479's two), down the ape's right level with the cap, shirt,
+  trousers and boots they go over; every helmet and metal boots wear there, none in the clothes' slots. Seen, each hides the piece under
+  it. The pack's slot moves under the ape, the offhand beside it, the stats beside those. A save of before keeps its slots and moves a
+  helmet or boots it wore in the clothes' slots to their own. Protocol 0x7A_0016.
+- **Worn armour is drawn as plates**: each face of a piece one plate, its rim dark, its upper edge lit, a rivet in each corner of a
+  large one, a little darker down its face; 0402's bands of four rows with a rivet row were called ugly. The items' own models are
+  unchanged.
+Replaces: 0479's shared cap and boots slots, the pack at the top of the right column; 0402's banded worn copper.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round

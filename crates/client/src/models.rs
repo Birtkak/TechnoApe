@@ -442,10 +442,29 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             for x in 0..nw {
                 // fibre woven, every third row darker and a checker of light; leather mottled, its edges stitched; copper in
                 // plates four rows high, the light on each one's upper edge, a rivet at every fourth pixel under it
-                let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
-                let row = y.saturating_sub(b.size[2]) % 4;
+                let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
                 let k = if stuff == 2 {
-                    0.9 + n as f32 * 0.02 + [0.22, if x % 4 == 1 { 0.3 } else { 0.0 }, -0.04, -0.3][row as usize]
+                    // armour (ADR 0481; the bands of 0402 were called ugly): each face one plate, its rim dark, its top edge lit, a rivet
+                    // in each corner of a large one, the plate a little darker down its face
+                    let (sx, sy, sz) = (b.size[0], b.size[1], b.size[2]);
+                    // (the top's and bottom's strip: the top face over the front, the rest drawn as rim)
+                    let (fx, fw, fy, fh) = if y < sz {
+                        (x.checked_sub(sz).filter(|v| *v < sx).unwrap_or(0), sx, y, sz)
+                    } else {
+                        let fx = [(0, sz), (sz, sx), (sz + sx, sz), (2 * sz + sx, sx)].iter().find(|(o, w)| x >= *o && x < o + w).map_or((0, 1), |(o, w)| (x - o, *w));
+                        (fx.0, fx.1, y - sz, sy)
+                    };
+                    let rim = fx == 0 || fx + 1 >= fw || fy + 1 == fh;
+                    let rivet = fw >= 5 && fh >= 5 && (fx == 1 || fx + 2 == fw) && (fy == 1 || fy + 2 == fh);
+                    if rivet {
+                        1.25
+                    } else if fy == 0 && y >= sz {
+                        1.18
+                    } else if rim {
+                        0.68
+                    } else {
+                        1.0 - 0.14 * fy as f32 / fh.max(1) as f32 + n as f32 * 0.012
+                    }
                 } else if stuff > 2 {
                     // sheet metal, a darker seam near each end
                     let y = y.saturating_sub(b.size[2]);

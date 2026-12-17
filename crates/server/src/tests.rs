@@ -4444,6 +4444,13 @@ fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
     let back = Server::from_save(old, channel().1);
     let got = &back.absent["ape"].slots;
     assert!(got.len() == items::SLOTS && got[items::ARMOUR_AT] == Some(Stack::new(ITEMS.named("copper chestplate").unwrap(), 1)) && got[items::WEAR_AT + 1].is_none() && got[items::OFFHAND].is_some(), "{got:?}");
+    // and from before the helmet's and boots' own (ADR 0481): a helmet worn in the cap's slot moves to its own
+    let mut old = s.snapshot();
+    old.players[0].slots.truncate(items::ARMOUR_AT + 2);
+    old.players[0].slots[items::WEAR_AT] = Some(Stack::new(ITEMS.named("iron helmet").unwrap(), 1));
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert!(got.len() == items::SLOTS && got[items::ARMOUR_AT + 2] == Some(Stack::new(ITEMS.named("iron helmet").unwrap(), 1)) && got[items::WEAR_AT].is_none(), "{got:?}");
 }
 
 /// ADR 0211: `Hit` with the flint pick kills a hare in one blow, its meat laid in a pile, the ledger exact and

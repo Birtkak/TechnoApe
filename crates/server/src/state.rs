@@ -435,9 +435,10 @@ impl Server {
         }
         // a save from before the clothes (ADR 0298): none worn; from before the offhand (ADR 0321): nothing in it
         // from before the armour's slots (ADR 0479): a chest plate or leggings worn in the clothes' slot moves to its own
-        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND, items::ARMOUR_AT].contains(&p.slots.len())) {
+        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND, items::ARMOUR_AT, items::ARMOUR_AT + 2].contains(&p.slots.len())) {
             p.slots.resize(items::SLOTS, None);
-            for k in [1, 2] {
+            // (and a helmet or armoured boots from before their own, ADR 0481)
+            for k in 0..4 {
                 let to = p.slots[items::WEAR_AT + k].and_then(|s| items::worn_at(s.item)).filter(|&to| to >= items::ARMOUR_AT);
                 if let Some(to) = to {
                     p.slots[to] = p.slots[items::WEAR_AT + k].take();

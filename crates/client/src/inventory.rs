@@ -383,8 +383,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             // (the developer, 2026-12-09: down the grid's side they were not seen; bugs/2026-11-26_14-45-38,
             // bugs/2026-12-08_21-01-40 and ADR 0321 put them in creative)
             l.ape = [x0, ct + HEAD, APE_W, APE_H];
-            // the offhand under the ape and the stats beside it, with its heading
-            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0, ct + HEAD + APE_H + 30.0, SIZE, SIZE]));
+            // the offhand under the ape beside the pack, the stats under them
+            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0 + step, ct + HEAD + APE_H + 30.0, SIZE, SIZE]));
             // the categories: a row each down the grid's left (the developer, 2026-12-09: bare icons over the grid
             // were "not the best")
             let sx = x0 + APE_W + SEP;
@@ -431,15 +431,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             (hx, hot_y) = (x0, under + rows_h + HEAD);
         }
     }
-    // what is worn round the ape (ADR 0298, 0479; the developer's picture, 2026-12-17): the clothes down its left, head to feet; the
-    // pack, then the chest plate and leggings level with the shirt and trousers, down its right
+    // what is worn round the ape (ADR 0298, 0479, 0481; the developer's picture, 2026-12-17): the clothes down its left, head to feet,
+    // the armour down its right level with what it goes over; the pack under the ape
     if l.ape[2] > 0.0 {
         let right = x0 + APE_W - SIZE;
         for k in 0..items::WEAR.len() {
-            let (x, row) = if k < 4 { (x0, k) } else { (right, k - 3) };
+            let (x, row) = if k < 4 { (x0, k) } else { (right, [1, 2, 0, 3][k - 4]) };
             l.spots.push((Holder::Ape, items::wear_slot(k) as u16, [x, l.ape[1] + row as f32 * step, SIZE, SIZE]));
         }
-        l.spots.push((Holder::Ape, items::WORN as u16, [right, l.ape[1], SIZE, SIZE]));
+        l.spots.push((Holder::Ape, items::WORN as u16, [x0, l.ape[1] + l.ape[3] + 30.0, SIZE, SIZE]));
     }
     if screen != Screen::Creative {
         for k in 0..open.saturating_sub(items::ROWS_AT) {
@@ -779,9 +779,11 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the offhand (ADR 0321)");
             assert_eq!(clothes.len(), if matches!(screen, Screen::Inventory | Screen::Creative) { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
-                // round the ape (ADR 0479): every worn slot and the pack's inside its box, in a column at either side, the figure's middle clear
+                // round the ape (ADR 0479, 0481): every worn slot inside its box, in a column at either side, the figure's middle clear; the
+                // pack's under it
                 let mid = l.ape[0] + l.ape[2] / 2.0;
-                assert!(clothes.iter().chain([&wb]).all(|c| within(l.ape, *c) && (c[0] + c[2] < mid - 40.0 || c[0] > mid + 40.0)), "{at}: {clothes:?} {wb:?}");
+                assert!(clothes.iter().all(|c| within(l.ape, *c) && (c[0] + c[2] < mid - 40.0 || c[0] > mid + 40.0)), "{at}: {clothes:?}");
+                assert!(wb[1] >= l.ape[1] + l.ape[3] + 18.0, "{at}: the pack {wb:?} under the ape");
             }
             if block {
                 assert!(l.craft[1] + l.craft[3] <= l.rows[1] - HEAD, "{at}: the block's part over the pack's rows");
@@ -2252,9 +2254,13 @@ impl App {
                 let max = engine::vitals::MAX;
                 lines.extend([(format!("Health  {}/{max}", self.vitals.0), hud::HEALTH), (format!("Hunger  {}/{max}", self.vitals.1), hud::HUNGER)]);
             }
-            let x = if self.screen() == Screen::Creative { a[0] + SIZE + 14.0 } else { a[0] };
+            // (beside the pack in the inventory, under the pack and the offhand in creative)
+            let (x, y) = if self.screen() == Screen::Creative { (a[0], a[1] + a[3] + 30.0 + SIZE + 14.0) } else { (a[0] + SIZE + 14.0, a[1] + a[3] + 26.0) };
             for (k, (t, c)) in lines.iter().enumerate() {
-                p.text_px(x, a[1] + a[3] + 16.0 + 22.0 * k as f32, t, *c, small);
+                p.text_px(x, y + 22.0 * k as f32, t, *c, small);
+            }
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
+                head(p, wb[0], wb[1], "Pack");
             }
         }
         // the inventory's own parts: the pile, the worn slot with health and hunger
@@ -3255,20 +3261,23 @@ fn pages(p: &mut hud::Paint, b: [[f32; 4]; 2], n: &str, pointer: (f32, f32)) {
     p.text_px(mid - n.len() as f32 * hud::ADV * CARD_PX / 2.0, b[0][1] + (b[0][3] - 8.0 * CARD_PX) / 2.0, n, [0.55, 0.62, 0.7, 0.9], CARD_PX);
 }
 
-/// The outline an empty worn slot shows (ADR 0479), by its slot: the cap, shirt, trousers, boots, chest plate, leggings, or the pack.
+/// The outline an empty worn slot shows (ADR 0479), by its slot: `items::WEAR`'s parts (cap, shirt, trousers, boots, chest plate,
+/// leggings, helmet, armoured boots), or the pack.
 fn worn_icon(slot: usize) -> Option<usize> {
-    (0..items::WEAR.len()).find(|&k| items::wear_slot(k) == slot).or((slot == items::WORN).then_some(6))
+    (0..items::WEAR.len()).find(|&k| items::wear_slot(k) == slot).or((slot == items::WORN).then_some(8))
 }
 
 /// Outline `k` of `worn_icon`, ten by ten cells of the UI's cyan, faint, in the middle of slot `b`.
 fn pictogram(p: &mut hud::Paint, b: [f32; 4], k: usize) {
-    const ICONS: [[&str; 9]; 7] = [
+    const ICONS: [[&str; 9]; 9] = [
         ["..........", "...####...", "..######..", "..######..", ".########.", "##########", "..........", "..........", ".........."],
         ["...#..#...", ".###..###.", "##########", "##.####.##", "#..####..#", "...####...", "...####...", "...####...", ".........."],
         ["..######..", "..######..", "..##..##..", "..##..##..", "..##..##..", "..##..##..", "..##..##..", ".###..###.", ".........."],
         ["..##..##..", "..##..##..", "..##..##..", "..##..##..", ".###.###..", "####.####.", "####.####.", "..........", ".........."],
         [".##....##.", ".########.", "##########", "#.##..##.#", "#.######.#", "..######..", "..#.##.#..", "...####...", ".........."],
         [".########.", ".########.", ".###..###.", ".#.#..#.#.", ".###..###.", ".#.#..#.#.", ".###..###.", ".###..###.", ".........."],
+        ["...####...", "..######..", ".########.", ".##.##.##.", ".#..##..#.", ".#..##..#.", ".#......#.", "..........", ".........."],
+        ["..........", ".###..###.", ".#.#..#.#.", ".###..###.", ".#.#..#.#.", "####.####.", "####.####.", "#.##.#.##.", ".........."],
         ["...####...", "..#....#..", ".########.", ".#......#.", ".#.####.#.", ".#.#..#.#.", ".#.####.#.", ".########.", ".........."],
     ];
     let c = 3.0;
