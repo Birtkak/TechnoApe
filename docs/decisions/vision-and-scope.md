@@ -169,6 +169,17 @@ Replaces: 0301's three ages and its hours (orbit in roughly 10 to 15, the Steam 
 Open: what the Compute age holds besides its first pool; what the screen shows; the journal's fourth tab
 (`data/journal.toml` knows `steam`, `electric`, `space`).
 
+### Power limits the whole game; works take several inputs and give several outputs [0488, 2026-12-17]
+The developer's calls, on the first look at the Electric age. **Power is the limiting factor through the whole
+game:** a machine that asks more than one source gives is answered by building more sources, never by making the
+machine ask less (the arc furnace's 20 kW stays; one turbine's 15 kW does not run it). **Works with several inputs
+and several outputs will be used a lot,** so the work rows and the machines' windows take them (roasted galena gives
+its lead and its acid). Also decided: chemistry (plastic, acid) runs in a powered chemistry machine, not in any
+fire; the electrolyser runs on power; a chip may be bonded with aluminium wire as well as gold; the mining drill
+stops when what it digs has nowhere to go; the sorter sorts as a stack crosses its middle; the electric motor
+stands upright for a vertical shaft.
+Alternatives rejected: a powered furnace that works slowly on a part share (power would stop being the limit).
+
 ### Loose ends closed: no fine cells, one electricity, bots only, shared surveys [0303, 2026-11-30]
 The developer's calls. **Fine cells are removed** from the vision and the plan: what breaks loose is a rigid
 body (0226); the built chips and loose blocks stay. **Electricity is one logic**, with no voltage tiers.
