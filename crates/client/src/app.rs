@@ -543,6 +543,8 @@ pub(crate) struct App {
     pub(crate) glass: f64,
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
     pub(crate) scope: Option<crate::play::Scope>,
+    /// The star telescope looked through ([draft], `telescope::Mount`).
+    pub(crate) mount: Option<crate::telescope::Mount>,
     pub(crate) watch_sent: Option<DVec3>,
     /// The dev laser's and heat gun's powers and beam (`devtools`).
     pub(crate) dev: crate::devtools::Dev,

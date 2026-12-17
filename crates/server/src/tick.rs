@@ -667,6 +667,7 @@ impl Server {
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
         // ADR 0338), else dug now; one long past its foreseen tick has flown off
+        self.sky_falls();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -681,6 +682,11 @@ impl Server {
         });
         for (hit, prev, m, foreseen) in struck {
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
+            // a fall that came by itself: told to who saw it, where (`tell_fall`)
+            let at = foreseen.map_or(hit, |f| f.0);
+            if self.quiet_at(at) {
+                self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
+            }
         }
         // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
         let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();

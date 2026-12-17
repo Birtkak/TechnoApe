@@ -84,6 +84,17 @@ freeze = { at = 232.0, into = "tin" }
 heat = { pour = 300.0, capacity = 230.0, latent = 60200.0, conduct = 30.0, emissivity = 0.07 }
 reacts = [{ with = "water", gives = ["tin", "steam"], heat = 0.0 }]
 
+# nickel ([draft] the meteorite falls): its melting point 1455 C, latent heat 297 kJ/kg, liquid 7810 kg/m3
+[[fluid]]
+name = "molten nickel"
+density = 7810.0
+viscosity = 5
+colour = [1.0, 0.82, 0.55]
+light = [3.0, 1.5, 0.5]
+freeze = { at = 1455.0, into = "nickel" }
+heat = { pour = 1500.0, capacity = 440.0, latent = 297000.0, conduct = 60.0, emissivity = 0.3 }
+reacts = [{ with = "water", gives = ["nickel", "steam"], heat = 0.0 }]
+
 [[fluid]]
 name = "molten bronze"
 density = 7800.0

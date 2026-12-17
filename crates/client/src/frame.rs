@@ -225,7 +225,11 @@ impl App {
             // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
             // the mouse turns as much slower
             // (and when a menu opens: the button's release goes to the menu, bugs' review)
-            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            // (a star telescope used holds the look without a button, `telescope`)
+            if self.mount_gone() {
+                self.mount = None;
+            }
+            self.looking = (self.looking && self.telescope_in_hand() || self.mount.is_some()) && self.menu.is_none();
             let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
             // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)

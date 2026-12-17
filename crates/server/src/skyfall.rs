@@ -1,0 +1,82 @@
+//! Meteorite falls ([draft] the meteorite falls; `engine::meteorites`): the home's, from the seed and the clock, sent as
+//! `/meteor`'s are (`launch_meteor`), never near a home or a base, and told to whoever saw one.
+use super::*;
+use engine::meteorites as mf;
+
+/// A fall's strike is quiet within this many metres of where it was foreseen (`quiet_at`).
+const QUIET_M: f64 = 32.0;
+
+impl Server {
+    /// This tick's fall, if the clock's step since the last tick crossed a slot's moment: the slot's first place on land
+    /// clear of every home and base by `CLEAR_M` (`bases`), coming from `COMING_S` out. None while four meteorites fly.
+    pub(super) fn sky_falls(&mut self) {
+        let tick = self.tick;
+        self.quiet.retain(|q| q.1 > tick);
+        let t1 = self.world.time;
+        let t0 = self.fall_t.replace(t1).unwrap_or(t1);
+        let Some(per) = mf::slot_s(self.world.rows[0].falls, self.world.bodies[0].year) else { return };
+        let Some(k) = mf::due(self.seed, t0, t1, per) else { return };
+        if self.meteors.len() >= 4 {
+            return;
+        }
+        let keep = self.bases();
+        for n in 0..mf::TRIES {
+            let f = mf::fall(self.seed, k, per, n);
+            let b = &self.world.bodies[0];
+            let (c, top) = (b.centre, b.centre + f.dir * (b.radius + 3000.0));
+            let Some((hit, _)) = edit::aim(&self.world, top, -f.dir, 6000.0) else { continue };
+            let p = self.world.block_centre(hit);
+            // (a sea slows it to a sink on its floor, nothing found: falls on land alone are made)
+            if !mf::clear(p, &keep) || self.world.fluid_surface(p + (p - c).normalize()).is_some() {
+                continue;
+            }
+            let (north, east) = mf::north_east((p - c).normalize());
+            let flat = north * f.heading.cos() + east * f.heading.sin();
+            if let Ok((hit, s, _, _, secs)) = self.launch_meteor(hit, flat, f.strike, mf::COMING_S) {
+                self.quiet.push((hit, tick + ((mf::COMING_S + 90.0) * TICK_HZ) as u64));
+                // (`/fall`'s asker: where, by the chat's place, which /goto takes)
+                if let Some(cl) = self.fall_asker.take().and_then(|id| self.clients.iter().find(|cl| cl.player.id == id)) {
+                    let at = self.world.block_centre(hit) - c;
+                    cl.link.send(ToClient::Chat(format!(
+                        "a meteorite of {:.1} m at {:.0} m/s will land in {secs:.0} s at {:.0},{:.0},{:.0}, {} of you",
+                        s.size,
+                        s.speed,
+                        at.x,
+                        at.y,
+                        at.z,
+                        mf::way(c, cl.phys.pos, self.world.block_centre(hit))
+                    )));
+                }
+                return;
+            }
+        }
+    }
+
+    /// Where a fall must not come down, on the home: every player's home (bed), here or away, and the base blocks the
+    /// server keeps: chests, furnaces and benches with their slots, and farmland's crops.
+    /// shortcut: a base of other blocks alone (walls, pipes, cables, machines without slots) is not seen.
+    fn bases(&self) -> Vec<DVec3> {
+        let homes = self.clients.iter().filter_map(|c| c.marks.home).chain(self.absent.values().filter_map(|p| p.marks.home));
+        let kept = self.chests.keys().chain(self.furnaces.keys()).chain(self.crops.iter()).map(|k| unkey(*k));
+        homes.chain(kept).filter(|b| b.body == 0).map(|b| self.world.block_centre(b)).collect()
+    }
+
+    /// Whether cell `hit` is where a fall that came by itself strikes: its numbers are not said to everyone.
+    pub(super) fn quiet_at(&self, hit: Block) -> bool {
+        let at = self.world.block_centre(hit);
+        self.quiet.iter().any(|q| q.0.body == hit.body && self.world.block_centre(q.0).distance(at) < QUIET_M)
+    }
+
+    /// A fall struck at cell `hit`, `streak` the point of its path `STREAK_S` before: each player on that body within
+    /// `events::ERUPT_SEEN` who had it over the horizon is told where it fell from where it stands, roughly.
+    pub(super) fn tell_fall(&self, hit: Block, streak: DVec3) {
+        let i = hit.body as usize;
+        let (c, at) = (self.world.bodies[i].centre, self.world.block_centre(hit));
+        for cl in self.clients.iter().filter(|cl| self.world.frame_at(cl.phys.pos) == i) {
+            let eye = cl.phys.pos + phys::up(&self.world, cl.phys.pos) * phys::EYE;
+            if eye.distance(at) <= engine::events::ERUPT_SEEN && mf::seen(c, eye, streak) {
+                cl.link.send(ToClient::Chat(format!("a meteorite fell {} of you", mf::way(c, eye, at))));
+            }
+        }
+    }
+}

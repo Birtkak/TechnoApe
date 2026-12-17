@@ -800,6 +800,22 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
+### The star telescope [draft, 2026-12-17]
+The `star telescope` (block 1100, its model by `tools/paint_sky.py`): a bronze refractor on a wooden tripod, the Steam Age's (glass and
+bronze are the Steam Age's own, and the sky is there from the first night): glass, three bronze ingots and two sticks at the workbench.
+Its row's `window = "telescope"` (one of `blocks::WINDOWS`) is no window: the place button puts the view through it, the
+client's alone (the server is not told), with the handheld telescope's narrow zoom held without a button, 16x at first, the wheel 2x
+to 64x, the mouse aiming at the zoomed speed; the place button again, Esc, or a step 3 m away leaves it. Through it is the sky the
+renderer draws, nothing drawn for it: Luna's phases and her face, the sun's eclipses, the stars. The dig button held half a second on
+Luna names her rock province under the reticle and the minerals that form in it on her (`engine::telescope`: the line of sight met
+with her sphere where `World::place` puts her, her map's cell there, `data/minerals.toml`'s kinds of that province and body), so her
+ground is mapped from home before the rocket. A meteorite on its way (`App::meteors`) is boxed where it is, and "will land near
+<way> in <s>" from where the player stands (`meteorites::way`). Luna's map is asked for on the worker when she is not loaded.
+Alternatives rejected: a second camera inside the telescope (the handheld one's zoom is the same view, no renderer change); the
+province named at once (a held half second reads as taking a sighting, and stops a sweep of the mouse naming every province it crosses; longer and the sky, turning 48 times as fast as ours, takes her off the reticle first).
+Open: the view is the ape's eye, not the eyepiece's; the reticle is all there is of the eyepiece (no round mask); Luna's ground is
+named by her sphere, not her relief; a sighting is not kept (on the map, a journal page).
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

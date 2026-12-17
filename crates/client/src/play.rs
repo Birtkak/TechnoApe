@@ -1172,6 +1172,21 @@ impl App {
     /// m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
+            // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
+            // held maps Luna's ground where it looks
+            "R" | "esc" if self.mount.is_some() && self.menu.is_none() => self.mount = None,
+            "L" | "l" if self.mount.is_some() => {
+                if let Some(m) = self.mount.as_mut() {
+                    m.held = (a == "L").then(Instant::now);
+                }
+            }
+            // the star telescope under the feet looked through (off-screen films: `say:/place star telescope` first)
+            "mount" => {
+                let b = self.world.block_at(self.me.pos - phys::up(&self.world, self.me.pos) * 0.5);
+                if self.world.block(b) == BLOCKS.id("star telescope") {
+                    self.mount_use(b);
+                }
+            }
             // a dev tool in hand (ADR draft-dev-tools, `devtools`): either button held fires it, the wheel sets its
             // power, `devpower:<p>` too (off-screen films)
             "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
@@ -3429,6 +3444,8 @@ impl App {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
+            // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
+            crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
             // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
             // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
