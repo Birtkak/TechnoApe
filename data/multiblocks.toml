@@ -25,7 +25,7 @@ heart = "H"
 layers = ["CCC HCC CCC", "CCC CIC CCC", "CCC CCC CCC"]
 guide = [
     "Feed it by pipe, or pour water buckets on its casing (each intake stores one bucket). Use its interface to add fuel and light it with the bow drill.",
-    "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire.",
+    "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire; a steam turbine gives up to 15 kW by wire from the steam itself, which its shaft then lacks.",
     "Boilers side by side or back to back may share the wall between them: build the next one onto it.",
     "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve lets it out in time.",
 ]
