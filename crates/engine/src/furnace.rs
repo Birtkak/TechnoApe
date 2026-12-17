@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn a_machine_runs_only_its_own_works() {
         let e = RECIPES.furnace(crate::blocks::BLOCKS.id("electrolyser")).expect("the electrolyser is a furnace");
-        assert!(e.electric && !bloomery().electric, "the electrolyser needs no oxygen, by its row (ADR 0366 amended)");
+        assert!(e.powered && !bloomery().powered, "the electrolyser is heated by wire and needs no oxygen (ADR 0488)");
         let c = Furnace::default();
         assert!(c.takes(e, &RECIPES, id("water tank")), "water is split in it");
         let fire_works: Vec<&str> = RECIPES.works.iter().filter(|w| w.machine.is_none() && w.heat <= e.top && !w.crucible).map(|w| w.name.as_str()).collect();

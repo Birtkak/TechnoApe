@@ -2504,6 +2504,8 @@ def build(pal, blocks):
         "chip fab": (alu, lambda x, y: board["m"] if (x + y) % 2 else cu["l"]),
         # the board seen through a grille: green, copper lines
         "compute box": (alu, lambda x, y: cu["l"] if y in (1, 4) else board["m"]),
+        # a sight glass on its vessel, amber liquor in it
+        "chemical reactor": (casing_r, lambda x, y: acid["l" if y < 2 else "m"] if 1 <= x <= 4 else None),
     }
     for name, (r, mark) in marks.items():
         tex(name, 1, inlaid(r, mark))

@@ -59,7 +59,7 @@ machines = [
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
     "electric furnace", "electric motor", "sorter", "mining drill",
-    "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box",
+    "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "chemical reactor",
 ]
 
 [[item]]
@@ -1526,3 +1526,11 @@ tip = ["Chips that hold what a computer knows"]
 name = "aluminium case"
 look = "tin"
 tip = ["A light box of aluminium plate"]
+
+# Aluminium wire (ADR 0488): a plate drawn as copper's; a chip may be bonded with it as well as with gold.
+[[item]]
+name = "aluminium wire"
+density = 2700
+mass = 0.5
+look = "tin"
+tip = ["A coil drawn from aluminium plate by a wire drawer", "Bonds chips, as gold does"]

@@ -70,6 +70,13 @@ def make():
     m.box((7, 0, 7), (18, 12, 18), metal("case", None, "tin"))
     m.box((7, 12, 7), (18, 1, 18), metal("lid", None, "tin"))
     w += m.write("tin", "a light metal box", item=0.6)
+    m = Model("aluminium wire")  # copper's coil (paint_clutter's wire) in aluminium's grey
+    for k in range(8):
+        a = pc.math.radians(45 * k)
+        m.box((16 + 7 * pc.math.sin(a) - 3.5, 0.05 * (k % 2), 16 + 7 * pc.math.cos(a) - 2), (7, 4, 4), rock("tin", ("wound", k % 2)), (0, 45 * k, 0), share=f"wound {k % 2}")
+    for k, x in enumerate([6.5, 20.5]):
+        m.box((x, 0, 15), (5, 5, 2), metal(("tie", k), None, "wrought iron"))
+    w += m.write("tin", "a coil of aluminium wire, tied twice", item=0.5)
     return w
 
 
