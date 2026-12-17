@@ -78,6 +78,13 @@ impl Server {
                 }
                 continue;
             }
+            // (on ground less than a hole deep the world's floor ends it: the hole is done there; the review)
+            let d = &self.drills[&k];
+            if d.found.is_none() && d.deep > 0 && self.drill_layer(b, d.deep + 1).is_none() {
+                let found = survey::read(&self.world, b);
+                self.drills.get_mut(&k).unwrap().found = Some(found);
+                continue;
+            }
             let rate = self.shafts.drive(k);
             if rate <= 0.0 || !self.drills_now(b) {
                 continue;
@@ -137,14 +144,21 @@ impl Server {
     pub(super) fn save_finding(&mut self, i: usize, at: Block) {
         let found = self.drills.get(&key(at)).and_then(|d| d.found.clone()).filter(|_| self.at_drill(i, at));
         let Some(f) = found else { return };
-        let f = Finding { by: self.clients[i].player.name.clone(), ..f };
+        // (saved again from another page: the mark someone set stays; the review)
+        let mined = self.findings.iter().any(|o| o.at == f.at && o.mined);
+        let f = Finding { by: self.clients[i].player.name.clone(), mined, ..f };
         self.findings.retain(|o| o.at != f.at);
         self.findings.push(f.clone());
         self.tell_finding(f);
     }
 
-    /// Anyone marks the finding at `at` mined out, or not after all.
-    pub(super) fn mark_mined(&mut self, at: Block, mined: bool) {
+    /// Anyone alive and playing (client i) marks the finding at `at` mined out, or not after all; once a second at most.
+    pub(super) fn mark_mined(&mut self, i: usize, at: Block, mined: bool) {
+        let c = &mut self.clients[i];
+        if c.spectator || c.vitals.dead.is_some() || c.marked.is_some_and(|t| self.tick.saturating_sub(t) < 20) {
+            return;
+        }
+        c.marked = Some(self.tick);
         if let Some(f) = self.findings.iter_mut().find(|f| f.at == at && f.mined != mined) {
             f.mined = mined;
             let f = f.clone();

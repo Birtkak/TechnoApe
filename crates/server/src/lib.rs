@@ -338,6 +338,8 @@ struct Client {
     /// acts on nothing, and no other client is sent it. Not saved: a save keeps where leaving it would put the
     /// player (`saved_in`), so a world where nobody is one saves and hashes as before.
     spectator: bool,
+    /// The tick this client last marked a finding mined out (ADR 0478: once a second at most).
+    marked: Option<u64>,
     /// Where it went into spectator mode: where it lands if its own column has no ground to stand on (`landing`).
     entered: DVec3,
     /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).

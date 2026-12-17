@@ -1865,9 +1865,12 @@ fn a_prospecting_drill_cracks_its_hole_and_finds_the_ore_beside_it() {
     // saved, everyone has it; marked mined out, everyone sees that
     drain(&l[1]);
     s.save_finding(0, at(0, 0, 0));
-    s.mark_mined(at(0, 0, 0), true);
+    s.mark_mined(0, at(0, 0, 0), true);
     let seen: Vec<bool> = drain(&l[1]).into_iter().filter_map(|m| if let ToClient::Findings(v) = m { Some(v[0].mined) } else { None }).collect();
     assert_eq!(seen, [false, true]);
+    // saved again (another page open before the mark), the mark stays (the review)
+    s.save_finding(0, at(0, 0, 0));
+    assert!(s.findings.len() == 1 && s.findings[0].mined);
     // kept beside the save
     let dir = std::env::temp_dir().join(format!("technoape-survey-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
