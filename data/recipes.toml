@@ -436,6 +436,16 @@ fall = 20
 hrr = 150000
 blast = ["bellows", 80]
 
+# The electric furnace ([draft]): no fire; heated by wire (`powered`), its heat heads for its top by the share of its power it
+# gets (data/power.toml), and cools to the air's without. To 1600 C, the blast furnace's, so it runs the same works by heat:
+# iron melts to steel in it. rise and fall the bloomery's (taste defaults).
+[[furnace]]
+block = "electric furnace"
+top = 1600
+rise = 80
+fall = 25
+powered = true
+
 # Fuels (ADR 0414): one item gives `energy` (J), its fire heading for `heat` (C). A fire burns it at its own power
 # (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 15 minutes in the campfire's 40 kW, 8 in the
 # bloomery's and the portable boiler's 75 kW, 4 in the blast furnace's 150 kW, 2 in the steel boiler's 300 kW.
@@ -1760,6 +1770,19 @@ name = "dynamo"
 grid = ["WIW", "ISI", "WIW"]
 key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
 out = ["dynamo", 1]
+
+[[recipe]]
+name = "electric furnace"
+grid = ["PWP", "WBW", "PPP"]
+key = { P = "steel plate", W = "copper wire", B = "bloomery" }
+out = ["electric furnace", 1]
+
+# The electric motor ([draft]): the dynamo's iron and copper wound the other way round its shaft.
+[[recipe]]
+name = "electric motor"
+grid = ["IWI", "WSW", "IWI"]
+key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
+out = ["electric motor", 1]
 
 [[recipe]]
 name = "vacuum pump"

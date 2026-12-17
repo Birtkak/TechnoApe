@@ -2018,6 +2018,20 @@ sit between copper's and iron's with nothing of its own. Defaults (taste):
 - Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
 Not built: a journal entry of their own (copper's stands for armour).
 
+### Electric heat and the electric motor [draft, 2026-12-17]
+The Electric age's first two lines (docs/plans/electric-age.md), on the furnace and shaft code as it is. Defaults (taste):
+- A `[[furnace]]` row with `powered = true` has no fire: no fuel slot, no spark, no air. Its heat heads for `air + (top - air) x
+  share` at its `rise` and `fall`, the share its network gives it (data/power.toml `use`), drawn only while it has work, so it cools
+  to the air's with none. The `electric furnace` (block 870): to 1600 C, the blast furnace's, so iron becomes steel in it with no
+  coke and no bellows; 3000 W; `["PWP", "WBW", "PPP"]` (5 steel plates, 3 copper wire, a bloomery for its lining).
+- The `electric motor` (block 871): a `use` of 1000 W, drawn whenever it is on a network, and an `engine` of data/shafts.toml whose
+  steam is its share: 2400 N m standing to nothing at 1.5 rad/s, 900 W of shaft at 0.75 rad/s (a crusher, the bellows and a
+  conveyor at full rate together). `["IWI", "WSW", "IWI"]` (4 iron plates, 4 copper wire, a wooden shaft).
+- `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
+Alternatives rejected: the motor drawing only while a load on its line works (a lookup of the shaft's network from the power
+step; a motor standing alone on a network is rare).
+Open: the window still shows an empty fuel slot for the electric furnace (the client's `pot`); models for both (part C).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

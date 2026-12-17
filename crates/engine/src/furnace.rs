@@ -153,7 +153,7 @@ impl Furnace {
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if f.driven || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
+        if f.driven || f.powered || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
             return false;
         }
         self.light(f, r, moved);
@@ -175,7 +175,7 @@ impl Furnace {
     /// nothing to work, but in an open fire, which burns for its warmth: ADR 0251); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
     /// air without a fire; the work counts its seconds while the heat is at its own, then takes its input and
     /// gives its output. A driven machine (`FurnaceDef::driven`) has no fire: its work counts `drive` (its shaft's
-    /// share of its full rate, 0..1) of each second; a blown furnace's (`FurnaceDef::blast`) fire burns hotter by that share
+    /// share of its full rate, 0..1) of each second; a powered one's (`FurnaceDef::powered`) heat heads for that share of its top; a blown furnace's (`FurnaceDef::blast`) fire burns hotter by that share
     /// of its blast; every other furnace ignores `drive`. Returns each item it used
     /// (-) or made (+), for the items' ledger.
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32, drive: f32) -> Vec<(u16, i64)> {
@@ -187,11 +187,15 @@ impl Furnace {
         // charcoal burned for nothing when the boiler ran dry
         let next = self.slots[FUEL].and_then(|s| r.fuel(s.item)).map_or(0.0, |x| x.heat);
         let reaches = f.blast.is_none() || want.is_some_and(|w| next + blown >= w.heat);
-        let lights = !f.driven && (want.is_some() || bare(f)) && self.lit() && reaches;
+        let lights = !f.driven && !f.powered && (want.is_some() || bare(f)) && self.lit() && reaches;
         if lights {
             self.light(f, r, &mut moved);
         }
-        if self.burning() {
+        if f.powered {
+            // (no fire: its power's share of the way from the air's heat to its top)
+            let to = AIR_C + (self.top(f) - AIR_C) * drive.clamp(0.0, 1.0);
+            self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
+        } else if self.burning() {
             let to = (self.flame + blown).min(self.top(f));
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
             self.burn = (self.burn - dt).max(0.0);
@@ -259,7 +263,7 @@ pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef) -> bool {
     let now = Furnace { slots: new.to_vec(), ..Furnace::default() };
     // (more of an item, or another item, than lay there: put in)
     let put = |k: usize| new[k].filter(|s| old[k].is_none_or(|o| o.item != s.item || o.n < s.n));
-    new[FUEL].is_none_or(|s| !f.driven && r.fuel(s.item).is_some())
+    new[FUEL].is_none_or(|s| !f.driven && !f.powered && r.fuel(s.item).is_some())
         && new[MOULD].is_none_or(|s| r.mould(s.item))
         && new[CRUCIBLE].is_none_or(|s| Some(s.item) == f.crucible.map(|c| c.0) && s.n == 1)
         && [IN, IN2].iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s.item)))
@@ -884,5 +888,38 @@ mod tests {
         assert!(!fits(&s, &old, &RECIPES, crucible()), "nothing works flint (ADR 0325)");
         s[IN] = Some(Stack::new(id("copper gravel"), 4));
         assert!(fits(&s, &old, &RECIPES, crucible()));
+    }
+
+    /// Electric heat ([draft]): the electric furnace has no fire. Its heat heads for its top by the share of its power it gets
+    /// (`drive`): none, it stays at the air's; half, half way; all, its top, where iron becomes steel. It takes no fuel and no
+    /// spark, and burns nothing.
+    #[test]
+    fn an_electric_furnace_heats_by_its_power_share_and_burns_nothing() {
+        let def = RECIPES.furnace(crate::blocks::BLOCKS.id("electric furnace")).expect("the electric furnace is a furnace");
+        assert!(def.powered && !def.driven && def.top >= 1540.0, "{def:?}");
+        let iron = || {
+            let mut f = Furnace::default();
+            f.slots[IN] = Some(Stack::new(id("iron ingot"), 1));
+            f
+        };
+        let run = |drive: f32| {
+            let mut f = iron();
+            let mut moved = Vec::new();
+            assert!(!f.kindle(def, &RECIPES, &mut moved), "no spark catches in it");
+            for _ in 0..20 * 120 {
+                moved.extend(f.step(def, &RECIPES, 0.05, drive));
+            }
+            (f, moved)
+        };
+        let (cold, moved) = run(0.0);
+        assert!(cold.heat == AIR_C && cold.slots[IN].is_some() && moved.is_empty(), "unpowered: {cold:?}");
+        let (half, _) = run(0.5);
+        assert!((half.heat - (AIR_C + 0.5 * (def.top - AIR_C))).abs() < 1.0 && half.slots[IN].is_some(), "half: {half:?}");
+        let (hot, moved) = run(1.0);
+        assert!(hot.slots[OUT] == Some(Stack::new(id("steel ingot"), 1)) && !hot.burning(), "full: {hot:?}");
+        assert_eq!(moved, vec![(id("iron ingot"), -1), (id("steel ingot"), 1)]);
+        let mut fuelled = iron().slots;
+        fuelled[FUEL] = Some(Stack::new(id("charcoal"), 1));
+        assert!(!fits(&fuelled, &iron().slots, &RECIPES, def), "no fuel goes in");
     }
 }

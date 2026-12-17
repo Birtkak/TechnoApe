@@ -179,6 +179,8 @@ impl Server {
                     Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Rail | Kind::Step { .. } => Now::Shaft,
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
+                    // (an electric motor's its power's share, [draft])
+                    Kind::Engine { .. } if engine::power::MACHINES.of(m).is_some() => Now::Engine { steam: self.elec.share(k) as f64 },
                     Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
                     Kind::Load { speed, .. } => {
                         let share = match RECIPES.furnace(m) {
@@ -212,7 +214,7 @@ impl Server {
         // the parts whose pace changed, set turning or standing too, to everyone
         // (an electric machine at work is told as one, at its clip's own pace)
         changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0).map(|b| (*b, 0)));
-        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b)).map(|b| (b, shaft::LEVEL1)));
+        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b) && !self.shafts.speed.contains_key(&key(*b))).map(|b| (b, shaft::LEVEL1)));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {

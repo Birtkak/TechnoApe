@@ -86,3 +86,17 @@ watts = 2500.0
 block = "vacuum pump"
 kind = "use"
 watts = 100.0
+
+# The electric furnace ([draft]): 3000 W while it has work (taste default; a small induction furnace), its heat heading for its
+# top by the share of this it gets.
+[[machine]]
+block = "electric furnace"
+kind = "use"
+watts = 3000.0
+
+# The electric motor ([draft]): 1000 W (taste default), always drawn while on a network; at its share it turns its shaft as a
+# piston does (data/shafts.toml: about 900 W of shaft at the bellows' 0.75 rad/s).
+[[machine]]
+block = "electric motor"
+kind = "use"
+watts = 1000.0
