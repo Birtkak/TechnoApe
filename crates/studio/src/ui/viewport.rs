@@ -49,7 +49,7 @@ pub enum Scene {
     Checker,
 }
 pub const SCENES: [(Scene, &str, &str); 4] = [
-    (Scene::Grass, "Grass", "On the grass at the spawn, in the open under the sky"),
+    (Scene::Grass, "Grass", "On a flat grass stage, in the open under the sky"),
     (Scene::Cave, "Cave", "In a dark stone room beside a lamp: block light only"),
     (Scene::None, "None", "No background: the thing alone on a plain grey, lit as on the grass at this time"),
     (Scene::Checker, "Checker", "No background, shown as a checkerboard: every edge of the thing stands out"),
@@ -243,13 +243,14 @@ impl Viewport {
         for e in std::fs::read_dir("data/models").into_iter().flatten().flatten() {
             let _ = std::fs::copy(e.path(), std::path::Path::new(DIR).join("models").join(e.file_name()));
         }
-        let _ = std::fs::write(format!("{DIR}/settings.txt"), format!("width={w}\nheight={h}\n"));
+        // a stage, not a world (draft "The Studio's view is a stage"): no clouds and no rain or snow drawn
+        let _ = std::fs::write(format!("{DIR}/settings.txt"), format!("width={w}\nheight={h}\nclouds=off\nrain=off\n"));
         let mut cmd = Command::new(&exe);
-        // the small planet (768 columns, ADR 0021): its bake is seconds, not the 4 km planet's minute, and its world
-        // and stream a fraction (first frame 2.7 s against 11 s, and up under a busy CPU where the 4 km one was not
-        // in 150 s); the view only needs the ground around the spawn. Seed 1: its spawn is open meadow (1337's
-        // small planet stands in a forest). shortcut: a new bake may move the spawn; look at a shot after one
-        cmd.args(["run=view", "planet=768", "seed=1", &format!("settings={DIR}/settings.txt"), "save=0", "record=0", "sound=0", "fx=1", &format!("models={DIR}/models")])
+        // the flat world (ADR 0417: one height of grass, no hill, tree, cave or clutter, made in a moment, no bake) on
+        // the small planet (768 columns, ADR 0021), with no animals (creatures=0) and only the ground near the stand
+        // drawn (k=2, no far horizon): the game's renderer, sky and light round a small stage. proxy=0: the view's own
+        // player stands in the shown thing's cell, and its body's traced shadow fell on it
+        cmd.args(["run=view", "planet=768", "seed=1", "flat=1", "creatures=0", "k=2", "horizon=0", "proxy=0", &format!("settings={DIR}/settings.txt"), "save=0", "record=0", "sound=0", "fx=1", &format!("models={DIR}/models")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
