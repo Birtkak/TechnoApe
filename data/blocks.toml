@@ -5755,13 +5755,14 @@ colour2 = [0.95, 0.45, 0.20]
 pattern = "frame"
 metal = 0.3
 
-# The screen ([draft], data/power.toml): placed touching a Compute Box on a network, it draws 50 W and is `screen lit`; used, it
+# The screen ([draft], data/power.toml): placed facing the look (its turned twins, `turns`; `screen lit`'s keep it), touching a Compute Box on a network, it draws 50 W and is `screen lit`; used, it
 # shows that network's power (made, drawn, stored, the biggest users and sources, ten minutes of history). Dark without power.
 [[block]]
 id = 859
 name = "screen"
 model = "screen"
 window = "screen"
+turns = [902, 903, 904]
 hardness = 2.0
 tool = "pick"
 loose = true
@@ -5777,6 +5778,7 @@ name = "screen lit"
 model = "screen lit"
 drops = "screen"
 window = "screen"
+turns = [905, 906, 907]
 hardness = 2.0
 tool = "pick"
 loose = true

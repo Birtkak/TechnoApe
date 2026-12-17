@@ -1069,3 +1069,33 @@ fn a_far_heater_draws_and_works_but_makes_no_far_air() {
     let near = |p: (engine::liquid::Col, i32)| (p.0.i() - World::col(heater).i()).abs() <= 2 && (p.0.j() - World::col(heater).j()).abs() <= 2;
     assert!(!s.gas.cells().any(|(p, _)| near(p)), "no far gas cells by it");
 }
+
+/// [draft] A screen placed turned (its twins, `turns`): a turned `screen lit` twin is the screen's own 50 W row, and a turned screen
+/// touching a Compute Box lights as the same turn of `screen lit`, reads its network, and goes dark still turned.
+#[test]
+fn a_turned_screen_keeps_its_turn_lit_and_reads_its_network() {
+    let screen_row = engine::power::MACHINES.of(BLOCKS.id("screen")).expect("the screen's row");
+    for k in 1..=3 {
+        let row = engine::power::MACHINES.of(BLOCKS.id(&format!("screen lit {k}"))).expect("a turned lit screen is a machine");
+        assert_eq!((row.block, row.kind), (screen_row.block, screen_row.kind), "screen lit {k}");
+    }
+    let (mut s, _l) = server_with(1);
+    let (_, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |b: Block, k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+    let (cbox, screen) = (down(lamp, 1), down(lamp, 2));
+    let edits = [(cbox, BLOCKS.id("compute box")), (screen, BLOCKS.id("screen 2"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen lit 2"), "lit, still turned");
+    let r = s.screen_reading(screen).expect("a reading");
+    assert!(r.users.iter().any(|u| u.0 == "screen" && u.2 == 50.0), "{:?}", r.users);
+    // the network cut over it: dark, still turned
+    s.world.set_block(cbox, 0);
+    s.note_power(&[(cbox, 0)]);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen 2"), "dark, still turned");
+}

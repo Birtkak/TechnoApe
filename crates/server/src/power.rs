@@ -41,6 +41,19 @@ fn lamp_level(share: f64, n: usize) -> usize {
     }
 }
 
+/// The row a turned twin `m` is a turn of and its quarter turns (a turned screen, [draft]); any other block itself, 0.
+fn turn_of(m: u16) -> (u16, u8) {
+    BLOCKS.get(m).map_or((m, 0), |d| (d.faces.unwrap_or(m), d.turn))
+}
+
+/// Row `base`'s twin turned `k` quarters (itself at 0, or a row with no such twin).
+fn twin_of(base: u16, k: u8) -> u16 {
+    if k == 0 {
+        return base;
+    }
+    BLOCKS.placeable().find(|d| d.faces == Some(base) && d.turn == k).map_or(base, |d| d.id)
+}
+
 /// The block a lamp now `m` (`dark` or one of `lit`) is at `share`: its level's, unless its own level is still within
 /// `HOLD` of the share.
 fn lamp_block(share: f64, m: u16, dark: u16, lit: &[u16]) -> u16 {
@@ -447,7 +460,9 @@ impl Server {
             }
             // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
-                let to = lamp_block(share, m, dark, lit);
+                // (a turned one, a screen: judged as its row, and kept turned)
+                let (base, k) = turn_of(m);
+                let to = twin_of(lamp_block(share, base, dark, lit), k);
                 if to != m {
                     self.world.set_block(b, to);
                     changed.push((b, to));
@@ -635,7 +650,7 @@ impl Server {
     /// What the screen at `at` shows ([draft]): its network's reading at the last step, with its own history; or why nothing: dark
     /// (no power), no Compute Box touching it, or no step yet.
     pub(super) fn screen_reading(&self, at: Block) -> Result<power::Reading, String> {
-        if self.world.block(at) != BLOCKS.id("screen lit") {
+        if turn_of(self.world.block(at)).0 != BLOCKS.id("screen lit") {
             return Err("The screen is dark: it needs power by wire.".into());
         }
         let boxed = BLOCKS.id("compute box");
