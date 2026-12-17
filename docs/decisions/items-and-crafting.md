@@ -800,6 +800,45 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
+### The gravity rail and the gravity train [draft, 2026-12-17]
+The `gravity rail` (blocks 1000 to 1005: straight in two turns and a slope in four; the draft `gravity rail` and `gravity rail slope` models
+of tools/paint_gravity.py; 6 steel ingots round a bronze one make 16): laid and turned as the rail is (ADR 0402), but it turns only to
+gravity rails and has no bend. A cart on it feels the true pull along its way (`World::gravity` dotted with the rail's direction, real
+radial gravity) and loses nothing (no slope constant, no rolling friction, no drag), up to 200 m/s. So a straight tunnel between two points
+of the ground, a chord through the rock stepped to the grid's layers, is a gravity train: let go at one end, a cart falls and coasts up
+to near the far end with no power, in the chord's half period, the same for any chord: pi sqrt(R / g), 44 s on the 4 km Terra and 63 s
+on the 8 km one. Measured (`rail::tests::a_cart_falls_through_a_chord_to_the_far_end`, a 301 m chord 27 m deep through the 531 m test
+planet): 15.6 s against 16.24 s for a bead on the straight chord in the same field (16.34 for a uniform ball), stopping 4 m short of the
+far end (the stepped track's corners); plain rail in the same tunnel stops 101 m short. Age: Electric, a side branch beside the railway
+(steel in bulk is step 3; the long tunnel wants its mining drill).
+Alternatives rejected: real gravity on every rail (the developer's slope feel, `SLOPE`, would change for all of them, and rail's
+friction would still stop the train); a frictionless rail with the slope constant (its time would not be the chord's).
+Open: the gravity rail is lossless by decree (polished and greased, an honest vacuum tube would be the real thing); a cart at 30 m/s
+passes through a player in its way as any cart does; a chord longer than a face's seam is not possible (rails end there).
+
+### The hydrogen balloon [draft, 2026-12-17]
+The `balloon` (block 1007; the draft `balloon` model: a wicker basket, its envelope netted on it, a fill valve and an instrument box;
+5 rubber, 3 plant fibre and a sand): the place button on it with a hydrogen tank in hand (from the electrolyser) fills it, the tank
+given back empty, and the ape stands in its basket (a seat, `rides`, as a cart's). It flies as a rigid body of its envelope cells and
+basket (blocks 1008, 1009; a shell 9 m across) that the solver leaves alone (as ejecta in flight) and `crates/server/src/balloons.rs`
+moves by `engine::balloon`: a zero-pressure envelope of 240 m3, 150 kg dry, 80 kg rider, 10 kg sand. Its lift is the air it puts aside:
+the air's density from the world's isothermal column (`phases::pressure`, its datum's temperature) at the weather's temperature at that
+height; the hydrogen swells until the envelope is full and the overflow leaves by the neck, so it climbs to where a full envelope weighs
+what it carries and levels off: 609 m on a standard air (88 kPa, 1.08 kg/m3), reached at 625 m in the test, some 5 m/s up off
+the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s. The envelope is sized for that: the ape's breath ends at 1,500 m (`AIR_TOP_M`, needs.md), so the ceiling, its ballast let
+go too, stays under it (a 500 m3 one levelled at 3.5 km and its rider choked at 1.5). What it let go past the ceiling is lift lost: it then
+sinks slowly (1 m/s) until ballast is let go (forward key, 1 kg/s), as a real one does. Back vents hydrogen at the crown (0.4 kg/s); emptied, it comes down under its cloth at under 8 m/s. It is dragged by
+the air (a sphere's drag) towards the weather's wind there. Its box tells the rider every 5 s: height, pressure, temperature, air
+density, climb, hydrogen and ballast. Down, with nobody aboard, it packs into its block where its basket stands. From 1 km over the 4 km
+Terra (radius 3.9 km) its horizon is 2.9 km off and bends round you. Age: Electric, after the electrolyser (step 4: hydrogen). Not for the Space age: it climbs no
+higher than the air holds it.
+Alternatives rejected: the column in a pull falling as the distance squared (truer over these small planets, but it holds
+far more air high up than the body's air's mass is reckoned with, `Atmos::new`, and on the 4 km Terra it never thins enough: the
+balloon would leave for space); a hot-air balloon (a burner's fuel, a lower ceiling: hydrogen is what the electrolyser already makes); a seat
+moved with no body (nobody would see the balloon); the solver stepping it (it would have to learn buoyancy in air for one body).
+Open: not saved (a balloon in flight at a save stays a body of cloth where it lies); only the basket meets the ground, the envelope passes
+through hills and trees; the wind is the surface's at any height; no gas leak, no superheat by the sun; a rider jumping out falls.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

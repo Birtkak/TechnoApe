@@ -1181,3 +1181,11 @@ data/models/steel bucket of water 2.toml
 data/models/steel bucket of water 2.png
 data/models/steel bucket of water 3.toml
 data/models/steel bucket of water 3.png
+data/models/gravity rail.toml
+data/models/gravity rail.png
+data/models/gravity rail slope.toml
+data/models/gravity rail slope.png
+data/models/gravimeter.toml
+data/models/gravimeter.png
+data/models/balloon.toml
+data/models/balloon.png

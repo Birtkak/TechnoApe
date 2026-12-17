@@ -18,6 +18,7 @@ macro_rules! println {
 
 pub mod atmos;
 pub mod bake;
+pub mod balloon;
 pub mod prof;
 pub mod biomes;
 pub mod blocks;
@@ -42,6 +43,7 @@ pub mod hydro;
 pub mod fall;
 pub mod fluids;
 pub mod gas;
+pub mod gravimeter;
 pub mod furnace;
 pub mod guides;
 pub mod hand;

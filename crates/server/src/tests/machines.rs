@@ -2744,3 +2744,68 @@ fn a_lift_draws_its_three_kilowatts_only_while_it_rides() {
     assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))), "it rode up");
     assert!(rode > 3000.0, "riding it draws its 3 kW: {rode} J over the ride");
 }
+
+/// The gravimeter ([draft]): the place button on it tells who used it the pull where it stands, against the planet's mean.
+#[test]
+fn a_gravimeter_tells_its_reading() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("gravimeter"));
+    let p = s.world.block_centre(air) + phys::up(&s.world, s.world.block_centre(air)) * 1.0;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    drain(&l[0]);
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().any(|t| t.starts_with("Gravimeter:") && t.contains("mm/s2") && t.contains("mean")), "{said:?}");
+}
+
+/// The hydrogen balloon ([draft]): the place button on the packed balloon without a hydrogen tank says what it needs; with one in hand
+/// it is filled (the tank given back empty), the ape stands in its basket and it climbs, the box telling its height, pressure and
+/// temperature; emptied of gas it comes down, and the ape out, it packs into its block where it stands.
+#[test]
+fn a_balloon_climbs_with_its_rider_and_packs_when_down() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("balloon"));
+    let up = phys::up(&s.world, s.world.block_centre(air));
+    let p = s.world.block_centre(air) + up * 1.0 + (s.world.block_centre(Block { pos: air.pos + glam::IVec3::X, ..air }) - s.world.block_centre(air));
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    s.clients[0].creative = false;
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>();
+    said(&l[0]);
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert!(said(&l[0]).iter().any(|t| t.contains("hydrogen tank")) && s.balloons.is_empty());
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(ITEMS.named("hydrogen tank").unwrap(), 1));
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert_eq!(s.balloons.len(), 1, "filled");
+    assert_eq!(s.clients[0].slots[k].map(|t| t.item), ITEMS.named("empty tank"));
+    assert!(s.clients[0].seat.is_some() && s.world.block(air) == AIR);
+    let h = |s: &Server| (s.clients[0].phys.pos - s.world.block_centre(air)).dot(up);
+    for _ in 0..(10.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    let rose = h(&s);
+    let lines = said(&l[0]);
+    println!("{rose:.1} m in 10 s; {lines:?}");
+    assert!(rose > 40.0 && s.clients[0].seat.is_some(), "it climbs with its rider: {rose}");
+    assert!(lines.iter().any(|t| t.starts_with("Balloon:") && t.contains("kPa") && t.contains(" C,")), "{lines:?}");
+    // emptied, it comes down under its cloth
+    s.balloons[0].flight.gas = 0.0;
+    let mut t = 0;
+    while !s.balloons[0].landed && t < 120 * TICK_HZ as usize {
+        s.tick();
+        t += 1;
+    }
+    assert!(s.balloons[0].landed && h(&s) < 3.0, "down in {} s at {}", t as f64 / TICK_HZ, h(&s));
+    let feet = s.clients[0].phys.pos;
+    let down = s.world.block_at(feet - phys::up(&s.world, feet) * 0.5);
+    s.clients[0].seat = None;
+    s.tick();
+    s.tick();
+    assert!(s.balloons.is_empty() && s.world.rigid.list.is_empty(), "packed");
+    assert_eq!(s.world.block(down), BLOCKS.id("balloon"), "into its block where it came down");
+}

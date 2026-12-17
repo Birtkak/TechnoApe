@@ -701,10 +701,12 @@ impl Server {
         // (out of the world while they step: they read its ground)
         // ejecta too fast for the solver fly by gravity alone (ADR 0350), and are not stepped by it
         self.fly_ejecta(&mut changed);
+        // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
+        self.balloons(&mut changed);
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let flying = &self.flying;
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id)).collect();
+        let (flying, balloons) = (&self.flying, &self.balloons);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }

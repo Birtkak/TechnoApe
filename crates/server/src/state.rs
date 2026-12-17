@@ -174,6 +174,7 @@ impl Server {
             cart_next: 0,
             carts_sent: Vec::new(),
             lifts: Vec::new(),
+            balloons: Vec::new(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),

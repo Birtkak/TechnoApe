@@ -241,6 +241,27 @@ hot-and-cold walk.
   | Elements an answer names | 3 | `ore::PROSPECT_NAMES` |
   | The knock's pitch | 0.85 empty, 1 + 0.12 (band + 1) | `crates/client/src/frame.rs` |
 
+### The gravimeter: prospecting by mass [draft, 2026-12-17]
+The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
+dial and lamp in its hatch, the spring's glass tube on top; steel plates, glass, copper wire and a steel ingot): placed, the place button
+reads the pull where it stands (`engine::gravimeter::read`): the planet's smooth pull there (`World::gravity`, the interior as a sphere)
+and the anomaly of every cell within 48 m, each its density less plain rock's (2,600 kg/m3) under the ground as it formed (its column's
+height) and less nothing over it, pulling as a point mass by the world's own constant (`Interior::k`). The line: the pull to 0.1 mm/s2,
+the mean, the difference to 0.01 mm/s2 and which way the ground pulls most across it. So it is a surveyor's anomaly with the land's
+shape taken out: dense ore reads more, soil, caves and bauxite less, a hill mined away less, a building more. The ores have their real
+densities (a block row's `density`, kg/m3, Handbook of Mineralogy: hematite 5,260, galena 7,500, cassiterite 6,950, chalcopyrite 4,200,
+coal 1,350, ...); `recipes::density_of` takes it, so an ore block weighs its own. Sizes: a 12 x 12 x 4 m body of hematite 20 m under it
+reads +6.1 mm/s2 on the 531 m test planet (6.9 by its excess mass as one point); the world's constant goes as one over the radius, so the
+same body reads about 0.8 mm/s2 on the 4 km Terra and 0.4 on the 8 km one, and a banded iron layer 3 m thick some 5.6 mm/s2 on the 8 km
+Terra under it (less the reach's cut). Soil a few metres thick reads a few mm/s2 less, so a body shows as a change from place to place.
+A read costs some 27 ms (test build) on the server's tick: it is one press. The felt pull leaves the anomalies out (under a thousandth
+of it). Age: Electric, step 3 (ore found by instrument).
+Alternatives rejected: a hand tool read each frame on the client (a 27 ms sum; the client holds the cells only near the surface); the
+anomaly from rock under a level floor at the instrument (hills and valleys within 48 m swamped any ore by 50 mm/s2 and more); the
+physics' own gravity summing cells (a thousandth of the pull, every tick, for nothing felt).
+Open: an arrow on the compass to the strongest pull (the line says it in words); cells over a face's seam are not counted; ore bodies
+deeper than 48 m do not show.
+
 ## Luna's rock and ore
 (also `bodies-and-orbits.md`, `bake-and-landforms.md` for the rock field itself, ADR 0165.)
 - From generation 4 Luna has a rock field and `Body::rock_at` answers there (before 4 it answers `Rock::NONE`).

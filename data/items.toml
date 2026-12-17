@@ -21,7 +21,7 @@
 # planted), the bare shape the blockcutter gives its material.
 hidden = [
     "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "gauge",
-    "ripe carrot", "dead crop", "cut block",
+    "ripe carrot", "dead crop", "cut block", "balloon envelope", "balloon basket",
 ]
 
 [tabs]
@@ -56,9 +56,9 @@ machines = [
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan",
-    "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "dynamo",
+    "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "electric heater", "lift",
+    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "electric heater", "lift", "gravimeter", "balloon",
     "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "chemical reactor", "floodlight", "fridge", "electric oven",
 ]
 

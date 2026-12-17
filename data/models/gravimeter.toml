@@ -1,0 +1,103 @@
+# A draft gravimeter (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted steel case on three levelling feet, a dial and lamp in its hatch, a glass spring tube on top); made by tools/paint_gravity.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 0.0, 3.0]
+size = [4, 1, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 0.9, 4.0]
+size = [2, 4, 2]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 24.0]
+size = [4, 1, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 0.9, 25.0]
+size = [2, 4, 2]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [24.0, 0.0, 24.0]
+size = [4, 1, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.0, 0.9, 25.0]
+size = [2, 4, 2]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [3.0, 4.8, 3.0]
+size = [26, 2, 26]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [6.0, 6.6, 6.0]
+size = [20, 14, 20]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [8.0, 7.6, 5.4]
+size = [16, 12, 1]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [9.5, 9.6, 4.4]
+size = [7, 7, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [18.5, 13.6, 5.0]
+size = [4, 4, 1]
+uv = [16, 34]
+
+[[part.boxes]]
+at = [19.0, 14.1, 4.4]
+size = [3, 3, 1]
+uv = [26, 34]
+
+[[part.boxes]]
+at = [19.0, 9.6, 4.9]
+size = [3, 2, 1]
+uv = [34, 34]
+
+[[part.boxes]]
+at = [12.0, 20.4, 12.0]
+size = [8, 9, 8]
+uv = [42, 34]
+
+[[part.boxes]]
+at = [15.0, 22.5, 15.0]
+size = [2, 5, 2]
+uv = [74, 34]
+
+[[part.boxes]]
+at = [14.0, 21.0, 14.0]
+size = [4, 2, 4]
+uv = [82, 34]
+
+[[part.boxes]]
+at = [11.0, 29.2, 11.0]
+size = [10, 2, 10]
+uv = [98, 34]
+
+[[part.boxes]]
+at = [21.0, 20.4, 8.0]
+size = [4, 1, 4]
+uv = [138, 34]
+
+[[part.boxes]]
+at = [7.5, 20.4, 21.0]
+size = [4, 3, 4]
+uv = [154, 34]

@@ -354,6 +354,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stands you on it there; jump gets off on the way. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, and a chute over it fill it where it stands; a chute under its rail and a conveyor that starts beside it
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
+- What uses the planet's gravity ([draft]): the `gravity rail` (6 steel ingots round a bronze ingot, `["S S", "SBS", "S S"]`, make 16) lies and turns as the rail does, straight or up a
+  block only; a cart on it falls by the true pull and loses nothing, so along a straight tunnel between two points (a chord through the rock, deepest in its middle) a
+  cart let go at one end coasts to near the other with no power in pi sqrt(R / g) (44 s on the 4 km Terra, 63 s on the 8 km one). The `gravimeter` (`["PGP", "WSW", "PPP"]`:
+  steel plates, glass, copper wire, a steel ingot): placed, the place button on it says in chat the pull there, the planet's mean and the difference in mm/s2 (dense ore
+  under it reads more, soil and caves less) and which way the ground pulls most; move it and read again. The `balloon` (`["RRR", "RFR", "FSF"]`: rubber, plant fibre, sand):
+  placed, the place button on it with a `hydrogen tank` in hand fills it (the tank comes back empty) and you stand in its basket; it climbs to where the air holds it (about
+  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; its box says height, pressure and temperature every
+  5 s; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
+  `cargo test -p server --lib -- a_gravimeter_tells a_balloon_climbs`; off-screen (`planet=6144 seed=7`) the balloon
+  `acts="2:say:/give balloon,3:say:/give hydrogen tank,3.5:yaw:180,4:1,5:pitch:-65,6:R,6.2:r,8:2,9:R,9.2:r"`, the gravimeter `acts="1:say:/playmode creative,2:say:/give gravimeter,3:1,4:pitch:-35,5:R,5.2:r,7:R,7.2:r"`.
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
   (`["WIW", "ISI", "WIW"]`: 4 copper wire, 4 iron plates, a wooden shaft) takes 240 W by shaft and gives up to 200 W by wire: about 90 W straight on a portable boiler's
   shaft, 165 W behind one step gear. `copper cable` joins it to what it touches: an `electric lamp` (60 W, full with nearly all of it, dim short of it) and the `vacuum pump`

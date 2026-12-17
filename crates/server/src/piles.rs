@@ -537,6 +537,22 @@ impl Server {
             self.use_lift(i, at);
             return;
         }
+        // the gravimeter ([draft]): its reading where it stands, to who used it
+        let name = BLOCKS.get(self.world.block(at)).map(|d| d.name.as_str());
+        if name == Some(engine::gravimeter::NAME) {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                let p = self.world.block_centre(at);
+                let line = engine::gravimeter::read(&self.world, at).line(p - self.world.bodies[at.body as usize].centre, phys::up(&self.world, p));
+                c.link.send(ToClient::Chat(line));
+            }
+            return;
+        }
+        // the packed balloon ([draft]): filled from the hydrogen tank in hand and boarded
+        if name == Some("balloon") {
+            self.use_balloon(i, at, changed);
+            return;
+        }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);
