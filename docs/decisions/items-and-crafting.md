@@ -839,6 +839,35 @@ moved with no body (nobody would see the balloon); the solver stepping it (it wo
 Open: not saved (a balloon in flight at a save stays a body of cloth where it lies); only the basket meets the ground, the envelope passes
 through hills and trees; the wind is the surface's at any height; no gas leak, no superheat by the sun; a rider jumping out falls.
 
+### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [0500, 2026-12-17]
+- A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
+  there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
+  machine beside the base: no ride ("no power at its shaft's foot"). A share under one (a brown-out) holds the car where it is
+  until power comes back. The car itself draws only its standby, for its light. The base is the foot rather than the cell the lift
+  was placed in so there is nothing to keep or save.
+- **A call:** the place button on the car or on a cell of its shaft (`phys::lift_car`: the first cell not air over or under an air
+  cell, if a car) rides it when the player stands on it, else calls it, empty, to the stop at the player's floor (the shaft cell
+  under its feet or at them, beside a floor or at an end). The client aims into a shaft only with nothing that places in hand. A
+  player stepping on an empty car under way and using it takes it on.
+- **A load:** a ride is not saved; each saved car not at a stop sets off, empty, to its next stop as the save loads (the smaller
+  change: no save format change). Its rider loads standing on it.
+- **A full bucket's slot picture** is tinted by its fluid: the pixels of the model's part named `water` times the fluid's
+  `colour` over water's (data/fluids.toml), so water is unchanged; every bucket's picture, a steel one's full model too, looks
+  down into its mouth. The model in hand and in a pile is not tinted: a model's pieces carry no colour of their own to the GPU
+  (`Piece` holds a transform and flag words), so a tint there means a new per-piece colour and a shader change, not this round.
+- **`/give <bucket> of <fluid> [n]`** gives that bucket holding a block of the fluid at its pour heat: a check's way to a lava
+  or an oil bucket.
+- **A car's light** is its base's network: lit while the network its ride draws on gives power, whatever its own cell touches.
+- **A lift ends** when its car is dug; an empty car that has waited 30 s (a brown-out, no network at its base, a player in its
+  way) gives up and stands where it is. A ride never draws on the car's own network, and a riding car is listed once on a
+  screen, by its ride. An empty car going on after a load takes a player whose feet are in it (one saved riding it) as its rider.
+- **Every rider's car** is drawn under its feet at their height over its floor, another player's (its figure eased between
+  rosters) as this client's own, so no one sees a car step a cell at a time.
+- **The recipe viewer** shows a work's third input and up to three outputs; it is found from any of its outputs and its third
+  input. Only a row of several outputs makes room for them (its text wraps).
+Replaces: 0496's "the cell it rides through draws", its brown-out and its open "a ride under way is not saved; a call from another floor".
+Open: a bucket in hand or in a pile shows water's colour whatever it holds.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and
@@ -2223,6 +2252,35 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
   keeps it a furnace.
 Open: the switch and breaker are cubes that do not turn to a wall; the heater's warmth reaches the room only through the near
 gas, which follows players (`KEEP`, 40 m).
+
+### Switches and breakers face their wall; a turned twin is its own row [0499, 2026-12-18]
+Context: placed, the switch and the circuit breaker did not turn to the wall. Decision: their four rows (`switch`,
+`switch off`, `circuit breaker`, `circuit breaker tripped`) have `turns` (ids 890-901), placed facing the look; switching and
+tripping keep the turn (`server::power` trips into the tripped row of the same turn). `Def::upright()` resolves a twin made
+by `turns` through `faces` (the row it is a turn of) before `alike` and `drops`: before, a turned `switch off` resolved
+through its `drops` to the closed switch and still conducted. Rows the file turns itself are unchanged.
+
+### The Compute Box's screen: the base's power on a panel [0498, 2026-12-18]
+Context: the developer wants to see the base's power use from a screen on the Compute Box. Decision:
+- `screen` (block 859; `screen lit` 860 while its network gives power) is a `use` row of 50 W with `lit`, and the `compute box`
+  is now a `use` row of 30 W (data/power.toml): a screen touching the box is one network node with it. Crafted at the
+  workbench `["SGS", "SBS", "SWS"]`: steel plate, a glass pane, a circuit board, copper wire. Its block's `window = "screen"`.
+  It is placed facing the look (`turns`: `screen 1`-`3` 902-904, `screen lit 1`-`3` 905-907); lit or dark it keeps its turn
+  (`server::power`'s lamps judge a twin as its row, `faces`, and put back the same turn).
+- Each power step keeps a `power::Reading` per network (`server::power`): made and drawn (the machines' use and the cables'
+  loss) at the last sub-step, W; its stores' energy, room and what goes into them (out: less than 0); the five biggest users
+  and sources by block name, summed over machines of one name (`power::top`; a dynamo's power at the share asked, a panel's
+  at its last look). Each screen keeps its own history, a sample of made and drawn every 5 s, the last 120 (ten minutes).
+- A right click on a screen opens its panel: `ToClient::Screen { at, open, reading }` (PROTOCOL 0x7A_0018), `open` on the
+  reply to the `Use`, then once a second while the player is within reach; the client's `Menu::Screen` draws the sections
+  in the F3 overlay's glass style (`hud::screen`), Back or Esc closes it (`ToServer::Close`). A reading is refused in words:
+  dark (no power), no Compute Box touching it, or no step yet.
+- The electric heater far from every player (past the near gas's `KEEP`) draws its 2 kW and is told working as near; its
+  heat goes nowhere there, as a fire's breath far off, since the near gas keeps no cells far from players.
+Alternatives rejected: a screen that reads every network of the base (needs a notion of "the base"); the history in the
+network (it is built again on every edit, the history would be lost).
+Open: the panel's history is lost when the screen is moved or the server
+restarts (not saved).
 
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).

@@ -949,6 +949,39 @@ fn a_breaker_trips_past_its_rating_and_parts_the_network() {
     }
 }
 
+/// [draft] A breaker turned to face its wall trips into the tripped breaker turned the same way, and resets into its own turn.
+#[test]
+fn a_turned_breaker_trips_and_resets_facing_its_wall() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker 2"), (2, 0, 0, "bus bar")];
+    put.extend((0..400).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 5.0);
+    let now = s.world.block(b[3]);
+    assert_eq!(now, BLOCKS.id("circuit breaker tripped 2"), "tripped, still facing its wall: {}", BLOCKS.get(now).unwrap().name);
+    assert_eq!(BLOCKS.get(now).unwrap().opens, Some(BLOCKS.id("circuit breaker 2")), "reset by a use, the same way");
+    // and the circuit is parted: the tripped twin conducts no more than the tripped row, also once its cell is noted
+    // again as a load notes it (the review: it was taken for the closed breaker, the lamps past it drew in it)
+    s.note_power(&[(b[3], now)]);
+    let drawn = s.power_ledger().drawn;
+    wait(&mut s, 3.0);
+    assert!(b[5..].iter().all(|x| s.world.block(*x) == BLOCKS.id("electric lamp")), "the lamps past it dark");
+    assert!(s.power_ledger().drawn - drawn < 1.0, "parted: {} J drawn past a tripped breaker", s.power_ledger().drawn - drawn);
+}
+
+/// [draft] A switch turned to its wall and open parts the circuit like the open switch: its lamps stay dark and draw nothing.
+#[test]
+fn a_turned_open_switch_parts_the_circuit() {
+    for (sw, lit) in [("switch off 1", false), ("switch 1", true)] {
+        let (mut s, l) = server_with(1);
+        let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, sw), (2, 0, 0, "electric lamp")];
+        let b = machines_at(&mut s, &l[0], &put);
+        wait(&mut s, 3.0);
+        let on = s.world.block(b[2]) != BLOCKS.id("electric lamp");
+        assert_eq!((on, s.power_ledger().drawn > 1.0), (lit, lit), "{sw}");
+    }
+}
+
 /// [draft] The electric heater: on a charged flywheel it draws its 2 kW and warms the air beside it, and is told working
 /// (its light); with no power it warms nothing.
 #[test]
@@ -1007,4 +1040,114 @@ fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
         let want = if trips { "circuit breaker tripped" } else { "circuit breaker" };
         assert_eq!(s.world.block(b[0]), BLOCKS.id(want), "{n} lamps a side");
     }
+}
+
+/// [draft] The screen: on a tracker, a charged flywheel, a lamp, a Compute Box, the screen and an electric heater, its reading is
+/// what the network made (the tracker, its one source) and drew (heater 2 kW, lamp 60 W, screen 50 W, box 30 W, the biggest first),
+/// the flywheel's charge running down by the difference, and a sample of history every 5 s. Without the Compute Box beside it it
+/// says so; without power it is dark and says that.
+#[test]
+fn a_screen_on_a_compute_box_reads_its_network() {
+    let (mut s, _l) = server_with(1);
+    let (panel, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |b: Block, k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+    let (cbox, screen, heater) = (down(lamp, 1), down(lamp, 2), down(lamp, 3));
+    let edits = [(cbox, BLOCKS.id("compute box")), (screen, BLOCKS.id("screen")), (heater, BLOCKS.id("electric heater"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    wait(&mut s, 11.0);
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen lit"));
+    let r = s.screen_reading(screen).expect("a reading");
+    let names: Vec<(&str, u16, f32)> = r.users.iter().map(|(n, k, w)| (n.as_str(), *k, *w)).collect();
+    assert_eq!(names, [("electric heater", 1, 2000.0), ("electric lamp", 1, 60.0), ("screen", 1, 50.0), ("compute box", 1, 30.0)]);
+    assert!((r.drawn - 2140.0).abs() < 1.0, "drawn {}", r.drawn);
+    assert_eq!(r.sources.len(), 1, "{:?}", r.sources);
+    assert_eq!(r.sources[0].0, "solar tracker");
+    assert!(r.made > 50.0 && (r.made - r.sources[0].2).abs() < 1.0, "made {} by {:?}", r.made, r.sources);
+    assert!((r.charging - (r.made - r.drawn)).abs() < 1.0, "the flywheel gives the rest: {} against {}", r.charging, r.made - r.drawn);
+    assert!(r.stored > 8.9e6 && r.stored < 9.0e6 && r.capacity == 9.0e6, "{} of {}", r.stored, r.capacity);
+    assert!((2..=3).contains(&r.history.len()) && r.history.iter().all(|h| (h.1 - 2140.0).abs() < 1.0), "{:?}", r.history);
+    let _ = panel;
+    // the Compute Box taken: the screen says so
+    s.world.set_block(cbox, BLOCKS.id("copper cable"));
+    s.note_power(&[(cbox, BLOCKS.id("copper cable"))]);
+    wait(&mut s, 2.0);
+    assert!(s.screen_reading(screen).unwrap_err().contains("Compute Box"));
+    // the network cut under the lamp: the screen goes dark
+    s.world.set_block(cbox, 0);
+    s.note_power(&[(cbox, 0)]);
+    s.world.set_block(screen, BLOCKS.id("screen lit"));
+    wait(&mut s, 3.0);
+    assert!(s.screen_reading(screen).unwrap_err().contains("dark"), "{:?}", s.screen_reading(screen));
+}
+
+/// [draft] An electric heater far from every player (past the near gas's reach): it still draws its 2 kW and is told working (its
+/// light), but it makes no gas cells there, which the near gas would only give back to the air at rest within the second.
+#[test]
+fn a_far_heater_draws_and_works_but_makes_no_far_air() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric heater")]);
+    let heater = b[1];
+    let up = phys::up(&s.world, s.world.block_centre(heater));
+    let east = up.cross(glam::DVec3::Z).try_normalize().unwrap_or(glam::DVec3::X);
+    let far = s.world.block_centre(heater) + east * 200.0 + up * 50.0;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (far, far.to_array());
+    let used0 = s.power_ledger().used;
+    wait(&mut s, 5.0);
+    assert!(s.power_ledger().used - used0 > 2000.0 * 3.0, "it draws its 2 kW far off");
+    assert!(s.elec.share(key(heater)) > 0.0, "told working");
+    let near = |p: (engine::liquid::Col, i32)| (p.0.i() - World::col(heater).i()).abs() <= 2 && (p.0.j() - World::col(heater).j()).abs() <= 2;
+    assert!(!s.gas.cells().any(|(p, _)| near(p)), "no far gas cells by it");
+}
+
+/// [draft] A screen placed turned (its twins, `turns`): a turned `screen lit` twin is the screen's own 50 W row, and a turned screen
+/// touching a Compute Box lights as the same turn of `screen lit`, reads its network, and goes dark still turned.
+#[test]
+fn a_turned_screen_keeps_its_turn_lit_and_reads_its_network() {
+    let screen_row = engine::power::MACHINES.of(BLOCKS.id("screen")).expect("the screen's row");
+    for k in 1..=3 {
+        let row = engine::power::MACHINES.of(BLOCKS.id(&format!("screen lit {k}"))).expect("a turned lit screen is a machine");
+        assert_eq!((row.block, row.kind), (screen_row.block, screen_row.kind), "screen lit {k}");
+    }
+    let (mut s, _l) = server_with(1);
+    let (_, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |b: Block, k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+    let (cbox, screen) = (down(lamp, 1), down(lamp, 2));
+    let edits = [(cbox, BLOCKS.id("compute box")), (screen, BLOCKS.id("screen 2"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen lit 2"), "lit, still turned");
+    let r = s.screen_reading(screen).expect("a reading");
+    assert!(r.users.iter().any(|u| u.0 == "screen" && u.2 == 50.0), "{:?}", r.users);
+    // the network cut over it: dark, still turned
+    s.world.set_block(cbox, 0);
+    s.note_power(&[(cbox, 0)]);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen 2"), "dark, still turned");
+}
+
+/// [draft] The review: a Compute Box beside a lit screen that is not on the screen's network (here one the networks never took
+/// in) is no Compute Box for it: the screen says so rather than reading.
+#[test]
+fn a_screen_reads_only_with_a_compute_box_on_its_network() {
+    let (mut s, _l) = server_with(1);
+    let (_, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |b: Block, k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+    let screen = down(lamp, 1);
+    s.world.set_block(screen, BLOCKS.id("screen"));
+    s.note_power(&[(screen, BLOCKS.id("screen"))]);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    wait(&mut s, 3.0);
+    // (set, never noted: in no network)
+    s.world.set_block(down(lamp, 2), BLOCKS.id("compute box"));
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen lit"));
+    let r = s.screen_reading(screen);
+    assert!(r.as_ref().is_err_and(|e| e.contains("no Compute Box on this network")), "{r:?}");
 }

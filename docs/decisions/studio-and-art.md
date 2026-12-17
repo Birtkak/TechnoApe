@@ -309,6 +309,19 @@ about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside 
   Studio restarts. `Viewport::delays` grows a value a frame. In the game: frames wait for every chunk to the
   horizon (`frame.rs`), and the view's setup runs on the low-priority workers. Full list: the session's report.
 
+### The Studio's view is a stage, not a world [0497, 2026-12-17]
+The developer: the view "spawns in like a real whole world", with hills, trees, snow, animals and clouds round the
+thing shown. `Viewport::start` now runs the view on the flat world (`flat=1`, ADR 0417: one height of grass, no hill,
+tree, cave, clutter or water; its map made in a moment, no bake) with `creatures=0` (no herds), `k=2 horizon=0` (only
+the ground near the stand drawn: 1,008 chunks and 83 k quads against 2,581 and 2.4 M), `proxy=0` (the view's own
+player stood in the shown cell and its body's traced shadow fell on the thing) and `clouds=off rain=off` in its
+settings. The renderer, sky, sun, shadows and lighting are the game's own; the scenes (Grass, Cave, None, Checker),
+the Fauna pad and the Effects page's effect are unchanged. First frame warm 2.1-5.9 s (2.9 median) before, 2.1-2.5 s
+after; with no bake kept 26.7 s before, 2.1 s after. Only the Studio's arguments changed: `run=view` itself and every
+other run are as they were. Replaces: 0169's meadow background at seed 1's spawn.
+Open: the 2 s left are the game's own start (GPU, shaders, the sway map, the local server); a client-side stage
+without a server would cut more.
+
 ## The Models page
 
 - **Tools** (0135 replaces the voxel tools of 0065): Paint (default), Picker, Pivot, Point. Paint works on the model in the
@@ -574,6 +587,8 @@ shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and t
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
 ## No longer holds
 
+- 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (0497, "The
+  Studio's view is a stage, not a world").
 - 0044's "still to decide" list (texture array, shared renderer code, interface library, file layout, model drawing): decided
   by 0045, 0046, 0047, 0049.
 - 0045's texture array option and its "palette check not in this rule yet": the storage buffer was chosen; `check=1` has

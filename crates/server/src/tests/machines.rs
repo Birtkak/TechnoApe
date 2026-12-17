@@ -2460,6 +2460,11 @@ fn a_lift_carries_its_rider_to_the_next_floor_and_back() {
     l[0].send(ToServer::Use(lift));
     s.tick();
     assert!(s.clients[0].seat.is_none() && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("no power"))));
+    // (its power at the shaft's foot: a charged flywheel under it)
+    let fly = [(at(0, 0, -1), BLOCKS.id("electric flywheel"))];
+    s.world.set_block(fly[0].0, fly[0].1);
+    s.note_power(&fly);
+    s.restore_charges(&[(fly[0].0, 9.0e6)]);
     s.world.set_block(lift, BLOCKS.id("lift lit"));
     l[0].send(ToServer::Use(lift));
     s.tick();
@@ -2502,7 +2507,11 @@ fn a_lift_waits_for_a_player_stops_at_a_block_and_breaks_nothing() {
                 s.world.set_block(at(i, j, k), 0);
             }
         }
-        s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+        // (its power at the shaft's foot: a charged flywheel)
+        let fly = [(at(0, 0, -1), BLOCKS.id("electric flywheel"))];
+        s.world.set_block(fly[0].0, fly[0].1);
+        s.note_power(&fly);
+        s.restore_charges(&[(fly[0].0, 9.0e6)]);
         s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
     };
     let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
@@ -2721,6 +2730,8 @@ fn a_lift_draws_its_three_kilowatts_only_while_it_rides() {
     let lift = at(0, 0, 0);
     let mut put = vec![(lift, BLOCKS.id("lift"))];
     put.extend((0..5).map(|k| (at(-1, 0, k), BLOCKS.id("electric flywheel"))));
+    // (a screen on a Compute Box on the same network, to read the ride listed once)
+    put.extend([(at(-2, 0, 0), BLOCKS.id("compute box")), (at(-2, 0, 1), BLOCKS.id("screen"))]);
     for &(b, m) in &put {
         s.world.set_block(b, m);
     }
@@ -2736,9 +2747,14 @@ fn a_lift_draws_its_three_kilowatts_only_while_it_rides() {
     (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
     l[0].send(ToServer::Use(lift));
     let used1 = s.power_ledger().used;
-    for _ in 0..40 {
+    for t in 0..40 {
         s.tick();
         l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 1] });
+        if t == 25 {
+            let r = s.screen_reading(at(-2, 0, 1)).expect("a reading");
+            let lifts: Vec<_> = r.users.iter().filter(|u| u.0.starts_with("lift")).collect();
+            assert!(lifts.len() == 1 && lifts[0].1 == 1, "the riding lift listed once: {:?}", r.users);
+        }
     }
     let rode = s.power_ledger().used - used1;
     assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))), "it rode up");
@@ -2808,4 +2824,204 @@ fn a_balloon_climbs_with_its_rider_and_packs_when_down() {
     s.tick();
     assert!(s.balloons.is_empty() && s.world.rigid.list.is_empty(), "packed");
     assert_eq!(s.world.block(down), BLOCKS.id("balloon"), "into its block where it came down");
+}
+
+/// [draft] A lift rides on the power at its shaft's foot, its base (the cell it stands in at the bottom), not on the cells it
+/// passes: a car lit by a flywheel beside an upper floor but with nothing at its base does not move; one whose base's store
+/// runs short stops where it is and goes on when power comes back.
+#[test]
+fn a_lift_rides_on_the_power_at_its_base_and_waits_out_a_brown_out() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    for k in 0..10 {
+        for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            s.world.set_block(at(i, j, k), 0);
+        }
+    }
+    s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+    s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
+    let lift_at = |s: &Server| (-1..10).find(|&k| crate::lifts::is_lift(s.world.block(at(0, 0, k))));
+    let put = |s: &mut Server, put: &[(Block, u16)], charge: f64| {
+        for &(b, m) in put {
+            s.world.set_block(b, m);
+        }
+        s.note_power(put);
+        s.restore_charges(&put.iter().map(|p| (p.0, charge)).collect::<Vec<_>>());
+    };
+    let ride = |s: &mut Server, car: Block, secs: usize| {
+        let p = s.world.block_centre(car) + up * 0.5;
+        (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+        l[0].send(ToServer::Use(car));
+        for _ in 0..secs * 20 {
+            s.tick();
+            l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 1] });
+        }
+    };
+    // the car at the upper floor, lit by a flywheel beside it; nothing at the shaft's foot
+    put(&mut s, &[(at(0, 0, 4), BLOCKS.id("lift")), (at(-1, 0, 4), BLOCKS.id("electric flywheel"))], 9.0e6);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(at(0, 0, 4)), BLOCKS.id("lift"), "dark: lit by its base's network, not by the flywheel beside it");
+    drain(&l[0]);
+    ride(&mut s, at(0, 0, 4), 3);
+    assert_eq!(lift_at(&s), Some(4), "no power at its base: it does not move");
+    assert!(s.clients[0].seat.is_none() && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("no power"))), "and says so");
+    // the car at its base, a flywheel beside it with too little for the ride: the car stops on the way and waits
+    put(&mut s, &[(at(-1, 0, 4), 0), (at(0, 0, 4), 0), (at(0, 0, 0), BLOCKS.id("lift")), (at(-1, 0, 0), BLOCKS.id("electric flywheel"))], 1500.0);
+    wait(&mut s, 3.0);
+    ride(&mut s, at(0, 0, 0), 3);
+    let waited = lift_at(&s);
+    assert!(waited.is_some_and(|k| k > 0 && k < 4) && s.clients[0].seat.is_some(), "stopped on the way up, riding: {waited:?}");
+    s.restore_charges(&[(at(-1, 0, 0), 9.0e6)]);
+    for _ in 0..80 {
+        s.tick();
+        l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 1] });
+    }
+    assert!(lift_at(&s) == Some(4) && s.clients[0].seat.is_none(), "and on to the floor with power back: {:?}", lift_at(&s));
+}
+
+/// A lift shaft of `at`'s cells with its power at the foot (a charged flywheel under at(0, 0, 0)), a floor at layer 4.
+fn lift_shaft(s: &mut Server, at: &dyn Fn(i32, i32, i32) -> Block) {
+    for k in 0..10 {
+        for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            s.world.set_block(at(i, j, k), 0);
+        }
+    }
+    let fly = [(at(0, 0, -1), BLOCKS.id("electric flywheel"))];
+    s.world.set_block(fly[0].0, fly[0].1);
+    s.note_power(&fly);
+    s.restore_charges(&[(fly[0].0, 9.0e6)]);
+    s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+}
+
+/// [draft] A lift is called: the place button on its shaft from a floor, the car elsewhere, brings it to that floor empty;
+/// the caller is not moved.
+#[test]
+fn a_lift_is_called_to_the_floor_its_shaft_is_used_from() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 0), BLOCKS.id("lift lit"));
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
+    let feet = s.world.block_centre(at(1, 0, 5)) - up * 0.5;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (feet, feet.to_array());
+    l[0].send(ToServer::Use(at(0, 0, 5)));
+    for _ in 0..60 {
+        s.tick();
+    }
+    assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(s.world.block(at(0, 0, 0))), "the car came up to the floor");
+    assert!(s.clients[0].seat.is_none() && (s.clients[0].phys.pos - feet).length() < 0.3, "the caller stays where it stood");
+}
+
+/// [draft] A lift saved on its way carries on after the load to the next stop, empty.
+#[test]
+fn a_lift_saved_on_its_way_goes_on_to_a_stop_after_a_load() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 2), BLOCKS.id("lift lit"));
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    wait(&mut back, 3.0);
+    assert!(crate::lifts::is_lift(back.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(back.world.block(at(0, 0, 2))), "on to the floor over it");
+}
+
+/// [draft] `/give <bucket> of <fluid>` gives a full bucket of that kind holding a block of the fluid at its pour heat: a
+/// check's way to a lava or an oil bucket without a pit to scoop.
+#[test]
+fn give_makes_a_bucket_of_any_fluid() {
+    let (mut s, l) = server_with(1);
+    s.clients[0].slots = items::ape();
+    l[0].send(ToServer::Chat("/give steel bucket of lava".into()));
+    l[0].send(ToServer::Chat("/give bucket of oil 2".into()));
+    s.tick();
+    let f = engine::fluids::FLUIDS.now();
+    let held: Vec<_> = s.clients[0].slots.iter().flatten().map(|st| (st.item, st.n, ITEMS.held_fluid(*st).map(|h| (h.0, h.1)))).collect();
+    let (steel, copper) = (ITEMS.named("steel bucket").unwrap(), ITEMS.named("bucket").unwrap());
+    let u = engine::liquid::U as i64;
+    assert!(held.contains(&(steel, 1, Some((f.kind("lava").unwrap(), u)))), "{held:?}");
+    assert_eq!(held.iter().filter(|h| h.0 == copper && h.2 == Some((f.kind("oil").unwrap(), u))).map(|h| h.1).sum::<u16>(), 2, "{held:?}");
+}
+
+/// [draft] review: a car one cell over its base, alone on its own one-cell network, still rides on its base's: the match never
+/// takes the car's own network (share 0, where it would wait for ever).
+#[test]
+fn a_lift_over_its_base_rides_on_the_base_not_on_its_own_network() {
+    // (the flywheel under the base and on each side of it: the networks met in each order)
+    for fly in [(0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)] {
+        let (mut s, l) = server_with(1);
+        let (_, air) = on_land(&s);
+        let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+        lift_shaft(&mut s, &at);
+        s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+        let put = [(at(fly.0, fly.1, fly.2), BLOCKS.id("electric flywheel")), (at(0, 0, 1), BLOCKS.id("lift"))];
+        for &(b, m) in &put {
+            s.world.set_block(b, m);
+        }
+        s.note_power(&put);
+        s.restore_charges(&[(put[0].0, 9.0e6)]);
+        wait(&mut s, 1.0);
+        let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 1)));
+        let p = s.world.block_centre(at(0, 0, 1)) + up * 0.5;
+        (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+        l[0].send(ToServer::Use(at(0, 0, 1)));
+        for _ in 0..60 {
+            s.tick();
+            l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 1] });
+        }
+        assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))), "flywheel at {fly:?}: it rode up to the floor");
+    }
+}
+
+/// [draft] review: a lift whose car is dug is dropped; an empty called car that cannot go (a brown-out at its base) gives up
+/// after `lifts::GIVE_UP` s and stands where it is, drawing nothing for a ride.
+#[test]
+fn a_lift_dug_or_waiting_empty_too_long_is_dropped() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 0), BLOCKS.id("lift lit"));
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
+    let feet = s.world.block_centre(at(1, 0, 5)) - up * 0.5;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (feet, feet.to_array());
+    l[0].send(ToServer::Use(at(0, 0, 5)));
+    s.tick();
+    assert_eq!(s.lifts.len(), 1, "called");
+    let car = (0..5).map(|k| at(0, 0, k)).find(|&b| crate::lifts::is_lift(s.world.block(b))).unwrap();
+    s.world.set_block(car, 0);
+    s.tick();
+    assert!(s.lifts.is_empty(), "its car dug, the lift is gone");
+    // no network at its base (its flywheel taken; lit, it still sets off): the called car waits, then gives up
+    s.world.set_block(at(0, 0, 0), BLOCKS.id("lift lit"));
+    s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+    s.note_power(&[(at(0, 0, -1), BLOCKS.id("stone"))]);
+    l[0].send(ToServer::Use(at(0, 0, 5)));
+    wait(&mut s, 3.0);
+    let waiting = s.lifts.len();
+    wait(&mut s, crate::lifts::GIVE_UP as f32 + 2.0);
+    assert!(waiting == 1 && s.lifts.is_empty(), "waited ({waiting}), then gave up");
+}
+
+/// [draft] review: a rider saved mid-ride loads with its feet in the car's cell; the car going on after the load takes them as
+/// its rider rather than waiting on them for ever, and stands them on it at the stop.
+#[test]
+fn a_lift_going_on_after_a_load_carries_the_rider_in_it() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 2), BLOCKS.id("lift lit"));
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 2)));
+    let feet = s.world.block_centre(at(0, 0, 2)) - up * 0.4;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (feet, feet.to_array());
+    s.lift_goes_on(at(0, 0, 2));
+    for _ in 0..80 {
+        s.tick();
+    }
+    assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))), "it went on to the floor");
+    let top = s.world.block_centre(at(0, 0, 4)) + up * 0.5;
+    assert!(s.clients[0].seat.is_none() && (s.clients[0].phys.pos - top).length() < 0.3, "its rider stands on it: {:?}", s.clients[0].phys.pos - top);
 }

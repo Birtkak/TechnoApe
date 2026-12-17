@@ -1189,3 +1189,7 @@ data/models/gravimeter.toml
 data/models/gravimeter.png
 data/models/balloon.toml
 data/models/balloon.png
+data/models/screen.toml
+data/models/screen.png
+data/models/screen lit.toml
+data/models/screen lit.png
