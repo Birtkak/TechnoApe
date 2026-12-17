@@ -8621,6 +8621,25 @@ fn a_slow_wind_sea_never_holds_the_tick() {
 /// place, on a home here, and its second, by a built block, are passed over for the slot's next); it leaves meteoric iron in its crater, says nothing to everyone, and
 /// tells each player who saw it where it fell.
 #[test]
+fn a_fall_passed_over_is_not_told_to_its_asker_later() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::hello("a".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    // four meteors in the air: the slot's fall is passed over
+    for _ in 0..4 {
+        links[0].send(ToServer::Chat("/meteor ahead".into()));
+    }
+    links[0].send(ToServer::Chat("/fall".into()));
+    for _ in 0..(2.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    assert_eq!(s.meteors.len(), 4);
+    assert_eq!(s.fall_asker, None, "the asker kept for a later fall");
+}
+
+#[test]
 fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() {
     use engine::meteorites as mf;
     // the world up to the fall's coming, with a block put at `built` first: where it will strike

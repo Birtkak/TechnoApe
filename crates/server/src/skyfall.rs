@@ -5,6 +5,9 @@ use engine::meteorites as mf;
 
 /// A fall's strike is quiet within this many metres of where it was foreseen (`quiet_at`).
 const QUIET_M: f64 = 32.0;
+/// Flights foreseen for one slot's fall at the most (each some 10 000 steps on the tick thread); a slot whose
+/// first places all miss has none.
+const MAX_FLIGHTS: u32 = 3;
 /// A level 0 chunk's diagonal, 32 cells a side (`built_near`).
 const CHUNK_REACH: f64 = 56.0;
 
@@ -18,14 +21,22 @@ impl Server {
         let t0 = self.fall_t.replace(t1).unwrap_or(t1);
         let Some(per) = mf::slot_s(self.world.rows[0].falls, self.world.bodies[0].year) else { return };
         let Some(k) = mf::due(self.seed, t0, t1, per) else { return };
+        // (a slot passed over is not the asker's: a later fall is not told to them)
+        let asker = self.fall_asker.take();
         if self.meteors.len() >= 4 {
             return;
         }
         let keep = self.bases();
+        // (the tick thread's: the cheap checks on the place under the try first, and few flights foreseen)
+        let mut flights = 0;
         for n in 0..mf::TRIES {
             let f = mf::fall(self.seed, k, per, n);
             let b = &self.world.bodies[0];
             let (c, top) = (b.centre, b.centre + f.dir * (b.radius + 3000.0));
+            let under = c + f.dir * b.radius;
+            if !mf::clear(under, &keep) || self.built_near(under) {
+                continue;
+            }
             let Some((hit, _)) = edit::aim(&self.world, top, -f.dir, 6000.0) else { continue };
             let p = self.world.block_centre(hit);
             // (a sea slows it to a sink on its floor, nothing found: falls on land alone are made)
@@ -34,10 +45,14 @@ impl Server {
             }
             let (north, east) = mf::north_east((p - c).normalize());
             let flat = north * f.heading.cos() + east * f.heading.sin();
+            if flights == MAX_FLIGHTS {
+                return;
+            }
+            flights += 1;
             if let Ok((hit, s, _, _, secs)) = self.launch_meteor(hit, flat, f.strike, mf::COMING_S) {
                 self.quiet.push((hit, tick + ((mf::COMING_S + 90.0) * TICK_HZ) as u64));
                 // (`/fall`'s asker: where, by the chat's place, which /goto takes)
-                if let Some(cl) = self.fall_asker.take().and_then(|id| self.clients.iter().find(|cl| cl.player.id == id)) {
+                if let Some(cl) = asker.and_then(|id| self.clients.iter().find(|cl| cl.player.id == id)) {
                     let at = self.world.block_centre(hit) - c;
                     cl.link.send(ToClient::Chat(format!(
                         "a meteorite of {:.1} m at {:.0} m/s will land in {secs:.0} s at {:.0},{:.0},{:.0}, {} of you",

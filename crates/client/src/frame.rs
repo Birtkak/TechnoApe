@@ -1243,8 +1243,9 @@ impl App {
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
         let vp = proj * viewm;
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
-        // (a telescope's zoom: another body drawn by her size on screen, `View::lod_dist`)
-        view.zoom = if self.run == "play" { self.zoom } else { 1.0 };
+        // (a telescope's zoom: another body drawn by her size on screen, `View::lod_dist`; the zoom set, not the eased
+        // one, so a zoom on its way walks her once, not every frame)
+        view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
         self.streamer.frame += 1;

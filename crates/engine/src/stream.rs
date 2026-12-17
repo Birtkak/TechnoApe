@@ -269,6 +269,8 @@ struct Walk {
     cams: Vec<DVec3>,
     /// The look it was walked for (`View::planes`).
     planes: [Vec4; 6],
+    /// The zoom it was walked for (`View::zoom`): a new one walks every body but the camera's.
+    zoom: f64,
 }
 
 impl Slot {
@@ -812,12 +814,14 @@ impl Streamer {
             let near = |w: &Walk, b: usize, slack: f64| {
                 w.cams.get(b).is_some_and(|a| (*a - cams[b]).length() < slack + 0.01 * ((cams[b] - world.bodies[b].centre).length() - world.bodies[b].radius).max(0.0))
             };
-            let moved: Vec<bool> = (0..cams.len()).map(|b| self.walk.as_ref().is_none_or(|w| !near(w, b, 4.0)) || self.dirty_on[b]).collect();
+            let cf = world.frame_at(view.cam);
+            let moved: Vec<bool> = (0..cams.len())
+                .map(|b| self.walk.as_ref().is_none_or(|w| !near(w, b, 4.0) || (b != cf && w.zoom != view.zoom)) || self.dirty_on[b])
+                .collect();
             let still = !moved.contains(&true);
             // (a hidden child's left-out cover: only a new look or place can show its hole; a walk for the same one
             // picks the same, and at detail 8 one that never came, its quad buffer full, walked 6 ms every frame,
             // ADR 0111; another body's move walks it alone, as below)
-            let cf = world.frame_at(view.cam);
             let turned = self.look_dirty && self.walk.as_ref().is_none_or(|w| w.planes != view.planes || !near(w, cf, 0.0));
             // a tile raised a ceiling since: the chunks it lets in want a walk (a tile built by physics or a remesh)
             let raised = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
@@ -840,7 +844,7 @@ impl Streamer {
                 for k in std::mem::take(&mut self.touched) {
                     let Some(s) = self.slots.get(&k) else { continue };
                     if !walk_b[k.body as usize] && s.leaf_at == self.walk_frame && s.needs_job() {
-                        let d = ((s.bounds.c - view.cam_in(k.body)).length() - s.bounds.rad).max(0.0);
+                        let d = view.lod_dist(k.body, &s.bounds);
                         let hidden = self.hidden(view, k.body, &s.bounds);
                         reqs.push((d * prio_mul * if hidden { 3.0 } else { 1.0 } + if s.hurry() { 0.0 } else { REFINE }, k));
                         st.requests += 1;
@@ -1083,7 +1087,7 @@ impl Streamer {
             debug_assert_eq!(out.len() - first, self.drawn.len());
             let draws = out[first..].iter().copied().zip(self.drawn.drain(..)).collect();
             let reqs = reqs[req0..].to_vec();
-            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes });
+            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes, zoom: view.zoom });
         }
     }
 
@@ -1100,7 +1104,7 @@ impl Streamer {
         for k in std::mem::take(&mut self.touched) {
             let Some(s) = self.slots.get(&k) else { continue };
             if s.leaf_at == self.walk_frame && s.needs_job() {
-                let d = ((s.bounds.c - view.cam_in(k.body)).length() - s.bounds.rad).max(0.0);
+                let d = view.lod_dist(k.body, &s.bounds);
                 let hidden = self.hidden(view, k.body, &s.bounds);
                 reqs.push((d * prio_mul * if hidden { 3.0 } else { 1.0 } + if s.hurry() { 0.0 } else { REFINE }, k));
                 st.requests += 1;
@@ -1818,14 +1822,17 @@ mod tests {
     const SETTLE_MAX: std::time::Duration = std::time::Duration::from_secs(120);
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
+        settle_view(s, w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w))
+    }
+
+    fn settle_view(s: &mut Streamer, w: &World, view: &View) -> Vec<DrawChunk> {
         // (a deadline, not a count of frames: beside the parallel tests the workers starve, the frames do not)
         let t0 = std::time::Instant::now();
         loop {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
-            s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            s.select(w, view, true, 1.0, &mut out, &mut reqs, &mut st);
             s.dispatch(w, &mut reqs);
             if s.frame % 30 == 0 {
                 s.evict(120); // as the client does
@@ -1912,6 +1919,23 @@ mod tests {
         }
         assert_eq!(differ, 0, "the camera's own body is split as a plain view splits it");
         assert!(more > 0, "Luna's chunks split by her size at 64x");
+    }
+
+    /// [draft] the star telescope: a zoom put on with the camera still walks Luna again and draws her finer, the
+    /// camera's own body as before.
+    #[test]
+    fn a_zoom_put_on_draws_luna_finer() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
+        let finest = |out: &[DrawChunk], b: u16| out.iter().filter(|d| d.key.body == b).map(|d| d.key.level).min();
+        let plain = settle(&mut s, &w, cam);
+        let mut view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        view.zoom = 64.0;
+        let zoomed = settle_view(&mut s, &w, &view);
+        assert!(finest(&zoomed, 1) < finest(&plain, 1), "Luna drawn finer at 64x: {:?} against {:?}", finest(&zoomed, 1), finest(&plain, 1));
+        assert_eq!(finest(&zoomed, 0), finest(&plain, 0), "Terra as before");
     }
 
     /// A new Detail setting walks again with the camera still: a frame that only culls keeps the old detail.
