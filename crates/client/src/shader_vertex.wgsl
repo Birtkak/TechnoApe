@@ -59,7 +59,8 @@ struct Globals {
     // shot), w how far away they have shrunk into the ground, m (the Vegetation setting)
     plants: vec4f,
     // the plants' wind map (ADR 0157, gpu.rs `Globals::sway`): x tiles a column, y its loops an
-    // hour of the clock, z 1 with a map (0: the sines of ADR 0091)
+    // hour of the clock, z 1 with a map (0: the sines of ADR 0091); w the telescope's share of the moon's gain
+    // (shader_light.wgsl `moon_gain`, frame.rs: 0 plain, 1 zoomed 8x and more)
     sway: vec4f,
     // the far bodies' points (step 6a, gpu.rs `Globals::far`): per body its colour times its brightness here
     far: array<vec4f, MAX_BODIES>,
