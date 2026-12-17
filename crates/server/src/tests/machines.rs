@@ -2762,6 +2762,201 @@ fn a_lift_draws_its_three_kilowatts_only_while_it_rides() {
     assert!(rode > 3000.0, "riding it draws its 3 kW: {rode} J over the ride");
 }
 
+/// The gravimeter ([draft]): the place button on it tells who used it the pull where it stands, against the planet's mean.
+#[test]
+fn a_gravimeter_tells_its_reading() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("gravimeter"));
+    let p = s.world.block_centre(air) + phys::up(&s.world, s.world.block_centre(air)) * 1.0;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    drain(&l[0]);
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).filter(|t| t.starts_with("Gravimeter:")).collect::<Vec<_>>();
+    // new ground: its columns are filled over ticks (no tick holds the whole sum), then it answers once
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert!(said(&l[0]).is_empty(), "not all in one tick");
+    let mut ticks = 1;
+    let line = loop {
+        s.tick();
+        ticks += 1;
+        if let Some(t) = said(&l[0]).pop() {
+            break t;
+        }
+        assert!(ticks < 40, "answered within two seconds");
+    };
+    assert!(line.contains("mm/s2") && line.contains("mean"), "{line}");
+    // read again there: its columns are kept, the answer comes on the tick
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert_eq!(said(&l[0]).len(), 1);
+}
+
+/// The hydrogen balloon ([draft]): the place button on the packed balloon without a hydrogen tank says what it needs; with one in hand
+/// it is filled (the tank given back empty), the ape stands in its basket and it climbs, the box telling its height, pressure and
+/// temperature; emptied of gas it comes down, and the ape out, it packs into its block where it stands.
+#[test]
+fn a_balloon_climbs_with_its_rider_and_packs_when_down() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("balloon"));
+    let up = phys::up(&s.world, s.world.block_centre(air));
+    let p = s.world.block_centre(air) + up * 1.0 + (s.world.block_centre(Block { pos: air.pos + glam::IVec3::X, ..air }) - s.world.block_centre(air));
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    s.clients[0].creative = false;
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>();
+    said(&l[0]);
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert!(said(&l[0]).iter().any(|t| t.contains("hydrogen tank")) && s.balloons.is_empty());
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(ITEMS.named("hydrogen tank").unwrap(), 1));
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert_eq!(s.balloons.len(), 1, "filled");
+    assert_eq!(s.clients[0].slots[k].map(|t| t.item), ITEMS.named("empty tank"));
+    assert!(s.clients[0].seat.is_some() && s.world.block(air) == AIR);
+    let h = |s: &Server| (s.clients[0].phys.pos - s.world.block_centre(air)).dot(up);
+    for _ in 0..(10.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    let rose = h(&s);
+    let lines = said(&l[0]);
+    println!("{rose:.1} m in 10 s; {lines:?}");
+    assert!(rose > 40.0 && s.clients[0].seat.is_some(), "it climbs with its rider: {rose}");
+    assert!(lines.iter().any(|t| t.starts_with("Balloon:") && t.contains("kPa") && t.contains(" C,")), "{lines:?}");
+    // emptied, it comes down under its cloth
+    s.balloons[0].flight.gas = 0.0;
+    let mut t = 0;
+    while !s.balloons[0].landed && t < 120 * TICK_HZ as usize {
+        s.tick();
+        t += 1;
+    }
+    assert!(s.balloons[0].landed && h(&s) < 3.0, "down in {} s at {}", t as f64 / TICK_HZ, h(&s));
+    let feet = s.clients[0].phys.pos;
+    let down = s.world.block_at(feet - phys::up(&s.world, feet) * 0.5);
+    s.clients[0].seat = None;
+    s.tick();
+    s.tick();
+    assert!(s.balloons.is_empty() && s.world.rigid.list.is_empty(), "packed");
+    assert_eq!(s.world.block(down), BLOCKS.id("balloon"), "into its block where it came down");
+}
+
+/// A balloon filled on `s`'s land by client 0 (creative: no tank asked), and its block's cell and the up there.
+fn launched(s: &mut Server, l: &[Link<ToServer, ToClient>]) -> (Block, DVec3) {
+    let (_, air) = on_land(s);
+    s.world.set_block(air, BLOCKS.id("balloon"));
+    let up = phys::up(&s.world, s.world.block_centre(air));
+    let p = s.world.block_centre(air) + up * 1.0 + (s.world.block_centre(Block { pos: air.pos + glam::IVec3::X, ..air }) - s.world.block_centre(air));
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    s.clients[0].creative = true;
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert_eq!(s.balloons.len(), 1, "filled");
+    (air, up)
+}
+
+/// [draft] A balloon's envelope meets the land, not only its basket: under a roof over its crown it cannot climb.
+#[test]
+fn a_balloon_under_a_roof_stays_under_it() {
+    let (mut s, l) = server_with(1);
+    let (air, up) = launched(&mut s, &l);
+    // a stone roof 14 cells over the block, over the whole crown (the envelope reaches 12 over its floor)
+    let stone = BLOCKS.id("stone");
+    for i in -6..=6 {
+        for j in -6..=6 {
+            s.world.set_block(Block { pos: air.pos + glam::IVec3::new(i, j, 14), ..air }, stone);
+        }
+    }
+    for _ in 0..(10.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    let rose = (s.clients[0].phys.pos - s.world.block_centre(air)).dot(up);
+    assert!(rose < 5.0, "held under the roof: {rose:.1} m");
+    assert!(s.balloons[0].flight.v.dot(up).abs() < 0.1);
+}
+
+/// [draft] A balloon in flight is saved with the world: loaded, it flies on with its gas and ballast, and its rider, back
+/// at its basket, is aboard again.
+#[test]
+fn a_balloon_in_flight_is_saved_and_its_rider_boards_again() {
+    let (mut s, l) = server_with(1);
+    launched(&mut s, &l);
+    for _ in 0..(5.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    let (flight, body) = (s.balloons[0].flight, s.balloons[0].body);
+    let deck = s.clients[0].phys.pos;
+    let (tx, rx) = channel();
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), rx);
+    assert_eq!(back.balloons.len(), 1, "it is in the save");
+    assert_eq!((back.balloons[0].flight, back.balloons[0].body), (flight, body));
+    // it hangs where it was, its gas kept, however long its rider is away (the review: it drifted off in a minute and its
+    // rider, back at the old spot, fell)
+    let at = back.world.rigid.get(body).unwrap().pos;
+    for _ in 0..(120.0 * TICK_HZ) as usize {
+        back.tick();
+    }
+    assert!(back.balloons[0].flight.gas > 0.99 * flight.gas, "waiting, it keeps its gas: {:?} from {flight:?}", back.balloons[0].flight);
+    assert!(back.world.rigid.get(body).unwrap().pos.distance(at) < 0.01, "held where it was");
+    // its rider comes back where they stood
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    back.tick();
+    (back.clients[0].phys.pos, back.clients[0].player.pos) = (deck, deck.to_array());
+    back.tick();
+    assert!(back.balloons[0].rider == Some(back.clients[0].player.id) && back.clients[0].seat.is_some(), "aboard again");
+    drop(c);
+}
+
+/// [draft] The review: a balloon's gas and ballast are in the server's hash, so a replay that goes astray in one is seen.
+#[test]
+fn a_balloons_flight_is_in_the_hash() {
+    let (mut s, l) = server_with(1);
+    launched(&mut s, &l);
+    let h = s.hash();
+    s.balloons[0].flight.gas -= 1.0;
+    assert_ne!(s.hash(), h);
+}
+
+/// [draft] The review: a balloon with no room to fill (a roof six cells over it, through its envelope) is refused before its tank is taken.
+#[test]
+fn a_balloon_without_room_is_not_filled() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("balloon"));
+    for i in -5..=5 {
+        for j in -5..=5 {
+            s.world.set_block(Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air }, BLOCKS.id("stone"));
+        }
+    }
+    let p = s.world.block_centre(Block { pos: air.pos + glam::IVec3::X, ..air }) + phys::up(&s.world, s.world.block_centre(air)) * 1.0;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    s.clients[0].creative = false;
+    let tank = engine::items::ITEMS.named("hydrogen tank").unwrap();
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(tank, 1));
+    drain(&l[0]);
+    l[0].send(ToServer::Use(air));
+    s.tick();
+    assert!(s.balloons.is_empty() && s.world.block(air) == BLOCKS.id("balloon"), "not filled");
+    assert_eq!(s.clients[0].slots[k].map(|s| s.item), Some(tank), "the tank kept");
+    let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect();
+    assert!(said.iter().any(|c| c.contains("room")), "{said:?}");
+}
+
+/// [draft] The review: a gravimeter read waiting for one who left, or for an instrument taken up, is dropped at once.
+#[test]
+fn a_gravimeter_read_for_nobody_is_dropped() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.world.set_block(air, BLOCKS.id("gravimeter"));
+    s.grav_wait.push_back((9999, air));
+    s.grav_wait.push_back((s.clients[0].player.id, Block { pos: air.pos + glam::IVec3::X, ..air }));
+    s.tick();
+    assert!(s.grav_wait.is_empty(), "{:?}", s.grav_wait);
+}
+
 /// [draft] A lift rides on the power at its shaft's foot, its base (the cell it stands in at the bottom), not on the cells it
 /// passes: a car lit by a flywheel beside an upper floor but with nothing at its base does not move; one whose base's store
 /// runs short stops where it is and goes on when power comes back.

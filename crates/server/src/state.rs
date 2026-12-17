@@ -144,6 +144,9 @@ impl Server {
             atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            fall_t: None,
+            quiet: Vec::new(),
+            fall_asker: None,
             flying: Vec::new(),
             bombs: 0,
             sky: Vec::new(),
@@ -176,6 +179,9 @@ impl Server {
             cart_next: 0,
             carts_sent: Vec::new(),
             lifts: Vec::new(),
+            balloons: Vec::new(),
+            grav: Default::default(),
+            grav_wait: Default::default(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),
@@ -406,6 +412,8 @@ impl Server {
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
+        // balloons in flight: a ridden one hangs where it was for its rider to come back aboard
+        s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -599,6 +607,7 @@ impl Server {
             cable_heat: self.cable_heats(),
             pipe_heat: self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| (c.0, self.pipes.net.heat(c.0).unwrap_or(0))).collect(),
             works: self.works_file(),
+            balloons: self.balloons_file(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -711,6 +720,10 @@ impl Server {
         }
         if !self.carts.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.carts).unwrap());
+        }
+        // the balloons' gas and ballast ([draft])
+        if !self.balloons.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.balloons_file()).unwrap());
         }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();

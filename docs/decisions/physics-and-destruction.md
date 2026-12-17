@@ -433,6 +433,25 @@ spawn, a coastal strike): once the sea floods the bowl and the blanket's thin co
 takes 0.2 to 1 s (water's regap, its steps and its cooling: some 47 us an edit), so the 500 m crater forms over
 many minutes; the perf-debt row has the ideas.
 
+### Meteorites fall by themselves, a few a year [0508, 2026-12-17]
+On the home (its `data/bodies.toml` row's `falls`: Terra 4 a year of 54 days, some 27 hours of play) a meteorite falls by itself.
+All of it comes from the seed and the clock (`engine::meteorites`), nothing in the save: the year is cut into slots of a year over
+`falls`, each slot has one fall at a moment in it, its place even over the sphere, an iron of 1 to 2 m at 1.2 to 2.5 km/s (slowed by
+the air; shortcut: the air's drag is not flown), 30 to 70 degrees up, from any way. The server (`skyfall.rs`) sends it as `/meteor`
+does (`launch_meteor`, the same flight, crater, heat and ejecta), 60 s out in space, so a telescope sees it coming; its place is
+passed over for the slot's next (64 tries) when under a sea (a 1 m iron sinks to its floor slowed, nothing to find) or within 100 m of a player's home (bed), here or away, a chest, a furnace or bench with
+slots, a crop, or any block a recipe or work makes that was put (`built_near` looks through a chunk's edits only when the chunk
+lies within reach; a crater's ejecta and laid stone are no base). Its numbers are said to no one; each player on the home within `events::ERUPT_SEEN` who has its fireball over the
+horizon is told "a meteorite fell <1.2 km south-west> of you". A meteorite's matter is now **meteoric iron** (block 1101, grade 3:
+an iron pick; the bloomery gives two iron ingots a block), not the core's iron-nickel (grade 4, a later tool): every meteorite's,
+`/meteor`'s too. A third of craters hold one cell of **taenite** too (1102, the nickel-rich iron; `meteorites::RARE`), which the
+blast furnace parts at 1460 C into two **nickel ingots** and an iron ingot. Nickel's use: the **nickel-iron battery** (1103, Edison's
+cell; a `store` of 1.8e7 J, 4000 W back, more than the lead-acid bank). Nickel melts as the other metals do (`molten nickel`, 1455 C,
+freezing to a cast `nickel` block, 1104). `/fall` (a playtest's) sets the clock a second before the next fall.
+Alternatives rejected: a rate per area (a larger planet would rain iron); a molten-iron bucket as nickel's use (no bucket carries a
+melt yet, a fluids change of its own).
+Open: a fall owed while the server was down is not made up; a base of dug ground and stone alone is not seen; Luna gets none.
+
 ## Lava bombs
 
 ### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]

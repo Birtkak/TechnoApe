@@ -24,6 +24,10 @@ const DRIVE_MOST: f64 = 12.0;
 const PULL: f64 = 6.0;
 /// The fastest a cart goes.
 pub const FASTEST: f64 = 16.0;
+/// The fastest a cart goes on a gravity rail ([draft]): past a chord's fall through the 8 km Terra's crust.
+pub const FALL_FASTEST: f64 = 200.0;
+/// The gravity rail's blocks are named so ([draft]): lossless, the true pull along the way.
+const GRAVITY: &str = "gravity rail";
 /// Two carts' middles no nearer than this, m.
 pub const APART: f64 = 1.1;
 
@@ -49,9 +53,9 @@ static RAILS: LazyLock<Vec<(u16, [IVec3; 2])>> = LazyLock::new(|| {
     let shape = |d: &crate::blocks::Def| {
         let t = d.turn as usize;
         match d.model.as_deref()? {
-            "rail" | "driven rail" => Some([-flat(t), flat(t)]),
+            "rail" | "driven rail" | "gravity rail" => Some([-flat(t), flat(t)]),
             "rail curve" => Some([flat(t), flat((t + 1) % 4)]),
-            "rail slope" => Some([-flat(t), flat(t) + IVec3::Z]),
+            "rail slope" | "gravity rail slope" => Some([-flat(t), flat(t) + IVec3::Z]),
             _ => None,
         }
     };
@@ -61,6 +65,12 @@ static RAILS: LazyLock<Vec<(u16, [IVec3; 2])>> = LazyLock::new(|| {
 /// The two ends of rail `m`; None for any other block.
 pub fn ends(m: u16) -> Option<[IVec3; 2]> {
     RAILS.iter().find(|r| r.0 == m).map(|r| r.1)
+}
+
+/// Whether `m` is a gravity rail ([draft]): a cart on it falls by the true pull along its way, losing nothing; it turns only to
+/// gravity rails (straight, or up a block).
+pub fn lossless(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.name.starts_with(GRAVITY))
 }
 
 /// Whether `m` is a driven rail: it keeps its shape.
@@ -125,7 +135,7 @@ pub fn shape(world: &World, b: Block) -> u16 {
     // (a peak, both ends high, is a slope to the first)
     let z = if a.z == 1 { IVec3::new(z.x, z.y, 0) } else { z };
     let same = |e: &[IVec3; 2]| *e == [a, z] || *e == [z, a];
-    RAILS.iter().find(|r| !driven(r.0) && same(&r.1)).map_or(m, |r| r.0)
+    RAILS.iter().find(|r| !driven(r.0) && lossless(r.0) == lossless(m) && same(&r.1)).map_or(m, |r| r.0)
 }
 
 /// What an edit of `changed` does to the rails there and beside them: each one's new block, to be set in order.
@@ -212,9 +222,19 @@ pub fn room(world: &World, carts: &[Cart], b: Block) -> bool {
 pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
     for i in 0..carts.len() {
         let mut c = carts[i];
+        // (a body whose ground is not in yet reads as air: its carts wait for it rather than stop dead)
+        if !world.loaded(c.at.body as usize) {
+            continue;
+        }
         let m = world.block(c.at);
         let Some(mut e) = ends(m) else { continue };
-        if driven(m) {
+        if lossless(m) {
+            // the true pull along the way, all of it kept
+            if let Some((p, way)) = place(world, c.at, c.s) {
+                c.v += world.gravity(p).dot(way) * dt;
+            }
+            c.v = c.v.clamp(-FALL_FASTEST, FALL_FASTEST);
+        } else if driven(m) {
             let to = world.turning.get(&c.at).map_or(0.0, |l| (DRIVE * pace(*l)).min(DRIVE_MOST));
             // on the way it goes; from rest, the way it points
             c.v = towards(c.v, if c.v < -0.05 { -to } else { to }, PULL * dt);
@@ -222,7 +242,9 @@ pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
             c.v -= e[1].z as f64 * SLOPE * dt;
             c.v = towards(c.v * (1.0 - DRAG * dt), 0.0, if e[1].z == 0 { ROLL * dt } else { 0.0 });
         }
-        c.v = c.v.clamp(-FASTEST, FASTEST);
+        if !lossless(m) {
+            c.v = c.v.clamp(-FASTEST, FASTEST);
+        }
         // a cart ahead and slower takes its speed, and gives its own
         if c.v != 0.0 {
             if let Some((j, _, way)) = ahead(world, carts, i, (c.v > 0.0) as usize) {
@@ -404,6 +426,75 @@ mod tests {
             (0..60).for_each(|_| step(&w, &mut c, 0.05));
             assert!(c.iter().all(|c| c.v.abs() > 2.0), "{first}: {c:?}");
         }
+    }
+
+    /// The gravity train ([draft]): a gravity rail laid along a straight tunnel between two points of the ground (a chord through the
+    /// rock, stepped to the grid's layers), a cart let go at one end falls by the true pull and coasts up to near the other end, in
+    /// about the time a bead takes on the straight chord in the same field (and near pi sqrt(R / g), a uniform ball's); plain rail
+    /// along the same tunnel brakes it to a stop on the way.
+    #[test]
+    fn a_cart_falls_through_a_chord_to_the_far_end() {
+        let mut w = World::new(768, 32, 5);
+        let body = w.bodies[0].clone();
+        let (face, j, n) = (0usize, body.n / 2, body.n);
+        let (i0, i1) = (n / 2 - 150, n / 2 + 150);
+        let ground = |i: i32| body.centre + body.dir(face, i as f64 + 0.5, j as f64 + 0.5) * body.radius;
+        let (a, b) = (ground(i0), ground(i1));
+        // each column's cell where the straight line from a to b crosses it
+        let cell = |w: &World, i: i32| {
+            let d = body.dir(face, i as f64 + 0.5, j as f64 + 0.5);
+            // the ray from the centre along d meets the line a + (b - a) t
+            let (u, v) = (b - a, a - body.centre);
+            let t = (v.cross(d)).dot(d.cross(u)) / d.cross(u).length_squared();
+            let z = w.block_at(a + u * t).pos.z;
+            Block { body: 0, face: face as u8, pos: IVec3::new(i, j, z) }
+        };
+        let line: Vec<Block> = (i0..=i1).map(|i| cell(&w, i)).collect();
+        assert!(line.windows(2).all(|p| (p[0].pos.z - p[1].pos.z).abs() <= 1), "a step a column at most");
+        let deep = line.iter().map(|c| line[0].pos.z - c.pos.z).max().unwrap();
+        let reference = chord_time(&w, a, b);
+        let ball = std::f64::consts::PI * (body.radius / w.gravity(a).length()).sqrt();
+        for (rail, lossless) in [("gravity rail", true), ("rail", false)] {
+            for c in &line {
+                w.set_block(*c, BLOCKS.id(rail));
+            }
+            let laid: Vec<(Block, u16)> = line.iter().map(|c| (*c, BLOCKS.id(rail))).collect();
+            settle(&mut w, &laid);
+            assert!(line.iter().all(|c| ends(w.block(*c)).is_some() && BLOCKS.get(w.block(*c)).unwrap().name.starts_with(rail)), "{rail} kept its kind");
+            // let go on the first step down
+            let first = line.iter().position(|c| ends(w.block(*c)).unwrap()[1].z == 1).unwrap();
+            let mut c = [cart(1, line[first], 0.0)];
+            // (a cart's speed is signed by each rail's own way: how far along the line it came tells where it turned)
+            let (mut t, mut far, mut turned) = (0.0, 0usize, 0.0);
+            while t < 1.5 * reference {
+                step(&w, &mut c, 0.05);
+                t += 0.05;
+                let at = line.iter().position(|b| *b == c[0].at).unwrap();
+                if at > far {
+                    (far, turned) = (at, t);
+                }
+            }
+            let from_end = (line.len() - 1 - far) as f64;
+            println!("{rail}: chord {} m, {deep} m deep, R {:.0} m; reached {from_end} m from the far end in {turned:.2} s; the bead {reference:.2} s, a uniform ball {ball:.2} s", line.len(), body.radius);
+            if lossless {
+                assert!(from_end <= 0.06 * line.len() as f64, "near the far end: {from_end} m short");
+                assert!((turned - reference).abs() < 0.08 * reference, "{turned} s against {reference} s");
+            } else {
+                assert!(from_end > 0.25 * line.len() as f64, "plain rail brakes it: {from_end}");
+            }
+        }
+    }
+
+    /// The time a bead slides without friction along the straight line from `a` to `b` from rest, in the world's own gravity.
+    fn chord_time(w: &World, a: DVec3, b: DVec3) -> f64 {
+        let (u, l) = ((b - a).normalize(), a.distance(b));
+        let (mut x, mut v, mut t, dt) = (1e-3, 0.0, 0.0, 1e-3);
+        while x < l && v >= 0.0 {
+            v += w.gravity(a + u * x).dot(u) * dt;
+            x += v * dt;
+            t += dt;
+        }
+        t
     }
 
     /// Carts never share a cell nor pass: one run into three at a line's end stops behind them.

@@ -1181,6 +1181,14 @@ data/models/steel bucket of water 2.toml
 data/models/steel bucket of water 2.png
 data/models/steel bucket of water 3.toml
 data/models/steel bucket of water 3.png
+data/models/gravity rail.toml
+data/models/gravity rail.png
+data/models/gravity rail slope.toml
+data/models/gravity rail slope.png
+data/models/gravimeter.toml
+data/models/gravimeter.png
+data/models/balloon.toml
+data/models/balloon.png
 data/models/screen.toml
 data/models/screen.png
 data/models/screen lit.toml
@@ -1194,6 +1202,15 @@ data/models/well head.png
 data/models/air liquefier.toml
 data/models/air liquefier.png
 data/textures/well casing.png
+data/models/star telescope.toml
+data/models/star telescope.png
+data/models/nickel-iron battery.toml
+data/models/nickel-iron battery.png
+data/textures/meteoric iron.png
+data/textures/taenite.png
+data/models/nickel ingot.toml
+data/models/nickel ingot.png
+data/textures/nickel.png
 data/models/cooling tower interface.toml
 data/models/cooling tower interface.png
 data/models/cooling tower.toml

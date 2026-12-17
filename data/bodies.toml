@@ -29,6 +29,8 @@
 # radius being 1 - heat of the core's; `density` the crust's rock, the mantle's and the core's metal, kg/m3.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
+# none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
 [[body]]
 name = "Terra"
@@ -54,6 +56,8 @@ density = [2700.0, 3300.0, 7920.0]
 # the sun's mean density, kg/m3 (the real Sun's; real gravity, generation 8): with the radius the sky gives it, its
 # mass, which sets every year by Kepler's law; 53,800 gives back the 54-day year of the generations before
 sun_density = 1408.0
+# four a year (a year is 54 days, some 27 hours of play): rare, a find, never a weather
+falls = 4.0
 
 # its air at the sea (the Earth's, dry; its molar mass, 0.02897 kg/mol, and with its pull its scale height): every
 # body's pressure falls from its own row's by its own mix and pull (`liquid::phases::pressure`). No row: airless.

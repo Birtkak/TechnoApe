@@ -47,6 +47,7 @@ pub mod sprite;
 mod sim;
 mod sys;
 mod reconnect;
+mod telescope;
 mod tips;
 mod textedit;
 mod update;
@@ -1236,6 +1237,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         looking: false,
         glass: crate::play::GLASS,
         scope: None,
+        mount: None,
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

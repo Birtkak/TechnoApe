@@ -225,7 +225,11 @@ impl App {
             // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
             // the mouse turns as much slower
             // (and when a menu opens: the button's release goes to the menu, bugs' review)
-            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            // (a star telescope used holds the look without a button, `telescope`)
+            if self.mount_gone() {
+                self.mount = None;
+            }
+            self.looking = (self.looking && self.telescope_in_hand() || self.mount.is_some()) && self.menu.is_none();
             let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
             // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
@@ -263,6 +267,10 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // (looking through a star telescope the feet stay put)
+            if self.mount.is_some() {
+                (inp.mv, inp.jump) = ([0.0; 2], false);
+            }
             // a crouch lowers the eye, eased over about a tenth of a second
             let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
             self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
@@ -389,6 +397,16 @@ impl App {
             // the body as last stepped, with the turn, tilt and roll the next step takes shown now; the head's
             // pitch over its horizon
             let up = self.me.body_up(phys::up(&self.world, pos));
+            // a star telescope's clock drive (`telescope::drive`): the look turns with the sky
+            let on = self.world.frame_at(pos);
+            if let Some(m) = self.mount.as_mut().filter(|_| on != engine::world::INERTIAL) {
+                let now = self.world.pose(on, self.world.time).rot;
+                let h = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
+                let look = DQuat::from_axis_angle(h.cross(up).normalize(), self.pitch) * h;
+                let (yaw, pitch) = crate::telescope::drive(m.sky.replace(now).unwrap_or(now), now, look, up);
+                self.turn += yaw;
+                self.pitch = pitch.clamp(-1.55, 1.55);
+            }
             let fwd = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
             let tilt = DQuat::from_axis_angle(fwd.cross(up).normalize(), self.tilt);
             let (up, fwd) = (tilt * up, tilt * fwd);
@@ -1234,7 +1252,10 @@ impl App {
         self.cam = (p.pos, p.fwd, up);
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
         let vp = proj * viewm;
-        let view = View::new(p.pos, frustum_planes(vp), &self.world);
+        let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
+        // (a telescope's zoom: another body drawn by her size on screen, `View::lod_dist`; the zoom set, not the eased
+        // one, so a zoom on its way walks her once, not every frame)
+        view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
         self.streamer.frame += 1;
@@ -2030,6 +2051,7 @@ impl App {
         // the lift ridden drawn under the rider's feet ([draft]): their height over its floor, 0.1 m up its cell
         let feet: Vec<DVec3> = self.seat.map(|(s, _)| s).into_iter().chain(self.models.figures.iter().filter(|f| f.body == cf).map(|f| p.pos + f.at)).collect();
         self.models.lifted = lifted(&self.world, &feet);
+        self.models.hidden = self.mount.map(|m| m.at);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
