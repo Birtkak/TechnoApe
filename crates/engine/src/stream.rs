@@ -269,6 +269,8 @@ struct Walk {
     cams: Vec<DVec3>,
     /// The look it was walked for (`View::planes`).
     planes: [Vec4; 6],
+    /// The zoom it was walked for (`View::zoom`): a new one walks every body but the camera's.
+    zoom: f64,
 }
 
 impl Slot {
@@ -474,6 +476,10 @@ pub struct View {
     /// Per body (ADR 0022): the camera in the body's frame, and the body's frame turned into the camera's.
     /// Distances are measured in the body's frame; the frustum and the horizons in the camera's.
     at: Vec<(DVec3, DQuat)>,
+    /// The camera's frame, and how much narrower than a plain view it sees (a telescope's 2x to 64x, [draft] the
+    /// star telescope): another body's chunks split by their size on screen, `lod_dist`. 1 unless set.
+    cf: usize,
+    pub zoom: f64,
 }
 
 /// The cone from the camera that touches a body's core, so the per-chunk test has no divide.
@@ -502,7 +508,14 @@ impl View {
             let t2 = dc * dc - b.r0 * b.r0;
             Some(Horizon { u: cv / dc, plane: t2 / dc, sin: b.r0 / dc, cos: t2.sqrt() / dc })
         }).collect();
-        View { cam, planes, hz, at }
+        View { cam, planes, hz, at, cf, zoom: 1.0 }
+    }
+    /// How far chunk bounds `b` of body `body` are from the camera, for the detail it is drawn at: the distance to its
+    /// bounds, over the zoom on a body other than the camera's own (a telescope on Luna draws her as near as she
+    /// looks; the ground round the camera keeps its detail, which a zoom would ask far too much of).
+    pub fn lod_dist(&self, body: u16, b: &Bounds) -> f64 {
+        let d = ((b.c - self.cam_in(body)).length() - b.rad).max(0.0);
+        if body as usize == self.cf { d } else { d / self.zoom.max(1.0) }
     }
     /// A point of body `body` from the camera, in the camera's frame.
     fn rel(&self, body: u16, p: DVec3) -> DVec3 {
@@ -710,7 +723,7 @@ impl Streamer {
     /// Chunk `k` splits for this view: the camera is nearer than `kk` of its edges.
     fn splits(&self, world: &World, view: &View, k: &Key, kk: f64) -> bool {
         let bd = self.slots.get(k).map_or_else(|| world.bodies[k.body as usize].bounds(*k), |s| s.bounds);
-        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge()
+        k.level > 0 && view.lod_dist(k.body, &bd) < kk * k.edge()
     }
 
     /// Chunk `k` draws without its parent's cover: it has a mesh (or is empty), or it splits and all its
@@ -741,7 +754,7 @@ impl Streamer {
             return s.complete.1;
         }
         let bd = s.bounds;
-        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge();
+        let splits = k.level > 0 && view.lod_dist(k.body, &bd) < kk * k.edge();
         let done = splits
             && (0..8).all(|i| {
                 let c = k.child(i);
@@ -801,12 +814,14 @@ impl Streamer {
             let near = |w: &Walk, b: usize, slack: f64| {
                 w.cams.get(b).is_some_and(|a| (*a - cams[b]).length() < slack + 0.01 * ((cams[b] - world.bodies[b].centre).length() - world.bodies[b].radius).max(0.0))
             };
-            let moved: Vec<bool> = (0..cams.len()).map(|b| self.walk.as_ref().is_none_or(|w| !near(w, b, 4.0)) || self.dirty_on[b]).collect();
+            let cf = world.frame_at(view.cam);
+            let moved: Vec<bool> = (0..cams.len())
+                .map(|b| self.walk.as_ref().is_none_or(|w| !near(w, b, 4.0) || (b != cf && w.zoom != view.zoom)) || self.dirty_on[b])
+                .collect();
             let still = !moved.contains(&true);
             // (a hidden child's left-out cover: only a new look or place can show its hole; a walk for the same one
             // picks the same, and at detail 8 one that never came, its quad buffer full, walked 6 ms every frame,
             // ADR 0111; another body's move walks it alone, as below)
-            let cf = world.frame_at(view.cam);
             let turned = self.look_dirty && self.walk.as_ref().is_none_or(|w| w.planes != view.planes || !near(w, cf, 0.0));
             // a tile raised a ceiling since: the chunks it lets in want a walk (a tile built by physics or a remesh)
             let raised = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
@@ -829,7 +844,7 @@ impl Streamer {
                 for k in std::mem::take(&mut self.touched) {
                     let Some(s) = self.slots.get(&k) else { continue };
                     if !walk_b[k.body as usize] && s.leaf_at == self.walk_frame && s.needs_job() {
-                        let d = ((s.bounds.c - view.cam_in(k.body)).length() - s.bounds.rad).max(0.0);
+                        let d = view.lod_dist(k.body, &s.bounds);
                         let hidden = self.hidden(view, k.body, &s.bounds);
                         reqs.push((d * prio_mul * if hidden { 3.0 } else { 1.0 } + if s.hurry() { 0.0 } else { REFINE }, k));
                         st.requests += 1;
@@ -901,7 +916,7 @@ impl Streamer {
                 reach[b] = match known(k, i) {
                     Some(i) => {
                         let bd = &slots.slab[i as usize].bounds;
-                        k.level > 0 && (bd.c - view.cam_in(k.body)).length() - bd.rad < kk * k.edge()
+                        k.level > 0 && view.lod_dist(k.body, bd) < kk * k.edge()
                     }
                     None => self.in_band(world, *k),
                 };
@@ -924,7 +939,7 @@ impl Streamer {
             let slot = self.slots.at_mut(id);
             slot.last_seen = frame;
             let (bd, needs_job, pending, hurry) = (slot.bounds, slot.needs_job(), slot.state == State::Pending, slot.hurry());
-            let d = ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0);
+            let d = view.lod_dist(k.body, &bd);
             if k.level > 0 && d < kk * k.edge() {
                 if !draw && d >= self.opts.k * k.edge() && needs_job {
                     // split only because of the look-ahead margin: the real camera may still want this chunk itself
@@ -970,7 +985,7 @@ impl Streamer {
                     empty_leaves &= s.is_some_and(|s| {
                         s.state == State::Empty
                             && !s.needs_job()
-                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * c.edge())
+                            && !(c.level > 0 && view.lod_dist(c.body, &s.bounds) < kk * c.edge())
                     });
                     // as `all` over the children, stopping at the first that neither draws nor is out of view
                     let bounds = s.map(|s| s.bounds);
@@ -1072,7 +1087,7 @@ impl Streamer {
             debug_assert_eq!(out.len() - first, self.drawn.len());
             let draws = out[first..].iter().copied().zip(self.drawn.drain(..)).collect();
             let reqs = reqs[req0..].to_vec();
-            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes });
+            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes, zoom: view.zoom });
         }
     }
 
@@ -1089,7 +1104,7 @@ impl Streamer {
         for k in std::mem::take(&mut self.touched) {
             let Some(s) = self.slots.get(&k) else { continue };
             if s.leaf_at == self.walk_frame && s.needs_job() {
-                let d = ((s.bounds.c - view.cam_in(k.body)).length() - s.bounds.rad).max(0.0);
+                let d = view.lod_dist(k.body, &s.bounds);
                 let hidden = self.hidden(view, k.body, &s.bounds);
                 reqs.push((d * prio_mul * if hidden { 3.0 } else { 1.0 } + if s.hurry() { 0.0 } else { REFINE }, k));
                 st.requests += 1;
@@ -1807,14 +1822,17 @@ mod tests {
     const SETTLE_MAX: std::time::Duration = std::time::Duration::from_secs(120);
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
-        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
+        settle_view(s, w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w))
+    }
+
+    fn settle_view(s: &mut Streamer, w: &World, view: &View) -> Vec<DrawChunk> {
         // (a deadline, not a count of frames: beside the parallel tests the workers starve, the frames do not)
         let t0 = std::time::Instant::now();
         loop {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
-            s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            s.select(w, view, true, 1.0, &mut out, &mut reqs, &mut st);
             s.dispatch(w, &mut reqs);
             if s.frame % 30 == 0 {
                 s.evict(120); // as the client does
@@ -1871,6 +1889,53 @@ mod tests {
             let sl = s.slots.get(k).unwrap();
             assert!(sl.state == State::Pending && sl.inflight, "{k:?} took the dropped slot's mesh");
         }
+    }
+
+    /// [draft] the star telescope: a zoomed view splits another body's chunks as far out as she looks nearer (Luna at
+    /// 64x is drawn by her size on screen), and the camera's own body's as a plain view does.
+    #[test]
+    fn a_zoomed_view_splits_another_bodys_chunks_by_her_size_on_screen() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
+        let plain = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let mut zoomed = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        zoomed.zoom = 64.0;
+        let (mut more, mut differ) = (0, 0);
+        for body in [0u16, 1] {
+            for level in 1..=w.bodies[body as usize].root_level {
+                for face in 0..6 {
+                    let k = Key { body, face, level, pos: IVec3::new(0, 0, (w.bodies[body as usize].layers >> (level as i32 + 5)) - 1).max(IVec3::ZERO) };
+                    let (a, b) = (s.splits(&w, &plain, &k, 4.0), s.splits(&w, &zoomed, &k, 4.0));
+                    assert!(!a || b, "{k:?}: a zoom never draws coarser");
+                    if body == 0 {
+                        differ += (a != b) as u32;
+                    } else {
+                        more += (b && !a) as u32;
+                    }
+                }
+            }
+        }
+        assert_eq!(differ, 0, "the camera's own body is split as a plain view splits it");
+        assert!(more > 0, "Luna's chunks split by her size at 64x");
+    }
+
+    /// [draft] the star telescope: a zoom put on with the camera still walks Luna again and draws her finer, the
+    /// camera's own body as before.
+    #[test]
+    fn a_zoom_put_on_draws_luna_finer() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
+        let finest = |out: &[DrawChunk], b: u16| out.iter().filter(|d| d.key.body == b).map(|d| d.key.level).min();
+        let plain = settle(&mut s, &w, cam);
+        let mut view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        view.zoom = 64.0;
+        let zoomed = settle_view(&mut s, &w, &view);
+        assert!(finest(&zoomed, 1) < finest(&plain, 1), "Luna drawn finer at 64x: {:?} against {:?}", finest(&zoomed, 1), finest(&plain, 1));
+        assert_eq!(finest(&zoomed, 0), finest(&plain, 0), "Terra as before");
     }
 
     /// A new Detail setting walks again with the camera still: a frame that only culls keeps the old detail.

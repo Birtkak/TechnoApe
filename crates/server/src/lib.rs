@@ -59,6 +59,7 @@ mod melts;
 mod leaves;
 mod replay;
 mod devtools;
+mod skyfall;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -599,6 +600,15 @@ pub struct Server {
     /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
     /// shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
+    /// The world's clock at the last tick the meteorite falls looked ([draft] the meteorite falls, `sky_falls`): a fall
+    /// whose moment lies between it and this tick's comes now. None until the first tick (a fall owed while the server
+    /// was down is not made up).
+    fall_t: Option<f64>,
+    /// The falls on their way or forming, by the cell they were foreseen to strike, and the tick they are forgotten:
+    /// their numbers are not said to everyone (`quiet_at`); who saw one is told where it fell (`tell_fall`).
+    quiet: Vec<(Block, u64)>,
+    /// The player whose `/fall` brought the next fall on: told where it will land when it is sent.
+    fall_asker: Option<u32>,
     /// Ejecta faster than the rigid bodies' solver holds (`REST_V`), flying by gravity alone as a meteoroid does until
     /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
     /// save made while they fly loads them as ordinary bodies.

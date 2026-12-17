@@ -5893,3 +5893,83 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.90, 0.45, 0.15]
 pattern = "frame"
 metal = 0.4
+
+# The star telescope ([draft] the star telescope): a bronze refractor with a glass objective on a wooden tripod. Used
+# (the place button), the view goes through it: narrow, aimed with the mouse, the wheel zooming; Luna's ground named
+# where it is held on her, a meteorite coming in marked with where it will land (crates/client/src/play.rs `mount`).
+[[block]]
+id = 1100
+name = "star telescope"
+model = "star telescope"
+window = "telescope"
+tip = ["Right click to look through it: Luna, the sun and the stars", "Hold left click on Luna to map her ground there"]
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.72, 0.55, 0.30]
+colour2 = [0.45, 0.32, 0.18]
+pattern = "frame"
+metal = 0.4
+
+# Meteoric iron ([draft] the meteorite falls): what a meteorite leaves in its crater's floor, iron with some 7 % nickel
+# (kamacite). An iron pick takes it; the bloomery smelts a block into two iron ingots. The planet's own iron-nickel (the
+# core's, grade 4) is another block.
+[[block]]
+id = 1101
+name = "meteoric iron"
+tip = ["Iron fallen from space, some nickel in it", "Smelts into iron in the bloomery"]
+hardness = 12.0
+tool = "pick"
+grade = 3
+stack = 16
+sound = "metal"
+colour = [0.46, 0.44, 0.42]
+colour2 = [0.30, 0.28, 0.27]
+colour3 = [0.70, 0.68, 0.64]
+metal = 0.6
+pattern = "speckle"
+
+# Taenite: the nickel-rich iron of a meteorite (20 to 50 % nickel), a lump of it in about a third of craters
+# (`meteorites::RARE`). Nickel melts at 1455 C: the blast furnace parts it from its iron.
+[[block]]
+id = 1102
+name = "taenite"
+tip = ["Nickel-rich iron from a meteorite: rare", "The blast furnace gives its nickel"]
+hardness = 12.0
+tool = "pick"
+grade = 3
+stack = 16
+sound = "metal"
+colour = [0.66, 0.66, 0.60]
+colour2 = [0.48, 0.48, 0.44]
+colour3 = [0.86, 0.85, 0.78]
+metal = 0.75
+pattern = "speckle"
+
+# The nickel-iron battery ([draft] the meteorite falls; Edison's cell of 1901, data/power.toml `store`): nickel and iron
+# plates in potash lye in steel cans. It holds more than the lead-acid bank and gives more back.
+[[block]]
+id = 1103
+name = "nickel-iron battery"
+model = "nickel-iron battery"
+tip = ["Stores a network's spare power: 5 kWh", "Gives up to 4000 W back"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.63, 0.62]
+colour2 = [0.36, 0.30, 0.22]
+pattern = "frame"
+metal = 0.4
+
+# Cast nickel ([draft] the meteorite falls): what molten nickel freezes into (data/fluids.toml), a block of the metal.
+[[block]]
+id = 1104
+name = "nickel"
+hardness = 10.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.76, 0.76, 0.72]
+metal = 0.7
