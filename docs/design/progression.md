@@ -1,8 +1,8 @@
 # TechnoApe – Progression: from ape to orbit
 
 - **Status:** living document, rewritten 2026-11-30 for the developer's calls of that day and on 2026-12-17
-  for **four ages, Steam, Electric, Compute and Space** (ADR 0480; it was three, ADR 0301), **no hours per
-  age** (ADR 0480: features are added, the developer plays, and what is too slow or too easy is changed then),
+  for **four ages, Steam, Electric, Compute and Space** (ADR 0482; it was three, ADR 0301), **no hours per
+  age** (ADR 0482: features are added, the developer plays, and what is too slow or too easy is changed then),
   **no megaprojects** (whether a milestone gets a planet-scale build is decided at that milestone),
   **electricity as one logic** with no voltage tiers (ADR 0303). The milestone tables are a pool of ideas
   sorted into the ages, to be cut as content is made; what is built is in `docs/plans/roadmap.md`.
@@ -14,7 +14,7 @@ You are an ape with bare hands on a small, finite planet. The **Steam Age** take
 (copper after about half an hour) to shafts, cogs and machines that work while you are away, and ends at the
 first generator (ADR 0137). The **Electric age** is one electricity all the way up: wires, generators,
 machines in lines, a factory that processes ore, the instruments that find it, silicon, and at its end the
-**Compute Box** (ADR 0480). The **Compute age** is what the box makes possible: a screen to work it, a factory
+**Compute Box** (ADR 0482). The **Compute age** is what the box makes possible: a screen to work it, a factory
 that decides for itself, and the box as a part of everything with logic built in. The **Space age** begins
 with the rocket: orbit, the satellite, Luna visited and then lived on. What comes after Luna is decided
 then. Power stays the main thing to the end.
@@ -33,7 +33,7 @@ Two rules keep the ages from becoming a list:
 | **Compute** | the Compute Box on a screen | logic in the factory, the box built into machines, everything the rocket needs |
 | **Space** | the rocket | orbit, the satellite, Luna visited, then lived on |
 
-- No hours per age (ADR 0480): how long an age takes is found by playing, and changed when the developer
+- No hours per age (ADR 0482): how long an age takes is found by playing, and changed when the developer
   says it is too slow or too easy.
 - No age ends in a set megaproject. An age ends when the next one's first thing can be made.
 - After Luna: open.
@@ -78,7 +78,7 @@ only works what its heat reaches.
 ### The Electric age
 One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
 is in "Power" below. The age is seven steps, each needing the one before it, and ends at the Compute Box
-(the developer, 2026-12-17; ADR 0480).
+(the developer, 2026-12-17; ADR 0482).
 
 | # | Milestone | What it is | What it gives |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Side branches, in the pool but on nobody's way to the Compute Box:
 | **Chimney, filter, scrubber** | height, then a filter bed, then machines that take dirt out of air and water | the answers to smog (`reactive-world.md` stage 3) |
 
 ### The Compute age
-The Compute Box is two things (the developer, 2026-12-17; ADR 0480): **a block** you place, connect to a
+The Compute Box is two things (the developer, 2026-12-17; ADR 0482): **a block** you place, connect to a
 screen and work, and **a part** of everything that has logic built in: rockets, spaceships, drones. The rows
 are a first pool; what the screen shows and what the age holds besides is decided as it is built.
 

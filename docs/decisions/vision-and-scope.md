@@ -122,10 +122,10 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 
 ## Ages and progression
 
-- **Four ages: Steam, Electric, Compute, Space** [0480]. No hours per age: the pace is found by playing [0480].
+- **Four ages: Steam, Electric, Compute, Space** [0482]. No hours per age: the pace is found by playing [0482].
   Rotation (shafts, cogs) powers everything until the first generator. The Electric age ends at the **Compute
   Box**, a block worked through a screen and a part of everything with logic built in; the Space age begins
-  with the rocket [0480]. Metals: copper first,
+  with the rocket [0482]. Metals: copper first,
   bronze through the Steam Age, iron at its end, steel in the Electric age [0137, 0301].
 - **The Steam Age:** flint tools, fire, copper (about half an hour), bronze, crank, boiler and engine, cogs, shaft
   machines, farm, iron. It **ends with the first steam generator** (a steam engine turning a dynamo). No megaproject
@@ -156,7 +156,7 @@ Replaces: 0009's tiers (LV to Exotic), its megaproject an age and its hours (abo
 Open: `ore-budget.md`'s amounts are stale until redone from the recipes. (The design documents were brought in
 line on 2026-11-30.)
 
-### Four ages, the Compute Box, no hours per age [0480, 2026-12-17]
+### Four ages, the Compute Box, no hours per age [0482, 2026-12-17]
 The developer's calls. **Four ages: Steam, Electric, Compute, Space.** The Electric age is seven steps (grid,
 motor and machines, steel and the ore line, chemistry, big power, silicon, the Compute Box;
 `progression.md`) and **ends at the Compute Box**, made out of parts. The box is a **block** that is placed,
@@ -229,7 +229,7 @@ Replaces: for now, 0096's order of features first and speed in batches.
 - 0009's tiers (LV to Exotic), a megaproject an age (0008, 0009; 0137's POWER!), about 110-150 hours to the moon
   base, an exotic resource after it: replaced by 0301.
 - 0301's three ages (Steam, Electric, Space) and its hours (first orbit roughly 10 to 15 in, the Steam Age about
-  4): replaced by 0480 (four ages, no hours).
+  4): replaced by 0482 (four ages, no hours).
 - 0009's electricity in voltage tiers with transformers: replaced by 0303 (one logic).
 - 0002's AI players that play on their own, and the vision's troop: replaced by 0303.
 - 0033's 12.5 cm fine cells for gases, chiselling and intricate building (0078's and 0079's plan beyond the chips and

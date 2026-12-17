@@ -86,7 +86,7 @@ what comes out, and the condition it holds now (ADR 0137).
 reeds; how many from which is `gives` in `data/clutter.toml`). It is for **cord** and for **hafting tools**: a
 head bound to its handle. The flint tools are hafted with it (ADR 0213); cord has no recipe yet.
 
-The hours in this table were written for a Steam Age of 7 to 10 hours; ages have no hours any more (ADR 0480). The age has no megaproject (ADR 0301); its goal is the roadmap's: a line that turns
+The hours in this table were written for a Steam Age of 7 to 10 hours; ages have no hours any more (ADR 0482). The age has no megaproject (ADR 0301); its goal is the roadmap's: a line that turns
 ore into ingots with no ape touching it.
 
 ## Machines as data
