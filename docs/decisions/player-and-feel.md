@@ -1261,6 +1261,7 @@ iron-nickel or steel. The tooltip names a bucket kind's fluid and heat ("Holds 1
 as its water bucket at its fill (the copper row's models, "steel bucket of water" for steel), not tinted: a model's parts take no tint.
 A sorter's filter compares what a bucket holds too (`Items::alike`: the same item and the same fluid, any amount; a tool's wear is
 no matter): an empty bucket's filter takes no full one, a bucket of water's only buckets of water.
+A grid recipe that takes a bucket (the portable boiler's pail) does not match one holding a fluid (`Recipes::matched`).
 Alternatives rejected: an item row per bucket and fluid made at load (ids after the file's rows moved as rows were added, so live
 reload refused them; the hash ignored fluids.toml).
 Replaces: 0217's refusal of a fluid too hot for the bucket; ADR 0485's filter by item alone.
