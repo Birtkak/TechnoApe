@@ -1463,6 +1463,11 @@ impl PipeCache {
 /// The wind sea's texture a side: the largest planet's cells a face edge (12288 / `waves::CELL`).
 pub(crate) const WAVES_TEX: u32 = 12288 / engine::waves::CELL as u32;
 
+/// What each of `jobs` makes, each on a thread of its own.
+pub(crate) fn side_by_side<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Sync); N]) -> [T; N] {
+    std::thread::scope(|s| jobs.map(|f| s.spawn(f)).map(|h| h.join().expect("a job's thread")))
+}
+
 /// The painted faces' 16 x 16 layers (2 MB); a block past them keeps its pattern.
 const TEX_LAYERS: u32 = 2048;
 
@@ -2002,7 +2007,7 @@ impl Gpu {
                 eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
             }
         });
-        let pipes = PipeCache::open(&device, &info);
+        let pipes = if a.get("cold", 0) > 0 { None } else { PipeCache::open(&device, &info) };
         let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
@@ -2110,6 +2115,12 @@ impl Gpu {
         let repeat = wgpu::AddressMode::Repeat;
         let sway_samp = device.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: repeat, address_mode_v: repeat, address_mode_w: repeat, mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let tex_rx = watch_textures(std::path::PathBuf::from(a.get("textures", String::from("data/textures"))));
+        // cold=n: a first start, for timing it: no cache of ours, and a ray's reach (a number of no matter) the driver has
+        // not compiled before
+        let cold = match a.get("cold", 0u32) {
+            0 => String::from("1e5"),
+            n => format!("{}.0", 100_000 + n),
+        };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
             source: wgpu::ShaderSource::Wgsl(refl_share(concat!(
@@ -2121,7 +2132,7 @@ impl Gpu {
                 include_str!("shader_models.wgsl"),
                 include_str!("clouds.wgsl"),
                 include_str!("atmo.wgsl")
-            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).replace("@early_depth_test(force)", if feats.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST) { "@early_depth_test(force)" } else { "" }).into()),
+            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).replace("@early_depth_test(force)", if feats.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST) { "@early_depth_test(force)" } else { "" }).replace("1e5", &cold).into()),
         });
         let storage = |b| wgpu::BindGroupLayoutEntry {
             binding: b,
@@ -2240,7 +2251,7 @@ impl Gpu {
             bind_group_layouts: &[Some(&bgl)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipeline = || device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
             layout: Some(&layout),
             vertex: wgpu::VertexState {
@@ -2293,11 +2304,11 @@ impl Gpu {
             })
         };
         let gbuffer_pipeline = |vs, fs, cull| gbuffer_pass(vs, fs, cull, true, wgpu::CompareFunction::Greater);
-        let fx_pipeline = gbuffer_pipeline("vs_fx", "fs_fx", Some(wgpu::Face::Back));
+        let fx_pipeline = || gbuffer_pipeline("vs_fx", "fs_fx", Some(wgpu::Face::Back));
         // the contact shadows under lying things (ADR 0114): multiplied into the albedo's colour only, where the
         // floor is the nearest thing (depth tested, not written); the light, the normal and the depth untouched
         let multiply = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add };
-        let shade_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let shade_pipeline = || device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("fs_shade"),
             layout: Some(&layout),
             vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs_shade"), buffers: &[], compilation_options: Default::default() },
@@ -2323,23 +2334,23 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
-        let land_depth_pipeline = gbuffer_pass("vs", "fs_land_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
-        let land_lit_pipeline = gbuffer_pass("vs", "fs", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
-        let cut_depth_pipeline = gbuffer_pass("vs_cut", "fs_cut_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
-        let cut_lit_pipeline = gbuffer_pass("vs_cut", "fs_cut_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
-        let fluff_depth_pipeline = gbuffer_pass("vs_fluff", "fs_fluff_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
-        let fluff_lit_pipeline = gbuffer_pass("vs_fluff", "fs_fluff_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let land_depth_pipeline = || gbuffer_pass("vs", "fs_land_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let land_lit_pipeline = || gbuffer_pass("vs", "fs", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let cut_depth_pipeline = || gbuffer_pass("vs_cut", "fs_cut_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let cut_lit_pipeline = || gbuffer_pass("vs_cut", "fs_cut_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let fluff_depth_pipeline = || gbuffer_pass("vs_fluff", "fs_fluff_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let fluff_lit_pipeline = || gbuffer_pass("vs_fluff", "fs_fluff_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
         // still models: either way round (`fs_still` drops the face turned away); depth first, then lit where it is
-        let still_depth_pipeline = gbuffer_pass("vs_still", "fs_still_depth", None, false, wgpu::CompareFunction::Greater);
-        let still_pipeline = gbuffer_pass("vs_still", "fs_still", None, true, wgpu::CompareFunction::Equal);
+        let still_depth_pipeline = || gbuffer_pass("vs_still", "fs_still_depth", None, false, wgpu::CompareFunction::Greater);
+        let still_pipeline = || gbuffer_pass("vs_still", "fs_still", None, true, wgpu::CompareFunction::Equal);
         // the models (ADR 0047): into the G-buffer with the terrain; depth first, so `fs_model`'s light runs once a
         // pixel and not once a covered face (a machine's many boxes stack deep)
-        let model_depth_pipeline = gbuffer_pass("vs_model", "fs_model_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
-        let model_pipeline = gbuffer_pass("vs_model", "fs_model", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
-        let model_pipeline_one = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
+        let model_depth_pipeline = || gbuffer_pass("vs_model", "fs_model_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let model_pipeline = || gbuffer_pass("vs_model", "fs_model", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
+        let model_pipeline_one = || gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
         // the light texels (ADR 0433): the land's seen pixels ask for theirs, then each is lit once
-        let land_request_pipeline = gbuffer_pass("vs", "fs_land_request", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
-        let tl_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let land_request_pipeline = || gbuffer_pass("vs", "fs_land_request", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
+        let tl_pipeline = || device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("tl_light"),
             layout: Some(&layout),
             module: &shader,
@@ -2374,7 +2385,7 @@ impl Gpu {
             })
         };
         // the sky: after the land and the cutouts' depth, where none of them is (the cleared depth), writing no depth
-        let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let sky_pipeline = || device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("sky"),
             layout: Some(&layout),
             vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs_sky"), buffers: &[], compilation_options: Default::default() },
@@ -2397,11 +2408,10 @@ impl Gpu {
             cache: pc,
         });
         use wgpu::CompareFunction::{Greater, GreaterEqual};
-        let sea_pipeline = liquid("vs_sea", "fs_water", None, false, Greater);
-        let opaque_pipeline = liquid("vs_opaque", "fs_opaque", None, true, Greater);
-        let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
+        let sea_pipeline = || liquid("vs_sea", "fs_water", None, false, Greater);
+        let opaque_pipeline = || liquid("vs_opaque", "fs_opaque", None, true, Greater);
         // a glass wall shows its near face only: one pane's tint, not two
-        let glass_pipeline = liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
+        let glass_pipeline = || liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
         // the depth alone of the sea, the water and the glass, for the gas behind them (gi.rs `veil`)
         let veil_pipelines = [("vs_sea", None), ("vs_water", None), ("vs", Some(wgpu::Face::Back))].map(|(vs, cull_mode)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2491,36 +2501,46 @@ impl Gpu {
         });
         // play keeps one for the bug report's screenshot (F9)
         let capture = (a.get("capture_ms", 0) > 0 || a.0.contains_key("shot") || ["play", "view"].contains(&a.s("run", "stand").as_str())).then(|| capture_buf(&device));
-        let gi = gi::Gi::new(
-            &device,
-            &shader,
-            [
-                globals.as_entire_binding(),
-                quads.as_entire_binding(),
-                chunks.as_entire_binding(),
-                looks.as_entire_binding(),
-                rt.tlas.as_binding(),
-                lamps.as_entire_binding(),
-                lamp_cells.as_entire_binding(),
-                tex.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&sky_view),
-                wgpu::BindingResource::Sampler(&sky_samp),
-                sfaces.as_entire_binding(),
-                spaint.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&warp_view),
-                ecl_buf.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&air.light),
-                wgpu::BindingResource::TextureView(&air.depth),
-                wgpu::BindingResource::TextureView(&cloud_noise),
-            ],
-            (&sky_view, &sky_samp, &cloud_noise),
-            &air,
-            format,
-            sw(),
-            sh(),
-            pc,
-            &bgl,
-        );
+        // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
+        // them the water's
+        let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], gi, tl_pipeline) = std::thread::scope(|s| {
+            let gi = s.spawn(|| {
+                gi::Gi::new(
+                    &device,
+                    &shader,
+                    [
+                        globals.as_entire_binding(),
+                        quads.as_entire_binding(),
+                        chunks.as_entire_binding(),
+                        looks.as_entire_binding(),
+                        rt.tlas.as_binding(),
+                        lamps.as_entire_binding(),
+                        lamp_cells.as_entire_binding(),
+                        tex.as_entire_binding(),
+                        wgpu::BindingResource::TextureView(&sky_view),
+                        wgpu::BindingResource::Sampler(&sky_samp),
+                        sfaces.as_entire_binding(),
+                        spaint.as_entire_binding(),
+                        wgpu::BindingResource::TextureView(&warp_view),
+                        ecl_buf.as_entire_binding(),
+                        wgpu::BindingResource::TextureView(&air.light),
+                        wgpu::BindingResource::TextureView(&air.depth),
+                        wgpu::BindingResource::TextureView(&cloud_noise),
+                    ],
+                    (&sky_view, &sky_samp, &cloud_noise),
+                    &air,
+                    format,
+                    sw(),
+                    sh(),
+                    pc,
+                    &bgl,
+                )
+            });
+            let tl = s.spawn(tl_pipeline);
+            (side_by_side([&pipeline, &shade_pipeline, &sky_pipeline, &fx_pipeline, &land_depth_pipeline, &land_lit_pipeline, &cut_depth_pipeline, &cut_lit_pipeline, &fluff_depth_pipeline, &fluff_lit_pipeline, &still_depth_pipeline, &still_pipeline, &model_depth_pipeline, &model_pipeline, &land_request_pipeline, &model_pipeline_one, &sea_pipeline, &opaque_pipeline, &glass_pipeline]), gi.join().expect("the bounce's pipelines"), tl.join().expect("the light texels' pipeline"))
+        });
+        // (after the sea's: the same fragment shader, from the cache)
+        let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         let up = crate::upscale::Upscale::new(&device, format, pc);
         if let Some(p) = &pipes {
             p.save();
