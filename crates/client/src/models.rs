@@ -363,8 +363,10 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
-        let stuff = ["leather", "copper"].iter().position(|s| d.name.starts_with(s)).map_or(0, |k| k + 1);
-        let cloth = [[196, 172, 112], [122, 80, 46], [206, 116, 66]][stuff];
+        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
+        let metal = ["copper ", "iron ", "steel "].iter().position(|s| d.name.starts_with(s));
+        let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [[206, 116, 66], [124, 122, 120], [166, 174, 184]][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -3875,7 +3877,7 @@ want {want:?}");
     #[test]
     fn a_dressed_looks_pieces_share_no_face() {
         let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
-        for (look, set) in [("ape chimp brown", "copper"), ("ape gorilla black", "copper")] {
+        for (look, set) in [("ape chimp brown", "copper"), ("ape gorilla black", "copper"), ("ape chimp brown", "iron"), ("ape gorilla black", "steel")] {
             let wear = ["helmet", "chestplate", "leggings", "boots"].map(|n| it(&format!("{set} {n}")));
             let base = shipped(look);
             let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it("steam jetpack")]).unwrap();

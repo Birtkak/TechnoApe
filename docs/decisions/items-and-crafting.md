@@ -2009,6 +2009,15 @@ Not built: the bronze bearing and the pressure valve with a gauge (optional in 0
 a server's recording, so a replay begun on a save with a hole under way runs without it.
 Replaces: 0402's steam digger (rod and bit drawn down its hole, rubble into a chest); charcoal for steel (0399); the bellows' 300 C.
 
+### Iron and steel armour [0480, 2026-12-17]
+The developer's call ("make the iron and steel armour sets too"); the plan's line asked for bronze's too, which is left out: it would
+sit between copper's and iron's with nothing of its own. Defaults (taste):
+- Four pieces each, `iron`/`steel` `helmet`, `chestplate`, `leggings`, `boots`, made as copper's: the same grids at a workbench, the
+  metal's plates on the leather piece. Worn in the same slots (0479), as little warmth as copper's (0.5, 1, 0.5, 0.5 C).
+- Kept off a bite or a falling rock: iron 9, 18, 11 and 7 % (the set 45 %), steel 11, 22, 14 and 8 % (55 %); copper's set is 33 %.
+- Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
+Not built: a journal entry of their own (copper's stands for armour).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

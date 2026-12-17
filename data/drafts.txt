@@ -1036,3 +1036,19 @@ data/models/boiler plate.toml
 data/models/boiler plate.png
 data/models/steel drill bit.toml
 data/models/steel drill bit.png
+data/models/iron helmet.toml
+data/models/iron helmet.png
+data/models/steel helmet.toml
+data/models/steel helmet.png
+data/models/iron chestplate.toml
+data/models/iron chestplate.png
+data/models/steel chestplate.toml
+data/models/steel chestplate.png
+data/models/iron leggings.toml
+data/models/iron leggings.png
+data/models/steel leggings.toml
+data/models/steel leggings.png
+data/models/iron boots.toml
+data/models/iron boots.png
+data/models/steel boots.toml
+data/models/steel boots.png
