@@ -27,6 +27,23 @@ struct Row {
     out: (String, u16),
 }
 
+/// One `[item, n]`, or a list of them (a work's `with` and `out`: several inputs and outputs, [draft]).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Many {
+    One((String, u16)),
+    List(Vec<(String, u16)>),
+}
+
+impl Many {
+    fn all(&self) -> &[(String, u16)] {
+        match self {
+            Many::One(x) => std::slice::from_ref(x),
+            Many::List(v) => v,
+        }
+    }
+}
+
 /// A furnace's work (ADR 0141): a `melt` or a `cast` row.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,11 +51,12 @@ struct WorkRow {
     name: String,
     #[serde(rename = "in")]
     input: (String, u16),
-    /// A melt's second input, in the other input slot (ADR 0142).
-    with: Option<(String, u16)>,
+    /// A melt's second input, in the other input slot (ADR 0142); a list of two: its second and third ([draft]).
+    with: Option<Many>,
     /// A cast's mould (ADR 0323): one mould a shape, so the mould in its slot says what is cast.
     mould: Option<String>,
-    out: (String, u16),
+    /// What it gives; a list of up to three: the first in the out slot, the others in the second and third ([draft]).
+    out: Many,
     heat: f32,
     seconds: f32,
     /// A melt's input container given back empty in its slot.
@@ -74,9 +92,7 @@ struct FurnaceRow {
     /// The crucible item its fire takes in its crucible slot, and the heat it is then held to (ADR 0324: the fire
     /// banked round the pot).
     crucible: Option<(String, f32)>,
-    #[serde(default)]
-    electric: bool,
-    /// Its fire's heat release, W: how fast it burns its fuel, and what it breathes (an electric one breathes nothing).
+    /// Its fire's heat release, W: how fast it burns its fuel, and what it breathes (a driven or powered one none).
     #[serde(default)]
     hrr: f64,
     /// Turned by a shaft, not fired (`FurnaceDef::driven`).
@@ -117,8 +133,12 @@ pub struct Work {
     pub name: String,
     pub input: (u16, u16),
     pub with: Option<(u16, u16)>,
+    /// A third input, in the third input slot ([draft]); only with `with`.
+    pub third: Option<(u16, u16)>,
     pub mould: Option<u16>,
     pub out: (u16, u16),
+    /// What it gives beside `out`, in the second and third out slots (`furnace::OUTS`), all at once ([draft]).
+    pub also: Vec<(u16, u16)>,
     pub heat: f32,
     pub secs: f32,
     /// Left in the input's slot when the work takes the last of it, emptied (a container's own empty one).
@@ -152,9 +172,6 @@ pub struct FurnaceDef {
     pub open: bool,
     /// The crucible item it takes (its crucible slot) and its top while one is in it (ADR 0324).
     pub crucible: Option<(u16, f32)>,
-    /// Electric in reality (the electrolyser, ADR 0366 amended): its fuel stands for the electrical energy booked, so
-    /// it needs no oxygen; every other furnace's fire does (ADR 0311).
-    pub electric: bool,
     /// Its fire's heat release while it burns, W: a fuel item lasts its energy over it (ADR 0414), and it is the oxygen the
     /// fire breathes out of the air (`fire::J_PER_KG_O2`).
     pub hrr: f64,
@@ -167,6 +184,18 @@ pub struct FurnaceDef {
     /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
     /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
     pub blast: Option<(u16, f32)>,
+}
+
+impl Work {
+    /// Its inputs: `input`, `with`, `third`.
+    pub fn inputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        std::iter::once(self.input).chain(self.with).chain(self.third)
+    }
+
+    /// What it gives: `out`, then `also`, each to its out slot (`furnace::OUTS`).
+    pub fn outputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        std::iter::once(self.out).chain(self.also.iter().copied())
+    }
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -337,7 +366,7 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
     }
     let kg = |(i, n): (u16, u16)| m.get(&i).map(|x| x * n as f64);
     for w in works {
-        let (takes, gives) = (kg(w.input).zip(w.with.map_or(Some(0.0), kg)).map(|(a, b)| a + b), kg(w.out));
+        let (takes, gives) = (w.inputs().map(kg).sum::<Option<f64>>(), w.outputs().map(kg).sum::<Option<f64>>());
         if let Some((takes, gives)) = takes.zip(gives).filter(|(t, g)| *g > t * (1.0 + 1e-9)) {
             return Err(format!("work '{}': makes {gives} kg of {takes} kg", w.name));
         }
@@ -520,23 +549,23 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
     for (r, cast) in f.melt.iter().map(|r| (r, false)).chain(f.cast.iter().map(|r| (r, true))) {
         let who = format!("{} '{}'", if cast { "cast" } else { "melt" }, r.name);
         let bad = |why: &str| Err(format!("{who}: {why}"));
-        let (input, out) = ((item(&who, &r.input.0)?, r.input.1), (item(&who, &r.out.0)?, r.out.1));
-        if input.1 == 0 || out.1 == 0 {
+        let pairs = |m: &Many| m.all().iter().map(|(n, k)| Ok((item(&who, n)?, *k))).collect::<Result<Vec<(u16, u16)>, String>>();
+        let outs = pairs(&r.out)?;
+        let withs = r.with.as_ref().map(pairs).transpose()?.unwrap_or_default();
+        if outs.is_empty() || outs.len() > 3 || withs.len() > 2 || r.with.is_some() && withs.is_empty() {
+            return bad("one to three outputs, one or two more inputs in `with`");
+        }
+        let (input, out, also, third) = ((item(&who, &r.input.0)?, r.input.1), outs[0], outs[1..].to_vec(), withs.get(1).copied());
+        if input.1 == 0 || outs.iter().chain(&withs).any(|p| p.1 == 0) {
             return bad("an amount of 0");
         }
         let mould = r.mould.as_ref().map(|m| item(&who, m)).transpose()?;
         if mould.is_some() != cast {
             return bad("a cast names its mould, a melt none");
         }
-        let with = match &r.with {
-            Some((n, k)) => Some((item(&who, n)?, *k)),
-            None => None,
-        };
-        if with.is_some_and(|w| w.1 == 0) {
-            return bad("an amount of 0");
-        }
+        let with = withs.first().copied();
         // (a slot holds one stack: a work wanting or making more than that would never run, or overfill its out)
-        if input.1 > items.stack(input.0) || out.1 > items.stack(out.0) || with.is_some_and(|w| w.1 > items.stack(w.0)) {
+        if input.1 > items.stack(input.0) || outs.iter().chain(&withs).any(|p| p.1 > items.stack(p.0)) {
             return bad("an amount over the item's stack");
         }
         if cast && with.is_some() || with.is_some_and(|w| w.0 == input.0) {
@@ -544,6 +573,11 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         }
         if out.0 == input.0 || Some(out.0) == mould || with.is_some_and(|w| w.0 == out.0) {
             return bad("it makes its own input or mould");
+        }
+        // (the third input and the other outputs: no item twice among them all, each its own slot)
+        let all: Vec<u16> = [input.0].into_iter().chain(withs.iter().chain(&outs).map(|p| p.0)).chain(mould).collect();
+        if (1..all.len()).any(|i| all[..i].contains(&all[i])) {
+            return bad("an item twice among its inputs, outputs and mould");
         }
         let named = |n: &str| n.eq_ignore_ascii_case(&r.name);
         if grid.iter().any(|g| named(&g.name)) || f.melt.iter().chain(&f.cast).filter(|o| named(&o.name)).count() > 1 {
@@ -553,10 +587,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             Some(m) => Some(f.furnace.iter().any(|o| &o.block == m).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == m).map(|d| d.id)).flatten().ok_or(format!("{who}: machine '{m}' is no furnace"))?),
             None => None,
         };
-        // a melt's inputs as a pair, either order: no two melts of one in the same furnaces (a machine runs only its
+        // a melt's inputs as a set, any order: no two melts of one in the same furnaces (a machine runs only its
         // own works, so a crusher's crush and a crucible's melt of one rubble never meet)
-        let pair = |a: u16, b: Option<u16>| b.map_or((a, None), |b| (a.min(b), Some(a.max(b))));
-        if !cast && works.iter().any(|w| w.mould.is_none() && w.machine == machine && pair(w.input.0, w.with.map(|x| x.0)) == pair(input.0, with.map(|x| x.0))) {
+        let set = |mut v: Vec<u16>| {
+            v.sort_unstable();
+            v
+        };
+        let mine = set([input.0].into_iter().chain(withs.iter().map(|p| p.0)).collect());
+        if !cast && works.iter().any(|w| w.mould.is_none() && w.machine == machine && set(w.inputs().map(|p| p.0).collect()) == mine) {
             return bad("two melts of one input");
         }
         if cast && works.iter().any(|w| w.mould == mould && w.input.0 == input.0) {
@@ -572,7 +610,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.energy >= 0.0 && r.energy.is_finite()) {
             return bad("energy is J, 0 or more");
         }
-        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy });
+        works.push(Work { name: r.name.clone(), input, with, third, mould, out, also, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -613,7 +651,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven, powered: r.powered, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, blast });
     }
     Ok((works, fuels, furnaces))
 }
@@ -894,6 +932,10 @@ seconds=8
         let alloy = |name: &str, inp: &str, with: &str| melt(name, inp, "['bronze ingot', 4]", &format!("with={with}\n"));
         let two = alloy("a", "['copper ingot', 3]", "['tin ingot', 1]");
         assert_eq!(Recipes::parse(&format!("{two}{}", melt("t", "['tin ingot', 1]", "['flint', 1]", "")), &ITEMS).map(|r| r.works[0].with), Ok(Some((id("tin ingot"), 1))));
+        // ([draft]) a list of outputs, and of two more inputs, read in their order
+        let many = melt("x", "['copper gravel', 2]", "[['copper ingot', 1], ['flint', 2]]", "with=[['tin ingot', 1], ['stick', 3]]\n");
+        let x = Recipes::parse(&many, &ITEMS).unwrap().works.remove(0);
+        assert_eq!((x.out, x.also, x.with, x.third), ((id("copper ingot"), 1), vec![(id("flint"), 2)], Some((id("tin ingot"), 1)), Some((id("stick"), 3))));
         let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\nhrr=20000\n");
         let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nenergy={s}\nheat={h}\n");
         assert!(Recipes::parse(&format!("{}{}", furnace("campfire", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
@@ -924,8 +966,14 @@ seconds=8
             (fuel("spoon", "8", "700"), "'spoon'", "no item"),
             (format!("{}{}", fuel("stick", "8", "700"), fuel("stick", "9", "700")), "'stick'", "twice"),
             (fuel("stick", "0", "700"), "'stick'", "energy"),
-            // (an electric furnace burns its fuel at a power too: ADR 0414)
-            (furnace("campfire", "1100").replace("hrr=20000", "electric=true"), "'campfire'", "hrr"),
+            // (a fire burns its fuel at a power: ADR 0414)
+            (furnace("campfire", "1100").replace("hrr=20000\n", ""), "'campfire'", "hrr"),
+            // several inputs and outputs ([draft]): at most three of each, no item twice, no amount of 0
+            (melt("m", "['copper gravel', 2]", "[['copper ingot', 1], ['flint', 1], ['stick', 1], ['clay', 1]]", ""), "'m'", "three outputs"),
+            (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "with=[['tin ingot', 1], ['flint', 1], ['stick', 1]]\n"), "'m'", "three outputs"),
+            (melt("m", "['copper gravel', 2]", "[['copper ingot', 1], ['copper ingot', 2]]", ""), "'m'", "twice"),
+            (melt("m", "['copper gravel', 2]", "[['copper ingot', 1], ['tin ingot', 1]]", "with=[['flint', 1], ['tin ingot', 1]]\n"), "'m'", "twice"),
+            (melt("m", "['copper gravel', 2]", "[['copper ingot', 1], ['flint', 0]]", ""), "'m'", "amount"),
             (fuel("stick", "8", "-1"), "'stick'", "heat"),
             (furnace("spoon", "1100"), "'spoon'", "no block"),
             (furnace("workbench", "1100"), "'workbench'", "crucible"),
@@ -1111,8 +1159,8 @@ seconds=8
         let known = |i: &u16| RECIPES.chem.contains_key(i);
         let mut n = 0;
         for w in &RECIPES.works {
-            let ins: Vec<(u16, u16)> = std::iter::once(w.input).chain(w.with).collect();
-            let outs: Vec<(u16, u16)> = std::iter::once(w.out).chain(w.leaves.map(|l| (l, 1))).collect();
+            let ins: Vec<(u16, u16)> = w.inputs().collect();
+            let outs: Vec<(u16, u16)> = w.outputs().chain(w.leaves.map(|l| (l, 1))).collect();
             if ins.iter().chain(&outs).all(|p| known(&p.0)) {
                 assert!(same(&sum(&ins), &sum(&outs)), "work '{}': {:?} in, {:?} out", w.name, sum(&ins), sum(&outs));
                 n += 1;

@@ -1485,6 +1485,22 @@ mod tests {
         assert!(VERSION > 15);
     }
 
+    /// [draft] several inputs and outputs: a save's furnace of six slots (before the third input and the two more outputs)
+    /// loads with nine, all it held where it was, and runs its work into the new out slot.
+    #[test]
+    fn a_six_slot_furnace_loads_with_nine_and_works() {
+        let (cell, id) = (Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) }, |n: &str| ITEMS.named(n).unwrap());
+        let mut s = Save::from(save(VERSION, registry()));
+        let old = vec![Some(items::Stack::new(id("water bucket"), 1)), None, None, None, Some(items::Stack::new(id("crushed galena"), 2)), None];
+        s.held.furnaces = vec![(cell, engine::furnace::Furnace { slots: old.clone(), ..Default::default() })];
+        let mut back = Save::from_bytes(&s.to_bytes()).expect("it loads");
+        let f = &mut back.held.furnaces[0].1;
+        assert_eq!((f.slots.len(), &f.slots[..6]), (engine::furnace::SLOTS, &old[..]));
+        let reactor = engine::recipes::RECIPES.furnace(BLOCKS.id("chemical reactor")).unwrap();
+        (0..20 * 80).for_each(|_| drop(f.step(reactor, &engine::recipes::RECIPES, 0.05, 1.0)));
+        assert_eq!(f.slots[engine::furnace::OUT2], Some(items::Stack::new(id("lead ingot"), 1)), "{f:?}");
+    }
+
     /// 17 kept a player's thirst (ADR 0145, gone 2026-11-30); a 16, from before it, loads its players as they were.
     #[test]
     fn a_16s_players_load_as_they_were() {

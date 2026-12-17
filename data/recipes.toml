@@ -6,7 +6,11 @@
 # `key`: each letter's item, or a list of items any of which will do. Every letter used, none undefined.
 # `out`: [item, n]. Items are named as data/items.toml or data/blocks.toml name them. A make takes one item from
 # every cell of the pattern. No two recipes may match the same grid, and none makes what it takes.
-# The furnaces' rows (`furnace`, `fuel`, `melt`, `cast`; ADR 0141) follow the grid's.
+# The furnaces' rows (`furnace`, `fuel`, `melt`, `cast`; ADR 0141) follow the grid's. A melt's `with` (its second input)
+# and its `out` take one [item, n] or a list of them ([draft]: several inputs and outputs): `with = [["a", 1], ["b", 2]]`
+# is a second and a third input, each in its own input slot in any order; `out = [["x", 2], ["y", 1]]` gives up to three
+# outputs at once, the first in the out slot and the others in the second and third, and the work waits until all fit.
+# No item twice among a work's inputs, outputs and mould.
 
 # The workbench (ADR 0213, was four logs): two flint over two logs, any kind, by hand.
 [[recipe]]
@@ -399,7 +403,7 @@ out = ["bus bar", 2]
 # who stands by it while it burns (ADR 0251). `crucible = [item, top]`: its crucible slot takes that item, and with
 # one in it the fire is held to that top and works only the crucible's melts and casts (ADR 0324). The blast
 # furnace (1600) is a row here later. `hrr`: its fire's heat release while it burns, W, which sets the oxygen it
-# breathes (ADR 0311; an `electric` one names none).
+# breathes (ADR 0311; a `driven` or `powered` one names none).
 
 # The cooking fire (ADR 0251): a wood fire in the open, 600 C at most, quick to heat and to cool. With a crucible in
 # it (ADR 0324, was a crucible block of its own, ADR 0141) the fire is banked round the pot to 1100 C: copper melts.
@@ -2216,8 +2220,9 @@ out = ["steel boots", 1]
 # puller are heated by wire (`powered`, plan part A): their heat heads for their top by the share of their power they get.
 
 # The battery: lead plates beaten by the trip hammer, in glass jars of sulfuric acid. Galena roasted (PbS + 1.5 O2 ->
-# PbO + SO2, about 800 C) over water gives the acid of its sulfur (the SO2 oxidised and taken up, H2SO4). shortcut: the
-# roasted lead is not given back; smelt galena for lead.
+# PbO + SO2, about 800 C) over water gives the acid of its sulfur (the SO2 oxidised and taken up, H2SO4), and its lead
+# ([draft]: several outputs): an ingot of two crushed galena, a round play amount (ADR 0490; shortcut: the PbO reduced
+# in the same step).
 [[melt]]
 name = "beat lead plate"
 in = ["lead ingot", 1]
@@ -2231,7 +2236,7 @@ name = "sulfuric acid"
 in = ["water bucket", 1]
 leaves = "bucket"
 with = ["crushed galena", 2]
-out = ["sulfuric acid", 2]
+out = [["sulfuric acid", 2], ["lead ingot", 1]]
 heat = 800
 seconds = 30
 machine = "chemical reactor"
@@ -2454,7 +2459,7 @@ fall = 15
 powered = true
 
 # Silicon (the arc furnace, the crystal puller, the chip fab): quartz crushed out of quartzite and quartz veins (gold
-# quartz gives its gold to the crusher too); in the arc 25 quartz (751 kg of SiO2, 12.5 kmol) on coke give one silicon
+# quartz gives its gold to the crusher, and its quartz: [draft], several outputs); in the arc 25 quartz (751 kg of SiO2, 12.5 kmol) on coke give one silicon
 # (SiO2 + 2 C -> Si + 2 CO), about 11 kWh a kg of silicon today: 1.4e10 J booked. The puller draws four 80 kg boules
 # out of its melt; the sawmill cuts a boule into 64 wafers, half of it lost to the saw and the ends; a wafer with a
 # gold nugget's bond wire gives 16 chips.
@@ -2477,7 +2482,7 @@ machine = "crusher"
 [[melt]]
 name = "crush gold quartz"
 in = ["gold quartz rubble", 3]
-out = ["gold nugget", 4]
+out = [["gold nugget", 4], ["quartz", 4]]
 heat = 1
 seconds = 18
 machine = "crusher"

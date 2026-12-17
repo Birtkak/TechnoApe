@@ -88,15 +88,16 @@ impl Server {
         if engine::shaft::SHAFTS.of(self.world.block(from)).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) {
             return None;
         }
-        let slots: &[Slot] = match self.holds(from)? {
-            Holds::Chest => self.chests.get(&key(from))?,
-            Holds::Furnace => &self.furnaces.get(&key(from))?.slots[furnace::OUT..=furnace::OUT],
+        // (a furnace's out slots only, each of them)
+        let (slots, ks): (&[Slot], Vec<usize>) = match self.holds(from)? {
+            Holds::Chest => (self.chests.get(&key(from))?, (0..items::CHEST_SLOTS).collect()),
+            Holds::Furnace => (&self.furnaces.get(&key(from))?.slots, furnace::OUTS.to_vec()),
         };
         let takes = |s: &Stack| to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
-        let k = slots.iter().position(|s| s.as_ref().is_some_and(takes))?;
+        let k = ks.into_iter().find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
         let slot = match self.holds(from)? {
             Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
-            Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[furnace::OUT + k],
+            Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[k],
         };
         let s = slot.as_mut()?;
         let out = Stack { n: s.n.min(most), ..*s };
@@ -257,7 +258,7 @@ impl Server {
         };
         let takes: Vec<usize> = match a {
             Holds::Chest => (0..src.len()).collect(),
-            Holds::Furnace => vec![furnace::OUT],
+            Holds::Furnace => furnace::OUTS.to_vec(),
         };
         for i in takes {
             let Some(s) = src.get(i).copied().flatten() else { continue };
@@ -288,8 +289,8 @@ impl Server {
     }
 
     /// The slots of the holder at `to` with `one` put in, or None where it does not fit: a chest onto a stack of the
-    /// item with room, else the first empty slot; a furnace's fuel slot for a fuel, else its first input slot that
-    /// takes it, by its rules.
+    /// item with room, else the first empty slot; a furnace's fuel slot for a fuel, else the input slot that holds the
+    /// item, else the first empty one where it goes with what the others hold (`Furnace::agrees`), by its rules.
     fn put_into(&self, z: Holds, to: Block, one: Stack) -> Option<Vec<Slot>> {
         let merge = |slots: &mut Vec<Slot>, ks: &[usize]| -> bool {
             let full = ITEMS.stack(one.item);
@@ -312,11 +313,20 @@ impl Server {
             Holds::Furnace => {
                 let def = RECIPES.furnace(self.world.block(to))?;
                 let old = self.furnace_slots(to);
-                // (shortcut: never the second input, an alloy's: a single input's item there would stall the first)
-                let order: &[&[usize]] = if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() { &[&[furnace::FUEL]] } else { &[&[furnace::IN]] };
-                order.iter().find_map(|ks| {
+                let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def).then_some(new);
+                if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() {
                     let mut new = old.clone();
-                    (merge(&mut new, ks) && furnace::fits(&new, &old, &RECIPES, def)).then_some(new)
+                    return merge(&mut new, &[furnace::FUEL]).then_some(new).and_then(fits);
+                }
+                if let Some(k) = furnace::INS.into_iter().find(|&k| old[k].is_some_and(|s| s.item == one.item)) {
+                    let mut new = old.clone();
+                    return merge(&mut new, &[k]).then_some(new).and_then(fits);
+                }
+                furnace::INS.into_iter().filter(|&k| old[k].is_none()).find_map(|k| {
+                    let mut new = old.clone();
+                    new[k] = Some(one);
+                    let now = furnace::Furnace { slots: new, ..Default::default() };
+                    now.agrees(def, &RECIPES).then_some(now.slots).and_then(fits)
                 })
             }
         }

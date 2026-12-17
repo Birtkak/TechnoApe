@@ -40,7 +40,7 @@ impl Server {
         if def.driven || def.powered {
             return;
         }
-        if !def.electric && super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
+        if super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
             self.clients[i].link.send(ToClient::Chat("It will not catch: too little oxygen here".into()));
             return;
         }
@@ -107,8 +107,8 @@ impl Server {
             let wet = def.open && self.world.water_surface(self.world.block_centre(b) - phys::up(&self.world, self.world.block_centre(b)) * 0.4).is_some();
             // a fire burning chokes where the air holds too little oxygen, and needs a spark again (ADR 0311); near a
             // player it breathes its oxygen out of the near gas, as a spreading fire does, so a sealed room runs out.
-            // An electric machine needs none (ADR 0366 amended).
-            let breathes = !def.electric && self.furnaces[&k].burning();
+            // A driven or powered machine burns nothing, so needs none.
+            let breathes = self.furnaces[&k].burning();
             // shortcut: `furnace_breath` reads 7 places a burning furnace a tick (docs/perf-debt.md)
             let choked = breathes && super::fire::furnace_breath(&self.world, &self.gas, b) < engine::fire::MIN_O2;
             if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {

@@ -15,7 +15,15 @@ pub const OUT: usize = 3;
 pub const IN2: usize = 4;
 /// A fire's crucible (ADR 0324): in a campfire, the metals' melts and the casts are worked, and only they.
 pub const CRUCIBLE: usize = 5;
-pub const SLOTS: usize = 6;
+/// A work's third input and its second and third outputs ([draft]: several inputs and outputs), last so the first six
+/// keep their numbers in saves and recordings.
+pub const IN3: usize = 6;
+pub const OUT2: usize = 7;
+pub const OUT3: usize = 8;
+pub const SLOTS: usize = 9;
+/// The input slots, and the out slots: a work's `inputs()` go in any of the first, its `outputs()` each in its own of the second.
+pub const INS: [usize; 3] = [IN, IN2, IN3];
+pub const OUTS: [usize; 3] = [OUT, OUT2, OUT3];
 /// The air's heat (C), what a furnace with no fire falls back to. shortcut: one number, not the weather's air
 /// where it stands; a cold planet's furnace would cool to its own air.
 pub const AIR_C: f32 = 20.0;
@@ -54,8 +62,8 @@ fn room(out: Slot, s: (u16, u16)) -> bool {
 }
 
 impl Furnace {
-    /// A furnace as sent by a server from before the second input (four slots) or the crucible (five), its slots
-    /// made up to today's: a client indexes them all (ADR 0142's review).
+    /// A furnace as sent by a server or saved from before the second input (four slots), the crucible (five) or the third
+    /// input and outputs (six), its slots made up to today's: everything indexes them all (ADR 0142's review).
     pub fn whole(mut self) -> Furnace {
         self.slots.resize(self.slots.len().max(SLOTS), None);
         self
@@ -81,14 +89,32 @@ impl Furnace {
         r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine == machine)
     }
 
-    /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two.
+    /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two among its inputs.
     pub fn mixes(&self, f: &FurnaceDef, r: &Recipes, of: Option<(u16, u16)>) -> bool {
-        self.runnable(f, r).any(|w| w.with.is_some_and(|x| of.is_none_or(|(a, b)| (w.input.0, x.0) == (a, b) || (w.input.0, x.0) == (b, a))))
+        let has = |w: &Work, i: u16| w.inputs().any(|p| p.0 == i);
+        self.runnable(f, r).any(|w| w.with.is_some() && of.is_none_or(|(a, b)| a != b && has(w, a) && has(w, b)))
+    }
+
+    /// The most inputs and the most outputs of a work `f` can run as it is now ([draft]: what its window shows).
+    pub fn needs(&self, f: &FurnaceDef, r: &Recipes) -> (usize, usize) {
+        self.runnable(f, r).fold((1, 1), |(i, o), w| (i.max(w.inputs().count()), o.max(w.outputs().count())))
     }
 
     /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.
     pub fn takes(&self, f: &FurnaceDef, r: &Recipes, item: u16) -> bool {
-        self.runnable(f, r).any(|w| w.input.0 == item || w.with.is_some_and(|x| x.0 == item))
+        self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == item))
+    }
+
+    /// Whether what lies in its input slots is all inputs of one work `f` can run, no item in two slots ([draft]): what a
+    /// chute or a shift-click may leave there without stalling it (copper gravel beside tin gravel works nothing).
+    pub fn agrees(&self, f: &FurnaceDef, r: &Recipes) -> bool {
+        let held: Vec<u16> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).map(|s| s.item).collect();
+        (1..held.len()).all(|i| !held[..i].contains(&held[i])) && self.runnable(f, r).any(|w| held.iter().all(|&h| w.inputs().any(|p| p.0 == h)))
+    }
+
+    /// The input slot that holds `item`, if one does.
+    fn holds(&self, item: u16) -> Option<usize> {
+        INS.into_iter().find(|&k| self.slots[k].is_some_and(|s| s.item == item))
     }
 
     /// Whether the mould `item` may go in the mould slot of `f` as it is now (ADR 0325): it casts there.
@@ -98,25 +124,22 @@ impl Furnace {
 
     /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in
     /// it, and then no other: ADR 0324), its inputs there (enough of
-    /// them: a work `with` a second input one in each input slot, either order; any other in one input slot with
-    /// the other empty), for a cast its mould there (ADR 0323: the mould is the shape), and room for the output.
+    /// them, each in an input slot of its own, any order, and nothing else in the input slots: a work of one input runs
+    /// only with the others empty), for a cast its mould there (ADR 0323: the mould is the shape), and room for every
+    /// output, each in its own out slot (`OUTS`, [draft]).
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
-        let (a, b) = (self.slots[IN], self.slots[IN2]);
-        let has = |s: Slot, (item, n): (u16, u16)| s.is_some_and(|s| s.item == item && s.n >= n);
+        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
         self.runnable(f, r).find(|w| {
-            let held = match (w.with, a.is_some(), b.is_some()) {
-                (Some(x), true, true) => has(a, w.input) && has(b, x) || has(b, w.input) && has(a, x),
-                (None, true, false) => has(a, w.input),
-                (None, false, true) => has(b, w.input),
-                _ => false,
-            };
-            held && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m)) && room(self.slots[OUT], w.out)
+            held.len() == w.inputs().count()
+                && w.inputs().all(|(item, n)| held.iter().any(|s| s.item == item && s.n >= n))
+                && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m))
+                && w.outputs().zip(OUTS).all(|(o, k)| room(self.slots[k], o))
         })
     }
 
     /// Takes `n` of `item` from the input slot that holds it (`wants` found it there).
     fn take(&mut self, (item, n): (u16, u16)) {
-        let k = if self.slots[IN].is_some_and(|s| s.item == item) { IN } else { IN2 };
+        let k = self.holds(item).expect("the work's input is in it");
         let s = self.slots[k].unwrap();
         self.slots[k] = (s.n > n).then_some(Stack { n: s.n - n, ..s });
     }
@@ -218,7 +241,7 @@ impl Furnace {
             // a work that only empties a full bucket (a boiler's) takes its fluid as it goes, a block's worth in the
             // work's seconds, so what is taken out early is as empty as it was boiled
             // (one `/give` or creative made holds no counted units: it boils for the work's seconds as any work)
-            let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
+            let k = self.holds(w.input.0).expect("the work's input is in it");
             let empties = ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0);
             let done = if empties && self.slots[k].is_some_and(|s| s.payload > 0) {
                 let unit = w.secs / crate::liquid::U as f32;
@@ -232,8 +255,7 @@ impl Furnace {
                 self.work >= w.secs - 1e-3
             };
             if done {
-                let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
-                for i in std::iter::once(w.input).chain(w.with) {
+                for i in w.inputs() {
                     self.take(i);
                     moved.push((i.0, -(i.1 as i64)));
                 }
@@ -242,8 +264,10 @@ impl Furnace {
                     self.slots[k] = Some(Stack::new(l, 1));
                     moved.push((l, 1));
                 }
-                self.slots[OUT] = Some(Stack::new(w.out.0, self.slots[OUT].map_or(0, |o| o.n) + w.out.1));
-                moved.push((w.out.0, w.out.1 as i64));
+                for ((item, n), o) in w.outputs().zip(OUTS) {
+                    self.slots[o] = Some(Stack::new(item, self.slots[o].map_or(0, |s| s.n) + n));
+                    moved.push((item, n as i64));
+                }
                 self.work = 0.0;
             }
         }
@@ -251,7 +275,7 @@ impl Furnace {
     }
 }
 
-/// Whether a move leaves the slots `new` (were `old`) as a furnace keeps them: six (either input slot any item); the fuel slot a fuel or
+/// Whether a move leaves the slots `new` (were `old`) as a furnace keeps them: `SLOTS` of them (any input slot any item); the fuel slot a fuel or
 /// nothing (nothing in a driven machine), the mould slot a mould or nothing, the crucible slot one of the crucible `f` takes
 /// (`FurnaceDef::crucible`; none takes nothing there) or nothing; nothing put into what comes out (only taken from it).
 /// What is put in an input slot a work of `f` can run with the new slots takes, and a mould put in casts there
@@ -266,9 +290,9 @@ pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef) -> bool {
     new[FUEL].is_none_or(|s| !f.driven && !f.powered && r.fuel(s.item).is_some())
         && new[MOULD].is_none_or(|s| r.mould(s.item))
         && new[CRUCIBLE].is_none_or(|s| Some(s.item) == f.crucible.map(|c| c.0) && s.n == 1)
-        && [IN, IN2].iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s.item)))
+        && INS.iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s.item)))
         && put(MOULD).is_none_or(|s| now.casts(f, r, s.item))
-        && new[OUT].is_none_or(|s| old[OUT].is_some_and(|o| o.item == s.item && s.n <= o.n))
+        && OUTS.iter().all(|&k| new[k].is_none_or(|s| old[k].is_some_and(|o| o.item == s.item && s.n <= o.n)))
 }
 
 #[cfg(test)]
@@ -445,6 +469,55 @@ mod tests {
     fn a_four_slot_furnace_from_an_older_server_is_made_whole() {
         let f = Furnace { slots: vec![None; 4], ..Default::default() }.whole();
         assert!(f.wants(crucible(), &RECIPES).is_none() && f.slots.len() == SLOTS);
+    }
+
+    fn reactor() -> &'static FurnaceDef {
+        RECIPES.furnace(crate::blocks::BLOCKS.id("chemical reactor")).expect("the chemical reactor is a furnace")
+    }
+
+    /// Galena roasted over water (the chemical reactor's acid) for `secs` at full power, from `slots`; what it used and made.
+    fn roast(slots: &[(usize, &str, u16)], secs: f32) -> (Furnace, Ledger) {
+        let mut f = holding(slots);
+        let mut led = Ledger::new();
+        for _ in 0..(secs * 20.0) as u32 {
+            for (k, d) in f.step(reactor(), &RECIPES, 0.05, 1.0) {
+                *led.entry(k).or_default() += d;
+            }
+        }
+        (f, led)
+    }
+
+    /// [draft] several outputs: the galena roast gives its acid and its lead at once, each in its own out slot, the
+    /// bucket back where the water was; the ledger counts all of it.
+    #[test]
+    fn a_work_of_two_outputs_gives_both_at_once() {
+        let (f, led) = roast(&[(IN, "water bucket", 1), (IN2, "crushed galena", 2)], 80.0);
+        assert_eq!((f.slots[OUT], f.slots[OUT2], f.slots[IN], f.slots[IN2]), (Some(Stack::new(id("sulfuric acid"), 2)), Some(Stack::new(id("lead ingot"), 1)), Some(Stack::new(id("bucket"), 1)), None), "{f:?}");
+        assert_eq!((led[&id("sulfuric acid")], led[&id("lead ingot")], led[&id("crushed galena")]), (2, 1, -2));
+        // and a crusher's two: gold quartz gives its gold and its quartz
+        let crusher = RECIPES.furnace(crate::blocks::BLOCKS.id("crusher")).unwrap();
+        let mut c = holding(&[(IN, "gold quartz rubble", 3)]);
+        (0..20 * 40).for_each(|_| drop(c.step(crusher, &RECIPES, 0.05, 1.0)));
+        assert_eq!((c.slots[OUT], c.slots[OUT2]), (Some(Stack::new(id("gold nugget"), 4)), Some(Stack::new(id("quartz"), 4))), "{c:?}");
+    }
+
+    /// [draft] A work runs only if every output fits: one out slot holding something else, it waits, taking nothing; emptied, it runs.
+    #[test]
+    fn a_work_waits_while_one_of_its_outputs_has_no_room() {
+        let (mut f, led) = roast(&[(IN, "water bucket", 1), (IN2, "crushed galena", 2), (OUT2, "stick", 1)], 80.0);
+        assert!(led.is_empty() && f.slots[OUT].is_none() && f.slots[IN2].is_some(), "{f:?} {led:?}");
+        f.slots[OUT2] = None;
+        (0..20 * 80).for_each(|_| drop(f.step(reactor(), &RECIPES, 0.05, 1.0)));
+        assert_eq!(f.slots[OUT2], Some(Stack::new(id("lead ingot"), 1)), "{f:?}");
+    }
+
+    /// A furnace saved with six slots (before the third input and the two more outputs) is made up to today's and works.
+    #[test]
+    fn a_six_slot_furnace_is_made_whole_and_works() {
+        let mut f = Furnace { slots: holding(&[(IN, "water bucket", 1), (IN2, "crushed galena", 2)]).slots[..6].to_vec(), ..Default::default() }.whole();
+        assert_eq!(f.slots.len(), SLOTS);
+        (0..20 * 80).for_each(|_| drop(f.step(reactor(), &RECIPES, 0.05, 1.0)));
+        assert_eq!(f.slots[OUT2], Some(Stack::new(id("lead ingot"), 1)), "{f:?}");
     }
 
     /// The fire a crucible goes in (ADR 0324): the campfire.

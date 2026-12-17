@@ -2113,6 +2113,27 @@ Following the developer's calls of 0488, in data. Defaults (taste unless real is
   wafer with either a gold nugget or an aluminium wire (real: most chips of the 1970s were bonded with aluminium).
 Left as it is: the roasted galena's lead, until works give several outputs (0488).
 
+### Works of several inputs and outputs [draft, 2026-12-18]
+Following the developer's call of 0488 ("multiple inputs/outputs will be used a lot"). A melt or cast row's `with` and `out`
+take one `[item, n]` as before or a list: `with = [[a, n], [b, n]]` is a second and a third input, `out = [[x, n], [y, n],
+[z, n]]` up to three outputs, the first the main one (`Work::out`; the others `Work::also`, the third input `Work::third`). No
+item twice among a work's inputs, outputs and mould. Slots: `furnace::IN3` 6, `OUT2` 7, `OUT3` 8 (`SLOTS` 9), after the six
+that were, so saves and recordings keep their indices; a save's or an old server's shorter furnace is padded (`whole`, the
+save's load). Inputs go in any input slot, one item each, nothing else there; output i goes to `OUTS[i]`, fixed, and a work
+runs only when every output fits, giving all at once. Chutes and belts take from every out slot and put an item in the input
+slot holding it, else the first empty one where it goes with what the others hold (`Furnace::agrees`), as shift-click does.
+The window shows the third input and the second and third out only for a furnace whose works need them, or while they hold
+something. Wire: `net::PROTOCOL` 0x7A_0017 (the furnace's slots grew and slots 6 to 8 mean something). The furnace row's
+`electric` flag is gone (no row used it since the electrolyser became `powered`).
+Given back: the galena roast's lead (2 crushed galena: 2 sulfuric acid and 1 lead ingot, a round play amount, 0490);
+crushing gold quartz gives its quartz too (3 rubble: 4 gold nuggets and 4 quartz, as quartzite's crush).
+Alternatives rejected: each output to the first out slot with room (a full one then fills the next and the window says
+nothing of which is which).
+Open: the window lays the second and third out where a crucible's fire shows its crucible and mould (no fire's work has
+several outputs yet); no work takes three inputs yet, so the window's third input is untried in play; the recipe viewer
+shows only the main output. Considered and left: thorium's rare earths and helium-3's baked regolith given back (either
+loop would make its product cheap: a taste call).
+
 ### Optional Electric-age comforts: floodlight, fridge, electric oven [0491, 2026-12-18]
 Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 - `floodlight` (849, its `lit` and `dim` states 850 and 851): a `use` of 500 W, dark, dim or lit by its share as the electric
