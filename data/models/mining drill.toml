@@ -1,0 +1,363 @@
+# A draft mining drill (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (an iron frame with a wound motor along it, a gear case and a stepped steel drill head out of its front); made by tools/paint_electric.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.5, 2.9, 3.0]
+size = [3, 24, 3]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [2.5, 2.9, 25.0]
+size = [3, 24, 3]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [1.5, 26.8, 1.5]
+size = [5, 3, 29]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [26.0, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [26.5, 2.9, 3.0]
+size = [3, 24, 3]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [26.5, 2.9, 25.0]
+size = [3, 24, 3]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [25.5, 26.8, 1.5]
+size = [5, 3, 29]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [6.0, 26.9, 3.4]
+size = [20, 2, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [6.0, 26.9, 25.4]
+size = [20, 2, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [8.0, 9.5, 10.0]
+size = [16, 7, 17]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [8.0, 9.5, 10.06]
+size = [16, 7, 17]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [8.0, 9.5, 10.12]
+size = [16, 7, 17]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [8.0, 9.5, 10.18]
+size = [16, 7, 17]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 12.0]
+size = [19, 8, 1]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 12.06]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 12.12]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 12.18]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 16.0]
+size = [19, 8, 1]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 16.06]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 16.12]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 16.18]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 20.0]
+size = [19, 8, 1]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 20.06]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 20.12]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 20.18]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 24.0]
+size = [19, 8, 1]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 24.06]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 24.12]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.5, 9.0, 24.18]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [66, 33]
+
+[[part.boxes]]
+at = [6.0, 2.9, 11.0]
+size = [20, 3, 14]
+uv = [106, 33]
+
+[[part.boxes]]
+at = [5.0, 4.0, 2.0]
+size = [22, 20, 8]
+uv = [174, 33]
+
+[[part.boxes]]
+at = [7.0, 6.0, 1.1]
+size = [18, 16, 1]
+uv = [0, 61]
+
+[[part.boxes]]
+at = [9.0, 10.0, 27.2]
+size = [14, 12, 2]
+uv = [38, 61]
+
+[[part.boxes]]
+at = [10.0, 13.0, 29.1]
+size = [7, 7, 1]
+uv = [70, 61]
+
+[[part.boxes]]
+at = [18.5, 17.0, 29.1]
+size = [3, 3, 1]
+uv = [86, 61]
+
+[[part.boxes]]
+at = [18.0, 11.5, 29.1]
+size = [4, 4, 2]
+uv = [94, 61]
+
+[[part]]
+name = "head"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 3.5, 0.25]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 11.0, -1.0]
+size = [14, 6, 3]
+uv = [106, 61]
+
+[[part.boxes]]
+at = [9.0, 11.0, -0.94]
+size = [14, 6, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [106, 61]
+
+[[part.boxes]]
+at = [9.0, 11.0, -0.88]
+size = [14, 6, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [106, 61]
+
+[[part.boxes]]
+at = [9.0, 11.0, -0.82]
+size = [14, 6, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [106, 61]
+
+[[part.boxes]]
+at = [10.0, 11.5, -4.0]
+size = [12, 5, 3]
+uv = [140, 61]
+
+[[part.boxes]]
+at = [10.0, 11.5, -3.94]
+size = [12, 5, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [140, 61]
+
+[[part.boxes]]
+at = [10.0, 11.5, -3.88]
+size = [12, 5, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [140, 61]
+
+[[part.boxes]]
+at = [10.0, 11.5, -3.82]
+size = [12, 5, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [140, 61]
+
+[[part.boxes]]
+at = [11.5, 12.0, -7.0]
+size = [9, 4, 3]
+uv = [170, 61]
+
+[[part.boxes]]
+at = [11.5, 12.0, -6.94]
+size = [9, 4, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [170, 61]
+
+[[part.boxes]]
+at = [11.5, 12.0, -6.88]
+size = [9, 4, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [170, 61]
+
+[[part.boxes]]
+at = [11.5, 12.0, -6.82]
+size = [9, 4, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [170, 61]
+
+[[part.boxes]]
+at = [13.5, 13.0, -10.0]
+size = [5, 2, 3]
+uv = [194, 61]
+
+[[part.boxes]]
+at = [13.5, 13.0, -9.94]
+size = [5, 2, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [194, 61]
+
+[[part.boxes]]
+at = [13.5, 13.0, -9.88]
+size = [5, 2, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [194, 61]
+
+[[part.boxes]]
+at = [13.5, 13.0, -9.82]
+size = [5, 2, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [194, 61]
+
+[[part.boxes]]
+at = [14.5, 12.5, -12.5]
+size = [3, 3, 3]
+uv = [210, 61]
+
+[[part.boxes]]
+at = [20.4, 13.0, -3.6]
+size = [2, 2, 2]
+uv = [222, 61]
+
+[[part.boxes]]
+at = [16.9, 16.291, -6.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 60.0]
+uv = [222, 61]
+
+[[part.boxes]]
+at = [12.3, 17.677, -3.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 120.0]
+uv = [222, 61]
+
+[[part.boxes]]
+at = [11.2, 13.0, -6.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 180.0]
+uv = [222, 61]
+
+[[part.boxes]]
+at = [12.3, 8.323, -3.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 240.0]
+uv = [222, 61]
+
+[[part.boxes]]
+at = [16.9, 9.709, -6.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 300.0]
+uv = [222, 61]
+
+# working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 1.0
+loop = true
+key = [
+  { part = "head", t = 0.0, turn = [0, 0, 0] },
+  { part = "head", t = 1.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

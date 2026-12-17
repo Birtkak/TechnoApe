@@ -1102,3 +1102,27 @@ data/models/memory.toml
 data/models/memory.png
 data/models/aluminium case.toml
 data/models/aluminium case.png
+data/models/electric motor.toml
+data/models/electric motor.png
+data/models/sorter.toml
+data/models/sorter.png
+data/models/steam turbine.toml
+data/models/steam turbine.png
+data/models/mining drill.toml
+data/models/mining drill.png
+data/models/electric furnace.toml
+data/models/electric furnace.png
+data/models/lead-acid battery.toml
+data/models/lead-acid battery.png
+data/models/ore washer.toml
+data/models/ore washer.png
+data/models/centrifuge.toml
+data/models/centrifuge.png
+data/models/arc furnace.toml
+data/models/arc furnace.png
+data/models/crystal puller.toml
+data/models/crystal puller.png
+data/models/chip fab.toml
+data/models/chip fab.png
+data/models/compute box.toml
+data/models/compute box.png

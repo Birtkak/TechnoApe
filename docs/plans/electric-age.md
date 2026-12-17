@@ -35,7 +35,7 @@ and numbered at merge (next free: 0483).
 - [x] **Journal:** an `electric` entry each, the main path from the dynamo to the Compute Box
 
 ## C. Models (one each, `docs`' machine look: a calm riveted casing, one frame a hatch)
-- [ ] `electric motor`, `sorter`, `steam turbine`, `mining drill`, `electric furnace`, `lead-acid battery`,
+- [x] `electric motor`, `sorter`, `steam turbine`, `mining drill`, `electric furnace`, `lead-acid battery`,
       `ore washer`, `centrifuge`, `arc furnace`, `crystal puller`, `chip fab`, `compute box`
 
 ## Open
