@@ -528,6 +528,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
             let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
             let mut bodies = self.rigid.clone();
+            assert!(bodies.next < WORKS_BIT, "rigid body ids reached 2^22: they would collide with the save's tail flags in `next`");
             let flag = !more.0.is_empty() || !more.1.is_empty() || !more.2 .0.is_empty() || !more.2 .1.is_empty();
             if flag {
                 bodies.next |= LOOSE_BIT;

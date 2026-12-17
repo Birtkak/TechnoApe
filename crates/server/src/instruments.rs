@@ -160,7 +160,12 @@ impl Server {
     /// Once a second: the stations sample, the drill heads bore, the wells draw on the rock and the liquefiers on the air; and the cold
     /// liquids in buckets boil off. A metre bored is this tick's edit.
     pub(super) fn instruments(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if self.tick % TICK_HZ as u64 != 0 || (self.ins.at.is_empty() && self.ins.tanks.is_empty() && self.ins.taken.is_empty()) && !self.cold_anywhere() {
+        if self.tick % TICK_HZ as u64 != 0 {
+            return;
+        }
+        // (the clock kept while idle, so a cold bucket given after a quiet stretch boils a second's worth, not the stretch's)
+        if self.ins.at.is_empty() && self.ins.tanks.is_empty() && self.ins.taken.is_empty() && !self.cold_anywhere() {
+            self.ins.t = Some(self.world.time);
             return;
         }
         // the world's seconds since the last step (a time warp's many), and the real seconds of machines' work in it: as the power's
@@ -292,10 +297,11 @@ impl Server {
             }
             let (pos, body) = (self.clients[i].phys.pos, self.world.block_at(self.clients[i].phys.pos).body);
             let leak = open(air(self, pos));
+            let was = back.len();
             for s in self.clients[i].slots.iter_mut().flatten() {
                 back.extend(boil(s, t, dt, &leak).map(|(g, n)| (body, g, n)));
             }
-            self.clients[i].inv_dirty = true;
+            self.clients[i].inv_dirty |= back.len() > was;
         }
         let fridge = BLOCKS.id("fridge");
         for k in self.chests.iter().filter(|c| has(c.1)).map(|c| *c.0).collect::<Vec<_>>() {

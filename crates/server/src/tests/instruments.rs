@@ -259,3 +259,32 @@ fn an_air_liquefier_splits_the_air_and_its_liquid_boils_back() {
     assert_eq!(back.ins.tanks[&key(at(3, 3))], s.ins.tanks[&key(at(3, 3))]);
     let _ = c;
 }
+
+/// A world with no instrument and no cold bucket an hour, then a bucket of liquid nitrogen given: it loses a second's boil, not the hour's.
+#[test]
+fn a_cold_bucket_given_after_a_quiet_hour_boils_a_second_s_worth() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let n2 = engine::fluids::FLUIDS.now().kind("liquid nitrogen").unwrap();
+    let units = engine::liquid::U as i64;
+    let bucket = Stack { payload: engine::items::bucket_payload(n2, units, -196.0), ..Stack::new(ITEMS.named("steel bucket").unwrap(), 1) };
+    // one held a while and put away: the instruments ran, then sleep
+    s.clients[0].slots[0] = Some(bucket);
+    wait(&mut s, 2.0);
+    s.clients[0].slots[0] = None;
+    s.warp = 60;
+    wait(&mut s, 60.0);
+    s.warp = 1;
+    while s.tick % TICK_HZ as u64 != 1 {
+        s.tick();
+    }
+    s.clients[0].slots[0] = Some(bucket);
+    wait(&mut s, 1.0);
+    let left = ITEMS.held_fluid(s.clients[0].slots[0].unwrap()).map_or(0, |h| h.1);
+    // a second's leak in warm air is a few units at most
+    assert!(units - left < 20, "{} of {units} units boiled in a second", units - left);
+    let _ = c;
+}
