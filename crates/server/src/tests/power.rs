@@ -854,3 +854,28 @@ fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
     assert_eq!(s.world.block(cell(-1, 6)), stone, "no power, no dig");
     assert_eq!(s.world.block(cell(-1, 2)), BLOCKS.id("bridgmanite"), "past its grade");
 }
+
+/// Mining drill, the review: seconds spent on one cell are not carried to another block put there, and a drill at a face's edge with its back
+/// to it puts what it digs in its own cell, not off the face.
+#[test]
+fn a_mining_drill_starts_a_changed_cell_again_and_keeps_its_output_on_the_face() {
+    let (mut s, l) = server_with(1);
+    let put = [(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (-1, 0, 0, "stone")];
+    let b = machines_at(&mut s, &l[0], &put);
+    // (2 of the stone's 2.5 s, then granite's 3 s: carried, a second more would dig it)
+    for _ in 0..100 {
+        if s.mining.get(&key(b[1])).is_some_and(|m| m.2 >= 2.0) {
+            break;
+        }
+        wait(&mut s, 0.1);
+    }
+    assert_eq!(s.world.block(b[2]), BLOCKS.id("stone"), "not dug yet");
+    s.world.set_block(b[2], BLOCKS.id("granite"));
+    wait(&mut s, 1.1);
+    assert_eq!(s.world.block(b[2]), BLOCKS.id("granite"), "its own 3 s, not the stone's seconds and one more");
+    let n = s.world.bodies[b[1].body as usize].n;
+    let edge = Block { pos: glam::IVec3::new(n - 1, b[1].pos.y, b[1].pos.z), ..b[1] };
+    s.world.set_block(edge, BLOCKS.id("mining drill 2"));
+    assert_eq!(s.mine_out(edge), edge, "its back off the face: its own cell");
+    assert_eq!(s.mine_out(b[1]), Block { pos: b[1].pos + glam::IVec3::X, ..b[1] }, "else the cell behind it");
+}

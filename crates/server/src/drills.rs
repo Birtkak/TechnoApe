@@ -88,24 +88,35 @@ impl Server {
         for k in at_work {
             let b = unkey(k);
             let Some((c, m)) = self.mine_next(b) else { continue };
-            let secs = self.mining.entry(k).or_default();
-            *secs += self.dt as f32 * self.elec.share(k);
-            if *secs < BLOCKS.get(m).map_or(0.0, |d| d.hardness) / MINE_SPEED {
+            // (seconds on another cell, or another block in it, start again: the review)
+            let on = self.mining.entry(k).or_insert((c, m, 0.0));
+            if (on.0, on.1) != (c, m) {
+                *on = (c, m, 0.0);
+            }
+            on.2 += self.dt as f32 * self.elec.share(k);
+            if on.2 < BLOCKS.get(m).map_or(0.0, |d| d.hardness) / MINE_SPEED {
                 continue;
             }
-            *secs = 0.0;
+            self.mining.remove(&k);
             self.world.set_block(c, engine::blocks::AIR);
             changed.push((c, engine::blocks::AIR));
             // what a pick's dig would give: what it yields (coal's lumps), else its rubble, else the block itself as it drops.
             // shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them
             let (item, n) = engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1));
+            // (booked as a hand's dig books what it takes: made, the cell's block no item of the ledger)
             *self.item_made.entry(item).or_default() += n as i64;
-            let behind = Block { pos: b.pos - mine_way(self.world.block(b)).unwrap_or_default(), ..b };
+            let behind = self.mine_out(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, n));
             if left > 0 {
                 self.lay(behind, vec![Stack::new(item, left)], (0, 0));
             }
         }
+    }
+
+    /// Where the mining drill at `b` puts what it digs: the cell behind it, or its own when that is over its face's edge (the review).
+    pub(super) fn mine_out(&self, b: Block) -> Block {
+        let (n, back) = (self.world.bodies[b.body as usize].n, b.pos - mine_way(self.world.block(b)).unwrap_or_default());
+        if (0..n).contains(&back.x) && (0..n).contains(&back.y) { Block { pos: back, ..b } } else { b }
     }
 
     /// Whether the drill at `b` has rock to bore: what makes it a load on its shaft.
