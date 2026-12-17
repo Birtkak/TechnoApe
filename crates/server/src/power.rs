@@ -407,6 +407,9 @@ impl Server {
                     At::Idle => 0.0,
                 };
                 if through > most {
+                    // (a breaker turned to its wall trips into the tripped breaker turned the same way, ADR 0419's twins)
+                    let turn = BLOCKS.get(m).map_or(0, |d| d.turn);
+                    let to = BLOCKS.placeable().find(|d| d.faces == Some(to) && d.turn == turn).map_or(to, |d| d.id);
                     tripped.push((b, to));
                 }
             }
