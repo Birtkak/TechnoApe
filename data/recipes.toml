@@ -2456,17 +2456,19 @@ key = { A = "aluminium plate", G = "blown glass", W = "copper wire", C = "circui
 out = ["chip fab", 1]
 
 [[furnace]]
-# to 2000 C: quartz is reduced by carbon at about 1900 C (taste: rise 100, fall 25)
+# to 2400 C: quartz is reduced by carbon at about 1900 C, reached at 80 % of its power; a real arc runs far hotter
+# (taste: rise 100, fall 25; the top a default for play, ADR 0484)
 block = "arc furnace"
-top = 2000
+top = 2400
 rise = 100
 fall = 25
 powered = true
 
 [[furnace]]
-# to 1450 C, just past silicon's melting point (1414 C) (taste: the bloomery's rise and fall)
+# to 1750 C: silicon melts at 1414 C, reached at 80 % of its power, its heater hotter than its melt (taste: the
+# bloomery's rise and fall; the top a default for play, ADR 0484)
 block = "crystal puller"
-top = 1450
+top = 1750
 rise = 80
 fall = 25
 powered = true

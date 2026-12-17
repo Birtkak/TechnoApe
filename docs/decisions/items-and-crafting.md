@@ -2018,7 +2018,7 @@ sit between copper's and iron's with nothing of its own. Defaults (taste):
 - Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
 Not built: a journal entry of their own (copper's stands for armour).
 
-### Electric heat and the electric motor [draft, 2026-12-17]
+### Electric heat and the electric motor [0484, 2026-12-17]
 The Electric age's first two lines (docs/plans/electric-age.md), on the furnace and shaft code as it is. Defaults (taste):
 - A `[[furnace]]` row with `powered = true` has no fire: no fuel slot, no spark, no air. Its heat heads for `air + (top - air) x
   share` at its `rise` and `fall`, the share its network gives it (data/power.toml `use`), drawn only while it has work, so it cools
