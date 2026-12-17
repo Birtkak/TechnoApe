@@ -69,15 +69,16 @@ def cap(m, fibre):
     m.box((12, 6, 13.5), (8, 1, 6), cloth(fibre, "top", 0.5))
 
 
-def copper(m, part):
-    """Copper armour (ADR 0402): the leather piece, plates over it with rivets along their edges, the leather showing between."""
+def copper(m, part, ramp="copper nugget"):
+    """Copper armour (ADR 0402): the leather piece, plates over it with rivets along their edges, the leather showing between;
+    iron's and steel's the same in their metal (ADR 0480)."""
     def plate(key, lift=0.0):
-        beaten = metal(key)
+        beaten = metal(key, ramp=ramp)
 
         def paint(face, x, y, w, h):
             if face == "side" and w > 3 and h > 2 and y == 1 and x % 3 == 1:
-                return R("copper nugget", 7)
-            return R("copper nugget", 1.5) if face == "side" and h > 3 and y == h - 1 else beaten(face, x, y, w, h)
+                return R(ramp, 7)
+            return R(ramp, 1.5) if face == "side" and h > 3 and y == h - 1 else beaten(face, x, y, w, h)
         return paint
     if part == "helmet":
         m.box((9, 0, 10), (14, 3, 12), cloth(False, "band"))
@@ -115,6 +116,10 @@ def make():
         m = Model(f"copper {part}", w=128)
         copper(m, part)
         written += m.write("copper", f"copper {part}: riveted plates on leather", item=0.6)
+        for metal, ramp in (("iron", "wrought iron"), ("steel", "steel")):
+            m = Model(f"{metal} {part}", w=128)
+            copper(m, part, ramp)
+            written += m.write("iron", f"{metal} {part}: riveted plates on leather", item=0.6)
     for fibre in (True, False):
         stuff = "fibre" if fibre else "leather"
         look = "savanna grass" if fibre else "mud"

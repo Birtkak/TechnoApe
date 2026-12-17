@@ -2118,3 +2118,53 @@ name = "pendulum clock"
 grid = ["PGP", "PCP", "PPP"]
 key = { P = "planks", G = "glass", C = "copper ingot" }
 out = ["pendulum clock", 1]
+
+# Iron and steel armour (ADR 0480): copper's grids, iron or steel plates on the leather pieces. At a workbench.
+
+[[recipe]]
+name = "iron helmet"
+grid = ["PPP", " L "]
+key = { P = "iron plate", L = "leather cap" }
+out = ["iron helmet", 1]
+
+[[recipe]]
+name = "iron chestplate"
+grid = ["PLP", "PPP"]
+key = { P = "iron plate", L = "leather chestpiece" }
+out = ["iron chestplate", 1]
+
+[[recipe]]
+name = "iron leggings"
+grid = ["PLP", "P P"]
+key = { P = "iron plate", L = "leather pants" }
+out = ["iron leggings", 1]
+
+[[recipe]]
+name = "iron boots"
+grid = ["PLP"]
+key = { P = "iron plate", L = "leather boots" }
+out = ["iron boots", 1]
+
+[[recipe]]
+name = "steel helmet"
+grid = ["PPP", " L "]
+key = { P = "steel plate", L = "leather cap" }
+out = ["steel helmet", 1]
+
+[[recipe]]
+name = "steel chestplate"
+grid = ["PLP", "PPP"]
+key = { P = "steel plate", L = "leather chestpiece" }
+out = ["steel chestplate", 1]
+
+[[recipe]]
+name = "steel leggings"
+grid = ["PLP", "P P"]
+key = { P = "steel plate", L = "leather pants" }
+out = ["steel leggings", 1]
+
+[[recipe]]
+name = "steel boots"
+grid = ["PLP"]
+key = { P = "steel plate", L = "leather boots" }
+out = ["steel boots", 1]

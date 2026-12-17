@@ -13,7 +13,7 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 ## 2. Armour and what it is for
 - [x] Copper armour: a leather piece and copper plates; a whole set takes a third off bites and falling rock, nothing off falls and fire
 - [x] Wolves: night hunters a lit fire keeps off
-- [ ] Bronze, iron and steel sets, if copper's is fun
+- [x] Iron and steel armour sets (ADR 0480); bronze's not made: copper's and iron's lie either side of it
 
 ## 3. Steam on your back
 - [x] A worn steam tank, filled at a boiler with steam up, its gauge on the screen

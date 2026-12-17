@@ -1323,3 +1323,78 @@ density = 7850
 stack = 16
 look = "iron"
 tip = ["The prospecting drill's: a hole wears one out", "yellow: Use it on the drill to fit it"]
+
+# Iron and steel armour (ADR 0480): copper's set in iron plate, then steel plate, on the same leather pieces and in the same slots;
+# as little warmth, more kept off: iron's set 45 % of a bite or a falling rock, steel's 55 %.
+
+[[item]]
+name = "iron helmet"
+stack = 1
+look = "iron"
+wear = "head"
+warmth = 0.5
+armour = 0.09
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 9 % off bites and falling rock"]
+
+[[item]]
+name = "iron chestplate"
+stack = 1
+look = "iron"
+wear = "chest armour"
+warmth = 1.0
+armour = 0.18
+tip = ["blue: Worn: only 1 C warmer: metal lets the cold through", "yellow: Takes 18 % off bites and falling rock"]
+
+[[item]]
+name = "iron leggings"
+stack = 1
+look = "iron"
+wear = "legs armour"
+warmth = 0.5
+armour = 0.11
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 11 % off bites and falling rock"]
+
+[[item]]
+name = "iron boots"
+stack = 1
+look = "iron"
+wear = "feet"
+warmth = 0.5
+armour = 0.07
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 7 % off bites and falling rock"]
+
+[[item]]
+name = "steel helmet"
+stack = 1
+look = "iron"
+wear = "head"
+warmth = 0.5
+armour = 0.11
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 11 % off bites and falling rock"]
+
+[[item]]
+name = "steel chestplate"
+stack = 1
+look = "iron"
+wear = "chest armour"
+warmth = 1.0
+armour = 0.22
+tip = ["blue: Worn: only 1 C warmer: metal lets the cold through", "yellow: Takes 22 % off bites and falling rock"]
+
+[[item]]
+name = "steel leggings"
+stack = 1
+look = "iron"
+wear = "legs armour"
+warmth = 0.5
+armour = 0.14
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 14 % off bites and falling rock"]
+
+[[item]]
+name = "steel boots"
+stack = 1
+look = "iron"
+wear = "feet"
+warmth = 0.5
+armour = 0.08
+tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 8 % off bites and falling rock"]

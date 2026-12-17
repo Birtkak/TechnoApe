@@ -1361,6 +1361,17 @@ mod tests {
         assert_eq!(hundred(&s), 134);
         [4, 5, 3].iter().for_each(|&k| s[wear_slot(k)] = None);
         assert_eq!(hundred(&s), 186);
+        // ADR 0480: iron's set keeps off 45 %, steel's 55 %, each piece more than copper's
+        for (set, all) in [("iron", 0.45), ("steel", 0.55)] {
+            let mut t = ape();
+            for (k, n) in [(0, "helmet"), (4, "chestplate"), (5, "leggings"), (3, "boots")] {
+                let n = format!("{set} {n}");
+                t[wear_slot(k)] = Some(Stack::new(ITEMS.named(&n).unwrap(), 1));
+                let copper = ITEMS.get(ITEMS.named(&n.replace(set, "copper")).unwrap()).unwrap().armour;
+                assert!(ITEMS.get(t[wear_slot(k)].unwrap().item).unwrap().armour > copper, "{n}");
+            }
+            assert!(ape_fits(&t) && (armour(&t) - all).abs() < 1e-6, "{set}: {}", armour(&t));
+        }
     }
 
     /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
