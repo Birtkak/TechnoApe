@@ -48,6 +48,7 @@ pub mod furnace;
 pub mod guides;
 pub mod hand;
 pub mod impact;
+pub mod instruments;
 pub mod interior;
 pub mod items;
 pub mod journal;

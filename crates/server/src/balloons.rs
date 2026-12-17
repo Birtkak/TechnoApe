@@ -118,11 +118,6 @@ impl Server {
         }
     }
 
-    /// Whether player `id` rides a balloon.
-    pub(super) fn in_balloon(&self, id: u32) -> bool {
-        self.balloons.iter().any(|b| b.rider == Some(id))
-    }
-
     /// Every balloon a tick on, before the rigid bodies step (which leave them alone: `aloft`): lift, weight, drag in the air and its
     /// wind, the rider's vent and ballast; the basket stops on the ground. One down with nobody aboard packs into its block.
     pub(super) fn balloons(&mut self, changed: &mut Vec<(Block, u16)>) {

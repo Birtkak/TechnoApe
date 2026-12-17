@@ -1193,3 +1193,12 @@ data/models/screen.toml
 data/models/screen.png
 data/models/screen lit.toml
 data/models/screen lit.png
+data/models/weather station.toml
+data/models/weather station.png
+data/models/drill head.toml
+data/models/drill head.png
+data/models/well head.toml
+data/models/well head.png
+data/models/air liquefier.toml
+data/models/air liquefier.png
+data/textures/well casing.png

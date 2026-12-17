@@ -244,6 +244,9 @@ pub struct Weather {
     pub greenhouse: f32,
     /// Each column's dust's optical depth (`Air::tau`), as of the last landing (not in the view, as `snow`).
     tau: Vec<f32>,
+    /// Each column's surface pressure over the planet's mean (`Air::surface_lows`), Pa, as of the last landing (not in the view, as
+    /// `snow`): a weather station's barometer ([draft]).
+    low: Vec<f32>,
     /// Dust and vapour to loft (`loft_dust`, `loft_vapour`): laid into the grid when it is next handed to its worker.
     lofts: Vec<(Loft, DVec3, f64, f64)>,
     /// What the lofts' whole units left over, dust's and vapour's, in units: carried into the next (ADR 0346: a plume
@@ -291,8 +294,8 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
-        let (snow, has, humid, tau) = (snow_mm(&a), has(&a), humid(&a), tau(&a));
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
+        let (snow, has, humid, tau, low) = (snow_mm(&a), has(&a), humid(&a), tau(&a), a.surface_lows());
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, low, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -533,6 +536,7 @@ impl Weather {
             self.has = has(air);
             self.humid = humid(air);
             self.tau = tau(air);
+            self.low = air.surface_lows();
             if sim.land.is_some() {
                 if let Some(t) = trade {
                     t(&mut sim);
@@ -648,6 +652,16 @@ impl Weather {
         let d32 = d.as_vec3().to_array();
         let k = self.grid.locate(DVec3::from_array(d32.map(f64::from)));
         crate::bake::land::upsample_at(&self.grid, d32, k, &self.humid).clamp(0.0, 1.0)
+    }
+    /// The surface pressure at unit direction `d` over the planet's mean, Pa (`Air::surface_lows`), smoothed over the columns as `here`.
+    pub fn low(&self, d: DVec3) -> f32 {
+        let d32 = d.as_vec3().to_array();
+        let k = self.grid.locate(DVec3::from_array(d32.map(f64::from)));
+        crate::bake::land::upsample_at(&self.grid, d32, k, &self.low)
+    }
+    /// Air column `c`'s dust's optical depth (`Air::tau`), as of the last landing: its smog.
+    pub fn tau(&self, c: usize) -> f32 {
+        self.tau.get(c).copied().unwrap_or(0.0)
     }
     /// Air column `c`'s lying snow, mm of water, as of the last landing: the snow's formula where no column is live.
     pub fn lying(&self, c: usize) -> f32 {

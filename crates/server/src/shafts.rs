@@ -25,6 +25,9 @@ pub(super) struct Shafts {
     drives: HashMap<PileKey, f32>,
     /// The engines whose line had work on it at the last step (a load at work, a belt or a rail): what an electric motor draws for.
     busy: std::collections::HashSet<PileKey>,
+    /// The work each engine put into its line at the last step, W (its line's, shared alike among its engines): what a geothermal well
+    /// draws heat for ([draft]).
+    pub put: HashMap<PileKey, f64>,
     /// Every step's work summed (and what joining or losing spinning parts took): put = used + friction + spin.
     pub ledger: shaft::Ledger,
     /// A test's stream for every wheel in place of the map's (no river to stand one in).
@@ -160,10 +163,12 @@ impl Server {
         let mut stale = false;
         self.shafts.drives.clear();
         self.shafts.busy.clear();
+        self.shafts.put.clear();
         let mut changed: Vec<(Block, u8)> = Vec::new();
         let mut n = 0u64;
         for net in &nets {
             let mut parts: Vec<(&shaft::Part, Now, f64)> = Vec::new();
+            let mut keys: Vec<PileKey> = Vec::new();
             for &(b, r) in net {
                 let m = self.world.block(b);
                 let Some(p) = SHAFTS.of(m) else {
@@ -189,11 +194,13 @@ impl Server {
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
                     // (an electric motor's its power's share, [draft])
                     Kind::Engine { .. } if engine::power::MACHINES.of(m).is_some() => Now::Engine { steam: self.elec.share(k) as f64 },
+                    // (a geothermal well head's, the heat its rock gave over its full, [draft])
+                    Kind::Engine { .. } if crate::instruments::is_well(m) => Now::Engine { steam: self.well_steam(k) },
                     Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
                     Kind::Load { speed, .. } => {
                         let share = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()) as u8 as f64,
-                            None if self.blows(b, m) || self.pumps_now(b) || self.drills_now(b) => 1.0,
+                            None if self.blows(b, m) || self.pumps_now(b) || self.drills_now(b) || self.bores_now(b) => 1.0,
                             // a dynamo: the share of its power its network asks for (ADR 0438); turned past its full rate it takes only
                             // the power it gives, its torque falling as it speeds up (its speed a tick old)
                             None => self.elec.asked(k) * (speed / self.shafts.speed.get(&k).copied().unwrap_or(0.0)).min(1.0),
@@ -202,6 +209,7 @@ impl Server {
                     }
                 };
                 parts.push((p, now, r));
+                keys.push(k);
             }
             if parts.iter().any(|(p, now, _)| matches!(now, Now::Load { share } if *share > 0.0) || matches!(p.kind, Kind::Belt | Kind::Rail)) {
                 self.shafts.busy.extend(net.iter().filter(|(b, _)| SHAFTS.of(self.world.block(*b)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. }))).map(|(b, _)| key(*b)));
@@ -210,6 +218,14 @@ impl Server {
             let w0 = net.first().and_then(|p| self.shafts.speed.get(&key(p.0))).copied().unwrap_or(0.0);
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
+            // each engine's share of the line's work by the drive it gave (a well on a boiler's line pays for its own only)
+            let d = shaft::drives(w0, &parts);
+            let all: f64 = d.iter().sum();
+            for (i, (p, _, _)) in parts.iter().enumerate() {
+                if matches!(p.kind, Kind::Engine { .. }) {
+                    self.shafts.put.insert(keys[i], if all > 0.0 { l.put / self.dt * d[i] / all } else { 0.0 });
+                }
+            }
             let was: Vec<(f64, u8)> = net.iter().map(|(b, r)| (*r, self.world.turning.get(b).copied().unwrap_or(0))).collect();
             changed.extend(shaft::levels(w, &was).into_iter().zip(net).zip(&was).filter(|((l, _), was)| *l != was.1).map(|((l, p), _)| (p.0, l)));
             for &(b, r) in net {

@@ -335,6 +335,17 @@ impl Server {
                             users.push((row.block, watts * real));
                         }
                     }
+                    // an air liquefier ([draft]): draws while a tank has room, as a machine at work
+                    // (and a weather station always: its share is whether it reads)
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) => {
+                        self.elec.shares.remove(&key(b));
+                        if crate::instruments::is_station(m) || self.liquefies(b) {
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                        }
+                    }
                     // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
@@ -346,7 +357,8 @@ impl Server {
                     }
                     Kind::Use { watts, lit } => {
                         // (a lift's car: a standby trickle that keeps it lit while its network gives power; a ride draws at its base)
-                        let watts = if !crate::lifts::is_lift(m) { watts } else { crate::lifts::STANDBY_W };
+                        // (a fridge holding liquid nitrogen is kept cold by it and draws nothing, [draft])
+                        let watts = if crate::lifts::is_lift(m) { crate::lifts::STANDBY_W } else if self.fridge_cold(b) { 0.0 } else { watts };
                         want += watts;
                         uses[node(i)] += watts;
                         // (a riding car is listed once, by its ride on its base's network: not "2 x lift")
@@ -447,6 +459,7 @@ impl Server {
                 users: power::top(&named(users, share)),
                 sources: power::top(&from),
                 history: Vec::new(),
+                ..Default::default()
             };
             if self.tick % (power::SAMPLE_S * hz) == 0 {
                 for &b in &net.cells {
@@ -697,6 +710,10 @@ impl Server {
     /// What the screen at `at` shows ([draft]): its network's reading at the last step, with its own history; or why nothing: dark
     /// (no power), no Compute Box touching it, or no step yet.
     pub(super) fn screen_reading(&self, at: Block) -> Result<power::Reading, String> {
+        // a weather station's, a well's or an air liquefier's own panel ([draft])
+        if let Some(p) = self.panel(at) {
+            return p.map(|p| power::Reading { panels: vec![p], own: true, ..Default::default() });
+        }
         if turn_of(self.world.block(at)).0 != BLOCKS.id("screen lit") {
             return Err("The screen is dark: it needs power by wire.".into());
         }
@@ -713,7 +730,9 @@ impl Server {
             return Err("There is no Compute Box on this network: cable it in with the screen.".into());
         }
         let history = self.elec.screens.get(&key(at)).map_or_else(Vec::new, |h| h.iter().copied().collect());
-        Ok(power::Reading { history, ..net.reading.clone() })
+        // the instruments on the network ([draft]): its stations and liquefiers, in its cells' order
+        let panels = net.cells.iter().filter_map(|b| self.panel(*b)?.ok()).filter(|p| !matches!(p, engine::instruments::Panel::Well(_))).take(power::PANELS).collect();
+        Ok(power::Reading { history, panels, ..net.reading.clone() })
     }
 
     /// Every client with a screen open is told its reading once a second ([draft]); one walked away from, or dead, closes.
