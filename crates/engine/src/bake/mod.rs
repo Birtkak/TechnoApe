@@ -9,6 +9,7 @@ pub mod climate;
 pub mod grid;
 pub mod icy;
 pub mod land;
+mod lanes;
 pub mod life;
 pub mod luna;
 pub mod mars;
@@ -689,7 +690,7 @@ const STAGES: [(&str, f32); 15] = [
     ("sea and coast", 0.8),
     ("rivers and lakes", 0.07),
     ("gentle rise", 1.32),
-    ("climate (air model)", 22.1),
+    ("climate (air model)", 6.3),
     ("climate to cells", 0.3),
     ("water on land", 0.51),
     ("soil", 0.26),
