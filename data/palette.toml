@@ -8554,6 +8554,11 @@ rgb = "#ddb95a"
 ramp = "acid amber"
 
 [[colour]]
+name = "ember glow dark"
+rgb = "#925820"
+ramp = "ember glow"
+
+[[colour]]
 name = "ember glow"
 rgb = "#f28c2e"
 ramp = "ember glow"
@@ -8887,3 +8892,38 @@ ramp = "chip rich"
 name = "chip r8"
 rgb = "#6c7e76"
 ramp = "chip rich"
+
+[[colour]]
+name = "lamp glass"
+rgb = "#f2edd9"
+ramp = "lamp glass"
+
+[[colour]]
+name = "lamp glass lit"
+rgb = "#f9f3d6"
+ramp = "lamp glass"
+
+[[colour]]
+name = "lamp glass light"
+rgb = "#fff8d4"
+ramp = "lamp glass"
+
+[[colour]]
+name = "fridge white dark"
+rgb = "#878ea2"
+ramp = "fridge white"
+
+[[colour]]
+name = "fridge white shade"
+rgb = "#b2b8c6"
+ramp = "fridge white"
+
+[[colour]]
+name = "fridge white"
+rgb = "#e0e3e6"
+ramp = "fridge white"
+
+[[colour]]
+name = "fridge white lit"
+rgb = "#eaeae0"
+ramp = "fridge white"

@@ -192,3 +192,22 @@ watts = 10000.0
 block = "chemical reactor"
 kind = "use"
 watts = 5000.0
+
+# The floodlight ([draft]): a 500 W bulb (taste default; a stage floodlight), dark, dim or lit by its share as the lamp.
+[[machine]]
+block = "floodlight"
+kind = "use"
+watts = 500.0
+lit = ["floodlight dim", "floodlight lit"]
+
+# The fridge ([draft]): about 150 W while its compressor runs (a real kitchen fridge's), drawn all the time.
+[[machine]]
+block = "fridge"
+kind = "use"
+watts = 150.0
+
+# The electric oven ([draft]): a kitchen oven's 2000 W, drawn while it has something to cook.
+[[machine]]
+block = "electric oven"
+kind = "use"
+watts = 2000.0

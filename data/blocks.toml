@@ -5575,3 +5575,72 @@ colour = [0.55, 0.58, 0.60]
 colour2 = [0.82, 0.66, 0.24]
 pattern = "frame"
 metal = 0.4
+
+# Optional Electric-age comforts ([draft]): a floodlight, a fridge, an electric oven. Their models come later.
+
+# The floodlight (data/power.toml `use`, 500 W): a big bulb before an aluminium reflector, dark, dim or lit as the electric
+# lamp by its share (ADR 0442). shortcut: a block's light shines all round; it is a brighter lamp until light can be aimed.
+[[block]]
+id = 849
+name = "floodlight"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.66]
+colour2 = [0.85, 0.85, 0.80]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 850
+name = "floodlight lit"
+drops = "floodlight"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [1.0, 0.97, 0.88]
+light = [3.6, 3.4, 3.0]
+joins = true
+
+[[block]]
+id = 851
+name = "floodlight dim"
+drops = "floodlight"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.92, 0.86, 0.74]
+light = [1.8, 1.7, 1.5]
+joins = true
+
+# The fridge: a steel cabinet with a motor's compressor and copper coils, a chest's window. It draws its 150 W all the
+# time it is on a network (a `use` with no work and no light draws always). shortcut: nothing spoils yet, so it only keeps.
+[[block]]
+id = 852
+name = "fridge"
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.88, 0.89, 0.90]
+colour2 = [0.60, 0.62, 0.64]
+pattern = "frame"
+metal = 0.3
+
+# The electric oven: heated by wire (`powered`, data/recipes.toml), to 300 C, the cooking fire's works without fuel.
+[[block]]
+id = 853
+name = "electric oven"
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.30, 0.31, 0.33]
+colour2 = [0.95, 0.55, 0.20]
+pattern = "frame"
+metal = 0.4
