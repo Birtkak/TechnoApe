@@ -382,8 +382,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `/give steam_turbine`. Check: `cargo test -p server steam_turbine`.
 - The `mining drill` ([draft]; `["PMP", "PBP", "P P"]`: 5 steel plates, an electric motor, a steel drill bit): placed facing away from you
   (its head ahead), on a network it draws 4 kW while it has rock ahead and digs along its line, 16 cells at most, a cell at a time (stone in
-  2.5 s at full power), through its own hole and caves; what it digs (a pick's rubble, coal's lumps) goes into the chest or chute behind it,
-  else lies there. It stops at water or lava, anything built, rock no iron pick takes and the end of its reach. `/give mining_drill`.
+  2.5 s at full power), through its own hole and caves; what it digs (a pick's rubble, coal's lumps) goes into the chest or chute behind it
+  (while that is full it stops and draws nothing), else lies there. It stops at water or lava, anything built, rock no iron pick takes and the end of its reach. `/give mining_drill`.
   Check: `cargo test -p server mining_drill`.
 
 ## Watching the bot play the Steam Age

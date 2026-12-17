@@ -879,3 +879,21 @@ fn a_mining_drill_starts_a_changed_cell_again_and_keeps_its_output_on_the_face()
     assert_eq!(s.mine_out(edge), edge, "its back off the face: its own cell");
     assert_eq!(s.mine_out(b[1]), Block { pos: b[1].pos + glam::IVec3::X, ..b[1] }, "else the cell behind it");
 }
+
+/// Mining drill, the developer's call (ADR 0488): with the chest behind it full it digs nothing and draws nothing; given room it goes on.
+#[test]
+fn a_mining_drill_with_its_chest_full_stops_and_draws_nothing() {
+    let dirt = BLOCKS.id("dirt");
+    let (mut s, l) = server_with(1);
+    let put = [(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (1, 0, 0, "chest"), (-1, 0, 0, "stone")];
+    let b = machines_at(&mut s, &l[0], &put);
+    s.chests.insert(key(b[2]), vec![Some(Stack::new(dirt, ITEMS.stack(dirt))); engine::items::CHEST_SLOTS]);
+    wait(&mut s, 1.0);
+    let used = s.power_ledger().used;
+    wait(&mut s, 10.0);
+    assert_eq!(s.world.block(b[3]), BLOCKS.id("stone"), "full: no dig");
+    assert_eq!(s.power_ledger().used, used, "full: no power");
+    s.chests.get_mut(&key(b[2])).unwrap()[5] = None;
+    wait(&mut s, 10.0);
+    assert_eq!(s.world.block(b[3]), AIR, "room again: dug");
+}

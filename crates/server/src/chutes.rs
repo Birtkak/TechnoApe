@@ -272,6 +272,11 @@ impl Server {
         false
     }
 
+    /// Whether `to` has no holder, or one with room for one of `item` (a mining drill stops when it has none, ADR 0488).
+    pub(super) fn room_for(&self, to: Block, item: u16) -> bool {
+        self.holds(to).is_none_or(|z| self.put_into(z, to, Stack::new(item, 1)).is_some())
+    }
+
     /// The slots of the holder at `to` with `one` put in, or None where it does not fit: a chest onto a stack of the
     /// item with room, else the first empty slot; a furnace's fuel slot for a fuel, else its first input slot that
     /// takes it, by its rules.
