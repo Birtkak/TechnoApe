@@ -2005,7 +2005,8 @@ impl App {
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
         // (the wind as the plants take it: the air's here, none in another frame or a shot)
         // the lift ridden drawn under the rider's feet ([draft]): their height over its floor, 0.1 m up its cell
-        self.models.lifted = self.seat.map(|(s, _)| (self.world.block_at(s), s)).filter(|(b, _)| phys::is_lift(self.world.block(*b))).map(|(b, s)| (b, ((s - self.world.block_centre(b)).dot(phys::up(&self.world, s)) + 0.4) as f32));
+        let feet: Vec<DVec3> = self.seat.map(|(s, _)| s).into_iter().chain(self.models.figures.iter().filter(|f| f.body == cf).map(|f| p.pos + f.at)).collect();
+        self.models.lifted = lifted(&self.world, &feet);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
@@ -3556,6 +3557,21 @@ mod tests {
     }
 
     #[test]
+    fn every_riders_car_is_lifted_under_its_feet() {
+        let mut w = World::new(256, 32, 1);
+        let (p, up) = crate::weather::tests::lava_at_spawn(&mut w, 0);
+        let b = w.block_at(p + up * 3.0);
+        w.set_block(b, BLOCKS.id("lift lit"));
+        let c = w.block_centre(b);
+        let riding = c - up * 0.2;
+        let standing = c + up * 0.52;
+        let l = lifted(&w, &[riding, standing, c + up * 4.0]);
+        assert_eq!(l.len(), 1, "only the rider's car: {l:?}");
+        assert_eq!(l[0].0, b);
+        assert!((l[0].1 - 0.2).abs() < 1e-3, "its feet 0.2 m over its floor: {}", l[0].1);
+    }
+
+    #[test]
     fn the_eye_in_lava_gets_lavas_fog_and_in_water_waters() {
         let mut w = World::new(256, 32, 1);
         let b = w.bodies[0].clone();
@@ -3567,6 +3583,17 @@ mod tests {
         let d = (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).find(|d| b.height(*d) < sea - 4.0).expect("a sea");
         assert_eq!(eye_fog(&w, b.centre + d * (sea - 1.0)), WATER_FOG);
     }
+}
+
+/// Each lift car a rider's feet are in, and how far over its floor they are, m ([draft]): drawn there, so a car rises with its
+/// rider rather than a cell at a time, this client's own ride and every other player's alike (their feet eased as any figure's).
+/// A player standing on a car at rest has its feet in the cell over it: none.
+pub(crate) fn lifted(world: &engine::world::World, feet: &[glam::DVec3]) -> Vec<(engine::world::Block, f32)> {
+    feet.iter()
+        .map(|&s| (world.block_at(s), s))
+        .filter(|(b, _)| phys::is_lift(world.block(*b)))
+        .map(|(b, s)| (b, ((s - world.block_centre(b)).dot(phys::up(world, s)) + 0.4) as f32))
+        .collect()
 }
 
 /// The radius of layer 0 as the GPU has it: the floor of the worlds before the mantle (ADR 0152), so the shaders'

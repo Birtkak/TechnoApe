@@ -1455,9 +1455,9 @@ pub struct Models {
     /// The wind where the camera is, east and north, m/s, and the clock cloth swings on (`breeze`): the state
     /// `wind` of a placed model plays on it (ADR 0419, family 4); a state `vane` is turned into it (family 6).
     pub wind: [f32; 2],
-    /// The lift this client rides and how far its rider's feet are over its floor, m ([draft]): drawn there, so it rises with the
-    /// rider rather than a cell at a time. shortcut: only the own ride; another's lift is seen stepping.
-    pub lifted: Option<(Block, f32)>,
+    /// The lifts ridden, this client's and every other player's, and how far each rider's feet are over its floor, m ([draft];
+    /// `frame::lifted`): drawn there, so a car rises with its rider rather than a cell at a time.
+    pub lifted: Vec<(Block, f32)>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
@@ -1616,7 +1616,7 @@ impl Models {
             paces: Default::default(),
             paced: 0.0,
             wind: [0.0; 2],
-            lifted: None,
+            lifted: Vec::new(),
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -2177,7 +2177,7 @@ impl Models {
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
-                let x = x * lean(world, *b) * self.lifted.filter(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
+                let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 if self.list[m].0.links.iter().any(|&l| l != 0) {
                     let on = linked_sides(world, *b, *id);
