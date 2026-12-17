@@ -146,5 +146,5 @@ Indigenti cannot make it, for three stacked reasons:
 - **What the player can do about the Indigenti:** left open on purpose (see above).
 - **The Indigenti themselves:** how they look, how they speak, whether they are ever met.
 - **Scope:** Alpha Centauri and the Indigenti's star as playable systems is a very large addition to the roadmap; the
-  three ages of `progression.md` (Steam, Electric, Space; ADR 0301) are the first target, and the story's
+  four ages of `progression.md` (Steam, Electric, Compute, Space; ADR 0480) are the first target, and the story's
   later parts lie after Luna.

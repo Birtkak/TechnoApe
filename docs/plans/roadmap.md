@@ -6,7 +6,7 @@ grid), 0004 (frame budget), 0005 (platforms), 0006 (client/server split). Read t
 Brought up to date 2026-11-30 (it stood at 2026-11-23 before). This file says what is done, what is in work
 and what comes next, in order. The world's stages are tracked in `docs/plans/worldgen-plan.md`. How work is
 done: features first, speed in batches (ADR 0096, CLAUDE.md principle 14); the debt is `docs/perf-debt.md`.
-The ages are `docs/design/progression.md` (three: Steam, Electric, Space; ADR 0301).
+The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space; ADR 0480).
 
 ## Done
 - **Engine choice (2026-11-09):** a ready-made-engine spike (p14) and a Rust + wgpu spike (p15) drew the same benchmark;
@@ -136,8 +136,7 @@ The order of 2026-11-30 (the developer; ADR 0301):
 1. The bug lanes above, merged and gated.
 2. **The first machines and the shaft** (`crafting.md`, `networks.md`): one line that turns ore into ingots
    with no ape touching it.
-3. **The Steam Age from bare hands to its end** (the list being built: `steam-age.md`), played start to end by a bot script (times per step against
-   `progression.md`'s hours) and by the developer in an evening.
+3. **The Steam Age from bare hands to its end** (the list being built: `steam-age.md`), played start to end by a bot script (times per step, to know them; no hours are aimed at, ADR 0480) and by the developer in an evening.
 4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
    `core-drill.md`).
 5. **An optimisation batch** down `docs/perf-debt.md` (the game ran at 12.2 ms p99 against 8.3 in play).

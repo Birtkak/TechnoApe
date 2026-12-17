@@ -74,7 +74,7 @@ The full plan, with dates and the decision behind each step, is in
 
 ### The ages
 
-The game is played through three ages. First orbit is meant to come roughly 10 to 15 hours in.
+The game is played through four ages: Steam, Electric, Compute and Space.
 
 | Age | From | To |
 |:----|:-----|:---|
