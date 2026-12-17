@@ -2369,7 +2369,7 @@ boil off when warm, for cold and for the Space age's oxidiser. Decision:
 Alternatives rejected: liquids taken from the coarse air grid (it keeps no gases by kind); a fixed boil-off clock (not by heat).
 Open: pipes carry no cryogenic fluid; a poured liquid does not boil; no quench yet; liquid argon has no use yet.
 
-### Cooling, vacuum and the clean room [draft, 2026-12-17]
+### Cooling, vacuum and the clean room [0513, 2026-12-17]
 Context: progression.md's Electric steps 9 and 10 (the developer's picks, 2026-12-17); late machines are multiblocks, the chip fab one block
 with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`, `server::cooling`; ids 1500 to 1515):
 - **Casing heat.** Every `use` machine at work wastes half its draw (`WASTE`) into its casing (25 kJ/K, a play time: the arc furnace
