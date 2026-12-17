@@ -5583,6 +5583,7 @@ metal = 0.4
 [[block]]
 id = 849
 name = "floodlight"
+model = "floodlight"
 hardness = 2.0
 tool = "pick"
 loose = true
@@ -5595,6 +5596,7 @@ metal = 0.5
 [[block]]
 id = 850
 name = "floodlight lit"
+model = "floodlight lit"
 drops = "floodlight"
 hardness = 2.0
 tool = "pick"
@@ -5607,6 +5609,7 @@ joins = true
 [[block]]
 id = 851
 name = "floodlight dim"
+model = "floodlight dim"
 drops = "floodlight"
 hardness = 2.0
 tool = "pick"
@@ -5621,6 +5624,7 @@ joins = true
 [[block]]
 id = 852
 name = "fridge"
+model = "fridge"
 window = "chest"
 hardness = 3.0
 tool = "pick"
@@ -5635,6 +5639,7 @@ metal = 0.3
 [[block]]
 id = 853
 name = "electric oven"
+model = "electric oven"
 window = "crucible"
 hardness = 3.0
 tool = "pick"
