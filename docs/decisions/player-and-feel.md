@@ -812,7 +812,7 @@ nothing (`hrr` 0) is no flame to the rays.
 - Not done: entries for things found and not made (ores, rocks, creatures); the rocket (not in the game);
   pictures for the things that have none (the tanks, silicon: they show as plain blocks).
 
-### An age's end shows in the middle of the screen [draft, 2026-12-18]
+### An age's end shows in the middle of the screen [0493, 2026-12-18]
 A journal entry may name the age it ends and the next (`ends`, `begins`: the ages' names as shown). Done in play, it shows a
 pop-up over the crosshair for 6 s, its last second fading: "The <ends> is over" large in gold, "The <begins> begins" under it. The
 circuit ends the Steam Age (its entry now ticked by the circuit only, no longer by a vacuum tube), the Compute Box the Electric Age.

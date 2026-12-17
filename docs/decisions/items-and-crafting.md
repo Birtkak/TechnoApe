@@ -2113,7 +2113,7 @@ Following the developer's calls of 0488, in data. Defaults (taste unless real is
   wafer with either a gold nugget or an aluminium wire (real: most chips of the 1970s were bonded with aluminium).
 Left as it is: the roasted galena's lead, until works give several outputs (0488).
 
-### Works of several inputs and outputs [draft, 2026-12-18]
+### Works of several inputs and outputs [0492, 2026-12-18]
 Following the developer's call of 0488 ("multiple inputs/outputs will be used a lot"). A melt or cast row's `with` and `out`
 take one `[item, n]` as before or a list: `with = [[a, n], [b, n]]` is a second and a third input, `out = [[x, n], [y, n],
 [z, n]]` up to three outputs, the first the main one (`Work::out`; the others `Work::also`, the third input `Work::third`). No
