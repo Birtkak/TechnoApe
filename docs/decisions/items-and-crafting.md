@@ -800,7 +800,7 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
-### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [draft, 2026-12-17]
+### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [0500, 2026-12-17]
 - A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
   there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
   machine beside the base: no ride ("no power at its shaft's foot"). A share under one (a brown-out) holds the car where it is
