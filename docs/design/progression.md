@@ -77,18 +77,24 @@ only works what its heat reaches.
 
 ### The Electric age
 One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
-is in "Power" below. The age is seven steps, each needing the one before it, and ends at the Compute Box
-(the developer, 2026-12-17; ADR 0482).
+is in "Power" below. The age is twelve steps, each needing the one before it, and ends at the Compute Box
+(the developer, 2026-12-17; ADR 0482; steps 2, 4, 6's refined copper, 7, 9 and 10 added the same day).
+From step 7 on the important machines are multiblocks, and nearly all of them in the Space age (ADR 0506).
 
 | # | Milestone | What it is | What it gives |
 |---|---|---|---|
 | 1 | **Wire and the first grid** | copper wire from the dynamo to the machines; a bulb; lead and acid cells | power goes round corners: machines stand where you want them, not where the shaft runs; light at night and underground; power through the night |
-| 2 | **Electric motor and machines** | electric furnace, crusher, press; powered conveyors that split by item | smaller, faster machines; shafts retire into the power plant; a line that feeds itself |
-| 3 | **Steel in bulk and the ore line** | the blast furnace with an electric blower; the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | drills, rails, pressure; ore found by instrument (quartz and bauxite among it), bulk digging, more metal from the same finite ore |
-| 4 | **Chemistry** | the electrolyser splits water and ores with current; acid; plastic and rubber from grown crops and wood | aluminium; hydrogen and oxygen (the first way water leaves the cycle); circuit boards, seals and insulation |
-| 5 | **Big power** | a big boiler's steam through a turbine; a solar field of silicon panels that want sun and no cloud; water pumped uphill, flywheels, battery banks | several times the power per fuel, the night survived on stored day: the power the silicon furnace asks for |
-| 6 | **Silicon** | three machines: the arc furnace (quartz to silicon), the crystal puller (a single crystal, sawn to wafers), the chip fab (wafers to chips) | the chip: the second kind of circuit after the vacuum tube (ADR 0399) |
-| 7 | **The Compute Box** | made out of parts: a board, chips, memory, a case | The Electric age is over. |
+| 2 | **Insulated wire and the meter** | bare wire leaks in rain and shorts in water; a coated wire does not; a hand meter reads watts, loss and heat on any wire or machine | the weather becomes the grid's problem, and the grid can be measured before it is rebuilt |
+| 3 | **Electric motor and machines** | electric furnace, crusher, press; powered conveyors that split by item | smaller, faster machines; shafts retire into the power plant; a line that feeds itself |
+| 4 | **Welding and the machine shop** | an arc welder joins steel plate; an electric lathe and mill turn precision parts (bearings, true shafts, gears) | welded tanks and vessels that hold more pressure than bolted iron; shafts and turbines that lose less to friction; parts the crystal puller needs |
+| 5 | **Steel in bulk and the ore line** | the blast furnace with an electric blower; the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | drills, rails, pressure; ore found by instrument (quartz and bauxite among it), bulk digging, more metal from the same finite ore |
+| 6 | **Chemistry** | the electrolyser splits water and ores with current; acid; plastic and rubber from grown crops and wood; copper refined in an acid bath | hydrogen and oxygen (the first way water leaves the cycle); circuit boards, seals and insulation; refined copper, the better cable that carries more and loses less |
+| 7 | **The aluminium smelter** | molten bauxite split by a great current | light metal for cables and frames, and the first demand big enough to need big power |
+| 8 | **Big power** | a big boiler's steam through a turbine; a solar field of silicon panels that want sun and no cloud; water pumped uphill, flywheels, battery banks | several times the power per fuel, the night survived on stored day: the power the silicon furnace asks for |
+| 9 | **Cooling** | machines worked hard get hot; a water loop, a radiator and a cooling tower that puts steam in the sky | big machines run at full speed; the power plant tied to the water cycle and the weather |
+| 10 | **Vacuum and the clean room** | a vacuum pump and gauge; a sealed room with filtered air, because the world's dust is real | better vacuum tubes; the crystal puller and chip fab can work; a smoggy base makes fewer good chips |
+| 11 | **Silicon** | three machines: the arc furnace (quartz to silicon), the crystal puller (a single crystal, sawn to wafers), the chip fab (wafers to chips) | the chip: the second kind of circuit after the vacuum tube (ADR 0399) |
+| 12 | **The Compute Box** | made out of parts: a board, chips, memory, a case | The Electric age is over. |
 
 Side branches, in the pool but on nobody's way to the Compute Box:
 

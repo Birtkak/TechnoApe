@@ -1723,6 +1723,14 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
 - Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, shows what it still wants (0455).
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
 
+### Late machines are multiblocks [0506, 2026-12-17]
+The developer's call: the further on in the game, the more machines are multiblocks (rows of `data/multiblocks.toml`,
+ADR 0429). Early Electric (wire, meter, motors, machine shop) stays single blocks; from the aluminium smelter on
+(steps 7 to 12 of `progression.md`: smelter, big power, cooling tower, clean room, silicon) a new important
+machine is a multiblock unless there is a reason not to; in the Space age and after, nearly every important
+factory machine is one. Small helpers (a gauge, a meter, a valve, a pipe) stay single blocks.
+The silicon step's arc furnace is a multiblock; the chip fab is one block with a 4 x 4 x 4 model (the developer, same day).
+
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
 - The developer's call: its water comes **by pipe**, not by an intake that lifts water itself (the research note's sketch).
