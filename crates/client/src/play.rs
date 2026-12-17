@@ -176,14 +176,22 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 _ => String::new(),
             };
             // (and what a wire carries from it or to it, ADR 0402)
+            // (with the multimeter in hand, [draft]: a machine's watts now of its rating, the server's reading)
+            let told = w.told_cable.filter(|c| c.0 == b);
+            let metered = told.filter(|_| w.meter);
             let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
-                Some(engine::power::Kind::Dynamo { watts }) => format!("Wire +{watts:.0} W, "),
-                Some(engine::power::Kind::Use { watts, .. }) => format!("Wire -{watts:.0} W, "),
-                // (a cable: its reading when the server sent one for this cell, ADR 0443)
-                Some(engine::power::Kind::Wire { carries, .. }) => match w.told_cable.filter(|c| c.0 == b) {
-                    Some((_, flow, limit, loss, heat)) => format!("Flow {flow:.0}/{limit:.0} W, Loss {loss:.0} W, {}", if heat >= 50 { "Smoking, " } else if heat > 0 { "Warm, " } else { "" }),
-                    None => format!("Cable {carries:.0} W, "),
-                },
+                Some(engine::power::Kind::Dynamo { watts }) => metered.map_or(format!("Wire +{watts:.0} W, "), |t| format!("Wire +{:.0}/{:.0} W, ", t.1, t.2)),
+                Some(engine::power::Kind::Use { watts, .. }) => metered.map_or(format!("Wire -{watts:.0} W, "), |t| format!("Wire -{:.0}/{:.0} W, ", t.1, t.2)),
+                Some(engine::power::Kind::Store { .. } | engine::power::Kind::Panel { .. }) => metered.map_or(String::new(), |t| format!("Wire {:.0}/{:.0} W, ", t.1, t.2)),
+                // (a cable: what can be seen of it, its smoke and a short's fizz; with the meter its reading, ADR 0443)
+                Some(engine::power::Kind::Wire { carries, .. }) => {
+                    let (heat, leak) = told.map_or((0, 0.0), |t| (t.4, t.5));
+                    let seen = format!("{}{}", if leak as f64 >= engine::power::SHORT_W / 2.0 { "Short, " } else { "" }, if heat >= 50 { "Smoking, " } else if heat > 0 && metered.is_some() { "Warm, " } else { "" });
+                    match metered {
+                        Some((_, flow, limit, loss, ..)) => format!("Flow {flow:.0}/{limit:.0} W, Loss {loss:.0} W, {}{seen}", if leak > 0.0 { format!("Leak {leak:.0} W, ") } else { String::new() }),
+                        None => format!("Cable {carries:.0} W, {seen}"),
+                    }
+                }
                 _ => String::new(),
             };
             // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
@@ -475,8 +483,11 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        // the cable cell aimed at, sent as it changes (ADR 0443); a reading of another cell forgotten
-        let cable = self.aim.map(|(b, _)| b).filter(|b| matches!(engine::power::MACHINES.of(self.world.block(*b)).map(|m| m.kind), Some(engine::power::Kind::Wire { .. })));
+        // the cable cell aimed at, sent as it changes (ADR 0443); with the multimeter in hand any machine ([draft]); a reading of
+        // another cell forgotten
+        self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
+        let meter = self.world.meter;
+        let cable = self.aim.map(|(b, _)| b).filter(|b| engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         if cable != s.cable {
             s.cable = cable;
             self.link.send(ToServer::Look(cable));
@@ -4037,8 +4048,9 @@ mod looked_tests {
         }
     }
 
-    /// ADR 0443: a cable tells its limit until the server reads it; then its flow of its run's limit, its loss, and warming
-    /// or smoking by its heat. A reading for another cell is not shown.
+    /// ADR 0443, [draft] the multimeter: a cable tells its limit, and what is seen of it (smoking, a short); with the meter in hand
+    /// the server's reading: its flow of its run's limit, its loss, a leak, warming or smoking by its heat. A reading for another
+    /// cell is not shown. A machine read with the meter tells its watts now of its rating.
     #[test]
     fn the_panel_reads_a_cable() {
         let mut w = World::new(256, 32, 1);
@@ -4047,17 +4059,29 @@ mod looked_tests {
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("copper cable"));
         let note = |w: &World| looked(w, edit::Look::Block(at), Some(21.5)).note;
-        for (told, says) in [
-            (None, "Cable 3600 W, "),
-            (Some((Block { pos: at.pos + IVec3::X, ..at }, 2100.0, 1800.0, 84.0, 0)), "Cable 3600 W, "),
-            (Some((at, 2100.4, 1800.0, 84.3, 0)), "Flow 2100/1800 W, Loss 84 W, "),
-            (Some((at, 2100.4, 1800.0, 84.3, 20)), "Flow 2100/1800 W, Loss 84 W, Warm, "),
-            (Some((at, 2100.4, 1800.0, 84.3, 60)), "Flow 2100/1800 W, Loss 84 W, Smoking, "),
+        let short = engine::power::SHORT_W as f32;
+        for (meter, told, says) in [
+            (true, None, "Cable 3600 W, "),
+            (true, Some((Block { pos: at.pos + IVec3::X, ..at }, 2100.0, 1800.0, 84.0, 0, 0.0)), "Cable 3600 W, "),
+            (true, Some((at, 2100.4, 1800.0, 84.3, 0, 0.0)), "Flow 2100/1800 W, Loss 84 W, "),
+            (true, Some((at, 2100.4, 1800.0, 84.3, 20, 0.0)), "Flow 2100/1800 W, Loss 84 W, Warm, "),
+            (true, Some((at, 2100.4, 1800.0, 84.3, 60, 0.0)), "Flow 2100/1800 W, Loss 84 W, Smoking, "),
+            (true, Some((at, 2100.4, 1800.0, 84.3, 0, 57.6)), "Flow 2100/1800 W, Loss 84 W, Leak 58 W, "),
+            (true, Some((at, 2100.4, 1800.0, 84.3, 0, short)), "Flow 2100/1800 W, Loss 84 W, Leak 960 W, Short, "),
+            (false, Some((at, 2100.4, 1800.0, 84.3, 20, 57.6)), "Cable 3600 W, "),
+            (false, Some((at, 2100.4, 1800.0, 84.3, 60, short)), "Cable 3600 W, Short, Smoking, "),
         ] {
-            w.told_cable = told;
+            (w.told_cable, w.meter) = (told, meter);
             let n = note(&w);
-            assert_eq!(n, says.trim_end_matches(", "), "{told:?}");
+            assert_eq!(n, says.trim_end_matches(", "), "{meter} {told:?}");
         }
+        let lamp = Block { pos: at.pos + IVec3::X, ..at };
+        w.set_block(lamp, BLOCKS.id("electric lamp"));
+        let note = |w: &World| looked(w, edit::Look::Block(lamp), Some(21.5)).note;
+        (w.told_cable, w.meter) = (Some((lamp, 45.0, 60.0, 0.0, 0, 0.0)), true);
+        assert_eq!(note(&w), "Wire -45/60 W");
+        w.meter = false;
+        assert_eq!(note(&w), "Wire -60 W");
     }
 
     /// ADR 0430: a steel boiler's window and panel name the least of its fire, its water and its demand, its fire first on a tie, "at full

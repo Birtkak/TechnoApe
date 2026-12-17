@@ -1194,3 +1194,11 @@ data/models/well head.png
 data/models/air liquefier.toml
 data/models/air liquefier.png
 data/textures/well casing.png
+data/models/refined cable.toml
+data/models/refined cable.png
+data/models/bare wire.toml
+data/models/bare wire.png
+data/models/refined copper.toml
+data/models/refined copper.png
+data/models/multimeter.toml
+data/models/multimeter.png

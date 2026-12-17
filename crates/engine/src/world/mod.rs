@@ -965,8 +965,10 @@ pub struct World {
     /// 0430); one at full power is not kept.
     pub told_boilers: FxMap<Block, (u8, u8)>,
     /// The cable cell this client looks at, as the server last read it (`ToClient::Cable`, ADR 0443): flow, limit and loss, W,
-    /// heat percent; forgotten when the look leaves that cell.
-    pub told_cable: Option<(Block, f32, f32, f32, u8)>,
+    /// heat percent, leak W; forgotten when the look leaves that cell. A machine's: its watts now and its rating ([draft], the meter).
+    pub told_cable: Option<(Block, f32, f32, f32, u8, f32)>,
+    /// Whether this client's player holds the multimeter ([draft], Electric step 2): the look-at panel reads numbers only then.
+    pub meter: bool,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.

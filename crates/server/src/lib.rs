@@ -348,7 +348,7 @@ struct Client {
     watch: Option<DVec3>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
-    told_cable: Option<(f32, f32, f32, u8)>,
+    told_cable: Option<(f32, f32, f32, u8, f32)>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
