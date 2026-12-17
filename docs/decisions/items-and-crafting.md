@@ -2185,7 +2185,14 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 Open: the switch and breaker are cubes that do not turn to a wall; the heater's warmth reaches the room only through the near
 gas, which follows players (`KEEP`, 40 m).
 
-### The Compute Box's screen: the base's power on a panel [draft, 2026-12-18]
+### Switches and breakers face their wall; a turned twin is its own row [0499, 2026-12-18]
+Context: placed, the switch and the circuit breaker did not turn to the wall. Decision: their four rows (`switch`,
+`switch off`, `circuit breaker`, `circuit breaker tripped`) have `turns` (ids 890-901), placed facing the look; switching and
+tripping keep the turn (`server::power` trips into the tripped row of the same turn). `Def::upright()` resolves a twin made
+by `turns` through `faces` (the row it is a turn of) before `alike` and `drops`: before, a turned `switch off` resolved
+through its `drops` to the closed switch and still conducted. Rows the file turns itself are unchanged.
+
+### The Compute Box's screen: the base's power on a panel [0498, 2026-12-18]
 Context: the developer wants to see the base's power use from a screen on the Compute Box. Decision:
 - `screen` (block 859; `screen lit` 860 while its network gives power) is a `use` row of 50 W with `lit`, and the `compute box`
   is now a `use` row of 30 W (data/power.toml): a screen touching the box is one network node with it. Crafted at the
