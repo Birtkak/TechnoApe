@@ -1857,6 +1857,18 @@ def build(pal, blocks):
     st = R("stone")
     rock("stone", lambda g, v: rock_top(g, st, 1),
          lambda g, v: rock_side(g, st, seed_of("stone"), [(6, 0), (4, 0.2), (6, -0.1)], 1, 1))
+
+    def cracked(g, v):
+        """Stone a prospecting drill went through (ADR 0475): one dark crack wanders across it each way, a lit edge under it."""
+        c = rock_top(g, st, 1)
+        for flip in (False, True):
+            at = int(g.integers(4, 12))
+            for k in range(N):
+                at += int(g.integers(-1, 2))
+                for d, name in ((0, st["d"]), (1, st["l"])):
+                    put(c, *((at + d, k) if flip else (k, at + d)), name)
+        return c
+    tex("cracked stone", 3, cracked)
     gr = R("granite")  # coarse speckle: dark mica and pale feldspar in grains of two texels
 
     def granite(g, v, r=gr, dark=5, pale=6, pale_name=None, pale_size=2):

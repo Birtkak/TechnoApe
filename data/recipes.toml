@@ -425,8 +425,8 @@ fall = 25
 hrr = 75000
 
 # The blast furnace (ADR 0399): `blast = [block, C]`: with that part of a shaft's line turning beside it its fuel burns so much
-# hotter, at the part's full rate. Charcoal's 1450 C and 300 are held to its 1600, so
-# bellows at a third of their rate still make steel, on coal at full rate too, never on wood; by itself it is a bloomery.
+# hotter, at the part's full rate. Only coke's 1515 C passes steel's 1540 so (ADR 0475), from a third of the bellows' rate on;
+# charcoal's 1450 falls just short. By itself it is a bloomery.
 # hrr: twice the bloomery's (taste default).
 [[furnace]]
 block = "blast furnace"
@@ -434,7 +434,7 @@ top = 1600
 rise = 60
 fall = 20
 hrr = 150000
-blast = ["bellows", 300]
+blast = ["bellows", 80]
 
 # Fuels (ADR 0414): one item gives `energy` (J), its fire heading for `heat` (C). A fire burns it at its own power
 # (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 15 minutes in the campfire's 40 kW, 8 in the
@@ -504,6 +504,13 @@ heat = 1300
 item = "charcoal"
 energy = 17.5e6
 heat = 1450
+
+# Coke (ADR 0475): a coal lump's 675 kg leaves about 70 % of it in the oven, 470 kg at 29 MJ/kg, 13.6 GJ: 45 MJ, so no coke gives
+# more heat than its coal. The one fuel a blown blast furnace makes steel on.
+[[fuel]]
+item = "coke"
+energy = 45.0e6
+heat = 1515
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
@@ -731,8 +738,17 @@ out = ["blown glass", 8]
 heat = 1100
 seconds = 8
 
-# Steel (ADR 0399): past iron's melting point (1538 C), so only in a blown blast furnace. One input, so a chute can feed it
-# (shortcut: no pig iron and no limestone; the charcoal it burns on gives the carbon).
+# Coke (ADR 0475): coal baked without air, in any closed furnace that reaches 1000 C (a real coke oven's): the bloomery. The
+# campfire's 600 C does not, and its crucible takes only metals.
+[[melt]]
+name = "coke"
+in = ["coal lump", 1]
+out = ["coke", 1]
+heat = 1000
+seconds = 10
+
+# Steel (ADR 0399): past iron's melting point (1538 C), so only in a blown blast furnace on coke (ADR 0475). One input, so a chute
+# can feed it (shortcut: no pig iron and no limestone; the coke it burns on gives the carbon).
 [[melt]]
 name = "steel"
 in = ["iron ingot", 1]
@@ -1261,7 +1277,7 @@ out = ["pressure gauge", 1]
 [[recipe]]
 name = "pressure tank"
 grid = ["SCS", "S S", "SSS"]
-key = { S = "steel plate", C = "copper pipe" }
+key = { S = "boiler plate", C = "copper pipe" }
 out = ["pressure tank", 1]
 
 # Copper armour (ADR 0402): plates riveted on the leather piece, 14 a set. At a workbench.
@@ -1468,6 +1484,14 @@ heat = 1
 seconds = 4
 machine = "trip hammer"
 
+[[melt]]
+name = "beat rivets"
+in = ["iron plate", 1]
+out = ["iron rivet", 8]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
 # The wire drawer (ADR 0399): driven as the crusher. A plate gives two coils of half its weight.
 [[furnace]]
 block = "wire drawer"
@@ -1563,18 +1587,25 @@ grid = ["SCP", "WGW", " K "]
 key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
 out = ["grapple gun", 1]
 
+# Boiler plate (ADR 0475): two steel plates held by rivets; the steel boiler's casing and interface and the pressure tank are of it.
+[[recipe]]
+name = "boiler plate"
+grid = ["RR", "PP", "RR"]
+key = { R = "iron rivet", P = "steel plate" }
+out = ["boiler plate", 2]
+
 # The steel boiler's pieces (ADR 0402): 26 casings, its interface, a safety valve in one casing's place and an intake in
 # one or two others (ADR 0430).
 [[recipe]]
 name = "boiler casing"
 grid = ["PP", "PP"]
-key = { P = "steel plate" }
+key = { P = "boiler plate" }
 out = ["boiler casing", 4]
 
 [[recipe]]
 name = "steel boiler interface"
 grid = ["PUP", "GBG", "PPP"]
-key = { P = "steel plate", U = "pressure gauge", G = "iron plate", B = "portable boiler" }  # G: the grate, iron bars (no gears)
+key = { P = "boiler plate", U = "pressure gauge", G = "iron plate", B = "portable boiler" }  # G: the grate, iron bars (no gears)
 out = ["steel boiler interface", 1]
 
 [[recipe]]
@@ -1627,7 +1658,7 @@ grid = ["GIG", "SIS", "GIG"]
 key = { G = "bronze cog", I = "iron plate", S = "wooden shaft" }
 out = ["step gear", 1]
 
-# The conveyor, a leather belt on two rollers; the steam digger, a rig of logs over a steel drill (ADR 0402).
+# The conveyor, a leather belt on two rollers; the prospecting drill, a rig of logs over a steel rod, and the bit a hole wears out (ADR 0475).
 [[recipe]]
 name = "conveyor"
 grid = ["PLP", "CSC"]
@@ -1635,10 +1666,16 @@ key = { P = "planks", L = "leather", C = "copper ingot", S = "wooden shaft" }
 out = ["conveyor", 4]
 
 [[recipe]]
-name = "steam digger"
+name = "prospecting drill"
 grid = ["LIL", "GSG", "LPL"]
 key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"], I = "steel ingot", G = "bronze cog", S = "wooden shaft", P = "steel plate" }
-out = ["steam digger", 1]
+out = ["prospecting drill", 1]
+
+[[recipe]]
+name = "steel drill bit"
+grid = ["I I", " I "]
+key = { I = "steel ingot" }
+out = ["steel drill bit", 1]
 
 # Rails and carts (ADR 0402): iron on sticks; the driven rail, a belt of cogs on a shaft; a tub of iron plates, and a chest on one.
 [[recipe]]

@@ -167,7 +167,8 @@ impl Server {
             chutes: BTreeSet::new(),
             boilers: Default::default(),
             pipes: Default::default(),
-            diggers: Default::default(),
+            drills: Default::default(),
+            findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
             carts_sent: Vec::new(),
@@ -227,6 +228,13 @@ impl Server {
                 Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("cuts").display()),
             }
         }
+        // the prospecting drills and what they found (`<save>.survey`, ADR 0475)
+        if let Ok(b) = std::fs::read(save.with_extension("survey")) {
+            match postcard::from_bytes::<crate::drills::SurveyFile>(&b) {
+                Ok((drills, findings)) => (self.drills, self.findings) = (drills.into_iter().collect(), findings),
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("survey").display()),
+            }
+        }
         let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
         match self.herds.load(&b) {
             Ok(()) => self.herds_loaded = Some(b),
@@ -235,23 +243,25 @@ impl Server {
     }
 
     /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
-    pub(super) fn write_cuts((_, _, _, cuts): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_cuts((_, _, _, cuts, _): &Beside, path: &Path) -> std::io::Result<()> {
         crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))
     }
 
     /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
-    pub(super) fn write_herds((herds, charts, atmos, _): &(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_herds((herds, charts, atmos, _, survey): &Beside, path: &Path) -> std::io::Result<()> {
         // the herds first: charts that cannot be written never cost them
         crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
         crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
+        crate::save::synced(survey, &path.with_extension("survey.tmp"), &path.with_extension("survey"))?;
         crate::save::synced(atmos, &path.with_extension("atmos.tmp"), &path.with_extension("atmos"))
     }
 
     /// What `write_herds` writes: the herds' bytes, the charts' and the bodies' air's.
-    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+    pub(super) fn beside(&self) -> Beside {
+        let survey: crate::drills::SurveyFile = (self.drills.iter().map(|(k, d)| (*k, d.clone())).collect(), self.findings.clone());
         let cuts: CutsFile = (self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect(), self.designs.clone());
-        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"))
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"), postcard::to_allocvec(&survey).expect("the survey serialises"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -424,8 +434,15 @@ impl Server {
             p.slots.resize(items::SLOTS, None);
         }
         // a save from before the clothes (ADR 0298): none worn; from before the offhand (ADR 0321): nothing in it
-        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND].contains(&p.slots.len())) {
+        // from before the armour's slots (ADR 0479): a chest plate or leggings worn in the clothes' slot moves to its own
+        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND, items::ARMOUR_AT].contains(&p.slots.len())) {
             p.slots.resize(items::SLOTS, None);
+            for k in [1, 2] {
+                let to = p.slots[items::WEAR_AT + k].and_then(|s| items::worn_at(s.item)).filter(|&to| to >= items::ARMOUR_AT);
+                if let Some(to) = to {
+                    p.slots[to] = p.slots[items::WEAR_AT + k].take();
+                }
+            }
         }
         let old: Vec<String> = s.absent.iter().filter(|(_, p)| !items::ape_fits(&p.slots)).map(|(n, _)| n.clone()).collect();
         for n in old {
@@ -851,6 +868,9 @@ pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {
     }
     b
 }
+
+/// The files beside a save, in `Server::beside`'s order: the herds, the charts, the air, the pieces and the survey.
+pub(super) type Beside = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// What `<save>.cuts` holds (ADR 0420): the pieces' table, and each player's designs by name.
 type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);

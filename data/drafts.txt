@@ -688,12 +688,6 @@ data/models/step gear.toml
 data/models/step gear.png
 data/models/conveyor.toml
 data/models/conveyor.png
-data/models/steam digger.toml
-data/models/steam digger.png
-data/models/digger rod.toml
-data/models/digger rod.png
-data/models/digger bit.toml
-data/models/digger bit.png
 data/models/rail.toml
 data/models/rail.png
 data/models/rail curve.toml
@@ -1029,3 +1023,16 @@ data/models/steel boiler interface.toml
 data/models/steel boiler interface.png
 data/models/wild berries.toml
 data/models/wild berries.png
+data/textures/cracked stone.png
+data/models/prospecting drill.toml
+data/models/prospecting drill.png
+data/models/clear pipe.toml
+data/models/clear pipe.png
+data/models/coke.toml
+data/models/coke.png
+data/models/iron rivet.toml
+data/models/iron rivet.png
+data/models/boiler plate.toml
+data/models/boiler plate.png
+data/models/steel drill bit.toml
+data/models/steel drill bit.png

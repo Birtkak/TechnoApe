@@ -1961,7 +1961,7 @@ Alternatives rejected: every reading to every client once a second (a cost for e
 out on the client (it has no flows).
 
 ### The prospecting drill, and coke and boiler plate as steps to steel [0475, 2026-12-16]
-The developer's calls, decided and not yet built. A miner that brings rock up comes later in the game; the Steam Age's
+The developer's calls; built as ADR 0478 says. A miner that brings rock up comes later in the game; the Steam Age's
 drill finds ore, it does not mine it.
 - **The prospecting drill** is the steam digger remade: 2 x 2, standing on stone only, on a shaft. It bores 64 blocks
   down and takes nothing out: the 2 x 2 column under it turns to cracked stone, which stays (a mark of the survey, and
@@ -1976,13 +1976,42 @@ drill finds ore, it does not mine it.
 Alternatives rejected: only the hole's own column read, or the nearest body of each ore however far (too many holes,
 or no search); a firebox of its own or the worn steam tank as its power; a hole that costs only time; findings kept
 by each player alone.
-Replaces, when built: 0402's steam digger (a 3 x 3 hole, 64 deep, rubble into a chest beside it), and charcoal as the
+Replaces (built, 0478): 0402's steam digger (a 3 x 3 hole, 64 deep, rubble into a chest beside it), and charcoal as the
 blast furnace's fuel for steel (0399).
 Open: coal becomes a must-find before steel, to be held against "nothing near the spawn but copper"; the recipes, the
 drill's time and the bit's cost (taste defaults, tuned by playing); a bronze bearing and a pressure valve with a
 gauge as the optional items; when it is built, given ADR 0463 (speed and stability before content).
 
+### The prospecting drill and the steps to steel, as built [0478, 2026-12-17]
+0475 built, with these defaults (taste, tuned by playing):
+- **The drill** (block 399, the old digger's id and recipe, `was = ["steam digger"]`) stays one solid block; its 4.5 m oak derrick is
+  drawn over its 2 x 2 (its cell, +i and +j), whose other three cells are not solid, as the digger's 3 x 3 was. Put down anywhere,
+  it stands idle and its page says why until all four cells under it are bare rock; nothing is refused at placing.
+- A steel bit (3 steel ingots, `["I I", " I "]`) is fitted by using it on the drill. A layer of four cells takes 3 s at the shaft's
+  full rate (a hole in some 3 minutes, a load like the digger's). Rock (anything with a rubble twin) turns to `cracked stone`
+  (block 839: digs in a third of stone's time into stone rubble); ore, soil, caves and what was built are left. Something built in
+  the column (a window, a model, a multiblock) stops it until it is gone. Taken up before the first layer, the bit comes back; after
+  it, the bit is gone.
+- **The finding** (`engine::survey`): every ore body with blocks left whose nearest point to the hole is within 16 m, with its depth
+  under the drill, how far beside the hole and its blocks left to one figure ("about 300 blocks" is its richness); the rock read
+  from the world as generated, top down, in beds. The drill's page (the place button on it) shows it and "Save to the map"; the
+  page is read when opened, not live.
+- **The map**: a saved finding is a blotch of 21 cells in its ores' block colours on a dark edge, the hole's 16 m across or 16
+  pixels, faint once marked mined out, grey for a hole that met no ore. The pointer over it reads the finder, the ores and the rock.
+  The ores found on the shown body are buttons under the mode tabs: one pressed shows only the holes that met it, pressed again all.
+  A click picks a blotch and offers "Mined out" (or "Not mined out"), which anyone may press. The findings and the holes under way
+  are kept beside the save in `<save>.survey` and go with it when the world is removed; every player gets all on joining.
+- **Coke**: one coal lump baked 10 s at 1000 C (the bloomery: no new oven) gives one coke. Its fire is 1515 C; the blast furnace's
+  bellows now add 80 C, not 300, so charcoal (1450 + 80) falls short of steel's 1540 C and coke (1515 + 80) reaches it.
+- **Boiler plate**: the trip hammer beats one iron plate into 8 iron rivets; 4 rivets and 2 steel plates make 2 boiler plate, which
+  the boiler casing, the steel boiler interface and the pressure tank now take in place of plain steel plate.
+Not built: the bronze bearing and the pressure valve with a gauge (optional in 0475). Shortcut: holes and findings are not in
+a server's recording, so a replay begun on a save with a hole under way runs without it.
+Replaces: 0402's steam digger (rod and bit drawn down its hole, rubble into a chest); charcoal for steel (0399); the bellows' 300 C.
+
 ## No longer holds
+- 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
+- Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
   middle): any outer casing (0452).
 - The `steel firebox` in the middle of the steel boiler's bottom layer as its heart, its shaft out at both ends of it (0402, 0429), and the

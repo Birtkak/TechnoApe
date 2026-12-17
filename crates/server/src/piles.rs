@@ -588,6 +588,8 @@ impl Server {
             (c.furnace, c.sent_furnace) = (Some(at), None);
         } else if near && c.vitals.dead.is_none() && window == Some("cutter") {
             c.cutter = Some(at);
+        } else if window == Some("drill") {
+            self.use_drill(i, at);
         } else if near && c.vitals.dead.is_none() && window == Some("chest") {
             (c.chest, c.sent_chest) = (Some(at), None);
         } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {

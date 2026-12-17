@@ -1,0 +1,36 @@
+# The prospecting drill's guide (ADR 0475; its numbers crates/server/src/drills.rs). The line lies at turn 0, along z.
+title = "Prospecting drill"
+group = "Steam"
+of = ["prospecting drill", "steel drill bit", "cracked stone"]
+size = [5, 4, 5]
+
+[[step]]
+text = "Clear the soil and stand the drill on bare stone, 2 blocks by 2."
+place = [
+    { at = [0, 0, 0], to = [4, 2, 4], block = "stone" },
+    { at = [2, 3, 2], block = "prospecting drill" },
+]
+callout = [{ at = [2, 3, 2], text = "prospecting drill" }]
+
+[[step]]
+text = "Connect one portable boiler by a shaft. Use a steel drill bit on the drill to fit it."
+place = [
+    { at = [2, 3, 0], block = "portable boiler" },
+    { at = [2, 3, 1], block = "wooden shaft" },
+]
+callout = [{ at = [2, 3, 0], text = "300 W" }, { at = [2, 3, 2], text = "steel drill bit" }]
+
+[[step]]
+text = "It bores 64 blocks down in about 3 minutes. The rock stays, cracked; the bit is worn out."
+state = [
+    { at = [2, 3, 0], state = "working" },
+    { at = [2, 3, 1], state = "working" },
+    { at = [2, 3, 2], state = "working" },
+]
+highlight = [[2, 3, 2]]
+callout = [{ at = [2, 3, 2], text = "a block in 3 s" }]
+
+[[step]]
+text = "Open the drill: it lists every ore within 16 blocks of the hole. Save it, and everyone has it on the map."
+highlight = [[2, 3, 2]]
+callout = [{ at = [2, 3, 2], text = "ore on the map" }]

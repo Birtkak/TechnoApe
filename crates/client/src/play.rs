@@ -65,7 +65,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: clutch", "/give clutch 2"),
     ("Give: flywheel", "/give flywheel 1"),
     ("Give: conveyors", "/give conveyor 16"),
-    ("Give: steam digger", "/give steam digger 1"),
+    ("Give: prospecting drill", "/give prospecting drill 1"),
+    ("Give: steel drill bits", "/give steel drill bit 4"),
     ("Give: rails", "/give rail 64"),
     ("Give: driven rails", "/give driven rail 16"),
     ("Give: minecart", "/give minecart 1"),
@@ -1563,7 +1564,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
@@ -3603,6 +3604,7 @@ impl App {
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
+            let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -3619,6 +3621,7 @@ impl App {
                 Menu::Page(p) => settings::PAGES[p],
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());

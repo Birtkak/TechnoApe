@@ -1194,12 +1194,14 @@ seconds=8
                 assert!(r.kept[k], "{m} {t}: the hammer stays");
             }
         }
-        // steel's carbon is its fuel's: only coal and charcoal burn hot enough, blown, to make it
+        // steel's carbon is its fuel's: coke alone burns hot enough, blown, to make it (ADR 0475), and coke is baked in a bloomery, in no campfire
         let steel = RECIPES.works.iter().find(|w| w.name == "steel").unwrap();
         let blast = RECIPES.furnaces.iter().find_map(|f| f.blast).unwrap().1;
-        for f in RECIPES.fuels.iter().filter(|f| f.heat + blast >= steel.heat) {
-            assert!([id("coal lump"), id("charcoal")].contains(&f.item), "{}: makes steel without carbon", ITEMS.name(f.item));
-        }
+        let hot: Vec<&str> = RECIPES.fuels.iter().filter(|f| f.heat + blast >= steel.heat).map(|f| ITEMS.name(f.item)).collect();
+        assert_eq!(hot, ["coke"]);
+        let (coke, top) = (RECIPES.works.iter().find(|w| w.name == "coke").unwrap(), |n: &str| RECIPES.furnace(id(n)).unwrap().top);
+        assert!(top("campfire") < coke.heat && coke.heat <= top("bloomery") && !coke.crucible);
+        assert!(RECIPES.fuel(id("coke")).unwrap().energy < RECIPES.fuel(id("coal lump")).unwrap().energy, "no coke gives more heat than its coal");
         for w in RECIPES.works.iter().filter(|w| w.name.starts_with("charcoal from")) {
             assert_eq!(w.out, (id("charcoal"), 1), "{}: a log chars to one", w.name);
         }

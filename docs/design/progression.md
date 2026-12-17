@@ -54,7 +54,7 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
 | **Iron** | a bloomery furnace (below) on charcoal | iron tools, a hand cart on rails, the trip hammer and a dynamo's core |
 | **Glass and lead** | sand and limestone in the bloomery; galena in the crucible | bulbs, lenses, windows; solder, with tin |
-| **Steel** | a blast furnace blown by bellows on a shaft (built): iron on charcoal | the steel multiblock boiler |
+| **Steel** | a blast furnace blown by bellows on a shaft (built): iron on coke, coal baked in a bloomery (ADR 0478) | the steel multiblock boiler |
 | **Steam generator** | a steam engine turning a dynamo: an iron core wound with copper wire (no lodestone, ADR 0399) | the first electricity |
 | **The first circuit** | a plank board, copper wire, solder and a glass vacuum tube | The Steam Age is over. |
 

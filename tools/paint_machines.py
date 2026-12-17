@@ -1452,84 +1452,56 @@ def conveyor():
     return m.write("log", "a leather belt with oak slats over two rollers between copper rails", more=working(keys + about("z", "roller 0", 0.25, -90) + about("z", "roller 1", 0.25, -90), 0.25))
 
 
-def steam_digger():
-    """A drilling rig 5 blocks wide and 5 tall over its own cell: four oak legs leaning together, braced, a crown wheel on top; in the middle an iron
-    table of bevel wheels that turns the square drill rod, driven by the shaft through it. (The rod below and its bit: client `models.rs`.)"""
-    m = Parts("steam digger", w=512, turn=[0, -90, 0])
-    iron = lambda key: metal(("digger", key), ramp="wrought iron")
-    bronze = lambda key: metal(("digger", key), ramp="bronze")
-    top, foot = 138, 70
+def prospecting_drill():
+    """A drilling derrick over the 2 x 2 blocks at its own cell's i and j sides (ADR 0475), 4.5 tall: four oak legs leaning together, braced, a crown
+    wheel on top; in its own cell the shaft, whose pinion turns a toothed table round the square drill rod in the derrick's middle."""
+    m = Parts("prospecting drill", w=512, turn=[0, -90, 0])
+    iron = lambda key: metal(("drill", key), ramp="wrought iron")
+    bronze = lambda key: metal(("drill", key), ramp="bronze")
+    cx, cz, top, foot = 32, 0, 138, 26  # (the 2 x 2's middle, before the body's quarter turn)
     long = round(math.hypot(top, math.hypot(foot - 7, foot - 7)))
-    lean = math.degrees(math.atan2(math.hypot(foot - 7, foot - 7), top))
     # a leg: a box along y about its middle, leaned along the diagonal (turned about y, then leaned about its own z)
     for k, (sx, sz) in enumerate([(-1, -1), (1, -1), (1, 1), (-1, 1)]):
         for part in range(3):
-            a, b = part / 3, (part + 1) / 3
-            mid = (a + b) / 2
+            mid = (2 * part + 1) / 6
             r = foot + (7 - foot) * mid
-            t = math.degrees(math.atan2((foot - 7) / 1.0, top))
-            m.box((16 + sx * r - 3, top * mid - long / 6, 16 + sz * r - 3), (6, long // 3 + 1, 6), wood(("leg", k, part)), (-sz * t, 0, sx * t), share=f"digger leg {part}")
-        m.box((16 + sx * foot - 5, 0, 16 + sz * foot - 5), (10, 3, 10), iron("shoe"), share="digger shoe")
-    # two rings of braces
-    for n, y in enumerate([44, 92]):
+            t = math.degrees(math.atan2(foot - 7, top))
+            m.box((cx + sx * r - 3, top * mid - long / 6, cz + sz * r - 3), (6, long // 3 + 1, 6), wood(("leg", k, part)), (-sz * t, 0, sx * t), share=f"drill leg {part}")
+        m.box((cx + sx * foot - 5, 0, cz + sz * foot - 5), (10, 3, 10), iron("shoe"), share="drill shoe")
+    # three rings of braces
+    for n, y in enumerate([44, 76, 108]):
         r = foot + (7 - foot) * y / top
-        for k, s in enumerate([-1, 1]):
-            for q in range(2):
-                half = round(r)
-                m.box((16 - r + q * r, y - 2 + 0.1 * q, 16 + s * r - 1.5 + 0.1 * q), (half, 4, 3), wood(("brace x", n)), share=f"digger brace x {n}")
-                m.box((16 + s * r - 1.5 + 0.1 * q, y - 2.2 - 0.1 * q, 16 - r + q * r), (3, 4, half), wood(("brace z", n)), share=f"digger brace z {n}")
-    m.box((6, top - 4, 6), (20, 5, 20), iron("crown"))
-    for k, x in enumerate([11, 18.5]):
-        m.box((x, top + 1, 13), (3, 12, 6), aged, share="digger crown post")
-    # the table in its own cell: a frame, the shaft through it, bevel wheels, and beams out to the legs' foot
-    m.box((2, 0, 2), (28, 4, 28), iron("table"))
+        for s in [-1, 1]:
+            m.box((cx - r, y - 2, cz + s * r - 1.5), (round(2 * r), 4, 3), wood(("brace x", n)), share=f"drill brace x {n}")
+            m.box((cx + s * r - 1.5, y - 2.2, cz - r), (3, 4, round(2 * r)), wood(("brace z", n)), share=f"drill brace z {n}")
+    m.box((cx - 10, top - 4, cz - 10), (20, 5, 20), iron("crown"))
+    for x in [-5, 2.5]:
+        m.box((cx + x, top + 1, cz - 3), (3, 12, 6), aged, share="drill crown post")
+    # the table: an iron frame between the legs' feet, the shaft's bearings in its own cell
     for k, s in enumerate([-1, 1]):
-        for q in range(2):
-            m.box((16 + (2 + 28 * q) * s - (28 if s < 0 else 0), 0.3, 13), (28, 4, 6), wood("sill x"), share="digger sill x")
-            m.box((13, 0.5, 16 + (2 + 28 * q) * s - (28 if s < 0 else 0)), (6, 4, 28), wood("sill z"), share="digger sill z")
-    for k, x in enumerate([2.2, 26.8]):
-        m.box((x, 4, 11.5), (3, 8, 9), iron(("bearing", k)))
+        m.box((cx - 26, 3, cz + s * 22 - 3), (52, 5, 6), iron(("sill x", k)), share="drill sill x")
+        m.box((cx + s * 22 - 3, 3.2, cz - 20), (6, 5, 40), iron(("sill z", k)), share="drill sill z")
+    m.box((cx - 9, 3.4, cz - 20), (18, 4, 40), iron("table"))
+    for k, x in enumerate([2.2, 20]):
+        m.box((x, 0, 11.5), (3, 11, 9), iron(("bearing", k)))
         m.box((x - 0.3, 10.5, 11), (4, 10, 10), bronze(("bearing block", k)))
     m.part("shaft", [4, 4, 4])
-    axle(m, "digger axle", 0, 10)
-    axle(m, "digger axle b", 22, 10)
-    for k in range(5):
-        m.box((6.5 + 0.05 * k, 7, 14.5), (3, 18, 3), flat("bronze", 3.4), (36 * k, 0, 0), "digger bevel")
-    ends(m, "digger coupling")
-    m.part("rod", [4, 4, 4])
+    axle(m, "drill axle", 0, 30)
+    for k in range(4):
+        m.box((25 + 0.05 * k, 9, 14.5), (4, 14, 3), flat("bronze", 3.4), (45 * k, 0, 0), "drill pinion")
+    ends(m, "drill coupling")
+    m.part("rod", [cx / 4, 4, cz / 4])
     for k in range(6):
-        m.box((7, 25 + 0.05 * k, 14.5), (18, 3, 3), flat("bronze", 3.8), (0, 30 * k, 0), "digger crown wheel")
+        m.box((cx - 15, 24 + 0.05 * k, cz - 1.5), (30, 3, 3), flat("bronze", 3.8), (0, 30 * k, 0), "drill crown wheel")
     for k in range(2):
-        m.box((10, 24.4 + 0.1 * k, 10), (12, 5, 12), iron("rod clamp"), (0, 45 * k, 0), "digger clamp")
+        m.box((cx - 6, 23.4 + 0.1 * k, cz - 6), (12, 5, 12), iron("rod clamp"), (0, 45 * k, 0), "drill clamp")
+    for k in range(5):
+        m.box((cx - 2, 28 * k - 2 + 0.02 * k, cz - 2), (4, 28, 4), metal("drill rod", ramp="steel"), share="drill rod")
+    m.part("crown wheel", [cx / 4, (top + 9) / 4, cz / 4])
     for k in range(4):
-        m.box((14, 28 * k - 2 + 0.02 * k, 14), (4, 28, 4), metal("digger rod", ramp="steel"), share="digger rod")
-    m.part("crown wheel", [4, (top + 9) / 4, 4])
-    for k in range(4):
-        m.box((14.6 + 0.05 * k, top, 14.5), (3, 18, 3), flat("wrought iron", 3.6), (45 * k, 0, 0), "digger pulley")
+        m.box((cx - 1.4 + 0.05 * k, top, cz - 1.5), (3, 18, 3), flat("wrought iron", 3.6), (45 * k, 0, 0), "drill pulley")
     more = working(about("x", "shaft") + about("y", "rod") + about("x", "crown wheel"), more='sound = "digger"\n')
-    return m.write("log", "a drilling rig of four leaning oak legs, an iron table of toothed wheels turning a steel rod in its middle", more=more)
-
-
-def digger_rod():
-    """A metre of the digger's drill rod, down its hole from the rig: square steel with a bronze collar."""
-    m = Parts("digger rod", w=64)
-    m.box((14, 0, 14), (4, 32, 4), metal("digger rod", ramp="steel"))
-    m.box((13, 14, 13), (6, 4, 6), metal("digger collar", ramp="bronze"))
-    return m.write("copper", "a metre of square steel rod with a bronze collar")
-
-
-def digger_bit():
-    """The digger's bit, near 3 blocks across on the rod's end: two crossed steel beams with picks under them round a pilot point."""
-    m = Parts("digger bit", w=256)
-    m.box((11, 6, 11), (10, 14, 10), metal("bit hub", ramp="wrought iron"))
-    m.box((13, -2, 13), (6, 8, 6), metal("bit point", ramp="steel"))
-    for k in range(2):
-        m.box((-26, 8 + 0.1 * k, 12), (84, 7, 8), metal("bit beam", ramp="wrought iron"), (0, 90 * k, 0), "bit beam")
-        for n, x in enumerate([-25, -12, 1, 27, 40, 53]):
-            r = x + 2 - 16
-            at = (16 + r, 16) if k == 0 else (16, 16 + r)
-            m.box((at[0] - 2, 1 + 0.1 * n, at[1] - 2), (4, 8, 4), metal("bit pick", ramp="steel"), share="bit pick")
-    return m.write("copper", "two crossed iron beams set with steel picks round a point")
+    return m.write("log", "a drilling derrick of four leaning oak legs over 2 x 2 blocks, an iron table of toothed wheels turning a steel rod in its middle", more=more)
 
 
 def sleeper(key):
@@ -2154,7 +2126,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + steam_digger() + digger_rod() + digger_bit() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
