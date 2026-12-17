@@ -1247,7 +1247,7 @@ a full bucket, a spectator). A pour that falls (water let go high up) lands afte
 booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
 Replaces: 0217's right click that poured a full bucket.
 
-### A bucket holds any liquid in its payload; too hot, it melts; a steel bucket [draft, 2026-12-18]
+### A bucket holds any liquid in its payload; too hot, it melts; a steel bucket [0494, 2026-12-18]
 The developer's call: a bucket kind (an item row with `melts`: the copper `bucket`, 1085 C, and the new `steel bucket`, 1480 C,
 steel's freeze in data/fluids.toml; three steel plates at the workbench) scoops any fluid. Its payload holds which, how much and how
 hot (`items::bucket_payload`: bits 0..32 the units, 32..40 the fluid's kind, 40..56 the heat + 300 C; 0 is empty), read by
