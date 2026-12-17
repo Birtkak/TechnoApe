@@ -428,7 +428,7 @@ fn grid_lines(world: &World, pos: DVec3, up: DVec3, right: DVec3) -> (DVec3, DVe
 /// in as the box falls past them (and the pull leans off the radius by a body's tide), far under a hundredth.
 const LEAN: f64 = 0.01;
 
-/// Where a box falling by `d` from `pos` lands off the walls beside it, when only a wall stops it (ADR 0XXX): the
+/// Where a box falling by `d` from `pos` lands off the walls beside it, when only a wall stops it (ADR 0502): the
 /// same fall from a hair aside, along the grid's lines or between them. None when something under it does.
 fn off_wall(world: &World, pos: DVec3, d: DVec3, up: DVec3) -> Option<DVec3> {
     // (a floor under the box's middle settles it at once: a standing player pays one look-up)

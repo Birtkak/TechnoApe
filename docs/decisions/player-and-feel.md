@@ -72,7 +72,7 @@ today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came fr
   the server's way, level [0023].
 - C held zooms 3x (eased over about 0.1 s, the mouse 3x slower). Creative is `/playmode` only [0023].
 
-### A fall goes on past a wall [draft, 0XXX, 2026-12-17]
+### A fall goes on past a wall [0502, 2026-12-17]
 
 - **Context:** a fall down a dug shaft stopped on its side (play-test, a shaft 345 m down on Callisto). A column's walls
   run to the body's centre, so they lean in as a box of fixed metres falls past them, and the pull leans off the radius
