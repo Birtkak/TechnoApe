@@ -850,6 +850,30 @@ Open: no gas leak, no superheat by the sun; a rider jumping out falls; any playe
 its rider. Known replay limit: the wind it drifts on is the weather's view, which a worker finishes on a tick the wall clock
 decides, so a replay of a balloon flight can drift apart (the weather's hash is in the server's, so it is seen when it does).
 
+### The star telescope [0507, 2026-12-17]
+The `star telescope` (block 1100, its model by `tools/paint_sky.py`): a bronze refractor on a wooden tripod, the Steam Age's (glass and
+bronze are the Steam Age's own, and the sky is there from the first night): glass, three bronze ingots and two sticks at the workbench.
+Its row's `window = "telescope"` (one of `blocks::WINDOWS`) is no window: the place button puts the view through it, the
+client's alone (the server is not told), with the handheld telescope's narrow zoom held without a button, 16x at first, the wheel 2x
+to 64x, the mouse aiming at the zoomed speed, the feet held still; the place button again, Esc, or a step 3 m away leaves it. A clock
+drive turns the look with the sky (`telescope::drive`: the look kept on one direction of the inertial frame as the body turns), since
+a day of 30 minutes takes Luna across an 8x view in seconds. Its readouts stand in a band at the foot of the view, clear of Luna's
+disc at any zoom (at 64x she fills half the view's height). Through it she is drawn as she looks: the night's moon gain (4.5,
+so a small moon is found in the dark) fades to the day's 1.6 as the view narrows (from the projection, `moon_gain`), so her regolith
+reads grey with mare and highland apart; her chunks split by her size on screen (`View::lod_dist`: the distance over the zoom, for
+another body than the camera's), so at 64x her craters show with light and shade; the telescope's own model is not drawn. Through it is the sky the
+renderer draws, nothing drawn for it: Luna's phases and her face, the sun's eclipses, the stars. The dig button held half a second on
+Luna names her rock province under the reticle and the minerals that form in it on her (`engine::telescope`: the line of sight met
+with her sphere where `World::place` puts her, her map's cell there, `data/minerals.toml`'s kinds of that province and body), so her
+ground is mapped from home before the rocket. A meteorite on its way (`App::meteors`) is boxed where it is, and "will land near
+<way> in <s>" from where the player stands (`meteorites::way`). Luna's map is asked for on the worker when she is not loaded.
+Alternatives rejected: a second camera inside the telescope (the handheld one's zoom is the same view, no renderer change); the
+province named at once (a held half second reads as taking a sighting, and stops a sweep of the mouse naming every province it
+crosses).
+Open: the view is the ape's eye, not the eyepiece's; the reticle is all there is of the eyepiece (no round mask); Luna's ground is
+named by her sphere, not her relief (a few km of relief on her moves a province's edge by a pixel at 64x); a sighting is not kept
+(on the map, a journal page); near particles (leaves, rain) are drawn magnified across the view; on a small test planet
+her 1 m blocks are a pixel at 64x and her limb shows their terraces.
 ### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [0500, 2026-12-17]
 - A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
   there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
