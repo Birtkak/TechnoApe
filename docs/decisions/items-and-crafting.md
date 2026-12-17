@@ -2113,7 +2113,7 @@ Following the developer's calls of 0488, in data. Defaults (taste unless real is
   wafer with either a gold nugget or an aluminium wire (real: most chips of the 1970s were bonded with aluminium).
 Left as it is: the roasted galena's lead, until works give several outputs (0488).
 
-### Optional Electric-age comforts: floodlight, fridge, electric oven [draft, 2026-12-18]
+### Optional Electric-age comforts: floodlight, fridge, electric oven [0491, 2026-12-18]
 Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 - `floodlight` (849, its `lit` and `dim` states 850 and 851): a `use` of 500 W, dark, dim or lit by its share as the electric
   lamp (0442), its light [3.6, 3.4, 3.0] to the lamp's [1.0, 0.92, 0.80]. A block's light has no direction in data, so it is a
