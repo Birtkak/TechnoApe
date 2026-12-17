@@ -1149,3 +1149,23 @@ data/textures/fridge.png
 data/textures/fridge_top.png
 data/textures/electric oven.png
 data/textures/electric oven_top.png
+data/models/floodlight.toml
+data/models/floodlight.png
+data/models/floodlight lit.toml
+data/models/floodlight lit.png
+data/models/floodlight dim.toml
+data/models/floodlight dim.png
+data/models/fridge.toml
+data/models/fridge.png
+data/models/electric oven.toml
+data/models/electric oven.png
+data/models/switch.toml
+data/models/switch.png
+data/models/circuit breaker.toml
+data/models/circuit breaker.png
+data/models/circuit breaker tripped.toml
+data/models/circuit breaker tripped.png
+data/models/electric heater.toml
+data/models/electric heater.png
+data/models/lift.toml
+data/models/lift.png

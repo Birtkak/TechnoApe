@@ -1,0 +1,122 @@
+# A draft electric heater (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a bar heater: two wound rods across a chrome reflector behind a wire guard, a knob and a lamp); made by tools/paint_electric.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.5, 0.0, 10.0]
+size = [3, 2, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.5, 0.0, 10.0]
+size = [3, 2, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 1.8, 13.0]
+size = [24, 3, 8]
+uv = [30, 0]
+
+[[part.boxes]]
+at = [3.0, 4.8, 18.0]
+size = [26, 20, 3]
+uv = [94, 0]
+
+[[part.boxes]]
+at = [4.0, 4.8, 14.0]
+size = [24, 2, 4]
+uv = [152, 0]
+
+[[part.boxes]]
+at = [4.0, 23.0, 14.0]
+size = [24, 2, 4]
+uv = [0, 23]
+
+[[part.boxes]]
+at = [3.2, 6.6, 14.1]
+size = [2, 17, 4]
+uv = [56, 23]
+
+[[part.boxes]]
+at = [26.8, 6.6, 14.1]
+size = [2, 17, 4]
+uv = [68, 23]
+
+[[part.boxes]]
+at = [4.0, 6.8, 17.2]
+size = [24, 16, 1]
+uv = [80, 23]
+
+[[part.boxes]]
+at = [5.0, 10.0, 15.4]
+size = [22, 2, 2]
+uv = [130, 23]
+
+[[part.boxes]]
+at = [5.0, 17.0, 15.4]
+size = [22, 2, 2]
+uv = [130, 23]
+
+[[part.boxes]]
+at = [6.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [10.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [14.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [18.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [22.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [26.0, 6.9, 13.4]
+size = [1, 16, 1]
+uv = [178, 23]
+
+[[part.boxes]]
+at = [4.6, 13.6, 13.2]
+size = [22, 1, 1]
+uv = [182, 23]
+
+[[part.boxes]]
+at = [28.8, 8.0, 15.0]
+size = [2, 3, 3]
+uv = [228, 23]
+
+[[part.boxes]]
+at = [28.9, 13.0, 15.5]
+size = [1, 2, 2]
+uv = [238, 23]
+
+[[part.boxes]]
+at = [14.0, 2.0, 20.8]
+size = [4, 3, 2]
+uv = [244, 23]
+
+[[point]]
+name = "rods"
+part = "body"
+at = [4, 3.5, 3.6]
+
+[[state]]
+name = "working"
+light = { point = "rods", colour = "lamp", strength = 0.9 }
