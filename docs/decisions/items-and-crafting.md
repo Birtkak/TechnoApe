@@ -2031,7 +2031,7 @@ The Electric age's first two lines (docs/plans/electric-age.md), on the furnace 
 - `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
 Alternatives rejected: steel in it on coke in its second input (a second steel work for powered furnaces only, more code).
 Open: models for both (part C).
-### The mining drill [draft, 2026-12-18]
+### The mining drill [0486, 2026-12-18]
 The Electric age's last code line (docs/plans/electric-age.md A). Defaults (taste):
 - The `mining drill` (block 879, its `turns` 880 to 882, 0419) faces the look it is placed along, its head away (its model turned a
   half in its file, the head having been drawn toward -z). It stays where it is put and digs a fixed line ahead of its head, 16 cells
@@ -2048,7 +2048,7 @@ Alternatives rejected: a drill that moves itself through its hole (a moving mach
 would all follow it); digging a column down (the prospecting drill's way; a horizontal line feeds a chest at its back and suits a
 tunnel or a quarry face).
 
-### The electric motor turned, and the steam turbine [draft, 2026-12-18]
+### The electric motor turned, and the steam turbine [0487, 2026-12-18]
 - The electric motor has a turned twin, `electric motor 1` (block 876, turn 1), as the portable boiler has, so it faces a shaft along
   either axis of its face; a turned twin is its row's machine in data/power.toml (`Machines::of`), as in data/shafts.toml.
 - The `steam turbine` (block 877; formed, the `boiler turbine`, 878) is a piece any outer casing of the steel boiler may be, as the
