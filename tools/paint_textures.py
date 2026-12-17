@@ -2359,6 +2359,8 @@ def build(pal, blocks):
     tex("planks", 3, planks)
     for metal in ("tin", "bronze", "iron", "steel", "lead"):
         tex(metal, 3, lambda g, v, r=R(metal): plate(g, r))
+    # cast aluminium: tin's light grey stands in, as on its ingot and plate (tools/paint_electric_items.py)
+    tex("aluminium", 3, lambda g, v, r=R("tin"): plate(g, r))
     fly, cell, gold = R("iron"), R("solar cell", [0.10, 0.14, 0.34]), R("bronze")
 
     def case(g, r):

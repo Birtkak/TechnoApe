@@ -5534,3 +5534,14 @@ sound = "metal"
 colour = [0.42, 0.44, 0.47]
 colour2 = [0.75, 0.55, 0.30]
 pattern = "plain"
+
+# Cast aluminium: what molten aluminium (data/fluids.toml) freezes into, as lead's (id 416).
+[[block]]
+id = 847
+name = "aluminium"
+hardness = 6.0
+tool = "pick"
+grade = 1
+sound = "metal"
+colour = [0.74, 0.76, 0.79]
+metal = 0.6
