@@ -128,7 +128,7 @@ impl Server {
         }
         // what lies near the end of a belt with a holder there, at its level or the stack's own, goes in
         let w = &self.world;
-        let (mut at_end, mut on) = (Vec::new(), Vec::new());
+        let (mut at_end, mut on, mut aside) = (Vec::new(), Vec::new(), Vec::new());
         for r in &w.rigid.list {
             let Some(l) = &r.loose else { continue };
             let up = phys::up(w, r.pos);
@@ -136,7 +136,27 @@ impl Server {
             let Some(d) = w.turning.get(&b).and_then(|_| engine::belt::runs(w.block(b))) else { continue };
             on.push(r.id);
             if engine::belt::along(w, b, d, r.pos).0 > 0.5 {
-                at_end.push((r.id, l.stack, b, d));
+                // a sorter (a belt that shows its filter, [draft]) sends what it picks off its left side
+                // (only where it has somewhere to go: a holder there, or a cell that is not solid)
+                let side = Block { pos: b.pos + glam::IVec3::new(-d.y, d.x, 0), ..b };
+                let picks = self.shows(b) > 0 && self.chests.get(&key(b)).and_then(|f| f[0]).is_some_and(|f| f.item == l.stack.item);
+                if picks && (self.holds(self.down_chutes(side)).is_some() || !BLOCKS.solid(w.block(side))) {
+                    aside.push((r.id, l.stack, side));
+                } else {
+                    at_end.push((r.id, l.stack, b, d));
+                }
+            }
+        }
+        for (id, st, side) in aside {
+            // into a holder there (or under its chutes), else laid on the cell there, on a belt or the ground
+            let to = [0, 1].map(|z| self.down_chutes(Block { pos: side.pos + glam::IVec3::Z * z, ..side })).into_iter().find(|c| self.holds(*c).is_some());
+            let left = to.map_or(st.n, |c| self.fill(c, st));
+            self.world.rigid.remove(id);
+            if left > 0 {
+                let p = self.world.block_centre(side);
+                let (turn, _) = engine::rigid::cell_turn(&self.world, side);
+                let up = phys::up(&self.world, p);
+                self.world.rigid.spawn_loose(super::piles::loose_of(Stack { n: left, ..st }, (0, 0), 0), p + up * 0.65, turn, DVec3::ZERO, DVec3::ZERO);
             }
         }
         for (id, s, b, d) in at_end {

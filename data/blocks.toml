@@ -3619,6 +3619,7 @@ pattern = "plain"
 id = 870
 name = "electric furnace"
 window = "crucible"
+model = "electric furnace"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -3630,6 +3631,7 @@ pattern = "plain"
 [[block]]
 id = 871
 name = "electric motor"
+model = "electric motor"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -3637,6 +3639,68 @@ sound = "metal"
 colour = [0.36, 0.40, 0.46]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "plain"
+
+# The sorter ([draft]): a conveyor piece under a gate. It runs as a conveyor does; the place button with an item in hand sets what it
+# picks (one of it shown on the gate, `shows`), with the hand empty takes it back; that item goes off its side (the tray's, the
+# left of its run: +j for turn 0), the rest straight on (crates/server/src/chutes.rs).
+
+[[block]]
+id = 872
+name = "sorter"
+model = "sorter"
+shows = [[0.9, 1.0, 0.5, 0.3]]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.38, 0.40]
+pattern = "planks"
+
+[[block]]
+id = 873
+name = "sorter 1"
+model = "sorter"
+turn = 1
+drops = "sorter"
+shows = [[0.9, 1.0, 0.5, 0.3]]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.38, 0.40]
+pattern = "planks"
+
+[[block]]
+id = 874
+name = "sorter 2"
+model = "sorter"
+turn = 2
+drops = "sorter"
+shows = [[0.9, 1.0, 0.5, 0.3]]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.38, 0.40]
+pattern = "planks"
+
+[[block]]
+id = 875
+name = "sorter 3"
+model = "sorter"
+turn = 3
+drops = "sorter"
+shows = [[0.9, 1.0, 0.5, 0.3]]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.38, 0.40]
+pattern = "planks"
 
 # Cast lead: what molten lead (data/fluids.toml) freezes into, as tin's (id 252).
 

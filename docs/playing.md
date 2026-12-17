@@ -374,6 +374,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The `electric motor` (`["IWI", "WSW", "IWI"]`: 4 iron plates, 4 copper wire, a wooden shaft) draws 1000 W while its line has work and turns the shaft along
   its axle as a boiler does: a crusher, the bellows and a conveyor at full rate. `/give electric_furnace`, `/give electric_motor`.
   Check: `cargo test -p server electric_`, `cargo test -p engine electric`.
+- The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
+  sets what it picks (one shown on its gate; with the hand empty it gives it back); that item goes off its left side, into a chest or chute
+  there or onto a belt, the rest straight on. `/give sorter`. Check: `cargo test -p server sorter`.
 
 ## Watching the bot play the Steam Age
 

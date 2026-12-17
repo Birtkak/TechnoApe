@@ -1670,6 +1670,13 @@ key = { G = "bronze cog", I = "iron plate", S = "wooden shaft" }
 out = ["step gear", 1]
 
 # The conveyor, a leather belt on two rollers; the prospecting drill, a rig of logs over a steel rod, and the bit a hole wears out (ADR 0475).
+# The sorter ([draft]): a conveyor under an iron gate with a flap.
+[[recipe]]
+name = "sorter"
+grid = ["IFI", " C "]
+key = { I = "iron plate", F = "steel plate", C = "conveyor" }
+out = ["sorter", 1]
+
 [[recipe]]
 name = "conveyor"
 grid = ["PLP", "CSC"]
