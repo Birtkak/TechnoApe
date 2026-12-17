@@ -1336,12 +1336,13 @@ impl Server {
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
             // the journal's done entries (ADR 0405) once it has its name (a save's come with it): all of them
-            // first, then each as it is done; nothing done, nothing sent
-            if !c.player.name.is_empty() && c.told.as_ref() != Some(&c.journal) {
+            // first, then each as it is done; the first even with nothing done, so the client tells a save's ticks from news (the
+            // age-over pop-up, [draft]); after it, nothing done, nothing sent
+            if !c.player.name.is_empty() && (c.told.is_none() || c.told.as_ref() != Some(&c.journal)) {
                 let was = c.told.replace(c.journal.clone());
                 let changed = engine::journal::JOURNAL.entries.iter().zip(&c.journal).enumerate().filter(|(k, (_, s))| was.as_ref().map_or(**s != engine::journal::State::Unknown, |w| w[*k] != **s));
                 let changed: Vec<_> = changed.map(|(_, (e, s))| (e.name.clone(), *s)).collect();
-                if !changed.is_empty() {
+                if !changed.is_empty() || was.is_none() {
                     c.link.send(ToClient::Journal(changed));
                 }
             }

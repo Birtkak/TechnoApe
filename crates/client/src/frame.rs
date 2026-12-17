@@ -785,12 +785,11 @@ impl App {
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
                 Recv::Msg(ToClient::Journal(v)) => {
-                    let new = self.book.take(&v);
                     // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come
-                    // as one message at the join and are no news
-                    // shortcut: told apart by the ape standing in the world and the message's size, so a join's
-                    // few ticks can show as just done; have the server mark its first message when that is seen
-                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes").filter(|_| self.spawned && new.len() <= 6) {
+                    // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
+                    // shows the age-over pop-up)
+                    let new = self.book.news(&v);
+                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
                         self.book.fresh = Some((k, Instant::now()));
                         self.audio.play("ui.pick", None, 1.0, 1.0, false);
                     }
