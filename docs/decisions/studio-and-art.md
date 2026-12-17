@@ -309,7 +309,7 @@ about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside 
   Studio restarts. `Viewport::delays` grows a value a frame. In the game: frames wait for every chunk to the
   horizon (`frame.rs`), and the view's setup runs on the low-priority workers. Full list: the session's report.
 
-### The Studio's view is a stage, not a world [draft, 2026-12-17]
+### The Studio's view is a stage, not a world [0497, 2026-12-17]
 The developer: the view "spawns in like a real whole world", with hills, trees, snow, animals and clouds round the
 thing shown. `Viewport::start` now runs the view on the flat world (`flat=1`, ADR 0417: one height of grass, no hill,
 tree, cave, clutter or water; its map made in a moment, no bake) with `creatures=0` (no herds), `k=2 horizon=0` (only
