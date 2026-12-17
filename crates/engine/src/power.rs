@@ -681,6 +681,9 @@ mod tests {
         // the heater heats, the vent fan vents
         assert_eq!(m.of(id("circuit breaker")).and_then(|m| m.trips), Some((20000.0, id("circuit breaker tripped"))));
         assert!(m.of(id("circuit breaker tripped")).is_none() && m.of(id("switch off")).is_none() && matches!(m.of(id("switch")).map(|m| m.kind), Some(Kind::Wire { .. })));
+        // turned to their wall they part the circuit too: a twin is a turn of its own row, not of what it drops
+        assert!(m.of(id("switch off 1")).is_none() && m.of(id("circuit breaker tripped 1")).is_none());
+        assert!(matches!(m.of(id("switch 1")).map(|m| m.kind), Some(Kind::Wire { .. })) && m.of(id("circuit breaker 3")).is_some());
         assert_eq!((m.of(id("electric heater")).and_then(|m| m.does), m.of(id("vent fan")).and_then(|m| m.does)), (Some(Does::Heat), Some(Does::Vent)));
         // the lamp gives light only lit
         assert!(BLOCKS.get(id("electric lamp lit")).unwrap().light != [0.0; 3] && BLOCKS.get(id("electric lamp")).unwrap().light == [0.0; 3]);

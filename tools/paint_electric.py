@@ -747,42 +747,54 @@ sound = "dynamo.hum"
     return m.write("copper", "a squat cream oven with a glass door, a chrome bar, two dials and a lamp, two hot plates on top", more=more)
 
 
-def switch():
-    """A knife switch on a slate panel standing on an iron post: two copper blades in their clips, joined by a black handle, closed; the cables
-    from its terminals down the post into a gland at its foot."""
-    m = Parts("switch", w=256)
+def switch(off=False):
+    """A knife switch on a slate panel hung on the wall behind it (+z; placed, it faces the look, so its back is to the wall looked at):
+    two copper blades hinged low, joined by a black handle, closed in their clips over them or (`off`) swung out from the wall; the
+    cables from its terminals up and down the wall."""
+    m = Parts("switch off" if off else "switch", w=256)
     slate = lambda face, x, y, w, h: pc.R("coal lump", 2.6 if (x // 2 + y // 2) % 5 else 2.2) if face != "top" else pc.R("coal lump", 3.4)
-    m.box((10, 0, 10), (12, 2, 12), metal("switch foot", ramp="wrought iron", base=3.4))
-    m.box((14, 1.9, 17), (4, 10, 4), metal("switch post", ramp="wrought iron"))
-    m.box((5, 11, 15), (22, 18, 2), slate)
+    m.box((5, 6, 29), (22, 20, 2), slate)
+    m.box((4.5, 5.5, 30.6), (23, 21, 1), metal("switch backing", ramp="wrought iron", base=3.4))
+    for k, (x, y) in enumerate([(6, 7), (25, 7), (6, 24), (25, 24)]):
+        m.box((x, y, 28.4), (1, 1, 1), metal("switch screw", ramp="bronze"), share="switch screw")
     for k, x in enumerate([10, 20]):
-        m.box((x, 13, 14), (2, 3, 1), metal(("switch hinge", k), ramp="bronze"), share="switch hinge")
-        m.box((x, 23, 14), (2, 3, 1), metal(("switch clip", k), ramp="bronze"), share="switch clip")
-        m.box((x - 0.5, 27, 13.6), (3, 2, 1), metal(("switch lug", k), ramp="bronze"), share="switch lug")
-        m.box((x + 0.5, 1.9, 21.2), (1, 10, 1), dark, share="switch cable")
-    m.part("knife", [4, 14.5 / 4, 13.5 / 4])
+        m.box((x, 9, 28), (2, 3, 1), metal(("switch hinge", k), ramp="bronze"), share="switch hinge")
+        m.box((x, 20, 28), (2, 3, 1), metal(("switch clip", k), ramp="bronze"), share="switch clip")
+        m.box((x - 0.5, 23.5, 27.6), (3, 2, 1), metal(("switch lug", k), ramp="bronze"), share="switch lug")
+        m.box((x - 0.5, 7, 27.6), (3, 2, 1), metal(("switch lug", k), ramp="bronze"), share="switch lug")
+        m.box((x + 0.5, 25.4, 28.2), (1, 7, 1), dark, share="switch cable up")
+        m.box((x + 0.5, 0, 28.2), (1, 7, 1), dark, share="switch cable down")
+    # the knife, hinged at its foot: closed up the panel, or swung out from the wall
+    m.part("knife", [4, 10.5 / 4, 28.5 / 4])
     for k, x in enumerate([10.5, 20.5]):
-        m.box((x, 14, 12.6), (1, 12, 1), metal(("knife", k), ramp="native copper"), share="switch knife")
-    m.box((9, 25, 11.4), (14, 1, 1), lambda face, x, y, w, h: pc.R("coal lump", 1.2))
-    m.box((14.5, 25.5, 9.4), (3, 3, 2), lambda face, x, y, w, h: pc.R("coal lump", 1.6 if y else 2.8))
-    m.part("frame", [0, 0, 0])
-    m.box((14, 0.5, 21.5), (4, 2, 3), metal("switch gland", ramp="bronze"))
-    return m.write("coal", "a copper knife switch closed on a slate panel on an iron post, its cables down into a gland")
+        m.box((x, 10, 27.6), (1, 12, 1), metal(("knife", k), ramp="native copper"), share="switch knife")
+    m.box((9, 21, 26.4), (14, 1, 1), lambda face, x, y, w, h: pc.R("coal lump", 1.2))
+    m.box((14.5, 20.5, 23.4), (3, 3, 3), lambda face, x, y, w, h: pc.R("coal lump", 1.6 if y else 2.8))
+    files = m.write("coal", "a copper knife switch on a slate panel on the wall, " + ("swung open" if off else "closed") + ", its cables up and down the wall")
+    if off:
+        path = DATA / "models" / "switch off.toml"
+        t = path.read_text(encoding="utf-8")
+        head = 'name = "knife"\nparent = "body"\nat = [0, 0, 0]\npivot = [4.0, 2.625, 7.125]\nbox = [1, 1, 1]\nvoxels = "."\n'
+        assert head in t
+        path.write_text(t.replace(head, head + "turn = [-80.0, 0.0, 0.0]\n"), encoding="utf-8")
+    return files
 
 
 def circuit_breaker(tripped):
-    """A small grey box on a wall plate: a black lever, up and closed or (`tripped`) down, a flag window green or red beside it, a label, and a
-    gland over and under it."""
+    """A small grey box on a wall plate flat on the wall behind it (+z; placed, it faces the look): a black lever, up and closed or
+    (`tripped`) down, a flag window green or red beside it, a label, and a gland over and under it."""
     m = Parts("circuit breaker tripped" if tripped else "circuit breaker", w=128)
-    m.box((8, 4, 26), (16, 24, 4), metal("breaker plate", ramp="wrought iron", base=3.4))
-    m.box((10, 7, 19), (12, 18, 7), metal("breaker box", ramp="steel", base=4.6))
-    m.box((11, 9, 18.4), (10, 14, 1), hatch)
-    m.box((13, 14, 17.6), (3, 6, 1), lambda face, x, y, w, h: pc.R("coal lump", 0.8))
-    m.box((13.5, 15 if tripped else 17, 15.6), (2, 3, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.6 if y == 0 else 1.6))
-    m.box((17.5, 15.5, 17.6), (2, 3, 1), glow("ember", 4.6) if tripped else glow("glaze green", 5.2))
-    m.box((12.5, 10, 17.8), (7, 2, 1), lambda face, x, y, w, h: pc.R("fat", 6.4 if x % 3 else 4.4))
+    m.box((8, 4, 30), (16, 24, 2), metal("breaker plate", ramp="wrought iron", base=3.4))
+    m.box((10, 7, 23), (12, 18, 7), metal("breaker box", ramp="steel", base=4.6))
+    m.box((11, 9, 22.4), (10, 14, 1), hatch)
+    m.box((12.5, 12, 21.6), (4, 10, 1), lambda face, x, y, w, h: pc.R("fat", 5.6 if 0 < x < w - 1 else 4.2))
+    m.box((13, 12.5 if tripped else 18.5, 18.6), (3, 3, 3), lambda face, x, y, w, h: pc.R("coal lump", 2.6 if y == 0 else 1.0))
+    m.box((14, 14.4 if tripped else 16.6, 19.6), (1, 4, 1), lambda face, x, y, w, h: pc.R("coal lump", 1.2), (-35 if tripped else 35, 0, 0))
+    m.box((17.5, 15.5, 21.6), (3, 4, 1), glow("red petal", 4.0) if tripped else glow("glaze green", 5.2))
+    m.box((12.5, 10, 21.8), (7, 2, 1), lambda face, x, y, w, h: pc.R("fat", 6.4 if x % 3 else 4.4))
     for k, y in enumerate([25, 3.2]):
-        m.box((14, y, 20.5), (4, 4, 4), metal(("breaker gland", k), ramp="bronze"), share="breaker gland")
+        m.box((14, y, 24.5), (4, 4, 4), metal(("breaker gland", k), ramp="bronze"), share="breaker gland")
+        m.box((15, 29 if k == 0 else 0, 25.5), (2, 3, 2), dark, share="breaker cable")
     return m.write("hematite", "a small steel box on a wall plate, its black lever " + ("down, a red flag: tripped" if tripped else "up, a green flag: closed"))
 
 
@@ -888,7 +900,7 @@ light = { point = "face", colour = "lamp", strength = 0.25 }
 
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
           crystal_puller, chip_fab, compute_box, chemical_reactor,
-          lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch,
+          lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
           lambda: screen(False), lambda: screen(True)]
 

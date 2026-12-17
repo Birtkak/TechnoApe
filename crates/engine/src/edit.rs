@@ -578,7 +578,8 @@ mod tests {
     }
 
     /// ADR 0419: a row with `turns` goes down turned to the look: a gate along i or j (one twin), a trapdoor each of
-    /// the four ways, an iron ladder as the ladder; never as its open twin; the server takes each turn for the item.
+    /// the four ways, an iron ladder as the ladder, a switch and a circuit breaker their backs to the wall looked at; never as
+    /// its open twin; the server takes each turn for the item.
     #[test]
     fn a_turned_row_faces_the_look() {
         use super::*;
@@ -588,7 +589,7 @@ mod tests {
         let id = |n: &str| BLOCKS.id(n);
         for (k, [i, j]) in TURNS.into_iter().enumerate() {
             let fwd = (w.block_centre(Block { pos: cell.pos + IVec3::new(i, j, 0), ..cell }) - c).normalize();
-            for (item, turns) in [("wooden gate", 2), ("wattle gate", 2), ("wooden trapdoor", 4), ("iron hatch", 4), ("iron ladder", 4)] {
+            for (item, turns) in [("wooden gate", 2), ("wattle gate", 2), ("wooden trapdoor", 4), ("iron hatch", 4), ("iron ladder", 4), ("switch", 4), ("circuit breaker", 4)] {
                 let put = facing(&w, cell, id(item), fwd, None);
                 let d = BLOCKS.get(put).unwrap();
                 assert_eq!((d.turn as usize, d.faces, d.solid || d.climb), (k % turns, Some(id(item)), true), "{item} looking {k}: {}", d.name);

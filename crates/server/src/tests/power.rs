@@ -949,6 +949,39 @@ fn a_breaker_trips_past_its_rating_and_parts_the_network() {
     }
 }
 
+/// [draft] A breaker turned to face its wall trips into the tripped breaker turned the same way, and resets into its own turn.
+#[test]
+fn a_turned_breaker_trips_and_resets_facing_its_wall() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker 2"), (2, 0, 0, "bus bar")];
+    put.extend((0..400).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 5.0);
+    let now = s.world.block(b[3]);
+    assert_eq!(now, BLOCKS.id("circuit breaker tripped 2"), "tripped, still facing its wall: {}", BLOCKS.get(now).unwrap().name);
+    assert_eq!(BLOCKS.get(now).unwrap().opens, Some(BLOCKS.id("circuit breaker 2")), "reset by a use, the same way");
+    // and the circuit is parted: the tripped twin conducts no more than the tripped row, also once its cell is noted
+    // again as a load notes it (the review: it was taken for the closed breaker, the lamps past it drew in it)
+    s.note_power(&[(b[3], now)]);
+    let drawn = s.power_ledger().drawn;
+    wait(&mut s, 3.0);
+    assert!(b[5..].iter().all(|x| s.world.block(*x) == BLOCKS.id("electric lamp")), "the lamps past it dark");
+    assert!(s.power_ledger().drawn - drawn < 1.0, "parted: {} J drawn past a tripped breaker", s.power_ledger().drawn - drawn);
+}
+
+/// [draft] A switch turned to its wall and open parts the circuit like the open switch: its lamps stay dark and draw nothing.
+#[test]
+fn a_turned_open_switch_parts_the_circuit() {
+    for (sw, lit) in [("switch off 1", false), ("switch 1", true)] {
+        let (mut s, l) = server_with(1);
+        let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, sw), (2, 0, 0, "electric lamp")];
+        let b = machines_at(&mut s, &l[0], &put);
+        wait(&mut s, 3.0);
+        let on = s.world.block(b[2]) != BLOCKS.id("electric lamp");
+        assert_eq!((on, s.power_ledger().drawn > 1.0), (lit, lit), "{sw}");
+    }
+}
+
 /// [draft] The electric heater: on a charged flywheel it draws its 2 kW and warms the air beside it, and is told working
 /// (its light); with no power it warms nothing.
 #[test]
