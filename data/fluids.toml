@@ -135,3 +135,13 @@ colour = [0.62, 0.65, 0.72]
 freeze = { at = 327.0, into = "lead" }
 heat = { pour = 420.0, capacity = 131.0, latent = 23000.0, conduct = 16.0, emissivity = 0.1 }
 reacts = [{ with = "water", gives = ["lead", "steam"], heat = 0.0 }]
+
+# aluminium (ADR 0483): the handbooks' numbers, as lead's; it melts at 660 C
+[[fluid]]
+name = "molten aluminium"
+density = 2375.0
+viscosity = 3
+colour = [0.80, 0.81, 0.84]
+freeze = { at = 660.0, into = "aluminium" }
+heat = { pour = 720.0, capacity = 1180.0, latent = 397000.0, conduct = 90.0, emissivity = 0.1 }
+reacts = [{ with = "water", gives = ["aluminium", "steam"], heat = 0.0 }]
