@@ -137,8 +137,9 @@ fn felt_point(w: &World, eye: DVec3, eye_h: f64) -> DVec3 {
 const RESTART_M: f64 = 8.0;
 const FORGET_M: f64 = 32.0;
 
-/// A block this hot or hotter tells its heat on the look-at panel, °C.
+/// A block this hot or hotter, or freezing, tells its heat on the look-at panel, °C.
 const HOT_TO_TOUCH: f64 = 50.0;
+const FREEZING: f64 = 0.0;
 
 /// The name of the item block `m` was placed from, or of the one a turned twin is like.
 fn placed_as(m: u16) -> String {
@@ -209,12 +210,14 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
             let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}");
             let heat = w.block_temp(b, live);
-            if heat >= HOT_TO_TOUCH {
+            if heat >= HOT_TO_TOUCH || heat <= FREEZING {
                 note += &format!("Heat {heat:.0} °C, ");
             }
-            // a crop (ADR 0285): how far it has grown
+            // a crop (ADR 0285): how far it has grown, its seasons and the air it lives in
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
+                let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
+                note += &format!("Grows {}, Lives {}..{} °C, ", seasons.join("/"), c.lives[0], c.lives[1]);
             }
             let note = note.trim_end_matches(", ").to_string();
             // (a turned twin, a laid log, by the name of the item it was placed from)
@@ -3989,7 +3992,8 @@ mod looked_tests {
         let at = |dz: i32| Block { pos: top.pos + IVec3::Z * dz, ..top };
         w.set_block(at(3), BLOCKS.id("granite"));
         let l = looked(&w, edit::Look::Block(at(3)), Some(21.5));
-        assert_eq!((l.name.as_str(), l.note.as_str()), ("granite", ""), "a cool block is its name alone");
+        assert_eq!((l.name.as_str(), l.note.as_str()), ("granite", ""), "a mild block is its name alone");
+        assert_eq!(looked(&w, edit::Look::Block(at(3)), Some(-9.0)).note, "Heat -9 °C", "a freezing one tells its cold");
         // the dev heat gun's heat the server told (bugs/2026-12-04_18-45-25): over the place's rest
         w.dev_hot.insert(at(3), 400.0);
         assert_eq!(looked(&w, edit::Look::Block(at(3)), Some(21.5)).note, "Heat 422 °C", "a hot one tells its heat");
@@ -4135,10 +4139,10 @@ mod looked_tests {
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Stage 2/4");
+        assert_eq!(l.note, "Stage 2/4, Grows spring/autumn, Lives 0..32 °C");
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Ripe");
+        assert_eq!(l.note, "Ripe, Grows spring/summer, Lives -4..28 °C");
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.
