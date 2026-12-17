@@ -5278,3 +5278,105 @@ grade = 1
 stack = 16
 colour = [0.46, 0.46, 0.48]
 pattern = "stone"
+
+# The Electric age's machines (docs/plans/electric-age.md B; ids 840 to 869 are the data part's). Each with a window is a
+# `driven` furnace run by wire (data/recipes.toml, data/power.toml `use`), as the vacuum pump. Their models come later.
+
+# A bank of lead-acid cells (data/power.toml `store`): lead plates in sulfuric acid, in glass jars on a rack.
+[[block]]
+id = 840
+name = "lead-acid battery"
+tip = ["Stores a network's spare power: 2.9 kWh", "Gives up to 3000 W back"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.42]
+colour2 = [0.82, 0.66, 0.24]
+pattern = "frame"
+metal = 0.3
+
+# The ore washer: crushed ore tumbled in water, the clay and light rock run off, more of the metal kept.
+[[block]]
+id = 841
+name = "ore washer"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.25, 0.45, 0.62]
+pattern = "frame"
+metal = 0.4
+
+# The centrifuge: crushed ore spun in water, the heavy mineral thrown out from the light: the most metal from an ore.
+[[block]]
+id = 842
+name = "centrifuge"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.58, 0.60, 0.63]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "rings"
+metal = 0.5
+
+# The arc furnace: coke electrodes in a lined steel shell; the arc between them reduces quartz to silicon.
+[[block]]
+id = 843
+name = "arc furnace"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.34, 0.36]
+colour2 = [0.90, 0.55, 0.20]
+pattern = "frame"
+metal = 0.4
+
+# The crystal puller: a seed dipped in molten silicon and drawn up turning, one crystal (Czochralski's way).
+[[block]]
+id = 844
+name = "crystal puller"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.72, 0.75]
+colour2 = [0.40, 0.42, 0.46]
+pattern = "frame"
+metal = 0.5
+
+# The chip fab: light through a mask onto a wafer, etched, the gold wires bonded: wafers into chips.
+[[block]]
+id = 845
+name = "chip fab"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.81, 0.82]
+colour2 = [0.20, 0.42, 0.30]
+pattern = "frame"
+metal = 0.3
+
+# The Compute Box (ADR 0482): the Electric age's last make. Placed, a screen will talk to it (the Compute age); as an
+# item it goes into whatever thinks for itself later (rockets, drones).
+[[block]]
+id = 846
+name = "compute box"
+tip = ["A board, chips and memory in an aluminium case", "gold: The Electric age is over"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.76, 0.77, 0.79]
+colour2 = [0.16, 0.38, 0.26]
+pattern = "frame"
+metal = 0.5

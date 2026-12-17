@@ -671,7 +671,7 @@ title = "Electric lamp"
 question = "Light with no flame to feed."
 text = "Connect an electric lamp to a powered network. It uses 60 W and dims when the network is short on power."
 known_by = ["have:electric lamp"]
-points_at = ["electric-flywheel"]
+points_at = ["electric-flywheel", "lead-acid-battery"]
 group = "power"
 main = true
 at = [1, 0]
@@ -695,6 +695,135 @@ text = "Connect a flywheel to store surplus network power by day and return it a
 known_by = ["have:electric flywheel"]
 group = "power"
 at = [2, 0]
+
+[[entry]]
+name = "lead-acid-battery"
+age = "electric"
+title = "Lead-acid battery"
+question = "A flywheel is heavy iron. Could lead and acid hold the power instead?"
+text = "Roast 2 crushed galena over a water bucket in a bloomery for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh."
+known_by = ["have:lead-acid battery", "have:sulfuric acid", "have:lead plate"]
+points_at = ["ore-washer"]
+group = "power"
+main = true
+at = [2, 1]
+
+[[entry]]
+name = "ore-washer"
+age = "electric"
+title = "Ore washer"
+question = "The crusher's ore is half clay. What if the clay were washed away?"
+text = "Wire an ore washer and feed it crushed ore: 2 crushed make 3 concentrates, each smelting like crushed ore. Crusher, sawmill, trip hammer and wire drawer also run on cable now."
+known_by = ["have:ore washer", "have:copper concentrate", "have:tin concentrate", "have:iron concentrate", "have:lead concentrate"]
+points_at = ["centrifuge", "aluminium"]
+group = "machines"
+main = true
+at = [3, 1]
+
+[[entry]]
+name = "centrifuge"
+age = "electric"
+title = "Centrifuge"
+question = "Spun fast enough, the heavy ore would part from the light rock."
+text = "Wire a centrifuge for 1500 W. It spins 1 crushed ore into 2 concentrates: the most metal any ore gives."
+known_by = ["have:centrifuge"]
+group = "machines"
+at = [3, 2]
+
+[[entry]]
+name = "aluminium"
+age = "electric"
+title = "Aluminium"
+question = "Red bauxite holds a light metal no fire can free."
+text = "Crush bauxite, then leach it in the ore washer for alumina. Split alumina on coke in the electrolyser at 960 C for 4 aluminium ingots; beat them into plates."
+known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate"]
+points_at = ["crystal-puller"]
+group = "metal"
+main = true
+at = [4, 1]
+
+[[entry]]
+name = "plastic"
+age = "electric"
+title = "Plastic"
+question = "Copper needs something to sit on that carries no current."
+text = "Heat 1 plank with 2 coal lumps in any fire to 160 C for 4 plastic (Bakelite)."
+known_by = ["have:plastic"]
+points_at = ["compute-parts"]
+group = "fire"
+main = true
+at = [5, 0]
+
+[[entry]]
+name = "quartz"
+age = "electric"
+title = "Quartz"
+question = "White veins in grey rock. Glass is made of the same."
+text = "Crush quartzite or quartz-veined rock rubble for quartz. The crusher also breaks gold quartz into gold nuggets."
+known_by = ["have:quartz"]
+points_at = ["arc-furnace"]
+group = "metal"
+main = true
+at = [4, 3]
+
+[[entry]]
+name = "arc-furnace"
+age = "electric"
+title = "Arc furnace"
+question = "Quartz holds silicon tighter than any fuel's fire can pull it out."
+text = "Wire an arc furnace: it draws 20,000 W and slows on less. 25 quartz on 16 coke make 1 silicon. Batteries help a small grid."
+known_by = ["have:arc furnace", "have:silicon"]
+points_at = ["crystal-puller"]
+group = "machines"
+main = true
+at = [5, 3]
+
+[[entry]]
+name = "crystal-puller"
+age = "electric"
+title = "Crystal puller and wafers"
+question = "A chip needs silicon as one flawless crystal."
+text = "Wire a crystal puller (8000 W): 1 silicon gives 4 boules. Saw a boule in a sawmill into 64 wafers."
+known_by = ["have:crystal puller", "have:silicon boule", "have:silicon wafer"]
+points_at = ["chip-fab"]
+group = "machines"
+main = true
+at = [6, 1]
+
+[[entry]]
+name = "chip-fab"
+age = "electric"
+title = "Chip fab"
+question = "A thousand tubes on a fingernail of silicon?"
+text = "Wire a chip fab (3000 W). A wafer and a gold nugget for its bond wires make 16 chips."
+known_by = ["have:chip fab", "have:chip"]
+points_at = ["compute-parts"]
+group = "machines"
+main = true
+at = [7, 1]
+
+[[entry]]
+name = "compute-parts"
+age = "electric"
+title = "Board, memory and case"
+question = "The parts of a machine that thinks."
+text = "Lay copper wire on plastic for circuit boards. Solder 3 chips on a board for memory. Beat aluminium plates into a case."
+known_by = ["have:circuit board", "have:memory", "have:aluminium case"]
+points_at = ["compute-box"]
+group = "machines"
+main = true
+at = [8, 1]
+
+[[entry]]
+name = "compute-box"
+age = "electric"
+title = "The Compute Box"
+question = "Could a box of chips do the thinking for you?"
+text = "Assemble chips, memory, wire, a board and a case at a workbench. Place it, or build it into what must think for itself. The Electric age is over."
+known_by = ["have:compute box"]
+group = "machines"
+main = true
+at = [9, 1]
 
 [[entry]]
 name = "space-suit"

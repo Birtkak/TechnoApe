@@ -8424,6 +8424,11 @@ rgb = "#6b7385"
 ramp = "lead"
 
 [[colour]]
+name = "lead lit"
+rgb = "#7f858f"
+ramp = "lead"
+
+[[colour]]
 name = "lead light"
 rgb = "#a7a9a3"
 ramp = "lead"
@@ -8437,6 +8442,11 @@ ramp = "solar cell"
 name = "solar cell lit"
 rgb = "#424a6f"
 ramp = "solar cell"
+
+[[colour]]
+name = "cell water dark"
+rgb = "#26588c"
+ramp = "cell water"
 
 [[colour]]
 name = "cell water"
@@ -8527,3 +8537,348 @@ ramp = "pipe water"
 name = "pipe water light"
 rgb = "#a9d6fb"
 ramp = "pipe water"
+
+[[colour]]
+name = "acid amber dark"
+rgb = "#7e6a2b"
+ramp = "acid amber"
+
+[[colour]]
+name = "acid amber"
+rgb = "#d1a83d"
+ramp = "acid amber"
+
+[[colour]]
+name = "ember glow"
+rgb = "#f28c2e"
+ramp = "ember glow"
+
+[[colour]]
+name = "ember glow light"
+rgb = "#ffb970"
+ramp = "ember glow"
+
+[[colour]]
+name = "board green"
+rgb = "#296642"
+ramp = "board green"
+
+[[colour]]
+name = "quartz r1"
+rgb = "#6a655d"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r2"
+rgb = "#7a746a"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r3"
+rgb = "#8c867a"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r4"
+rgb = "#9d988d"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r5"
+rgb = "#adaaa1"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r6"
+rgb = "#bebcb5"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r7"
+rgb = "#d0cfca"
+ramp = "quartz rich"
+
+[[colour]]
+name = "quartz r8"
+rgb = "#e2e1df"
+ramp = "quartz rich"
+
+[[colour]]
+name = "alumina r1"
+rgb = "#77756e"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r2"
+rgb = "#87847c"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r3"
+rgb = "#97958d"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r4"
+rgb = "#a8a6a0"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r5"
+rgb = "#bab8b3"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r6"
+rgb = "#cbcac7"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r7"
+rgb = "#dedddb"
+ramp = "alumina rich"
+
+[[colour]]
+name = "alumina r8"
+rgb = "#ebebea"
+ramp = "alumina rich"
+
+[[colour]]
+name = "bauxite r1"
+rgb = "#381c14"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r2"
+rgb = "#50281a"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r3"
+rgb = "#6b3820"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r4"
+rgb = "#894a26"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r5"
+rgb = "#a36030"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r6"
+rgb = "#bd793c"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r7"
+rgb = "#c6925a"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bauxite r8"
+rgb = "#cdaa79"
+ramp = "bauxite rich"
+
+[[colour]]
+name = "bakelite r1"
+rgb = "#0f0806"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r2"
+rgb = "#21130c"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r3"
+rgb = "#3a2214"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r4"
+rgb = "#56341b"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r5"
+rgb = "#714926"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r6"
+rgb = "#8a6032"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r7"
+rgb = "#a3783f"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "bakelite r8"
+rgb = "#b89052"
+ramp = "bakelite rich"
+
+[[colour]]
+name = "silicon r1"
+rgb = "#201e24"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r2"
+rgb = "#2c2b35"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r3"
+rgb = "#3a3c48"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r4"
+rgb = "#49525c"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r5"
+rgb = "#5a6a70"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r6"
+rgb = "#6b8483"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r7"
+rgb = "#7f968f"
+ramp = "silicon rich"
+
+[[colour]]
+name = "silicon r8"
+rgb = "#95a79d"
+ramp = "silicon rich"
+
+[[colour]]
+name = "board r1"
+rgb = "#0b1915"
+ramp = "board rich"
+
+[[colour]]
+name = "board r2"
+rgb = "#132e22"
+ramp = "board rich"
+
+[[colour]]
+name = "board r3"
+rgb = "#1b472d"
+ramp = "board rich"
+
+[[colour]]
+name = "board r4"
+rgb = "#236334"
+ramp = "board rich"
+
+[[colour]]
+name = "board r5"
+rgb = "#2f7c38"
+ramp = "board rich"
+
+[[colour]]
+name = "board r6"
+rgb = "#3d953b"
+ramp = "board rich"
+
+[[colour]]
+name = "board r7"
+rgb = "#5aad4a"
+ramp = "board rich"
+
+[[colour]]
+name = "board r8"
+rgb = "#7eb964"
+ramp = "board rich"
+
+[[colour]]
+name = "acid r1"
+rgb = "#4f3f12"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r2"
+rgb = "#6a5515"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r3"
+rgb = "#896f17"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r4"
+rgb = "#ab8b18"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r5"
+rgb = "#c8a620"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r6"
+rgb = "#d9ba34"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r7"
+rgb = "#dbc459"
+ramp = "acid rich"
+
+[[colour]]
+name = "acid r8"
+rgb = "#dfce7c"
+ramp = "acid rich"
+
+[[colour]]
+name = "chip r1"
+rgb = "#0a090b"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r2"
+rgb = "#0a090c"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r3"
+rgb = "#16161a"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r4"
+rgb = "#26282d"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r5"
+rgb = "#363d41"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r6"
+rgb = "#485455"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r7"
+rgb = "#5a6a67"
+ramp = "chip rich"
+
+[[colour]]
+name = "chip r8"
+rgb = "#6c7e76"
+ramp = "chip rich"

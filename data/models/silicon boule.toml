@@ -1,0 +1,19 @@
+# A draft silicon boule (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a long grey crystal, its cone at one end); made by tools/paint_electric_items.py.
+colours = ["anorthosite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 12.0]
+size = [20, 8, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [24.0, 1.0, 13.0]
+size = [4, 6, 6]
+uv = [0, 16]
