@@ -413,7 +413,7 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
             macro_rules! differ {
                 ($($f:ident)*) => { [$((stringify!($f), x.$f != y.$f)),*] };
             }
-            let fields = differ!(version seed bodies pieces blocks edits players water made removed sea_extra tick air reaches rain held gen dev_heat heat booked kinds chambers crust snow ground gens looks rigid land scars carts melts pipes steam charge cable_heat pipe_heat);
+            let fields = differ!(version seed bodies pieces blocks edits players water made removed sea_extra tick air reaches rain held gen dev_heat heat booked kinds chambers crust snow ground gens looks rigid land scars carts melts pipes steam charge cable_heat pipe_heat works);
             let off: Vec<&str> = fields.iter().filter(|f| f.1).map(|f| f.0).collect();
             let what = format!("a save and a load changed the state: {off:?}, water {wd:?} ({} and {} columns), hash {}", x.water.len(), y.water.len(), b.world.hash() == s.world.hash());
             Err(Fail { tick: ticks, what })

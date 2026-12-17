@@ -230,3 +230,23 @@ block = "sorter"
 kind = "belt"
 inertia = 1.0
 friction = 5.0
+
+# The drill head ([draft]): a rotary rig, a load as the prospecting drill, while it has rock to bore under its well; at its full rate a metre
+# in `server::instruments::BORE_S`.
+[[part]]
+block = "drill head"
+kind = "load"
+inertia = 60.0
+friction = 8.0
+torque = 1200.0
+speed = 0.5
+
+# The geothermal well head ([draft]): an engine as the steel boiler, its steam the well's (`server::instruments`): 8000 N m standing, falling
+# to nothing at 1.5 rad/s, 3000 W at its best (0.75 rad/s) on its full 300 kW of rock heat, as the boiler's fire.
+[[part]]
+block = "well head"
+kind = "engine"
+inertia = 300.0
+friction = 20.0
+torque = 8000.0
+speed = 1.5

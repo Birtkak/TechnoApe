@@ -451,6 +451,8 @@ fn basis(up: DVec3) -> (DVec3, DVec3) {
 const PUSH_AT: f64 = 3900.0;
 /// The momentum step's reference temperature, K (`Air::momentum`).
 const MOMENTUM_T0: f32 = 288.0;
+/// The air's density at the ground a barometer reads its pressure by, kg/m3 (sea-level air at 15 C).
+const RHO0: f64 = 1.225;
 
 /// The heat over each layer's middle of a column (its layers' `th` and `thick`), sum of (theta - T0) h: the lid's
 /// pressure less this, times g / T0 (`Air::momentum`).
@@ -817,6 +819,17 @@ impl Air {
         let t = self.surface_t(c) as f64;
         let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
         p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (crate::liquid::phases::R_GAS * (t + 273.15)))
+    }
+
+    /// Each column's surface pressure over the planet's mean, Pa ([draft], a weather station's barometer): what the momentum step pushes
+    /// the wind by (`momentum`), the air's density at the ground (`RHO0`) times -(g / T0) x the push's share (`push_k`) times the heat over
+    /// the surface layer's middle; its area mean taken off, as the lid's. A warm column's is low, a cold one's high.
+    pub fn surface_lows(&self) -> Vec<f32> {
+        let k = RHO0 * self.push_k();
+        let p: Vec<f64> = (0..self.n).map(|c| -k * heat_over(&self.theta[c * LAYERS..c * LAYERS + LAYERS], &self.thick[c * LAYERS..c * LAYERS + LAYERS])[0] as f64).collect();
+        let area: f64 = self.area.iter().map(|&a| a as f64).sum();
+        let mean = (0..self.n).map(|c| p[c] * self.area[c] as f64).sum::<f64>() / area;
+        p.into_iter().map(|x| (x - mean) as f32).collect()
     }
 
     /// The surface air's humidity in column c: its vapour over what it holds saturated (over water, `sat_g`), 0 to 1.
@@ -2767,6 +2780,22 @@ mod tests {
         // the north's westerlies in its winter, against its summer, and the south's the other way
         assert!(winter.2 > 1.3 * summer.2, "north westerlies: winter {} summer {}", winter.2, summer.2);
         assert!(summer.3 > 1.3 * winter.3, "south westerlies: its winter {} its summer {}", summer.3, winter.3);
+    }
+
+    /// A barometer's pressure ([draft]): a column warmer than the rest has a low at its ground, a colder one a high, and the planet's
+    /// mean is none.
+    #[test]
+    fn a_warm_column_has_a_low_at_its_ground() {
+        let (g, w) = test_world(24, 3900.0);
+        let mut a = Air::new(24, 3900.0, g, w, Params::default());
+        a.theta.iter_mut().for_each(|t| *t = 20.0);
+        let (warm, cold) = (5, 300);
+        a.theta[warm * LAYERS..warm * LAYERS + LAYERS].iter_mut().for_each(|t| *t += 10.0);
+        a.theta[cold * LAYERS..cold * LAYERS + LAYERS].iter_mut().for_each(|t| *t -= 10.0);
+        let p = a.surface_lows();
+        let mean = (0..a.n).map(|c| p[c] as f64 * a.area[c] as f64).sum::<f64>() / a.area.iter().map(|&x| x as f64).sum::<f64>();
+        assert!(p[warm] < -10.0 && p[cold] > 10.0 && mean.abs() < 1e-2, "warm {} cold {} mean {mean}", p[warm], p[cold]);
+        println!("a column 10 K warm: {:.0} Pa", p[warm]);
     }
 
     /// Air of one heat over hills, the heat the pressure is reckoned from (T0), is pushed nowhere: a column's surface

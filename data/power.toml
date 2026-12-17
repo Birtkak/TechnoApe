@@ -276,3 +276,16 @@ block = "screen"
 kind = "use"
 watts = 50.0
 lit = ["screen lit"]
+
+# The weather station ([draft]): its telemetry's 5 W, so it is a node of its network and a Compute Box's screen there shows it.
+[[machine]]
+block = "weather station"
+kind = "use"
+watts = 5.0
+
+# The air liquefier ([draft]): its compressors' 20 kW (the Electric age's biggest draw after the arc furnace), drawn only while a tank has
+# room (`server::instruments`); at its network's share it makes that share of its liquid air.
+[[machine]]
+block = "air liquefier"
+kind = "use"
+watts = 20000.0

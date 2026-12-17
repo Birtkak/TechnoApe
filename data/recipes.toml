@@ -2706,3 +2706,31 @@ top = 300
 rise = 30
 fall = 10
 powered = true
+
+# The air and the rock worked ([draft]): a weather station's glass and vane on a steel mast, its telemetry a circuit board.
+[[recipe]]
+name = "weather station"
+grid = ["WGW", " S ", "SBS"]
+key = { W = "copper wire", G = "glass pane", S = "steel plate", B = "circuit board" }
+out = ["weather station", 1]
+
+# The drill head: a steel bit turned through a gearbox in a boiler plate frame.
+[[recipe]]
+name = "drill head"
+grid = ["PGP", "PSP", " D "]
+key = { P = "boiler plate", G = "gearbox", S = "wooden shaft", D = "steel drill bit" }
+out = ["drill head", 1]
+
+# The well head: boiler plate round a pipe down the bore, a safety valve on its steam, a flywheel on its shaft.
+[[recipe]]
+name = "well head"
+grid = ["PVP", "CFC", "PCP"]
+key = { P = "boiler plate", V = "safety valve", C = "copper pipe", F = "flywheel" }
+out = ["well head", 1]
+
+# The air liquefier: an electric motor's compressor, lagged pipe for its cold box, aluminium plate (Linde's column was copper and aluminium).
+[[recipe]]
+name = "air liquefier"
+grid = ["AMA", "LBL", "AWA"]
+key = { A = "aluminium plate", M = "electric motor", L = "lagged pipe", B = "circuit board", W = "copper wire" }
+out = ["air liquefier", 1]

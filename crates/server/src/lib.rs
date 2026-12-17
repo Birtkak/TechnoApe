@@ -47,6 +47,7 @@ mod boilers;
 mod pipes;
 mod carts;
 mod drills;
+mod instruments;
 mod lifts;
 mod chutes;
 mod gas;
@@ -669,6 +670,9 @@ pub struct Server {
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,
     findings: Vec<engine::survey::Finding>,
+    /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
+    /// liquefiers' tanks kept beside the save as `<save>.works`.
+    ins: instruments::Instruments,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,

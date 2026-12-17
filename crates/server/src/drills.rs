@@ -56,7 +56,7 @@ impl Server {
     }
 
     /// Whether someone put what is at `c` there (a chest, a machine, a bed, a piece of a steel boiler): no drill goes through it.
-    fn built(&self, c: Block) -> bool {
+    pub(super) fn built(&self, c: Block) -> bool {
         BLOCKS.get(self.world.block(c)).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::multiblocks::of(&self.world, c).is_some()
     }
 

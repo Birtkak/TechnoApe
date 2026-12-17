@@ -171,6 +171,7 @@ impl Server {
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
+            ins: Default::default(),
             mining: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
@@ -279,6 +280,8 @@ impl Server {
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
         s.note_pipes(&save.edits);
+        // the works ([draft]): the rock the wells cooled, and the tanks of the liquefiers still standing
+        s.restore_works(&save.edits, &save.works);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
@@ -597,6 +600,7 @@ impl Server {
             charge: self.charges(),
             cable_heat: self.cable_heats(),
             pipe_heat: self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| (c.0, self.pipes.net.heat(c.0).unwrap_or(0))).collect(),
+            works: self.works_file(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -709,6 +713,11 @@ impl Server {
         }
         if !self.carts.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.carts).unwrap());
+        }
+        // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
+        let works = self.works_file();
+        if works != crate::save::Works::default() {
+            h = fnv(h, &postcard::to_allocvec(&works).unwrap());
         }
         // the same for the volcanoes' chambers (a world without a live one keeps the hashes it had)
         if !w.chambers.is_empty() {

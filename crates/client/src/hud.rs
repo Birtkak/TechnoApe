@@ -532,14 +532,76 @@ pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
     };
     let top = r.history.iter().map(|h| h.0.max(h.1)).fold(1.0f32, f32::max);
     let bars = |f: fn(&(f32, f32)) -> f32| r.history.iter().map(|h| f(h) / top).collect::<Vec<f32>>();
-    vec![
+    let panels = r.panels.iter().map(panel_section);
+    if r.own {
+        return panels.collect();
+    }
+    let mut v = vec![
         Section { title: "Power now", rows: vec![("Made", watts(r.made), 1), ("Drawn", watts(r.drawn), 0), ("Balance", watts(balance), if balance < 0.0 { 3 } else { 1 })], graph: None },
-        Section { title: "Batteries", rows: vec![("Stored", format!("{} of {}", joules(r.stored), joules(r.capacity)), 0), ("Flow", watts(r.charging), if r.charging < 0.0 { 2 } else { 1 }), (till.0, till.1, till.2)], graph: None },
+        // (none: only says so, not "Stored -0 kJ of -0 kJ")
+        Section { title: "Batteries", rows: if r.capacity <= 0.0 { vec![(till.0, till.1, till.2)] } else { vec![("Stored", format!("{} of {}", joules(r.stored), joules(r.capacity)), 0), ("Flow", watts(r.charging), if r.charging < 0.0 { 2 } else { 1 }), (till.0, till.1, till.2)] }, graph: None },
         Section { title: "Biggest users", rows: list(&r.users), graph: None },
         Section { title: "Biggest sources", rows: list(&r.sources), graph: None },
         Section { title: "Made, last 10 min", rows: vec![("Most", watts(top), 0)], graph: Some((bars(|h| h.0), 1.0)) },
         Section { title: "Drawn, last 10 min", rows: Vec::new(), graph: Some((bars(|h| h.1), 0.0)) },
-    ]
+    ];
+    v.extend(panels);
+    v
+}
+
+/// An instrument's panel as a screen's section ([draft]): a weather station's air, a geothermal well's rock, an air liquefier's tanks.
+pub fn panel_section(p: &engine::instruments::Panel) -> Section {
+    use engine::instruments::Panel;
+    let mb = |u: i64| format!("{} mB", u * 1000 / engine::liquid::U);
+    match p {
+        Panel::Station(s) => {
+            let (e, n) = (s.wind[0], s.wind[1]);
+            // (the wind is named by where it comes from)
+            let from = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][((((-e).atan2(-n).to_degrees() + 360.0 + 22.5) % 360.0) / 45.0) as usize % 8];
+            let smog = if s.smog < 0.1 { "clear" } else if s.smog < 0.5 { "hazy" } else { "thick" };
+            let trend = s.trend.map_or("reading".to_string(), |t| format!("{:+.1} hPa", t / 100.0));
+            let falling = s.trend.is_some_and(|t| t <= engine::instruments::FALLING_PA);
+            Section {
+                title: "Weather station",
+                rows: vec![
+                    ("Air", format!("{:.1} C", s.temp), 0),
+                    ("Pressure", format!("{:.1} hPa", s.pa / 100.0), 0),
+                    ("Over 3 hours", trend, if falling { 2 } else { 0 }),
+                    ("Wind", format!("{:.1} m/s from the {from}", e.hypot(n)), 0),
+                    ("Rain now", format!("{:.1} mm an hour", s.rain), if s.rain > 0.5 { 2 } else { 0 }),
+                    ("Rain, last hour", format!("{:.2} mm", s.rain_hour), 0),
+                    ("Smog", format!("{:.2}, {smog}", s.smog), if s.smog >= 0.5 { 3 } else if s.smog >= 0.1 { 2 } else { 0 }),
+                    ("Forecast", s.forecast().to_string(), if falling { 2 } else { 1 }),
+                ],
+                graph: None,
+            }
+        }
+        Panel::Well(w) => Section {
+            title: "Geothermal well",
+            rows: vec![
+                ("Bore", format!("{} m", w.depth), 0),
+                ("Rock", if w.depth > 0 { format!("{:.0} C, was {:.0} C", w.rock, w.rest) } else { "not bored yet".into() }, if w.rock as f64 >= engine::instruments::BOIL_C { 1 } else { 0 }),
+                ("Heat drawn", watts(w.heat), if w.heat > 0.0 { 1 } else { 0 }),
+                ("Water", format!("{:.0} %", w.water * 100.0), if w.water < 0.99 { 3 } else { 0 }),
+                ("Half in", match w.half_days {
+                    Some(d) => format!("{d:.1} days"),
+                    None if w.heat > 0.0 => "steady: the rock around keeps up".into(),
+                    None => "none: it draws nothing".into(),
+                }, 0),
+            ],
+            graph: None,
+        },
+        Panel::Liquefier(l) => Section {
+            title: "Air liquefier",
+            rows: vec![
+                ("Power", format!("{:.0} % of 20 kW", l.share * 100.0), if l.share < 0.99 { 2 } else { 1 }),
+                ("Liquid nitrogen", format!("{} of {}", mb(l.tanks[0]), mb(engine::instruments::TANK)), 0),
+                ("Liquid oxygen", format!("{} of {}", mb(l.tanks[1]), mb(engine::instruments::TANK)), 0),
+                ("Liquid argon", format!("{} of {}", mb(l.tanks[2]), mb(engine::instruments::TANK)), 0),
+            ],
+            graph: None,
+        },
+    }
 }
 
 /// A section's width and height at `px` pixels a dot, and where its values start after the labels: in one
@@ -2064,6 +2126,24 @@ const STOMACH: [&str; 28] = [
 pub(crate) mod tests {
     use super::*;
     use engine::edit::Kind;
+
+    /// [draft] A screen on a network with no batteries says so in place of "Stored -0 kJ of -0 kJ"; a well's half-life reads days,
+    /// steady when the rock around keeps up, or none when it draws nothing.
+    #[test]
+    fn a_screen_without_batteries_and_a_well_s_half_life_read_plainly() {
+        let rows = |v: &[Section], t: &str| v.iter().find(|s| s.title == t).map(|s| s.rows.iter().map(|r| format!("{}{}", r.0, r.1)).collect::<Vec<_>>());
+        let none = screen_sections(&engine::power::Reading { made: 272.0, drawn: 85.0, stored: -0.0, capacity: -0.0, ..Default::default() });
+        assert_eq!(rows(&none, "Batteries").unwrap(), ["no batteries"]);
+        let some = screen_sections(&engine::power::Reading { stored: 4.5e6, capacity: 9.0e6, ..Default::default() });
+        assert!(rows(&some, "Batteries").unwrap()[0].starts_with("Stored4.5 MJ of 9.0 MJ"));
+        let half = |heat: f32, d: Option<f32>| {
+            let w = engine::instruments::Well { depth: 40, rock: 200.0, rest: 220.0, heat, water: 1.0, half_days: d };
+            panel_section(&engine::instruments::Panel::Well(w)).rows.last().unwrap().1.clone()
+        };
+        assert_eq!(half(240_000.0, Some(6.25)), "6.2 days");
+        assert!(half(2000.0, None).starts_with("steady"));
+        assert!(half(0.0, None).starts_with("none"));
+    }
 
     /// A chat line that names one of our folders writes its path in the link green, underlines the row and edges it
     /// green, so a line that a click opens reads as a link; a line with no folder stays plain (the developer,
