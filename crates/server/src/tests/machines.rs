@@ -2855,3 +2855,20 @@ fn a_lift_saved_on_its_way_goes_on_to_a_stop_after_a_load() {
     wait(&mut back, 3.0);
     assert!(crate::lifts::is_lift(back.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(back.world.block(at(0, 0, 2))), "on to the floor over it");
 }
+
+/// [draft] `/give <bucket> of <fluid>` gives a full bucket of that kind holding a block of the fluid at its pour heat: a
+/// check's way to a lava or an oil bucket without a pit to scoop.
+#[test]
+fn give_makes_a_bucket_of_any_fluid() {
+    let (mut s, l) = server_with(1);
+    s.clients[0].slots = items::ape();
+    l[0].send(ToServer::Chat("/give steel bucket of lava".into()));
+    l[0].send(ToServer::Chat("/give bucket of oil 2".into()));
+    s.tick();
+    let f = engine::fluids::FLUIDS.now();
+    let held: Vec<_> = s.clients[0].slots.iter().flatten().map(|st| (st.item, st.n, ITEMS.held_fluid(*st).map(|h| (h.0, h.1)))).collect();
+    let (steel, copper) = (ITEMS.named("steel bucket").unwrap(), ITEMS.named("bucket").unwrap());
+    let u = engine::liquid::U as i64;
+    assert!(held.contains(&(steel, 1, Some((f.kind("lava").unwrap(), u)))), "{held:?}");
+    assert_eq!(held.iter().filter(|h| h.0 == copper && h.2 == Some((f.kind("oil").unwrap(), u))).map(|h| h.1).sum::<u16>(), 2, "{held:?}");
+}
