@@ -2031,7 +2031,7 @@ The Electric age's first two lines (docs/plans/electric-age.md), on the furnace 
 - `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
 Alternatives rejected: steel in it on coke in its second input (a second steel work for powered furnaces only, more code).
 Open: models for both (part C).
-### The sorter, and a shaft machine at full rate draws nothing by wire [draft, 2026-12-18]
+### The sorter, and a shaft machine at full rate draws nothing by wire [0485, 2026-12-18]
 The Electric age's sorter (docs/plans/electric-age.md A), on the conveyor and holder code as it is. Defaults (taste):
 - The `sorter` (blocks 872 to 875, its four turns): a belt of data/shafts.toml, so it runs on its line as a conveyor does. Its
   filter is a holder's one slot (`shows`, 0419): the place button with an item in hand puts one of it on the gate, with the hand
