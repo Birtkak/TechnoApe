@@ -800,6 +800,25 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
+### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [draft, 2026-12-17]
+- A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
+  there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
+  machine beside the base: no ride ("no power at its shaft's foot"). A share under one (a brown-out) holds the car where it is
+  until power comes back. The car itself draws only its standby, for its light. The base is the foot rather than the cell the lift
+  was placed in so there is nothing to keep or save.
+- **A call:** the place button on the car or on a cell of its shaft (`phys::lift_car`: the first cell not air over or under an air
+  cell, if a car) rides it when the player stands on it, else calls it, empty, to the stop at the player's floor (the shaft cell
+  under its feet or at them, beside a floor or at an end). The client aims into a shaft only with nothing that places in hand. A
+  player stepping on an empty car under way and using it takes it on.
+- **A load:** a ride is not saved; each saved car not at a stop sets off, empty, to its next stop as the save loads (the smaller
+  change: no save format change). Its rider loads standing on it.
+- **A full bucket's slot picture** is tinted by its fluid: the pixels of the model's part named `water` times the fluid's
+  `colour` over water's (data/fluids.toml), so water is unchanged; the model in hand and in a pile is not tinted.
+- **The recipe viewer** shows a work's third input and up to three outputs; it is found from any of its outputs and its third
+  input. Only a row of several outputs makes room for them (its text wraps).
+Replaces: 0496's "the cell it rides through draws", its brown-out and its open "a ride under way is not saved; a call from another floor".
+Open: the car's light shows its own cell's network, not its base's; another's lift still steps a cell at a time.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

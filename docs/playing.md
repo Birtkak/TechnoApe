@@ -351,7 +351,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
   the way you look, back brakes, jump gets out, the dig button takes it up. The `lift` (steel plates, an electric motor and copper wire), powered (3 kW): the place button on it stands you on its floor and it rides
   its shaft of free cells at 2 m/s to the next floor up (a solid cell beside the shaft with room over it), else down, or the shaft's end, and
-  stands you on it there; jump gets off on the way. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
+  stands you on it there; jump gets off on the way. It rides on the power at its shaft's foot (a cable or machine beside the
+  bottom cell), and waits on the way while that network falls short. With nothing that places in hand, the place button aimed into
+  its shaft from another floor calls the car there, empty. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, and a chute over it fill it where it stands; a chute under its rail and a conveyor that starts beside it
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
