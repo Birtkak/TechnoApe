@@ -1007,8 +1007,7 @@ seconds = 20
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Tanks (data/items.toml) carry the water and the gases;
 # a work's `leaves` is the tank its input came in, now holding what the work made. `machine`: the furnace it runs
-# in alone. `energy`: J a make takes, booked for the power that will draw it (shortcut: the electrolyser runs on its
-# hearth's fuel until there is electric power). Sources: formation enthalpies from Robie and Hemingway 1995 (USGS
+# in alone. `energy`: J a make takes, booked for the power that will draw it (the electrolyser's by wire). Sources: formation enthalpies from Robie and Hemingway 1995 (USGS
 # Bulletin 2131: FeTiO3 -1232.0, TiO2 rutile -944.0, SiO2 quartz -910.7 kJ/mol) and NIST (H2O liquid -285.83, gas
 # -241.83, its fusion 6.01 kJ/mol); today's electrolysers 50 to 55 kWh a kg of hydrogen (IEA Global Hydrogen
 # Review 2021). The rest is arithmetic in each row.
@@ -1036,17 +1035,15 @@ grid = ["HO"]
 key = { H = "hydrogen tank", O = "oxygen tank" }
 out = ["rocket propellant", 1]
 
-# The electrolyser: to 1450 C on charcoal, so molten regolith's 1400 C (mare basalt melts by about 1250 C).
-# `electric`: its fuel stands for the electrical energy booked, so it needs no oxygen (ADR 0366 amended); every
-# other furnace's fire needs the air's (ADR 0311).
+# The electrolyser: heated and run by wire (`powered`, data/power.toml), no fuel and no air. To 1750 C, so molten
+# regolith's 1400 C (mare basalt melts by about 1250 C), its hottest work, is reached at 80 % of its power; aluminium's
+# 960 C at 54 %, water's 80 C at once (taste: the bloomery's rise and fall).
 [[furnace]]
 block = "electrolyser"
-top = 1450
+top = 1750
 rise = 80
 fall = 25
-electric = true
-# the power it burns its hearth's fuel at, the bloomery's (taste default; it breathes none of it)
-hrr = 75000
+powered = true
 
 # Ice melted into a tank, by any fire: 50 kmol x 6.01 kJ/mol of fusion.
 [[melt]]
@@ -2237,6 +2234,7 @@ with = ["crushed galena", 2]
 out = ["sulfuric acid", 2]
 heat = 800
 seconds = 30
+machine = "chemical reactor"
 
 [[recipe]]
 name = "lead-acid battery"
@@ -2420,7 +2418,16 @@ heat = 1
 seconds = 4
 machine = "trip hammer"
 
-# Plastic: Bakelite, coal tar's phenol set with the formaldehyde of wood spirit at about 160 C, in any fire.
+# Aluminium wire: a plate drawn as copper's, two coils of half its weight.
+[[melt]]
+name = "draw aluminium wire"
+in = ["aluminium plate", 1]
+out = ["aluminium wire", 2]
+heat = 1
+seconds = 4
+machine = "wire drawer"
+
+# Plastic: Bakelite, coal tar's phenol set with the formaldehyde of wood spirit at about 160 C, in the chemical reactor.
 [[melt]]
 name = "plastic"
 in = ["planks", 1]
@@ -2428,6 +2435,23 @@ with = ["coal lump", 2]
 out = ["plastic", 4]
 heat = 160
 seconds = 20
+machine = "chemical reactor"
+
+# The chemical reactor (ADR 0488: chemistry runs in a powered machine, not in any fire): a glass-lined steel vessel, its
+# stirrer an electric motor, heated by wire (`powered`). To 1000 C, so the acid's roasting at 800 C, its hottest work, is
+# reached at 80 % of its power (taste: rise 40, fall 15).
+[[recipe]]
+name = "chemical reactor"
+grid = ["SGS", "WMW", "SPS"]
+key = { S = "steel plate", G = "blown glass", W = "copper wire", M = "electric motor", P = "copper pipe" }
+out = ["chemical reactor", 1]
+
+[[furnace]]
+block = "chemical reactor"
+top = 1000
+rise = 40
+fall = 15
+powered = true
 
 # Silicon (the arc furnace, the crystal puller, the chip fab): quartz crushed out of quartzite and quartz veins (gold
 # quartz gives its gold to the crusher too); in the arc 25 quartz (751 kg of SiO2, 12.5 kmol) on coke give one silicon
@@ -2531,6 +2555,16 @@ machine = "sawmill"
 name = "make chips"
 in = ["silicon wafer", 1]
 with = ["gold nugget", 1]
+out = ["chip", 16]
+heat = 1
+seconds = 30
+machine = "chip fab"
+
+# (ADR 0488) the same chips bonded with aluminium wire, as most chips of the 1970s were wired inside
+[[melt]]
+name = "make chips with aluminium"
+in = ["silicon wafer", 1]
+with = ["aluminium wire", 1]
 out = ["chip", 16]
 heat = 1
 seconds = 30

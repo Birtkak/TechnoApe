@@ -8549,6 +8549,11 @@ rgb = "#d1a83d"
 ramp = "acid amber"
 
 [[colour]]
+name = "acid amber lit"
+rgb = "#ddb95a"
+ramp = "acid amber"
+
+[[colour]]
 name = "ember glow"
 rgb = "#f28c2e"
 ramp = "ember glow"
