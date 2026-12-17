@@ -1205,10 +1205,11 @@ fn a_machine_whose_works_give_two_shows_a_second_out_slot() {
     let empty = Furnace::default();
     assert_eq!(shows("chemical reactor", &empty), [false, true, false]);
     assert_eq!(shows("crusher", &empty), [false, true, false]);
-    assert_eq!(shows("electric furnace", &empty), [false, false, false]);
+    // the bloomery, not the electric furnace: its 1500 C reaches taenite's two-output melt at 1460 (the meteorites)
+    assert_eq!(shows("bloomery", &empty), [false, false, false]);
     let mut held = Furnace::default();
     held.slots[OUT3] = Some(Stack::new(ITEMS.named("quartz").unwrap(), 1));
-    assert_eq!(shows("electric furnace", &held), [false, true, true]);
+    assert_eq!(shows("bloomery", &held), [false, true, true]);
 }
 
 #[test]
