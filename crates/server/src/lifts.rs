@@ -18,9 +18,24 @@ pub(super) struct Lift {
     went: f64,
     /// The cell the platform block stands in now.
     pub(super) at: Block,
+    /// The shaft's foot, whose network the ride draws on (`base`).
+    pub(super) base: Block,
+    /// The share of its draw the base's network gave at the last power step: under 1 (a brown-out) it waits.
+    pub(super) power: f64,
 }
 
 pub(super) use engine::phys::is_lift;
+
+/// The base of the lift in cell `b`: its shaft's foot, the lowest cell of air (or the car) under it before one that is not.
+/// shortcut: the foot, not the cell it was placed in (no state to keep or save); a car placed over an open drop rides on its foot's power.
+pub(super) fn base(world: &World, b: Block) -> Block {
+    (1..=REACH).map(|k| over(b, -k)).take_while(|&c| world.block(c) == engine::blocks::AIR).last().unwrap_or(b)
+}
+
+/// The cells beside `b` and `b` itself: a machine in one puts the cell on its network.
+pub(super) fn touching(b: Block) -> impl Iterator<Item = Block> {
+    [(0, 0, 0), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)].into_iter().map(move |(i, j, k)| Block { pos: b.pos + glam::IVec3::new(i, j, k), ..b })
+}
 
 /// The layer `k` cells over cell b (under it for a negative k).
 fn over(b: Block, k: i32) -> Block {
@@ -65,11 +80,14 @@ impl Server {
         if c.vitals.dead.is_some() || c.seat.is_some() || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || self.lifts.iter().any(|l| l.at == at) {
             return;
         }
-        let why = if BLOCKS.get(self.world.block(at)).is_none_or(|d| d.name != "lift lit") {
-            "the lift has no power"
+        // (it rides on its base's network: lit there or not is only known at the next power step, so a car lit itself sets off)
+        let base = base(&self.world, at);
+        let why = if !touching(base).any(|b| b != at && self.is_machine(b)) && (base != at || BLOCKS.get(self.world.block(at)).is_none_or(|d| d.name != "lift lit")) {
+            "the lift has no power at its shaft's foot"
         } else if let Some(to) = stop(&self.world, at) {
             let id = c.player.id;
-            self.lifts.push(Lift { rider: id, from: at, to, went: 0.0, at });
+            let power = if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "lift lit") { 1.0 } else { 0.0 };
+            self.lifts.push(Lift { rider: id, from: at, to, went: 0.0, at, base, power });
             self.ride(self.lifts.len() - 1);
             return;
         } else {
@@ -103,6 +121,12 @@ impl Server {
             let rider = self.clients.iter().find(|c| c.player.id == l.rider && c.seat.is_some() && c.vitals.dead.is_none());
             if rider.is_none() {
                 self.lifts.swap_remove(k);
+                continue;
+            }
+            // (a brown-out at its base: it waits where it is)
+            if l.power < 0.999 {
+                self.ride(k);
+                k += 1;
                 continue;
             }
             l.went += SPEED * self.dt;
