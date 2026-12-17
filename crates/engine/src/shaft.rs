@@ -660,4 +660,24 @@ mod tests {
             assert!(steps < 6000, "never stopped");
         }
     }
+
+    /// Electric motor ([draft]): an engine whose steam is its power share. At full share it runs a crusher, the bellows and a conveyor
+    /// at full rate; at half share the line settles where half its torque at that speed meets the crusher's and the friction.
+    #[test]
+    fn an_electric_motor_turns_a_line_by_its_power_share() {
+        let (m, c, b, v) = (part("electric motor"), part("crusher"), part("bellows"), part("conveyor"));
+        let Kind::Engine { torque, speed } = m.kind else { panic!("{m:?}") };
+        let run = |share: f64, loads: &[&Part]| {
+            let mut parts = vec![(m, Now::Engine { steam: share }, 1.0), (v, Now::Shaft, 1.0)];
+            parts.extend(loads.iter().map(|p| (*p, Now::Load { share: 1.0 }, 1.0)));
+            (0..20 * 120).fold(0.0, |w, _| step(w, &parts, 0.05).0)
+        };
+        let w = run(1.0, &[c, b]);
+        assert!(rate(c, w) == 1.0 && rate(b, w) == 1.0 && w >= CLIP, "full share: {w} rad/s");
+        let Kind::Load { torque: load, .. } = c.kind else { panic!() };
+        let resist = load + m.friction + c.friction + v.friction;
+        let want = speed * (1.0 - resist / (0.5 * torque));
+        let w = run(0.5, &[c]);
+        assert!((w - want).abs() < 1e-3, "half share: {w} rad/s, the rule's {want}");
+    }
 }

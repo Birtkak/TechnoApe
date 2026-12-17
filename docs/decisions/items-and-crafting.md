@@ -2018,6 +2018,19 @@ sit between copper's and iron's with nothing of its own. Defaults (taste):
 - Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
 Not built: a journal entry of their own (copper's stands for armour).
 
+### Electric heat and the electric motor [draft, 2026-12-17]
+The Electric age's first two lines (docs/plans/electric-age.md), on the furnace and shaft code as it is. Defaults (taste):
+- A `[[furnace]]` row with `powered = true` has no fire: no fuel slot, no spark, no air. Its heat heads for `air + (top - air) x
+  share` at its `rise` and `fall`, the share its network gives it (data/power.toml `use`), drawn only while it has work, so it cools
+  to the air's with none. The window shows it as a driven machine's (no fuel slot). The `electric furnace` (block 870): to 1500 C,
+  so the bloomery's works run in it by heat, but not steel (1540 C), whose carbon is the blast furnace's coke; 3000 W; `["PWP", "WBW", "PPP"]` (5 steel plates, 3 copper wire, a bloomery for its lining).
+- The `electric motor` (block 871): a `use` of 1000 W, drawn only while its shaft line has work (a load at work, a belt or a
+  rail), and an `engine` of data/shafts.toml whose
+  steam is its share: 2400 N m standing to nothing at 1.5 rad/s, 900 W of shaft at 0.75 rad/s (a crusher, the bellows and a
+  conveyor at full rate together). `["IWI", "WSW", "IWI"]` (4 iron plates, 4 copper wire, a wooden shaft).
+- `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
+Alternatives rejected: steel in it on coke in its second input (a second steel work for powered furnaces only, more code).
+Open: models for both (part C).
 ### The Electric age's materials and machines, from the first grid to the Compute Box [0483, 2026-12-17]
 The developer's call: the age ends at the Compute Box, made of parts (0482); the chain below is data only
 (`docs/plans/electric-age.md` B). Each machine is a `driven` furnace with a `use` row (the vacuum pump's pattern), so it works at
@@ -2034,8 +2047,8 @@ its network's share. Blocks 840 to 846. Defaults (taste unless real is said):
 - Silicon: `quartz` crushed from quartzite and quartz-veined rock rubble (gold quartz rubble gives `gold nugget`s, so gold is
   found by the crusher); `arc furnace` (20 kW) 25 quartz and 16 coke to 1 `silicon` (the existing item, 12.5 kmol); `crystal
   puller` (8 kW) 1 silicon to 4 `silicon boule`s of 80 kg; the sawmill a boule to 64 `silicon wafer`s; `chip fab` (3 kW) a
-  wafer and a gold nugget (bond wires) to 16 `chip`s. The arc furnace and the puller are driven until electric heat (plan A).
-  A steel boiler's generator alone runs the arc at an eighth: a silicon in 8 minutes.
+  wafer and a gold nugget (bond wires) to 16 `chip`s. The arc furnace (to 2000 C, silicon at 1900) and the puller (to 1450 C,
+  the boule at silicon's 1414) are heated by wire ([draft] Electric heat): each wants nearly its full power to work at all.
 - The Compute Box: `circuit board` (copper wire on plastic), `memory` (3 chips, solder, a board), `aluminium case` (8 plates),
   and `compute box` (2 chips, memory, 2 wire, a board, the case) at a workbench: a block (846, no window) and an item.
 - Journal: an `electric` page each for the battery, washer, centrifuge, aluminium, plastic, quartz, arc furnace, crystal puller,

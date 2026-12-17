@@ -436,6 +436,17 @@ fall = 20
 hrr = 150000
 blast = ["bellows", 80]
 
+# The electric furnace ([draft]): no fire; heated by wire (`powered`), its heat heads for its top by the share of its power it
+# gets (data/power.toml), and cools to the air's without. To 1500 C: every work of the bloomery's runs in it by heat, but not
+# steel's 1540, whose carbon is the blast furnace's coke (an arc furnace's carbon is a later line). rise and fall the bloomery's
+# (taste defaults).
+[[furnace]]
+block = "electric furnace"
+top = 1500
+rise = 80
+fall = 25
+powered = true
+
 # Fuels (ADR 0414): one item gives `energy` (J), its fire heading for `heat` (C). A fire burns it at its own power
 # (the furnace's `hrr`, W), so it lasts energy / hrr seconds: a log 15 minutes in the campfire's 40 kW, 8 in the
 # bloomery's and the portable boiler's 75 kW, 4 in the blast furnace's 150 kW, 2 in the steel boiler's 300 kW.
@@ -1762,6 +1773,19 @@ key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
 out = ["dynamo", 1]
 
 [[recipe]]
+name = "electric furnace"
+grid = ["PWP", "WBW", "PPP"]
+key = { P = "steel plate", W = "copper wire", B = "bloomery" }
+out = ["electric furnace", 1]
+
+# The electric motor ([draft]): the dynamo's iron and copper wound the other way round its shaft.
+[[recipe]]
+name = "electric motor"
+grid = ["IWI", "WSW", "IWI"]
+key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
+out = ["electric motor", 1]
+
+[[recipe]]
 name = "vacuum pump"
 grid = [" G ", "BCB", "IWI"]
 key = { G = "pressure gauge", B = "bronze plate", C = "copper pipe", I = "iron plate", W = "copper wire" }
@@ -2170,8 +2194,8 @@ key = { P = "steel plate", L = "leather boots" }
 out = ["steel boots", 1]
 
 # The Electric age (docs/plans/electric-age.md B). Its machines are `driven` furnaces run by wire (data/power.toml `use`),
-# as the vacuum pump; the arc furnace and the crystal puller too, until electric heat is theirs (plan part A). Their
-# works' heat is the least there is, as every driven machine's.
+# as the vacuum pump; their works' heat is the least there is, as every driven machine's. The arc furnace and the crystal
+# puller are heated by wire (`powered`, plan part A): their heat heads for their top by the share of their power they get.
 
 # The battery: lead plates beaten by the trip hammer, in glass jars of sulfuric acid. Galena roasted (PbS + 1.5 O2 ->
 # PbO + SO2, about 800 C) over water gives the acid of its sulfur (the SO2 oxidised and taken up, H2SO4). shortcut: the
@@ -2432,18 +2456,20 @@ key = { A = "aluminium plate", G = "blown glass", W = "copper wire", C = "circui
 out = ["chip fab", 1]
 
 [[furnace]]
+# to 2000 C: quartz is reduced by carbon at about 1900 C (taste: rise 100, fall 25)
 block = "arc furnace"
-top = 20
-rise = 1
-fall = 1
-driven = true
+top = 2000
+rise = 100
+fall = 25
+powered = true
 
 [[furnace]]
+# to 1450 C, just past silicon's melting point (1414 C) (taste: the bloomery's rise and fall)
 block = "crystal puller"
-top = 20
-rise = 1
-fall = 1
-driven = true
+top = 1450
+rise = 80
+fall = 25
+powered = true
 
 [[furnace]]
 block = "chip fab"
@@ -2457,7 +2483,7 @@ name = "silicon from quartz"
 in = ["quartz", 25]
 with = ["coke", 16]
 out = ["silicon", 1]
-heat = 1
+heat = 1900
 seconds = 60
 machine = "arc furnace"
 energy = 1.4e10
@@ -2466,7 +2492,7 @@ energy = 1.4e10
 name = "pull silicon boules"
 in = ["silicon", 1]
 out = ["silicon boule", 4]
-heat = 1
+heat = 1414
 seconds = 60
 machine = "crystal puller"
 

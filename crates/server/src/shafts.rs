@@ -23,6 +23,8 @@ pub(super) struct Shafts {
     streams: HashMap<PileKey, (f64, f64)>,
     /// Each load's share of its full rate after the last step.
     drives: HashMap<PileKey, f32>,
+    /// The engines whose line had work on it at the last step (a load at work, a belt or a rail): what an electric motor draws for.
+    busy: std::collections::HashSet<PileKey>,
     /// Every step's work summed (and what joining or losing spinning parts took): put = used + friction + spin.
     pub ledger: shaft::Ledger,
     /// A test's stream for every wheel in place of the map's (no river to stand one in).
@@ -34,6 +36,11 @@ impl Shafts {
     /// The share of its full rate the load at cell k runs at now (0 where none turns it): its furnace step's drive.
     pub fn drive(&self, k: PileKey) -> f32 {
         self.drives.get(&k).copied().unwrap_or(0.0)
+    }
+
+    /// Whether the engine at cell k had work on its line at the last step ([draft]: an electric motor draws only then).
+    pub fn busy(&self, k: PileKey) -> bool {
+        self.busy.contains(&k)
     }
 
     /// What blows the furnace `def` at `b`: the best share of its full rate of the bellows on its four sides.
@@ -152,6 +159,7 @@ impl Server {
         let hz = TICK_HZ as u64;
         let mut stale = false;
         self.shafts.drives.clear();
+        self.shafts.busy.clear();
         let mut changed: Vec<(Block, u8)> = Vec::new();
         let mut n = 0u64;
         for net in &nets {
@@ -179,6 +187,8 @@ impl Server {
                     Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Rail | Kind::Step { .. } => Now::Shaft,
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
+                    // (an electric motor's its power's share, [draft])
+                    Kind::Engine { .. } if engine::power::MACHINES.of(m).is_some() => Now::Engine { steam: self.elec.share(k) as f64 },
                     Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
                     Kind::Load { speed, .. } => {
                         let share = match RECIPES.furnace(m) {
@@ -192,6 +202,9 @@ impl Server {
                     }
                 };
                 parts.push((p, now, r));
+            }
+            if parts.iter().any(|(p, now, _)| matches!(now, Now::Load { share } if *share > 0.0) || matches!(p.kind, Kind::Belt | Kind::Rail)) {
+                self.shafts.busy.extend(net.iter().filter(|(b, _)| SHAFTS.of(self.world.block(*b)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. }))).map(|(b, _)| key(*b)));
             }
             // (the first part's ratio is 1)
             let w0 = net.first().and_then(|p| self.shafts.speed.get(&key(p.0))).copied().unwrap_or(0.0);
@@ -212,7 +225,7 @@ impl Server {
         // the parts whose pace changed, set turning or standing too, to everyone
         // (an electric machine at work is told as one, at its clip's own pace)
         changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0).map(|b| (*b, 0)));
-        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b)).map(|b| (b, shaft::LEVEL1)));
+        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b) && !self.shafts.speed.contains_key(&key(*b))).map(|b| (b, shaft::LEVEL1)));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {

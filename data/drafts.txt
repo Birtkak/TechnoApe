@@ -1052,6 +1052,10 @@ data/models/iron boots.toml
 data/models/iron boots.png
 data/models/steel boots.toml
 data/models/steel boots.png
+data/textures/electric motor.png
+data/textures/electric motor_top.png
+data/textures/electric furnace.png
+data/textures/electric furnace_top.png
 data/textures/lead-acid battery.png
 data/textures/lead-acid battery_top.png
 data/textures/ore washer.png

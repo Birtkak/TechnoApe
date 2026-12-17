@@ -143,6 +143,8 @@ pub(crate) enum Pot {
     Empty,
     Full,
     Driven,
+    /// A driven or wired machine with works that mix two inputs (the arc furnace's quartz and coke): its second input shows.
+    DrivenTwo,
     /// No crucible, but works that mix two inputs (the bloomery's glass): the second input shows.
     Two,
     /// A formed steel boiler: its fuel only, its water comes by pipe (ADR 0430).
@@ -161,7 +163,8 @@ fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     // taken out, or a save from before ADR 0324 with things there)
     let held = f.slots[IN2].is_some() || f.slots[MOULD].is_some();
     match (d.crucible.is_some(), f.crucible(d)) {
-        _ if d.driven => Pot::Driven,
+        _ if (d.driven || d.powered) && f.mixes(d, &RECIPES, None) => Pot::DrivenTwo,
+        _ if d.driven || d.powered => Pot::Driven,
         _ if engine::boiler::formed(d.block) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
         (true, true) => Pot::Full,
         (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
@@ -293,7 +296,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
             // and the mould under it (the second input and the mould only with a crucible in: ADR 0324)
             let full = pot == Pot::Full;
-            for (k, at, shown) in [(IN, [x, y0], pot != Pot::Steel), (IN2, [x + step, y0], full || pot == Pot::Two), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::Two | Pot::Steel)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], pot != Pot::Driven), (OUT, [l.out[0], l.out[1]], pot != Pot::Steel)] {
+            for (k, at, shown) in [(IN, [x, y0], pot != Pot::Steel), (IN2, [x + step, y0], full || matches!(pot, Pot::Two | Pot::DrivenTwo)), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::DrivenTwo | Pot::Two | Pot::Steel)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], !matches!(pot, Pot::Driven | Pot::DrivenTwo)), (OUT, [l.out[0], l.out[1]], pot != Pot::Steel)] {
                 if shown {
                     l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
                 }
@@ -955,7 +958,9 @@ pub(crate) fn cat_name(cat: Cat) -> String {
         // (a machine's works are its own: no fire's heat, and the shaft that turns it is not a temperature)
         Cat::Machine(m) => RECIPES.furnaces.get(m).map_or(String::new(), |f| {
             let name = cap(ITEMS.name(f.block));
-            if by_wire(f) { format!("{name}, run by wire") } else if f.driven { format!("{name}, turned by a shaft") } else { name }
+            // (the crusher and its like by either since the Electric age's `use` rows)
+            let shaft = engine::shaft::SHAFTS.of(f.block).is_some();
+            if by_wire(f) && shaft { format!("{name}, turned by a shaft or run by wire") } else if by_wire(f) { format!("{name}, run by wire") } else if f.driven { format!("{name}, turned by a shaft") } else { name }
         }),
     }
 }
@@ -1037,9 +1042,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
-    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump and the two boilers, which run only their own works)
+    // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
+    // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller and chip fab, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 8 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 13 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -1082,7 +1088,7 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
     let rubble = id("chalcopyrite rubble");
     let crush = uses_of(rubble).into_iter().find(|c| matches!(c, Card::Work(k) if RECIPES.works[*k].machine == Some(id("crusher")))).expect("rubble is crushed in a crusher");
     assert_eq!(cat_of(crush), machine("crusher"));
-    assert_eq!(cat_name(cat_of(crush)), "Crusher, turned by a shaft");
+    assert_eq!(cat_name(cat_of(crush)), "Crusher, turned by a shaft or run by wire");
     assert_eq!(catalysts(cat_of(crush)), [id("crusher")]);
     // the crusher is a tab of the rubble's uses, and its crushing a row of it
     let mut s = Shown::default();
@@ -1106,11 +1112,11 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
 fn a_fire_that_mixes_two_shows_both_inputs() {
     use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, IN2};
     let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
-    for (name, two) in [("bloomery", true), ("blast furnace", true), ("portable boiler", false), ("campfire", false), ("crusher", false)] {
+    for (name, two) in [("bloomery", true), ("blast furnace", true), ("portable boiler", false), ("campfire", false), ("crusher", false), ("electric furnace", true), ("arc furnace", true)] {
         let d = RECIPES.furnace(ITEMS.named(name).unwrap()).unwrap();
         let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &Furnace::default())), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
         let has = |k: usize| l.spots.iter().any(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k);
-        assert!(has(IN) && has(IN2) == two && has(FUEL) != d.driven && has(CRUCIBLE) == d.crucible.is_some(), "{name}");
+        assert!(has(IN) && has(IN2) == two && has(FUEL) != (d.driven || d.powered) && has(CRUCIBLE) == d.crucible.is_some(), "{name}");
     }
 }
 
@@ -1119,13 +1125,14 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
-    let (bloomery, blast) = (id("bloomery"), id("blast furnace"));
+    let (bloomery, blast, electric) = (id("bloomery"), id("blast furnace"), id("electric furnace"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, blast]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
-    assert_eq!(catalysts(fire("bloomery")), [bloomery, blast]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery, electric, blast]);
+    assert_eq!(catalysts(fire("electric furnace")), [electric, blast]);
     assert_eq!(catalysts(fire("blast furnace")), [blast]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
@@ -2018,9 +2025,9 @@ impl App {
             // (only the slots the window shows: ADR 0324)
             let full = matches!(self.screen(), Screen::Furnace(_, Pot::Full));
             // (with no crucible the second input takes only what mixes with the first: another ore there would stop both)
-            let mixes = matches!(self.screen(), Screen::Furnace(_, Pot::Two)) && self.furnace_def().zip(f.slots[IN]).is_some_and(|(d, a)| f.mixes(d, &RECIPES, Some((a.item, st.item))));
+            let mixes = matches!(self.screen(), Screen::Furnace(_, Pot::Two | Pot::DrivenTwo)) && self.furnace_def().zip(f.slots[IN]).is_some_and(|(d, a)| f.mixes(d, &RECIPES, Some((a.item, st.item))));
             // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
-            let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven)) {
+            let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
@@ -2901,16 +2908,20 @@ impl App {
             head(p, l.out[0], l.out[1], "Out");
         }
         let want = f.wants(def, &RECIPES);
-        // a shaft's machine (the crusher, the sawmill): no fuel or heat, its shaft turning or not
-        if def.driven {
+        // a shaft's machine (the crusher, the sawmill) or one heated by wire: no fuel, its shaft turning or its power on or not
+        if def.driven || def.powered {
             let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b));
-            let (ax, ay, aw) = (i[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (i[0] + SIZE + 12.0));
+            let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
-                (Some(_), false) => (if by_wire(def) { "Needs power by wire" } else { "Needs a turning shaft" }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
+                    (true, true) => "Needs a turning shaft or power by wire",
+                    (true, false) => "Needs power by wire",
+                    _ => "Needs a turning shaft",
+                }.to_string(), [1.0, 0.55, 0.45, 1.0]),
                 // (what went in is something it works, so only the Out slot holds it up)
                 (None, _) if f.slots[IN].or(f.slots[IN2]).is_some() => ("Out is full".to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (None, _) => ("Nothing to work".to_string(), dim),

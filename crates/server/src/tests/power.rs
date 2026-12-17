@@ -743,3 +743,52 @@ fn a_half_hot_run_reads_its_heat() {
     let got = cables(&l[0]);
     assert!(got.first().is_some_and(|r| r.4 == (heat * 100.0).ceil() as u8 && r.4 >= 50), "{got:?}");
 }
+
+/// Electric heat ([draft]): an electric furnace touching a charged flywheel draws its power while it has work and smelts bog iron
+/// into iron on it, no fuel; one on no network stays at the air's heat with its bog iron in it.
+#[test]
+fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
+    use engine::furnace::{Furnace, AIR_C, IN, OUT};
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric furnace"), (6, 0, 0, "electric furnace")]);
+    let (on, off) = (b[1], b[2]);
+    for at in [on, off] {
+        let mut f = Furnace::default();
+        f.slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 1));
+        s.furnaces.insert(key(at), f);
+    }
+    let drawn = s.power_ledger().used;
+    wait(&mut s, 60.0);
+    let (f, g) = (s.furnaces.get(&key(on)).cloned().unwrap_or_default(), s.furnaces[&key(off)].clone());
+    assert_eq!(f.slots[OUT], Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1)), "{f:?}");
+    assert!(s.power_ledger().used - drawn > 0.0, "it drew power");
+    assert!(g.heat == AIR_C && g.slots[IN].is_some() && g.slots[OUT].is_none(), "off the network: {g:?}");
+}
+
+/// Electric motor ([draft]): a motor touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
+/// rubble it turns the shaft through it and the crusher crushes at full rate; the flywheel taken away, the line stands.
+#[test]
+fn an_electric_motor_turns_a_crusher_by_wire() {
+    use engine::furnace::{Furnace, IN, OUT};
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]);
+    let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
+    s.note_shafts(&edits);
+    let crusher = b[3];
+    // (the review: with no work on its line it draws nothing and stands)
+    let used = s.power_ledger().used;
+    wait(&mut s, 5.0);
+    assert!(s.power_ledger().used == used && !s.world.turning.contains_key(&b[1]), "idle: {} J drawn", s.power_ledger().used - used);
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("chalcopyrite rubble").unwrap(), 3));
+    s.furnaces.insert(key(crusher), f);
+    wait(&mut s, 3.0);
+    assert!(s.shaft_speed(b[1]) > 0.5, "the motor turns: {}", s.shaft_speed(b[1]));
+    wait(&mut s, 27.0);
+    let f = s.furnaces.get(&key(crusher)).cloned().unwrap_or_default();
+    assert_eq!(f.slots[OUT], Some(Stack::new(ITEMS.named("crushed chalcopyrite").unwrap(), 4)), "{f:?}");
+    s.world.set_block(b[0], AIR);
+    s.note_power(&[(b[0], AIR)]);
+    wait(&mut s, 60.0);
+    assert_eq!(s.shaft_speed(b[1]), 0.0, "no power, the line stands");
+}

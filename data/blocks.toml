@@ -3611,6 +3611,33 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 
+# The Electric age's first machines (docs/plans/electric-age.md, [draft]): the electric furnace, heated by wire to its top by
+# the share of its power it gets (data/recipes.toml, data/power.toml), the crucible's window without fuel; and the electric
+# motor, which turns the shaft through it at its share as a boiler's piston does (data/shafts.toml).
+
+[[block]]
+id = 870
+name = "electric furnace"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.80, 0.42, 0.22]
+pattern = "plain"
+
+[[block]]
+id = 871
+name = "electric motor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.40, 0.46]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
 # Cast lead: what molten lead (data/fluids.toml) freezes into, as tin's (id 252).
 
 [[block]]

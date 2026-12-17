@@ -278,7 +278,7 @@ impl Server {
                 let def = RECIPES.furnace(self.world.block(to))?;
                 let old = self.furnace_slots(to);
                 // (shortcut: never the second input, an alloy's: a single input's item there would stall the first)
-                let order: &[&[usize]] = if !def.driven && RECIPES.fuel(one.item).is_some() { &[&[furnace::FUEL]] } else { &[&[furnace::IN]] };
+                let order: &[&[usize]] = if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() { &[&[furnace::FUEL]] } else { &[&[furnace::IN]] };
                 order.iter().find_map(|ks| {
                     let mut new = old.clone();
                     (merge(&mut new, ks) && furnace::fits(&new, &old, &RECIPES, def)).then_some(new)

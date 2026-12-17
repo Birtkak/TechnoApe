@@ -87,6 +87,19 @@ block = "vacuum pump"
 kind = "use"
 watts = 100.0
 
+# The electric furnace ([draft]): 3000 W while it has work (taste default; a small induction furnace), its heat heading for its
+# top by the share of this it gets.
+[[machine]]
+block = "electric furnace"
+kind = "use"
+watts = 3000.0
+
+# The electric motor ([draft]): 1000 W (taste default), drawn only while its shaft line has work; at its share it turns its shaft as a
+# piston does (data/shafts.toml: about 900 W of shaft at the bellows' 0.75 rad/s).
+[[machine]]
+block = "electric motor"
+kind = "use"
+watts = 1000.0
 # The shaft machines by wire (docs/plans/electric-age.md B): the 150 W their shaft takes at full rate (data/shafts.toml),
 # through a motor of about 85 %: 180 W. A machine runs at the better of its shaft's and its wire's share.
 [[machine]]
@@ -129,8 +142,9 @@ kind = "use"
 watts = 1500.0
 
 # Silicon (taste defaults; real ones are far bigger): an arc furnace of 20 kW (a lab's, a smelter's are megawatts), a
-# crystal puller of 8 kW, a chip fab of 3 kW. A steel boiler's generator (2500 W) alone runs the arc at an eighth of its
-# rate, a silicon in 8 minutes; with a charged battery beside it (3000 W more) in under 4.
+# crystal puller of 8 kW, a chip fab of 3 kW. The arc and the puller are heated by wire (`powered`): their heat is the share
+# of the way to their top that they get, so silicon (1900 C of the arc's 2000) wants 95 % of its 20 kW, a boule (1414 C of
+# the puller's 1450) 98 % of its 8 kW; short of that they stand hot but work nothing.
 [[machine]]
 block = "arc furnace"
 kind = "use"

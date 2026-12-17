@@ -82,6 +82,9 @@ struct FurnaceRow {
     /// Turned by a shaft, not fired (`FurnaceDef::driven`).
     #[serde(default)]
     driven: bool,
+    /// Its fire is its power share (`FurnaceDef::powered`).
+    #[serde(default)]
+    powered: bool,
     /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
     blast: Option<(String, f32)>,
 }
@@ -158,6 +161,9 @@ pub struct FurnaceDef {
     /// Turned by a shaft, not fired (the crusher, ADR 0374): it takes no fuel and burns
     /// nothing; its works count their seconds at the share of its full rate its shaft gives (`Furnace::step`'s `drive`).
     pub driven: bool,
+    /// Heated by wire, not fired (the electric furnace, [draft]): no fuel, no spark, no air; its heat heads for its top by the share
+    /// of its power its network gives it (`Furnace::step`'s `drive`), to the air's at none.
+    pub powered: bool,
     /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
     /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
     pub blast: Option<(u16, f32)>,
@@ -593,7 +599,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
-        if !r.driven && !(r.hrr > 0.0 && r.hrr <= 10e6) {
+        if !r.driven && !r.powered && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
         let crucible = match &r.crucible {
@@ -607,7 +613,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr, driven: r.driven, powered: r.powered, blast });
     }
     Ok((works, fuels, furnaces))
 }

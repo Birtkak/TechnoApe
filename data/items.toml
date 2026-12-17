@@ -58,6 +58,7 @@ machines = [
     "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "vent fan",
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
+    "electric furnace", "electric motor",
     "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box",
 ]
 

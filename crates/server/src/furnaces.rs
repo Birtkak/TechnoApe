@@ -37,7 +37,7 @@ impl Server {
             return;
         }
         // no flame where the air holds too little oxygen (ADR 0311: Luna, a room burnt out), but in an electric machine
-        if def.driven {
+        if def.driven || def.powered {
             return;
         }
         if !def.electric && super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
@@ -114,7 +114,7 @@ impl Server {
             if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
                 super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr);
             }
-            let drive = if def.driven { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
+            let drive = if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);

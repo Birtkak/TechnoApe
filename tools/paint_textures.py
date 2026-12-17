@@ -2431,6 +2431,20 @@ def build(pal, blocks):
         return c
     tex("electric flywheel", 1, wheel)
     tex("electric flywheel_top", 1, lambda g, v: riveted(g, casing_r))
+    # the Electric age's first machines ([draft]): the motor the flywheel's coil and hub, the furnace a hatch over its glowing coils
+    tex("electric motor", 1, wheel)
+    tex("electric motor_top", 1, lambda g, v: riveted(g, casing_r))
+
+    def efurnace(g, v):
+        """A riveted casing, a dark hatch in its frame with the heating coils glowing through its slots."""
+        c = riveted(g, casing_r)
+        for y in range(4, 12):
+            for x in range(3, 13):
+                edge = x in (3, 12) or y in (4, 11)
+                c[y, x] = casing_r["l"] if edge else bronze_r["l"] if y in (6, 9) and 4 < x < 11 else casing_r["d"]
+        return c
+    tex("electric furnace", 1, efurnace)
+    tex("electric furnace_top", 1, lambda g, v: riveted(g, casing_r))
     es, wet = R("steel"), R("cell water", [0.25, 0.55, 0.78])
 
     def electrolyser(g, v):

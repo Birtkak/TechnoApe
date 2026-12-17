@@ -13,9 +13,9 @@ Ids: blocks 840 to 869 are the data part's, 870 to 889 the code part's. Decision
 and numbered at merge (next free: 0483).
 
 ## A. Code (server and engine; one writer)
-- [ ] **Electric heat:** a furnace row whose fire is its power share, no fuel: heat rises toward its `top` by the
+- [x] **Electric heat:** a furnace row whose fire is its power share, no fuel: heat rises toward its `top` by the
       share it gets (`electric furnace`, `arc furnace`, `crystal puller`)
-- [ ] **Electric motor:** a block that draws power and turns the shaft it touches, as a steam engine's shaft does
+- [x] **Electric motor:** a block that draws power and turns the shaft it touches, as a steam engine's shaft does
       (`electric motor`): bellows, conveyors and any shaft machine run where only a cable reaches
 - [ ] **Sorter:** a conveyor piece that sends one chosen item one way and the rest straight on (`sorter`)
 - [ ] **Turbine:** a steel-boiler piece that takes far more steam than the generator piece and gives several times

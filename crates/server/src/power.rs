@@ -124,6 +124,11 @@ impl Power {
     }
 }
 
+/// Whether the block `m` is a machine that turns a shaft by wire (the electric motor, [draft]): an engine of data/shafts.toml.
+fn motor(m: u16) -> bool {
+    matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Engine { .. }))
+}
+
 impl Server {
     /// What the edits did to the machines (`changed`, or a save's edits): one put down joins, one taken away or
     /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge, and any
@@ -265,10 +270,10 @@ impl Server {
                         // (at the share its shaft carried since the last step: a share asked now loads its shaft from the next tick)
                         turned[node(i)] += can * self.elec.asked(key(b));
                     }
-                    // a machine with works draws only while it has one to do
-                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() => {
+                    // a machine with works draws only while it has one to do; an engine of a shaft (the electric motor) while its line has work
+                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) => {
                         self.elec.shares.remove(&key(b));
-                        if RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) {
+                        if motor(m) && self.shafts.busy(key(b)) || RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
