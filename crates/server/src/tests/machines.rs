@@ -2500,3 +2500,85 @@ fn chutes_take_from_every_output_and_fill_every_input() {
     assert_eq!((f.slots[engine::furnace::IN2], f.slots[engine::furnace::IN3]), (Some(Stack::new(id("tin ingot"), 1)), None), "{f:?}");
     assert_eq!(count(&s.chests.get(&key(at(3, 2))).cloned().unwrap_or_default(), "copper gravel"), 1, "copper gravel would stall the bronze");
 }
+
+/// [draft] A steam turbine in a wall two steel boilers share is turned by the steam of either: with one of them cold it still
+/// gives power by wire, whichever is cold (it drew on the first boiler only).
+#[test]
+fn a_turbine_on_a_shared_wall_draws_on_both_boilers() {
+    for cold in [0, 1] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let a = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        let tur = BLOCKS.id("steam turbine");
+        let turbine = beside(a, 1);
+        steel_boiler_with(&mut s, a, 0, |d, m| m == BLOCKS.id("boiler intake") && d.y == 1 || m == tur && d == turbine.pos - a.pos);
+        let b = Block { pos: a.pos + glam::IVec3::new(0, 2, 0), ..a };
+        let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+        let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
+        changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+        s.boilers(&mut changed);
+        s.note_shafts(&changed);
+        s.note_pipes(&changed);
+        s.note_power(&changed);
+        assert!([a, b].iter().all(|h| engine::boiler::formed(s.world.block(*h))), "both formed");
+        assert_eq!(s.world.block(turbine), BLOCKS.id("boiler turbine"), "the turbine in the shared wall");
+        s.furnaces.insert(key(b), s.furnaces[&key(a)].clone());
+        s.furnaces.remove(&key([a, b][cold]));
+        // lamps on thick cable out of the turbine's free side
+        let side = [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z].into_iter().find(|d| s.world.block(Block { pos: turbine.pos + *d, ..turbine }) == AIR).expect("a free side");
+        let out = Block { pos: turbine.pos + side, ..turbine };
+        let mut edits = vec![(out, BLOCKS.id("thick cable"))];
+        edits.extend((0..30).map(|k| (Block { pos: out.pos + side * (1 + k), ..out }, BLOCKS.id("electric lamp"))));
+        for &(c, m) in &edits {
+            s.world.set_block(c, m);
+        }
+        s.note_power(&edits);
+        let inlets = engine::boiler::inlets(&s.world, a);
+        let mut made = 0.0;
+        for k in 0..40 {
+            s.pipe_net();
+            for c in &inlets {
+                let u = s.pipes.net.units(*c).unwrap();
+                s.pipes.net.add(*c, engine::pipes::TANK - u);
+            }
+            if k == 30 {
+                made = s.power_ledger().made;
+            }
+            wait(&mut s, 1.0);
+        }
+        let watts = (s.power_ledger().made - made) / 10.0;
+        assert!(watts > 1000.0, "boiler {cold} cold: {watts} W");
+    }
+}
+
+/// The review of ADR 0492: a save handed to the server whole (a recording's `Loaded`, which skips the save's own load) keeps a
+/// furnace of six slots as a furnace, padded to today's, not laid out as a pile.
+#[test]
+fn a_six_slot_furnace_in_a_replayed_save_stays_a_furnace() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let ingot = Some(Stack::new(ITEMS.named("lead ingot").unwrap(), 2));
+    s.furnaces.insert(key(air), Furnace { slots: vec![ingot, None, None, None, None, None], ..Default::default() });
+    let back = Server::from_save(s.snapshot(), std::sync::mpsc::channel().1);
+    let f = back.furnaces.get(&key(air)).expect("still a furnace");
+    assert_eq!((f.slots.len(), f.slots[IN]), (engine::furnace::SLOTS, ingot));
+}
+
+/// [draft] A boiler gone dry with a bucket in its out slot drinks again only if that bucket is empty: one that holds a fluid
+/// (ADR 0494, its payload) is not filled over it.
+#[test]
+fn a_dry_boiler_takes_no_water_into_a_bucket_that_holds_a_fluid() {
+    for holds in [false, true] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        boiler_burning(&mut s, heart, engine::liquid::U);
+        let a = engine::shaft::axis(s.world.block(heart)).unwrap();
+        let pump = Block { pos: heart.pos + a, ..heart };
+        let payload = if holds { engine::items::bucket_payload(engine::fluids::WATER, 500, 15.0) } else { 0 };
+        let f = s.furnaces.get_mut(&key(heart)).unwrap();
+        f.slots[IN] = None;
+        f.slots[OUT] = Some(Stack { payload, ..Stack::new(ITEMS.named("bucket").unwrap(), 1) });
+        assert_eq!(s.thirsty(pump, &[-a]).is_some(), !holds, "a bucket holding a fluid: {holds}");
+    }
+}

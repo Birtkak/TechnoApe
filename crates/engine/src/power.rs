@@ -35,10 +35,23 @@ pub const VOLTS: f64 = 240.0;
 /// Copper's resistivity, ohm m.
 const COPPER: f64 = 1.72e-8;
 
+/// What a `use` does with its power beside drawing it ([draft]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Does {
+    /// Warms the air beside it by what it draws (the electric heater).
+    Heat,
+    /// Pushes the air behind it out of its front (the vent fan).
+    Vent,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
     pub block: u16,
     pub kind: Kind,
+    /// A wire that trips ([draft], the circuit breaker): past these W through it at a step it becomes this block (no machine).
+    pub trips: Option<(f64, u16)>,
+    /// What a `use` does ([draft]).
+    pub does: Option<Does>,
 }
 
 impl Machine {
@@ -71,6 +84,9 @@ struct Row {
     lit: Option<Vec<String>>,
     copper: Option<f64>,
     carries: Option<f64>,
+    trips: Option<f64>,
+    tripped: Option<String>,
+    does: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -117,7 +133,19 @@ impl Machines {
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
-            let m = Machine { block: block(&who, &r.block)?, kind };
+            // a wire's trip ([draft]): its W and the block it trips into, both or neither; a use's deed
+            let trips = match (&r.trips, &r.tripped, kind) {
+                (None, None, _) => None,
+                (Some(_), Some(t), Kind::Wire { .. }) => Some((pos(r.trips, "trips")?, block(&who, t)?)),
+                _ => return Err(format!("{who}: trips and tripped go together, on a wire")),
+            };
+            let does = match (r.does.as_deref(), kind) {
+                (None, _) => None,
+                (Some("heat"), Kind::Use { .. }) => Some(Does::Heat),
+                (Some("vent"), Kind::Use { .. }) => Some(Does::Vent),
+                (Some(d), _) => return Err(format!("{who}: does '{d}' is heat or vent, on a use")),
+            };
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
@@ -137,7 +165,7 @@ impl Machines {
 
 impl Machine {
     /// Its block and its lit blocks.
-    fn blocks(&self) -> impl Iterator<Item = u16> {
+    pub fn blocks(&self) -> impl Iterator<Item = u16> {
         let lit: &'static [u16] = match self.kind {
             Kind::Use { lit, .. } => lit,
             _ => &[],
@@ -590,6 +618,11 @@ mod tests {
         // the thin cable: 1.5 mm2 of copper, 3.6 kW
         assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (1.5 * 1e-6), carries: 3600.0 }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
+        // ([draft]) the breaker trips past 20 kW into its tripped block, which is no machine; the switch open is none either;
+        // the heater heats, the vent fan vents
+        assert_eq!(m.of(id("circuit breaker")).and_then(|m| m.trips), Some((20000.0, id("circuit breaker tripped"))));
+        assert!(m.of(id("circuit breaker tripped")).is_none() && m.of(id("switch off")).is_none() && matches!(m.of(id("switch")).map(|m| m.kind), Some(Kind::Wire { .. })));
+        assert_eq!((m.of(id("electric heater")).and_then(|m| m.does), m.of(id("vent fan")).and_then(|m| m.does)), (Some(Does::Heat), Some(Does::Vent)));
         // the lamp gives light only lit
         assert!(BLOCKS.get(id("electric lamp lit")).unwrap().light != [0.0; 3] && BLOCKS.get(id("electric lamp")).unwrap().light == [0.0; 3]);
         let row = |kind: &str, more: &str| format!("[[machine]]\nblock = \"stone\"\nkind = \"{kind}\"\n{more}\n");
@@ -609,6 +642,11 @@ mod tests {
             (row("wire", "copper = 0.0\ncarries = 3600.0"), "copper"),
             (row("panel", "area = 1.0\nefficiency = 0.2\ncopper = 1.5"), "another kind"),
             (row("motor", ""), "no kind 'motor'"),
+            (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 1.0"), "go together"),
+            (row("use", "watts = 1.0\ntrips = 1.0\ntripped = \"granite\""), "go together"),
+            (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 0.0\ntripped = \"granite\""), "trips"),
+            (row("use", "watts = 1.0\ndoes = \"sing\""), "heat or vent"),
+            (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat or vent"),
             (format!("{}{}", row("wire", "copper = 1.5\ncarries = 1.0"), row("wire", "copper = 1.5\ncarries = 1.0")), "twice"),
             ("[[machine]]\nblock = \"spoon\"\nkind = \"wire\"\ncopper = 1.5\ncarries = 1.0\n".to_string(), "no block 'spoon'"),
         ] {

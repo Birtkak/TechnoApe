@@ -456,9 +456,11 @@ impl Server {
             s.lay(at, over, (0, 0));
         }
         // the furnaces (ADR 0141): one whose stacks no longer fit lays them where it stands, as a pile's
+        // (one of fewer slots, from a recording's save that skipped the save's load, padded as that load does: the review of ADR 0492)
         for (b, f) in &save.held.furnaces {
+            let f = f.clone().whole();
             if items::stacks_fit(&f.slots) && f.slots.len() == engine::furnace::SLOTS {
-                s.furnaces.insert(key(*b), f.clone());
+                s.furnaces.insert(key(*b), f);
             } else {
                 let over: Vec<Stack> = f.slots.iter().flatten().filter(|s| s.n > 0).flat_map(|s| items::stacks(s.item, s.n as u32).into_iter().map(|t| Stack { payload: s.payload, ..t })).collect();
                 s.lay(*b, over, (0, 0));

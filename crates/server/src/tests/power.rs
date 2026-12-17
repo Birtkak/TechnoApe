@@ -898,3 +898,113 @@ fn a_mining_drill_with_its_chest_full_stops_and_draws_nothing() {
     wait(&mut s, 10.0);
     assert_eq!(s.world.block(b[3]), AIR, "room again: dug");
 }
+
+/// [draft] The switch: closed it joins a flywheel to its lamps as a cable does; opened (used: its `switch off`, no machine) the
+/// lamps past it go dark; closed again they light.
+#[test]
+fn a_switch_parts_the_network_when_open() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, "switch")];
+    put.extend((0..10).map(|k| (2, k, 0, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    let (sw, lamps) = (b[1], b[2..].to_vec());
+    let lit = |s: &Server| lamps.iter().all(|x| s.world.block(*x) == BLOCKS.id("electric lamp lit"));
+    wait(&mut s, 3.0);
+    assert!(lit(&s), "closed: lit");
+    let flip = |s: &mut Server| {
+        let to = BLOCKS.get(s.world.block(sw)).unwrap().opens.expect("a switch is used to flip it");
+        s.world.set_block(sw, to);
+        s.note_power(&[(sw, to)]);
+    };
+    flip(&mut s);
+    assert_eq!(s.world.block(sw), BLOCKS.id("switch off"));
+    wait(&mut s, 3.0);
+    assert!(lamps.iter().all(|x| s.world.block(*x) == BLOCKS.id("electric lamp")), "open: dark");
+    flip(&mut s);
+    wait(&mut s, 3.0);
+    assert!(lit(&s), "closed again: lit");
+}
+
+/// [draft] The circuit breaker: three flywheels (30 kW) on 400 lamps (24 kW) through it trip it within a few seconds (its
+/// `circuit breaker tripped`, no machine, the lamps dark); 100 lamps (6 kW) do not. Reset, it closes again.
+#[test]
+fn a_breaker_trips_past_its_rating_and_parts_the_network() {
+    for (n, trips) in [(400, true), (100, false)] {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker"), (2, 0, 0, "bus bar")];
+        put.extend((0..n as i32).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+        let b = machines_at(&mut s, &l[0], &put);
+        let brk = b[3];
+        wait(&mut s, 5.0);
+        let now = s.world.block(brk);
+        if trips {
+            assert_eq!(now, BLOCKS.id("circuit breaker tripped"), "{n} lamps: tripped");
+            wait(&mut s, 2.0);
+            assert!(b[5..].iter().all(|x| s.world.block(*x) == BLOCKS.id("electric lamp")), "the lamps past it dark");
+            let to = BLOCKS.get(now).unwrap().opens.expect("reset by a use");
+            assert_eq!(to, BLOCKS.id("circuit breaker"));
+        } else {
+            assert_eq!(now, BLOCKS.id("circuit breaker"), "{n} lamps: holds");
+        }
+    }
+}
+
+/// [draft] The electric heater: on a charged flywheel it draws its 2 kW and warms the air beside it, and is told working
+/// (its light); with no power it warms nothing.
+#[test]
+fn an_electric_heater_warms_the_air_beside_it_on_a_network() {
+    for powered in [true, false] {
+        let (mut s, l) = server_with(1);
+        let put: Vec<(i32, i32, i32, &str)> = if powered { vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric heater")] } else { vec![(1, 0, 0, "electric heater")] };
+        let b = machines_at(&mut s, &l[0], &put);
+        let heater = *b.last().unwrap();
+        let used0 = s.power_ledger().used;
+        wait(&mut s, 10.0);
+        let warm = s.gas.warm(1.0).len();
+        if powered {
+            assert!(s.power_ledger().used - used0 > 2000.0 * 7.0, "it draws its 2 kW");
+            assert!(warm > 0, "the air beside it warmed");
+            assert!(s.elec.share(key(heater)) > 0.0, "told working");
+        } else {
+            assert_eq!((warm, s.elec.share(key(heater))), (0, 0.0), "no power: no heat");
+        }
+    }
+}
+
+/// [draft] The vent fan by wire: smoke let into the cell behind it is pushed out of its front while it has power; unpowered the
+/// smoke there lingers longer.
+#[test]
+fn a_vent_fan_by_wire_pushes_the_smoke_behind_it_out() {
+    let mut left = Vec::new();
+    for powered in [true, false] {
+        let (mut s, l) = server_with(1);
+        let put: Vec<(i32, i32, i32, &str)> = if powered { vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "vent fan")] } else { vec![(0, 0, 0, "vent fan")] };
+        let b = machines_at(&mut s, &l[0], &put);
+        let fan = *b.last().unwrap();
+        let back = engine::edit::TURNS[BLOCKS.get(s.world.block(fan)).unwrap().turn as usize];
+        let behind = Block { pos: fan.pos - glam::IVec3::new(back[0], back[1], 0), ..fan };
+        let g = s.world.ground();
+        assert!(s.gas.release(&g, World::col(behind), behind.pos.z, engine::gas::SMOKE, 0.05, 293.0), "smoke let in behind it");
+        wait(&mut s, 3.0);
+        let smoke = s.gas.breath_at(World::col(behind), behind.pos.z).map_or(0.0, |b| b.2);
+        left.push(smoke);
+    }
+    eprintln!("smoke left behind the fan: powered {}, not {}", left[0], left[1]);
+    assert!(left[0] < 0.5 * left[1], "powered {} against {}", left[0], left[1]);
+}
+
+/// [draft] A breaker at a junction measures what passes through it, the flow into it from all its runs: two feeds of some
+/// 12 kW each into two loads of 12 kW each are 24 kW through it, past its 20 kW, though no one run is (the review of the power round).
+#[test]
+fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
+    for (n, trips) in [(200, true), (130, false)] {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(5, 5, 0, "circuit breaker"), (4, 5, 0, "bus bar"), (3, 5, 0, "electric flywheel"), (2, 5, 0, "electric flywheel"), (5, 4, 0, "bus bar"), (5, 3, 0, "electric flywheel"), (5, 2, 0, "electric flywheel"), (6, 5, 0, "bus bar"), (5, 6, 0, "bus bar")];
+        put.extend((0..n as i32).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
+        put.extend((0..n as i32).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
+        let b = machines_at(&mut s, &l[0], &put);
+        wait(&mut s, 5.0);
+        let want = if trips { "circuit breaker tripped" } else { "circuit breaker" };
+        assert_eq!(s.world.block(b[0]), BLOCKS.id(want), "{n} lamps a side");
+    }
+}

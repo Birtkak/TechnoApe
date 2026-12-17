@@ -1161,6 +1161,8 @@ data/models/electric oven.toml
 data/models/electric oven.png
 data/models/switch.toml
 data/models/switch.png
+data/models/switch off.toml
+data/models/switch off.png
 data/models/circuit breaker.toml
 data/models/circuit breaker.png
 data/models/circuit breaker tripped.toml

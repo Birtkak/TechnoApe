@@ -5649,3 +5649,81 @@ colour = [0.30, 0.31, 0.33]
 colour2 = [0.95, 0.55, 0.20]
 pattern = "frame"
 metal = 0.4
+
+# The knife switch ([draft], data/power.toml): a `wire` that joins the cables at its faces while closed; used, it opens
+# (`switch off`, no machine, so the network parts there) and used again closes.
+[[block]]
+id = 854
+name = "switch"
+model = "switch"
+opens = "switch off"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 855
+name = "switch off"
+model = "switch off"
+opens = "switch"
+drops = "switch"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.3
+
+# The circuit breaker ([draft], data/power.toml `trips`): joins as a wire; more power through it than its rating over a step
+# trips it (`circuit breaker tripped`, no machine: the network parts there) until a player uses it to reset it. Used while
+# closed, it is switched off by hand as a real one is.
+[[block]]
+id = 856
+name = "circuit breaker"
+model = "circuit breaker"
+opens = "circuit breaker tripped"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.85, 0.85, 0.82]
+colour2 = [0.20, 0.20, 0.20]
+pattern = "frame"
+metal = 0.2
+
+[[block]]
+id = 857
+name = "circuit breaker tripped"
+model = "circuit breaker tripped"
+opens = "circuit breaker"
+drops = "circuit breaker"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.85, 0.85, 0.82]
+colour2 = [0.80, 0.25, 0.20]
+pattern = "frame"
+metal = 0.2
+
+# The electric heater ([draft], data/power.toml `does = "heat"`): its 2 kW warms the air beside it while it has power, as a
+# fire's heat does (the near gas, ADR 0254): a shut room keeps it, the open air stirs it away.
+[[block]]
+id = 858
+name = "electric heater"
+model = "electric heater"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.70, 0.72]
+colour2 = [0.95, 0.45, 0.20]
+pattern = "frame"
+metal = 0.3
