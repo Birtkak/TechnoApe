@@ -818,7 +818,9 @@ const VESSEL_TIP: f32 = 40.0;
 /// Whether the model `name` is a bucket's, empty or at any fill (`stack_name`).
 fn vessel(name: &str) -> bool {
     let items = &engine::items::ITEMS;
-    items.named(name.trim_end_matches([' ', '1', '2', '3'])).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some())
+    let name = name.trim_end_matches([' ', '1', '2', '3']);
+    // (a steel bucket's full model, "steel bucket of water", is no item row: the bucket it is of)
+    [name, name.split_once(" of ").map_or(name, |x| x.0)].iter().any(|n| items.named(n).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some()))
 }
 
 /// The grapple gun with its hook out, the hook, and a metre of its rope (ADR 0402; both along +z).
@@ -1270,7 +1272,8 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     let items = &engine::items::ITEMS;
     // a bucket kind holding any fluid ([draft]) is drawn as its water bucket: its water row's model (the copper one's), else
     // "<bucket> of water" (tools/paint_buckets.py)
-    // shortcut: not tinted by the fluid's colour (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
+    // (its slot picture's water is tinted by the fluid, `sprite::draw_tinted`)
+    // shortcut: the model in hand and in a pile is not tinted (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
     let n: std::borrow::Cow<'static, str> = match items.held_fluid(s).filter(|_| items.get(s.item).is_some_and(|d| d.melts.is_some())) {
         Some(_) => items.filled(s.item, "water").map_or(format!("{} of water", items.name(s.item)).into(), |w| items.name(w).into()),
         None => items.name(s.item).into(),
@@ -1454,9 +1457,9 @@ pub struct Models {
     /// The wind where the camera is, east and north, m/s, and the clock cloth swings on (`breeze`): the state
     /// `wind` of a placed model plays on it (ADR 0419, family 4); a state `vane` is turned into it (family 6).
     pub wind: [f32; 2],
-    /// The lift this client rides and how far its rider's feet are over its floor, m ([draft]): drawn there, so it rises with the
-    /// rider rather than a cell at a time. shortcut: only the own ride; another's lift is seen stepping.
-    pub lifted: Option<(Block, f32)>,
+    /// The lifts ridden, this client's and every other player's, and how far each rider's feet are over its floor, m ([draft];
+    /// `frame::lifted`): drawn there, so a car rises with its rider rather than a cell at a time.
+    pub lifted: Vec<(Block, f32)>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
@@ -1615,7 +1618,7 @@ impl Models {
             paces: Default::default(),
             paced: 0.0,
             wind: [0.0; 2],
-            lifted: None,
+            lifted: Vec::new(),
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -2176,7 +2179,7 @@ impl Models {
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
-                let x = x * lean(world, *b) * self.lifted.filter(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
+                let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 if self.list[m].0.links.iter().any(|&l| l != 0) {
                     let on = linked_sides(world, *b, *id);
@@ -2826,6 +2829,17 @@ mod tests {
     use super::*;
 
     /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
+    /// [draft] Every bucket's model is a vessel, so its slot picture looks into its mouth where its fluid shows: the steel
+    /// bucket's full models ("steel bucket of water", part-filled "... 2") too, which are no item rows (a shot showed them
+    /// from the side, their lava and molten copper unseen).
+    #[test]
+    fn every_buckets_model_is_seen_into() {
+        for n in ["bucket", "water bucket", "water bucket 2", "steel bucket", "steel bucket of water", "steel bucket of water 1"] {
+            assert!(vessel(n), "{n}");
+        }
+        assert!(!vessel("flint axe") && !vessel("stick of water"));
+    }
+
     #[test]
     fn a_cable_terminal_shows_only_at_an_open_end() {
         let (px, nx) = (1 << 0, 1 << 1);

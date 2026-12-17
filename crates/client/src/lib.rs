@@ -1085,6 +1085,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         furnace: None,
         chest: None,
         drill: None,
+        screen: None,
         cutter: None,
         designs: Vec::new(),
         blowing: Default::default(),

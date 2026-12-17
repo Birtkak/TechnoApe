@@ -1266,6 +1266,23 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     _ => (&w[1..], None),
                 };
                 let name = words.join(" ");
+                // "<bucket> of <fluid>": a full bucket of that kind, a block of the fluid at its pour heat ([draft], for checks)
+                let fluids = engine::fluids::FLUIDS.now();
+                let full = name.split_once(" of ").filter(|_| ITEMS.named(&name).is_none()).and_then(|(b, f)| {
+                    let id = ITEMS.named(b).filter(|&id| ITEMS.get(id).is_some_and(|d| d.melts.is_some()))?;
+                    let k = fluids.kind(f)?;
+                    Some((id, items::bucket_payload(k, engine::liquid::U as i64, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour as f32))))
+                });
+                if let Some((id, payload)) = full {
+                    let n = n.unwrap_or(1).min(GIVE_MAX);
+                    let c = &mut self.clients[i];
+                    let over: Vec<Stack> = (0..n).filter_map(|_| Some(Stack { payload, ..Stack::new(id, 1) }).filter(|st| items::give(&mut c.slots, *st) > 0)).collect();
+                    c.inv_dirty = true;
+                    *self.item_made.entry(id).or_default() += n as i64;
+                    let feet = self.clients[i].phys.pos;
+                    self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));
+                    return format!("gave {n} {name}");
+                }
                 let Some(id) = ITEMS.named(&name) else {
                     let what = if name.is_empty() { String::new() } else { format!("no block or item '{name}'\n") };
                     let others: Vec<&str> = ITEMS.defs.iter().map(|d| d.name.as_str()).collect();

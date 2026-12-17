@@ -263,3 +263,16 @@ block = "lift"
 kind = "use"
 watts = 3000.0
 lit = ["lift lit"]
+
+# The Compute Box ([draft]): its board and chips, a little standing draw; a screen touching it reads its network.
+[[machine]]
+block = "compute box"
+kind = "use"
+watts = 30.0
+
+# The screen ([draft]): its panel's 50 W; `screen lit` while its network gives power, dark without.
+[[machine]]
+block = "screen"
+kind = "use"
+watts = 50.0
+lit = ["screen lit"]

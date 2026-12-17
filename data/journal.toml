@@ -883,6 +883,16 @@ group = "power"
 at = [0, 4]
 
 [[entry]]
+name = "power-screen"
+age = "electric"
+title = "A screen on the box"
+question = "How much power does the base use, and where does it go?"
+text = "Place a screen touching a Compute Box and cable them in. Right click it: made and drawn now, the batteries, the biggest users and sources, and ten minutes of history."
+known_by = ["have:screen"]
+group = "power"
+at = [3, 4]
+
+[[entry]]
 name = "fridge"
 age = "electric"
 title = "Fridge"

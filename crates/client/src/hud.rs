@@ -463,28 +463,83 @@ pub fn panels(p: &mut Paint, left: &[Section], right: &[Section]) {
                 (y, over) = (6.0, over + w + 8.0);
             }
             let x = if side == 0 { 6.0 + over } else { p.w - w - 6.0 - over };
-            glass(p, x, y, w, h);
-            p.rect(x, y + 2.0, 3.0, h - 4.0, CYAN, 0);
-            p.text_px(x + 10.0, y + 5.0, &s.title.to_uppercase(), CYAN, px);
-            for (k, (label, value, tone)) in s.rows.iter().enumerate() {
-                let ry = y + 5.0 + (k + 1) as f32 * line;
-                p.text_px(x + 10.0, ry, label, [0.62, 0.72, 0.82, 1.0], px);
-                p.text_px(x + 10.0 + label_w, ry, value, TONES[(*tone as usize).min(3)], px);
-            }
-            if let Some((bars, mark)) = &s.graph {
-                let top = y + 5.0 + (s.rows.len() + 1) as f32 * line + 4.0;
-                let (base, graph_w) = (top + GRAPH_H, bars.len() as f32 * BAR);
-                p.rect(x + 10.0, top, graph_w, GRAPH_H, [1.0, 1.0, 1.0, 0.06], 0);
-                for (i, b) in bars.iter().enumerate() {
-                    let tone = if *b > 1.0 { 3 } else if b > mark { 2 } else { 1 };
-                    let bh = (b.clamp(0.0, 1.0) * GRAPH_H).max(1.0);
-                    p.rect(x + 10.0 + i as f32 * BAR, base - bh, BAR, bh, TONES[tone], 0);
-                }
-                p.rect(x + 10.0, base - mark * GRAPH_H, graph_w, 1.0, [1.0, 1.0, 1.0, 0.55], 0);
-            }
+            section(p, x, y, w, s, px);
             y += h + 8.0;
         }
     }
+}
+
+/// One section on a glass band `w` wide at x, y: its heading, its rows and its graph (the F3 overlay's, and a screen's).
+fn section(p: &mut Paint, x: f32, y: f32, w: f32, s: &Section, px: f32) {
+    let (_, h, label_w) = section_size(s, px);
+    let line = 10.0 * px + 2.0;
+    glass(p, x, y, w, h);
+    p.rect(x, y + 2.0, 3.0, h - 4.0, CYAN, 0);
+    p.text_px(x + 10.0, y + 5.0, &s.title.to_uppercase(), CYAN, px);
+    for (k, (label, value, tone)) in s.rows.iter().enumerate() {
+        let ry = y + 5.0 + (k + 1) as f32 * line;
+        p.text_px(x + 10.0, ry, label, [0.62, 0.72, 0.82, 1.0], px);
+        p.text_px(x + 10.0 + label_w, ry, value, TONES[(*tone as usize).min(3)], px);
+    }
+    if let Some((bars, mark)) = &s.graph {
+        let top = y + 5.0 + (s.rows.len() + 1) as f32 * line + 4.0;
+        let (base, graph_w) = (top + GRAPH_H, bars.len() as f32 * BAR);
+        p.rect(x + 10.0, top, graph_w, GRAPH_H, [1.0, 1.0, 1.0, 0.06], 0);
+        for (i, b) in bars.iter().enumerate() {
+            let tone = if *b > 1.0 { 3 } else if b > mark { 2 } else { 1 };
+            let bh = (b.clamp(0.0, 1.0) * GRAPH_H).max(1.0);
+            p.rect(x + 10.0 + i as f32 * BAR, base - bh, BAR, bh, TONES[tone], 0);
+        }
+        p.rect(x + 10.0, base - mark * GRAPH_H, graph_w, 1.0, [1.0, 1.0, 1.0, 0.55], 0);
+    }
+}
+
+/// A screen's panel ([draft]): its sections in one column at the right edge, clear of the menu's title and Back.
+pub fn screen(p: &mut Paint, list: &[Section]) {
+    let w = panels_size(list, PX).0;
+    let (x, mut y) = ((p.w - w - 24.0).max(6.0), (p.h * 0.1).floor());
+    for s in list {
+        section(p, x, y, w, s, PX);
+        y += section_size(s, PX).1 + 8.0;
+    }
+}
+
+/// W as a screen shows it: watts under 10 kW, kilowatts over.
+pub fn watts(w: f32) -> String {
+    if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+}
+
+/// A network's reading as a screen's sections ([draft]): now, stored, the biggest users and sources, and its history of made and drawn.
+pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
+    let joules = |j: f32| if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) };
+    let span = |s: f32| if s >= 3600.0 { format!("{} h {:02} min", (s / 3600.0) as u32, (s % 3600.0 / 60.0) as u32) } else { format!("{} min", (s / 60.0).ceil() as u32) };
+    let balance = r.made - r.drawn;
+    let till = if r.capacity <= 0.0 {
+        ("", "no batteries".to_string(), 0)
+    } else if r.charging < -1.0 {
+        ("Empty in", span(r.stored / -r.charging), if r.stored / -r.charging < 600.0 { 3 } else { 2 })
+    } else if r.charging > 1.0 {
+        ("Full in", span((r.capacity - r.stored) / r.charging), 1)
+    } else {
+        ("", "steady".to_string(), 0)
+    };
+    let list = |v: &[(String, u16, f32)]| {
+        let mut rows: Vec<(&'static str, String, u8)> = v.iter().map(|(n, k, w)| ("", format!("{}{}  {}", n, if *k > 1 { format!(" x{k}") } else { String::new() }, watts(*w)), 0)).collect();
+        if rows.is_empty() {
+            rows.push(("", "none".into(), 0));
+        }
+        rows
+    };
+    let top = r.history.iter().map(|h| h.0.max(h.1)).fold(1.0f32, f32::max);
+    let bars = |f: fn(&(f32, f32)) -> f32| r.history.iter().map(|h| f(h) / top).collect::<Vec<f32>>();
+    vec![
+        Section { title: "Power now", rows: vec![("Made", watts(r.made), 1), ("Drawn", watts(r.drawn), 0), ("Balance", watts(balance), if balance < 0.0 { 3 } else { 1 })], graph: None },
+        Section { title: "Batteries", rows: vec![("Stored", format!("{} of {}", joules(r.stored), joules(r.capacity)), 0), ("Flow", watts(r.charging), if r.charging < 0.0 { 2 } else { 1 }), (till.0, till.1, till.2)], graph: None },
+        Section { title: "Biggest users", rows: list(&r.users), graph: None },
+        Section { title: "Biggest sources", rows: list(&r.sources), graph: None },
+        Section { title: "Made, last 10 min", rows: vec![("Most", watts(top), 0)], graph: Some((bars(|h| h.0), 1.0)) },
+        Section { title: "Drawn, last 10 min", rows: Vec::new(), graph: Some((bars(|h| h.1), 0.0)) },
+    ]
 }
 
 /// A section's width and height at `px` pixels a dot, and where its values start after the labels: in one
@@ -513,22 +568,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     let mut lines: Vec<Vec<(String, [f32; 4])>> = Vec::new();
     let mut used = 0usize;
     for part in note.split(", ").filter(|s| !s.is_empty()) {
-        let lower = part.to_ascii_lowercase();
-        let c = if lower.starts_with("still needs") || lower.starts_with("needs") {
-            [1.0, 0.78, 0.38, 1.0]
-        } else if lower.starts_with("gives") || lower.starts_with("takes") || lower.starts_with("carries") {
-            [0.45, 0.82, 1.0, 1.0]
-        } else if lower.starts_with("steam") || lower.contains("bar") {
-            [0.78, 0.64, 1.0, 1.0]
-        } else if lower.starts_with("water") || lower.contains("full of water") {
-            [0.42, 0.82, 1.0, 1.0]
-        } else if lower.contains("°c") || lower.contains("temperature") {
-            [1.0, 0.66, 0.38, 1.0]
-        } else if lower.starts_with("hardness") || lower.starts_with("metal") || lower.starts_with("gives light") {
-            [0.72, 0.78, 0.84, 1.0]
-        } else {
-            [0.72, 0.9, 0.67, 1.0]
-        };
+        let c = note_colour(part);
         for line in wrap(part, cols) {
             let n = line.chars().count();
             if lines.last().is_some_and(|l| !l.is_empty()) && used + 3 + n > cols {
@@ -567,6 +607,20 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
             dx += text_width(part);
         }
+    }
+}
+
+/// A look-at reading's colour by its one-word label (the developer, 2026-12-18: one word a value, each kind its own colour).
+fn note_colour(part: &str) -> [f32; 4] {
+    match part.split(' ').next().unwrap_or("") {
+        "Needs" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
+        "Shaft" => [0.95, 0.78, 0.45, 1.0],
+        "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
+        "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],
+        "Grows" | "Lives" => [0.6, 0.85, 0.75, 1.0],
+        "Water" | "Depth" => [0.42, 0.82, 1.0, 1.0],
+        "Heat" => [1.0, 0.55, 0.35, 1.0],
+        _ => [0.72, 0.9, 0.67, 1.0],
     }
 }
 
@@ -2357,13 +2411,13 @@ pub(crate) mod tests {
     #[test]
     fn the_looked_at_block_is_named_in_the_middle_with_its_colour() {
         let mut p = Paint::new(1920.0, 1080.0);
-        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], None, "metal", 10.0);
+        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], None, "Ripe", 10.0);
         // its cube: texels in tones of its colour (red over green over blue, as copper is)
         let swatch = p.out.iter().find(|r| r.glyph == 0 && r.colour[0] > r.colour[1] && r.colour[1] > r.colour[2] && r.colour[0] > 0.5).expect("the block's colour");
         assert!(swatch.xy[0] < 0.0 && swatch.xy[3] > 0.9, "left of the middle, at the top");
         // the name and the note, a glyph and its shadow per letter
         let glyphs = p.out.iter().filter(|r| r.glyph != 0).count();
-        assert_eq!(glyphs, 2 * ("Copper".len() + "metal".len()));
+        assert_eq!(glyphs, 2 * ("Copper".len() + "Ripe".len()));
         let (l, r) = p.out.iter().fold((1f32, -1f32), |a, q| (a.0.min(q.xy[0]), a.1.max(q.xy[2])));
         assert!((l + r).abs() < 0.01, "centred: {l} {r}");
     }
@@ -2577,7 +2631,7 @@ pub(crate) mod tests {
     #[test]
     fn a_long_look_at_note_stays_on_the_screen() {
         let mut p = Paint::new(1280.0, 720.0);
-        let note = "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, -9.3 °C, hardness 4, pick";
+        let note = "Shaft +3000 W, Steam 12 bar, Bursts 20 bar, Water 60%, Limit demand 20%, Heat 180 °C, Needs 26 boiler casing, Blocked 1, Flow 2100/1800 W, Loss 84 W, Smoking";
         looking_at(&mut p, "steel boiler", [0.5; 3], [0.4; 3], 0, [None; 2], None, note, 100.0);
         let (lo, hi) = p.out.iter().fold((f32::MAX, f32::MIN), |a, r| (a.0.min(r.xy[0]), a.1.max(r.xy[2])));
         assert!(lo >= -1.0 && hi <= 1.0, "the panel spans {lo} to {hi}");

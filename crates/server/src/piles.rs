@@ -533,8 +533,8 @@ impl Server {
         }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
-        if crate::lifts::is_lift(self.world.block(at)) {
-            self.use_lift(i, at);
+        if let Some(car) = phys::lift_car(&self.world, at) {
+            self.use_lift(i, car, at);
             return;
         }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
@@ -594,6 +594,11 @@ impl Server {
             c.cutter = Some(at);
         } else if window == Some("drill") {
             self.use_drill(i, at);
+        } else if near && c.vitals.dead.is_none() && window == Some("screen") {
+            // a screen's panel ([draft]): told now, then once a second while open
+            c.screen = Some(at);
+            let reading = self.screen_reading(at);
+            self.clients[i].link.send(ToClient::Screen { at, open: true, reading });
         } else if near && c.vitals.dead.is_none() && window == Some("chest") {
             (c.chest, c.sent_chest) = (Some(at), None);
         } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
@@ -642,7 +647,7 @@ impl Server {
     /// leave): its window closes and every cell goes into the usable slots, what does not fit at its feet.
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
-        (c.bench, c.furnace, c.chest, c.cutter) = (None, None, None, None);
+        (c.bench, c.furnace, c.chest, c.cutter, c.screen) = (None, None, None, None, None);
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;

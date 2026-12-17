@@ -561,12 +561,14 @@ fn row_h(cat: Option<Cat>) -> f32 {
 pub(crate) struct RowBoxes {
     pub cells: [[f32; 4]; 9],
     pub out: [f32; 4],
+    /// A work's second and third outputs, right of its first ([draft]).
+    pub more: [[f32; 4]; 2],
     pub station: [f32; 4],
     pub text: [f32; 4],
     pub fill: [f32; 4],
 }
 
-pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat) -> RowBoxes {
+pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat, outs: usize) -> RowBoxes {
     let s = PSIZE + VGAP;
     let (g, rows) = match cat {
         Cat::Hand => (2.0, 2.0),
@@ -580,12 +582,25 @@ pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat) -> RowBoxes {
     }
     let gh = rows * s - VGAP;
     r.out = [x + g * s - VGAP + 40.0, y + (gh - PSIZE) / 2.0, PSIZE, PSIZE];
-    r.station = [r.out[0] + PSIZE + 16.0, r.out[1], PSIZE, PSIZE];
+    for (k, m) in r.more.iter_mut().enumerate() {
+        *m = [r.out[0] + (k + 1) as f32 * s, r.out[1], PSIZE, PSIZE];
+    }
+    // (a work's row with more outputs makes room for them: its text, narrower, wraps)
+    let last = [r.out, r.more[0], r.more[1]][outs.clamp(1, 3) - 1];
+    r.station = [last[0] + PSIZE + 16.0, r.out[1], PSIZE, PSIZE];
     let right = l.body[0] + l.body[2] - l.bar[2] - 2.0;
     r.fill = [right - 8.0 - 20.0, y + gh - 20.0, 20.0, 20.0];
     let tx = r.station[0] + PSIZE + 12.0;
     r.text = [tx, y, r.fill[0] - 8.0 - tx, PSIZE];
     r
+}
+
+/// How many outputs a card's row shows: a work's, three at most.
+fn outs_of(card: Card) -> usize {
+    match card {
+        Card::Work(i) => RECIPES.works[i].outputs().count().min(3),
+        Card::Craft(_) => 1,
+    }
 }
 
 /// The cells a row of `cat` draws: the hand's 2 x 2, the bench's 3 x 3, a work's line of three.
@@ -635,9 +650,18 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                 assert!(l.fit >= 1 && l.fit as f32 * l.row_h <= l.body[3], "{at}: {} rows of {} in {}", l.fit, l.row_h, l.body[3]);
                 for k in 0..l.fit {
                     let row = [l.body[0], l.body[1] + k as f32 * l.row_h, l.body[2] - l.bar[2] - 2.0, l.row_h];
-                    let r = row_boxes(&l, k, cat);
+                    let r = row_boxes(&l, k, cat, 1);
                     let fills = !matches!(cat, Cat::Fire(_) | Cat::Machine(_));
                     let mut boxes: Vec<[f32; 4]> = used_cells(cat).iter().map(|&j| r.cells[j]).chain([r.out, r.station, r.text]).collect();
+                    // (a work of three outputs: them too, apart, its text room for "800 °C," a line)
+                    if !matches!(cat, Cat::Hand | Cat::Bench) {
+                        let r3 = row_boxes(&l, k, cat, 3);
+                        let more: Vec<[f32; 4]> = used_cells(cat).iter().map(|&j| r3.cells[j]).chain([r3.out, r3.more[0], r3.more[1], r3.station, r3.text]).collect();
+                        for (j, b) in more.iter().enumerate() {
+                            assert!(b[2] > 0.0 && within(row, *b) && more[..j].iter().all(|o| !over(*o, *b)), "{at}: a row of three outputs, box {j} {b:?}");
+                        }
+                        assert!(r3.text[2] >= 7.0 * hud::ADV * hud::SMALL, "{at}: three outputs' text {:?}", r3.text);
+                    }
                     if fills {
                         boxes.push(r.fill);
                     }
@@ -1138,6 +1162,34 @@ fn a_fire_that_mixes_two_shows_both_inputs() {
     }
 }
 
+/// The heading over a furnace's inputs: how many go in together.
+fn in_head(two: bool, three: bool, mould: bool) -> &'static str {
+    // ("In (three to mix)" would run into Out's heading)
+    match (two, three, mould) {
+        (_, true, _) => "In (three)",
+        (true, _, true) => "In (two to alloy)",
+        (true, _, false) => "In (two to mix)",
+        _ => "In",
+    }
+}
+
+/// [draft] A machine window of three inputs says three over them, its heading clear of the outputs' (the shot of the
+/// chemical reactor with three in and three out read "In (two to mix)").
+#[test]
+fn three_inputs_are_headed_three_and_clear_of_the_outputs() {
+    use engine::furnace::{Furnace, IN, IN2, IN3, MOULD};
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let d = RECIPES.furnace(ITEMS.named("chemical reactor").unwrap()).unwrap();
+    let mut f = Furnace::default();
+    f.slots[IN3] = Some(Stack::new(ITEMS.named("stick").unwrap(), 1));
+    let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &f), more(d, &f)), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map(|s| s.2);
+    let s = in_head(spot(IN2).is_some(), spot(IN3).is_some(), spot(MOULD).is_some());
+    assert!(s.contains("three"), "{s}");
+    let i = spot(IN).unwrap();
+    assert!(i[0] + s.len() as f32 * hud::ADV * hud::SMALL + 8.0 <= l.out[0], "{s} runs into Out: {i:?} {:?}", l.out);
+}
+
 /// [draft] Several outputs: a machine whose works give two shows a second out slot (the chemical reactor's acid and lead,
 /// the crusher's gold and quartz), one with no such work none; a slot holding something always shows.
 #[test]
@@ -1243,14 +1295,14 @@ fn a_rows_fill_fills_that_rows_recipe() {
 /// Every way `item` is made: its grid recipes, then the furnace works that give it.
 pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
-    crafts.chain(RECIPES.works.iter().enumerate().filter(|w| w.1.out.0 == item).map(|w| Card::Work(w.0))).collect()
+    crafts.chain(RECIPES.works.iter().enumerate().filter(|w| w.1.outputs().any(|o| o.0 == item)).map(|w| Card::Work(w.0))).collect()
 }
 
 /// Every recipe `item` goes into: a grid recipe with it in a cell, a work taking it in, as the second metal or as
 /// the mould.
 pub(crate) fn uses_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.cells.iter().flatten().any(|c| c.contains(&item))).map(|r| Card::Craft(r.0));
-    let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.mould == Some(item);
+    let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.third.is_some_and(|x| x.0 == item) || w.mould == Some(item);
     let mut v: Vec<Card> = crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect();
     // a station's uses are all its categories make (JEI's catalyst)
     let cats: Vec<Cat> = [Cat::Hand, Cat::Bench].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain([Cat::Crucible]).chain(machines().into_iter().map(Cat::Machine)).filter(|c| catalysts(*c).contains(&item)).collect();
@@ -1378,10 +1430,10 @@ impl Shown {
     }
 }
 
-/// The viewer's cells for a furnace's work, left to right: its input, an alloy's second input beside it, the
-/// mould last (an empty cell where it has none).
+/// The viewer's cells for a furnace's work, left to right: its input, an alloy's second input beside it, a third
+/// input, the mould last (an empty cell where it has none); three at most.
 fn work_cells(w: &engine::recipes::Work) -> Vec<Option<(u16, u16)>> {
-    std::iter::once(Some(w.input)).chain(w.with.map(Some)).chain([w.mould.map(|m| (m, 1))]).collect()
+    std::iter::once(Some(w.input)).chain(w.with.map(Some)).chain(w.third.map(Some)).chain([w.mould.map(|m| (m, 1))]).take(3).collect()
 }
 
 #[test]
@@ -1391,6 +1443,18 @@ fn the_viewer_shows_both_of_an_alloys_inputs() {
     assert_eq!(work_cells(bronze), [Some((id("copper ingot"), 3)), Some((id("tin ingot"), 1)), None]);
     let cast = RECIPES.work_making(id("bronze pick head")).unwrap();
     assert_eq!(work_cells(cast), [Some((id("bronze ingot"), 2)), Some((id("pick head mould"), 1))]);
+}
+
+/// [draft] A work of several inputs and outputs shows them all in the viewer, three each at most: it is found by any of
+/// its outputs, and its row's cells hold a third input too.
+#[test]
+fn the_viewer_shows_every_output_and_input_of_a_work() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let acid = RECIPES.works.iter().position(|w| w.name == "sulfuric acid").unwrap();
+    assert!(recipes_of(id("lead ingot")).contains(&Card::Work(acid)), "found by its second output");
+    let mut three = RECIPES.works[acid].clone();
+    three.third = Some((id("stick"), 3));
+    assert_eq!(work_cells(&three), [Some(three.input), three.with, three.third]);
 }
 
 impl App {
@@ -1471,7 +1535,9 @@ impl App {
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || d.seat && !(on_top && block_in_hand))).then_some(hit)
+        // (a lift's shaft aimed into, its car elsewhere: the place button calls the car, [draft])
+        let shaft = (!held && self.world.block_centre(before).distance(self.me.pos) <= items::BENCH_REACH && engine::phys::lift_car(&self.world, before).is_some_and(|c| c != before)).then_some(before);
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1495,7 +1561,7 @@ impl App {
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too); a drill's page opens on its answer (ADR 0475)
-        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || !d.shows.is_empty() || d.window.as_deref() == Some("drill")) {
+        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen"))) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {
@@ -1687,7 +1753,7 @@ impl App {
         let carried = |any: &Vec<u16>| any.iter().copied().find(|&i| items::count(&self.inv, i) > 0 || engine::recipes::grid(&self.inv).contains(&Some(i)));
         for k in 0..l.fit {
             let Some(card) = v.in_view(k, l.fit) else { break };
-            let rb = row_boxes(l, k, cat);
+            let rb = row_boxes(l, k, cat, outs_of(card));
             match card {
                 Card::Craft(i) => {
                     let r = &RECIPES.rows[i];
@@ -1709,7 +1775,9 @@ impl App {
                             out.push((rb.cells[j], i, n, false, On::Item));
                         }
                     }
-                    out.push((rb.out, w.out.0, w.out.1, false, On::Item));
+                    for (b, (i, n)) in [rb.out, rb.more[0], rb.more[1]].into_iter().zip(w.outputs()) {
+                        out.push((b, i, n, false, On::Item));
+                    }
                     if let Some(&f) = catalysts(cat).first() {
                         out.push((rb.station, f, 1, false, On::Station(cat)));
                     }
@@ -1729,7 +1797,7 @@ impl App {
         if self.recipe_view.open {
             let v = &self.recipe_view;
             // (a dim "+" and hidden page arrows do nothing: no tick)
-            let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c) == Some(true)).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c).fill));
+            let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c) == Some(true)).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c, 1).fill));
             let back = v.can_go_back().then_some(l.win_back);
             let pages = l.win_pages.into_iter().filter(|_| v.page(l.fit).1 > 1);
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
@@ -2015,7 +2083,7 @@ impl App {
         let slots = self.win_slots(l);
         let v = &self.recipe_view;
         let (cats, cat) = (v.cats(), v.cat());
-        let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?).fill))).find(|(c, b)| self.fills(*c) == Some(true) && inside(*b, p)).map(|f| f.0);
+        let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?, 1).fill))).find(|(c, b)| self.fills(*c) == Some(true) && inside(*b, p)).map(|f| f.0);
         let back = v.can_go_back() && inside(l.win_back, p);
         let tab = l.win_tabs.iter().position(|b| inside(*b, p));
         let cat_tab = l.cat_tabs.iter().position(|b| inside(*b, p));
@@ -2669,7 +2737,7 @@ impl App {
         let body = l.body;
         for k in 0..l.fit {
             let Some(card) = v.in_view(k, l.fit) else { break };
-            let r = row_boxes(l, k, cat);
+            let r = row_boxes(l, k, cat, outs_of(card));
             let y = body[1] + k as f32 * l.row_h;
             if k > 0 {
                 p.rect(body[0], y, body[2] - 8.0, 1.0, [1.0, 1.0, 1.0, 0.07], 0);
@@ -2686,8 +2754,10 @@ impl App {
                 let k = k as f32;
                 p.rect(ax + 16.0 + k * 1.5, ay - 5.0 + k * 1.25, 1.5, 10.0 - k * 2.5, CYAN, 0);
             }
-            p.rect(o[0], o[1], o[2], o[3], [0.1, 0.15, 0.21, 1.0], 0);
-            edge(p, o, [CYAN[0], CYAN[1], CYAN[2], 0.6]);
+            for o in [r.out, r.more[0], r.more[1]].into_iter().take(outs_of(card)) {
+                p.rect(o[0], o[1], o[2], o[3], [0.1, 0.15, 0.21, 1.0], 0);
+                edge(p, o, [CYAN[0], CYAN[1], CYAN[2], 0.6]);
+            }
             let mut lines: Vec<(String, [f32; 4])> = Vec::new();
             match card {
                 Card::Craft(i) if RECIPES.rows[i].bench() && self.screen() == Screen::Inventory => lines.push(("Needs a workbench".into(), [1.0, 0.55, 0.45, 0.95])),
@@ -2941,11 +3011,7 @@ impl App {
         // the slots a crucible opens (ADR 0324): the arrow starts after the second input when it shows
         let j = spot(engine::furnace::IN3).or(spot(IN2)).unwrap_or(i);
         if spot(IN).is_some() {
-            head(p, i[0], i[1], match (spot(IN2), spot(MOULD)) {
-                (Some(_), Some(_)) => "In (two to alloy)",
-                (Some(_), None) => "In (two to mix)",
-                _ => "In",
-            });
+            head(p, i[0], i[1], in_head(spot(IN2).is_some(), spot(engine::furnace::IN3).is_some(), spot(MOULD).is_some()));
         }
         if let Some(m) = spot(MOULD) {
             head(p, m[0], m[1], "Mould");
@@ -3135,7 +3201,7 @@ impl App {
         let step = |a: f32, b: f32| two((a * 4096.0).round(), (b * 4096.0).round());
         let key = [
             // (a piece's picture comes when its model is built: drawn again then)
-            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24 | ((engine::cut::is(item) && self.models.picture(&crate::models::stack_name(s), 0).is_some()) as u64) << 63,
+            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24 | ITEMS.held_fluid(s).map_or(0, |h| h.0 as u64 + 1) << 32 | ((engine::cut::is(item) && self.models.picture(&crate::models::stack_name(s), 0).is_some()) as u64) << 63,
             step(colour[0], colour[1]),
             step(colour[2], side[0]),
             step(side[1], side[2]),
@@ -3164,8 +3230,14 @@ impl App {
             Look::Model(name) => {
                 // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
                 // (a bucket's at its fill)
+                // (a bucket's water part tinted by the fluid it holds: its colour over water's, from data/fluids.toml)
+                let tint = ITEMS.held_fluid(s).map(|(k, ..)| {
+                    let f = engine::fluids::FLUIDS.now();
+                    let (c, w) = (f.get(k).colour, f.get(0).colour);
+                    [0, 1, 2].map(|i| c[i] / w[i].max(0.01))
+                });
                 if let Some(pic) = self.models.picture(&crate::models::stack_name(s), 0).or_else(|| self.models.picture(name, 0)) {
-                    pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0);
+                    pic.draw_tinted(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0, tint);
                 }
             }
             Look::Cube => {
