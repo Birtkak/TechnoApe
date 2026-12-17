@@ -1131,3 +1131,5 @@ data/models/chip fab.png
 data/models/compute box.toml
 data/models/compute box.png
 data/textures/aluminium.png
+data/models/chemical reactor.toml
+data/models/chemical reactor.png
