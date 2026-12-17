@@ -337,8 +337,12 @@ grew; every render and compute pipeline is made through it. A start with the cac
 second (113 s without: `run=stand quick=1 planet=768`); the file is 4.9 MB. A file over 512 MB is started afresh.
 Alternatives rejected: leaving it to the driver (it missed); a shorter water shader alone (the first start after a
 shader change still pays it).
-Open: the first start after a change to a shader still compiles for about two minutes; `fs_water`'s ray walks could
-share one call site to cut that.
+**Side by side (2026-12-16).** A first start, or one after a shader changed, compiled its pipelines one after another: 142 s
+(the water 51, `fs_still` 30, the land twice 10.6, the cutouts' and the plants' lit passes 8.7 and 8.6, the gas's light
+5.6, nine others 16). Each now has a thread of its own (`gpu.rs` `side_by_side`): 63 and 69 s to the models, 1.9 GB at
+the peak. `cold=<n>` on a run (a new n each time) is such a start on purpose, for timing. `tools/playtest.sh` runs the build
+once off-screen, so the developer's first start has them compiled.
+Open: the water's alone are 51 s of that; its ray walks could share one call site.
 
 ## Render scale and upscaling [0272, 2026-11-28]
 At 2560 x 1440 the GPU bounds the frame (G-buffer and screen passes, both per pixel), so the scene can be drawn at fewer

@@ -24,18 +24,18 @@ and numbered at merge (next free: 0483).
       (`mining drill`)
 
 ## B. Data (items, blocks, recipes, power, journal)
-- [ ] **Electric shaft machines:** `use` rows for the crusher, sawmill, trip hammer and wire drawer
-- [ ] **Battery:** `lead-acid battery` (a `store`), its `sulfuric acid` from roasted galena, its lead plates
-- [ ] **Ore line:** `ore washer` and `centrifuge` (driven electric machines): more metal from the same ore
-- [ ] **Chemistry:** `aluminium` from bauxite (alumina, then the electrolyser), `plastic` from wood or crops
-- [ ] **Silicon:** `quartz` from quartz-veined rock and quartzite; `arc furnace` (quartz and coke to `silicon`),
+- [x] **Electric shaft machines:** `use` rows for the crusher, sawmill, trip hammer and wire drawer
+- [x] **Battery:** `lead-acid battery` (a `store`), its `sulfuric acid` from roasted galena, its lead plates
+- [x] **Ore line:** `ore washer` and `centrifuge` (driven electric machines): more metal from the same ore
+- [x] **Chemistry:** `aluminium` from bauxite (alumina, then the electrolyser), `plastic` from wood or crops
+- [x] **Silicon:** `quartz` from quartz-veined rock and quartzite; `arc furnace` (quartz and coke to `silicon`),
       `crystal puller` (silicon to a `silicon boule`, sawn to `silicon wafer`), `chip fab` (wafers to `chip`)
-- [ ] **The Compute Box:** `circuit board`, `chip`, `memory`, `aluminium case`; the `compute box`, a block to place
+- [x] **The Compute Box:** `circuit board`, `chip`, `memory`, `aluminium case`; the `compute box`, a block to place
       and an item other recipes will take
-- [ ] **Journal:** an `electric` entry each, the main path from the dynamo to the Compute Box
+- [x] **Journal:** an `electric` entry each, the main path from the dynamo to the Compute Box
 
 ## C. Models (one each, `docs`' machine look: a calm riveted casing, one frame a hatch)
-- [ ] `electric motor`, `sorter`, `steam turbine`, `mining drill`, `electric furnace`, `lead-acid battery`,
+- [x] `electric motor`, `sorter`, `steam turbine`, `mining drill`, `electric furnace`, `lead-acid battery`,
       `ore washer`, `centrifuge`, `arc furnace`, `crystal puller`, `chip fab`, `compute box`
 
 ## Open

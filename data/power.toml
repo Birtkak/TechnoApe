@@ -100,3 +100,62 @@ watts = 3000.0
 block = "electric motor"
 kind = "use"
 watts = 1000.0
+# The shaft machines by wire (docs/plans/electric-age.md B): the 150 W their shaft takes at full rate (data/shafts.toml),
+# through a motor of about 85 %: 180 W. A machine runs at the better of its shaft's and its wire's share.
+[[machine]]
+block = "crusher"
+kind = "use"
+watts = 180.0
+
+[[machine]]
+block = "sawmill"
+kind = "use"
+watts = 180.0
+
+[[machine]]
+block = "trip hammer"
+kind = "use"
+watts = 180.0
+
+[[machine]]
+block = "wire drawer"
+kind = "use"
+watts = 180.0
+
+# The lead-acid battery: four 12 V car batteries of 60 Ah, 2880 Wh (1.04e7 J), the flywheel's a little more in the space
+# of one block; given out at 3000 W at most (about C/1, a car battery's few minutes of cranking are more; taste default).
+[[machine]]
+block = "lead-acid battery"
+kind = "store"
+capacity = 1.04e7
+rate = 3000.0
+
+# The ore line (taste defaults): a washer's drum and pump 500 W, a centrifuge's bowl 1500 W.
+[[machine]]
+block = "ore washer"
+kind = "use"
+watts = 500.0
+
+[[machine]]
+block = "centrifuge"
+kind = "use"
+watts = 1500.0
+
+# Silicon (taste defaults; real ones are far bigger): an arc furnace of 20 kW (a lab's, a smelter's are megawatts), a
+# crystal puller of 8 kW, a chip fab of 3 kW. The arc and the puller are heated by wire (`powered`): their heat is the share
+# of the way to their top that they get, so silicon (1900 C of the arc's 2000) wants 95 % of its 20 kW, a boule (1414 C of
+# the puller's 1450) 98 % of its 8 kW; short of that they stand hot but work nothing.
+[[machine]]
+block = "arc furnace"
+kind = "use"
+watts = 20000.0
+
+[[machine]]
+block = "crystal puller"
+kind = "use"
+watts = 8000.0
+
+[[machine]]
+block = "chip fab"
+kind = "use"
+watts = 3000.0

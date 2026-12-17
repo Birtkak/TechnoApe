@@ -17,4 +17,7 @@ cp target/play/technoape.exe "$to/TechnoApe.exe" || { echo "$to/TechnoApe.exe is
 # keeps no line tables)
 cp target/play/technoape.pdb "$to/technoape.pdb" || true
 cp target/play/technoape-studio.exe "$to/TechnoApeStudio.exe" || { echo "$to/TechnoApeStudio.exe is in use: close the Studio first" >&2; exit 1; }
+# its shaders compiled now, off-screen, so the first double-click does not wait a minute for them (cache/, ADR 0260; some
+# 15 s when no shader changed)
+timeout 300 "$to/TechnoApe.exe" run=stand quick=1 planet=768 seed=1 save=0 >/dev/null 2>&1 || echo "its shaders were not compiled ahead: the first start does it" >&2
 echo "$to/TechnoApe.exe ($(git rev-parse --short HEAD)$(git diff --quiet HEAD -- || echo '+changes'))"

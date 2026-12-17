@@ -1,0 +1,151 @@
+# A draft chip fab (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a pale clean box, a glass front over a bright chamber with a wafer under a violet lamp, filter vents on top); made by tools/paint_electric.py.
+colours = ["tin"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.9, 2.0]
+size = [28, 8, 28]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [2.0, 10.9, 10.0]
+size = [28, 18, 20]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [2.0, 10.9, 2.0]
+size = [2, 18, 8]
+uv = [96, 36]
+
+[[part.boxes]]
+at = [28.0, 10.9, 2.0]
+size = [2, 18, 8]
+uv = [96, 36]
+
+[[part.boxes]]
+at = [1.5, 28.6, 1.5]
+size = [29, 3, 29]
+uv = [116, 36]
+
+[[part.boxes]]
+at = [5.0, 31.4, 8.0]
+size = [10, 1, 16]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [17.0, 31.4, 8.0]
+size = [10, 1, 16]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [4.0, 10.6, 3.6]
+size = [24, 1, 7]
+uv = [52, 74]
+
+[[part.boxes]]
+at = [4.0, 11.3, 9.9]
+size = [24, 17, 0]
+uv = [114, 74]
+
+[[part.boxes]]
+at = [13.0, 11.5, 5.5]
+size = [6, 1, 2]
+uv = [162, 74]
+
+[[part.boxes]]
+at = [13.0, 11.56, 5.5]
+size = [6, 1, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [162, 74]
+
+[[part.boxes]]
+at = [13.0, 11.62, 5.5]
+size = [6, 1, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [162, 74]
+
+[[part.boxes]]
+at = [13.0, 11.68, 5.5]
+size = [6, 1, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [162, 74]
+
+[[part.boxes]]
+at = [14.5, 11.6, 8.4]
+size = [3, 12, 1]
+uv = [178, 74]
+
+[[part.boxes]]
+at = [12.0, 22.0, 3.8]
+size = [8, 2, 6]
+uv = [186, 74]
+
+[[part.boxes]]
+at = [13.0, 21.4, 4.8]
+size = [6, 1, 4]
+uv = [214, 74]
+
+[[part.boxes]]
+at = [4.0, 10.8, 1.7]
+size = [24, 18, 1]
+uv = [0, 91]
+
+[[part.boxes]]
+at = [4.0, 4.0, 1.4]
+size = [24, 6, 1]
+uv = [50, 91]
+
+[[part.boxes]]
+at = [6.0, 5.0, 1.0]
+size = [4, 4, 1]
+uv = [100, 91]
+
+[[part.boxes]]
+at = [6.5, 5.5, 0.4]
+size = [3, 3, 1]
+uv = [110, 91]
+
+[[part.boxes]]
+at = [10.5, 5.0, 1.0]
+size = [4, 4, 1]
+uv = [100, 91]
+
+[[part.boxes]]
+at = [11.0, 5.5, 0.4]
+size = [3, 3, 1]
+uv = [118, 91]
+
+[[part.boxes]]
+at = [15.5, 3.5, 0.0]
+size = [7, 7, 1]
+uv = [126, 91]
+
+[[part.boxes]]
+at = [23.0, 4.5, -1.0]
+size = [5, 5, 2]
+uv = [142, 91]
+
+[[part.boxes]]
+at = [24.5, 6.0, -2.4]
+size = [2, 2, 2]
+uv = [156, 91]
+
+[[point]]
+name = "chamber"
+part = "body"
+at = [4, 4, 1.5]
+
+[[state]]
+name = "working"
+light = { point = "chamber", colour = "lamp", strength = 0.4 }
+sound = "dynamo.hum"

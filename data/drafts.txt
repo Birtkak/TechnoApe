@@ -1056,3 +1056,77 @@ data/textures/electric motor.png
 data/textures/electric motor_top.png
 data/textures/electric furnace.png
 data/textures/electric furnace_top.png
+data/textures/lead-acid battery.png
+data/textures/lead-acid battery_top.png
+data/textures/ore washer.png
+data/textures/ore washer_top.png
+data/textures/centrifuge.png
+data/textures/centrifuge_top.png
+data/textures/arc furnace.png
+data/textures/arc furnace_top.png
+data/textures/crystal puller.png
+data/textures/crystal puller_top.png
+data/textures/chip fab.png
+data/textures/chip fab_top.png
+data/textures/compute box.png
+data/textures/compute box_top.png
+data/models/copper concentrate.toml
+data/models/copper concentrate.png
+data/models/tin concentrate.toml
+data/models/tin concentrate.png
+data/models/iron concentrate.toml
+data/models/iron concentrate.png
+data/models/lead concentrate.toml
+data/models/lead concentrate.png
+data/models/crushed bauxite.toml
+data/models/crushed bauxite.png
+data/models/alumina.toml
+data/models/alumina.png
+data/models/quartz.toml
+data/models/quartz.png
+data/models/lead plate.toml
+data/models/lead plate.png
+data/models/aluminium ingot.toml
+data/models/aluminium ingot.png
+data/models/aluminium plate.toml
+data/models/aluminium plate.png
+data/models/sulfuric acid.toml
+data/models/sulfuric acid.png
+data/models/plastic.toml
+data/models/plastic.png
+data/models/silicon boule.toml
+data/models/silicon boule.png
+data/models/silicon wafer.toml
+data/models/silicon wafer.png
+data/models/chip.toml
+data/models/chip.png
+data/models/circuit board.toml
+data/models/circuit board.png
+data/models/memory.toml
+data/models/memory.png
+data/models/aluminium case.toml
+data/models/aluminium case.png
+data/models/electric motor.toml
+data/models/electric motor.png
+data/models/sorter.toml
+data/models/sorter.png
+data/models/steam turbine.toml
+data/models/steam turbine.png
+data/models/mining drill.toml
+data/models/mining drill.png
+data/models/electric furnace.toml
+data/models/electric furnace.png
+data/models/lead-acid battery.toml
+data/models/lead-acid battery.png
+data/models/ore washer.toml
+data/models/ore washer.png
+data/models/centrifuge.toml
+data/models/centrifuge.png
+data/models/arc furnace.toml
+data/models/arc furnace.png
+data/models/crystal puller.toml
+data/models/crystal puller.png
+data/models/chip fab.toml
+data/models/chip fab.png
+data/models/compute box.toml
+data/models/compute box.png

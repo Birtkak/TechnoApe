@@ -523,7 +523,9 @@ def steel_steps():
     m = Model("steel drill bit")
     m.box((15, 0, 15), (2, 20, 2), metal("shank", None, "steel"))
     m.box((12, 20, 15), (8, 4, 2), metal("edge", None, "steel"))
-    m.box((15, 20, 12), (2, 4, 8), metal("edge 2", None, "steel"))
+    # the cross bar in two halves either side of the first: boxes that cross would share their top and bottom faces
+    m.box((15, 20, 12), (2, 4, 3), metal("edge 2", None, "steel"))
+    m.box((15, 20, 17), (2, 4, 3), metal("edge 3", None, "steel"))
     written += m.write("iron", "a steel shank to a cross of cutting edges", item=0.5)
     return written
 

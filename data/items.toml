@@ -59,6 +59,7 @@ machines = [
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
     "electric furnace", "electric motor",
+    "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box",
 ]
 
 [[item]]
@@ -1399,3 +1400,129 @@ wear = "feet armour"
 warmth = 0.5
 armour = 0.08
 tip = ["blue: Worn: only 0.5 C warmer: metal lets the cold through", "yellow: Takes 8 % off bites and falling rock"]
+
+# The Electric age (docs/plans/electric-age.md B), at the end: an item's id is its place in this file.
+
+# The battery's: lead beaten flat, and the acid of galena's sulfur (roasted, its SO2 taken up in water).
+[[item]]
+name = "lead plate"
+density = 11340
+mass = 1.0
+look = "lead"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "sulfuric acid"
+density = 1830
+mass = 5.0
+stack = 16
+look = "amber glass"
+tip = ["Galena roasted over water: its sulfur as acid", "The lead-acid battery's"]
+
+# The ore line: washed or spun out of crushed ore, the heavy mineral without its gangue. Each smelts as a crushed ore
+# does, so more ingots come from the same rubble.
+[[item]]
+name = "copper concentrate"
+mass = 15.0
+look = "chalcopyrite"
+tip = ["Crushed copper ore washed clean", "Smelts into copper"]
+
+[[item]]
+name = "tin concentrate"
+mass = 15.0
+look = "cassiterite"
+tip = ["Crushed tin ore washed clean", "Smelts into tin"]
+
+[[item]]
+name = "iron concentrate"
+mass = 15.0
+look = "hematite"
+tip = ["Crushed iron ore washed clean", "Smelts into iron"]
+
+[[item]]
+name = "lead concentrate"
+mass = 15.0
+look = "galena"
+tip = ["Crushed lead ore washed clean", "Smelts into lead"]
+
+# Aluminium: bauxite crushed, its alumina leached out in the washer (Bayer's way, shortcut: its caustic liquor is not
+# followed), then split from its oxygen in the electrolyser on coke anodes (Hall and Heroult's).
+[[item]]
+name = "crushed bauxite"
+mass = 30.0
+look = "bauxite"
+tip = ["Crushed aluminium ore", "An ore washer leaches its alumina"]
+
+[[item]]
+name = "alumina"
+density = 3950
+mass = 10.0
+look = "gypsum"
+tip = ["Aluminium oxide, a white powder", "The electrolyser splits it on coke"]
+
+[[item]]
+name = "aluminium ingot"
+density = 2700
+mass = 1.0
+look = "tin"
+tip = ["Light, and it does not rust", "Split from alumina in the electrolyser"]
+
+[[item]]
+name = "aluminium plate"
+density = 2700
+mass = 1.0
+look = "tin"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+# Plastic: Bakelite, coal tar's phenol set with wood spirit's formaldehyde, as the first circuit boards were.
+[[item]]
+name = "plastic"
+density = 1300
+mass = 1.0
+look = "planks"
+tip = ["Bakelite: coal and wood, set hard by heat", "It does not carry a current"]
+
+# Silicon (the existing item): quartz reduced on coke in the arc furnace, pulled into one crystal, sawn thin.
+[[item]]
+name = "quartz"
+density = 2650
+mass = 30.0
+look = "quartzite"
+tip = ["Crushed from quartzite or quartz-veined rock", "An arc furnace reduces it to silicon"]
+
+[[item]]
+name = "silicon boule"
+density = 2330
+mass = 80.0
+stack = 16
+look = "anorthosite"
+tip = ["One crystal of silicon, pulled from its melt", "A sawmill cuts it into wafers"]
+
+[[item]]
+name = "silicon wafer"
+density = 2330
+mass = 0.5
+look = "anorthosite"
+tip = ["A thin disc of one crystal", "A chip fab makes it into chips"]
+
+[[item]]
+name = "chip"
+density = 2330
+mass = 0.02
+look = "coal"
+tip = ["Thousands of switches on a sliver of silicon", "The second kind of circuit, after the tube"]
+
+[[item]]
+name = "circuit board"
+look = "green glass"
+tip = ["Copper traces on a plastic board"]
+
+[[item]]
+name = "memory"
+look = "green glass"
+tip = ["Chips that hold what a computer knows"]
+
+[[item]]
+name = "aluminium case"
+look = "tin"
+tip = ["A light box of aluminium plate"]

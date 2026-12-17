@@ -2473,6 +2473,40 @@ def build(pal, blocks):
         return c
     tex("electrolyser_top", 1, lids)
 
+    # The Electric age's machines (docs/plans/electric-age.md B), till their models: a riveted casing, one inlay a face (ADR 0477)
+    def inlaid(r, mark):
+        def p(g, v):
+            c = riveted(g, r)
+            for y in range(5, 11):
+                for x in range(5, 11):
+                    k = mark(x - 5, y - 5)
+                    if k:
+                        c[y, x] = k
+            return c
+        return p
+    alu, cu, glow, board = R("tin"), R("copper"), R("ember glow", (0.95, 0.55, 0.18)), R("board green", (0.16, 0.40, 0.26))
+    wet = R("cell water", [0.25, 0.55, 0.78])
+    acid = R("acid amber", (0.82, 0.66, 0.24))
+    marks = {
+        # jars of acid behind the frame, a copper bar across their tops
+        "lead-acid battery": (R("lead"), lambda x, y: cu["l"] if y == 0 else acid["m" if x % 3 else "d"]),
+        # a round window on its drum, water inside
+        "ore washer": (casing_r, lambda x, y: wet["l" if (x + y) % 4 == 0 else "m"] if np.hypot(x - 2.5, y - 2.5) < 3 else None),
+        # its bowl's ring and hub
+        "centrifuge": (casing_r, lambda x, y: alu["d"] if 1.6 < np.hypot(x - 2.5, y - 2.5) < 3 else alu["L"] if np.hypot(x - 2.5, y - 2.5) < 0.9 else None),
+        # a slot with the arc's light behind it
+        "arc furnace": (R("iron"), lambda x, y: glow["L" if 2 <= x <= 3 else "m"] if 1 <= y <= 4 else None),
+        # a tall glass with the boule hanging in it
+        "crystal puller": (alu, lambda x, y: R("anorthosite")["l"] if 2 <= x <= 3 and y <= 4 else wet["d"]),
+        # a green die under its lens
+        "chip fab": (alu, lambda x, y: board["m"] if (x + y) % 2 else cu["l"]),
+        # the board seen through a grille: green, copper lines
+        "compute box": (alu, lambda x, y: cu["l"] if y in (1, 4) else board["m"]),
+    }
+    for name, (r, mark) in marks.items():
+        tex(name, 1, inlaid(r, mark))
+        tex(f"{name}_top", 1, lambda g, v, r=r: riveted(g, r))
+
     # the ore halo (ADR 0095): the host rock altered round an ore body, each its own look, read at a glance
     host = R("halo grey", (0.50, 0.49, 0.47))
     rust, ochre, pits = R("limonite", (0.62, 0.32, 0.12)), R("ochre", (0.80, 0.58, 0.26)), R("weathered pyrite", (0.30, 0.20, 0.13))

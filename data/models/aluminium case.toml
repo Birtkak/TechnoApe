@@ -1,0 +1,19 @@
+# A draft aluminium case (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a light metal box); made by tools/paint_electric_items.py.
+colours = ["tin"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 7.0]
+size = [18, 12, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 12.0, 7.0]
+size = [18, 1, 18]
+uv = [0, 30]

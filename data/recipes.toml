@@ -2192,3 +2192,349 @@ name = "steel boots"
 grid = ["PLP"]
 key = { P = "steel plate", L = "leather boots" }
 out = ["steel boots", 1]
+
+# The Electric age (docs/plans/electric-age.md B). Its machines are `driven` furnaces run by wire (data/power.toml `use`),
+# as the vacuum pump; their works' heat is the least there is, as every driven machine's. The arc furnace and the crystal
+# puller are heated by wire (`powered`, plan part A): their heat heads for their top by the share of their power they get.
+
+# The battery: lead plates beaten by the trip hammer, in glass jars of sulfuric acid. Galena roasted (PbS + 1.5 O2 ->
+# PbO + SO2, about 800 C) over water gives the acid of its sulfur (the SO2 oxidised and taken up, H2SO4). shortcut: the
+# roasted lead is not given back; smelt galena for lead.
+[[melt]]
+name = "beat lead plate"
+in = ["lead ingot", 1]
+out = ["lead plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+[[melt]]
+name = "sulfuric acid"
+in = ["water bucket", 1]
+leaves = "bucket"
+with = ["crushed galena", 2]
+out = ["sulfuric acid", 2]
+heat = 800
+seconds = 30
+
+[[recipe]]
+name = "lead-acid battery"
+grid = ["PWP", "PAP", "GGG"]
+key = { P = "lead plate", W = "copper wire", A = "sulfuric acid", G = "blown glass" }
+out = ["lead-acid battery", 1]
+
+# The ore line: the washer keeps half as much again of the metal the crusher's ore gives (two crushed into three
+# concentrates), the centrifuge twice as much (one into two), for more power. A concentrate smelts as a crushed ore.
+[[recipe]]
+name = "ore washer"
+grid = [" C ", "SWS", "SIS"]
+key = { C = "copper pipe", S = "steel plate", W = "copper wire", I = "iron plate" }
+out = ["ore washer", 1]
+
+[[recipe]]
+name = "centrifuge"
+grid = ["SWS", "WGW", "SSS"]
+key = { S = "steel plate", W = "copper wire", G = "bronze cog" }
+out = ["centrifuge", 1]
+
+[[furnace]]
+block = "ore washer"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "centrifuge"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "wash crushed chalcopyrite"
+in = ["crushed chalcopyrite", 2]
+out = ["copper concentrate", 3]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "wash crushed malachite"
+in = ["crushed malachite", 2]
+out = ["copper concentrate", 3]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "wash crushed cassiterite"
+in = ["crushed cassiterite", 2]
+out = ["tin concentrate", 3]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "wash crushed hematite"
+in = ["crushed hematite", 2]
+out = ["iron concentrate", 3]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "wash crushed galena"
+in = ["crushed galena", 2]
+out = ["lead concentrate", 3]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "spin crushed chalcopyrite"
+in = ["crushed chalcopyrite", 1]
+out = ["copper concentrate", 2]
+heat = 1
+seconds = 8
+machine = "centrifuge"
+
+[[melt]]
+name = "spin crushed malachite"
+in = ["crushed malachite", 1]
+out = ["copper concentrate", 2]
+heat = 1
+seconds = 8
+machine = "centrifuge"
+
+[[melt]]
+name = "spin crushed cassiterite"
+in = ["crushed cassiterite", 1]
+out = ["tin concentrate", 2]
+heat = 1
+seconds = 8
+machine = "centrifuge"
+
+[[melt]]
+name = "spin crushed hematite"
+in = ["crushed hematite", 1]
+out = ["iron concentrate", 2]
+heat = 1
+seconds = 8
+machine = "centrifuge"
+
+[[melt]]
+name = "spin crushed galena"
+in = ["crushed galena", 1]
+out = ["lead concentrate", 2]
+heat = 1
+seconds = 8
+machine = "centrifuge"
+
+[[melt]]
+name = "copper from concentrate"
+in = ["copper concentrate", 1]
+out = ["copper ingot", 1]
+heat = 1085
+seconds = 8
+crucible = true
+
+[[melt]]
+name = "tin from concentrate"
+in = ["tin concentrate", 1]
+out = ["tin ingot", 1]
+heat = 232
+seconds = 4
+crucible = true
+
+[[melt]]
+name = "iron from concentrate"
+in = ["iron concentrate", 1]
+out = ["iron ingot", 1]
+heat = 1400
+seconds = 10
+
+[[melt]]
+name = "lead from concentrate"
+in = ["lead concentrate", 1]
+out = ["lead ingot", 1]
+heat = 327
+seconds = 4
+crucible = true
+
+# Aluminium: bauxite crushed (three to four, as every ore), its alumina leached in the washer (about half of bauxite is
+# alumina), then in the electrolyser at 960 C on coke anodes (2 Al2O3 + 3 C -> 4 Al + 3 CO2): 10 kg of alumina holds
+# 5.3 kg of aluminium, 4 come out. 13 to 15 kWh a kg today (IAI): 2.0e8 J booked.
+[[melt]]
+name = "crush bauxite"
+in = ["bauxite", 3]
+out = ["crushed bauxite", 4]
+heat = 1
+seconds = 12
+machine = "crusher"
+
+[[melt]]
+name = "leach alumina"
+in = ["crushed bauxite", 2]
+out = ["alumina", 3]
+heat = 1
+seconds = 15
+machine = "ore washer"
+
+[[melt]]
+name = "aluminium"
+in = ["alumina", 1]
+with = ["coke", 1]
+out = ["aluminium ingot", 4]
+heat = 960
+seconds = 30
+machine = "electrolyser"
+energy = 2.0e8
+
+[[melt]]
+name = "beat aluminium plate"
+in = ["aluminium ingot", 1]
+out = ["aluminium plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+# Plastic: Bakelite, coal tar's phenol set with the formaldehyde of wood spirit at about 160 C, in any fire.
+[[melt]]
+name = "plastic"
+in = ["planks", 1]
+with = ["coal lump", 2]
+out = ["plastic", 4]
+heat = 160
+seconds = 20
+
+# Silicon (the arc furnace, the crystal puller, the chip fab): quartz crushed out of quartzite and quartz veins (gold
+# quartz gives its gold to the crusher too); in the arc 25 quartz (751 kg of SiO2, 12.5 kmol) on coke give one silicon
+# (SiO2 + 2 C -> Si + 2 CO), about 11 kWh a kg of silicon today: 1.4e10 J booked. The puller draws four 80 kg boules
+# out of its melt; the sawmill cuts a boule into 64 wafers, half of it lost to the saw and the ends; a wafer with a
+# gold nugget's bond wire gives 16 chips.
+[[melt]]
+name = "crush quartzite"
+in = ["quartzite rubble", 3]
+out = ["quartz", 4]
+heat = 1
+seconds = 18
+machine = "crusher"
+
+[[melt]]
+name = "crush quartz veins"
+in = ["quartz-veined rock rubble", 3]
+out = ["quartz", 4]
+heat = 1
+seconds = 18
+machine = "crusher"
+
+[[melt]]
+name = "crush gold quartz"
+in = ["gold quartz rubble", 3]
+out = ["gold nugget", 4]
+heat = 1
+seconds = 18
+machine = "crusher"
+
+[[recipe]]
+name = "arc furnace"
+grid = ["CTC", "S S", "SSS"]
+key = { C = "coke", T = "thick cable", S = "steel plate" }
+out = ["arc furnace", 1]
+
+[[recipe]]
+name = "crystal puller"
+grid = ["AWA", "GBG", "SSS"]
+key = { A = "aluminium plate", W = "copper wire", G = "blown glass", B = "crucible", S = "steel plate" }
+out = ["crystal puller", 1]
+
+[[recipe]]
+name = "chip fab"
+grid = ["AGA", "WCW", "AAA"]
+key = { A = "aluminium plate", G = "blown glass", W = "copper wire", C = "circuit" }
+out = ["chip fab", 1]
+
+[[furnace]]
+# to 2000 C: quartz is reduced by carbon at about 1900 C (taste: rise 100, fall 25)
+block = "arc furnace"
+top = 2000
+rise = 100
+fall = 25
+powered = true
+
+[[furnace]]
+# to 1450 C, just past silicon's melting point (1414 C) (taste: the bloomery's rise and fall)
+block = "crystal puller"
+top = 1450
+rise = 80
+fall = 25
+powered = true
+
+[[furnace]]
+block = "chip fab"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "silicon from quartz"
+in = ["quartz", 25]
+with = ["coke", 16]
+out = ["silicon", 1]
+heat = 1900
+seconds = 60
+machine = "arc furnace"
+energy = 1.4e10
+
+[[melt]]
+name = "pull silicon boules"
+in = ["silicon", 1]
+out = ["silicon boule", 4]
+heat = 1414
+seconds = 60
+machine = "crystal puller"
+
+[[melt]]
+name = "saw silicon wafers"
+in = ["silicon boule", 1]
+out = ["silicon wafer", 64]
+heat = 1
+seconds = 20
+machine = "sawmill"
+
+[[melt]]
+name = "make chips"
+in = ["silicon wafer", 1]
+with = ["gold nugget", 1]
+out = ["chip", 16]
+heat = 1
+seconds = 30
+machine = "chip fab"
+
+# The Compute Box (ADR 0482): copper traces on a plastic board, chips soldered on one for its memory, a case of
+# aluminium plate, and all of it in one. At a workbench.
+[[recipe]]
+name = "circuit board"
+grid = ["WWW", "PPP"]
+key = { W = "copper wire", P = "plastic" }
+out = ["circuit board", 2]
+
+[[recipe]]
+name = "memory"
+grid = ["CCC", "SBS"]
+key = { C = "chip", S = "solder", B = "circuit board" }
+out = ["memory", 1]
+
+[[recipe]]
+name = "aluminium case"
+grid = ["AAA", "A A", "AAA"]
+key = { A = "aluminium plate" }
+out = ["aluminium case", 1]
+
+[[recipe]]
+name = "compute box"
+grid = ["CMC", "WBW", " A "]
+key = { C = "chip", M = "memory", W = "copper wire", B = "circuit board", A = "aluminium case" }
+out = ["compute box", 1]
