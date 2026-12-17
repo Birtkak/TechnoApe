@@ -132,19 +132,29 @@ impl Server {
         for r in &w.rigid.list {
             let Some(l) = &r.loose else { continue };
             let up = phys::up(w, r.pos);
+            // a sorter (a belt that shows its filter, ADR 0485) sends what it picks off its left side as it crosses its middle: on it past
+            // the middle, or on it before the middle at the last look (where it was a look ago by its speed) and past it now, so one faster
+            // than the looks still turns (ADR 0488). Only where it has somewhere to go: a holder there, or a cell that is not solid.
+            let was = r.pos - r.v * ((EVERY / 2) as f64 / TICK_HZ);
+            let crossed = [w.block_at(r.pos - up * 0.35), w.block_at(was - up * 0.35)].into_iter().find(|&b| {
+                let d = w.turning.get(&b).and_then(|_| engine::belt::runs(w.block(b)));
+                d.is_some_and(|d| self.shows(b) > 0 && engine::belt::along(w, b, d, r.pos).0 > 0.5 && (b == w.block_at(r.pos - up * 0.35) || engine::belt::along(w, b, d, was).0 <= 0.5))
+            });
+            if let Some(b) = crossed {
+                let d = engine::belt::runs(w.block(b)).unwrap();
+                let side = Block { pos: b.pos + glam::IVec3::new(-d.y, d.x, 0), ..b };
+                let picks = self.chests.get(&key(b)).and_then(|f| f[0]).is_some_and(|f| f.item == l.stack.item);
+                if picks && (self.holds(self.down_chutes(side)).is_some() || !BLOCKS.solid(w.block(side))) {
+                    on.push(r.id);
+                    aside.push((r.id, l.stack, side));
+                    continue;
+                }
+            }
             let b = w.block_at(r.pos - up * 0.35);
             let Some(d) = w.turning.get(&b).and_then(|_| engine::belt::runs(w.block(b))) else { continue };
             on.push(r.id);
             if engine::belt::along(w, b, d, r.pos).0 > 0.5 {
-                // a sorter (a belt that shows its filter, [draft]) sends what it picks off its left side
-                // (only where it has somewhere to go: a holder there, or a cell that is not solid)
-                let side = Block { pos: b.pos + glam::IVec3::new(-d.y, d.x, 0), ..b };
-                let picks = self.shows(b) > 0 && self.chests.get(&key(b)).and_then(|f| f[0]).is_some_and(|f| f.item == l.stack.item);
-                if picks && (self.holds(self.down_chutes(side)).is_some() || !BLOCKS.solid(w.block(side))) {
-                    aside.push((r.id, l.stack, side));
-                } else {
-                    at_end.push((r.id, l.stack, b, d));
-                }
+                at_end.push((r.id, l.stack, b, d));
             }
         }
         for (id, st, side) in aside {

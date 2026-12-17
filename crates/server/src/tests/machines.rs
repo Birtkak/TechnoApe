@@ -2407,3 +2407,29 @@ fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.shown(sorter).unwrap()[0], Some(Stack::new(planks, 1)), "the filter is saved");
 }
+
+/// The sorter, the developer's call (ADR 0488): it sorts as a stack crosses its middle, so one that passed it between two looks (on the next
+/// belt now, faster than a belt's 2 m/s: thrown on) still goes aside.
+#[test]
+fn a_sorter_sorts_a_stack_that_crossed_its_middle_between_two_looks() {
+    let (mut s, _l) = server_with(1);
+    s.clients.clear();
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+    let sorter = at(2, 0);
+    for (b, n) in [(sorter, "sorter"), (at(3, 0), "conveyor"), (at(2, 1), "chest")] {
+        s.world.set_block(b, BLOCKS.id(n));
+    }
+    for b in [sorter, at(3, 0)] {
+        s.world.turning.insert(b, engine::shaft::LEVEL1);
+    }
+    let planks = ITEMS.named("planks").unwrap();
+    s.chests.insert(key(sorter), vec![Some(Stack::new(planks, 1))]);
+    let (mid, next) = (s.world.block_centre(sorter), s.world.block_centre(at(3, 0)));
+    let up = phys::up(&s.world, mid);
+    let v = (next - mid) * 2.5;
+    s.world.rigid.spawn_loose(crate::piles::loose_of(Stack::new(planks, 1), (0, 0), 0), mid + (next - mid) * 0.6 + up * 0.6, glam::DQuat::IDENTITY, v, DVec3::ZERO);
+    s.tick = 1000;
+    s.conveyors();
+    assert_eq!(s.chests.get(&key(at(2, 1))).map(|c| count(c, "planks")), Some(1), "aside");
+}
