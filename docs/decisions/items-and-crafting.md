@@ -1684,6 +1684,7 @@ ADR 0429). Early Electric (wire, meter, motors, machine shop) stays single block
 (steps 7 to 12 of `progression.md`: smelter, big power, cooling tower, clean room, silicon) a new important
 machine is a multiblock unless there is a reason not to; in the Space age and after, nearly every important
 factory machine is one. Small helpers (a gauge, a meter, a valve, a pipe) stay single blocks.
+The silicon step's arc furnace is a multiblock; the chip fab is one block with a 4 x 4 x 4 model (the developer, same day).
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
