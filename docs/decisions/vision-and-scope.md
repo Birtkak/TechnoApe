@@ -180,6 +180,17 @@ stops when what it digs has nowhere to go; the sorter sorts as a stack crosses i
 stands upright for a vertical shaft.
 Alternatives rejected: a powered furnace that works slowly on a part share (power would stop being the limit).
 
+### Crafting amounts are set for play; chemistry and item masses stay real [0490, 2026-12-17]
+The developer's call. **What goes into a work and what comes out follow real chemistry** (galena gives lead and
+acid, bauxite aluminium), and **every item keeps a real mass** (it counts where weight is felt: carrying, carts,
+rockets and orbits). **A work's amounts are chosen for play:** round and plausible, not balanced to the gram; a work
+may lose matter or make it. **Mass is conserved in the simulated world** (water, digging, falls, the matter ledger),
+not in crafting.
+Alternatives rejected: every work mass-balanced (late recipes become odd numbers and unwanted leftovers, worse with
+several outputs, ADR 0488).
+Replaces: the habit of sizing work amounts from item masses (ADR 0483's silicon, boule and wafer numbers may be rounded
+for play).
+
 ### Loose ends closed: no fine cells, one electricity, bots only, shared surveys [0303, 2026-11-30]
 The developer's calls. **Fine cells are removed** from the vision and the plan: what breaks loose is a rigid
 body (0226); the built chips and loose blocks stay. **Electricity is one logic**, with no voltage tiers.

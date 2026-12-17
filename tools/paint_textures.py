@@ -2506,6 +2506,12 @@ def build(pal, blocks):
         "compute box": (alu, lambda x, y: cu["l"] if y in (1, 4) else board["m"]),
         # a sight glass on its vessel, amber liquor in it
         "chemical reactor": (casing_r, lambda x, y: acid["l" if y < 2 else "m"] if 1 <= x <= 4 else None),
+        # (Electric-age comforts) the floodlight's lens, the fridge's handle, the oven's window on its glowing coils
+        "floodlight": (alu, lambda x, y: R("lamp glass", (0.95, 0.93, 0.85))["l" if (x + y) % 3 else "L"]),
+        "floodlight lit": (alu, lambda x, y: R("lamp glass", (0.95, 0.93, 0.85))["L"]),
+        "floodlight dim": (alu, lambda x, y: R("lamp glass", (0.95, 0.93, 0.85))["m"]),
+        "fridge": (R("fridge white", (0.88, 0.89, 0.90)), lambda x, y: alu["d"] if x == 5 and 1 <= y <= 4 else None),
+        "electric oven": (R("iron"), lambda x, y: glow["m" if y % 2 else "d"]),
     }
     for name, (r, mark) in marks.items():
         tex(name, 1, inlaid(r, mark))

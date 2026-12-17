@@ -2600,3 +2600,34 @@ name = "compute box"
 grid = ["CMC", "WBW", " A "]
 key = { C = "chip", M = "memory", W = "copper wire", B = "circuit board", A = "aluminium case" }
 out = ["compute box", 1]
+
+# Optional Electric-age comforts ([draft]). At a workbench.
+# The floodlight: a big bulb (glass on copper wire) in a box of aluminium plate that throws its light forward.
+[[recipe]]
+name = "floodlight"
+grid = ["AAA", "AGA", "AWA"]
+key = { A = "aluminium plate", G = "glass", W = "copper wire" }
+out = ["floodlight", 1]
+
+# The fridge: a steel cabinet, an electric motor for its compressor, copper pipe for its coils.
+[[recipe]]
+name = "fridge"
+grid = ["SSS", "SMS", "SPS"]
+key = { S = "steel plate", M = "electric motor", P = "copper pipe" }
+out = ["fridge", 1]
+
+# The electric oven: a steel box, coils of copper wire for its heater, a glass door.
+[[recipe]]
+name = "electric oven"
+grid = ["SSS", "WGW", "SSS"]
+key = { S = "steel plate", W = "copper wire", G = "glass" }
+out = ["electric oven", 1]
+
+# Heated by wire to 300 C (taste: rise 30, fall 10): the cooking fire's meat and fish (150 C) at under half its power,
+# no fuel. Every work of a fire up to 300 C runs in it by heat (the latex's rubber too); the crucible's do not.
+[[furnace]]
+block = "electric oven"
+top = 300
+rise = 30
+fall = 10
+powered = true

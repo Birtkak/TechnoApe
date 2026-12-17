@@ -1139,3 +1139,13 @@ data/textures/chemical reactor.png
 data/textures/chemical reactor_top.png
 data/models/aluminium wire.toml
 data/models/aluminium wire.png
+data/textures/floodlight.png
+data/textures/floodlight_top.png
+data/textures/floodlight lit.png
+data/textures/floodlight lit_top.png
+data/textures/floodlight dim.png
+data/textures/floodlight dim_top.png
+data/textures/fridge.png
+data/textures/fridge_top.png
+data/textures/electric oven.png
+data/textures/electric oven_top.png

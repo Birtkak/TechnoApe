@@ -59,7 +59,7 @@ machines = [
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "dynamo",
     "copper cable", "thick cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
     "electric furnace", "electric motor", "sorter", "mining drill",
-    "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "chemical reactor",
+    "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "chemical reactor", "floodlight", "fridge", "electric oven",
 ]
 
 [[item]]
