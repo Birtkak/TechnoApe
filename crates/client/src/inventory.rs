@@ -3133,7 +3133,7 @@ impl App {
         let step = |a: f32, b: f32| two((a * 4096.0).round(), (b * 4096.0).round());
         let key = [
             // (a piece's picture comes when its model is built: drawn again then)
-            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24 | ((engine::cut::is(item) && self.models.picture(&crate::models::stack_name(s), 0).is_some()) as u64) << 63,
+            item as u64 | (pattern as u64) << 16 | crate::models::fill_band(s) << 24 | ITEMS.held_fluid(s).map_or(0, |h| h.0 as u64 + 1) << 32 | ((engine::cut::is(item) && self.models.picture(&crate::models::stack_name(s), 0).is_some()) as u64) << 63,
             step(colour[0], colour[1]),
             step(colour[2], side[0]),
             step(side[1], side[2]),
@@ -3162,8 +3162,14 @@ impl App {
             Look::Model(name) => {
                 // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
                 // (a bucket's at its fill)
+                // (a bucket's water part tinted by the fluid it holds: its colour over water's, from data/fluids.toml)
+                let tint = ITEMS.held_fluid(s).map(|(k, ..)| {
+                    let f = engine::fluids::FLUIDS.now();
+                    let (c, w) = (f.get(k).colour, f.get(0).colour);
+                    [0, 1, 2].map(|i| c[i] / w[i].max(0.01))
+                });
                 if let Some(pic) = self.models.picture(&crate::models::stack_name(s), 0).or_else(|| self.models.picture(name, 0)) {
-                    pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0);
+                    pic.draw_tinted(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0, tint);
                 }
             }
             Look::Cube => {

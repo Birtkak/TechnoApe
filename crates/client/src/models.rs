@@ -1270,7 +1270,8 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     let items = &engine::items::ITEMS;
     // a bucket kind holding any fluid ([draft]) is drawn as its water bucket: its water row's model (the copper one's), else
     // "<bucket> of water" (tools/paint_buckets.py)
-    // shortcut: not tinted by the fluid's colour (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
+    // (its slot picture's water is tinted by the fluid, `sprite::draw_tinted`)
+    // shortcut: the model in hand and in a pile is not tinted (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
     let n: std::borrow::Cow<'static, str> = match items.held_fluid(s).filter(|_| items.get(s.item).is_some_and(|d| d.melts.is_some())) {
         Some(_) => items.filled(s.item, "water").map_or(format!("{} of water", items.name(s.item)).into(), |w| items.name(w).into()),
         None => items.name(s.item).into(),

@@ -8,6 +8,8 @@ use glam::{Mat3, Vec3};
 pub struct Sprite {
     pub n: u16,
     pub runs: Vec<(u16, u16, u16, [u8; 4])>,
+    /// By run: whether it shows the model's part named "water" (a bucket's fluid, tinted by `draw_tinted`).
+    pub wet: Vec<bool>,
 }
 
 impl Sprite {
@@ -23,6 +25,18 @@ impl Sprite {
             rect(x + rx as f32 * k, y + ry as f32 * k, w as f32 * k, k, c.map(|v| v as f32 / 255.0));
         }
     }
+
+    /// `draw`, its water part's pixels times `tint` (a fluid's colour over water's, per channel), when one is given.
+    pub fn draw_tinted(&self, rect: &mut dyn FnMut(f32, f32, f32, f32, [f32; 4]), x: f32, y: f32, size: f32, tint: Option<[f32; 3]>) {
+        let k = size / self.n as f32;
+        for (&(rx, ry, w, c), &wet) in self.runs.iter().zip(&self.wet) {
+            let mut c = c.map(|v| v as f32 / 255.0);
+            if let Some(t) = tint.filter(|_| wet) {
+                (0..3).for_each(|i| c[i] = (c[i] * t[i]).min(1.0));
+            }
+            rect(x + rx as f32 * k, y + ry as f32 * k, w as f32 * k, k, c);
+        }
+    }
 }
 
 /// `m` at rest seen from `yaw` degrees round its up axis and `pitch` degrees above, orthographic, fitted into
@@ -31,7 +45,8 @@ impl Sprite {
 pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32) -> Option<Sprite> {
     // every face that can be seen, in the model's metres: corner, the two edges, a colour (None: the painting's
     // texels over `rect`)
-    type Face = (Vec3, Vec3, Vec3, Option<[u8; 3]>, [u32; 4]);
+    type Face = (Vec3, Vec3, Vec3, Option<[u8; 3]>, [u32; 4], bool);
+    let wet = |part: usize| m.parts[part].name == "water";
     let pose = m.pose(None, 0.0);
     let mut faces: Vec<Face> = Vec::new();
     for (i, p) in m.parts.iter().enumerate() {
@@ -54,15 +69,17 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
                     o[a] += (sgn > 0) as i32 as f32;
                     let (eu, ev) = (Vec3::AXES[(a + 1) % 3], Vec3::AXES[(a + 2) % 3]);
                     let t = pose[i];
-                    faces.push((t.transform_point3(o), t.transform_vector3(eu), t.transform_vector3(ev), Some(m.rgb[c as usize - 1]), [0; 4]));
+                    faces.push((t.transform_point3(o), t.transform_vector3(eu), t.transform_vector3(ev), Some(m.rgb[c as usize - 1]), [0; 4], wet(i)));
                 }
             }
         }
     }
     if let Some(pt) = paint {
-        for ([o, eu, ev], rect) in m.rest_faces() {
+        // (`Model::rest_faces`, with each face's part)
+        for f in m.box_faces() {
+            let (t, rect) = (pose[f.part], f.rect);
             if rect[0] + rect[2] <= pt.w && rect[1] + rect[3] <= pt.h {
-                faces.push((o, eu, ev, None, rect));
+                faces.push((t.transform_point3(f.o), t.transform_vector3(f.eu), t.transform_vector3(f.ev), None, rect, wet(f.part)));
             }
         }
     }
@@ -79,8 +96,8 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
     let mid = (lo + hi) * 0.5;
     let to_px = |p: Vec3| (nf / 2.0 + (p.x - mid.x) * k, nf / 2.0 - (p.y - mid.y) * k, p.z);
     let mut depth = vec![f32::MIN; n as usize * n as usize];
-    let mut px = vec![[0u8; 4]; n as usize * n as usize];
-    for &(o, eu, ev, colour, rect) in &faces {
+    let mut px = vec![([0u8; 4], false); n as usize * n as usize];
+    for &(o, eu, ev, colour, rect, wet) in &faces {
         let (o, eu, ev) = (view * o, view * eu, view * ev);
         // the face toward the eye in its own colour, a face turned away a little darker (0.75 edge on): a slot
         // reads like the item in daylight (it was 0.62 to 1 by a light, so a dark painting went near black)
@@ -113,25 +130,26 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
                 if z > depth[at] {
                     depth[at] = z;
                     let c = rgb.map(|c| (c as f32 * shade).min(255.0) as u8);
-                    px[at] = [c[0], c[1], c[2], 255];
+                    px[at] = ([c[0], c[1], c[2], 255], wet);
                 }
             }
         }
     }
-    let mut runs = Vec::new();
+    let (mut runs, mut wets) = (Vec::new(), Vec::new());
     for y in 0..n {
         let row = &px[y as usize * n as usize..][..n as usize];
         let mut x = 0;
         while x < n {
-            let c = row[x as usize];
-            let w = row[x as usize..].iter().take_while(|o| **o == c).count() as u16;
+            let (c, wet) = row[x as usize];
+            let w = row[x as usize..].iter().take_while(|o| **o == (c, wet)).count() as u16;
             if c[3] > 0 {
                 runs.push((x, y, w, c));
+                wets.push(wet);
             }
             x += w;
         }
     }
-    (!runs.is_empty()).then_some(Sprite { n, runs })
+    (!runs.is_empty()).then_some(Sprite { n, runs, wet: wets })
 }
 
 /// ADR 0114 second round: a slot picture reads like the item in daylight: the face toward the eye in the model's
@@ -169,4 +187,20 @@ fn a_voxel_seen_from_the_front_fills_the_middle_in_its_colour_and_nothing_is_emp
     assert_eq!(s.at(0, 0), None, "a margin round it");
     let empty = model("colours = [\"copper\"]\n[[part]]\nname = \"a\"\nbox = [1, 1, 1]\nvoxels = \".\"\n");
     assert_eq!(sprite(&empty, None, 8, 30.0, 30.0), None);
+}
+
+/// [draft] A full bucket's picture is tinted by its fluid: only the pixels of its part named "water" take the tint.
+#[test]
+fn a_picture_tints_only_its_water_part() {
+    let drawn = |text: &str| {
+        let s = sprite(&model(text), None, 8, 0.0, 0.0).unwrap();
+        let (mut plain, mut tinted) = (Vec::new(), Vec::new());
+        s.draw(&mut |_, _, _, _, c| plain.push(c), 0.0, 0.0, 8.0);
+        s.draw_tinted(&mut |_, _, _, _, c| tinted.push(c), 0.0, 0.0, 8.0, Some([2.0, 1.0, 0.0]));
+        (plain, tinted)
+    };
+    let (plain, tinted) = drawn("colours = [\"copper\"]\n[[part]]\nname = \"water\"\nbox = [1, 1, 1]\nvoxels = \"a\"\n");
+    assert!(plain.iter().zip(&tinted).all(|(p, t)| t[2] == 0.0 && t[1] == p[1] && t[0] >= p[0]), "the water tinted: {plain:?} {tinted:?}");
+    let (plain, tinted) = drawn("colours = [\"copper\"]\n[[part]]\nname = \"body\"\nbox = [1, 1, 1]\nvoxels = \"a\"\n");
+    assert_eq!(plain, tinted, "any other part as it is");
 }
