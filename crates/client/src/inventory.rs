@@ -1162,6 +1162,34 @@ fn a_fire_that_mixes_two_shows_both_inputs() {
     }
 }
 
+/// The heading over a furnace's inputs: how many go in together.
+fn in_head(two: bool, three: bool, mould: bool) -> &'static str {
+    // ("In (three to mix)" would run into Out's heading)
+    match (two, three, mould) {
+        (_, true, _) => "In (three)",
+        (true, _, true) => "In (two to alloy)",
+        (true, _, false) => "In (two to mix)",
+        _ => "In",
+    }
+}
+
+/// [draft] A machine window of three inputs says three over them, its heading clear of the outputs' (the shot of the
+/// chemical reactor with three in and three out read "In (two to mix)").
+#[test]
+fn three_inputs_are_headed_three_and_clear_of_the_outputs() {
+    use engine::furnace::{Furnace, IN, IN2, IN3, MOULD};
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let d = RECIPES.furnace(ITEMS.named("chemical reactor").unwrap()).unwrap();
+    let mut f = Furnace::default();
+    f.slots[IN3] = Some(Stack::new(ITEMS.named("stick").unwrap(), 1));
+    let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &f), more(d, &f)), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map(|s| s.2);
+    let s = in_head(spot(IN2).is_some(), spot(IN3).is_some(), spot(MOULD).is_some());
+    assert!(s.contains("three"), "{s}");
+    let i = spot(IN).unwrap();
+    assert!(i[0] + s.len() as f32 * hud::ADV * hud::SMALL + 8.0 <= l.out[0], "{s} runs into Out: {i:?} {:?}", l.out);
+}
+
 /// [draft] Several outputs: a machine whose works give two shows a second out slot (the chemical reactor's acid and lead,
 /// the crusher's gold and quartz), one with no such work none; a slot holding something always shows.
 #[test]
@@ -2979,11 +3007,7 @@ impl App {
         // the slots a crucible opens (ADR 0324): the arrow starts after the second input when it shows
         let j = spot(engine::furnace::IN3).or(spot(IN2)).unwrap_or(i);
         if spot(IN).is_some() {
-            head(p, i[0], i[1], match (spot(IN2), spot(MOULD)) {
-                (Some(_), Some(_)) => "In (two to alloy)",
-                (Some(_), None) => "In (two to mix)",
-                _ => "In",
-            });
+            head(p, i[0], i[1], in_head(spot(IN2).is_some(), spot(engine::furnace::IN3).is_some(), spot(MOULD).is_some()));
         }
         if let Some(m) = spot(MOULD) {
             head(p, m[0], m[1], "Mould");
