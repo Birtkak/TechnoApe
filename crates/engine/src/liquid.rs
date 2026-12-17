@@ -2791,7 +2791,9 @@ impl Liquids {
         self.held_heats().into_iter().map(|x| x.2).collect()
     }
     fn held_heats(&self) -> Vec<(Col, i32, u8, Therm)> {
-        let mut v: Vec<(Col, i32, u8, Therm)> = self.heat.iter().map(|(&a, &h)| (self.nodes[a as usize].col, self.nodes[a as usize].floor, self.nodes[a as usize].kind, h)).collect();
+        // (not a heat left on a node its fluid has left: `cool` drops it at the node's next turn, and a load, which gives heats only to
+        // nodes that hold some, would have put it on another node of the column: the soak's dams, 2026-12-17)
+        let mut v: Vec<(Col, i32, u8, Therm)> = self.heat.iter().filter(|(&a, _)| self.nodes[a as usize].water > 0).map(|(&a, &h)| (self.nodes[a as usize].col, self.nodes[a as usize].floor, self.nodes[a as usize].kind, h)).collect();
         v.sort_unstable_by_key(|x| (x.0, x.1, x.2));
         v
     }
