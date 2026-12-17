@@ -206,9 +206,16 @@ impl Server {
         self.boilers.boiled.get(&k).filter(|r| r.1 > 0).map(|r| r.2 as f64 / r.1 as f64)
     }
 
-    /// The share of the steel boiler at `k`'s steam its turbines were asked for at the last power step, 0 to 1 ([draft]).
+    /// The share of the steel boiler at `k`'s steam its turbines were asked for at the last power step, 0 to 1 ([draft]): each turns on
+    /// its part of the steam (`turbines_on`).
     fn turbines_take(&self, k: PileKey) -> f64 {
-        self.elec.turbines.iter().filter(|t| t.1 == k).map(|t| self.elec.asked(t.0)).sum::<f64>().min(1.0)
+        let on = self.elec.turbines.iter().filter(|t| t.1 == k);
+        (on.clone().map(|t| self.elec.asked(t.0)).sum::<f64>() / on.count().max(1) as f64).min(1.0)
+    }
+
+    /// How many steam turbines the formed steel boiler at `heart` has: they share its steam alike (the review of the turbine).
+    pub(super) fn turbines_on(&self, heart: Block) -> usize {
+        multiblocks::cells_of(&self.world, heart).into_iter().filter(|c| SHAFTS.of(self.world.block(*c)).is_none() && engine::power::MACHINES.of(self.world.block(*c)).is_some_and(|p| matches!(p.kind, engine::power::Kind::Dynamo { .. }))).count().max(1)
     }
 
     /// Every formed steel boiler's water and demand as everyone was last told them: for a joining client.

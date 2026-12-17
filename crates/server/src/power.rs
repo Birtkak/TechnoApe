@@ -272,7 +272,8 @@ impl Server {
                         if let Some(h) = boiler {
                             self.elec.turbines.push((key(b), key(h)));
                         }
-                        let d = boiler.map_or(self.shafts.drive(key(b)) as f64, |h| self.steam_boiled(key(h)).unwrap_or(0.0));
+                        // (its boiler's turbines share its steam alike: the review. shortcut: one on a wall two boilers share draws on the first only)
+                        let d = boiler.map_or(self.shafts.drive(key(b)) as f64, |h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64);
                         let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
                         let can = watts * if follows { d * d } else { d };
                         full += can;
