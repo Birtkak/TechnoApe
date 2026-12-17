@@ -625,22 +625,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     let mut lines: Vec<Vec<(String, [f32; 4])>> = Vec::new();
     let mut used = 0usize;
     for part in note.split(", ").filter(|s| !s.is_empty()) {
-        let lower = part.to_ascii_lowercase();
-        let c = if lower.starts_with("still needs") || lower.starts_with("needs") {
-            [1.0, 0.78, 0.38, 1.0]
-        } else if lower.starts_with("gives") || lower.starts_with("takes") || lower.starts_with("carries") {
-            [0.45, 0.82, 1.0, 1.0]
-        } else if lower.starts_with("steam") || lower.contains("bar") {
-            [0.78, 0.64, 1.0, 1.0]
-        } else if lower.starts_with("water") || lower.contains("full of water") {
-            [0.42, 0.82, 1.0, 1.0]
-        } else if lower.contains("°c") || lower.contains("temperature") {
-            [1.0, 0.66, 0.38, 1.0]
-        } else if lower.starts_with("hardness") || lower.starts_with("metal") || lower.starts_with("gives light") {
-            [0.72, 0.78, 0.84, 1.0]
-        } else {
-            [0.72, 0.9, 0.67, 1.0]
-        };
+        let c = note_colour(part);
         for line in wrap(part, cols) {
             let n = line.chars().count();
             if lines.last().is_some_and(|l| !l.is_empty()) && used + 3 + n > cols {
@@ -679,6 +664,20 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
             dx += text_width(part);
         }
+    }
+}
+
+/// A look-at reading's colour by its one-word label (the developer, 2026-12-18: one word a value, each kind its own colour).
+fn note_colour(part: &str) -> [f32; 4] {
+    match part.split(' ').next().unwrap_or("") {
+        "Needs" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
+        "Shaft" => [0.95, 0.78, 0.45, 1.0],
+        "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
+        "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],
+        "Grows" | "Lives" => [0.6, 0.85, 0.75, 1.0],
+        "Water" | "Depth" => [0.42, 0.82, 1.0, 1.0],
+        "Heat" => [1.0, 0.55, 0.35, 1.0],
+        _ => [0.72, 0.9, 0.67, 1.0],
     }
 }
 
@@ -2469,13 +2468,13 @@ pub(crate) mod tests {
     #[test]
     fn the_looked_at_block_is_named_in_the_middle_with_its_colour() {
         let mut p = Paint::new(1920.0, 1080.0);
-        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], None, "metal", 10.0);
+        looking_at(&mut p, "Copper", [0.8, 0.5, 0.2], [0.4, 0.2, 0.1], 0, [None; 2], None, "Ripe", 10.0);
         // its cube: texels in tones of its colour (red over green over blue, as copper is)
         let swatch = p.out.iter().find(|r| r.glyph == 0 && r.colour[0] > r.colour[1] && r.colour[1] > r.colour[2] && r.colour[0] > 0.5).expect("the block's colour");
         assert!(swatch.xy[0] < 0.0 && swatch.xy[3] > 0.9, "left of the middle, at the top");
         // the name and the note, a glyph and its shadow per letter
         let glyphs = p.out.iter().filter(|r| r.glyph != 0).count();
-        assert_eq!(glyphs, 2 * ("Copper".len() + "metal".len()));
+        assert_eq!(glyphs, 2 * ("Copper".len() + "Ripe".len()));
         let (l, r) = p.out.iter().fold((1f32, -1f32), |a, q| (a.0.min(q.xy[0]), a.1.max(q.xy[2])));
         assert!((l + r).abs() < 0.01, "centred: {l} {r}");
     }
@@ -2689,7 +2688,7 @@ pub(crate) mod tests {
     #[test]
     fn a_long_look_at_note_stays_on_the_screen() {
         let mut p = Paint::new(1280.0, 720.0);
-        let note = "Gives up to 3000 W by shaft, steam at 0 bar, no safety valve: bursts at 20 bar, no intake, held back by its fire, -9.3 °C, hardness 4, pick";
+        let note = "Shaft +3000 W, Steam 12 bar, Bursts 20 bar, Water 60%, Limit demand 20%, Heat 180 °C, Needs 26 boiler casing, Blocked 1, Flow 2100/1800 W, Loss 84 W, Smoking";
         looking_at(&mut p, "steel boiler", [0.5; 3], [0.4; 3], 0, [None; 2], None, note, 100.0);
         let (lo, hi) = p.out.iter().fold((f32::MAX, f32::MIN), |a, r| (a.0.min(r.xy[0]), a.1.max(r.xy[2])));
         assert!(lo >= -1.0 && hi <= 1.0, "the panel spans {lo} to {hi}");
