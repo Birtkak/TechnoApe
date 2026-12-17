@@ -704,6 +704,7 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons) = (&self.flying, &self.balloons);

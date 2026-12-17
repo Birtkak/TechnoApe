@@ -175,6 +175,8 @@ impl Server {
             carts_sent: Vec::new(),
             lifts: Vec::new(),
             balloons: Vec::new(),
+            grav: Default::default(),
+            grav_wait: Default::default(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),
@@ -403,6 +405,8 @@ impl Server {
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
+        // balloons in flight fly on, waiting for their riders to come back aboard
+        s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight)| balloons::Balloon::saved(body, flight)).collect();
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -595,6 +599,7 @@ impl Server {
             charge: self.charges(),
             cable_heat: self.cable_heats(),
             pipe_heat: self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| (c.0, self.pipes.net.heat(c.0).unwrap_or(0))).collect(),
+            balloons: self.balloons.iter().map(|b| (b.body, b.flight)).collect(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

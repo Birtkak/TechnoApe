@@ -541,10 +541,9 @@ impl Server {
         let name = BLOCKS.get(self.world.block(at)).map(|d| d.name.as_str());
         if name == Some(engine::gravimeter::NAME) {
             let c = &self.clients[i];
-            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                let p = self.world.block_centre(at);
-                let line = engine::gravimeter::read(&self.world, at).line(p - self.world.bodies[at.body as usize].centre, phys::up(&self.world, p));
-                c.link.send(ToClient::Chat(line));
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH && !self.grav_wait.contains(&(c.player.id, at)) {
+                // answered in `gravimeters`, once its columns are in
+                self.grav_wait.push_back((c.player.id, at));
             }
             return;
         }

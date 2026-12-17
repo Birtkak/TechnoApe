@@ -668,6 +668,10 @@ pub struct Server {
     lifts: Vec<lifts::Lift>,
     /// The balloons flying ([draft], `balloons`).
     balloons: Vec<balloons::Balloon>,
+    /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
+    /// filled a tick's share at a time ([draft], `engine::gravimeter`).
+    grav: engine::gravimeter::Cache,
+    grav_wait: std::collections::VecDeque<(u32, Block)>,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,
