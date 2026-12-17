@@ -2369,7 +2369,7 @@ boil off when warm, for cold and for the Space age's oxidiser. Decision:
 Alternatives rejected: liquids taken from the coarse air grid (it keeps no gases by kind); a fixed boil-off clock (not by heat).
 Open: pipes carry no cryogenic fluid; a poured liquid does not boil; no quench yet; liquid argon has no use yet.
 
-### Bare wire leaks, the multimeter reads, refined copper conducts [draft, 2026-12-17]
+### Bare wire leaks, the multimeter reads, refined copper conducts [0512, 2026-12-17]
 Context: Electric age steps 2 and 6 (progression.md), picked by the developer 2026-12-17. Decision:
 - `bare wire` (1300): three copper wire laid bare make three; 1.5 mm2, 4.8 kW (bare in free air sheds heat better than the
   coated cable's 3.6 kW). Power rows may say `bare = true` (it and the `bus bar`). A bare cell wet now leaks to ground at the one
