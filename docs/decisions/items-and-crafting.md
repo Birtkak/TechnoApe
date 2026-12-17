@@ -2113,6 +2113,20 @@ Following the developer's calls of 0488, in data. Defaults (taste unless real is
   wafer with either a gold nugget or an aluminium wire (real: most chips of the 1970s were bonded with aluminium).
 Left as it is: the roasted galena's lead, until works give several outputs (0488).
 
+### Optional Electric-age comforts: floodlight, fridge, electric oven [draft, 2026-12-18]
+Optional pages, off the main path; amounts for play (0490). Defaults (taste):
+- `floodlight` (849, its `lit` and `dim` states 850 and 851): a `use` of 500 W, dark, dim or lit by its share as the electric
+  lamp (0442), its light [3.6, 3.4, 3.0] to the lamp's [1.0, 0.92, 0.80]. A block's light has no direction in data, so it is a
+  brighter all-round lamp until light can be aimed (code). `["AAA", "AGA", "AWA"]`: aluminium plate, glass, copper wire.
+- `fridge` (852): a chest's window and a `use` of 150 W. A `use` that is no furnace, motor or drill draws its watts always while
+  on a network (the lamp's rule, `server::power`), so it draws all the time and keeps items; spoilage comes later (the
+  developer). `["SSS", "SMS", "SPS"]`: steel plate, an electric motor, copper pipe.
+- `electric oven` (853): a `powered` furnace to 300 C at 2000 W, drawn while it has work; the cooking fire's works (meat and
+  fish at 150 C) and any fire's up to 300 C (the latex's rubber), no fuel; no crucible. `["SSS", "WGW", "SSS"]`: steel plate,
+  copper wire, glass.
+- No electric pump: the pump moves water by its shaft's drive alone (`server::boilers::pumps`), so a `use` row would draw and
+  do nothing, and a block of its own needs that code too. Today an electric motor beside the pump turns it by wire (0484).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

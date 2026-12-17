@@ -838,6 +838,36 @@ main = true
 at = [9, 1]
 
 [[entry]]
+name = "floodlight"
+age = "electric"
+title = "Floodlight"
+question = "One lamp lights a room. What lights a yard?"
+text = "Wire a floodlight: it draws 500 W and lights far more than a lamp. It dims when the network is short."
+known_by = ["have:floodlight"]
+group = "power"
+at = [0, 4]
+
+[[entry]]
+name = "fridge"
+age = "electric"
+title = "Fridge"
+question = "Could a box stay cold with the sun on it?"
+text = "Wire a fridge and store items in it like a chest. It draws 150 W as long as it is on a network."
+known_by = ["have:fridge"]
+group = "food"
+at = [1, 4]
+
+[[entry]]
+name = "electric-oven"
+age = "electric"
+title = "Electric oven"
+question = "Cooking without a fire to feed?"
+text = "Wire an electric oven (2000 W). It heats to 300 C on its power share and cooks meat and fish with no fuel."
+known_by = ["have:electric oven"]
+group = "food"
+at = [2, 4]
+
+[[entry]]
 name = "space-suit"
 age = "space"
 title = "Space suit"
