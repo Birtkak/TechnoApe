@@ -2703,3 +2703,44 @@ fn a_dry_boiler_takes_no_water_into_a_bucket_that_holds_a_fluid() {
         assert_eq!(s.thirsty(pump, &[-a]).is_some(), !holds, "a bucket holding a fluid: {holds}");
     }
 }
+
+/// [draft] The lift's power: standing it draws only a standby trickle and is lit while its network can give power; it draws
+/// its 3 kW while it rides (a column of flywheels beside its shaft keeps it on the network all the way up).
+#[test]
+fn a_lift_draws_its_three_kilowatts_only_while_it_rides() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    for k in 0..10 {
+        for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            s.world.set_block(at(i, j, k), 0);
+        }
+    }
+    s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+    s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+    let lift = at(0, 0, 0);
+    let mut put = vec![(lift, BLOCKS.id("lift"))];
+    put.extend((0..5).map(|k| (at(-1, 0, k), BLOCKS.id("electric flywheel"))));
+    for &(b, m) in &put {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&put);
+    s.restore_charges(&put[1..].iter().map(|p| (p.0, 9.0e6)).collect::<Vec<_>>());
+    let used0 = s.power_ledger().used;
+    wait(&mut s, 4.0);
+    let idle = s.power_ledger().used - used0;
+    assert_eq!(s.world.block(lift), BLOCKS.id("lift lit"), "lit on a charged network");
+    assert!(idle < 3000.0, "standing it draws a trickle: {idle} J in 4 s");
+    let up = phys::up(&s.world, s.world.block_centre(lift));
+    let p = s.world.block_centre(lift) + up * 0.5;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    l[0].send(ToServer::Use(lift));
+    let used1 = s.power_ledger().used;
+    for _ in 0..40 {
+        s.tick();
+        l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 1] });
+    }
+    let rode = s.power_ledger().used - used1;
+    assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))), "it rode up");
+    assert!(rode > 3000.0, "riding it draws its 3 kW: {rode} J over the ride");
+}
