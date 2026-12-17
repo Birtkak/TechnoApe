@@ -2433,3 +2433,34 @@ fn a_sorter_sorts_a_stack_that_crossed_its_middle_between_two_looks() {
     s.conveyors();
     assert_eq!(s.chests.get(&key(at(2, 1))).map(|c| count(c, "planks")), Some(1), "aside");
 }
+
+/// [draft] Several inputs and outputs: a chute under a crusher takes from its second out slot as from its first, and a
+/// chute over a crucible's fire fills its second input with what mixes with the first (tin beside copper: bronze), but
+/// nothing that would stall it.
+#[test]
+fn chutes_take_from_every_output_and_fill_every_input() {
+    let (mut s, _links) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, dz), ..air };
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let edits = [(at(0, 0), BLOCKS.id("chest")), (at(0, 1), BLOCKS.id("chute")), (at(0, 2), BLOCKS.id("crusher")), (at(3, 0), BLOCKS.id("campfire")), (at(3, 1), BLOCKS.id("chute")), (at(3, 2), BLOCKS.id("chest"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_chutes(&edits);
+    let mut crusher = Furnace::default();
+    crusher.slots[engine::furnace::OUT2] = Some(Stack::new(id("quartz"), 4));
+    s.furnaces.insert(key(at(0, 2)), crusher);
+    let mut fire = Furnace::default();
+    fire.slots[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
+    fire.slots[IN] = Some(Stack::new(id("copper ingot"), 3));
+    s.furnaces.insert(key(at(3, 0)), fire);
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    (chest[0], chest[1]) = (Some(Stack::new(id("copper gravel"), 1)), Some(Stack::new(id("tin ingot"), 1)));
+    s.chests.insert(key(at(3, 2)), chest);
+    wait(&mut s, 10.0);
+    assert_eq!(count(&s.chests.get(&key(at(0, 0))).cloned().unwrap_or_default(), "quartz"), 4, "the crusher {:?}", s.furnaces.get(&key(at(0, 2))));
+    let f = s.furnaces.get(&key(at(3, 0))).cloned().unwrap_or_default();
+    assert_eq!((f.slots[engine::furnace::IN2], f.slots[engine::furnace::IN3]), (Some(Stack::new(id("tin ingot"), 1)), None), "{f:?}");
+    assert_eq!(count(&s.chests.get(&key(at(3, 2))).cloned().unwrap_or_default(), "copper gravel"), 1, "copper gravel would stall the bronze");
+}
