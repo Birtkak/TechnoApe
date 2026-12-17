@@ -394,8 +394,13 @@ fn model_cracked(i: FxOut) -> bool {
 fn fs_model(i: FxOut) -> GOut {
     let own = i.a & 0x7fffffffu;
     if (own > 0u) { skip_proxy = PROXY_INST + own - 1u; }
-    let l = light(i.rel, normalize(i.normal), i.body);
-    var o = fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l);
+    let n = normalize(i.normal);
+    let l = light(i.rel, n, i.body);
+    // a warm fill on the side away from the sun, as the ground throws back (the developer, 2026-12-17: an ape's shaded
+    // front was a cold flat blue); by day only, a fifth of the sun's at most
+    let sd = normalize(g.sun_pos.xyz - i.rel);
+    let fill = sun_on(i.body) * l.day * 0.2 * (1.0 - max(dot(n, sd), 0.0));
+    var o = fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l + fill);
     o.gbuf.y |= i.a >> 31u;
     return o;
 }
