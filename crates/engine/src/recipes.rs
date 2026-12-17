@@ -676,6 +676,10 @@ impl Recipes {
         if !three && (0..CRAFT).any(|k| !items::in_two(k) && g[k].is_some()) {
             return None;
         }
+        // a bucket kind holding a fluid in its payload is no empty bucket ([draft]; `make` refuses any partly used stack too)
+        if slots.iter().skip(CRAFT_AT).take(CRAFT).flatten().any(|st| ITEMS.get(st.item).is_some_and(|d| d.melts.is_some()) && ITEMS.held_fluid(*st).is_some()) {
+            return None;
+        }
         self.rows.iter().find(|r| (three || !r.bench()) && r.fits(&g))
     }
 }
@@ -754,6 +758,28 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// [draft] A bucket holding a fluid in its payload is no empty bucket to a grid recipe (the portable boiler's pail): the
+    /// recipe shows as not matched and makes nothing, so the fluid is not lost unbooked; an empty one makes it.
+    #[test]
+    fn a_full_bucket_is_no_empty_one_to_a_recipe() {
+        let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+        let mut slots: Vec<Slot> = vec![None; CRAFT_AT + CRAFT];
+        let at = |r: usize, c: usize| CRAFT_AT + r * 3 + c;
+        for k in [at(0, 1), at(1, 0), at(1, 2)] {
+            slots[k] = Some(Stack::new(id("bronze ingot"), 1));
+        }
+        for c in 0..3 {
+            slots[at(2, c)] = Some(Stack::new(id("stone"), 1));
+        }
+        slots[at(1, 1)] = Some(Stack { payload: items::bucket_payload(lava, 100, 1150.0), ..Stack::new(id("bucket"), 1) });
+        assert_eq!(RECIPES.matched(&slots, true).map(|r| ITEMS.name(r.out.0)), None, "a bucket of lava");
+        let before = slots.clone();
+        let r = RECIPES.making(id("portable boiler")).unwrap();
+        assert_eq!((make(&mut slots, r, 1).0, slots == before), (0, true));
+        slots[at(1, 1)] = Some(Stack::new(id("bucket"), 1));
+        assert_eq!(RECIPES.matched(&slots, true).map(|r| ITEMS.name(r.out.0)), Some("portable boiler"), "an empty one");
     }
 
     /// A grid of 9 cells from rows of item names ("" empty).
