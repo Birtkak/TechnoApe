@@ -399,7 +399,12 @@ fn fs_model(i: FxOut) -> GOut {
     // a warm fill on the side away from the sun, as the ground throws back (the developer, 2026-12-17: an ape's shaded
     // front was a cold flat blue); by day only, a fifth of the sun's at most
     let sd = normalize(g.sun_pos.xyz - i.rel);
-    let fill = sun_on(i.body) * l.day * 0.2 * (1.0 - max(dot(n, sd), 0.0));
+    let away = 1.0 - max(dot(n, sd), 0.0);
+    // only where the sun reaches the spot (one ray, the face turned to it): none in a cave, under a roof or behind a cliff
+    var fill = vec3f(0.0);
+    if (l.day > 0.0 && away > 0.0) {
+        fill = sun_on(i.body) * l.day * 0.2 * away * sun_seen(i.rel, sd, sd, g.sun_pos.w / length(g.sun_pos.xyz - i.rel), i.body);
+    }
     var o = fx_out(i, unpack4x8unorm(i.b).rgb * select(1.0, 0.3, model_cracked(i)), l.l + fill);
     o.gbuf.y |= i.a >> 31u;
     return o;

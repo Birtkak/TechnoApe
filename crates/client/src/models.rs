@@ -361,6 +361,8 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         &[("shin_l", 0.0, 0.45), ("shin_r", 0.0, 0.45)],
     ];
     let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
+    // (which of them are trims, not shells: their planes kept apart by a step of their own)
+    let mut trimmed: Vec<std::ops::Range<usize>> = Vec::new();
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
@@ -419,16 +421,59 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
                 add.push((pi, engine::models::Bx { at, size, turn: b.turn, uv: [0, 0] }, cloth, stuff));
             }
         }
+        let from = add.len();
         trims(&model, k, stuff, cloth, &mut add);
+        trimmed.push(from..add.len());
     }
     if add.is_empty() {
         return None;
     }
     // pieces flush with each other (the upper arms and the chest, the two thighs) would share their planes and flicker:
-    // each a hair off the last, about half a pixel in all
-    // (trims too: a left and a right knee plate meet; with them half a pixel at most)
-    for (k, (_, b, _, _)) in add.iter_mut().enumerate() {
-        b.at = b.at.map(|v| v + (k + 1) as f32 * 0.0117);
+    // each shell a hair further out than the last, counted over the whole outfit (a shirt's meets the trousers'); the trims (a
+    // left and a right knee plate meet) a hair the other way, counted afresh for each piece, so none meets a shell. Neither
+    // goes past a sixth of a pixel: counted over every box, a full set and a jetpack drifted half a pixel off the body
+    let mut shells = 0;
+    for (j, (_, b, _, _)) in add.iter_mut().enumerate() {
+        let off = match trimmed.iter().find(|r| r.contains(&j)) {
+            Some(r) => -0.012 * (j - r.start + 1) as f32,
+            None => {
+                shells += 1;
+                shells as f32 * 0.0117
+            }
+        };
+        b.at = b.at.map(|v| v + off);
+    }
+    // and what still meets another face of its part in one plane by chance (a jetpack's band and a mandrill's shirt), a
+    // hair further on that axis, a few rounds at most
+    for _ in 0..4 {
+        let mut moved = false;
+        for j in 0..add.len() {
+            let (pi, bj) = (add[j].0, add[j].1.clone());
+            if bj.turn != [0.0; 3] {
+                continue;
+            }
+            let span = |b: &engine::models::Bx| (b.at, std::array::from_fn::<f32, 3, _>(|i| b.at[i] + b.size[i] as f32));
+            let (lo, hi) = span(&bj);
+            let others = model.parts[pi].boxes.iter().chain(add[..j].iter().filter(|a| a.0 == pi).map(|a| &a.1)).filter(|b| b.turn == [0.0; 3]);
+            let mut nudge = [0.0f32; 3];
+            for o in others {
+                let (ol, oh) = span(o);
+                for ax in 0..3 {
+                    let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
+                    let over = (hi[u].min(oh[u]) - lo[u].max(ol[u])).min(hi[v].min(oh[v]) - lo[v].max(ol[v]));
+                    if over > 0.05 && ((lo[ax] - ol[ax]).abs() < 0.02 || (hi[ax] - oh[ax]).abs() < 0.02) {
+                        nudge[ax] = 0.023;
+                    }
+                }
+            }
+            if nudge != [0.0; 3] {
+                add[j].1.at = std::array::from_fn(|i| add[j].1.at[i] + nudge[i]);
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
     }
     // each new box's net in a strip of its own under the look's painting
     let w = paint.w.max(add.iter().map(|(_, b, _, _)| 2 * (b.size[0] + b.size[2])).max().unwrap_or(0));

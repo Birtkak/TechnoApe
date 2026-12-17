@@ -1267,11 +1267,13 @@ The developer's call ("add a helmet/boots slot for armour actually, and have the
   soles. Each is sized from the look's own part boxes, so a gorilla's belt goes round a gorilla; nothing down the front where a box
   stands out of it (an orangutan's belly). Every face is shaded through a ramp from a cool shadow to a warm light; metal with a shine
   and a lit upper edge, leather stitched down its front's large panels, fibre with soft folds. The items' own models are unchanged.
-- **Models get a warm fill** on the side away from the sun, a fifth of its light at most by day (`fs_model`): a figure's shaded front
-  was a flat cold blue under the sky's light alone.
+- **Models get a warm fill** on the side away from the sun, a fifth of its light at most by day and only where one ray finds the sun
+  (`fs_model`; none in a cave or under a roof): a figure's shaded front was a flat cold blue under the sky's light alone. Not yet
+  told apart in orbit, where nothing throws it back.
 - **The inventory draws rather than writes** ("everything in the inventory icons instead of text"): the headings (clothes, armour,
-  pack and its slots, hand, hotbar, the ground, the crafting grid) are cyan outlines; warmth, armour, health and hunger an outline and
-  a number each; no pack worn a large faint pack; the mouse's hints behind a mouse outline at the panel's foot, shown on hover. The
+  pack and its slots, hand, hotbar, the ground, the crafting grid) are cyan outlines; the body's temperature (a red thermometer, the number
+  coloured by the core sign's level, icy to hot), armour (an iron-grey shield), health and hunger an outline and a number each, in
+  one column right of the hand and the pack; the clothes' warmth by their heading; no pack worn a large faint pack; the mouse's hints behind a mouse outline at the panel's foot, shown on hover. The
   offhand sits left of the pack under the clothes. Creative's category names and the block windows' headings stay written.
 Replaces: 0479's shared cap and boots slots, the pack at the top of the right column; 0402's banded worn copper; the written
 headings, stats and hints of the inventory.

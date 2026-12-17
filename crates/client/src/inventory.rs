@@ -2251,26 +2251,31 @@ impl App {
             // right of the offhand in creative
             let a = l.ape;
             head_icon(p, a[0], a[1], SHIRT);
+            // the warmth the clothes keep, beside their heading
+            p.text_px(a[0] + 26.0, a[1] - 18.0, &format!("+{:.1}°C", items::warmth(&self.inv) + 0.0), [0.55, 0.8, 1.0, 0.85], small);
             head_icon(p, a[0] + a[2] - 20.0, a[1], PLATE);
-            let (w, arm) = (items::warmth(&self.inv), items::armour(&self.inv));
+            let arm = items::armour(&self.inv);
             let dim = [0.55, 0.62, 0.7, 0.6];
-            // each an outline and its number: warmth, armour, health, hunger
+            // each an outline and its number: the body's temperature (a red thermometer, the number in the core sign's level's colour:
+            // icy, cold, well, warm, hot; the clothes' warmth by their heading), armour (an iron-grey shield), health, hunger (the
+            // developer, 2026-12-17)
+            let core = self.core.0 as f32 / 10.0;
+            let temp = [[0.45, 0.75, 1.0, 1.0], [0.62, 0.85, 1.0, 1.0], [0.88, 0.9, 0.92, 1.0], [1.0, 0.72, 0.3, 1.0], [1.0, 0.32, 0.25, 1.0]][hud::core_level(core)];
+            let red = [0.95, 0.28, 0.24, 1.0];
             let mut lines = vec![
-                (WARM, format!("+{:.1}°C", w + 0.0), if w > 0.0 { [0.55, 0.8, 1.0, 1.0] } else { dim }),
-                (SHIELD, format!("{:.0}%", arm * 100.0 + 0.0), if arm > 0.0 { [0.95, 0.68, 0.42, 1.0] } else { dim }),
+                (WARM, red, format!("{core:.1}°C"), temp),
+                (SHIELD, [0.62, 0.65, 0.7, 1.0], format!("{:.0}%", arm * 100.0 + 0.0), if arm > 0.0 { [0.95, 0.68, 0.42, 1.0] } else { dim }),
             ];
             if self.screen() == Screen::Inventory {
                 let max = engine::vitals::MAX;
-                lines.extend([(HEART, format!("{}/{max}", self.vitals.0), hud::HEALTH), (FOOD, format!("{}/{max}", self.vitals.1), hud::HUNGER)]);
+                lines.extend([(HEART, hud::HEALTH, format!("{}/{max}", self.vitals.0), hud::HEALTH), (FOOD, hud::HUNGER, format!("{}/{max}", self.vitals.1), hud::HUNGER)]);
             }
-            // (right of the offhand and the pack in the inventory, below the pack's grid; under them in creative)
-            let (x, y) = if self.screen() == Screen::Creative { (a[0], a[1] + a[3] + 30.0 + SIZE + 14.0) } else { (a[0] + 2.0 * (SIZE + GAP) + 10.0, a[1] + a[3] + 26.0) };
-            // (in the inventory two columns, Health and Hunger right of Warmth and Armour, clear of the hotbar under them)
-            let two = self.screen() == Screen::Inventory;
-            for (k, (g, t, c)) in lines.iter().enumerate() {
-                let (col, row) = if two { (k / 2, k % 2) } else { (0, k) };
-                let (gx, gy) = (x + col as f32 * 130.0, y + 22.0 * row as f32);
-                glyph(p, gx, gy - 1.0, *g, *c, 2.0);
+            // (in the inventory one column right of the offhand and the pack, left of the pack's rows, which a large pack takes down
+            // beside it; under them in creative)
+            let (x, y, step) = if self.screen() == Screen::Creative { (a[0], a[1] + a[3] + 30.0 + SIZE + 14.0, 22.0) } else { (a[0] + 2.0 * (SIZE + GAP) + 4.0, a[1] + a[3] + 22.0, 19.0) };
+            for (k, (g, gc, t, c)) in lines.iter().enumerate() {
+                let (gx, gy) = (x, y + step * k as f32);
+                glyph(p, gx, gy - 1.0, *g, *gc, 2.0);
                 p.text_px(gx + 26.0, gy, t, *c, small);
             }
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
