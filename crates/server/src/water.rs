@@ -473,17 +473,8 @@ impl Server {
                 let fluids = engine::fluids::FLUIDS.now();
                 let f = fluids.get(kind);
                 let Some(full) = ITEMS.filled(empty, &f.name) else {
-                    // hotter than its metal melts at ([draft]): the bucket melts, what it held with it; the fluid stays
-                    // shortcut: the fluid's pour heat, not the heat where it lies; read the cell's heat when a cooled melt should be scooped
-                    let (was, st) = (held.unwrap().id, c.slots[k].unwrap());
-                    c.slots[k] = None;
-                    c.inv_dirty = true;
-                    *self.item_made.entry(was).or_default() -= 1;
-                    *self.matter_out.entry("melted").or_default() += engine::recipes::mass(was);
-                    if ITEMS.get(was).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == "water") {
-                        self.removed += st.payload as i64;
-                    }
-                    c.link.send(ToClient::Chat(format!("the {} melted in the {}", ITEMS.name(empty), f.name)));
+                    let why = if f.heat.as_ref().is_some_and(|h| h.pour >= melts) { "would melt in" } else { "does not hold" };
+                    c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
                     return false;
                 };
                 // a part full bucket of another fluid takes none of this one

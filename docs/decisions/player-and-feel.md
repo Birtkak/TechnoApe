@@ -1247,20 +1247,6 @@ a full bucket, a spectator). A pour that falls (water let go high up) lands afte
 booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
 Replaces: 0217's right click that poured a full bucket.
 
-### A bucket takes any liquid; too hot, it melts; a steel bucket [draft, 2026-12-18]
-The developer's call: every bucket (an item row with `melts`) scoops any fluid of data/fluids.toml poured under that heat. Each such
-full bucket is an item made at load, "<bucket> of <fluid>" (a bucket of molten tin, a steel bucket of lava), unless a row of
-data/items.toml gives it (the water bucket, kept with its recipes and saves); the units it holds are its payload as before.
-Scooping a fluid at or over the bucket's `melts` destroys the bucket and what it held (booked: items, matter, water), the fluid
-stays, and chat says "the bucket melted in the lava". The steel bucket: three steel plates at the workbench, `melts` = 1480 C
-(steel's freeze in data/fluids.toml). So the copper bucket (1085 C) carries water, oil, molten tin, lead, aluminium and bronze;
-the steel one those and lava and molten copper; neither molten iron, iron-nickel or steel (1560 C and over). A full bucket of any
-fluid is drawn as its bucket's water bucket (no tint yet).
-Alternatives rejected: the fluid's kind in the payload beside its units (one item a bucket): every recipe, the boiler and the
-ledgers name the full bucket by its item, so an item per fluid keeps all of them unchanged.
-Replaces: 0217's refusal of a fluid too hot for the bucket.
-Open: a fluid's heat where it lies rather than its pour heat; a tint of the fluid's colour; an effect when a bucket melts.
-
 ### Clothes and armour round the ape: armour in slots of its own, cold through metal [0479, 2026-12-17]
 The developer's call (from a picture of another game's character screen, "the layout, not its look: we keep techy stuff"):
 - The ape stands in the middle of its panel with what it wears in a column at each side: down the left the cap, shirt, trousers and

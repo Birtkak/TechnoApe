@@ -2750,7 +2750,7 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
 /// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
 /// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
-/// melts in lava (copper melts at 1085 C, lava pours at 1150 C) while a steel one carries it ([draft]).
+/// refuses lava (copper melts at 1085 C, lava pours at 1150 C).
 #[test]
 fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     let (mut s, links) = server_with(1);
@@ -2848,28 +2848,8 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 8, ok: false }), "{got:?}");
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melted"))), "{got:?}");
-    // ([draft] any liquid: lava is hotter than copper melts, so the copper bucket is gone and the lava stays)
-    assert_eq!(hand(&s), None, "the copper bucket melted in the lava");
-    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, &s.world.sky, s.world.time);
-    assert_eq!(s.world.water.kind_at(&g, col, lava_at.pos.z as f64 + 0.5), Some(lava), "the lava stays");
-    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // a steel bucket (steel melts at 1480 C) takes it, as a bucket of lava, and pours it back
-    l.send(ToServer::Chat("/give steel_bucket 1".into()));
-    s.tick();
-    l.send(ToServer::Bucket { seq: 80, at: lava_at, fill: true });
-    s.tick();
-    assert!(drain(l).contains(&ToClient::Done { seq: 80, ok: true }));
-    assert_eq!(hand(&s).map(|i| ITEMS.name(i)), Some("steel bucket of lava"));
-    l.send(ToServer::Bucket { seq: 81, at: lava_at, fill: false });
-    s.tick();
-    assert!(drain(l).contains(&ToClient::Done { seq: 81, ok: true }));
-    assert_eq!(hand(&s).map(|i| ITEMS.name(i)), Some("steel bucket"));
-    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    let k = s.clients[0].hand as usize;
-    s.clients[0].slots[k] = Some(Stack::new(bucket, 1));
-    *s.item_made.entry(ITEMS.named("steel bucket").unwrap()).or_default() -= 1;
-    *s.item_made.entry(bucket).or_default() += 1;
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melt"))), "{got:?}");
+    assert_eq!(hand(&s), Some(bucket));
     // a full one thrown onto creative's grid: its water is booked as removed, the ledger holds (the review)
     l.send(ToServer::Bucket { seq: 9, at: pit, fill: true });
     s.tick();
