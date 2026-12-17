@@ -1238,7 +1238,24 @@ a full bucket, a spectator). A pour that falls (water let go high up) lands afte
 booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
 Replaces: 0217's right click that poured a full bucket.
 
+### Clothes and armour round the ape: armour in slots of its own, cold through metal [0479, 2026-12-17]
+The developer's call (from a picture of another game's character screen, "the layout, not its look: we keep techy stuff"):
+- The ape stands in the middle of its panel with what it wears in a column at each side: down the left the cap, shirt, trousers and
+  boots (`head`, `chest`, `legs`, `feet`); down the right the pack, then a chest plate and leggings level with the shirt and trousers.
+  An empty one shows a faint cyan outline of what goes in it. Under the panel: warmth and armour, and in the inventory health and hunger.
+  Creative's screen has the same panel, the offhand under it.
+- **Armour has two slots of its own** (`chest armour`, `legs armour`), worn over the shirt and trousers; the cap's and the boots'
+  slots are shared, a helmet or copper boots go there. Seen by others the armour hides what is under it. The slots come after the
+  offhand (`items::ARMOUR_AT`), so a save of before keeps its offhand; a chest plate or leggings it wore in the clothes' slot moves
+  to its own when loaded. Protocol 0x7A_0015.
+- **Metal keeps little cold off**: the copper set warms 0.5, 1, 0.5 and 0.5 C (was as warm as leather, 2, 5, 3, 2); the cloth under
+  it does the warming. Its armour is as before.
+Alternatives rejected: armour and clothes in one slot each (the old way); metal that makes the cold worse (a sign change in warmth).
+Replaces: 0298's four worn slots in a 2 x 2 under the ape; 0402's copper armour as warm as leather.
+
 ## No longer holds
+- 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
+  the ape, little warmth (0479).
 
 - 0239's diorama at 3 UI pixels a pixel, drawn on the frame thread and handed to the UI as rects: drawn on a worker at the window's
   pixels (0453).
