@@ -454,15 +454,14 @@ const MOON_NIGHT_GAIN: f32 = 4.5;
 const MOON_DAY_GAIN: f32 = 1.6;
 // the gain on the sunlight on `body` as the camera sees it: MOON_NIGHT_GAIN on the moon from inside another
 // body's air at night, MOON_DAY_GAIN by day, faded between with the dusk; 1 from space and standing on the moon.
-// Through a telescope (the view 3.5 to 8 times narrower than a plain 70 degree one, past C's 3x, faded) the day's at night too: the eye looks
+// Through a telescope (zoomed 3.5 to 8 times, past C's 3x, faded) the day's at night too: the eye looks
 // at her alone, her disc fills the view, and the gain that finds a small moon in the night sky washed her regolith out white
-// ([draft] the star telescope). The narrowness from the projection: its y row's length is 1 / tan(half the fov).
+// ([draft] the star telescope). The fade is the client's, from its zoom (`g.sway.w`, frame.rs): read from the
+// projection here, the sun's shadows went from the land (the gate's corner view, 2026-12-17).
 fn moon_gain(body: u32) -> f32 {
     if (body != u32(g.moon_col.w) || body == u32(g.sun_col.w)) { return 1.0; }
     let night = 1.0 - smoothstep(-0.1, 0.05, g.stars[1].w);
-    let f = length(vec3f(g.view_proj[0][1], g.view_proj[1][1], g.view_proj[2][1]));
-    let tele = smoothstep(5.0, 11.0, f);
-    return mix(1.0, mix(mix(MOON_DAY_GAIN, MOON_NIGHT_GAIN, night), MOON_DAY_GAIN, tele), g.stars[0].w);
+    return mix(1.0, mix(mix(MOON_DAY_GAIN, MOON_NIGHT_GAIN, night), MOON_DAY_GAIN, g.sway.w), g.stars[0].w);
 }
 
 // where a shadow ray from o aims at lamp lp: the point of its block nearest o, 2 cm out from the faces o is

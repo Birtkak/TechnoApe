@@ -1737,7 +1737,8 @@ impl App {
                 [wind.x, wind.y, wind.z, PLANTS_FAR[self.vegetation()]]
             },
             // the plants' wind map (ADR 0157), as the sway's watcher last gave it
-            sway: gpu.sway,
+            // (w: a telescope's zoom, 3.5x to 8x, fades the moon's night gain to the day's, `moon_gain`)
+            sway: [gpu.sway[0], gpu.sway[1], gpu.sway[2], ((self.zoom as f32 - 3.5) / 4.5).clamp(0.0, 1.0)],
             far: [[0.0; 4]; MAX_BODIES],
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
