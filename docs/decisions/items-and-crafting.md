@@ -783,7 +783,7 @@ tin melt a campfire does); clicking an item in creative's list opening the windo
 scrolling the favourites (shortcut: as many as fit are shown, the rest kept).
 Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station "the first furnace hot enough".
 
-### The lift [draft, 2026-12-18]
+### The lift [0496, 2026-12-18]
 The `lift` (block 884; `lift lit` 885 while powered; the draft `lift` model): a car floor at the foot of a shaft of free cells. The place
 button on it, powered, holds the ape standing on its floor (a chair's seat, `ToClient::Seat` each tick; `phys::seat_eye` gives a lift
 the standing eye, and the server's seated step keeps a lift's rider as a chair's) and carries it at 2 m/s to the next stop
