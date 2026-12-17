@@ -596,6 +596,14 @@ nothing (`hrr` 0) is no flame to the rays.
   1.6 m 21.1 / 37.0 (never harmed), 4 m 11.5 / 37.0. A burning log (`fire::HRR`, unchanged), air 10 C, ten minutes:
   1 m 148 C and 2 m 63 C felt, both deadly; 4 m 23 C and 8 m 10 C, harmless.
 
+### The look-at panel: one word a value, live readings only, coloured by kind [0501, 2026-12-18]
+The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
+Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
+`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`, `Grows
+spring/autumn`, `Lives 0..32 °C`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
+alone. The boiler's window keeps its long wording.
+
 ## The journal
 
 - The event list (journal step 1) [0149]: `engine::events::Event`, a typed enum; `ToClient::Events(Vec<Event>)` is
