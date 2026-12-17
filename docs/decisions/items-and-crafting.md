@@ -2148,7 +2148,7 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 - No electric pump: the pump moves water by its shaft's drive alone (`server::boilers::pumps`), so a `use` row would draw and
   do nothing, and a block of its own needs that code too. Today an electric motor beside the pump turns it by wire (0484).
 
-### Switches, breakers, the electric heater and the vent fan by wire; a shared wall's turbine [draft, 2026-12-18]
+### Switches, breakers, the electric heater and the vent fan by wire; a shared wall's turbine [0495, 2026-12-18]
 - `switch` (block 854) is a `wire` (16 mm2, 18 kW) that `opens` into `switch off` (855, no machine) and back: a right click
   parts the network there, as a door swings. Its open model is the switch's with the `knife` part turned 80 degrees out.
 - `circuit breaker` (856): a `wire` (25 mm2, 30 kW) with `trips = 20000` and `tripped = "circuit breaker tripped"` (857, no
