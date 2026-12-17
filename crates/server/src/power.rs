@@ -85,7 +85,7 @@ pub(super) struct Power {
     pub(super) heat: BTreeMap<PileKey, f64>,
     /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
     pub(super) hot: Vec<(Block, f64)>,
-    /// Each steam turbine at the last step and the boiler whose steam turns it ([draft]): what it was asked for is taken from that
+    /// Each steam turbine at the last step and each boiler whose steam turns it (both, on a wall two share) ([draft]): what it was asked for is taken from that
     /// boiler's shaft (`Server::steam_share`).
     pub(super) turbines: Vec<(PileKey, PileKey)>,
 }
@@ -268,12 +268,15 @@ impl Server {
                         dynamos.push(key(b));
                         // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
                         // (a steam turbine, a dynamo with no shaft, by the share of its fire's full steam its boiler boiled: [draft])
-                        let boiler = engine::shaft::SHAFTS.of(m).is_none().then(|| self.engine_at(b)).flatten();
-                        if let Some(h) = boiler {
-                            self.elec.turbines.push((key(b), key(h)));
-                        }
-                        // (its boiler's turbines share its steam alike: the review. shortcut: one on a wall two boilers share draws on the first only)
-                        let d = boiler.map_or(self.shafts.drive(key(b)) as f64, |h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64);
+                        // (on a wall two boilers share, both: [draft])
+                        let boilers: Vec<Block> = if engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
+                        self.elec.turbines.extend(boilers.iter().map(|h| (key(b), key(*h))));
+                        // (each boiler's turbines share its steam alike: the review; one on two boilers turns on its part of each, at most its full rate)
+                        let d = if boilers.is_empty() {
+                            self.shafts.drive(key(b)) as f64
+                        } else {
+                            boilers.iter().map(|&h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64).sum::<f64>().min(1.0)
+                        };
                         let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
                         let can = watts * if follows { d * d } else { d };
                         full += can;
