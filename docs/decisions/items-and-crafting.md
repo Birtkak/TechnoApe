@@ -1760,7 +1760,7 @@ machine is a multiblock unless there is a reason not to; in the Space age and af
 factory machine is one. Small helpers (a gauge, a meter, a valve, a pipe) stay single blocks.
 The silicon step's arc furnace is a multiblock; the chip fab is one block with a 4 x 4 x 4 model (the developer, same day).
 
-### Welding, the machine shop and the great-current multiblocks [draft, 2026-12-17]
+### Welding, the machine shop and the great-current multiblocks [0514, 2026-12-17]
 Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
 - **The arc welder** (single block, 5 kW by wire, worked as the chip fab: its share of power is its rate) joins 2 steel plates into a `welded plate`; 4
   make 4 `welded boiler casing`, 7 round a copper pipe a `welded pressure tank`, at a workbench as the riveted ones of boiler plate. A welded seam holds its plate, a riveted one about 70 %: a steel boiler of
