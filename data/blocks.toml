@@ -2484,8 +2484,8 @@ tip = ["A copper pipe wrapped in fibre: it keeps its steam and water hot"]
 
 # The electrolyser (Luna's water, air and suit, [number at merge, 2026-12-02]): an iron cell of glass-walled
 # baths over a hearth. It splits water into hydrogen and oxygen at 80 C and molten regolith at 1400 C; its works
-# (data/recipes.toml `machine`) run in it alone. shortcut: it runs on its hearth's fuel until there is electric
-# power; each work books the electricity it will draw (`energy`).
+# (data/recipes.toml `machine`) run in it alone, heated and run by wire (data/power.toml, ADR 0488); each work
+# books the electricity it draws (`energy`).
 
 [[block]]
 id = 322
@@ -5560,3 +5560,18 @@ sound = "metal"
 colour = [0.36, 0.40, 0.46]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "plain"
+
+# The chemical reactor (ADR 0488): a glass-lined steel vessel stirred and heated by wire, where plastic and acid are made.
+[[block]]
+id = 848
+name = "chemical reactor"
+window = "crucible"
+model = "chemical reactor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.58, 0.60]
+colour2 = [0.82, 0.66, 0.24]
+pattern = "frame"
+metal = 0.4

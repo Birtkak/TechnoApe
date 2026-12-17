@@ -1133,3 +1133,9 @@ data/models/compute box.png
 data/textures/aluminium.png
 data/models/electric motor upright.toml
 data/models/electric motor upright.png
+data/models/chemical reactor.toml
+data/models/chemical reactor.png
+data/textures/chemical reactor.png
+data/textures/chemical reactor_top.png
+data/models/aluminium wire.toml
+data/models/aluminium wire.png

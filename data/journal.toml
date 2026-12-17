@@ -671,7 +671,7 @@ title = "Electric lamp"
 question = "Light with no flame to feed."
 text = "Connect an electric lamp to a powered network. It uses 60 W and dims when the network is short on power."
 known_by = ["have:electric lamp"]
-points_at = ["electric-flywheel", "lead-acid-battery"]
+points_at = ["electric-flywheel", "lead-acid-battery", "chemical-reactor"]
 group = "power"
 main = true
 at = [1, 0]
@@ -697,11 +697,23 @@ group = "power"
 at = [2, 0]
 
 [[entry]]
+name = "chemical-reactor"
+age = "electric"
+title = "Chemical reactor"
+question = "Acid and plastic want heat held just so, and stirred."
+text = "Wire a chemical reactor (5000 W): it heats by its power share, up to 1000 C. Acid and plastic are made only in it."
+known_by = ["have:chemical reactor"]
+points_at = ["lead-acid-battery", "plastic"]
+group = "machines"
+main = true
+at = [2, 2]
+
+[[entry]]
 name = "lead-acid-battery"
 age = "electric"
 title = "Lead-acid battery"
 question = "A flywheel is heavy iron. Could lead and acid hold the power instead?"
-text = "Roast 2 crushed galena over a water bucket in a bloomery for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh."
+text = "Roast 2 crushed galena over a water bucket in a chemical reactor for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh."
 known_by = ["have:lead-acid battery", "have:sulfuric acid", "have:lead plate"]
 points_at = ["ore-washer"]
 group = "power"
@@ -728,7 +740,7 @@ question = "Spun fast enough, the heavy ore would part from the light rock."
 text = "Wire a centrifuge for 1500 W. It spins 1 crushed ore into 2 concentrates: the most metal any ore gives."
 known_by = ["have:centrifuge"]
 group = "machines"
-at = [3, 2]
+at = [3, 3]
 
 [[entry]]
 name = "aluminium"
@@ -747,7 +759,7 @@ name = "plastic"
 age = "electric"
 title = "Plastic"
 question = "Copper needs something to sit on that carries no current."
-text = "Heat 1 plank with 2 coal lumps in any fire to 160 C for 4 plastic (Bakelite)."
+text = "Heat 1 plank with 2 coal lumps in a chemical reactor to 160 C for 4 plastic (Bakelite)."
 known_by = ["have:plastic"]
 points_at = ["compute-parts"]
 group = "fire"
@@ -841,7 +853,7 @@ name = "electrolyser"
 age = "space"
 title = "Electrolyser and tanks"
 question = "Water holds two gases. Could they be pulled apart?"
-text = "Use the electrolyser with a water tank and an empty tank to make hydrogen and oxygen tanks."
+text = "Power the electrolyser by cable (10,000 W). Feed it a water tank and an empty tank to make hydrogen and oxygen tanks."
 known_by = ["have:electrolyser", "have:empty tank", "have:water tank", "have:oxygen tank", "have:hydrogen tank"]
 points_at = ["silicon", "rocket-propellant", "reduced-ilmenite"]
 group = "space"

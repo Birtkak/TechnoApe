@@ -2100,6 +2100,19 @@ its network's share. Blocks 840 to 846. Defaults (taste unless real is said):
   machines' models come from the models part.
 Open: the energy each work books is real (arc, electrolyser) but its seconds are play's; the developer's play-test sets the pace.
 
+### The chemical reactor, the electrolyser by wire, chips bonded with aluminium [0489, 2026-12-18]
+Following the developer's calls of 0488, in data. Defaults (taste unless real is said):
+- `chemical reactor` (block 848): a glass-lined steel vessel, its stirrer an electric motor (`["SGS", "WMW", "SPS"]`), a
+  `powered` furnace to 1000 C at 5000 W, so the acid's 800 C roasting is reached at 80 % of its power. `plastic` (160 C) and
+  `sulfuric acid` (800 C) are its works alone (`machine`), no longer any fire's. Its journal page leads to the battery and to
+  plastic on the main path.
+- The electrolyser is `powered` (no fuel, no `electric` flag, no `hrr`) at 10 kW, to 1750 C: molten regolith's 1400 C at
+  80 %, aluminium's 960 C at 54 %, water's 80 C at once. Its works and their real heats are unchanged; the hearth's shortcut is
+  gone.
+- `aluminium wire`: the wire drawer draws an aluminium plate into two coils, as copper's. The chip fab makes 16 chips of a
+  wafer with either a gold nugget or an aluminium wire (real: most chips of the 1970s were bonded with aluminium).
+Left as it is: the roasted galena's lead, until works give several outputs (0488).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

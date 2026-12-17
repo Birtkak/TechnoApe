@@ -576,8 +576,60 @@ sound = "dynamo.hum"
     return m.write("copper", "a dark steel cabinet with a chip on a green board behind its window, four lamps, vents and copper cable ports", more=more)
 
 
+def chemical_reactor():
+    """A powered chemistry vessel taller than its block: a riveted base with a gauge, lamps and a gland in its hatch; on it a white enamelled
+    vessel in a copper heater cuff, steel bands and two copper pipe stubs, a bolted bronze lid, and on the lid an upright wound motor whose
+    stirrer shaft and pulley turn."""
+    m = Parts("chemical reactor", w=256)
+    iron = lambda key, base=None: metal(("reactor", key), ramp="wrought iron", base=base)
+    enamel = lambda face, x, y, w, h: pc.R("fat", 6.6 if (x // 2) % 4 == 0 else 6.0) if face != "bottom" else pc.R("fat", 4.4)
+    mid = (16, 16)
+    m.box((1, 0, 1), (30, 3, 30), iron("plinth", 3.2))
+    m.box((2, 2.9, 2), (28, 9, 28), casing)
+    m.box((4, 4, 1.1), (24, 6, 1), hatch)
+    gauge(m, 5, 3.6, 0.6)
+    lamp(m, 13, 5, 0.6, "glaze green", 5.4, "reactor on")
+    lamp(m, 17.5, 5, 0.6, "ember", 4.8, "reactor hot")
+    gland(m, 22.5, 4.5, 1.1)
+    # the vessel: white enamel, a copper heater cuff low on it, steel bands, a bolted lid
+    round_(m, "y", 11.8, 24, 20, enamel, mid, "reactor vessel")
+    round_(m, "y", 13, 8, 23, windings("reactor cuff"), mid, "reactor cuff")
+    for k, y in enumerate([12.2, 21.6, 33.2]):
+        round_(m, "y", y, 1, 22, iron(("band", k), 4.6), mid, "reactor band")
+    round_(m, "y", 35.6, 2, 23, metal("reactor lid", ramp="bronze"), mid, "reactor lid")
+    round_(m, "y", 37.4, 2, 15, metal("reactor dome", ramp="bronze", base=4.6), mid, "reactor dome")
+    for k in range(8):
+        a = math.radians(45 * k + 22.5)
+        m.box((16 + 9.6 * math.cos(a) - 1, 37.4, 16 + 9.6 * math.sin(a) - 1), (2, 1, 2), metal("reactor bolt", ramp="steel"), share="reactor bolt")
+    # two pipe stubs with flanges, a sight glass between them on the front
+    for k, (at, size, fat, fsize) in enumerate([((26, 28, 14.5), (5, 3, 3), (30.6, 27, 13.5), (1, 5, 5)), ((1, 28, 14.5), (5, 3, 3), (0.4, 27, 13.5), (1, 5, 5))]):
+        m.box(at, size, metal(("reactor pipe", k), ramp="copper nugget"))
+        m.box(fat, fsize, metal(("reactor flange", k), ramp="bronze"), share="reactor flange")
+    m.box((13, 24, 5.2), (6, 6, 1), metal("reactor sight ring", ramp="bronze"))
+    m.box((14, 25, 4.8), (4, 4, 1), lambda face, x, y, w, h: pc.R("water", 5.0) if y > 1 else pc.R("glint", 7))
+    # the stirrer's motor on the lid, upright, its gland and insulator
+    round_(m, "y", 39.2, 7, 9, windings("reactor motor"), mid, "reactor motor")
+    round_(m, "y", 46, 2, 11, iron("reactor motor cap", 4.6), mid, "reactor motor cap")
+    insulator(m, 20, 37.6, 20, ("reactor", 0))
+    m.part("stirrer", [4, 4, 4])
+    m.box((15, 47.8, 15), (2, 4, 2), metal("reactor shaft", ramp="steel"))
+    round_(m, "y", 50.4, 2, 8, lambda face, x, y, w, h: tone("steel", 5.8 if (x // 2) % 2 else 3.4), mid, "reactor pulley")
+    more = """
+[[point]]
+name = "cuff"
+part = "body"
+at = [4, 4.2, 1.2]
+
+[[state]]
+name = "lit"
+light = { point = "cuff", colour = "lamp", strength = 0.4 }
+"""
+    return m.write("copper", "a white enamelled vessel in a copper heater cuff on a riveted base, a bolted bronze lid with an upright stirrer motor",
+                   more=working(about("y", "stirrer", 1.0), 1.0, 'sound = "dynamo.hum"\nlight = { point = "cuff", colour = "lamp", strength = 0.6 }\n').replace("its shaft does", WIRE) + more)
+
+
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
-          crystal_puller, chip_fab, compute_box]
+          crystal_puller, chip_fab, compute_box, chemical_reactor]
 
 
 def check(names):
