@@ -640,17 +640,20 @@ def floodlight(state):
     for k, x in enumerate([5, 25]):
         m.box((x, 6.8, 14.5), (2, 12, 3), iron("arm"), share="flood arm")
         m.box((x + (-1.4 if k == 0 else 1.4), 14, 15), (2, 2, 2), metal("flood pivot", ramp="bronze"), share="flood pivot")
-    m.box((7.4, 8, 11), (17, 16, 10), iron("head", 3.6))
+    # the head: a round steel drum along z, fins round it, a cap behind, a bronze bezel and the round lens in front
+    mid = (16, 15.5)
+    round_(m, "z", 11, 10, 18, iron("head", 3.6), mid, "flood drum")
     for k in range(3):
-        m.box((8.4, 9 + 5 * k, 20.9), (15, 2, 3), iron("fin", 4.6), share="flood fin")
-    m.box((6.5, 7, 9.4), (19, 18, 2), metal("flood bezel", ramp="bronze"))
+        round_(m, "z", 12.5 + 3 * k, 1, 21, iron("fin", 4.6), mid, "flood fin")
+    round_(m, "z", 20.8, 2, 12, iron("cap", 4.2), mid, "flood cap")
+    round_(m, "z", 9.4, 2, 20, metal("flood bezel", ramp="bronze"), mid, "flood bezel")
     if state:
-        t = 7 if state == "lit" else 5.6
-        m.box((8, 8.5, 8.9), (16, 15, 1), lambda face, x, y, w, h: pc.R("glint", t if 1 < x < w - 2 and 1 < y < h - 2 else t - 1))
+        t = 6.6 if state == "lit" else 3.6
+        round_(m, "z", 8.9, 1, 16, lambda face, x, y, w, h: pc.R("yellow petal", t), mid, "flood lens")
+        m.box((13, 12.5, 8.3), (6, 6, 1), lambda face, x, y, w, h: pc.R("fat", 7 if state == "lit" else 5))
     else:
-        m.box((8, 8.5, 9.0), (16, 15, 1), lambda face, x, y, w, h: pc.R("tin", 6.6 if (x + y) % 4 else 5.6))
-        m.box((14, 14, 8.4), (4, 4, 1), lambda face, x, y, w, h: pc.R("glint", 6.4))
-        m.box((8, 8.5, 8.0), (16, 15, 0), glass)
+        round_(m, "z", 9.0, 1, 16, lambda face, x, y, w, h: pc.R("tin", 6.4 if (x + y) % 4 else 5.4), mid, "flood reflector")
+        m.box((14, 13.5, 8.4), (4, 4, 1), lambda face, x, y, w, h: pc.R("glint", 6.4))
     m.box((13, 1, 23.8), (4, 3, 2), metal("flood gland", ramp="bronze"))
     glow = f"""
 [[point]]
@@ -662,7 +665,7 @@ at = [4.0, 4.0, 1.8]
 name = "placed"
 effects = [{{ effect = "{'lamp glow' if state == 'lit' else 'lamp glow dim'}", point = "lens" }}]
 """
-    return m.write("copper", "a steel lamp head on an iron yoke, a bronze bezel round a big lens" + (", alight" if state == "lit" else ", dimly alight" if state else ""),
+    return m.write("copper", "a round steel lamp drum with fins on an iron yoke, a bronze bezel round a big round lens" + (", alight" if state == "lit" else ", dimly alight" if state else ""),
                    more=glow if state else "")
 
 
