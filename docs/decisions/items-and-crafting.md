@@ -2243,7 +2243,7 @@ network (it is built again on every edit, the history would be lost).
 Open: the panel's history is lost when the screen is moved or the server
 restarts (not saved).
 
-### The geothermal well: rock heat that runs out [draft, 2026-12-18]
+### The geothermal well: rock heat that runs out [0504, 2026-12-18]
 Context: the developer asked for a well that boils water on the deep rock's heat, the rock really cooling and the well fading.
 Decision:
 - `drill head` (1201) is a shaft load (torque 1200 N m at 0.5 rad/s); turning, it bores a `well casing` (1202) a metre every
@@ -2269,7 +2269,7 @@ Alternatives rejected: a well that warms the world's live heat field (blocks off
   the rock where it still gives half or more.
 Open: the bore is one column of casing.
 
-### The air liquefier: the planet's air into liquid gases [draft, 2026-12-18]
+### The air liquefier: the planet's air into liquid gases [0505, 2026-12-18]
 Context: the developer asked for an Electric-age machine that takes the air and splits it by real boiling points into liquids that
 boil off when warm, for cold and for the Space age's oxidiser. Decision:
 - `air liquefier` (1204) is a `use` row of 20 kW. At full power it liquefies 0.2 m3 of liquid air a minute, a play amount (about

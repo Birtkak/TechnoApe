@@ -1635,7 +1635,7 @@ of its speed over 30 m/s (a 4 m/s breeze 0.02, a 25 m/s storm 0.7), the rain's b
 sound setting, soft (the default) or strong (half as loud again).
 Open: the recorded wind, rain, thunder and chime takes (CC0) are still to be downloaded and chosen.
 
-### The weather station reads the live air grid [draft, 2026-12-18]
+### The weather station reads the live air grid [0503, 2026-12-18]
 Context: the developer asked for a machine that reads the real air where it stands and warns of rain before it comes. Decision:
 - `weather station` (block 1200, model by `tools/paint_air.py`) is a `use` row of 5 W (its telemetry), at work while its network
   gives power; a right click opens its own panel (`window = "screen"`, `power::Reading { own, panels }`,
