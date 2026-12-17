@@ -818,7 +818,9 @@ const VESSEL_TIP: f32 = 40.0;
 /// Whether the model `name` is a bucket's, empty or at any fill (`stack_name`).
 fn vessel(name: &str) -> bool {
     let items = &engine::items::ITEMS;
-    items.named(name.trim_end_matches([' ', '1', '2', '3'])).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some())
+    let name = name.trim_end_matches([' ', '1', '2', '3']);
+    // (a steel bucket's full model, "steel bucket of water", is no item row: the bucket it is of)
+    [name, name.split_once(" of ").map_or(name, |x| x.0)].iter().any(|n| items.named(n).and_then(|i| items.get(i)).is_some_and(|d| d.full.is_some() || d.melts.is_some()))
 }
 
 /// The grapple gun with its hook out, the hook, and a metre of its rope (ADR 0402; both along +z).
@@ -2827,6 +2829,17 @@ mod tests {
     use super::*;
 
     /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
+    /// [draft] Every bucket's model is a vessel, so its slot picture looks into its mouth where its fluid shows: the steel
+    /// bucket's full models ("steel bucket of water", part-filled "... 2") too, which are no item rows (a shot showed them
+    /// from the side, their lava and molten copper unseen).
+    #[test]
+    fn every_buckets_model_is_seen_into() {
+        for n in ["bucket", "water bucket", "water bucket 2", "steel bucket", "steel bucket of water", "steel bucket of water 1"] {
+            assert!(vessel(n), "{n}");
+        }
+        assert!(!vessel("flint axe") && !vessel("stick of water"));
+    }
+
     #[test]
     fn a_cable_terminal_shows_only_at_an_open_end() {
         let (px, nx) = (1 << 0, 1 << 1);
