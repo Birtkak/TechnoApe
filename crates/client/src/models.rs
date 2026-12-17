@@ -372,6 +372,8 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
+            // (counted as trims: as shells its boxes, after every other, drifted off the back)
+            let from = add.len();
             let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
             let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
             let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
@@ -401,6 +403,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             }
             // (9 high and a little further back: at 10, and 0.3 back, it met an orangutan's back and its shirt in one plane)
             put(mid - 5.0, 3.3, z - 0.42, [10, 9, 1], 5);
+            trimmed.push(from..add.len());
             continue;
         }
         for &(name, lo, hi) in COVER[k] {
@@ -461,7 +464,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
                 for ax in 0..3 {
                     let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
                     let over = (hi[u].min(oh[u]) - lo[u].max(ol[u])).min(hi[v].min(oh[v]) - lo[v].max(ol[v]));
-                    if over > 0.05 && ((lo[ax] - ol[ax]).abs() < 0.02 || (hi[ax] - oh[ax]).abs() < 0.02) {
+                    if over > 0.05 && ((lo[ax] - ol[ax]).abs() < 0.01 || (hi[ax] - oh[ax]).abs() < 0.01) {
                         nudge[ax] = 0.023;
                     }
                 }
