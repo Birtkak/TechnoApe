@@ -439,7 +439,11 @@ fn off_wall(world: &World, pos: DVec3, d: DVec3, up: DVec3) -> Option<DVec3> {
     let aside = d.length() * LEAN + CONTACT;
     [gi, -gi, gj, -gj, gi + gj, gi - gj, gj - gi, -gi - gj]
         .into_iter()
-        .map(|s| pos + d + s.normalize_or_zero() * aside)
+        .map(|s| s.normalize_or_zero() * aside)
+        // only away from a wall: something the box meets a hair the other way at its own height (lifted off the
+        // floor by CONTACT), so a box held on a floor's edge by a millimetre stays on it
+        .filter(|&s| blocked(world, pos + up * CONTACT - s))
+        .map(|s| pos + d + s)
         .find(|&q| !blocked(world, q))
 }
 
@@ -1246,6 +1250,74 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What a fall going on past a wall (`off_wall`) must leave as it was: ground stays ground, steady over 60 ticks with
+    /// no flicker, on a floor, pressed against a wall on it, at an edge with the box's middle over air (down to an
+    /// overlap of half a millimetre), landed on that edge from a fall, crouched at an edge, on a slab, on a rigid body.
+    #[test]
+    fn ground_stays_ground_where_a_fall_goes_past_walls() {
+        use crate::cut::{Cut, Shape};
+        let mut w = world();
+        let b0 = w.block_at(ground(&w) - up(&w, ground(&w)) * 0.5);
+        let at = |dx: i32, dy: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 };
+        let stone = BLOCKS.id("granite");
+        // a floor to dx 1, a drop of two blocks past it; a wall at dx -2
+        for (dx, dy, dz) in (-3..=7).flat_map(|x| (-3..=3).flat_map(move |y| (-2..=5).map(move |z| (x, y, z)))) {
+            let solid = dz == -2 || dz == 0 && dx <= 1 || dx == -2 && dz > 0;
+            w.set_block(at(dx, dy, dz), if solid { stone } else { crate::blocks::AIR });
+        }
+        let (bi, face) = (b0.body as usize, b0.face as usize);
+        let grid = |w: &World, gx: f64, gz: f64| {
+            let b = &w.bodies[bi];
+            b.centre + b.dir(face, b0.pos.x as f64 + gx, b0.pos.y as f64 + 0.5) * b.layer_r(b0.pos.z as f64 + gz)
+        };
+        let steady = |w: &World, p: &mut Player, inp: &Input, name: &str| {
+            for _ in 0..30 {
+                step(w, p, inp, DT);
+            }
+            let u = up(w, p.pos);
+            let h = (p.pos - w.bodies[bi].centre).length();
+            for t in 0..60 {
+                step(w, p, inp, DT);
+                assert!(p.on_ground, "{name}: off the ground at tick {t}");
+            }
+            let dh = (p.pos - w.bodies[bi].centre).length() - h;
+            assert!(dh.abs() < 1e-3, "{name}: moved {dh} m up over 60 ticks ({u})");
+        };
+        let still = Input::default();
+        let dir = (w.block_centre(at(1, 0, 0)) - w.block_centre(at(0, 0, 0))).normalize();
+        let fwd = |p: &Player| Input { mv: [1.0, 0.0], fwd: tangent(dir, up(&w, p.pos), DVec3::X).as_vec3().to_array(), ..Default::default() };
+        let mut p = Player::at(grid(&w, 0.5, 1.01), dir);
+        steady(&w, &mut p, &still, "on a floor");
+        let mut p = Player::at(grid(&w, -0.5, 1.01), -dir);
+        let press = Input { mv: [1.0, 0.0], fwd: (-dir).as_vec3().to_array(), ..Default::default() };
+        steady(&w, &mut p, &press, "pressed against a wall on a floor");
+        // the floor ends at grid x 2 (the box half a cell 0.3 across): its middle over air, overlapping by 0.1 to 0.0005
+        for overlap in [0.1, 0.01, 0.001, 0.0005] {
+            let gx = 2.0 + 0.3 - overlap;
+            let mut p = Player::at(grid(&w, gx, 1.01), dir);
+            steady(&w, &mut p, &still, &format!("at an edge overlapping {overlap}"));
+            let mut p = Player::at(grid(&w, gx, 3.0), dir);
+            steady(&w, &mut p, &still, &format!("landed on an edge overlapping {overlap}"));
+        }
+        // crouched into the edge
+        let mut p = Player::at(grid(&w, 1.0, 1.01), dir);
+        let crouch = Input { down: true, ..fwd(&p) };
+        steady(&w, &mut p, &crouch, "crouched at an edge");
+        // on a slab
+        let slab = w.cuts.id(Cut { block: stone, turn: 0, shape: Shape::preset("slab").unwrap() }).unwrap().0;
+        w.set_block(at(0, 0, 1), slab);
+        let mut p = Player::at(grid(&w, 0.5, 1.6), dir);
+        steady(&w, &mut p, &still, "on a slab");
+        assert!((p.pos - w.bodies[bi].centre).length() > (grid(&w, 0.5, 1.4) - w.bodies[bi].centre).length(), "on its top");
+        // on a rigid body, 10 m up
+        let g = grid(&w, 0.5, 12.0);
+        let u = up(&w, g);
+        let id = w.rigid.spawn(glam::IVec3::splat(3), vec![stone; 27], g, glam::DQuat::IDENTITY, false);
+        w.rigid.list.iter_mut().find(|b| b.id == id).unwrap().shape();
+        let mut p = Player::at(g + u * 1.51, dir);
+        steady(&w, &mut p, &still, "on a rigid body");
     }
 
     /// A box whose grid comes out in the thousands is not on it (under layer 0): it
