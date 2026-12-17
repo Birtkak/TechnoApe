@@ -885,9 +885,9 @@ impl App {
                         self.world.told_gauge = Some((at, gauge));
                     }
                 }
-                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat }) => {
+                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat, leak }) => {
                     if self.sensed.cable == Some(at) {
-                        self.world.told_cable = Some((at, flow, limit, loss, heat));
+                        self.world.told_cable = Some((at, flow, limit, loss, heat, leak));
                     }
                 }
                 // furnaces' heat (ADR 0276): their light glows by it

@@ -351,7 +351,7 @@ struct Client {
     watch: Option<DVec3>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
-    told_cable: Option<(f32, f32, f32, u8)>,
+    told_cable: Option<(f32, f32, f32, u8, f32)>,
     /// A machine's reading it was last sent of its look (`ToClient::Gauge`, [draft]).
     told_gauge: Option<engine::cooling::Gauge>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).

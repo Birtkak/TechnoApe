@@ -1679,11 +1679,14 @@ def windings(key, across=False):
     return p
 
 
-def strapped_cable(name, joint, width, thick, note):
+def strapped_cable(name, joint, width, thick, note, stripe=None):
     """A cable as a flat strap through the cell: a cloth joint, a strap to every electric block, and a copper
-    terminal only at a run's end (the model's `end` part, shown when the opposite side is joined)."""
+    terminal only at a run's end (the model's `end` part, shown when the opposite side is joined). `stripe`: a ramp
+    whose bright line runs down the middle of every face of the cloth (the refined cable's mark)."""
     m = Parts(name)
-    cloth = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
+    plain = lambda key: lambda face, x, y, w, h: pc.R("coal lump", 2.6 + 1.2 * ((x + y) % 3 == 0) + 0.5 * pc.rnd(key, face, x, y))
+    striped = lambda key: lambda face, x, y, w, h: pc.R(stripe, 5 + 0.6 * pc.rnd(key, face, x, y)) if min(w, h) > 2 and (h - 1) // 2 <= y <= h // 2 else plain(key)(face, x, y, w, h)
+    cloth = striped if stripe else plain
     copper = lambda key: metal(("cable", key), ramp="copper nugget")
     j = joint
     m.box((16 - j / 2, 16 - j / 2, 16 - j / 2), (j, j, j), cloth("joint"))
@@ -1711,6 +1714,24 @@ def copper_cable():
 def thick_cable():
     """The copper cable's twin, wider and thicker: a bigger splice, the same cloth, still a strap not a pipe."""
     return strapped_cable("thick cable", 12, 10, 6, "a thick cable in black cloth, a big copper splice and lugs")
+
+
+def refined_cable():
+    """The thick cable's twin of refined copper ([draft]): the same strap, a bright copper stripe down its cloth."""
+    return strapped_cable("refined cable", 12, 10, 6, "a thick cable in black cloth with a copper stripe, refined copper inside", stripe="copper nugget")
+
+
+def bare_wire():
+    """Bare copper wire ([draft]): a thin round-ish copper strand through the cell, a twist of it where its arms meet; no cloth."""
+    m = Parts("bare wire")
+    copper = lambda key: metal(("bare", key), ramp="copper nugget")
+    m.box((14, 14, 14), (4, 4, 4), copper("joint"))
+    for side, at, size in [("+x", (18, 15, 15), (14, 2, 2)), ("-x", (0, 15, 15), (14, 2, 2)),
+                           ("+y", (15, 18, 15), (2, 14, 2)), ("-y", (15, 0, 15), (2, 14, 2)),
+                           ("+z", (15, 15, 18), (2, 2, 14)), ("-z", (15, 15, 0), (2, 2, 14))]:
+        m.part(f"link{side}", [4, 4, 4])
+        m.box(at, size, copper(side))
+    return m.write("copper", "a thin bare copper strand, a twist where its arms meet")
 
 
 def bus_bar():
@@ -2126,7 +2147,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + refined_cable() + bare_wire() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
