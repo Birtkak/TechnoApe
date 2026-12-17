@@ -949,6 +949,19 @@ fn a_breaker_trips_past_its_rating_and_parts_the_network() {
     }
 }
 
+/// [draft] A breaker turned to face its wall trips into the tripped breaker turned the same way, and resets into its own turn.
+#[test]
+fn a_turned_breaker_trips_and_resets_facing_its_wall() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker 2"), (2, 0, 0, "bus bar")];
+    put.extend((0..400).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 5.0);
+    let now = s.world.block(b[3]);
+    assert_eq!(now, BLOCKS.id("circuit breaker tripped 2"), "tripped, still facing its wall: {}", BLOCKS.get(now).unwrap().name);
+    assert_eq!(BLOCKS.get(now).unwrap().opens, Some(BLOCKS.id("circuit breaker 2")), "reset by a use, the same way");
+}
+
 /// [draft] The electric heater: on a charged flywheel it draws its 2 kW and warms the air beside it, and is told working
 /// (its light); with no power it warms nothing.
 #[test]
