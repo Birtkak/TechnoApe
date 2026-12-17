@@ -819,6 +819,9 @@ seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ri
 - **`/give <bucket> of <fluid> [n]`** gives that bucket holding a block of the fluid at its pour heat: a check's way to a lava
   or an oil bucket.
 - **A car's light** is its base's network: lit while the network its ride draws on gives power, whatever its own cell touches.
+- **A lift ends** when its car is dug; an empty car that has waited 30 s (a brown-out, no network at its base, a player in its
+  way) gives up and stands where it is. A ride never draws on the car's own network, and a riding car is listed once on a
+  screen, by its ride. An empty car going on after a load takes a player whose feet are in it (one saved riding it) as its rider.
 - **Every rider's car** is drawn under its feet at their height over its floor, another player's (its figure eased between
   rosters) as this client's own, so no one sees a car step a cell at a time.
 - **The recipe viewer** shows a work's third input and up to three outputs; it is found from any of its outputs and its third

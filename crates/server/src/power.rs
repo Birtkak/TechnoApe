@@ -349,7 +349,10 @@ impl Server {
                         let watts = if !crate::lifts::is_lift(m) { watts } else { crate::lifts::STANDBY_W };
                         want += watts;
                         uses[node(i)] += watts;
-                        users.push((row.block, watts));
+                        // (a riding car is listed once, by its ride on its base's network: not "2 x lift")
+                        if !self.lifts.iter().any(|l| l.at == b) {
+                            users.push((row.block, watts));
+                        }
                         if crate::lifts::is_lift(m) {
                             cars.push((b, m, row.block, lit));
                         } else {
@@ -359,7 +362,8 @@ impl Server {
                     Kind::Wire { .. } => {}
                 }
                 for (r, l) in rides.iter_mut().zip(&self.lifts) {
-                    if r.is_none() && crate::lifts::touching(l.base).any(|t| t == b) {
+                    // (never a car's own network: one alone over its base has none to give, and it would wait for ever)
+                    if r.is_none() && !crate::lifts::is_lift(m) && crate::lifts::touching(l.base).any(|t| t == b) {
                         *r = Some(ni);
                         want += ride_w;
                         users.push((BLOCKS.id("lift"), ride_w));

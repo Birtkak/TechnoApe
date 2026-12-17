@@ -8,6 +8,8 @@ pub(super) const SPEED: f64 = 2.0;
 pub(super) const STANDBY_W: f64 = 10.0;
 /// The most layers a lift rides in one go.
 const REACH: i32 = 64;
+/// How long an empty car waits (a brown-out, a player in its way) before it gives up and stands where it is, s ([draft]).
+pub(super) const GIVE_UP: f64 = 30.0;
 
 /// A lift under way: its rider, the cells it left from and goes to, and the metres it has come.
 #[derive(Clone, Copy, Debug)]
@@ -17,6 +19,8 @@ pub(super) struct Lift {
     from: Block,
     to: Block,
     went: f64,
+    /// How long it has waited empty, s (`GIVE_UP`).
+    waited: f64,
     /// The cell the platform block stands in now.
     pub(super) at: Block,
     /// The shaft's foot, whose network the ride draws on (`base`).
@@ -26,6 +30,14 @@ pub(super) struct Lift {
 }
 
 pub(super) use engine::phys::is_lift;
+
+impl Lift {
+    /// An empty car waits a tick: whether it has waited `GIVE_UP` and gives up, standing where it is.
+    fn wait(&mut self, dt: f64) -> bool {
+        self.waited += dt;
+        self.waited > GIVE_UP
+    }
+}
 
 /// Whether shaft cell `c` of the car in `b` is beside a floor: a solid cell beside it with two free over that one.
 fn floor(world: &World, b: Block, c: Block) -> bool {
@@ -136,7 +148,7 @@ impl Server {
             }
             return;
         }
-        self.lifts.push(Lift { rider, from: at, to, went: 0.0, at, base, power: if lit { 1.0 } else { 0.0 } });
+        self.lifts.push(Lift { rider, from: at, to, went: 0.0, waited: 0.0, at, base, power: if lit { 1.0 } else { 0.0 } });
         self.ride(self.lifts.len() - 1);
     }
 
@@ -161,6 +173,19 @@ impl Server {
     pub(super) fn lifts(&mut self, changed: &mut Vec<(Block, u16)>) {
         let mut k = 0;
         while k < self.lifts.len() {
+            // (its car dug or broken: nothing to ride)
+            if !is_lift(self.world.block(self.lifts[k].at)) {
+                self.lifts.swap_remove(k);
+                continue;
+            }
+            // (an empty car takes a player whose feet are in it, one saved riding it, as its rider: not one in its way)
+            if self.lifts[k].rider.is_none() {
+                let at = self.lifts[k].at;
+                if let Some(c) = self.clients.iter().find(|c| c.seat.is_none() && self.world.block_at(c.phys.pos) == at) {
+                    self.lifts[k].rider = Some(c.player.id);
+                    self.ride(k);
+                }
+            }
             let l = &mut self.lifts[k];
             let rider = self.clients.iter().find(|c| Some(c.player.id) == l.rider && c.seat.is_some() && c.vitals.dead.is_none());
             if l.rider.is_some() && rider.is_none() {
@@ -169,6 +194,10 @@ impl Server {
             }
             // (a brown-out at its base: it waits where it is)
             if l.power < 0.999 {
+                if l.rider.is_none() && l.wait(self.dt) {
+                    self.lifts.swap_remove(k);
+                    continue;
+                }
                 self.ride(k);
                 k += 1;
                 continue;
@@ -187,6 +216,10 @@ impl Server {
                 });
                 if others {
                     self.lifts[k].went -= SPEED * self.dt;
+                    if l.rider.is_none() && self.lifts[k].wait(self.dt) {
+                        self.lifts.swap_remove(k);
+                        continue;
+                    }
                     self.ride(k);
                     k += 1;
                     continue;
