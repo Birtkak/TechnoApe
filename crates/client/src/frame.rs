@@ -779,6 +779,19 @@ impl App {
                         self.set_menu(Some(Menu::Drill));
                     }
                 }
+                // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
+                Recv::Msg(ToClient::Screen { at, open, reading }) => {
+                    if open && self.menu.is_none() {
+                        self.screen = Some((at, reading));
+                        self.set_menu(Some(Menu::Screen));
+                    } else if self.menu == Some(Menu::Screen) && self.screen.as_ref().is_some_and(|s| s.0 == at) {
+                        self.screen = Some((at, reading));
+                    } else if open && self.menu != Some(Menu::Inventory) {
+                        // (another menu came first: the panel is not shown, so its readings stop; the inventory's own
+                        // closing sends the Close, which a Close now would send early, putting its grid away)
+                        self.link.send(ToServer::Close);
+                    }
+                }
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),

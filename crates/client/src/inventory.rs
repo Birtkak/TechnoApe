@@ -1557,7 +1557,7 @@ impl App {
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too); a drill's page opens on its answer (ADR 0475)
-        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || !d.shows.is_empty() || d.window.as_deref() == Some("drill")) {
+        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen"))) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {

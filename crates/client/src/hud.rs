@@ -463,28 +463,83 @@ pub fn panels(p: &mut Paint, left: &[Section], right: &[Section]) {
                 (y, over) = (6.0, over + w + 8.0);
             }
             let x = if side == 0 { 6.0 + over } else { p.w - w - 6.0 - over };
-            glass(p, x, y, w, h);
-            p.rect(x, y + 2.0, 3.0, h - 4.0, CYAN, 0);
-            p.text_px(x + 10.0, y + 5.0, &s.title.to_uppercase(), CYAN, px);
-            for (k, (label, value, tone)) in s.rows.iter().enumerate() {
-                let ry = y + 5.0 + (k + 1) as f32 * line;
-                p.text_px(x + 10.0, ry, label, [0.62, 0.72, 0.82, 1.0], px);
-                p.text_px(x + 10.0 + label_w, ry, value, TONES[(*tone as usize).min(3)], px);
-            }
-            if let Some((bars, mark)) = &s.graph {
-                let top = y + 5.0 + (s.rows.len() + 1) as f32 * line + 4.0;
-                let (base, graph_w) = (top + GRAPH_H, bars.len() as f32 * BAR);
-                p.rect(x + 10.0, top, graph_w, GRAPH_H, [1.0, 1.0, 1.0, 0.06], 0);
-                for (i, b) in bars.iter().enumerate() {
-                    let tone = if *b > 1.0 { 3 } else if b > mark { 2 } else { 1 };
-                    let bh = (b.clamp(0.0, 1.0) * GRAPH_H).max(1.0);
-                    p.rect(x + 10.0 + i as f32 * BAR, base - bh, BAR, bh, TONES[tone], 0);
-                }
-                p.rect(x + 10.0, base - mark * GRAPH_H, graph_w, 1.0, [1.0, 1.0, 1.0, 0.55], 0);
-            }
+            section(p, x, y, w, s, px);
             y += h + 8.0;
         }
     }
+}
+
+/// One section on a glass band `w` wide at x, y: its heading, its rows and its graph (the F3 overlay's, and a screen's).
+fn section(p: &mut Paint, x: f32, y: f32, w: f32, s: &Section, px: f32) {
+    let (_, h, label_w) = section_size(s, px);
+    let line = 10.0 * px + 2.0;
+    glass(p, x, y, w, h);
+    p.rect(x, y + 2.0, 3.0, h - 4.0, CYAN, 0);
+    p.text_px(x + 10.0, y + 5.0, &s.title.to_uppercase(), CYAN, px);
+    for (k, (label, value, tone)) in s.rows.iter().enumerate() {
+        let ry = y + 5.0 + (k + 1) as f32 * line;
+        p.text_px(x + 10.0, ry, label, [0.62, 0.72, 0.82, 1.0], px);
+        p.text_px(x + 10.0 + label_w, ry, value, TONES[(*tone as usize).min(3)], px);
+    }
+    if let Some((bars, mark)) = &s.graph {
+        let top = y + 5.0 + (s.rows.len() + 1) as f32 * line + 4.0;
+        let (base, graph_w) = (top + GRAPH_H, bars.len() as f32 * BAR);
+        p.rect(x + 10.0, top, graph_w, GRAPH_H, [1.0, 1.0, 1.0, 0.06], 0);
+        for (i, b) in bars.iter().enumerate() {
+            let tone = if *b > 1.0 { 3 } else if b > mark { 2 } else { 1 };
+            let bh = (b.clamp(0.0, 1.0) * GRAPH_H).max(1.0);
+            p.rect(x + 10.0 + i as f32 * BAR, base - bh, BAR, bh, TONES[tone], 0);
+        }
+        p.rect(x + 10.0, base - mark * GRAPH_H, graph_w, 1.0, [1.0, 1.0, 1.0, 0.55], 0);
+    }
+}
+
+/// A screen's panel ([draft]): its sections in one column at the right edge, clear of the menu's title and Back.
+pub fn screen(p: &mut Paint, list: &[Section]) {
+    let w = panels_size(list, PX).0;
+    let (x, mut y) = ((p.w - w - 24.0).max(6.0), (p.h * 0.1).floor());
+    for s in list {
+        section(p, x, y, w, s, PX);
+        y += section_size(s, PX).1 + 8.0;
+    }
+}
+
+/// W as a screen shows it: watts under 10 kW, kilowatts over.
+pub fn watts(w: f32) -> String {
+    if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+}
+
+/// A network's reading as a screen's sections ([draft]): now, stored, the biggest users and sources, and its history of made and drawn.
+pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
+    let joules = |j: f32| if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) };
+    let span = |s: f32| if s >= 3600.0 { format!("{} h {:02} min", (s / 3600.0) as u32, (s % 3600.0 / 60.0) as u32) } else { format!("{} min", (s / 60.0).ceil() as u32) };
+    let balance = r.made - r.drawn;
+    let till = if r.capacity <= 0.0 {
+        ("", "no batteries".to_string(), 0)
+    } else if r.charging < -1.0 {
+        ("Empty in", span(r.stored / -r.charging), if r.stored / -r.charging < 600.0 { 3 } else { 2 })
+    } else if r.charging > 1.0 {
+        ("Full in", span((r.capacity - r.stored) / r.charging), 1)
+    } else {
+        ("", "steady".to_string(), 0)
+    };
+    let list = |v: &[(String, u16, f32)]| {
+        let mut rows: Vec<(&'static str, String, u8)> = v.iter().map(|(n, k, w)| ("", format!("{}{}  {}", n, if *k > 1 { format!(" x{k}") } else { String::new() }, watts(*w)), 0)).collect();
+        if rows.is_empty() {
+            rows.push(("", "none".into(), 0));
+        }
+        rows
+    };
+    let top = r.history.iter().map(|h| h.0.max(h.1)).fold(1.0f32, f32::max);
+    let bars = |f: fn(&(f32, f32)) -> f32| r.history.iter().map(|h| f(h) / top).collect::<Vec<f32>>();
+    vec![
+        Section { title: "Power now", rows: vec![("Made", watts(r.made), 1), ("Drawn", watts(r.drawn), 0), ("Balance", watts(balance), if balance < 0.0 { 3 } else { 1 })], graph: None },
+        Section { title: "Batteries", rows: vec![("Stored", format!("{} of {}", joules(r.stored), joules(r.capacity)), 0), ("Flow", watts(r.charging), if r.charging < 0.0 { 2 } else { 1 }), (till.0, till.1, till.2)], graph: None },
+        Section { title: "Biggest users", rows: list(&r.users), graph: None },
+        Section { title: "Biggest sources", rows: list(&r.sources), graph: None },
+        Section { title: "Made, last 10 min", rows: vec![("Most", watts(top), 0)], graph: Some((bars(|h| h.0), 1.0)) },
+        Section { title: "Drawn, last 10 min", rows: Vec::new(), graph: Some((bars(|h| h.1), 0.0)) },
+    ]
 }
 
 /// A section's width and height at `px` pixels a dot, and where its values start after the labels: in one
