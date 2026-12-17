@@ -1774,12 +1774,15 @@ Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
   wire (a real pot draws half a megawatt and more): more than a bus bar's 72 kW and six steam turbines' 90 kW, so it is the first demand that
   needs big power; never lowered to fit a source. Heated by its share toward 1200 C, so short of 80 % it makes nothing.
 - **The arc furnace** becomes a multiblock the same way (the developer, ADR 0506 amended): 17 bus casings, 3 by 3 by 2, its old block the
-  formed heart, placed as `arc furnace interface`; its recipe, 20 kW and 2400 C kept. A lone old arc furnace block in a save forms nothing.
+  formed heart, placed as `arc furnace interface`; its recipe, 20 kW and 2400 C kept. An old arc furnace block put down alone, without its walls, turns back into its interface (`multiblocks::settle`), so it never works wall-less.
 - **Power port**: every formed wall of both is a wire of 600 mm2 (300 kW) in `data/power.toml`, a pot shell's collector bus, so a cable
-  on any wall reaches the heart; no separate port block. Items go in and out at the interface's window.
+  on any wall reaches the heart; no separate port block. As every pair of electric blocks side by side is joined (`power::networks`), a lamp
+  or machine against a wall is on the heart's network too, and the walls join the networks that touch them; a cable-only port would need a
+  rule of its own in the network build, left until it matters in play. Items go in and out at the interface's window.
 Alternatives rejected: a welded steel pipe (a third pipe kind and model, no source past 23 bar yet); a cryolite item (no fluorine source in
 the ground; the bath is taken as part of the built pot); a precision gearbox (another model; the steel shaft shows the gain).
-Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less.
+Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
+from its walls twice a tick (`docs/perf-debt.md`).
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.

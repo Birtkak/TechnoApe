@@ -168,7 +168,7 @@ impl Server {
         let mut heats = Vec::new();
         for (k, f) in &self.furnaces {
             // (finer where steam's pressure is read from it, ADR 0402)
-            let fine = (engine::boiler::STEAM - 5.0..engine::boiler::BURST + 5.0).contains(&f.heat);
+            let fine = (engine::boiler::STEAM - 5.0..engine::boiler::BURST_WELDED + 5.0).contains(&f.heat);
             let by = if fine { 2.0 } else { engine::net::HEAT_STEP };
             let step = ((f.heat / by).round() * by) as u16;
             let step = if f.heat <= engine::furnace::AIR_C + engine::net::HEAT_STEP { 0 } else { step };

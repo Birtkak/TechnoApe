@@ -764,6 +764,10 @@ fn the_boil_costs() {
         s.pipes.net.add(inlet, left.values().sum());
     }
     eprintln!("boil: {:.2} us a boiler a second", t.elapsed().as_secs_f64() * 1e6 / n as f64);
+    // (its burst point, looked up twice a tick a boiler: its 75 cells read, ADR 0506)
+    let t = std::time::Instant::now();
+    let held: f32 = (0..n).map(|_| engine::boiler::burst(&s.world, heart)).sum();
+    eprintln!("burst: {:.2} us a call ({held})", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
 /// Timing, by hand (ADR 0445): 10,000 pipes of hot water in the open on a baked Terra with its weather, a second's cooling through the
