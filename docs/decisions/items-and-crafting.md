@@ -2369,6 +2369,33 @@ boil off when warm, for cold and for the Space age's oxidiser. Decision:
 Alternatives rejected: liquids taken from the coarse air grid (it keeps no gases by kind); a fixed boil-off clock (not by heat).
 Open: pipes carry no cryogenic fluid; a poured liquid does not boil; no quench yet; liquid argon has no use yet.
 
+### Bare wire leaks, the multimeter reads, refined copper conducts [draft, 2026-12-17]
+Context: Electric age steps 2 and 6 (progression.md), picked by the developer 2026-12-17. Decision:
+- `bare wire` (1300): three copper wire laid bare make three; 1.5 mm2, 4.8 kW (bare in free air sheds heat better than the
+  coated cable's 3.6 kW). Power rows may say `bare = true` (it and the `bus bar`). A bare cell wet now leaks to ground at the one
+  240 V: 1000 ohm a metre in rain (over 0.1 mm/h) open to the sky (fire's `open_sky`), 58 W; touching standing water on any
+  face, 60 ohm (a metre-long rod's resistance to earth in fresh water of about 50 ohm m), 960 W. A wet cell is a node of its
+  network's graph (`Graph::tapped`; the networks are built again when a cell turns wet in a run), its leak a demand there served
+  at the network's share and booked as loss, so the cable feeding a short carries it, overloads and melts by ADR 0440's rule.
+  A cell found wet in a run makes only its own network's graph again, at the step that finds it, and stays a node until it
+  has been dry 60 s, so rain coming and going builds nothing again. A short fizzes (a cable event a second, at most 4 a network,
+  only while current flows). The rubber-coated `copper cable`, the thick cable and every other wire never leak:
+  rubber from the rubber tree is the early coat (no tarred cloth or enamel).
+- `multimeter` (item, iron plate, glass, copper wire, a rare earth magnet): only with it in hand does the look-at panel read a
+  cable's `Flow`, `Loss`, `Leak` and `Warm`, and a machine's watts now of its rating (`Wire -45/60 W`; the server's
+  `ToClient::Cable`, which gained `leak`, PROTOCOL 0x7A_001A, sent for any machine looked at). Without it a cable reads its
+  rating and what can be seen: `Short`, `Smoking`. This takes the always-on reading of ADR 0443 away: a taste call left open.
+- Copper's resistivity: the crucible's copper 2.15e-8 ohm m (80 % of pure copper's conductance: its iron, arsenic and sulfur),
+  so every cable so far loses a quarter more than before (100 m of thin cable at 3 kW: 7.5 %); `refined copper` (item) is
+  plated in the electrolyser (8 copper ingots and 1 sulfuric acid at 60 C, 60 s, 1e7 J: a tankhouse's 0.3 kWh/kg) and is
+  1.72e-8 (`refined = true` on a power row). `refined cable` (1301; three refined copper over three rubber make two): the thick
+  cable's 16 mm2 in refined copper, a fifth less loss and 20 kW (18 kW times the square root of 1.25).
+Alternatives rejected: a second readout for the meter (the look-at panel and `ToClient::Cable` carry it); salt water a dead
+short (one fresh-water figure for now).
+Known limits: wetness comes from the live weather, so a replay can leak apart from its run (the same class as the balloon's
+wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
+Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

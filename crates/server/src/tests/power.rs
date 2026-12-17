@@ -613,7 +613,7 @@ fn machines_short_of_power_slow_alike() {
 
 /// The cable readings among what `l` was sent (`ToClient::Cable`, ADR 0443): (at, flow, limit, loss, heat).
 fn cables(l: &Link<ToServer, ToClient>) -> Vec<(Block, f32, f32, f32, u8)> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Cable { at, flow, limit, loss, heat } = m { Some((at, flow, limit, loss, heat)) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| if let ToClient::Cable { at, flow, limit, loss, heat, .. } = m { Some((at, flow, limit, loss, heat)) } else { None }).collect()
 }
 
 /// Client `l` stands `d` m beside cell `c` (in the air, creative) and looks at `c`; a tick passes.
@@ -1150,4 +1150,165 @@ fn a_screen_reads_only_with_a_compute_box_on_its_network() {
     assert_eq!(s.world.block(screen), BLOCKS.id("screen lit"));
     let r = s.screen_reading(screen);
     assert!(r.as_ref().is_err_and(|e| e.contains("no Compute Box on this network")), "{r:?}");
+}
+
+/// A trough of water one cell under the cells `cs` (a row along x; machines stand in the air), walled in stone: the water
+/// touches each one's bottom face.
+fn water_under(s: &mut Server, cs: &[Block]) {
+    let pools: Vec<Block> = cs.iter().map(|c| Block { pos: c.pos - glam::IVec3::Z, ..*c }).collect();
+    for p in &pools {
+        for d in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y, -glam::IVec3::Z] {
+            let w = Block { pos: p.pos + d, ..*p };
+            if !pools.contains(&w) {
+                s.world.set_block(w, BLOCKS.id("stone"));
+            }
+        }
+    }
+    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    for p in &pools {
+        assert!(water.pour_kind(&g, World::col(*p), p.pos.z, engine::liquid::U, engine::fluids::WATER));
+    }
+}
+
+/// Electric step 2 ([draft]): a bare wire touching water shorts to ground through it, about 960 W a cell, drawn from its network as a
+/// loss and read on the cell (`leak_at`); it fizzes (a cable event a second). The same run in coated copper cable leaks nothing.
+#[test]
+fn a_bare_wire_touching_water_shorts() {
+    for (wire, leaks) in [("bare wire", true), ("copper cable", false)] {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(0, 0, 0, "electric flywheel")];
+        put.extend((1..=5).map(|x| (x, 0, 0, wire)));
+        put.push((6, 0, 0, "electric lamp"));
+        let b = machines_at(&mut s, &l[0], &put);
+        water_under(&mut s, &[b[3]]);
+        wait(&mut s, 4.0);
+        let leak = s.leak_at(b[3]);
+        let lost0 = s.power_ledger().lost;
+        wait(&mut s, 2.0);
+        let lost = (s.power_ledger().lost - lost0) / 2.0;
+        eprintln!("{wire}: {leak} W at the wet cell, {lost} W lost on the network");
+        assert_eq!(s.world.block(b[6]), BLOCKS.id("electric lamp lit"), "{wire}: the flywheel's 10 kW still lights the lamp");
+        if leaks {
+            assert_eq!(leak, engine::power::SHORT_W);
+            assert!(lost >= engine::power::SHORT_W, "{lost}");
+            assert!(cable_events(&l[0]).contains(&(b[3], false)), "it fizzes");
+            assert_eq!(s.leak_at(b[1]), 0.0, "a dry cell leaks nothing");
+        } else {
+            assert!(leak == 0.0 && lost < 1.0, "{leak} {lost}");
+        }
+    }
+}
+
+/// Electric step 2 ([draft]): six metres of bare wire in water short more than it carries: the metre from the flywheel
+/// carries every leak beyond it, over its limit, and heats.
+#[test]
+fn bare_wire_lying_in_water_overloads_and_heats() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=7).map(|x| (x, 0, 0, "bare wire")));
+    let b = machines_at(&mut s, &l[0], &put);
+    water_under(&mut s, &b[2..=7]);
+    wait(&mut s, 5.0);
+    let (flow, carries, ..) = s.cable_flow(b[1]).expect("a reading");
+    eprintln!("the first metre: {flow} W of {carries} W");
+    assert!(flow > carries && (flow - 6.0 * engine::power::SHORT_W).abs() < 0.05 * flow, "{flow} {carries}");
+    assert!(s.elec.heat.values().any(|h| *h > 0.0), "it heats");
+}
+
+/// Electric step 2 ([draft]): in rain a bare wire open to the sky leaks about 58 W a metre; one under a roof and a coated cable
+/// beside it do not.
+#[test]
+fn a_bare_wire_leaks_in_rain_open_to_the_sky_and_not_under_a_roof() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=4).map(|x| (x, 0, 0, "bare wire")));
+    put.push((5, 0, 0, "copper cable"));
+    put.push((6, 0, 0, "electric lamp"));
+    let b = machines_at(&mut s, &l[0], &put);
+    s.world.set_block(Block { pos: b[4].pos + glam::IVec3::Z * 2, ..b[4] }, BLOCKS.id("stone"));
+    wait(&mut s, 2.0);
+    assert_eq!(s.leak_at(b[2]), 0.0, "no rain, no leak");
+    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    wait(&mut s, 3.0);
+    let got: Vec<f64> = b[1..=5].iter().map(|c| s.leak_at(*c)).collect();
+    eprintln!("in rain: {got:?} W");
+    assert_eq!(got, vec![engine::power::LEAK_W, engine::power::LEAK_W, engine::power::LEAK_W, 0.0, 0.0], "the roofed cell and the coated cable keep dry");
+}
+
+/// Electric step 2 ([draft]): the meter's reading of a machine looked at: what it draws or gives now against its rating, sent as a
+/// cable's reading is (`ToClient::Cable`, its flow the machine's watts now, its limit its rating); a wet bare cell's reading carries its leak.
+#[test]
+fn a_looked_at_machine_reads_its_watts_and_a_wet_cell_its_leak() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=3).map(|x| (x, 0, 0, "bare wire")));
+    put.extend((0..5).map(|k| (4, k, 0, "electric lamp")));
+    let b = machines_at(&mut s, l, &put);
+    water_under(&mut s, &[b[2]]);
+    wait(&mut s, 4.0);
+    drain(l);
+    look_at(&mut s, l, b[4], 2);
+    let got = cables(l);
+    assert!(got.len() == 1 && got[0].0 == b[4] && (got[0].1 - 60.0).abs() < 1e-3 && got[0].2 == 60.0, "a lamp: {got:?}");
+    look_at(&mut s, l, b[0], 2);
+    let got = cables(l);
+    let want = 5.0 * 60.0 + engine::power::SHORT_W;
+    assert!(got.len() == 1 && (got[0].1 as f64 - want).abs() < 0.05 * want && got[0].2 == 10000.0, "the flywheel gives the lamps and the short: {got:?}");
+    look_at(&mut s, l, b[2], 2);
+    let leak = drain(l).into_iter().find_map(|m| if let ToClient::Cable { leak, .. } = m { Some(leak) } else { None });
+    assert_eq!(leak, Some(engine::power::SHORT_W as f32));
+}
+
+/// [draft] (the review): a bare cell that turns wet in a run is drawn from at the step that finds it, its network's graph made
+/// again once; rain that comes and goes after does not build any graph again (the cell stays a node `DRY_S`), and the leak
+/// flows only while it rains.
+#[test]
+fn wetness_coming_and_going_builds_the_graph_once() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=6).map(|x| (x, 0, 0, "bare wire")));
+    put.push((7, 0, 0, "electric lamp"));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 2.0);
+    let rain = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    let built = s.elec.builds;
+    s.force = rain;
+    wait(&mut s, 1.0);
+    assert_eq!(s.leak_at(b[3]), engine::power::LEAK_W, "drawn at the step that found it");
+    assert_eq!(s.elec.builds, built + 1, "its graph made again once");
+    for k in 0..6 {
+        s.force = if k % 2 == 0 { None } else { rain };
+        wait(&mut s, 1.0);
+        assert_eq!(s.leak_at(b[3]), if k % 2 == 0 { 0.0 } else { engine::power::LEAK_W }, "second {k}");
+    }
+    assert_eq!(s.elec.builds, built + 1, "no graph built again while the rain comes and goes");
+}
+
+/// The cost of 1,000 m of bare wire in rain (docs/perf-debt.md, [draft]): a flywheel, a lamp and ten 100 m lines of bare wire
+/// side by side, every cell wet; each step's wall time, printed. A network every cell of which is a node.
+#[test]
+fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((0..10).flat_map(|y| (1..=100).map(move |x| (x, 2 * y, 1, "bare wire"))));
+    put.extend((0..19).map(|y| (1, y, 1, "bare wire")).filter(|c| c.1 % 2 == 1));
+    put.push((0, 0, 1, "electric lamp"));
+    let b = machines_at(&mut s, &l[0], &put);
+    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    wait(&mut s, 3.0);
+    let wet = b.iter().filter(|c| s.leak_at(**c) > 0.0).count();
+    let mut each = Vec::new();
+    for _ in 0..5 {
+        for _ in 0..(TICK_HZ as usize - 1) {
+            s.tick();
+        }
+        let t = std::time::Instant::now();
+        s.tick();
+        each.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    each.sort_by(f64::total_cmp);
+    eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
+    assert!(wet > 900, "{wet}");
 }

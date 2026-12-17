@@ -427,6 +427,27 @@ key = { C = "copper cable" }
 out = ["thick cable", 1]
 
 [[recipe]]
+# ([draft], Electric step 2: copper wire laid bare, no rubber; it leaks where it is wet)
+name = "bare wire"
+grid = ["CCC"]
+key = { C = "copper wire" }
+out = ["bare wire", 3]
+
+[[recipe]]
+# ([draft], Electric step 6: refined copper drawn and coated as the thick cable is)
+name = "refined cable"
+grid = ["RRR", "UUU"]
+key = { R = "refined copper", U = "rubber" }
+out = ["refined cable", 2]
+
+[[recipe]]
+# ([draft], Electric step 2: a moving coil of copper wire over a magnet, its needle behind glass, in an iron case)
+name = "multimeter"
+grid = ["IGI", "WMW", "III"]
+key = { I = "iron plate", G = "glass", W = "copper wire", M = "rare earth magnet" }
+out = ["multimeter", 1]
+
+[[recipe]]
 # (a taste default, ADR 0439: bare copper, no rubber)
 name = "bus bar"
 grid = ["PPP", "PPP", "PPP"]
@@ -1124,6 +1145,20 @@ heat = 80
 seconds = 60
 machine = "electrolyser"
 energy = 1.905e10
+
+# Copper refined ([draft], Electric step 6): crucible copper the anode in a bath of copper sulfate and sulfuric acid, a thin
+# copper sheet the cathode; at about 0.3 V and 60 C the copper goes over into the sheet and its iron, arsenic and sulfur stay in the
+# bath (the acid spent with them) or fall as slime. A tankhouse's 0.3 to 0.4 kWh a kg: 8 kg at 1.2 MJ a kg, about 1e7 J.
+# shortcut: the bath's copper sulfate is the acid taking the first copper, not an item of its own.
+[[melt]]
+name = "copper refining"
+in = ["sulfuric acid", 1]
+with = ["copper ingot", 8]
+out = ["refined copper", 8]
+heat = 60
+seconds = 60
+machine = "electrolyser"
+energy = 1.0e7
 
 # Ilmenite reduced by hydrogen at 1000 C (FeTiO3 + H2 -> Fe + TiO2 + H2O): the hydrogen's tank comes out holding the
 # water, to be split again (its hydrogen back). 50 kmol x (46.2 kJ/mol of reaction + 117 to heat the ilmenite and

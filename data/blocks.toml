@@ -6067,6 +6067,35 @@ colour2 = [0.90, 0.45, 0.15]
 pattern = "frame"
 metal = 0.4
 
+# The Electric age's wire and copper ([draft], steps 2 and 6; data/power.toml): bare copper wire, the cheap first line, which
+# leaks to ground where it is wet; and the thick cable's twin of refined copper, which carries more and loses less.
+
+[[block]]
+id = 1300
+name = "bare wire"
+model = "bare wire"
+hardness = 0.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.48, 0.30]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 1301
+name = "refined cable"
+model = "refined cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.12, 0.14, 0.20]
+colour2 = [0.95, 0.58, 0.38]
+pattern = "frame"
+metal = 0.3
+
 # The star telescope ([draft] the star telescope): a bronze refractor with a glass objective on a wooden tripod. Used
 # (the place button), the view goes through it: narrow, aimed with the mouse, the wheel zooming; Luna's ground named
 # where it is held on her, a meteorite coming in marked with where it will land (crates/client/src/play.rs `mount`).

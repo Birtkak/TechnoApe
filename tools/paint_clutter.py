@@ -494,6 +494,32 @@ def ingot(metal_name, ramp, look):
     return m.write(look, "a cast bar, narrower on top", item=0.4)
 
 
+def electric_kit():
+    """[draft] Electric steps 2 and 6: refined copper, a cathode sheet plated pure (a thin square plate, its two lifting loops), and
+    the multimeter, an iron case with a round dial behind glass and two leads."""
+    copper, steel = (lambda seed, ramp=r: metal(seed, None, ramp) for r in ("copper nugget", "steel"))
+    m = Model("refined copper")
+    m.box((8, 0, 9), (16, 2, 14), copper("sheet"))
+    for k, x in enumerate([10, 19]):
+        m.box((x, 2, 21), (3, 1, 2), copper(("loop", k)))
+    written = m.write("copper", "a cathode sheet of refined copper, two lifting loops", item=0.4)
+
+    def dial(face, x, y, w, h):
+        dx, dy = x - (w - 1) / 2, (h - 1) / 2 - y
+        if abs(dx + 0.6 * dy) < 0.7 and 0 <= dy <= 4:  # the needle
+            return R("ember", 4)
+        if dy < -2.5:  # the range scale under the dial
+            return R("coal lump", 2 + (x % 2))
+        return R("fat", 6.5) if math.hypot(dx, dy) < 4.6 else R("wrought iron", 2)
+    m = Model("multimeter")
+    m.box((10, 0, 13), (12, 16, 5), steel("case"), sides={"+z": dial})
+    m.box((11, 16, 14), (2, 2, 2), copper("post +"))
+    m.box((19, 16, 14), (2, 2, 2), steel("post -"))
+    m.box((11.5, 18, 14.5), (1, 6, 1), lambda face, x, y, w, h: R("ember", 3))
+    m.box((19.5, 18, 14.5), (1, 6, 1), lambda face, x, y, w, h: R("coal lump", 2))
+    return written + m.write("hematite", "an iron case, a round dial over a scale, two leads", item=0.4)
+
+
 def plate(metal_name, ramp, look):
     """A trip hammer's plate (ADR 0399): an ingot beaten wide and thin, its corners knocked off."""
     m = Model(f"{metal_name} plate")
@@ -1543,7 +1569,7 @@ def chemistry():
 
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + ingot("lead", "lead pebble", "cassiterite") + circuitry() + forged("iron", "wrought iron") + forged("steel", "steel") + parts() + wire() + plate("copper", "copper nugget", "copper") + plate("bronze", "bronze", "copper") + plate("iron", "wrought iron", "hematite") + plate("steel", "steel", "hematite") + steel_steps() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools() + chemistry()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + saplings() + fish_items() + dev_tools() + chemistry() + electric_kit()
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
         m.box((x, 0.5, z), (6, 0, 5), leaf("fallen leaves", k), (0, 40 * k, 0))

@@ -32,8 +32,19 @@ pub enum Kind {
 
 /// The one voltage of every network (ADR 0438, research E3's taste default), never shown: a run's current is its watts over it.
 pub const VOLTS: f64 = 240.0;
-/// Copper's resistivity, ohm m.
-const COPPER: f64 = 1.72e-8;
+/// Copper's resistivity, ohm m: the crucible's (cast from nuggets or smelted ore, with a percent or so of iron, arsenic and
+/// sulfur in it: about 80 % of pure copper's conductance) and refined copper's, plated out of an acid bath (step 6 of the
+/// Electric age, [draft]): the 1.72e-8 of the annealed copper standard (IACS).
+pub const CRUDE: f64 = 1.72e-8 / 0.8;
+pub const REFINED: f64 = 1.72e-8;
+/// What a wet metre of bare copper leaks to ground, ohm ([draft], Electric step 2): in rain, through the wet surface it lies on,
+/// about a kilohm a metre; touching standing water, a metre of it in the water's 50 ohm m or so, about 60 ohm (a rod's
+/// resistance to earth, rho / (2 pi L) ln(4 L / d)). At the one voltage, the watts each takes.
+/// shortcut: sea water (about 0.2 ohm m, a dead short) leaks as fresh water does; until salt matters to a wire.
+pub const LEAK_OHM: f64 = 1000.0;
+pub const SHORT_OHM: f64 = 60.0;
+pub const LEAK_W: f64 = VOLTS * VOLTS / LEAK_OHM;
+pub const SHORT_W: f64 = VOLTS * VOLTS / SHORT_OHM;
 
 /// A network's power as a screen shows it ([draft], `ToClient::Screen`): made and drawn now (the machines' use and the cables'
 /// loss), W; its stores' energy and room, J, and what goes into them now, W (out of them, less than 0); the biggest users and
@@ -100,6 +111,8 @@ pub struct Machine {
     pub trips: Option<(f64, u16)>,
     /// What a `use` does ([draft]).
     pub does: Option<Does>,
+    /// A wire of bare copper, no coat ([draft], Electric step 2): wet, it leaks to ground (`LEAK_W`, `SHORT_W`).
+    pub bare: bool,
 }
 
 impl Machine {
@@ -135,6 +148,10 @@ struct Row {
     trips: Option<f64>,
     tripped: Option<String>,
     does: Option<String>,
+    #[serde(default)]
+    bare: bool,
+    #[serde(default)]
+    refined: bool,
 }
 
 #[derive(Deserialize)]
@@ -177,7 +194,7 @@ impl Machines {
                     // (a few rows, read once: kept for the program's life so a kind stays Copy)
                     Kind::Use { watts: pos(r.watts, "watts")?, lit: Box::leak(lit.into_boxed_slice()) }
                 }
-                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire { ohm: COPPER / (pos(r.copper, "copper")? * 1e-6), carries: pos(r.carries, "carries")? },
+                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire { ohm: if r.refined { REFINED } else { CRUDE } / (pos(r.copper, "copper")? * 1e-6), carries: pos(r.carries, "carries")? },
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
@@ -193,7 +210,10 @@ impl Machines {
                 (Some("vent"), Kind::Use { .. }) => Some(Does::Vent),
                 (Some(d), _) => return Err(format!("{who}: does '{d}' is heat or vent, on a use")),
             };
-            let m = Machine { block: block(&who, &r.block)?, kind, trips, does };
+            if (r.bare || r.refined) && !matches!(kind, Kind::Wire { .. }) {
+                return Err(format!("{who}: bare and refined go on a wire"));
+            }
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
@@ -436,6 +456,12 @@ impl Graph {
     /// is a node gives half its metre to each edge at it (a machine gives none). Two node cells side by side, one a
     /// cable, are an edge of their halves. Everything in a fixed order: cells, then the six sides.
     pub fn new(cells: &[Block], kinds: &[Kind]) -> Graph {
+        Graph::tapped(cells, kinds, &[])
+    }
+
+    /// `new`, each cable cell with `taps` true a node of its own ([draft]: a wet bare cell, where its leak is drawn); `taps`
+    /// as long as `cells`, or empty for none.
+    pub fn tapped(cells: &[Block], kinds: &[Kind], taps: &[bool]) -> Graph {
         let n = cells.len();
         let at_cell: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
         let sides = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
@@ -444,7 +470,7 @@ impl Graph {
             Kind::Wire { ohm, carries } => Some((ohm, carries)),
             _ => None,
         };
-        let run = |i: usize| wire(i).is_some() && near[i].len() == 2;
+        let run = |i: usize| wire(i).is_some() && near[i].len() == 2 && !taps.get(i).copied().unwrap_or(false);
         // the nodes: touching machines one, each cable cell that is not in a run its own
         let mut node = vec![usize::MAX; n];
         let mut nodes = 0;
@@ -680,7 +706,7 @@ mod tests {
         // a list of one block reads; the old single name does not, nor an empty list
         assert!(Machines::parse("[[machine]]\nblock = \"stone\"\nkind = \"use\"\nwatts = 1.0\nlit = [\"granite\"]\n", &BLOCKS).is_ok_and(|m| matches!(m.rows[0].kind, Kind::Use { lit, .. } if lit == [id("granite")])));
         // the thin cable: 1.5 mm2 of copper, 3.6 kW
-        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (1.5 * 1e-6), carries: 3600.0 }));
+        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (1.5 * 1e-6), carries: 3600.0 }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
         // ([draft]) the breaker trips past 20 kW into its tripped block, which is no machine; the switch open is none either;
         // the heater heats, the vent fan vents
@@ -714,6 +740,8 @@ mod tests {
             (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 0.0\ntripped = \"granite\""), "trips"),
             (row("use", "watts = 1.0\ndoes = \"sing\""), "heat or vent"),
             (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat or vent"),
+            (row("use", "watts = 1.0\nbare = true"), "on a wire"),
+            (row("use", "watts = 1.0\nrefined = true"), "on a wire"),
             (format!("{}{}", row("wire", "copper = 1.5\ncarries = 1.0"), row("wire", "copper = 1.5\ncarries = 1.0")), "twice"),
             ("[[machine]]\nblock = \"spoon\"\nkind = \"wire\"\ncopper = 1.5\ncarries = 1.0\n".to_string(), "no block 'spoon'"),
         ] {
@@ -1039,9 +1067,9 @@ mod tests {
         assert!(idle > 0 && (0..g.edges.len()).filter(|e| !solved.contains(e) && !g.up.contains(&Some(*e))).all(|e| flow[e] == 0.0));
     }
 
-    /// 100 m of thin cable carrying 3 kW loses about 179 W (6 %, research E3); far past its limit no more than at it.
+    /// 100 m of thin cable carrying 3 kW loses about 224 W (7.5 %; research E3's 6 % in refined copper); far past its limit no more than at it.
     #[test]
-    fn a_hundred_metres_of_thin_cable_lose_six_percent() {
+    fn a_hundred_metres_of_thin_cable_lose_seven_and_a_half_percent() {
         let mut at = vec![(0, 0, "solar panel"), (101, 0, "electric lamp")];
         at.extend((1..=100).map(|x| (x, 0, "copper cable")));
         let (_, g) = graph_of(&at);
@@ -1049,7 +1077,7 @@ mod tests {
         let flow = g.solve(&[3000.0, -3000.0]);
         let loss = g.edges[0].loss(flow[0]);
         eprintln!("100 m at {:.0} W: {loss:.1} W lost", flow[0]);
-        assert!((flow[0] - 3000.0).abs() < 1e-9 && (loss - 179.2).abs() < 0.5, "{loss} W");
+        assert!((flow[0] - 3000.0).abs() < 1e-9 && (loss - 224.0).abs() < 0.5, "{loss} W");
         assert_eq!(g.edges[0].loss(-10_000.0), g.edges[0].loss(3600.0));
     }
 
@@ -1057,14 +1085,14 @@ mod tests {
     #[test]
     fn thick_cable_and_the_bus_bar_are_wires() {
         for (n, mm2, w) in [("thick cable", 16.0, 18000.0), ("bus bar", 150.0, 72000.0)] {
-            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: 1.72e-8 / (mm2 * 1e-6), carries: w }), "{n}");
+            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (mm2 * 1e-6), carries: w }), "{n}");
         }
     }
 
-    /// 100 m carrying 3 kW: about 179 W lost in thin cable, 16.8 W (0.6 %) in thick, 1.8 W in the bus bar.
+    /// 100 m carrying 3 kW: about 224 W lost in thin cable, 21 W (0.7 %) in thick, 2.2 W in the bus bar.
     #[test]
     fn a_hundred_metres_lose_less_in_thicker_copper() {
-        for (n, want) in [("copper cable", 179.2), ("thick cable", 16.8), ("bus bar", 1.8)] {
+        for (n, want) in [("copper cable", 224.0), ("thick cable", 21.0), ("bus bar", 2.24)] {
             let mut at = vec![(0, 0, "solar panel"), (101, 0, "electric lamp")];
             at.extend((1..=100).map(|x| (x, 0, n)));
             let (_, g) = graph_of(&at);
@@ -1082,7 +1110,7 @@ mod tests {
         at.extend(names.iter().enumerate().map(|(k, n)| (k as i32 + 1, 0, *n)));
         let (_, g) = graph_of(&at);
         assert_eq!((g.nodes, g.edges.len()), (2, 1));
-        let ohm: f64 = names.iter().map(|n| 1.72e-8 / (match *n { "copper cable" => 1.5, "thick cable" => 16.0, _ => 150.0 } * 1e-6)).sum();
+        let ohm: f64 = names.iter().map(|n| CRUDE / (match *n { "copper cable" => 1.5, "thick cable" => 16.0, _ => 150.0 } * 1e-6)).sum();
         assert_eq!(g.edges[0].carries, 3600.0);
         assert!((g.edges[0].ohm - ohm).abs() < 1e-12 * ohm, "{} vs {ohm}", g.edges[0].ohm);
     }
@@ -1100,6 +1128,50 @@ mod tests {
         let run = g.edges.iter().find(|e| e.cells.len() == 2).expect("the thick run");
         assert_eq!((run.carries, run.weak.map(|i| cells[i])), (3600.0, Some(cells[3])));
         assert!(g.edges.iter().all(|e| e.weak.is_some()));
+    }
+
+    /// Electric step 2 and 6 ([draft]): the bare wire and the bus bar are bare copper, every cable in its coat is not; a cable of
+    /// refined copper (1.72e-8 ohm m) has the crucible's copper's resistance times 0.8 (80 % of its conductance) and carries the
+    /// square root of 1/0.8 more for the same heat (I^2 R).
+    #[test]
+    fn bare_copper_is_bare_and_refined_copper_carries_more_and_loses_less() {
+        let m = &*MACHINES;
+        for (n, bare) in [("bare wire", true), ("bus bar", true), ("copper cable", false), ("thick cable", false), ("refined cable", false)] {
+            assert_eq!(m.of(id(n)).map(|r| r.bare), Some(bare), "{n}");
+        }
+        let wire = |n: &str| match m.of(id(n)).unwrap().kind {
+            Kind::Wire { ohm, carries } => (ohm, carries),
+            k => panic!("{k:?}"),
+        };
+        let ((crude, crude_w), (fine, fine_w)) = (wire("thick cable"), wire("refined cable"));
+        assert!((fine / crude - REFINED / CRUDE).abs() < 1e-12 && (REFINED / CRUDE - 0.8).abs() < 1e-12, "{fine} {crude}");
+        assert!((fine_w / crude_w - (CRUDE / REFINED).sqrt()).abs() < 0.01, "{fine_w} {crude_w}");
+        assert_eq!(wire("copper cable").0, CRUDE / 1.5e-6);
+    }
+
+    /// A tapped cell of a run (a wet bare one, where it leaks to ground) is a node: the run is two edges at it whose
+    /// resistances sum to the run's, and what leaks there is carried from the source through the first only.
+    #[test]
+    fn a_tap_splits_a_run_and_carries_its_leak() {
+        let mut at = vec![(0, 0, "solar panel"), (11, 0, "electric lamp")];
+        at.extend((1..=10).map(|x| (x, 0, "bare wire")));
+        let (cells, g) = graph_of(&at);
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let tap = cells.iter().position(|c| c.pos.x == 4).unwrap();
+        let taps: Vec<bool> = (0..cells.len()).map(|i| i == tap).collect();
+        let t = Graph::tapped(&cells, &kinds, &taps);
+        assert_eq!((g.edges.len(), t.nodes, t.edges.len()), (1, 3, 2));
+        assert!((t.edges.iter().map(|e| e.ohm).sum::<f64>() - g.edges[0].ohm).abs() < 1e-15);
+        let node = |i: usize| match t.at[i] {
+            At::Node(n) => n,
+            a => panic!("{a:?}"),
+        };
+        let mut p = vec![0.0; t.nodes];
+        (p[node(0)], p[node(1)], p[node(tap)]) = (1060.0, -60.0, -1000.0);
+        let flow = t.solve(&p);
+        let from_panel = t.edges.iter().position(|e| e.a == node(0) || e.b == node(0)).unwrap();
+        assert!((flow[from_panel].abs() - 1060.0).abs() < 1e-9 && (flow[1 - from_panel].abs() - 60.0).abs() < 1e-9, "{flow:?}");
+        assert!(LEAK_W > 10.0 && LEAK_W < 200.0 && SHORT_W > 5.0 * LEAK_W, "{LEAK_W} {SHORT_W}");
     }
 
     /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by
