@@ -17,7 +17,8 @@
 
 # The steel boiler (ADR 0402): 26 casings behind and over its interface, the middle of its front's bottom row. Every casing but the one
 # shut in at the core (I) may be a part instead, any number of each, wherever wanted (ADR 0452): a safety valve, a boiler intake, where a
-# pipe brings it its water (ADR 0430), a shaft outlet, where its shaft comes out, and a generator, which gives its power by wire (ADR 0434).
+# pipe brings it its water (ADR 0430), a shaft outlet, where its shaft comes out, a generator, which gives its power by wire (ADR 0434),
+# and a steam turbine, which gives its steam's power by wire, six times the generator's ([draft]).
 [[multiblock]]
 name = "steel boiler"
 heart = "H"
@@ -38,4 +39,5 @@ C = [
     { placed = "boiler intake", formed = "boiler inlet" },
     { placed = "shaft outlet", formed = "boiler outlet" },
     { placed = "generator", formed = "boiler generator" },
+    { placed = "steam turbine", formed = "boiler turbine" },
 ]

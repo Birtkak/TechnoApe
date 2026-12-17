@@ -1637,6 +1637,13 @@ grid = ["S", "C"]
 key = { S = "wooden shaft", C = "boiler casing" }
 out = ["shaft outlet", 1]
 
+# The steel boiler's steam turbine ([draft]): a generator in a steel case with a ring of bronze nozzles (taste default).
+[[recipe]]
+name = "steam turbine"
+grid = ["SBS", "BGB", "SBS"]
+key = { S = "steel plate", B = "bronze plate", G = "generator" }
+out = ["steam turbine", 1]
+
 # The steel boiler's generator (ADR 0434): two dynamos on a casing, wired together (taste default).
 [[recipe]]
 name = "generator"

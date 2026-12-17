@@ -132,7 +132,8 @@ impl Server {
     fn used(&self, b: Block) -> Option<f32> {
         let Some(Kind::Engine { speed, .. }) = SHAFTS.of(self.world.block(b)).map(|p| p.kind) else { return None };
         let x = (self.shaft_speed(b) / speed).clamp(0.0, 1.0);
-        Some((4.0 * x * (1.0 - x)) as f32)
+        // (its turbines' steam is used too, [draft]: a boiler whose turbine takes all its steam is under no more pressure for a still shaft)
+        Some((4.0 * x * (1.0 - x)).max(self.turbines_take(key(b))) as f32)
     }
 
     /// Once a second each formed steel boiler whose fire burns at 100 C or more boils what its fire does (`pipes::BOILS` at 300 kW) out of
@@ -195,8 +196,19 @@ impl Server {
 
     /// The share of its fire's full steam the shaft of the steel boiler at `k` got in the last second (ADR 0430): what it boiled less what
     /// the pipes on its wall took, over what its fire could boil. None for one not burning, or not a formed steel boiler.
+    /// Less what its steam turbines were asked for ([draft]).
     pub(super) fn steam_share(&self, k: PileKey) -> Option<f64> {
+        self.steam_boiled(k).map(|x| x * (1.0 - self.turbines_take(k)))
+    }
+
+    /// `steam_share` before its turbines take theirs: what a turbine can be turned by.
+    pub(super) fn steam_boiled(&self, k: PileKey) -> Option<f64> {
         self.boilers.boiled.get(&k).filter(|r| r.1 > 0).map(|r| r.2 as f64 / r.1 as f64)
+    }
+
+    /// The share of the steel boiler at `k`'s steam its turbines were asked for at the last power step, 0 to 1 ([draft]).
+    fn turbines_take(&self, k: PileKey) -> f64 {
+        self.elec.turbines.iter().filter(|t| t.1 == k).map(|t| self.elec.asked(t.0)).sum::<f64>().min(1.0)
     }
 
     /// Every formed steel boiler's water and demand as everyone was last told them: for a joining client.

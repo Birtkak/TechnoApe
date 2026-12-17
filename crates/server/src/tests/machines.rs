@@ -608,6 +608,55 @@ fn a_steel_boilers_generator_gives_2500_w_by_wire() {
     assert!(two > 2.0 * 500.0 && two <= 2500.0, "two generators: {two} W together at {} rad/s", s.shaft_speed(heart));
 }
 
+/// The steam turbine ([draft]): a steel boiler with a turbine low in one side and `lamps` electric lamps on thick cable beyond it; its inlets
+/// topped up to `feed` each second as `generator_run`'s. The watts it gave by wire over the last 10 s, and the server and heart after.
+fn turbine_run(lamps: i32, feed: Option<i64>) -> (f64, Server, Block) {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    let (tur, v, i) = (BLOCKS.id("steam turbine"), BLOCKS.id("safety valve"), BLOCKS.id("boiler intake"));
+    let at = |k: i32| beside(heart, k);
+    steel_boiler_with(&mut s, heart, 0, |d, m| m == tur && d == at(1).pos - heart.pos || m == v || m == i);
+    assert_eq!(s.world.block(at(1)), BLOCKS.id("boiler turbine"), "formed");
+    // (a row of lamps out from a cable, ten a row, each row touching the next)
+    let mut edits = vec![(at(2), BLOCKS.id("thick cable"))];
+    edits.extend((0..lamps).map(|k| (Block { pos: at(3).pos + glam::IVec3::new(k % 10, k / 10, 0), ..heart }, BLOCKS.id("electric lamp"))));
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    let inlets = engine::boiler::inlets(&s.world, heart);
+    let mut made = 0.0;
+    for k in 0..40 {
+        s.pipe_net();
+        for (n, c) in inlets.iter().enumerate() {
+            let u = s.pipes.net.units(*c).unwrap();
+            s.pipes.net.add(*c, feed.map_or(engine::pipes::TANK, |f| if n == 0 { f } else { 0 }) - u);
+        }
+        if k == 30 {
+            made = s.power_ledger().made;
+        }
+        wait(&mut s, 1.0);
+    }
+    let watts = (s.power_ledger().made - made) / 10.0;
+    eprintln!("turbine, lamps {lamps} feed {feed:?}: {watts} W by wire, the shaft {} rad/s", s.shaft_speed(heart));
+    (watts, s, heart)
+}
+
+/// The steam turbine ([draft]): asked for more than it has (300 lamps, 18 kW), a full boiler's turbine gives its 15 kW by wire, six times the
+/// generator's, and leaves its shaft no steam; fed half its water, half that; with nothing asking, the shaft keeps all its steam.
+#[test]
+fn a_steam_turbine_gives_several_times_the_generators_power_by_its_steam() {
+    let (watts, s, heart) = turbine_run(300, None);
+    assert!((watts - 15000.0).abs() < 0.03 * 15000.0, "{watts} W");
+    assert!(s.boilers_told().iter().find(|t| t.0 == heart).is_some_and(|t| t.1 < 10), "its shaft gets little steam: {:?}", s.boilers_told());
+    let (half, ..) = turbine_run(300, Some(45));
+    assert!((half - 0.45 * 15000.0).abs() < 0.15 * 0.45 * 15000.0, "half fed: {half} W");
+    let (none, s, heart) = turbine_run(0, None);
+    assert_eq!(none, 0.0);
+    assert!(s.boilers_told().iter().find(|t| t.0 == heart).is_some_and(|t| t.1 == 100), "nothing asks: the shaft's steam {:?}", s.boilers_told());
+}
+
 /// The review of ADR 0438: a generator lighting 38 lamps (2280 W) through 100 m of thin cable (about 100 W lost, more than the
 /// share's margin) keeps them lit through the seconds after a machine is put down elsewhere, which builds every network again.
 #[test]

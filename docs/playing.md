@@ -377,6 +377,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
   sets what it picks (one shown on its gate; with the hand empty it gives it back); that item goes off its left side, into a chest or chute
   there or onto a belt, the rest straight on. `/give sorter`. Check: `cargo test -p server sorter`.
+- The `steam turbine` ([draft]; `["SBS", "BGB", "SBS"]`: 4 steel plates, 4 bronze plates, a generator): put in the steel boiler's casing as a
+  generator is; formed, it gives up to 15 kW by wire from the boiler's steam (thick cable carries it), and what it gives the shaft loses.
+  `/give steam_turbine`. Check: `cargo test -p server steam_turbine`.
 
 ## Watching the bot play the Steam Age
 

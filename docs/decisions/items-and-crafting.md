@@ -2031,6 +2031,20 @@ The Electric age's first two lines (docs/plans/electric-age.md), on the furnace 
 - `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
 Alternatives rejected: steel in it on coke in its second input (a second steel work for powered furnaces only, more code).
 Open: models for both (part C).
+### The electric motor turned, and the steam turbine [draft, 2026-12-18]
+- The electric motor has a turned twin, `electric motor 1` (block 876, turn 1), as the portable boiler has, so it faces a shaft along
+  either axis of its face; a turned twin is its row's machine in data/power.toml (`Machines::of`), as in data/shafts.toml.
+- The `steam turbine` (block 877; formed, the `boiler turbine`, 878) is a piece any outer casing of the steel boiler may be, as the
+  generator (0434). Formed it is a `dynamo` of data/power.toml with no shaft part: its full rate is the share of its fire's full steam
+  its boiler boiled, so it is held to the steam the boiler makes (half its water, half its power). What its network asks of it is taken
+  from the boiler's shaft (`steam_share` less it), and counts as steam used for the boiler's pressure.
+- 15 kW by wire at full steam (taste default): 5 % of the steel boiler's 300 kW fire, five times its piston's 1 % and six times the
+  generator's 2500 W. A real small turbine set turns 20 to 30 % of its steam's heat into power (60 kW here), past what a thick cable
+  carries; the steam engines here are Newcomen's, so the turbine stays at a few times them. `["SBS", "BGB", "SBS"]`: 4 steel plates,
+  4 bronze plates (its nozzles) and a generator.
+Alternatives rejected: a turbine as a load on the boiler's shaft (the piston's 3000 W would cap it); a steam pipe to a turbine apart
+from the boiler (a new consumer of the pipes' steam).
+
 ### The sorter, and a shaft machine at full rate draws nothing by wire [draft, 2026-12-18]
 The Electric age's sorter (docs/plans/electric-age.md A), on the conveyor and holder code as it is. Defaults (taste):
 - The `sorter` (blocks 872 to 875, its four turns): a belt of data/shafts.toml, so it runs on its line as a conveyor does. Its
