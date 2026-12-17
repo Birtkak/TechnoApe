@@ -125,16 +125,30 @@ pub fn recovered(taken: f64, secs: f64) -> f64 {
     taken * (-rock_conductance() * secs / rock_capacity()).exp()
 }
 
-/// Days until a well on rock at `rock` C gives half of what it gives now (none when it gives nothing): drawn as `draw`, the rock
-/// over `BOIL_C` falls as exp(-t K / C) under `FULL_AT`, at a straight rate over it.
-pub fn half_days(rock: f64) -> Option<f64> {
-    if rock <= BOIL_C {
+/// Days until a well drawing `heat` W, on rock at `rock` C that rested at `rest` C, gives half of that: it keeps drawing what it
+/// draws now while the rock allows (`draw`), and the rock around warms its cube back (`rock_conductance`). None when it draws
+/// nothing, or when the warming back holds its rock where it still gives half or more for ever ("steady").
+pub fn half_days(rest: f64, rock: f64, heat: f64) -> Option<f64> {
+    if heat <= 0.0 {
         return None;
     }
-    let k = FULL_W / (FULL_AT - BOIL_C);
-    // (over `FULL_AT` it draws its full power, the rock falling straight to there first; under it, by half in ln 2 C / K)
-    let flat = (rock - FULL_AT).max(0.0) * rock_capacity() / FULL_W;
-    Some((flat + std::f64::consts::LN_2 * rock_capacity() / k) / DAY)
+    let (c, g) = (rock_capacity(), rock_conductance());
+    // steady: where the warming back meets its draw, the rock still gives half or more
+    let at = |t: f64| heat.min(draw(t));
+    if at(rest - heat / g) >= heat / 2.0 {
+        return None;
+    }
+    // else stepped a tenth of an hour at a time (a year at the most)
+    let dt = DAY / 240.0;
+    let (mut t, mut s) = (rock, 0.0);
+    while s < 365.0 * DAY {
+        if at(t) <= heat / 2.0 {
+            return Some(s / DAY);
+        }
+        t += (g * (rest - t) - at(t)) * dt / c;
+        s += dt;
+    }
+    None
 }
 
 /// An air liquefier's reading: the share of its power it gets, and what it holds of liquid nitrogen, oxygen and argon, units.
@@ -223,23 +237,28 @@ mod tests {
         assert_eq!(draw(90.0), 0.0);
         assert_eq!(draw(400.0), FULL_W);
         assert!((draw(175.0) - FULL_W / 2.0).abs() < 1.0);
-        // a day's draw on rock at 220 C, a second at a time: the heat taken is what the rock lost
+        // its full draw on rock at 220 C, a second at a time, the rock around warming it back: the heat taken is what the rock lost
         let (rest, mut taken) = (220.0, 0.0);
         let mut days = Vec::new();
-        for s in 0..(8.0 * DAY) as usize {
-            taken += draw(rock_now(rest, taken));
+        for s in 0..(12.0 * DAY) as usize {
+            taken = recovered(taken, 1.0) + draw(rock_now(rest, taken));
             if s % DAY as usize == 0 {
                 days.push(draw(rock_now(rest, taken)));
             }
         }
         assert!((rock_capacity() * (rest - rock_now(rest, taken)) - taken).abs() < 1e-3 * taken, "conserved");
         assert!(days.windows(2).all(|w| w[1] < w[0]), "fades every day: {days:?}");
-        let half = half_days(220.0).unwrap();
-        assert!((2.0..8.0).contains(&half), "half in {half} days");
+        let half = half_days(220.0, 220.0, draw(220.0)).unwrap();
+        assert!((2.0..10.0).contains(&half), "half in {half} days");
         // the half life holds against the stepped draw
         let k = half.round() as usize;
         assert!((days[k] / days[0] - 0.5).abs() < 0.08, "{} after {k} days", days[k] / days[0]);
-        assert_eq!(half_days(90.0), None);
+        // drawing nothing it has none; a small draw the warming back outruns is steady
+        assert_eq!(half_days(90.0, 90.0, 0.0), None);
+        assert_eq!(half_days(220.0, 219.0, 2000.0), None, "steady");
+        // part-way cooled to 150 C its 100 kW settles near 133 C, where the warming back meets its draw at 65 kW: steady, over half
+        assert_eq!(half_days(220.0, 150.0, draw(150.0)), None, "steady");
+        assert!(half_days(220.0, 190.0, draw(190.0)).is_some());
     }
 
     /// The liquefier splits the air by its mix: Terra's air is near four parts nitrogen to one oxygen and a little argon.

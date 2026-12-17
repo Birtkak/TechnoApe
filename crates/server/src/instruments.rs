@@ -324,7 +324,7 @@ impl Server {
                 let (rock, rest) = if depth > 0 { self.rock(b, depth) } else { (f64::NAN, f64::NAN) };
                 let (_, water, heat) = self.ins.wells.get(&k).copied().unwrap_or((0.0, 1.0, 0.0));
                 let rock = if rock.is_finite() { rock } else { 0.0 };
-                Ok(Panel::Well(ins::Well { depth, rock: rock as f32, rest: if rest.is_finite() { rest as f32 } else { 0.0 }, heat: heat as f32, water: water as f32, half_days: ins::half_days(rock).map(|d| d as f32) }))
+                Ok(Panel::Well(ins::Well { depth, rock: rock as f32, rest: if rest.is_finite() { rest as f32 } else { 0.0 }, heat: heat as f32, water: water as f32, half_days: (depth > 0).then(|| ins::half_days(rest, rock, heat)).flatten().map(|d| d as f32) }))
             }
             _ => {
                 let t = self.ins.tanks.get(&k).copied().unwrap_or_default();

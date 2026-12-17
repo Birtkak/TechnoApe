@@ -2263,7 +2263,10 @@ Decision:
   heat. Left alone, a cube gets half its loss back in about 12.7 in-game days.
 Alternatives rejected: a well that warms the world's live heat field (blocks off the near zone have none); a fade by a clock
 (not conserved).
-Open: the bore is one column of casing; the panel's half-life counts the full draw and no warming back.
+- Its panel's half-life is the days until it gives half of what it draws now, drawing that while the rock allows and the rock
+  around warming it back (`instruments::half_days`, stepped a tenth of an hour at a time); "steady" when the warming back holds
+  the rock where it still gives half or more.
+Open: the bore is one column of casing.
 
 ### The air liquefier: the planet's air into liquid gases [draft, 2026-12-18]
 Context: the developer asked for an Electric-age machine that takes the air and splits it by real boiling points into liquids that
