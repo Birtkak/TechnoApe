@@ -2135,11 +2135,33 @@ grid = ["RRR", "C C"]
 key = { R = "loose stone", C = "clay" }
 out = ["chimney cap", 1]
 
+# The vent fan, by wire ([draft], data/power.toml): iron blades round a coil of copper wire.
 [[recipe]]
 name = "vent fan"
-grid = [" I ", "ISI", " I "]
-key = { I = "iron ingot", S = "stick" }
+grid = [" I ", "IWI", " I "]
+key = { I = "iron ingot", W = "copper wire" }
 out = ["vent fan", 1]
+
+# The switch, the circuit breaker and the electric heater ([draft], data/power.toml): a copper knife between two cable ends on
+# an iron post; a breaker's coil of copper wire in a plastic case between steel plates; a heater's coils of copper wire
+# (a stand-in for nichrome) in a steel case.
+[[recipe]]
+name = "switch"
+grid = ["CWC", " I "]
+key = { C = "copper cable", W = "copper wire", I = "iron ingot" }
+out = ["switch", 1]
+
+[[recipe]]
+name = "circuit breaker"
+grid = ["SPS", "CWC"]
+key = { S = "steel plate", P = "plastic", C = "copper cable", W = "copper wire" }
+out = ["circuit breaker", 1]
+
+[[recipe]]
+name = "electric heater"
+grid = ["SWS", "WWW", "SWS"]
+key = { S = "steel plate", W = "copper wire" }
+out = ["electric heater", 1]
 
 [[recipe]]
 name = "barrel"

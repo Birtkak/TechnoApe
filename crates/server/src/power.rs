@@ -237,6 +237,10 @@ impl Server {
         let real = (hz as f64 * self.dt / dt).min(1.0);
         let mut stale = false;
         self.elec.turbines.clear();
+        // the heaters and vent fans at work, what each drew in the step (W) and the share it got ([draft])
+        let mut deeds: Vec<(Block, power::Does, f64)> = Vec::new();
+        // the breakers past their rating ([draft])
+        let mut tripped: Vec<(Block, u16)> = Vec::new();
         for net in &mut nets {
             let g = &net.graph;
             // (each machine cell is a node: only cable is ever in a run)
@@ -294,6 +298,14 @@ impl Server {
                             uses[node(i)] += watts * real;
                             works.push(key(b));
                         }
+                    }
+                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
+                    Kind::Use { watts, .. } if row.does.is_some() => {
+                        self.elec.shares.remove(&key(b));
+                        want += watts * real;
+                        uses[node(i)] += watts * real;
+                        works.push(key(b));
+                        deeds.push((b, row.does.unwrap(), watts * real));
                     }
                     Kind::Use { watts, lit } => {
                         want += watts;
@@ -356,6 +368,18 @@ impl Server {
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
             net.solved = true;
+            // a breaker past its rating at this step trips ([draft]): in a run its edge's flow, at a node its worst edge's
+            for (i, &b) in net.cells.iter().enumerate() {
+                let Some((most, to)) = MACHINES.of(self.world.block(b)).and_then(|m| m.trips) else { continue };
+                let through = match g.at[i] {
+                    At::Run(e) => net.flow[e].abs(),
+                    At::Node(n) => g.edges.iter().zip(&net.flow).filter(|(e, _)| e.a == n || e.b == n).map(|(_, f)| f.abs()).fold(0.0, f64::max),
+                    At::Idle => 0.0,
+                };
+                if through > most {
+                    tripped.push((b, to));
+                }
+            }
             // what the network asks of its dynamos for the next step, every one alike: its machines' want, its runs' loss
             // just solved and what its stores can still take at their rate in a second, less what its panels make, over
             // what they could give at their shafts' rate now (at a standing shaft, all of it). Their shafts answer a step
@@ -381,8 +405,45 @@ impl Server {
             }
         }
         let melted = self.heat_cables(&nets, real * dt, changed);
-        // (a machine gone by no edit this server saw, or a cable melted: the networks are built again next tick)
-        self.elec.nets = if stale || melted { None } else { Some(nets) };
+        for &(b, to) in &tripped {
+            self.world.set_block(b, to);
+            changed.push((b, to));
+            self.elec.forget(key(b));
+        }
+        for (b, does, watts) in deeds {
+            let share = self.elec.share(key(b)) as f64;
+            if share > 0.0 {
+                self.deed(b, does, watts * share * dt);
+            }
+        }
+        // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
+        self.elec.nets = if stale || melted || !tripped.is_empty() { None } else { Some(nets) };
+    }
+
+    /// What a heater or a vent fan at `b` does with `joules` drawn over the step ([draft]). A heater gives them to the air of the
+    /// open cells beside it, shared alike (the near gas, ADR 0254: a shut room keeps it, the open air stirs it back to rest). A
+    /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
+    /// with what that air holds over the air at rest (smoke, CO2, heat).
+    /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
+    fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
+        let g = self.world.ground();
+        let col = |c: Block| (World::col(c), c.pos.z);
+        match does {
+            power::Does::Heat => {
+                let open: Vec<Block> = engine::fire::beside(&self.world, b).filter(|c| self.gas.o2_share(&g, World::col(*c), c.pos.z, false).is_some()).collect();
+                for c in &open {
+                    self.gas.heat(&g, World::col(*c), c.pos.z, joules / open.len() as f64);
+                }
+            }
+            power::Does::Vent => {
+                let Some(row) = MACHINES.of(self.world.block(b)) else { return };
+                let Kind::Use { watts, .. } = row.kind else { return };
+                let t = engine::edit::TURNS[BLOCKS.get(self.world.block(b)).map_or(0, |d| d.turn as usize)];
+                let d = glam::IVec3::new(t[0], t[1], 0);
+                let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
+                self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
+            }
+        }
     }
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell

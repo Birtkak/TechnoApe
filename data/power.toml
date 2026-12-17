@@ -211,3 +211,39 @@ watts = 150.0
 block = "electric oven"
 kind = "use"
 watts = 2000.0
+
+# The knife switch ([draft]): copper blades as thick as the thick cable's, 18 kW. Open (`switch off`, no machine) it parts
+# the network.
+[[machine]]
+block = "switch"
+kind = "wire"
+copper = 16.0
+carries = 18000.0
+
+# The circuit breaker ([draft]): 25 mm2 of copper through it, 30 kW before it would heat; `trips`: more than that many W
+# through it at a step and it is `tripped` (no machine: the network parts there) until a player resets it. 20 kW: a thick
+# cable's 18 kW and a little over (taste default).
+[[machine]]
+block = "circuit breaker"
+kind = "wire"
+copper = 25.0
+carries = 30000.0
+trips = 20000.0
+tripped = "circuit breaker tripped"
+
+# The electric heater ([draft]): 2 kW, a room heater's; `does = "heat"`: what it draws at its network's share warms the air
+# beside it (the near gas, ADR 0254), its `working` light on.
+[[machine]]
+block = "electric heater"
+kind = "use"
+watts = 2000.0
+does = "heat"
+
+# The vent fan by wire ([draft]): 200 W; `does = "vent"`: at its network's share it pushes half a cubic metre a second of the
+# air behind it (its back, against its turn) out of its front, and with it what that air holds over the air at rest (smoke,
+# CO2, heat; the near gas, ADR 0254).
+[[machine]]
+block = "vent fan"
+kind = "use"
+watts = 200.0
+does = "vent"

@@ -2148,6 +2148,26 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 - No electric pump: the pump moves water by its shaft's drive alone (`server::boilers::pumps`), so a `use` row would draw and
   do nothing, and a block of its own needs that code too. Today an electric motor beside the pump turns it by wire (0484).
 
+### Switches, breakers, the electric heater and the vent fan by wire; a shared wall's turbine [draft, 2026-12-18]
+- `switch` (block 854) is a `wire` (16 mm2, 18 kW) that `opens` into `switch off` (855, no machine) and back: a right click
+  parts the network there, as a door swings. Its open model is the switch's with the `knife` part turned 80 degrees out.
+- `circuit breaker` (856): a `wire` (25 mm2, 30 kW) with `trips = 20000` and `tripped = "circuit breaker tripped"` (857, no
+  machine) in data/power.toml: past 20 kW through it at a power step (its run's flow; at a junction its worst edge's) it trips,
+  and the networks are built again; a right click resets it, and one closed opens by hand.
+- A `use` row may name `does = "heat"` or `"vent"` (data/power.toml): it draws its watts always while on a network, as a
+  machine at work (its `working` state, the Turning message). `electric heater` (858, 2 kW) gives what it draws to the open
+  gas cells beside it (`Gas::heat`, the near gas of ADR 0254: a shut room keeps it, the open air stirs it back). The
+  `vent fan` (200 W, was decor only) pushes from the cell behind it (against its turn) to the cell before it half a cubic
+  metre a second at its full draw: `Gas::blow` moves that share of the cell's species over the air at rest (smoke, CO2, a
+  deficit of oxygen as a negative) with their heat, and of its heat over the rest; the ledgers close. shortcut: a share of a
+  cell moved once a second, not a face's speed in the gas's own step. Its recipe's stick is now a coil of copper wire.
+- A `boiler turbine` in a wall two steel boilers share takes its part of each boiler's steam (each boiler's turbines share
+  it alike), at most its full rate, each boiler booking what was taken from it (it drew on the first boiler only).
+- The review of 0492: `Server::from_save` pads a furnace of fewer slots (`Furnace::whole`), so a recording's `Loaded` save
+  keeps it a furnace.
+Open: the switch and breaker are cubes that do not turn to a wall; the heater's warmth reaches the room only through the near
+gas, which follows players (`KEEP`, 40 m).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

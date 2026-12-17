@@ -370,6 +370,28 @@ impl Gas {
         true
     }
 
+    /// Pushes `share` (0 to 1) of what the cell at `from` holds over the air at rest there into `to`, made a cell if it is not
+    /// ([draft]: a vent fan): each species' units over (or short of) the rest's, with the heat they carry at `from`'s
+    /// temperature, then that share of `from`'s heat still over the rest's. Units and heat move between cells, so every
+    /// ledger closes. False where `from` is no cell or `to` is shut.
+    pub fn blow(&mut self, g: &dyn Ground, from: Pos, to: Pos, share: f64) -> bool {
+        let Some(&i) = self.at.get(&from) else { return false };
+        let Some(a) = self.amb_at(g, from) else { return false };
+        let Some(j) = self.activate(g, to).filter(|&j| j != i) else { return false };
+        let (i, j, f) = (i as usize, j as usize, share.clamp(0.0, 1.0));
+        let t = temp(&self.cells[i].m, self.cells[i].e);
+        for s in 0..NS {
+            let d = part(self.cells[i].m[s] - a.m[s], f).clamp(-self.cells[j].m[s], self.cells[i].m[s]);
+            let e = (d as f64 / MU_PER_KG as f64 * SPECIES[s].cp * t * 1000.0).round() as i64;
+            (self.cells[i].m[s], self.cells[j].m[s]) = (self.cells[i].m[s] - d, self.cells[j].m[s] + d);
+            (self.cells[i].e, self.cells[j].e) = (self.cells[i].e - e, self.cells[j].e + e);
+        }
+        let over = part(self.cells[i].e - (heat_cap(&self.cells[i].m) * a.t * 1000.0).round() as i64, f).max(0);
+        (self.cells[i].e, self.cells[j].e) = (self.cells[i].e - over, self.cells[j].e + over);
+        (self.cells[i].hold, self.cells[j].hold) = (HOLD, HOLD);
+        true
+    }
+
     /// A surface at `ts` C (a lava's) under layer z of column c gives one step's free convection (`h_free`, 1 m2)
     /// to the air there, made a cell if it is not; returns the W. Booked as made.
     /// shortcut: the surface at the fluid's own heat (a lake's crust is cooler) and the heat not taken from the fluid

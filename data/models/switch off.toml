@@ -1,0 +1,104 @@
+# A draft switch, open (Claude's, listed in data/drafts.txt; the switch's model with its knife swung out): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a copper knife switch closed on a slate panel on an iron post, its cables down into a gland); made by tools/paint_electric.py.
+colours = ["coal"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 0.0, 10.0]
+size = [12, 2, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.0, 1.9, 17.0]
+size = [4, 10, 4]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [5.0, 11.0, 15.0]
+size = [22, 18, 2]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [10.0, 13.0, 14.0]
+size = [2, 3, 1]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [10.0, 23.0, 14.0]
+size = [2, 3, 1]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [9.5, 27.0, 13.6]
+size = [3, 2, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [10.5, 1.9, 21.2]
+size = [1, 10, 1]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [20.0, 13.0, 14.0]
+size = [2, 3, 1]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [20.0, 23.0, 14.0]
+size = [2, 3, 1]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [19.5, 27.0, 13.6]
+size = [3, 2, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [20.5, 1.9, 21.2]
+size = [1, 10, 1]
+uv = [132, 0]
+
+[[part]]
+name = "knife"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 3.625, 3.375]
+turn = [-80.0, 0.0, 0.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.5, 14.0, 12.6]
+size = [1, 12, 1]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [20.5, 14.0, 12.6]
+size = [1, 12, 1]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [9.0, 25.0, 11.4]
+size = [14, 1, 1]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [14.5, 25.5, 9.4]
+size = [3, 3, 2]
+uv = [170, 0]
+
+[[part]]
+name = "frame"
+parent = "body"
+at = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 0.5, 21.5]
+size = [4, 2, 3]
+uv = [180, 0]

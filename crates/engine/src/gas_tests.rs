@@ -532,3 +532,20 @@ fn the_wind_carries_a_fires_remnant_away_but_not_out_of_a_shut_room() {
     eprintln!("the room: {made:.4} kg of CO2 over the rest after the fire, {kept:.4} two minutes on");
     assert!(made > 0.0 && kept > 0.95 * made, "a shut room keeps its CO2 in a gale: {kept} of {made} kg");
 }
+
+/// [draft] A vent fan's push: half the smoke over the rest in a cell goes into the next cell, warm air's heat with it, and every
+/// ledger closes; from a place that is no cell nothing moves.
+#[test]
+fn a_blow_moves_a_share_of_what_is_over_the_rest_and_the_ledgers_close() {
+    let g = pit();
+    let mut gas = Gas::default();
+    let (a, b) = ((col(3, 3), 6), (col(4, 3), 6));
+    assert!(!gas.blow(&g, a, b, 0.5), "no cell: nothing");
+    assert!(gas.release(&g, a.0, a.1, SMOKE, 0.04, 400.0));
+    let rest = amb(&g, a.0, a.1).unwrap();
+    let over = |gas: &Gas, p: Pos| gas.cells.iter().find(|c| c.p == p).map_or(0, |c| c.m[SMOKE] - rest.m[SMOKE]);
+    let before = over(&gas, a);
+    assert!(gas.blow(&g, a, b, 0.5) && gas.closes());
+    assert!((over(&gas, a) - before / 2).abs() <= 1 && (over(&gas, b) - before / 2).abs() <= 1, "{} {} of {before}", over(&gas, a), over(&gas, b));
+    assert!(gas.probe(b.0, b.1).unwrap().t > rest.t, "its heat went with it");
+}
