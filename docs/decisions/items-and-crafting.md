@@ -2018,7 +2018,7 @@ sit between copper's and iron's with nothing of its own. Defaults (taste):
 - Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
 Not built: a journal entry of their own (copper's stands for armour).
 
-### The Electric age's materials and machines, from the first grid to the Compute Box [draft, 2026-12-17]
+### The Electric age's materials and machines, from the first grid to the Compute Box [0483, 2026-12-17]
 The developer's call: the age ends at the Compute Box, made of parts (0482); the chain below is data only
 (`docs/plans/electric-age.md` B). Each machine is a `driven` furnace with a `use` row (the vacuum pump's pattern), so it works at
 its network's share. Blocks 840 to 846. Defaults (taste unless real is said):
