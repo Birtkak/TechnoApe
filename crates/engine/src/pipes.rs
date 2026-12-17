@@ -79,6 +79,9 @@ pub const TANK: i64 = U;
 /// shortcut: two kinds, two constants; a field of the block's row when a third pipe comes.
 pub const BURST_PIPE: i64 = 1600;
 pub const BURST_TANK: i64 = 2500;
+/// The welded steel tank's ([draft], the arc welder's): no rivet seam to give, so 60 bar, the pressure of a welded receiver of the
+/// 1930s on. A default waiting on play.
+pub const BURST_WELDED: i64 = 6000;
 /// The pressure a safety valve on a line lets steam out over, hundredths of a bar (ADR 0445): the steel boiler's valve's,
 /// `boiler::bar(boiler::VALVE)` (1.9^4 bar), under a pipe's 16.
 pub const VALVE_BAR: i64 = 1303;
@@ -87,7 +90,18 @@ pub const VALVE_BAR: i64 = 1303;
 pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
 /// The pipe blocks, bare and lagged (ADR 0445), the pressure tank, and the clear pipe a wrench makes.
-static KINDS: LazyLock<[u16; 4]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe")]);
+static KINDS: LazyLock<[u16; 5]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe"), BLOCKS.id("welded pressure tank")]);
+
+/// The pressure the cell `m` of the pipes bursts at, hundredths of a bar: a pipe's, the riveted tank's or the welded one's.
+pub fn burst(m: u16) -> i64 {
+    if is_pipe(m) {
+        BURST_PIPE
+    } else if m == KINDS[4] {
+        BURST_WELDED
+    } else {
+        BURST_TANK
+    }
+}
 
 /// The C water enters at from a pump or `add` (ADR 0445). A default waiting on play.
 pub const COLD: i64 = 20;
@@ -330,9 +344,15 @@ impl Pipes {
     /// water's, the water's its head over its own floor at 0.098 bar a block: how far over, hundredths of a bar.
     pub fn over(&self, b: Block) -> Option<i64> {
         let &k = self.at.get(&b)?;
+        self.over_at(b, if self.tank[k] { BURST_TANK } else { BURST_PIPE })
+    }
+
+    /// As `over`, against `burst` (hundredths of a bar): the cell's own, `burst(m)`.
+    pub fn over_at(&self, b: Block, burst: i64) -> Option<i64> {
+        let &k = self.at.get(&b)?;
         let water = (head(b, self.water[k], self.tank[k]) - b.pos.z as i64 * U) * 98 / (10 * U);
         let steam = self.steam_bar(b).unwrap_or(0);
-        Some(water.max(steam) - if self.tank[k] { BURST_TANK } else { BURST_PIPE }).filter(|&x| x >= 0)
+        Some(water.max(steam) - burst).filter(|&x| x >= 0)
     }
 
     /// The grains of steam the pipe or tank at `b` takes before its pressure reaches `bar` (hundredths), 0 at or past it.
@@ -1032,5 +1052,13 @@ mod tests {
             }
             eprintln!("steam {steam}: cool {:.1} ns a cell a second", t.elapsed().as_nanos() as f64 / 60.0 / 10_000.0);
         }
+    }
+
+    /// [draft] A welded steel tank holds more than the riveted pressure tank, which holds more than a copper pipe; it is a tank of the line.
+    #[test]
+    fn a_welded_tank_holds_more_than_a_riveted_one() {
+        let (pipe, tank, welded) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("welded pressure tank"));
+        assert!(burst(welded) > burst(tank) && burst(tank) > burst(pipe), "{} {} {}", burst(welded), burst(tank), burst(pipe));
+        assert!(is_cell(welded) && !is_pipe(welded));
     }
 }

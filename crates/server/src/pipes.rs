@@ -62,7 +62,7 @@ impl Server {
     /// or no longer over (one dug and laid again holds nothing).
     pub(super) fn pipe_burst(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) {
         let m = self.world.block(b);
-        if !pipes::is_cell(m) || self.pipes.net.over(b).is_none() {
+        if !pipes::is_cell(m) || self.pipes.net.over_at(b, pipes::burst(m)).is_none() {
             return;
         }
         self.world.set_block(b, AIR);
@@ -258,7 +258,7 @@ impl Server {
         let vented = self.vent();
         // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
         // (of those `pipe_burst` takes, ADR 0430: an inlet over its pressure would hide a pipe that bursts)
-        let worst = self.pipes.net.cells().filter(|c| pipes::is_cell(self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over(c.0)?))).max_by_key(|c| c.1);
+        let worst = self.pipes.net.cells().filter(|c| pipes::is_cell(self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over_at(c.0, pipes::burst(self.world.block(c.0)))?))).max_by_key(|c| c.1);
         self.pipes.burst.extend(worst.map(|c| c.0));
         let cells: Vec<(Block, i64)> = self.pipes.net.cells().filter(|c| c.1 > 0).collect();
         for (b, _) in cells {

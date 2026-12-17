@@ -1,0 +1,78 @@
+# A draft ball bearing (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a ball bearing: two steel races, balls between them); made by tools/paint_shop.py.
+colours = ["steel"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 13.0]
+size = [14, 3, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.06, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.12, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.18, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 0.1, 14.0]
+size = [10, 3, 4]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [11.0, 0.16, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [11.0, 0.22, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [11.0, 0.28, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [13.0, 0.2, 15.0]
+size = [6, 3, 2]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [13.0, 0.26, 15.0]
+size = [6, 3, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [13.0, 0.32, 15.0]
+size = [6, 3, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [13.0, 0.38, 15.0]
+size = [6, 3, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [68, 0]

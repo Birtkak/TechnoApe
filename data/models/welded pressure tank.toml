@@ -1,0 +1,181 @@
+# A draft welded pressure tank (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a welded steel drum, a bright bead round every seam, a bronze flange on every face); made by tools/paint_shop.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 10.5, 3.0]
+size = [26, 11, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.06, 10.5, 3.0]
+size = [26, 11, 26]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.12, 10.5, 3.0]
+size = [26, 11, 26]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.18, 10.5, 3.0]
+size = [26, 11, 26]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 11.5, 5.0]
+size = [1, 9, 22]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [2.06, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [45.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [2.12, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [90.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [2.18, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [135.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [28.6, 11.5, 5.0]
+size = [1, 9, 22]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [28.66, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [45.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [28.72, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [90.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [28.78, 11.5, 5.0]
+size = [1, 9, 22]
+turn = [135.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [5.0, 10.0, 2.0]
+size = [1, 12, 28]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [5.06, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [45.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [5.12, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [90.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [5.18, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [135.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [15.5, 10.0, 2.0]
+size = [1, 12, 28]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [15.56, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [45.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [15.62, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [90.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [15.68, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [135.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [26.0, 10.0, 2.0]
+size = [1, 12, 28]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [26.06, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [45.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [26.12, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [90.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [26.18, 10.0, 2.0]
+size = [1, 12, 28]
+turn = [135.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [13.0, 13.0, 0.0]
+size = [6, 6, 2]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [13.0, 13.0, 30.0]
+size = [6, 6, 2]
+uv = [224, 0]
+
+[[part.boxes]]
+at = [13.0, 30.0, 13.0]
+size = [6, 2, 6]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [13.0, 0.0, 13.0]
+size = [6, 2, 6]
+uv = [24, 40]
+
+[[part.boxes]]
+at = [0.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [48, 40]
+
+[[part.boxes]]
+at = [30.0, 13.0, 13.0]
+size = [2, 6, 6]
+uv = [64, 40]
+
+[[part.boxes]]
+at = [22.0, 25.0, 4.0]
+size = [4, 4, 1]
+uv = [80, 40]

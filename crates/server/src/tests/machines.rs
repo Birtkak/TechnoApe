@@ -815,7 +815,7 @@ fn a_steel_boiler_with_no_water_in_its_inlets_is_dry() {
         wait(&mut s, 1.0);
         let dry = climbs(&s);
         assert!(dry > 1.0 && (!intakes || first < dry), "intakes {intakes}: wet {first}, dry {dry} C/s");
-        assert_eq!(dry, engine::boiler::climbs(185.0, 0.0, true, true, def.rise).1);
+        assert_eq!(dry, engine::boiler::climbs(185.0, 0.0, true, true, def.rise, engine::boiler::BURST).1);
         assert_eq!(s.boilers_told().iter().find(|t| t.0 == heart).map(|t| t.1), Some(0), "everyone told its water holds it back");
     }
 }

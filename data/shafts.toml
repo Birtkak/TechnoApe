@@ -250,3 +250,11 @@ inertia = 300.0
 friction = 20.0
 torque = 8000.0
 speed = 1.5
+
+# The steel shaft ([draft], the machine shop): 1 m of 60 mm steel turned true, about 22 kg, on two ball bearings: a rolling bearing's
+# friction is a fiftieth of a plain one's or less; a tenth of the oak axle's, to stay on the safe side.
+[[part]]
+block = "steel shaft"
+kind = "shaft"
+inertia = 0.01
+friction = 0.1

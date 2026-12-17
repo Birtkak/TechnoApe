@@ -702,4 +702,11 @@ mod tests {
         let w = run(0.5, &[c]);
         assert!((w - want).abs() < 1e-3, "half share: {w} rad/s, the rule's {want}");
     }
+
+    /// [draft] A steel shaft turned true on ball bearings loses a tenth of an oak axle's friction or less.
+    #[test]
+    fn a_steel_shaft_on_bearings_loses_little() {
+        let f = |n: &str| SHAFTS.of(BLOCKS.id(n)).unwrap().friction;
+        assert!(f("steel shaft") <= f("wooden shaft") / 10.0 && f("steel shaft 1") == f("steel shaft"));
+    }
 }

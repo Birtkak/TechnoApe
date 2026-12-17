@@ -1151,3 +1151,32 @@ fn a_screen_reads_only_with_a_compute_box_on_its_network() {
     let r = s.screen_reading(screen);
     assert!(r.as_ref().is_err_and(|e| e.contains("no Compute Box on this network")), "{r:?}");
 }
+
+/// [draft] ADR 0506: the aluminium smelter, a multiblock, draws its 100 kW through any of its walls: with 16 charged flywheels (160 kW) on
+/// its sides it splits alumina on coke into aluminium; with two (20 kW) it stands warm and makes nothing. The arc furnace, built the same
+/// way, makes silicon from quartz on coke with three (30 kW of its 20).
+#[test]
+fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
+    use engine::furnace::{Furnace, IN, IN2, OUT};
+    let run = |name: &str, wall: &str, wheels: usize, ins: [(&str, u16); 2], secs: f32| {
+        let (mut s, l) = server_with(1);
+        let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
+        // (the pattern at turn 0 from (2, 2, 0), so flywheels fit along both its sides at j 0 and 4)
+        let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { name } else { wall })).collect();
+        let deep = p.cells(0).map(|c| c.0.x).max().unwrap() + 1;
+        put.extend((0..wheels as i32).map(|k| (k % deep, if k / deep % 2 == 0 { 0 } else { 4 }, k / (2 * deep), "electric flywheel")));
+        let b = machines_at(&mut s, &l[0], &put);
+        let mut f = Furnace::default();
+        f.slots[IN] = Some(Stack::new(ITEMS.named(ins[0].0).unwrap(), ins[0].1));
+        f.slots[IN2] = Some(Stack::new(ITEMS.named(ins[1].0).unwrap(), ins[1].1));
+        s.furnaces.insert(key(b[0]), f);
+        wait(&mut s, secs);
+        s.furnaces.get(&key(b[0])).cloned().unwrap_or_default()
+    };
+    let al = |wheels| run("aluminium smelter", "smelter wall", wheels, [("alumina", 1), ("coke", 1)], 120.0);
+    let (on, off) = (al(16), al(2));
+    assert_eq!(on.slots[OUT], Some(Stack::new(ITEMS.named("aluminium ingot").unwrap(), 4)), "{on:?}");
+    assert!(off.slots[OUT].is_none() && off.heat < 960.0, "short of power: {off:?}");
+    let si = run("arc furnace", "arc furnace wall", 3, [("quartz", 25), ("coke", 16)], 120.0);
+    assert_eq!(si.slots[OUT], Some(Stack::new(ITEMS.named("silicon").unwrap(), 1)), "{si:?}");
+}

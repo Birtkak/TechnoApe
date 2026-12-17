@@ -5459,12 +5459,16 @@ colour2 = [0.34, 0.36, 0.40]
 pattern = "rings"
 metal = 0.5
 
-# The arc furnace: coke electrodes in a lined steel shell; the arc between them reduces quartz to silicon.
+# The arc furnace: coke electrodes in a lined steel shell; the arc between them reduces quartz to silicon. Since ADR 0506 the formed heart of
+# its multiblock (data/multiblocks.toml), placed as its interface.
 [[block]]
 id = 843
 name = "arc furnace"
 window = "crucible"
 model = "arc furnace"
+drops = "arc furnace interface"
+alike = "arc furnace"
+turns = [1423, 1424, 1425]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -5893,3 +5897,205 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.90, 0.45, 0.15]
 pattern = "frame"
 metal = 0.4
+
+# Welding and the machine shop (step 4 of the Electric age, [draft]): the arc welder joins steel plate with a current; the lathe and
+# the milling machine turn and cut precision parts. Each a riveted steel machine run by wire, a window as a furnace's (in, out).
+[[block]]
+id = 1400
+name = "arc welder"
+window = "crucible"
+model = "arc welder"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.95, 0.70, 0.25]
+pattern = "frame"
+metal = 0.4
+
+# The welded boiler casing ([draft]): steel plate joined by the arc, no rivets. A steel boiler none of whose walls is riveted bursts at
+# 40 bar, not 20 (crates/engine/src/boiler.rs `burst`); its row of data/multiblocks.toml takes it wherever a boiler casing goes.
+[[block]]
+id = 1401
+name = "welded boiler casing"
+hardness = 4.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.49, 0.53]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 1402
+name = "welded boiler wall"
+drops = "welded boiler casing"
+hardness = 4.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.49, 0.53]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The welded pressure tank ([draft]): a pressure tank of the pipe line (ADR 0421) whose seams are welded: it holds 60 bar, the
+# riveted one 25 (crates/engine/src/pipes.rs `burst`).
+[[block]]
+id = 1403
+name = "welded pressure tank"
+model = "welded pressure tank"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.52, 0.55, 0.58]
+colour2 = [0.85, 0.65, 0.25]
+pattern = "frame"
+metal = 0.8
+tip = ["Holds a block of water on the pipe line", "Welded: holds 60 bar"]
+
+[[block]]
+id = 1404
+name = "lathe"
+window = "crucible"
+model = "lathe"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.42, 0.40]
+colour2 = [0.80, 0.80, 0.78]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1405
+name = "milling machine"
+window = "crucible"
+model = "milling machine"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.42, 0.40]
+colour2 = [0.80, 0.80, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The steel shaft ([draft]): a shaft turned true on the lathe, running in ball bearings: a tenth of an oak axle's friction (data/shafts.toml).
+[[block]]
+id = 1406
+name = "steel shaft"
+solid = false
+model = "steel shaft"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.72, 0.75]
+colour2 = [0.45, 0.47, 0.50]
+pattern = "plain"
+metal = 0.7
+
+[[block]]
+id = 1407
+name = "steel shaft 1"
+solid = false
+model = "steel shaft"
+turn = 1
+drops = "steel shaft"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.72, 0.75]
+colour2 = [0.45, 0.47, 0.50]
+pattern = "plain"
+metal = 0.7
+
+# The bus casing ([draft], ADR 0506): a steel casing lined with a copper bus, the wall piece of the machines heated by a great current,
+# the aluminium smelter and the arc furnace (data/multiblocks.toml). Formed, each wall carries power as a bus bar does, so a cable on any
+# wall reaches the machine's heart (data/power.toml).
+[[block]]
+id = 1408
+name = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.42, 0.45]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1409
+name = "smelter wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.42, 0.45]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1410
+name = "arc furnace wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.34, 0.36]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "frame"
+metal = 0.4
+
+# The aluminium smelter ([draft], step 7; a multiblock, ADR 0506): a Hall-Heroult pot, alumina dissolved in molten cryolite and split by
+# a great current on carbon anodes. Its interface in the middle of the front of 23 bus casings, 4 deep, 3 wide, 2 high.
+[[block]]
+id = 1411
+name = "aluminium smelter interface"
+model = "aluminium smelter interface"
+turns = [1412, 1413, 1414]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.42, 0.45]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 1415
+name = "aluminium smelter"
+window = "crucible"
+model = "aluminium smelter"
+drops = "aluminium smelter interface"
+alike = "aluminium smelter"
+turns = [1416, 1417, 1418]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.40, 0.42, 0.45]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "plain"
+
+# The arc furnace's interface (ADR 0506): its heart placed, in the middle of the front of 17 bus casings, 3 by 3 by 2.
+[[block]]
+id = 1419
+name = "arc furnace interface"
+model = "arc furnace interface"
+turns = [1420, 1421, 1422]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.34, 0.36]
+colour2 = [0.90, 0.55, 0.20]
+pattern = "plain"

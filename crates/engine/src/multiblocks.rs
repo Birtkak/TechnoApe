@@ -665,4 +665,19 @@ mod tests {
         let plain = e(two("boiler casing", "boiler wall"));
         assert!(plain.contains("'steel boiler interface'"), "a machine's heart is its own interface: {plain}");
     }
+
+    /// [draft] ADR 0506: the aluminium smelter and the arc furnace are multiblocks heated by wire; every wall of each carries power (its
+    /// copper bus), so a cable on any wall reaches the heart, whose furnace is powered.
+    #[test]
+    fn the_smelter_and_the_arc_furnace_are_powered_through_their_walls() {
+        use crate::power::{Kind, MACHINES};
+        for name in ["aluminium smelter", "arc furnace"] {
+            let p = MULTIBLOCKS.named(name).unwrap_or_else(|| panic!("no row {name}"));
+            let heart = p.cells[0].1[0].formed(0);
+            assert!(crate::recipes::RECIPES.furnace(heart).is_some_and(|f| f.powered), "{name}");
+            for (d, ps) in p.cells(0).skip(1) {
+                assert!(ps.iter().any(|q| matches!(MACHINES.of(q.formed(0)).map(|m| m.kind), Some(Kind::Wire { .. }))), "{name} {d}: a wall that carries");
+            }
+        }
+    }
 }

@@ -1,0 +1,94 @@
+# A draft steel shaft (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a bright turned steel shaft in two ball bearing housings, a coupling at each end); made by tools/paint_shop.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 15.0, 13.0]
+size = [32, 2, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.06, 15.0, 13.0]
+size = [32, 2, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.12, 15.0, 13.0]
+size = [32, 2, 6]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.18, 15.0, 13.0]
+size = [32, 2, 6]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 11.0, 11.0]
+size = [3, 10, 10]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [27.0, 11.0, 11.0]
+size = [3, 10, 10]
+uv = [76, 0]
+
+[[part]]
+name = "link-z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [102, 0]
+
+[[part]]
+name = "link+z"
+parent = "shaft"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [31.0, 13.5, 13.5]
+size = [1, 5, 5]
+uv = [114, 0]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 1.0, turn = [90, 0, 0] },
+  { part = "shaft", t = 2.0, turn = [180, 0, 0] },
+  { part = "shaft", t = 3.0, turn = [270, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

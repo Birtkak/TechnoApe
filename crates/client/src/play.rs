@@ -189,12 +189,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
             let hot = w.told_heat.get(&b).map_or(0.0, |h| *h as f32);
             let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("Steam {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
-            let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("Bursts {:.0} bar, ", engine::boiler::bar(engine::boiler::BURST)) } else { String::new() };
+            let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("Bursts {:.0} bar, ", engine::boiler::bar(engine::boiler::burst(w, b))) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
                 let (fill, bar, steam, temp, _) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
-                let holds = if engine::pipes::is_pipe(m) { engine::pipes::BURST_PIPE } else { engine::pipes::BURST_TANK } / 100;
+                let holds = engine::pipes::burst(m) / 100;
                 let steam = if steam > 0 { format!("Steam {:.2} bar, Holds {holds} bar, ", steam as f32 / 100.0) } else { String::new() };
                 // (and its water's temperature, ADR 0445)
                 let warm = if fill > 0 { format!("Heat {temp} °C, ") } else { String::new() };
