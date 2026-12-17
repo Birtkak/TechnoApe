@@ -87,6 +87,15 @@ pub fn particles(sealed: Option<(f64, f64)>, smog: f64, smoke: f64) -> f64 {
 }
 
 /// The share of chips that come out good in air of `n` particles per m3 (Murphy's yield, its defects by the dust that lands).
+/// The whole units of `x` paid now, what is short of one carried in `rest` to the next (a heat or a boil too small to pay each second
+/// is not lost).
+pub fn whole(rest: &mut f64, x: f64) -> i64 {
+    *rest += x;
+    let n = rest.round();
+    *rest -= n;
+    n as i64
+}
+
 pub fn good(n: f64) -> f64 {
     1.0 / (1.0 + n / HALF_GOOD)
 }
@@ -174,6 +183,14 @@ mod tests {
 
     /// A tower sheds the heat of its water over the air's, boiling 1 unit for each `WATER_BOIL_J`, at most `TOWER_W`; none from water at the
     /// air's heat.
+    #[test]
+    fn what_is_short_of_a_whole_unit_is_carried() {
+        let mut rest = 0.0;
+        assert_eq!((0..10).map(|_| whole(&mut rest, 0.44)).sum::<i64>(), 4);
+        assert_eq!((0..10).map(|_| whole(&mut rest, -0.44)).sum::<i64>(), -4);
+        assert!(rest.abs() < 1.0);
+    }
+
     #[test]
     fn a_cooling_tower_boils_off_what_it_sheds() {
         let (boiled, shed) = tower(8.0, 30.0, 20.0, 1.0);

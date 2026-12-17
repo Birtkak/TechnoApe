@@ -2377,7 +2377,9 @@ with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`
   each face (a water jacket), the water's heat booked in the pipes' own (units x C). Past 60 C it slows, to nothing at 120 C (a
   cut-out); a slowed machine draws less, so it settles: the arc furnace (10 kW waste) near 90 C at some half speed, the crystal puller
   short of the 98 % its melt needs; the chip fab and smaller ones stay cool. Not saved: a load starts casings at the air's heat.
-- **The loop.** Still water stirs its heat along joined cells (`Pipes::mix`, a quarter of the difference a second: a thermosiphon).
+- **The loop.** Still water stirs its heat along joined cells (`Pipes::mix`, a quarter of the difference a second: a thermosiphon),
+  only on the networks holding a radiator, a tower or a cell a casing warms (a boiler's line keeps its heat where it was). Heat and
+  boiled water short of a whole unit are carried to the next second (`cooling::whole`), so a jacket a few degrees warm still cools.
   A `radiator` (1500) is a pipe cell whose fins give 1/8 of its water's heat over the air's a second, sixteen times a bare pipe's play
   rule (ADR 0445). The `cooling tower` (multiblock, 3 x 3 x 3 of `tower slat` round its `cooling tower interface`, 1501 to 1510) forms
   a tank of the pipes' water that sheds up to 100 kW by boiling water off at the real ratio (2.26 MJ a kg over 4.19 kJ/kg K: 1 kg cools
@@ -2388,19 +2390,24 @@ with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`
   seals tubes only under 1 Pa; a `crystal puller` needs 2 kPa and a `chip fab` 1 Pa from a pump on a face (of its body, for the fab),
   and draws nothing waiting; a pump draws while a machine beside it has work.
 - **The clean room** is a free-form sealed room, not a multiblock: a clean room is the building round the fab, its size the player's,
-  and a pattern cannot hold air cells. Every 5 s the air cells the fab's faces open on are filled (non-solid blocks pass) to 4096; more,
-  and it is open. Particles of 0.5 um a m3: the open air's ISO 9 (3.52e7) times the smog over the sky (1 + its optical depth), plus
+  and a pattern cannot hold air cells. Every 5 s (each fab in its own second of the five, by its cell) the air cells the fab's faces
+  open on are filled deep first (non-solid blocks pass) to 4096, and 16 cells from the fab on any axis; more, further or off the face,
+  and it is open, found in a few dozen cells. Particles of 0.5 um a m3: the open air's ISO 9 (3.52e7) times the smog over the sky (1 + its optical depth), plus
   the near air's smoke (7e16 a kg); shut, 0.3 of that; each `air filter` (1511, 300 W, on the room's face) cleans 64 m3 to 1e-4 of it
   (HEPA). Good chips are 1/(1 + n/1e6) of the work (Murphy's yield): 3 % in the open, 9 % shut, over 99 % filtered (ISO 5).
 - **The chip fab** (845, now turned to face its placer, twins 1513 to 1515) stands in 63 `chip fab body` cells (1512: solid, drawn by
-  the fab's model), 4 deep, one to its left and two to its right, 4 high; placed where they are not air it comes back out as an item;
-  a cell of it dug takes it all, dropping one fab.
-- The look-at panel reads it (`ToClient::Gauge` after `ToServer::Look`, protocol 0x7A_001A): `Heat`, `Speed` while slowed, `Vacuum`,
+  the fab's model), 4 deep, one to its left and two to its right, 4 high; placed where any cell is off its face,
+  over the top or under the floor, not air, wet, or holds a player, an animal or something lying or moving, it comes back out as an
+  item. Any cell of it gone, by a dig, an area dig, lava or a meteor, takes it all and pays exactly one fab where it stood (a dig of its
+  cells pays nothing itself). A fab on a body not loaded waits for it, as a furnace does.
+- The look-at panel reads it (`ToClient::Gauge` after `ToServer::Look`, protocol 0x7A_001B): `Heat`, `Speed` while slowed, `Vacuum`,
   and a fab's `Air ISO n` and `Good n%`.
 Alternatives rejected: a separate vacuum gauge block (the pump carries its gauge; the panel reads it); a clean-room multiblock
 (above); real radiator conductances (the pipes' own play rule already sheds more than a real finned panel).
 Open: models and paintings are Claude's drafts; the rest of the chip fab's body is not a use target (aim at the fab's own cell);
-the tower's plume is the client's guess from the water's heat, not the server's boiling; heat and vacuum are not saved.
+the tower's plume is the client's guess from the water's heat, not the server's boiling; heat and vacuum are not saved (a load
+starts casings at the air's heat and pumps at its pressure), and the fab's air reads the live weather's smog, so a replay holds only
+with the same weather.
 
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).

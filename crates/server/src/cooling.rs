@@ -13,9 +13,11 @@ use engine::power::{self, MACHINES};
 use engine::recipes::RECIPES;
 use glam::IVec3;
 
-/// A chip fab's air is looked at this often, s, and its room filled this far at most, cells: more, and it is open.
+/// A chip fab's air is looked at this often, s (each fab in its own second of them), and its room filled this far at most, cells, and
+/// this far from the fab on any axis: more or further, and it is open.
 const ROOM_S: u64 = 5;
 const ROOM_MAX: usize = 4096;
+const ROOM_REACH: i32 = 16;
 
 #[derive(Default)]
 pub(super) struct Cooling {
@@ -27,6 +29,8 @@ pub(super) struct Cooling {
     pub(super) pa: BTreeMap<PileKey, f64>,
     /// Each tower's water boiled short of a whole unit.
     owed: BTreeMap<PileKey, f64>,
+    /// Each pipe cell's heat given or taken short of a whole unit-degree (`cooling::whole`).
+    rest: BTreeMap<PileKey, f64>,
     /// Each chip fab's air at its last look: particles per m3.
     pub(super) air: BTreeMap<PileKey, f64>,
     /// The chip fabs standing.
@@ -59,6 +63,11 @@ pub(super) fn is_fab(m: u16) -> bool {
 
 fn is_body(m: u16) -> bool {
     named(m) == "chip fab body"
+}
+
+/// A cell of a chip fab, its own or its body's: no dig pays for one, the fab gone pays its one item (`Server::fabs`).
+pub(super) fn fab_part(m: u16) -> bool {
+    is_fab(m) || is_body(m)
 }
 
 /// The pressure a machine `m` must have to work, Pa; None for one that wants none.
@@ -105,6 +114,9 @@ impl Server {
 
     /// The chip fab whose cell or body `c` is.
     fn fab_of(&self, c: Block) -> Option<Block> {
+        if !self.world.loaded(c.body as usize) {
+            return None;
+        }
         let m = self.world.block(c);
         if is_fab(m) {
             return Some(c);
@@ -119,6 +131,9 @@ impl Server {
 
     /// The vacuum the machine at `b` has, Pa: a pump its own, a machine the best of the pumps on its faces; None with no pump.
     pub(super) fn vacuum(&self, b: Block) -> Option<f64> {
+        if !self.world.loaded(b.body as usize) {
+            return None;
+        }
         let m = self.world.block(b);
         if is_pump(m) {
             return Some(self.cool.pa.get(&key(b)).copied().unwrap_or_else(|| self.air_pa(b)));
@@ -195,7 +210,7 @@ impl Server {
                 continue;
             }
             let cells = fab_cells(b, m);
-            if cells[1..].iter().all(|c| self.world.block(*c) == AIR) {
+            if self.fab_room(&cells) {
                 for &c in &cells[1..] {
                     self.world.set_block(c, body);
                     changed.push((c, body));
@@ -209,6 +224,10 @@ impl Server {
         }
         let gone: Vec<PileKey> = self.cool.fabs.iter().copied().filter(|k| {
             let b = unkey(*k);
+            // (a body not loaded reads as air: its fabs wait for it, as its furnaces do)
+            if !self.world.loaded(b.body as usize) {
+                return false;
+            }
             let m = self.world.block(b);
             !is_fab(m) || fab_cells(b, m)[1..].iter().any(|c| self.world.block(*c) != body)
         }).collect();
@@ -225,7 +244,25 @@ impl Server {
                     changed.push((c, AIR));
                 }
             }
+            // the one fab it was, whatever took it (a dig pays nothing for its cells)
+            self.knock_off(b, BLOCKS.id("chip fab"));
+            self.cool.air.remove(&k);
         }
+    }
+
+    /// Whether a fab's `cells` (its own first) may stand: all on its face, over the floor and under the top, its body's cells air with
+    /// no water, nobody, no animal and nothing lying or moving in them.
+    fn fab_room(&self, cells: &[Block]) -> bool {
+        let w = &self.world;
+        if !cells.iter().all(|c| Shape::one(*c).fits(w)) {
+            return false;
+        }
+        let body = &cells[1..];
+        // shortcut: an animal is looked at by its feet' cell only; by its whole box if a tall one stands in a footprint
+        body.iter().all(|c| w.block(*c) == AIR && !self.piles.contains_key(&key(*c)) && w.fluid_surface(w.block_centre(*c)).is_none())
+            && !self.clients.iter().any(|p| !p.spectator && body.iter().any(|c| phys::holds(w, &p.phys, *c)))
+            && !w.rigid.list.iter().any(|r| body.contains(&w.block_at(r.pos)))
+            && !self.herds.all().any(|a| body.contains(&w.block_at(a.p.pos)))
     }
 
     /// The fab dug at `b`: the turn its body stands at, found from its body's cells (any of its four).
@@ -242,41 +279,40 @@ impl Server {
 
     /// The air at the chip fab at `b`, particles per m3: the cells of air its faces open on, filled to `ROOM_MAX`; shut in, a room with
     /// the air filters at work on its faces; else the open air. Its smog the sky's over it, its smoke the near air's in it.
-    fn fab_air(&self, b: Block) -> f64 {
+    pub(super) fn fab_air(&self, b: Block) -> f64 {
         let cells = fab_cells(b, self.world.block(b));
         let solid = |c: Block| BLOCKS.get(self.world.block(c)).is_some_and(|d| d.solid);
-        let mut seen: BTreeSet<PileKey> = cells.iter().map(|c| key(*c)).collect();
-        let mut todo: Vec<Block> = Vec::new();
-        let (mut room, mut filters, mut smoke) = (0usize, BTreeSet::new(), 0.0);
-        let visit = |c: Block, todo: &mut Vec<Block>, seen: &mut BTreeSet<PileKey>, filters: &mut BTreeSet<PileKey>| {
-            let m = self.world.block(c);
-            if is_filter(m) && self.elec.share(key(c)) > 0.0 {
-                filters.insert(key(c));
-            }
-            if seen.insert(key(c)) && !solid(c) {
-                todo.push(c);
-            }
-        };
-        for c in &cells {
-            for d in pipes::FACES {
-                visit(Block { pos: c.pos + d, ..*c }, &mut todo, &mut seen, &mut filters);
-            }
-        }
+        let mut seen: std::collections::HashSet<Block> = cells.iter().copied().collect();
+        let mut todo: Vec<Block> = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).collect();
+        let (mut room, mut filters, mut smoke, mut open) = (0usize, std::collections::HashSet::new(), 0.0, false);
         while let Some(c) = todo.pop() {
+            if !seen.insert(c) {
+                continue;
+            }
+            // (out past the reach or off the face: the open air, looked at no further; the walk goes deep first, so it gets there soon)
+            if (c.pos - b.pos).abs().max_element() > ROOM_REACH || !Shape::one(c).fits(&self.world) {
+                open = true;
+                break;
+            }
+            if is_filter(self.world.block(c)) && self.elec.share(key(c)) > 0.0 {
+                filters.insert(c);
+            }
+            if solid(c) {
+                continue;
+            }
             room += 1;
             if room > ROOM_MAX {
+                open = true;
                 break;
             }
             smoke += self.gas.breath_at(World::col(c), c.pos.z).map_or(0.0, |x| x.2);
-            for d in pipes::FACES {
-                visit(Block { pos: c.pos + d, ..c }, &mut todo, &mut seen, &mut filters);
-            }
+            todo.extend(pipes::FACES.map(|d| Block { pos: c.pos + d, ..c }));
         }
         let smog = self.weather.as_ref().filter(|_| b.body == 0).map_or(1.0, |w| {
             let d = (self.world.block_centre(b) - self.world.bodies[0].centre).normalize();
             1.0 + w.tau(w.column(d)) as f64
         });
-        let sealed = (room <= ROOM_MAX).then_some((room as f64, filters.len() as f64));
+        let sealed = (!open).then_some((room as f64, filters.len() as f64));
         co::particles(sealed, smog, smoke / room.max(1) as f64)
     }
 
@@ -288,6 +324,8 @@ impl Server {
         let dt = 1.0;
         // the casings: those at work and those still warm
         let keys: BTreeSet<PileKey> = self.cool.drawn.keys().chain(self.cool.heat.keys()).copied().collect();
+        // (the water cells a casing warms, a radiator and a tower: the networks the water stirs on)
+        let mut seeds: Vec<Block> = Vec::new();
         for k in keys {
             let b = unkey(k);
             let Some(power::Kind::Use { watts, .. }) = MACHINES.of(self.world.block(b)).map(|r| r.kind) else {
@@ -301,7 +339,9 @@ impl Server {
             let (t, took) = co::casing(t, air, waste, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
             for ((c, _), j) in water.iter().zip(took) {
                 let h = self.pipes.net.heat(*c).unwrap_or(0);
-                self.pipes.net.set_heat(*c, h + (j / co::WATER_J_K).round() as i64);
+                let n = co::whole(self.cool.rest.entry(key(*c)).or_default(), j / co::WATER_J_K);
+                self.pipes.net.set_heat(*c, h + n);
+                seeds.push(*c);
             }
             if waste == 0.0 && (t - air).abs() < 0.5 {
                 self.cool.heat.remove(&k);
@@ -311,16 +351,21 @@ impl Server {
         }
         // the water: stirred along its loops, a radiator's given to the air, a tower's boiled into the sky
         let cells: Vec<(Block, u16)> = self.pipes.cells.iter().filter(|c| pipes::is_radiator(*c.1) || is_tower(*c.1)).map(|c| (unkey(*c.0), *c.1)).collect();
-        if !cells.is_empty() || !self.cool.heat.is_empty() {
-            self.pipes.net.mix();
+        seeds.extend(cells.iter().map(|c| c.0));
+        if !seeds.is_empty() {
+            self.pipes.net.mix(&seeds);
         }
+        let pipes = &self.pipes.cells;
+        self.cool.rest.retain(|k, _| pipes.contains_key(k));
+        self.cool.owed.retain(|k, _| pipes.get(k).is_some_and(|m| is_tower(*m)));
         for (b, m) in cells {
             let (Some(units), Some(t), Some(h)) = (self.pipes.net.units(b), self.pipes.net.temp(b), self.pipes.net.heat(b)) else { continue };
             let air = self.air_c(b);
             if is_tower(m) {
                 let (boil, shed) = co::tower(units as f64, t as f64, air, dt);
                 self.cool.shed += shed;
-                self.pipes.net.set_heat(b, h - (shed / co::WATER_J_K).round() as i64);
+                let n = co::whole(self.cool.rest.entry(key(b)).or_default(), shed / co::WATER_J_K);
+                self.pipes.net.set_heat(b, h - n);
                 let owed = self.cool.owed.entry(key(b)).or_default();
                 *owed += boil;
                 let n = (owed.floor() as i64).min(units);
@@ -348,9 +393,12 @@ impl Server {
             self.cool.pa.insert(key(b), co::pump(p, air, share, dt));
         }
         // the fabs' air
-        if self.tick % (ROOM_S * TICK_HZ as u64) == 0 {
-            let fabs: Vec<PileKey> = self.cool.fabs.iter().copied().collect();
-            self.cool.air = fabs.into_iter().map(|k| (k, self.fab_air(unkey(k)))).collect();
+        // (each in its own second of `ROOM_S`, by its cell: not all on one tick)
+        let now = self.tick / TICK_HZ as u64;
+        let due: Vec<Block> = self.cool.fabs.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && (now + cell_hash(*b, 0)) % ROOM_S == 0).collect();
+        for b in due {
+            let a = self.fab_air(b);
+            self.cool.air.insert(key(b), a);
         }
     }
 }

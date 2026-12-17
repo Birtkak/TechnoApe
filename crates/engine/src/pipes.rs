@@ -452,11 +452,19 @@ impl Pipes {
         (self.water[k] > 0).then(|| self.heat[k].div_euclid(self.water[k]))
     }
 
-    /// A second of the water's own stirring ([draft], the cooling loop): each pair of joined cells holding water moves `1/MIX` of
+    /// A second of the water's own stirring ([draft], the cooling loop), on the networks of the `seeds` cells: each pair of joined cells holding water moves `1/MIX` of
     /// the heat that would bring them to one temperature, warm water rising and cold sinking in a loop with no pump (a thermosiphon).
     /// The heat is kept: what one gives the other takes.
-    pub fn mix(&mut self) {
-        for a in 0..self.cells.len() {
+    pub fn mix(&mut self, seeds: &[Block]) {
+        // (only the networks a seed is on: a boiler's line apart from any cooling keeps its own heat where it is)
+        let mut on = vec![false; self.cells.len()];
+        let mut todo: Vec<usize> = seeds.iter().filter_map(|b| self.at.get(b).copied()).collect();
+        while let Some(a) = todo.pop() {
+            if !std::mem::replace(&mut on[a], true) {
+                todo.extend((self.first[a]..self.first[a + 1]).map(|l| self.links[l as usize].to as usize));
+            }
+        }
+        for a in (0..self.cells.len()).filter(|a| on[*a]) {
             for l in self.first[a]..self.first[a + 1] {
                 let b = self.links[l as usize].to as usize;
                 let (wa, wb) = (self.water[a], self.water[b]);
@@ -638,15 +646,27 @@ mod tests {
         p.set_heat(at(0, 0, 0), FULL * 80);
         let all = |p: &Pipes| (0..4).map(|k| p.heat(at(k, 0, 0)).unwrap()).sum::<i64>();
         let before = all(&p);
-        p.mix();
+        p.mix(&[at(2, 0, 0)]);
         assert!(p.temp(at(1, 0, 0)).unwrap() > COLD && p.temp(at(0, 0, 0)).unwrap() < 80, "{:?}", p.temp(at(1, 0, 0)));
         for _ in 0..200 {
-            p.mix();
+            p.mix(&[at(2, 0, 0)]);
         }
         assert_eq!(all(&p), before, "the heat is kept");
         let t = [0, 1, 2].map(|k| p.temp(at(k, 0, 0)).unwrap());
         assert!(t.iter().all(|x| (x - t[0]).abs() <= 1) && t[0] > COLD, "{t:?}");
         assert_eq!(p.heat(at(3, 0, 0)), Some(0));
+    }
+
+    /// Only the networks a seed cell is on are stirred: a boiler's line apart from the cooling loop keeps its heat where it is.
+    #[test]
+    fn only_the_seeded_networks_stir() {
+        let cells: Vec<(Block, i64, bool, i64)> = [at(0, 0, 0), at(1, 0, 0), at(0, 5, 0), at(1, 5, 0)].map(|b| (b, FULL, false, 0)).to_vec();
+        let mut p = Pipes::new(&cells);
+        p.set_heat(at(0, 0, 0), FULL * 80);
+        p.set_heat(at(0, 5, 0), FULL * 80);
+        let cold = p.heat(at(1, 5, 0));
+        p.mix(&[at(1, 0, 0)]);
+        assert!(p.temp(at(0, 0, 0)).unwrap() < 80 && p.temp(at(0, 5, 0)) == Some(80) && p.heat(at(1, 5, 0)) == cold);
     }
 
     /// A tank's room at a head: a block of head a block of water, then as stiff as a pipe's over full.

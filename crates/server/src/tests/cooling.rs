@@ -233,10 +233,85 @@ fn cooling_costs_in_a_base() {
     }
     wait(&mut s, 10.0);
     let t0 = std::time::Instant::now();
-    let n = 600;
+    let (n, mut worst) = (600, 0.0f64);
     for _ in 0..n {
         s.tick += 1;
+        let t = std::time::Instant::now();
         s.cooling();
+        worst = worst.max(t.elapsed().as_secs_f64());
     }
-    eprintln!("cooling: {:.1} us a tick on average ({} machines warm)", t0.elapsed().as_secs_f64() * 1e6 / n as f64, s.cool.heat.len());
+    eprintln!("cooling: {:.1} us a tick on average, {:.0} us the worst ({} machines warm)", t0.elapsed().as_secs_f64() * 1e6 / n as f64, worst * 1e6, s.cool.heat.len());
+    let t = std::time::Instant::now();
+    for _ in 0..20 {
+        std::hint::black_box(s.fab_air(at(0, 10, 0)));
+    }
+    eprintln!("an open-air fab's look: {:.0} us", t.elapsed().as_secs_f64() * 1e6 / 20.0);
+}
+
+/// The chip fab items lying loose in `s`.
+fn fabs_lying(s: &Server) -> u32 {
+    loose_at(s).iter().filter(|l| l.2.item == BLOCKS.id("chip fab")).map(|l| l.2.n as u32).sum()
+}
+
+/// A fab one cell from a face's seam: its body would leave the face, so it comes back out and nothing is written past the seam.
+#[test]
+fn a_chip_fab_by_a_face_seam_comes_back_out() {
+    let mut s = baked();
+    let (_, under) = on_land(&s);
+    let n = s.world.bodies[under.body as usize].n;
+    let b = Block { pos: glam::IVec3::new(n - 1, under.pos.y, under.pos.z + 8), ..under };
+    put(&mut s, &[(b, "chip fab")]);
+    assert!(s.world.block(b) == AIR && s.cool.fabs.is_empty() && fabs_lying(&s) == 1, "{} {:?}", fabs_lying(&s), s.cool.fabs);
+}
+
+/// A fab on a body not loaded (Luna after a restart) reads as air there: it stays known, its body not taken away.
+#[test]
+fn a_chip_fab_on_an_unloaded_body_stays_known() {
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+    let i = (0..s.world.lazy.len()).find(|i| s.world.lazy[*i].is_some()).expect("a lazy body");
+    s.world.lazy[i].as_mut().unwrap().loaded = false;
+    let b = Block { body: i as _, face: 0, pos: glam::IVec3::new(5, 5, 5) };
+    s.cool.fabs.insert(key(b));
+    s.fabs(&mut Vec::new());
+    assert!(s.cool.fabs.contains(&key(b)) && s.vacuum(b).is_none());
+}
+
+/// Whatever takes a fab, one fab comes back: a body cell gone with no drop (lava, a meteor), or the fab and a body cell dug together.
+#[test]
+fn a_chip_fab_comes_back_once_whatever_takes_it() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "chip fab")]);
+    let cells = crate::cooling::fab_cells(at(0, 0, 0), BLOCKS.id("chip fab"));
+    put(&mut s, &[(cells[5], "air")]);
+    assert!(s.world.block(at(0, 0, 0)) == AIR && fabs_lying(&s) == 1, "{}", fabs_lying(&s));
+    // dug by a survival player, the fab and the body cell beside it in one shape
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let f = Block { pos: under.pos + glam::IVec3::new(2, 2, 3), ..under };
+    put(&mut s, &[(f, "chip fab")]);
+    let cells = crate::cooling::fab_cells(f, BLOCKS.id("chip fab"));
+    assert!(s.cool.fabs.contains(&key(f)));
+    let shape = Shape { min: f.pos.min(cells[1].pos), max: f.pos.max(cells[1].pos), ..Shape::one(f) };
+    l.send(ToServer::Dig(Some(shape)));
+    s.tick();
+    let need = edit::dig_time_with(&s.world, &shape, None) * 1.1;
+    wait(&mut s, need);
+    l.send(ToServer::Edit { seq: 1, shape, material: AIR, put: None });
+    wait(&mut s, 1.0);
+    let got: u32 = s.clients[0].slots.iter().flatten().filter(|x| x.item == BLOCKS.id("chip fab")).map(|x| x.n as u32).sum();
+    assert!(s.world.block(f) == AIR && got + fabs_lying(&s) == 1, "{got} in hand, {} lying", fabs_lying(&s));
+}
+
+/// A fab's footprint must be clear: a stack lying in it, and it comes back out.
+#[test]
+fn a_chip_fab_needs_its_footprint_clear() {
+    let mut s = baked();
+    let at = over_land(&s);
+    s.lay(at(2, 1, 2), vec![Stack::new(ITEMS.named("stick").unwrap(), 1)], (0, 0));
+    put(&mut s, &[(at(0, 0, 0), "chip fab")]);
+    assert!(s.world.block(at(0, 0, 0)) == AIR && s.cool.fabs.is_empty());
 }
