@@ -144,7 +144,7 @@ impl Server {
             if let Some(b) = crossed {
                 let d = engine::belt::runs(w.block(b)).unwrap();
                 let side = Block { pos: b.pos + glam::IVec3::new(-d.y, d.x, 0), ..b };
-                let picks = self.chests.get(&key(b)).and_then(|f| f[0]).is_some_and(|f| f.item == l.stack.item);
+                let picks = self.chests.get(&key(b)).and_then(|f| f[0]).is_some_and(|f| ITEMS.alike(f, l.stack));
                 if picks && (self.holds(self.down_chutes(side)).is_some() || !BLOCKS.solid(w.block(side))) {
                     on.push(r.id);
                     aside.push((r.id, l.stack, side));

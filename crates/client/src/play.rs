@@ -2531,9 +2531,11 @@ impl App {
 
     /// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
     pub(crate) fn bucket_in_hand(&self) -> Option<bool> {
-        let d = engine::items::ITEMS.get(self.inv.get(self.slot).copied().flatten()?.item)?;
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let d = engine::items::ITEMS.get(st.item)?;
         if d.melts.is_some() {
-            Some(true)
+            // (a bucket kind holding a fluid in its payload is a full one, [draft])
+            Some(engine::items::ITEMS.held_fluid(st).is_none())
         } else {
             d.full.as_ref().map(|_| false)
         }
@@ -2577,7 +2579,7 @@ impl App {
     /// (`Some(true)` a scoop), None when there was nothing to ask.
     fn bucket_once(&mut self) -> Option<bool> {
         let (_, before) = self.aim?;
-        let units = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.payload as i64);
+        let units = self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::ITEMS.held_fluid(s)).map_or(0, |h| h.1);
         let fill = bucket_press(self.shift, self.bucket_in_hand()?, units)?;
         self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
         // a pour is seen falling at its real speed, as the server lands it (`land_pours`)

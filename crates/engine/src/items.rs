@@ -462,7 +462,32 @@ pub struct Def {
     pub breathes: Option<(u16, f64)>,
 }
 
+/// A bucket kind's payload ([draft]): `units` of fluid `kind` at `heat` C (bits 0..32 the units, 32..40 the kind, 40..56 the heat
+/// plus 300, whole degrees). A payload of 0 is an empty bucket.
+pub fn bucket_payload(kind: u8, units: i64, heat: f32) -> u64 {
+    units.clamp(0, u32::MAX as i64) as u64 | (kind as u64) << 32 | ((heat + 300.0).clamp(0.0, 65535.0) as u64) << 40
+}
+
 impl Items {
+    /// What a bucket holds ([draft]): its fluid's kind, the units and their heat, C. A bucket kind (a row with `melts`) holds what its
+    /// payload names (`bucket_payload`); a full bucket's own row (the water bucket) its row's fluid, the payload's units, at the
+    /// fluid's pour heat; anything else none.
+    pub fn held_fluid(&self, st: Stack) -> Option<(u8, i64, f32)> {
+        let d = self.get(st.item)?;
+        if let Some((f, _)) = &d.full {
+            let fluids = crate::fluids::FLUIDS.now();
+            let k = fluids.kind(f)?;
+            return Some((k, st.payload as i64, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour as f32)));
+        }
+        let units = (st.payload & 0xFFFF_FFFF) as i64;
+        d.melts.filter(|_| units > 0).map(|_| ((st.payload >> 32) as u8, units, ((st.payload >> 40) & 0xFFFF) as f32 - 300.0))
+    }
+
+    /// Stacks of one thing ([draft]): the same item holding the same fluid, or none (a sorter's filter); a tool's wear is no matter.
+    pub fn alike(&self, a: Stack, b: Stack) -> bool {
+        a.item == b.item && self.held_fluid(a).map(|h| h.0) == self.held_fluid(b).map(|h| h.0)
+    }
+
     /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
     pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
         self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
@@ -1074,6 +1099,28 @@ pub fn tip_line(line: &str) -> ([f32; 3], &str) {
 
 #[cfg(test)]
 mod tests {
+    /// Any liquid in a bucket ([draft]): a bucket kind (a row with `melts`) holds the fluid, the units and their heat its payload
+    /// names, nothing with a payload of 0; the water bucket's own row holds water at its pour heat; a tool's payload is no fluid.
+    #[test]
+    fn a_bucket_holds_the_fluid_its_payload_names() {
+        let fluids = crate::fluids::FLUIDS.now();
+        let (steel, tin) = (ITEMS.named("steel bucket").unwrap(), fluids.kind("molten tin").unwrap());
+        assert_eq!(ITEMS.get(steel).and_then(|d| d.melts), Some(1480.0), "steel's melting point, as data/fluids.toml's freeze");
+        assert_eq!(ITEMS.held_fluid(Stack::new(steel, 1)), None, "empty");
+        let st = Stack { payload: bucket_payload(tin, 1000, 310.5), ..Stack::new(steel, 1) };
+        assert_eq!(ITEMS.held_fluid(st), Some((tin, 1000, 310.0)));
+        assert_eq!(ITEMS.held_fluid(Stack { payload: bucket_payload(0, 7, -20.0), ..Stack::new(steel, 1) }), Some((0, 7, -20.0)), "ice-cold water");
+        let water = ITEMS.named("water bucket").unwrap();
+        assert_eq!(ITEMS.held_fluid(Stack { payload: 9, ..Stack::new(water, 1) }), Some((crate::fluids::WATER, 9, 15.0)));
+        assert_eq!(ITEMS.held_fluid(Stack { payload: 9, ..Stack::new(ITEMS.named("flint axe").unwrap(), 1) }), None);
+        // alike: the same item holding the same fluid (a sorter's filter)
+        let water_in_steel = Stack { payload: bucket_payload(0, 50, 15.0), ..Stack::new(steel, 1) };
+        assert!(ITEMS.alike(Stack::new(steel, 1), Stack::new(steel, 1)) && ITEMS.alike(water_in_steel, Stack { payload: bucket_payload(0, 900, 40.0), ..water_in_steel }));
+        assert!(!ITEMS.alike(Stack::new(steel, 1), water_in_steel) && !ITEMS.alike(st, water_in_steel));
+        let axe = ITEMS.named("flint axe").unwrap();
+        assert!(ITEMS.alike(Stack { payload: 3, ..Stack::new(axe, 1) }, Stack::new(axe, 1)), "a tool's wear is no matter");
+    }
+
     /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0321).
     #[test]
     fn the_offhand_counts_and_pays() {

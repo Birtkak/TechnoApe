@@ -111,6 +111,13 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
+# The steel bucket ([draft]): three steel plates, as the copper one; it carries lava and molten copper.
+[[recipe]]
+name = "steel bucket"
+grid = ["P P", " P "]
+key = { P = "steel plate" }
+out = ["steel bucket", 1]
+
 # The telescope (bugs/2026-11-30_19-20-07): a glass lens (ADR 0399) on a tube of two copper ingots.
 [[recipe]]
 name = "telescope"

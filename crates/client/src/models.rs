@@ -1255,9 +1255,9 @@ const SWING_ARM: f32 = 1.4;
 /// the bucket is"): 1 to 3 for under a third, two thirds and a whole block of its fluid, 0 for a full one and for
 /// anything else. A payload of 0 is a stack made for show (a recipe's, creative's grid): full.
 pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
-    let (held, whole) = (s.payload, engine::liquid::U as u64);
-    let full = engine::items::ITEMS.get(s.item).is_some_and(|d| d.full.is_some());
-    if full && (1..whole).contains(&held) { held * 3 / whole + 1 } else { 0 }
+    let whole = engine::liquid::U as u64;
+    let held = engine::items::ITEMS.held_fluid(s).map_or(0, |h| h.1 as u64);
+    if (1..whole).contains(&held) { held * 3 / whole + 1 } else { 0 }
 }
 
 /// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
@@ -1267,9 +1267,16 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     if engine::cut::is(s.item) {
         return format!("{HELD}{CUT}{}", s.item).into();
     }
-    let n: &'static str = engine::items::ITEMS.name(s.item);
+    let items = &engine::items::ITEMS;
+    // a bucket kind holding any fluid ([draft]) is drawn as its water bucket: its water row's model (the copper one's), else
+    // "<bucket> of water" (tools/paint_buckets.py)
+    // shortcut: not tinted by the fluid's colour (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
+    let n: std::borrow::Cow<'static, str> = match items.held_fluid(s).filter(|_| items.get(s.item).is_some_and(|d| d.melts.is_some())) {
+        Some(_) => items.filled(s.item, "water").map_or(format!("{} of water", items.name(s.item)).into(), |w| items.name(w).into()),
+        None => items.name(s.item).into(),
+    };
     match fill_band(s) {
-        0 => n.into(),
+        0 => n,
         b => format!("{n} {b}").into(),
     }
 }
@@ -3186,18 +3193,24 @@ mod tests {
         let u = engine::liquid::U;
         assert_eq!([0, 1, u / 3, u / 2, u * 2 / 3 + 1, u - 1, u].map(name), ["water bucket", "water bucket 1", "water bucket 1", "water bucket 2", "water bucket 3", "water bucket 3", "water bucket"]);
         assert_eq!(stack_name(Stack { payload: 5, ..Stack::new(ITEMS.named("flint axe").unwrap(), 1) }), "flint axe", "a tool's payload is its wear");
+        // any fluid in a bucket kind ([draft]): drawn as its water bucket, as full as it is
+        let (copper, steel) = (ITEMS.named("bucket").unwrap(), ITEMS.named("steel bucket").unwrap());
+        let tin = engine::fluids::FLUIDS.now().kind("molten tin").unwrap();
+        let of = |b: u16, units: i64| stack_name(Stack { payload: engine::items::bucket_payload(tin, units, 300.0), ..Stack::new(b, 1) });
+        assert_eq!([of(copper, u / 2), of(copper, u), of(steel, u / 4), of(steel, u)], ["water bucket 2", "water bucket", "steel bucket of water 1", "steel bucket of water"]);
+        assert_eq!((stack_name(Stack::new(copper, 1)), stack_name(Stack::new(steel, 1))), ("bucket".into(), "steel bucket".into()));
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let mut high = Vec::new();
-        for d in ITEMS.defs.iter().filter(|d| d.full.is_some()) {
-            for n in [format!("{} 1", d.name), format!("{} 2", d.name), format!("{} 3", d.name), d.name.clone()] {
+        for name in ITEMS.defs.iter().filter(|d| d.full.is_some()).map(|d| d.name.as_str()).chain(["steel bucket of water"]) {
+            for n in [format!("{name} 1"), format!("{name} 2"), format!("{name} 3"), name.to_string()] {
                 let text = std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap_or_else(|e| panic!("{n}: {e}"));
                 let m = Model::parse(&n, &text.replace("\r\n", "\n"), &pal).unwrap();
                 let water = m.parts.iter().find(|p| p.name == "water").unwrap_or_else(|| panic!("{n}: no water"));
                 high.push(water.boxes[0].size[1]);
             }
         }
-        assert!(high.len() >= 4 && high.windows(2).all(|h| h[0] < h[1]), "more water, higher: {high:?}");
+        assert!(high.len() >= 8 && high.chunks(4).all(|c| c.windows(2).all(|h| h[0] < h[1])), "more water, higher: {high:?}");
         // every fill is held, laid and pictured as the empty bucket is, standing, and its water is seen over the rim
         let load = |n: &str| {
             let model = Model::parse(n, &std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap().replace("\r\n", "\n"), &pal).unwrap();
