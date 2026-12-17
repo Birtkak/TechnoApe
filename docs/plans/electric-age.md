@@ -17,7 +17,7 @@ and numbered at merge (next free: 0483).
       share it gets (`electric furnace`, `arc furnace`, `crystal puller`)
 - [x] **Electric motor:** a block that draws power and turns the shaft it touches, as a steam engine's shaft does
       (`electric motor`): bellows, conveyors and any shaft machine run where only a cable reaches
-- [ ] **Sorter:** a conveyor piece that sends one chosen item one way and the rest straight on (`sorter`)
+- [x] **Sorter:** a conveyor piece that sends one chosen item one way and the rest straight on (`sorter`)
 - [ ] **Turbine:** a steel-boiler piece that takes far more steam than the generator piece and gives several times
       its 2500 W (`steam turbine`)
 - [ ] **Mining drill:** an electric drill that digs the cells ahead of it and puts what it digs out behind

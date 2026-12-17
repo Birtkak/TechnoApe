@@ -213,3 +213,10 @@ inertia = 20.0
 friction = 5.0
 torque = 2400.0
 speed = 1.5
+
+# The sorter ([draft]): a conveyor's belt under a gate; a belt as the conveyor is.
+[[part]]
+block = "sorter"
+kind = "belt"
+inertia = 1.0
+friction = 5.0

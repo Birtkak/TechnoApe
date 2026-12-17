@@ -792,3 +792,29 @@ fn an_electric_motor_turns_a_crusher_by_wire() {
     wait(&mut s, 60.0);
     assert_eq!(s.shaft_speed(b[1]), 0.0, "no power, the line stands");
 }
+
+/// The review of ADR 0484: a crusher turned at its full rate by a wheel's shaft draws nothing by the cable it also touches; its shaft
+/// gone, it runs by wire.
+#[test]
+fn a_shaft_machine_at_full_rate_draws_no_power_by_wire() {
+    use engine::furnace::{Furnace, IN};
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "crusher"), (2, 0, 0, "wooden shaft"), (3, 0, 0, "water wheel")]);
+    let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("chalcopyrite rubble").unwrap(), 64));
+    s.furnaces.insert(key(b[1]), f);
+    wait(&mut s, 10.0);
+    let used = s.power_ledger().used;
+    wait(&mut s, 5.0);
+    assert!(s.shafts.drive(key(b[1])) == 1.0, "the wheel turns it at its full rate: {}", s.shafts.drive(key(b[1])));
+    assert_eq!(s.power_ledger().used, used, "nothing drawn by wire");
+    s.world.set_block(b[3], AIR);
+    s.note_shafts(&[(b[3], AIR)]);
+    wait(&mut s, 30.0);
+    let used = s.power_ledger().used;
+    wait(&mut s, 5.0);
+    assert!(s.power_ledger().used > used, "by wire once the wheel is gone");
+}

@@ -2312,3 +2312,38 @@ fn the_ticks_cost_in_a_base() {
     eprintln!("lamps lit or dim {lit} of 40, fires burning {burning} of 20, pipes with steam {steamed} of 100, with water {watered} of 200, shaft parts turning {turning}, pumps and crushers told working {working} of 8, piles {}, players {}", s.piles.len(), s.clients.len());
     drop(s.laps.take());
 }
+
+/// The sorter ([draft]): the place button with planks in hand sets its filter (one plank shown on it); on a turning line it sends
+/// the planks off its side into the chest there and carries the logs straight on into the chest at the end; the choice is saved.
+#[test]
+fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+    let sorter = at(2, 0);
+    // (turn 0 runs along +i; its side, the tray's, is +j; the boiler turns the line through the conveyor beside it)
+    let edits = [(at(0, 0), "chest"), (at(1, 0), "conveyor"), (sorter, "sorter"), (at(3, 0), "conveyor"), (at(4, 0), "chest"), (at(2, 1), "chest"), (at(3, -1), "conveyor 1")].map(|(b, n)| (b, BLOCKS.id(n)));
+    for (b, m) in edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    fired(&mut s, at(4, -1));
+    let (log, planks) = (ITEMS.named("log").unwrap(), ITEMS.named("planks").unwrap());
+    let c = &mut s.clients[0];
+    c.phys.pos = s.world.block_centre(at(2, -1));
+    (c.hand, c.slots[0]) = (0, Some(Stack::new(planks, 3)));
+    l[0].send(ToServer::Use(sorter));
+    s.tick();
+    assert_eq!(s.shown(sorter).unwrap()[0], Some(Stack::new(planks, 1)), "the filter set from the hand");
+    // (and gone, so it picks up nothing the belts carry)
+    s.clients.clear();
+    let mut from = vec![None; items::CHEST_SLOTS];
+    (from[0], from[1]) = (Some(Stack::new(log, 16)), Some(Stack::new(planks, 16)));
+    s.chests.insert(key(at(0, 0)), from);
+    wait(&mut s, 60.0);
+    let (aside, ahead) = (s.chests.get(&key(at(2, 1))).cloned().unwrap_or_default(), s.chests.get(&key(at(4, 0))).cloned().unwrap_or_default());
+    assert_eq!((count(&aside, "planks"), count(&aside, "log")), (16, 0), "aside: {aside:?}");
+    assert_eq!((count(&ahead, "planks"), count(&ahead, "log")), (0, 16), "ahead: {ahead:?}");
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.shown(sorter).unwrap()[0], Some(Stack::new(planks, 1)), "the filter is saved");
+}
