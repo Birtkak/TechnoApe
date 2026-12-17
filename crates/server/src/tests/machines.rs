@@ -2434,6 +2434,58 @@ fn a_sorter_sorts_a_stack_that_crossed_its_middle_between_two_looks() {
     assert_eq!(s.chests.get(&key(at(2, 1))).map(|c| count(c, "planks")), Some(1), "aside");
 }
 
+/// The lift ([draft]): used without power it says so; powered, it carries the ape sitting on its floor up its shaft at 2 m/s to the
+/// next stop (a floor beside the shaft four layers up), the platform block going with it, and stands it on the lift there; used
+/// again it goes back down to the shaft's end.
+#[test]
+fn a_lift_carries_its_rider_to_the_next_floor_and_back() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    for k in 0..10 {
+        for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            s.world.set_block(at(i, j, k), 0);
+        }
+    }
+    s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+    s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+    let lift = at(0, 0, 0);
+    s.world.set_block(lift, BLOCKS.id("lift"));
+    let up = phys::up(&s.world, s.world.block_centre(lift));
+    let on = |s: &mut Server, b: Block| {
+        let p = s.world.block_centre(b) + up * 0.5;
+        (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    };
+    on(&mut s, lift);
+    l[0].send(ToServer::Use(lift));
+    s.tick();
+    assert!(s.clients[0].seat.is_none() && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("no power"))));
+    s.world.set_block(lift, BLOCKS.id("lift lit"));
+    l[0].send(ToServer::Use(lift));
+    s.tick();
+    let h = |s: &Server| (s.clients[0].phys.pos - s.world.block_centre(lift)).dot(up);
+    assert!(s.clients[0].seat.is_some(), "it sits on the lift");
+    let h0 = h(&s);
+    for _ in 0..20 {
+        s.tick();
+    }
+    let rose = h(&s) - h0;
+    assert!((rose - crate::lifts::SPEED).abs() < 0.3, "2 m in a second: {rose}");
+    for _ in 0..40 {
+        s.tick();
+    }
+    let top = at(0, 0, 4);
+    assert!(crate::lifts::is_lift(s.world.block(top)) && !crate::lifts::is_lift(s.world.block(lift)), "the platform went up");
+    assert!(s.clients[0].seat.is_none() && (h(&s) - 4.5).abs() < 0.3, "standing on it at the floor: {}", h(&s));
+    on(&mut s, top);
+    s.world.set_block(top, BLOCKS.id("lift lit"));
+    l[0].send(ToServer::Use(top));
+    for _ in 0..60 {
+        s.tick();
+    }
+    assert!(crate::lifts::is_lift(s.world.block(lift)) && s.clients[0].seat.is_none(), "and down again");
+}
+
 /// [draft] A sorter's filter of a bucket picks by what it holds too: an empty bucket's takes no full one, a bucket of water's only
 /// buckets of water (any amount), never one of molten tin.
 #[test]

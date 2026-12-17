@@ -5561,6 +5561,33 @@ colour = [0.36, 0.40, 0.46]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "plain"
 
+# The lift ([draft], crates/server/src/lifts.rs): a car floor in a shaft of free cells. Used with power it carries the ape on it up or
+# down to the next stop (a floor beside the shaft) at 2 m/s, sitting on its floor; dark without power, `lift lit` with it (data/power.toml).
+[[block]]
+id = 884
+name = "lift"
+model = "lift"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.85, 0.70, 0.25]
+pattern = "plain"
+
+[[block]]
+id = 885
+name = "lift lit"
+model = "lift"
+drops = "lift"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.85, 0.70, 0.25]
+pattern = "plain"
+
 # The chemical reactor (ADR 0488): a glass-lined steel vessel stirred and heated by wire, where plastic and acid are made.
 [[block]]
 id = 848

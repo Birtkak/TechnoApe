@@ -211,3 +211,11 @@ watts = 150.0
 block = "electric oven"
 kind = "use"
 watts = 2000.0
+
+# The lift ([draft]): its hoist's motor, about 3 kW; `lift lit` while it has power, and only then does it ride.
+# shortcut: drawn while it stands powered, as a lamp is, not only while it rides; a `use` arm for it in power.rs when that is wanted.
+[[machine]]
+block = "lift"
+kind = "use"
+watts = 3000.0
+lit = ["lift lit"]

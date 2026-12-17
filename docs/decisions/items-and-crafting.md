@@ -783,6 +783,17 @@ tin melt a campfire does); clicking an item in creative's list opening the windo
 scrolling the favourites (shortcut: as many as fit are shown, the rest kept).
 Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station "the first furnace hot enough".
 
+### The lift [draft, 2026-12-18]
+The `lift` (block 884; `lift lit` 885 while powered; the draft `lift` model): a car floor at the foot of a shaft of free cells. The place
+button on it, powered, seats the ape on its floor (as a chair does: `ToClient::Seat` each tick) and carries it at 2 m/s to the next stop
+up, else down: the next layer with a solid cell beside the shaft and two free over that (a floor to walk out on), else the shaft's end
+under a solid cell (none open to the sky; 64 layers at most). The platform block moves with it cell by cell, and at the stop the ape
+stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`.
+Alternatives rejected: the platform as a moving rigid body (bodies already carry who stands on them, but a body's cell is a full
+solid cube and is drawn as one, not as the lift's model); a teleport with a fade (the seat moves the ape smoothly already).
+Open: power drawn only while it rides (it draws as a lamp does, standing powered: needs a `use` arm in power.rs); the platform seen
+stepping a cell at a time while its rider rises smoothly; a ride under way is not saved; a call from another floor; the rider sits.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and
