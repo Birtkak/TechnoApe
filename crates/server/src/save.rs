@@ -183,10 +183,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// after the pipes' water's heat, flagged by `WORKS_BIT`, written only when there is any.
     #[serde(skip)]
     pub works: Works,
-    /// The balloons in flight ([draft]): their rigid body's id and flight, after the works, flagged by
+    /// The balloons in flight ([draft]): their rigid body's id, flight and whether one rode it, after the works, flagged by
     /// `BALLOONS_BIT`; written only when one flies. A save without it leaves their bodies lying as cloth.
     #[serde(skip)]
-    pub balloons: Vec<(u32, engine::balloon::Flight)>,
+    pub balloons: Vec<(u32, engine::balloon::Flight, bool)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -852,7 +852,7 @@ impl Save {
                                                                                                                                         // the balloons in flight ([draft]), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & BALLOONS_BIT != 0 {
                                                                                                                                             s.rigid.next &= !BALLOONS_BIT;
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u32, engine::balloon::Flight)>>(land) {
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(u32, engine::balloon::Flight, bool)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.balloons = v;
                                                                                                                                                     land

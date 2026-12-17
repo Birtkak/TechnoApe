@@ -3,8 +3,8 @@
 //! (the solver leaves it alone, as it does ejecta in flight). Its rider stands on the basket as on a seat (`rides`, as a cart's), back
 //! vents, forward lets ballast go, and its instrument box tells the rider the height, the air's pressure and temperature every few seconds.
 //! Down on the ground with nobody aboard it packs back into its block where the basket stands. Every cell of it, basket and
-//! envelope, meets the land. Saved with the world (`Save::balloons`): loaded, it flies on and waits a minute for its rider, who
-//! is put back aboard on coming near its basket.
+//! envelope, meets the land. Saved with the world (`Save::balloons`): loaded with a rider aboard, it hangs where it was until
+//! someone stands at its basket (its rider, back where the save put them), who is put back aboard; loaded empty, it comes down.
 use super::*;
 use engine::balloon::Flight;
 use engine::recipes::mass;
@@ -20,8 +20,6 @@ const DECK: DVec3 = DVec3::new(4.5, 4.5, 1.0);
 const REPORT_S: f64 = 5.0;
 /// With nobody aboard its rip line is pulled: it vents this many times faster.
 const RIP: f64 = 5.0;
-/// Seconds a loaded balloon waits for its rider before it is let down as an empty one.
-const WAIT_S: f64 = 60.0;
 /// The item it is filled from, and the one that leaves.
 const TANK: &str = "hydrogen tank";
 const EMPTY: &str = "empty tank";
@@ -34,14 +32,15 @@ pub(super) struct Balloon {
     pub(super) flight: Flight,
     pub(super) landed: bool,
     said: f64,
-    /// Loaded from a save: until this world time it waits, neither venting nor packing, for a rider to come aboard.
-    pub(super) wait: f64,
+    /// Loaded from a save with a rider aboard: it hangs where it is, neither moving, venting nor packing, until someone stands at
+    /// its basket. (shortcut: any player boards it, not only its rider; name the rider in the save if that matters)
+    waits: bool,
 }
 
 impl Balloon {
-    /// A balloon loaded from a save (its body's id and its flight), waiting for its rider.
-    pub(super) fn saved(body: u32, flight: Flight) -> Balloon {
-        Balloon { body, rider: None, flight, landed: false, said: f64::MIN, wait: f64::MAX }
+    /// A balloon loaded from a save (its body's id, its flight, and whether it was ridden).
+    pub(super) fn saved(body: u32, flight: Flight, ridden: bool) -> Balloon {
+        Balloon { body, rider: None, flight, landed: false, said: f64::MIN, waits: ridden }
     }
 }
 
@@ -81,6 +80,21 @@ impl Server {
             c.link.send(ToClient::Chat("the balloon needs a hydrogen tank in hand to fill it".into()));
             return;
         }
+        // room for it first: the body where it would stand, refused if a cell of it is in the land
+        self.world.set_block(at, engine::blocks::AIR);
+        let (rot, _) = engine::rigid::cell_turn(&self.world, at);
+        let floor = self.world.block_centre(at) - phys::up(&self.world, self.world.block_centre(at)) * 0.5;
+        let id = self.world.rigid.spawn(DIMS, shape(), DVec3::ZERO, rot, false);
+        let body = self.world.rigid.get_mut(id).expect("just spawned");
+        body.pos = floor - (body.to_world(FLOOR) - body.pos);
+        let body = body.clone();
+        if self.meets(&body, phys::up(&self.world, floor), DVec3::ZERO) {
+            self.world.rigid.remove(id);
+            self.world.set_block(at, BLOCKS.id("balloon"));
+            self.clients[i].link.send(ToClient::Chat("no room to fill the balloon: it needs 9 x 9 x 12 m clear over it".into()));
+            return;
+        }
+        let c = &self.clients[i];
         if held.is_some() && !c.creative {
             let empty = ITEMS.named(EMPTY).expect("the empty tank is an item");
             let c = &mut self.clients[i];
@@ -91,16 +105,9 @@ impl Server {
             *self.matter_out.entry("balloons").or_default() += mass(tank) - mass(empty);
         }
         let kg = mass(tank) - mass(ITEMS.named(EMPTY).expect("the empty tank is an item"));
-        self.world.set_block(at, engine::blocks::AIR);
         changed.push((at, engine::blocks::AIR));
-        // the basket's floor on the block's floor, the body upright on the ground there
-        let (rot, _) = engine::rigid::cell_turn(&self.world, at);
-        let floor = self.world.block_centre(at) - phys::up(&self.world, self.world.block_centre(at)) * 0.5;
-        let id = self.world.rigid.spawn(DIMS, shape(), DVec3::ZERO, rot, false);
-        let body = self.world.rigid.get_mut(id).expect("just spawned");
-        body.pos = floor - (body.to_world(FLOOR) - body.pos);
         let rider = self.clients[i].player.id;
-        self.balloons.push(Balloon { body: id, rider: Some(rider), flight: Flight::filled(kg), landed: true, said: f64::MIN, wait: 0.0 });
+        self.balloons.push(Balloon { body: id, rider: Some(rider), flight: Flight::filled(kg), landed: true, said: f64::MIN, waits: false });
         self.board(self.balloons.len() - 1);
     }
 
@@ -128,24 +135,21 @@ impl Server {
                 self.balloons.swap_remove(k);
                 continue;
             };
-            // loaded: its wait starts on the first tick; whoever stands at its basket, not seated, boards it
-            let bk = &mut self.balloons[k];
-            if bk.wait == f64::MAX {
-                bk.wait = self.world.time + WAIT_S;
-            }
-            if bk.rider.is_none() && self.world.time < bk.wait {
+            // loaded with its rider aboard: held still until whoever stands at its basket, not seated, boards it
+            if self.balloons[k].waits {
                 let deck = body.to_world(DECK);
-                if let Some(c) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5) {
-                    (bk.rider, bk.wait) = (Some(c.player.id), 0.0);
-                    self.board(k);
-                }
+                let Some(id) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5).map(|c| c.player.id) else {
+                    k += 1;
+                    continue;
+                };
+                (self.balloons[k].rider, self.balloons[k].waits) = (Some(id), false);
+                self.board(k);
             }
             let b = self.balloons[k].clone();
-            let waiting = b.rider.is_none() && self.world.time < b.wait;
             let rider = b.rider.and_then(|r| self.clients.iter().find(|c| c.player.id == r && c.seat.is_some() && c.rides && c.vitals.dead.is_none()));
-            let (vent, drop) = rider.map_or((!waiting, false), |c| (c.last.mv[0] < 0.0, c.last.mv[0] > 0.0));
+            let (vent, drop) = rider.map_or((true, false), |c| (c.last.mv[0] < 0.0, c.last.mv[0] > 0.0));
             let rider_id = rider.map(|c| c.player.id);
-            if rider_id.is_none() && b.landed && !waiting {
+            if rider_id.is_none() && b.landed {
                 self.pack(k, changed);
                 continue;
             }
@@ -158,7 +162,7 @@ impl Server {
             let g = self.world.gravity(p);
             let up = phys::up(&self.world, p);
             let mut f = b.flight;
-            if rider_id.is_none() && !waiting {
+            if rider_id.is_none() {
                 f.gas = (f.gas - (RIP - 1.0) * engine::balloon::VENT * dt).max(0.0);
             }
             let mut v = f.step(&air, g, rider_id.is_some(), vent, drop, dt);
@@ -202,6 +206,11 @@ impl Server {
         }
     }
 
+    /// The balloons as saved and hashed: body, flight, and whether one rides it (or is awaited).
+    pub(super) fn balloons_file(&self) -> Vec<(u32, Flight, bool)> {
+        self.balloons.iter().map(|b| (b.body, b.flight, b.rider.is_some() || b.waits)).collect()
+    }
+
     /// Whether balloon body `body` moved by `shift` has a cell in a solid block (each cell asked at its top and bottom).
     fn meets(&self, body: &engine::rigid::Rigid, up: DVec3, shift: DVec3) -> bool {
         let d = body.dims;
@@ -231,6 +240,13 @@ impl Server {
     /// second or so), then read and told to who asked, if the instrument is still there.
     pub(super) fn gravimeters(&mut self) {
         const GRAV_COLUMNS: usize = 1000;
+        // (a read for one who left, or of an instrument taken up, is dropped)
+        while let Some(&(id, at)) = self.grav_wait.front() {
+            if self.clients.iter().any(|c| c.player.id == id) && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == engine::gravimeter::NAME) {
+                break;
+            }
+            self.grav_wait.pop_front();
+        }
         let Some(&(id, at)) = self.grav_wait.front() else { return };
         if !engine::gravimeter::warm(&self.world, &mut self.grav, at, GRAV_COLUMNS) {
             return;

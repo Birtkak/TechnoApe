@@ -110,6 +110,10 @@ fn columns(w: &World, at: Block) -> Vec<(i32, Block)> {
 /// Fills `cache` with the columns a read at `at` asks, `most` at most; whether it has them all. A server spreads a first
 /// read in new ground over ticks so.
 pub fn warm(w: &World, cache: &mut Cache, at: Block, most: usize) -> bool {
+    // (full, it starts again here, spread over ticks as any warming, not in a read)
+    if cache.cols.len() > Cache::MOST {
+        cache.cols.clear();
+    }
     fill(w, cache, at, &columns(w, at), most)
 }
 
@@ -143,9 +147,6 @@ pub fn read(w: &World, cache: &mut Cache, at: Block) -> Reading {
         let r = q - p;
         pull += r * (k * d / r.length().powi(3));
     };
-    if cache.cols.len() > Cache::MOST {
-        cache.cols.clear();
-    }
     let cols = columns(w, at);
     fill(w, cache, at, &cols, usize::MAX);
     // the layers' radii of the sphere's height, once
@@ -367,5 +368,18 @@ mod tests {
         let all = keys.len();
         keys.dedup();
         assert_eq!(keys.len(), all);
+    }
+
+    /// The review: a full cache starts again while a read is spread over ticks, not in the read's own tick.
+    #[test]
+    fn a_full_cache_starts_again_in_the_warming() {
+        let w = World::new(768, 32, 5);
+        let at = w.air_over_ground(0, DVec3::new(0.3, 0.5, 0.8).normalize());
+        let mut cache = Cache::default();
+        for k in 0..=Cache::MOST as i32 {
+            cache.cols.insert((9, 0, k, 0), Col { dir: DVec3::Z, lo: 0, cells: Vec::new() });
+        }
+        assert!(!warm(&w, &mut cache, at, 100));
+        assert!(cache.cols.len() <= 100, "{}", cache.cols.len());
     }
 }

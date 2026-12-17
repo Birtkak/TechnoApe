@@ -222,6 +222,10 @@ pub fn room(world: &World, carts: &[Cart], b: Block) -> bool {
 pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
     for i in 0..carts.len() {
         let mut c = carts[i];
+        // (a body whose ground is not in yet reads as air: its carts wait for it rather than stop dead)
+        if !world.loaded(c.at.body as usize) {
+            continue;
+        }
         let m = world.block(c.at);
         let Some(mut e) = ends(m) else { continue };
         if lossless(m) {

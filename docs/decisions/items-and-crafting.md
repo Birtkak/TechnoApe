@@ -839,11 +839,16 @@ moved with no body (nobody would see the balloon); the solver stepping it (it wo
 Every cell of it, envelope and basket, meets the land: a move that would put one in a solid block is tried upright only, then level
 only, else held (a roof over its crown holds it under; `a_balloon_under_a_roof_stays_under_it`). It drifts with the air grid's wind
 at its layer (`weather::View::wind_at`, the four layers' tops 30, 150, 500 and 1,500 m; the surface's under the first). It is saved
-with the world: its body's id and flight (gas, ballast, speed) after the works in the rigid bodies' tail, flagged by bit 21 of
-`next` (`BALLOONS_BIT`; a save format change, no version bump, a save without it loads the body as cloth); loaded, it hangs where it
-was for a minute, venting nothing, and a player at its basket is aboard again
-(`a_balloon_in_flight_is_saved_and_its_rider_boards_again`); past the minute it flies on as one without a rider.
-Open: no gas leak, no superheat by the sun; a rider jumping out falls.
+with the world: its body's id, flight (gas, ballast, speed) and whether one rode it, after the works in the rigid bodies' tail,
+flagged by bit 21 of `next` (`BALLOONS_BIT`; a save format change, no version bump, a save without it loads the body as cloth; the
+rigid bodies' id counter is so capped at 2^21, asserted on saving). Loaded with a rider, it hangs still where it was, venting
+nothing, however long, until a player stands at its basket (its rider, put back where the save had them), who is aboard again
+(`a_balloon_in_flight_is_saved_and_its_rider_boards_again`); loaded without one, it comes down as an empty one. Its gas and ballast
+are in the server's hash. A packed balloon with no room for its 9 x 9 x 12 m body over it is refused before the tank is taken.
+With a block in hand the place button puts the block against a gravimeter or a packed balloon rather than using it.
+Open: no gas leak, no superheat by the sun; a rider jumping out falls; any player at its basket boards a waiting balloon, not only
+its rider. Known replay limit: the wind it drifts on is the weather's view, which a worker finishes on a tick the wall clock
+decides, so a replay of a balloon flight can drift apart (the weather's hash is in the server's, so it is seen when it does).
 
 ### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [0500, 2026-12-17]
 - A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car

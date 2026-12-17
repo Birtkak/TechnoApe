@@ -1537,7 +1537,7 @@ impl App {
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
         // (a lift's shaft aimed into, its car elsewhere: the place button calls the car, [draft])
         let shaft = (!held && self.world.block_centre(before).distance(self.me.pos) <= items::BENCH_REACH && engine::phys::lift_car(&self.world, before).is_some_and(|c| c != before)).then_some(before);
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server

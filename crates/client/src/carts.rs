@@ -11,7 +11,7 @@ use std::time::Instant;
 
 /// A wheel's way round, m (8 px across).
 const ROUND: f64 = 0.25 * std::f64::consts::PI;
-/// Told further off than this, m, it is there at once.
+/// Told further off than this, m, or than two ticks at its speed, it is there at once.
 const LEAP: f64 = 3.0;
 
 pub(crate) struct Seen {
@@ -40,6 +40,12 @@ impl Seen {
 impl App {
     /// What the server told of the carts (`ToClient::Carts`); a wheel over a joint between two rails clacks.
     pub(crate) fn told_carts(&mut self, seen: Vec<Cart>, gone: Vec<u32>) {
+        self.tell_carts(seen, gone, true);
+    }
+
+    /// `told_carts`; `fresh` when the server told it now (a cart whose rail is not in here yet goes on as it went), not
+    /// a late one tried again.
+    fn tell_carts(&mut self, seen: Vec<Cart>, gone: Vec<u32>, fresh: bool) {
         let now = Instant::now();
         for id in gone {
             self.carts.remove(&id);
@@ -47,14 +53,22 @@ impl App {
         }
         for cart in seen {
             let Some(to) = rail::place(&self.world, cart.at, cart.s) else {
-                // (its rail is not in here yet: where it was, until it is)
+                // (its rail is not in here yet: on the way it went, until it is; its rider with it)
                 self.carts_late.retain(|c| c.id != cart.id);
                 self.carts_late.push(cart);
+                if let Some(s) = self.carts.get_mut(&cart.id).filter(|_| fresh) {
+                    let (p, way, turns) = s.shown(now);
+                    let step = s.to.0 - s.from.0;
+                    let rider = cart.rider;
+                    (s.from, s.to, s.at, s.went) = ((p, way), (s.to.0 + step, s.to.1), now, turns * ROUND);
+                    s.cart.rider = rider;
+                }
                 continue;
             };
             self.carts_late.retain(|c| c.id != cart.id);
             let was = self.carts.get(&cart.id).map(|s| (s.shown(now), s.cart.at));
-            let Some(((p, way, turns), b)) = was.filter(|w| w.0 .0.distance(to.0) < LEAP) else {
+            let leap = LEAP.max(2.0 * cart.v.abs() / engine::net::TICK_HZ);
+            let Some(((p, way, turns), b)) = was.filter(|w| w.0 .0.distance(to.0) < leap) else {
                 self.carts.insert(cart.id, Seen { cart, from: to, to, at: now, went: 0.0 });
                 continue;
             };
@@ -78,7 +92,7 @@ impl App {
     pub(crate) fn ride(&mut self) {
         if !self.carts_late.is_empty() {
             let late = std::mem::take(&mut self.carts_late);
-            self.told_carts(late, Vec::new());
+            self.tell_carts(late, Vec::new(), false);
         }
         let Some((p, way, _)) = self.rides().map(|s| s.shown(Instant::now())) else {
             self.ride_way = None;
