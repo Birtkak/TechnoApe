@@ -2190,6 +2190,8 @@ Context: the developer wants to see the base's power use from a screen on the Co
 - `screen` (block 859; `screen lit` 860 while its network gives power) is a `use` row of 50 W with `lit`, and the `compute box`
   is now a `use` row of 30 W (data/power.toml): a screen touching the box is one network node with it. Crafted at the
   workbench `["SGS", "SBS", "SWS"]`: steel plate, a glass pane, a circuit board, copper wire. Its block's `window = "screen"`.
+  It is placed facing the look (`turns`: `screen 1`-`3` 902-904, `screen lit 1`-`3` 905-907); lit or dark it keeps its turn
+  (`server::power`'s lamps judge a twin as its row, `faces`, and put back the same turn).
 - Each power step keeps a `power::Reading` per network (`server::power`): made and drawn (the machines' use and the cables'
   loss) at the last sub-step, W; its stores' energy, room and what goes into them (out: less than 0); the five biggest users
   and sources by block name, summed over machines of one name (`power::top`; a dynamo's power at the share asked, a panel's
@@ -2202,7 +2204,7 @@ Context: the developer wants to see the base's power use from a screen on the Co
   heat goes nowhere there, as a fire's breath far off, since the near gas keeps no cells far from players.
 Alternatives rejected: a screen that reads every network of the base (needs a notion of "the base"); the history in the
 network (it is built again on every edit, the history would be lost).
-Open: the screen does not turn to face its placer; the panel's history is lost when the screen is moved or the server
+Open: the panel's history is lost when the screen is moved or the server
 restarts (not saved).
 
 ## No longer holds
