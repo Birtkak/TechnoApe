@@ -78,7 +78,7 @@ struct Net {
 /// The electricity the server keeps.
 pub(super) struct Power {
     /// Every machine, by its cell, with its row (`Machine::block`); each store's charge, J; each panel's power at its last look, W.
-    machines: BTreeMap<PileKey, u16>,
+    pub(super) machines: BTreeMap<PileKey, u16>,
     stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
@@ -268,6 +268,7 @@ impl Server {
             _ => 0.0,
         };
         let mut rides: Vec<Option<usize>> = vec![None; self.lifts.len()];
+        self.cool.drawn.clear();
         // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
         let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
         self.lifts.iter_mut().for_each(|l| l.power = 0.0);
@@ -327,8 +328,11 @@ impl Server {
                     Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) || crate::drills::mine_way(m).is_some() => {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some();
+                        // (a vacuum pump draws too while a machine beside it wants its vacuum, [draft]: `cooling`)
+                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
+                            // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
+                            let watts = watts * self.drawn_share(b, m);
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -337,9 +341,10 @@ impl Server {
                     }
                     // an air liquefier ([draft]): draws while a tank has room, as a machine at work
                     // (and a weather station always: its share is whether it reads)
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) => {
+                    // (and an air filter, [draft]: `cooling`)
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::cooling::is_filter(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || self.liquefies(b) {
+                        if crate::instruments::is_station(m) || crate::cooling::is_filter(m) || self.liquefies(b) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -437,7 +442,11 @@ impl Server {
             for ((k, ..), st) in stores.iter().zip(&s) {
                 self.elec.stored.insert(*k, st.energy);
             }
-            self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            // (each machine at the share it works at: the network's, slowed by its heat, its vacuum and its air, [draft]: `cooling`)
+            let worked: Vec<(PileKey, f32)> = works.into_iter().map(|k| (k, share as f32 * self.work_share(unkey(k)) as f32)).collect();
+            let drawn: Vec<(PileKey, f64)> = worked.iter().map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
+            self.cool.drawn.extend(drawn);
+            self.elec.shares.extend(worked);
             net_shares.push(share);
             for (l, r) in self.lifts.iter_mut().zip(&rides) {
                 if *r == Some(ni) {
@@ -678,7 +687,7 @@ impl Server {
         if at == c.look || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.told_cable) = (at, None);
+        (c.look, c.told_cable, c.told_gauge) = (at, None, None);
         self.tell_cable(i);
     }
 
@@ -695,6 +704,15 @@ impl Server {
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
         if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
+            return;
+        }
+        // (a machine's own reading, [draft]: `cooling`)
+        if let Some(g) = self.gauge(at) {
+            let c = &mut self.clients[i];
+            if c.told_gauge != Some(g) {
+                c.told_gauge = Some(g);
+                c.link.send(ToClient::Gauge { at, gauge: g });
+            }
             return;
         }
         let Some((f, l, loss, h)) = self.cable_flow(at) else { return };

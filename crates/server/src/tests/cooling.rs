@@ -1,0 +1,242 @@
+//! [draft] Cooling, vacuum and the clean room (`server::cooling`, progression.md Electric steps 9 and 10).
+use super::*;
+use engine::cooling as co;
+use engine::furnace::{Furnace, IN, IN2};
+
+/// A server on a small baked map: its live air and its weather.
+fn baked() -> Server {
+    Server::baked(256, 128, 5, channel().1)
+}
+
+/// `put` laid down as edits every system notes, the flywheels among it charged; a fab set in its body as the tick would.
+fn put(s: &mut Server, put: &[(Block, &str)]) {
+    let mut edits: Vec<(Block, u16)> = put.iter().map(|(b, n)| (*b, BLOCKS.id(n))).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.boilers(&mut edits);
+    s.fabs(&mut edits);
+    s.note_power(&edits);
+    s.note_shafts(&edits);
+    s.note_pipes(&edits);
+    s.note_instruments(&edits);
+    let wheels: Vec<(Block, f64)> = edits.iter().filter(|e| e.1 == BLOCKS.id("electric flywheel")).map(|e| (e.0, 9.0e7)).collect();
+    s.restore_charges(&wheels);
+}
+
+/// A cell `x`, `y`, `z` from a corner high in the air over the land.
+fn over_land(s: &Server) -> impl Fn(i32, i32, i32) -> Block {
+    let (_, under) = on_land(s);
+    move |x, y, z| Block { pos: under.pos + glam::IVec3::new(x, y, z + 8), ..under }
+}
+
+fn stack(n: &str, k: u16) -> Option<Stack> {
+    Some(Stack::new(ITEMS.named(n).unwrap(), k))
+}
+
+/// An arc furnace at its 20 kW wastes 10 kW into its casing: it gets hot, past 60 C slows and draws less (holding near 150 C, some half
+/// its speed); a pressure tank of water on two of its faces takes its heat and it comes back to full speed, the water warmer.
+#[test]
+fn a_hot_arc_furnace_slows_and_water_on_its_faces_brings_it_back() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "arc furnace"), (at(0, 1, 0), "electric flywheel"), (at(0, 2, 0), "electric flywheel"), (at(0, 3, 0), "electric flywheel")]);
+    let k = key(at(0, 0, 0));
+    // (kept fed: a work takes 25 quartz a minute)
+    let run = |s: &mut Server, secs: u32| {
+        for _ in 0..secs / 30 {
+            let f = s.furnaces.entry(k).or_default();
+            (f.slots[IN], f.slots[IN2]) = (stack("quartz", 64), stack("coke", 64));
+            wait(s, 30.0);
+        }
+    };
+    run(&mut s, 600);
+    let (t, drawn) = (s.cool.heat[&k], s.cool.drawn[&k]);
+    println!("hot: {t:.0} C, drawing {drawn:.2}");
+    assert!(t > co::HOT + 20.0 && t < co::CUT && drawn < 0.8 && drawn > 0.2, "{t} {drawn}");
+    let g = s.gauge(at(0, 0, 0)).unwrap();
+    assert!(g.heat > 80.0 && g.speed < 0.8 && g.pa.is_none() && g.air.is_none(), "{g:?}");
+    // two tanks of water on its faces
+    put(&mut s, &[(at(1, 0, 0), "pressure tank"), (at(-1, 0, 0), "pressure tank")]);
+    s.pipe_net();
+    for b in [at(1, 0, 0), at(-1, 0, 0)] {
+        s.pipes.net.add(b, U / 16);
+    }
+    run(&mut s, 600);
+    let (t, drawn) = (s.cool.heat[&k], s.cool.drawn[&k]);
+    let water = s.pipes.net.temp(at(1, 0, 0)).unwrap();
+    println!("cooled: {t:.0} C, drawing {drawn:.2}, water {water} C");
+    assert!(t < co::HOT && drawn > 0.99 && water > pipes_cold(), "{t} {drawn} {water}");
+}
+
+fn pipes_cold() -> i64 {
+    engine::pipes::COLD
+}
+
+/// A radiator at the end of a line of warm still water cools the line, a bare pipe there far slower; the heat of the line moves into the
+/// radiator by the water's stirring alone (no pump).
+#[test]
+fn a_radiator_cools_a_still_water_line() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let line = |s: &mut Server, last: &str| {
+        put(s, &[(at(0, 0, 2), "copper pipe"), (at(1, 0, 2), "copper pipe"), (at(2, 0, 2), last)]);
+        s.pipe_net();
+        for b in [at(0, 0, 2), at(1, 0, 2), at(2, 0, 2)] {
+            let n = s.pipes.net.full(b).unwrap();
+            s.pipes.net.add(b, n);
+            s.pipes.net.set_heat(b, n * 80);
+        }
+    };
+    line(&mut s, "radiator");
+    // (a machine somewhere so the cooling runs)
+    put(&mut s, &[(at(6, 0, 0), "electric flywheel"), (at(6, 1, 0), "electric lamp")]);
+    wait(&mut s, 30.0);
+    let cooled = s.pipes.net.temp(at(0, 0, 2)).unwrap();
+    let mut bare = baked();
+    line(&mut bare, "copper pipe");
+    put(&mut bare, &[(at(6, 0, 0), "electric flywheel"), (at(6, 1, 0), "electric lamp")]);
+    wait(&mut bare, 30.0);
+    let slow = bare.pipes.net.temp(at(0, 0, 2)).unwrap();
+    println!("the line's far end with a radiator {cooled} C, with a bare pipe {slow} C");
+    assert!(cooled < 50 && slow > cooled + 10, "{cooled} {slow}");
+}
+
+/// A cooling tower, built of its 27 pieces, forms a tank of the pipes' water; warm water in it is cooled to the air's heat at most, the
+/// water it boils off goes into the sky's (`vapour`), what it sheds is what boiling that much takes.
+#[test]
+fn a_cooling_tower_boils_warm_water_into_the_sky() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let tower = engine::multiblocks::MULTIBLOCKS.named("cooling tower").unwrap();
+    let cells: Vec<(Block, &str)> = tower.cells(0).map(|(d, ps)| (at(d.x, d.y, d.z), BLOCKS.get(ps[0].placed(0)).unwrap().name.as_str())).collect();
+    put(&mut s, &cells);
+    let heart = at(0, 0, 0);
+    assert_eq!(s.world.block(heart), BLOCKS.id("cooling tower"), "it formed");
+    s.pipe_net();
+    s.pipes.net.add(heart, U / 16);
+    s.pipes.net.set_heat(heart, U / 16 * 70);
+    put(&mut s, &[(at(6, 0, 0), "electric flywheel"), (at(6, 1, 0), "electric lamp")]);
+    let vapour = |s: &Server| s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
+    let v0 = vapour(&s);
+    wait(&mut s, 120.0);
+    let (units, t) = (s.pipes.net.units(heart).unwrap(), s.pipes.net.temp(heart).unwrap());
+    let air = s.world.block_temp(heart, crate::tick::felt_live(&s.world, s.weather.as_ref(), s.world.block_centre(heart)));
+    println!("tower: {units} units at {t} C in air at {air:.1} C, boiled {}", s.cool.boiled);
+    assert!(s.cool.boiled > 0 && units == U / 16 - s.cool.boiled && vapour(&s) - v0 == s.cool.boiled);
+    assert!((t as f64) < air + 3.0 && (t as f64) >= air.floor() - 1.0, "{t} {air}");
+    // (what it shed boiled what it boiled: 2 MJ a unit, 540 kg-degrees of water)
+    assert!((s.cool.boiled as f64 - s.cool.shed / co::WATER_BOIL_J).abs() < 1.0, "{} {}", s.cool.boiled, s.cool.shed / co::WATER_BOIL_J);
+}
+
+/// A vacuum pump pumps its chamber down from the air's pressure; only under 1 Pa does it seal tubes. A crystal puller with no pump on its
+/// face draws nothing and works nothing; with one, the pump draws for it and it works once the pump has pumped down.
+#[test]
+fn the_pump_pumps_down_before_its_tubes_and_the_puller_waits_on_it() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "vacuum pump"), (at(0, 1, 0), "electric flywheel"), (at(0, 2, 0), "crystal puller"), (at(0, 3, 0), "electric flywheel")]);
+    let mut f = Furnace::default();
+    f.slots[IN] = stack("open tube", 4);
+    s.furnaces.insert(key(at(0, 0, 0)), f);
+    let mut f = Furnace::default();
+    f.slots[IN] = stack("silicon", 4);
+    s.furnaces.insert(key(at(0, 2, 0)), f);
+    wait(&mut s, 30.0);
+    let p = s.vacuum(at(0, 0, 0)).unwrap();
+    assert!(p > co::TUBE_PA && p < 50_000.0 && s.elec.share(key(at(0, 0, 0))) == 0.0, "pumping, no tube yet: {p}");
+    assert_eq!(s.cool.drawn.get(&key(at(0, 2, 0))).copied().unwrap_or(0.0), 0.0, "the puller has no pump: it waits");
+    // (under 1 Pa some 150 s on; its four tubes done, it stops and the air leaks back in)
+    wait(&mut s, 200.0);
+    let f = s.furnaces.get(&key(at(0, 0, 0))).cloned().unwrap_or_default();
+    assert!(f.slots.iter().flatten().any(|x| x.item == ITEMS.named("vacuum tube").unwrap() && x.n == 4) && s.vacuum(at(0, 0, 0)).unwrap() > co::TUBE_PA, "{:?} {f:?}", s.vacuum(at(0, 0, 0)));
+    // a pump on the puller's other face: it pumps for the puller, which then works
+    put(&mut s, &[(at(1, 2, 0), "vacuum pump")]);
+    wait(&mut s, 5.0);
+    assert!(s.cool.drawn.get(&key(at(1, 2, 0))).is_some_and(|d| *d > 0.9), "the pump draws for the puller");
+    wait(&mut s, 120.0);
+    assert!(s.vacuum(at(0, 2, 0)).unwrap() < co::PULLER_PA && s.cool.drawn.get(&key(at(0, 2, 0))).is_some_and(|d| *d > 0.0), "the puller works: {:?}", s.vacuum(at(0, 2, 0)));
+    let g = s.gauge(at(1, 2, 0)).unwrap();
+    assert!(g.pa.is_some_and(|p| p < 10.0), "{g:?}");
+}
+
+/// A chip fab stands in a 4 x 4 x 4 body; one put where that is not free comes back out; dug at any cell it goes whole. In the open air
+/// few chips are good; shut in a room, more; with the air filters it wants at work, nearly all.
+#[test]
+fn a_chip_fab_in_a_filtered_sealed_room_makes_good_chips() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let fab = BLOCKS.id("chip fab");
+    put(&mut s, &[(at(0, 0, 0), "chip fab")]);
+    let body = crate::cooling::fab_cells(at(0, 0, 0), fab);
+    assert!(body[1..].iter().all(|c| s.world.block(*c) == BLOCKS.id("chip fab body")) && body.len() == 64);
+    assert!(body.iter().any(|c| *c == at(3, 2, 3)) && body.iter().any(|c| *c == at(0, -1, 0)), "4 deep, one left and two right, 4 high");
+    // a second one into it comes back out
+    put(&mut s, &[(at(1, 8, 0), "granite"), (at(0, 8, 0), "chip fab")]);
+    assert_eq!(s.world.block(at(0, 8, 0)), AIR, "no room: knocked off");
+    put(&mut s, &[(at(1, 8, 0), "air")]);
+    // the room: walls a cell off the fab, the flywheel and two filters on its floor inside
+    let (lo, hi) = (glam::IVec3::new(-2, -3, -1), glam::IVec3::new(5, 4, 5));
+    let mut walls = Vec::new();
+    for x in lo.x..=hi.x {
+        for y in lo.y..=hi.y {
+            for z in lo.z..=hi.z {
+                if [x == lo.x || x == hi.x, y == lo.y || y == hi.y, z == lo.z || z == hi.z].iter().any(|e| *e) {
+                    walls.push((at(x, y, z), "granite"));
+                }
+            }
+        }
+    }
+    let ticks = |s: &mut Server| wait(s, 6.0);
+    let air = |s: &Server| s.cool.air[&key(at(0, 0, 0))];
+    ticks(&mut s);
+    let open = air(&s);
+    put(&mut s, &walls);
+    ticks(&mut s);
+    let shut = air(&s);
+    put(&mut s, &[(at(-1, -2, 0), "electric flywheel"), (at(-1, -1, 0), "air filter"), (at(-1, 0, 0), "air filter")]);
+    ticks(&mut s);
+    let clean = air(&s);
+    println!("open {open:.3e} ({:.2}), shut {shut:.3e} ({:.2}), filtered {clean:.3e} ({:.3})", co::good(open), co::good(shut), co::good(clean));
+    assert!(co::good(open) < 0.05 && co::good(shut) > co::good(open) && co::good(shut) < 0.2 && co::good(clean) > 0.99);
+    let g = s.gauge(at(2, 1, 3)).unwrap();
+    assert!(g.air.is_some_and(|a| a.0 <= 5.5 && a.1 > 0.99) && g.pa.is_none(), "a body cell reads as its fab, no pump: {g:?}");
+    // a wall opened: the open air again
+    put(&mut s, &[(at(hi.x, 0, 1), "air")]);
+    ticks(&mut s);
+    assert!(co::good(air(&s)) < 0.05);
+    // dug at a body cell, the fab goes whole
+    let mut dug = vec![(at(2, 1, 3), AIR)];
+    s.world.set_block(at(2, 1, 3), AIR);
+    s.fabs(&mut dug);
+    assert!(body.iter().all(|c| s.world.block(*c) == AIR), "the whole fab gone");
+    assert!(s.cool.fabs.is_empty());
+}
+
+/// The cost of the second of cooling in a base: 40 arc furnaces and pumps at work, a fab in a room, a hundred radiators and a tower;
+/// the mean tick's cooling time on stderr. Run: `cargo test --profile play -p server cooling_costs -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn cooling_costs_in_a_base() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let mut v: Vec<(Block, &str)> = Vec::new();
+    for k in 0..40 {
+        v.extend([(at(2 * k, 0, 0), "arc furnace"), (at(2 * k, 1, 0), "electric flywheel"), (at(2 * k, 2, 0), "vacuum pump"), (at(2 * k, -1, 0), "radiator"), (at(2 * k, -2, 0), "radiator")]);
+    }
+    v.push((at(0, 10, 0), "chip fab"));
+    put(&mut s, &v);
+    for k in 0..40 {
+        let mut f = Furnace::default();
+        (f.slots[IN], f.slots[IN2]) = (stack("quartz", 64), stack("coke", 64));
+        s.furnaces.insert(key(at(2 * k, 0, 0)), f);
+    }
+    wait(&mut s, 10.0);
+    let t0 = std::time::Instant::now();
+    let n = 600;
+    for _ in 0..n {
+        s.tick += 1;
+        s.cooling();
+    }
+    eprintln!("cooling: {:.1} us a tick on average ({} machines warm)", t0.elapsed().as_secs_f64() * 1e6 / n as f64, s.cool.heat.len());
+}

@@ -785,6 +785,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let mut stand_pots = Vec::new();
     // turning=1 (a stand run's): every placed part of a shaft's line is drawn at work (ADR 0391)
     let mut stand_turning = Vec::new();
+    let mut stand_working = Vec::new();
     let mut pours: Vec<(f64, Block, u8)> = Vec::new();
     let erupt = args.0.get("erupt").and_then(|v| v.parse::<f64>().ok());
     let up = stand_at(&args).unwrap_or_else(|e| {
@@ -808,6 +809,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             }
             if args.s("turning", "") == "1" && engine::shaft::SHAFTS.of(id).is_some() {
                 stand_turning.push(Block { pos: feet.pos + d, ..feet });
+            }
+            // (working=1: every placed block with a model plays its `working` state: a cooling tower's plume, [draft])
+            if args.s("working", "") == "1" && BLOCKS.get(id).is_some_and(|d| d.model.is_some()) {
+                stand_working.push(Block { pos: feet.pos + d, ..feet });
             }
         }
         // structure=name[:seed] stands data/structures/<name>.toml (a grown one from that seed) with its anchor in
@@ -916,6 +921,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     for b in stand_turning {
         models.set_machine(b, true, true);
+    }
+    for b in stand_working {
+        models.set_state(b, Some("working"));
     }
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them

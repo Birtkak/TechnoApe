@@ -967,6 +967,8 @@ pub struct World {
     /// The cable cell this client looks at, as the server last read it (`ToClient::Cable`, ADR 0443): flow, limit and loss, W,
     /// heat percent; forgotten when the look leaves that cell.
     pub told_cable: Option<(Block, f32, f32, f32, u8)>,
+    /// The machine this client looks at, as the server last read it (`ToClient::Gauge`, [draft]); forgotten when the look leaves it.
+    pub told_gauge: Option<(Block, crate::cooling::Gauge)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.

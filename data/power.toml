@@ -281,3 +281,10 @@ watts = 5.0
 block = "air liquefier"
 kind = "use"
 watts = 20000.0
+
+# The air filter ([draft], the clean room): a fan through a fibre filter, always drawing on its network; 300 W (taste default: a fan
+# filter unit's).
+[[machine]]
+block = "air filter"
+kind = "use"
+watts = 300.0

@@ -398,6 +398,27 @@ face = "puff"
 gradient = [[0.0, "regolith light"], [1.0, "stone light"]]
 noise = { strength = 1.0, scale = 0.6, speed = 0.8 }
 
+# a cooling tower's plume ([draft]): the steam its draught boils off, a broad slow column that rises far and spreads
+[[effect]]
+name = "tower plume"
+rate = 12
+start = "box"
+box = [1.0, 0.1, 1.0]
+speed = [0.0, 0.3]
+up = 1.6
+gravity = 0.0
+rise = 1.0
+spread = 0.2
+drag = 0.6
+life = [6.0, 9.0]
+size = [0.6, 1.1]
+size_curve = [[0.0, 0.5], [0.3, 1.6], [1.0, 5.0]]
+shrink = 0.1
+look = "square"
+face = "puff"
+gradient = [[0.0, "regolith light"], [1.0, "stone light"]]
+noise = { strength = 1.0, scale = 0.6, speed = 0.8 }
+
 # a breath seen in cold air (ADR 0263): the player's own, a puff ahead of the mouth under 5 C felt, quicker running
 [[effect]]
 name = "breath"

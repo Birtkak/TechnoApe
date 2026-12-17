@@ -1,0 +1,92 @@
+# A draft cooling tower (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the interface, and a flared concrete lip over the tower's slats where its plume rises); made by tools/paint_cooling.py.
+colours = ["tin"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.0, -0.9]
+size = [28, 28, 1]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [5.0, 4.0, -1.6]
+size = [22, 9, 1]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [12.0, 15.0, -2.6]
+size = [8, 8, 2]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [14.0, 17.0, -3.2]
+size = [4, 4, 1]
+uv = [252, 0]
+
+[[part.boxes]]
+at = [21.5, 23.0, -2.0]
+size = [7, 7, 1]
+uv = [262, 0]
+
+[[part.boxes]]
+at = [5.0, 24.0, -1.0]
+size = [4, 4, 1]
+uv = [278, 0]
+
+[[part.boxes]]
+at = [5.5, 24.5, -1.6]
+size = [3, 3, 1]
+uv = [288, 0]
+
+[[part.boxes]]
+at = [-34.0, 96.0, -2.0]
+size = [100, 6, 6]
+uv = [296, 0]
+
+[[part.boxes]]
+at = [-34.0, 96.0, 92.0]
+size = [100, 6, 6]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [-34.0, 96.0, 4.0]
+size = [6, 6, 88]
+uv = [212, 64]
+
+[[part.boxes]]
+at = [60.0, 96.0, 4.0]
+size = [6, 6, 88]
+uv = [0, 158]
+
+[[part.boxes]]
+at = [-28.0, 96.2, 4.0]
+size = [88, 1, 88]
+uv = [0, 252]
+
+[[point]]
+name = "plume"
+part = "body"
+at = [2, 12.5, 6]
+
+[[point]]
+name = "plume left"
+part = "body"
+at = [-1, 12.5, 4]
+
+[[point]]
+name = "plume right"
+part = "body"
+at = [5, 12.5, 8]
+
+[[state]]
+name = "working"
+effects = [{ effect = "tower plume", point = "plume" }, { effect = "tower plume", point = "plume left" }, { effect = "tower plume", point = "plume right" }]

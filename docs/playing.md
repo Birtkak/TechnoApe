@@ -225,7 +225,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   draws only the heat its shaft's work costs (100 W of heat a watt of shaft), the rock it draws from cools and the rock around warms
   it back over some two weeks of days, and its right click reads depth, rock, heat drawn and the half-life left. An `air liquefier` (20 kW) takes the planet's own air into liquid nitrogen, oxygen and argon by the mix,
   0.2 m3 a minute; a right click with an empty bucket fills it from its fullest tank, otherwise its panel; such a bucket boils off
-  in the warm (about 0.7 of a day), in a `fridge` it keeps the fridge cold with no power ([draft]). In the bloomery:
+  in the warm (about 0.7 of a day), in a `fridge` it keeps the fridge cold with no power ([draft]). Cooling, vacuum and the clean
+  room ([draft]): a machine at work warms (look at it: `Heat 92 °C, Speed 47%`); past 60 °C it slows, at 120 °C it stops. Water in a
+  pipe or tank on its faces takes the heat; a `radiator` in the line gives it to the air; a `cooling tower` (a `cooling tower interface`
+  with 26 `tower slat` behind and over it, as the steel boiler is built) piped into the loop cools it by boiling some off into the sky:
+  keep a pump on its line. A `vacuum pump` reads `Vacuum` on the panel and seals tubes only under 1 Pa (some 2.5 minutes of pumping);
+  a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. The `chip fab` stands 4 x 4 x 4 (it needs that much air
+  ahead of you to place); walled into a sealed room with `air filter`s (64 m3 each, 300 W) it reads `Air ISO 5, Good 100%`, in the open
+  `Air ISO 9, Good 3%`. Off-screen, a stand run's `working=1` plays every placed model's `working` state (the tower's plume). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
   ingots a rare earth magnet; mare regolith helium-3.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,

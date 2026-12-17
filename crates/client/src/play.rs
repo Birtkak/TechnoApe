@@ -209,9 +209,14 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // one word a value, live readings only (the developer, 2026-12-18): what a block is made of, its tool and its
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
             let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}");
-            let heat = w.block_temp(b, live);
+            // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
+            let gauge = w.told_gauge.filter(|g| g.0 == look_cell(look)).map(|g| g.1);
+            let heat = gauge.map_or_else(|| w.block_temp(b, live), |g| g.heat as f64);
             if heat >= HOT_TO_TOUCH || heat <= FREEZING {
                 note += &format!("Heat {heat:.0} °C, ");
+            }
+            if let Some(g) = gauge {
+                note += &gauge_note(&g);
             }
             // a crop (ADR 0285): how far it has grown, its seasons and the air it lives in
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
@@ -231,6 +236,29 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             Looked { what: look, name, note: format!("Heat {:.0} °C{deep}", w.fluid_temp(b, k, live)), item: None, model: None }
         }
     }
+}
+
+/// The cell a look is at.
+fn look_cell(look: edit::Look) -> Block {
+    match look {
+        edit::Look::Block(b) | edit::Look::Fluid(b, _) => b,
+    }
+}
+
+/// A machine's reading past its heat ([draft]), one word a value: its speed while its heat slows it, its vacuum, a chip fab's air and its good
+/// chips.
+fn gauge_note(g: &engine::cooling::Gauge) -> String {
+    let mut s = String::new();
+    if g.speed < 1.0 {
+        s += &format!("Speed {:.0}%, ", g.speed * 100.0);
+    }
+    if let Some(p) = g.pa {
+        s += &if p >= 1000.0 { format!("Vacuum {:.0} kPa, ", p / 1000.0) } else if p >= 1.0 { format!("Vacuum {p:.0} Pa, ") } else { format!("Vacuum {p:.2} Pa, ") };
+    }
+    if let Some((iso, good)) = g.air {
+        s += &format!("Air ISO {iso:.0}, Good {:.0}%, ", good * 100.0);
+    }
+    s
 }
 
 /// The colour of a planned cell's outline: blue still empty, green a piece that fits, red what must go first.
@@ -476,12 +504,17 @@ impl App {
             s.rays = None;
         }
         // the cable cell aimed at, sent as it changes (ADR 0443); a reading of another cell forgotten
-        let cable = self.aim.map(|(b, _)| b).filter(|b| matches!(engine::power::MACHINES.of(self.world.block(*b)).map(|m| m.kind), Some(engine::power::Kind::Wire { .. })));
+        // (and a machine's, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Wire { .. } | engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body");
+        let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)));
         if cable != s.cable {
             s.cable = cable;
             self.link.send(ToServer::Look(cable));
             if self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_cable = None;
+            }
+            if self.world.told_gauge.is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_gauge = None;
             }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));

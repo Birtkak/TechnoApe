@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0019;
+pub const PROTOCOL: u32 = 0x7A_001A;
 
 impl ToServer {
     /// This build's first message.
@@ -397,6 +397,9 @@ pub enum ToClient {
     /// it shows nothing (no power, no Compute Box beside it).
     /// `open`: the reply to its `Use`, which opens the panel (the rest only fill an open one).
     Screen { at: Block, open: bool, reading: Result<crate::power::Reading, String> },
+    /// The machine this player looks at (`ToServer::Look`, [draft]: cooling, vacuum and the clean room): its casing's heat and the
+    /// speed that leaves it, its vacuum and its air, as `cooling::Gauge`; sent as it changes. To that player only.
+    Gauge { at: Block, gauge: crate::cooling::Gauge },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -623,6 +626,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
         ToClient::Cable { at, flow, limit, loss, heat } => ok(at) && [flow, limit, loss].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) => v.iter().all(ok),
+        ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

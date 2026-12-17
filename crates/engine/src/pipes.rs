@@ -86,15 +86,21 @@ pub const VALVE_BAR: i64 = 1303;
 /// The six faces of a cell.
 pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 
-/// The pipe blocks, bare and lagged (ADR 0445), the pressure tank, and the clear pipe a wrench makes.
-static KINDS: LazyLock<[u16; 4]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe")]);
+/// The pipe blocks, bare and lagged (ADR 0445), the pressure tank, the clear pipe a wrench makes, and the radiator, a pipe
+/// in fins ([draft], the cooling loop).
+static KINDS: LazyLock<[u16; 5]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe"), BLOCKS.id("radiator")]);
 
 /// The C water enters at from a pump or `add` (ADR 0445). A default waiting on play.
 pub const COLD: i64 = 20;
 
-/// Whether `m` is a pipe: the copper pipe, the lagged one or the clear one.
+/// Whether `m` is a pipe: the copper pipe, the lagged one, the clear one or the radiator.
 pub fn is_pipe(m: u16) -> bool {
-    m == KINDS[0] || m == KINDS[1] || m == KINDS[3]
+    m == KINDS[0] || m == KINDS[1] || m == KINDS[3] || m == KINDS[4]
+}
+
+/// Whether `m` is a radiator ([draft]): a pipe whose fins give its water's heat to the air (`server::cooling`).
+pub fn is_radiator(m: u16) -> bool {
+    m == KINDS[4]
 }
 
 /// Whether `m` is a clear pipe: the same cell as a copper pipe, its bore seen.
@@ -111,6 +117,9 @@ pub fn is_lagged(m: u16) -> bool {
 pub fn is_cell(m: u16) -> bool {
     KINDS.contains(&m)
 }
+
+/// Joined cells move 1/MIX of their heat apart a second (`mix`). A default waiting on play.
+const MIX: i64 = 4;
 
 /// A lagged pipe loses 1/LAGGED of a bare pipe's heat (ADR 0445). A default waiting on play.
 pub const LAGGED: i64 = 4;
@@ -443,6 +452,25 @@ impl Pipes {
         (self.water[k] > 0).then(|| self.heat[k].div_euclid(self.water[k]))
     }
 
+    /// A second of the water's own stirring ([draft], the cooling loop): each pair of joined cells holding water moves `1/MIX` of
+    /// the heat that would bring them to one temperature, warm water rising and cold sinking in a loop with no pump (a thermosiphon).
+    /// The heat is kept: what one gives the other takes.
+    pub fn mix(&mut self) {
+        for a in 0..self.cells.len() {
+            for l in self.first[a]..self.first[a + 1] {
+                let b = self.links[l as usize].to as usize;
+                let (wa, wb) = (self.water[a], self.water[b]);
+                if b <= a || wa <= 0 || wb <= 0 {
+                    continue;
+                }
+                // (heat that levels them: a's over the shared temperature, times b's share of the two)
+                let q = (self.heat[a] * wb - self.heat[b] * wa) / (wa + wb) / MIX;
+                self.heat[a] -= q;
+                self.heat[b] += q;
+            }
+        }
+    }
+
     /// Every pipe and the units it holds, in their order.
     pub fn cells(&self) -> impl Iterator<Item = (Block, i64)> + '_ {
         self.cells.iter().copied().zip(self.water.iter().copied())
@@ -599,6 +627,26 @@ mod tests {
         let (wh, wl) = (p.units(high).unwrap(), p.units(low).unwrap());
         assert!(wh < FULL && wl > TANK - 3 * FULL, "high {wh}, low {wl} of {TANK}");
         assert_eq!(p.held(), TANK);
+    }
+
+    /// Still water in a loop stirs its heat along (the cooling loop, [draft]): a hot cell's neighbours warm, the heat is kept,
+    /// and a line comes to one temperature; an empty cell takes none.
+    #[test]
+    fn still_water_stirs_its_heat_along_a_line() {
+        let cells: Vec<(Block, i64, bool, i64)> = (0..4).map(|k| (at(k, 0, 0), if k == 3 { 0 } else { FULL }, false, 0)).collect();
+        let mut p = Pipes::new(&cells);
+        p.set_heat(at(0, 0, 0), FULL * 80);
+        let all = |p: &Pipes| (0..4).map(|k| p.heat(at(k, 0, 0)).unwrap()).sum::<i64>();
+        let before = all(&p);
+        p.mix();
+        assert!(p.temp(at(1, 0, 0)).unwrap() > COLD && p.temp(at(0, 0, 0)).unwrap() < 80, "{:?}", p.temp(at(1, 0, 0)));
+        for _ in 0..200 {
+            p.mix();
+        }
+        assert_eq!(all(&p), before, "the heat is kept");
+        let t = [0, 1, 2].map(|k| p.temp(at(k, 0, 0)).unwrap());
+        assert!(t.iter().all(|x| (x - t[0]).abs() <= 1) && t[0] > COLD, "{t:?}");
+        assert_eq!(p.heat(at(3, 0, 0)), Some(0));
     }
 
     /// A tank's room at a head: a block of head a block of water, then as stiff as a pipe's over full.
