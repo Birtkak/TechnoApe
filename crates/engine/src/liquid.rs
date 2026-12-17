@@ -3577,8 +3577,22 @@ impl Liquids {
         let mut first = vec![0; awake.len()];
         let pool = self.pool.clone().filter(|_| par);
         let parts = spread(pool.as_deref(), awake.chunks(ch).zip(first.chunks_mut(ch)).collect(), part);
+        // (the fluid of each node with a heat, before the step zeroes an emptied one's kind: its crust is handed under it; the review)
+        // (only the awake can empty; `awake` is sorted, so these are too)
+        let hot_kinds: Vec<(u32, u8)> = if self.heat.is_empty() { Vec::new() } else { awake.iter().filter(|a| self.heat.contains_key(a)).map(|&a| (a, self.nodes[a as usize].kind)).collect() };
         let Moved { touched, states, foreign } = self.carry_out(g, &awake, Flows { sh: ch.trailing_zeros(), first, parts }, &pulls, pool.as_deref());
         self.awake = self.stay(awake, &touched, &states, &pu, pool.as_deref());
+        // a node its fluid left keeps no heat: its crust to a neighbour, as `drop_layer` does (else a save wrote it until `cool`'s turn,
+        // and fluid back before that took the old heat; the soak of dams, 2026-12-17)
+        if !self.heat.is_empty() {
+            for &a in &touched {
+                if self.nodes[a as usize].water == 0 {
+                    if let Some(h) = self.heat.remove(&a) {
+                        self.hand_crust(a, hot_kinds.binary_search_by_key(&a, |x| x.0).map_or(self.nodes[a as usize].kind, |k| hot_kinds[k].1), &h);
+                    }
+                }
+            }
+        }
 
         if self.other {
             let layered: Vec<u32> = touched.iter().zip(&states).filter(|x| x.1 & LAYERED != 0).map(|x| *x.0).collect();
@@ -6646,6 +6660,57 @@ mod tests {
         };
         let (by_water, by_lava) = (loss(WATER), loss(LAVA));
         assert!((by_water / by_lava - 1.0).abs() < 1e-9, "beside water {by_water} W, beside lava {by_lava} W");
+    }
+
+    /// A node its fluid leaves keeps no heat to the next `cool` (the soak of dams, 2026-12-17: a save between wrote it, and a load put it on
+    /// another node): warm water on a ledge runs off it, and water poured there again before any `cool` has no heat of the old.
+    #[test]
+    fn a_node_its_fluid_leaves_keeps_no_heat() {
+        let mut g = Box3::new(4, 1, 6);
+        g.fill(0..4, 0..1, 0..1, true);
+        g.fill(0..1, 0..1, 1..3, true);
+        let mut w = stored(&g);
+        assert!(w.pour_kind(&g, col(0, 0), 3, U / 4, WATER));
+        let ledge = |w: &Liquids| *w.cols[&col(0, 0)].iter().find(|&&i| w.nodes[i as usize].floor == 3).unwrap();
+        let a = ledge(&w);
+        w.heat.insert(a, Therm { t: 60.0, age: 0.0, frac: 0.0, solid: 0 });
+        for _ in 0..120 {
+            w.step(&g);
+        }
+        assert_eq!(w.nodes[ledge(&w) as usize].water, 0, "it ran off");
+        assert!(w.heat.get(&ledge(&w)).is_none(), "its heat went with it: {:?}", w.heat.get(&ledge(&w)));
+        assert!(w.pour_kind(&g, col(0, 0), 3, U / 4, WATER));
+        w.step(&g);
+        assert!(w.heat.get(&ledge(&w)).is_none_or(|h| h.t != 60.0), "the new water has none of the old's");
+    }
+
+    /// The review of the last: a molten metal with a crust that runs off its ledge hands its crust to the same metal under the ledge, under its
+    /// own kind, never kind 0 (the step zeroes an emptied node's kind before its heat is dropped).
+    #[test]
+    fn a_crust_on_a_melt_that_runs_off_goes_to_the_melt_beside() {
+        let tin = crate::fluids::FLUIDS.now().kind("molten tin").unwrap();
+        let mut g = Box3::new(4, 1, 6);
+        g.fill(0..4, 0..1, 0..1, true);
+        g.fill(0..1, 0..1, 1..3, true);
+        let mut w = stored(&g);
+        // (as thin as water, so it leaves no film on the ledge)
+        w.set_viscosity(tin, 1);
+        assert!(w.pour_kind(&g, col(1, 0), 1, U, tin));
+        assert!(w.pour_kind(&g, col(0, 0), 3, U / 4, tin));
+        let ledge = |w: &Liquids| *w.cols[&col(0, 0)].iter().find(|&&i| w.nodes[i as usize].floor == 3).unwrap();
+        let a = ledge(&w);
+        let before: i64 = w.heat.iter().map(|(_, h)| h.solid).sum();
+        w.heat.insert(a, Therm { t: 300.0, age: 0.0, frac: 0.0, solid: 7 });
+        for _ in 0..1200 {
+            w.step(&g);
+            if w.nodes[ledge(&w) as usize].water == 0 {
+                break;
+            }
+        }
+        assert_eq!(w.nodes[ledge(&w) as usize].water, 0, "it ran off");
+        assert!(!w.crust.keys().any(|k| k.1 != tin), "nothing booked under another kind: {:?}", w.crust);
+        let after: i64 = w.heat.iter().filter(|(&b, _)| w.nodes[b as usize].kind == tin).map(|(_, h)| h.solid).sum::<i64>() + w.crust.values().map(|v| v.1).sum::<i64>();
+        assert_eq!(after, before + 7, "the crust kept, on tin");
     }
 
     /// The heat riding the flow (`mix_heat`: one pass, one look-up a link) is the reference's (`mix_heat_ref`: the
