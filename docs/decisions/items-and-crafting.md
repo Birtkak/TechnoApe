@@ -813,11 +813,18 @@ seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ri
 - **A load:** a ride is not saved; each saved car not at a stop sets off, empty, to its next stop as the save loads (the smaller
   change: no save format change). Its rider loads standing on it.
 - **A full bucket's slot picture** is tinted by its fluid: the pixels of the model's part named `water` times the fluid's
-  `colour` over water's (data/fluids.toml), so water is unchanged; the model in hand and in a pile is not tinted.
+  `colour` over water's (data/fluids.toml), so water is unchanged; every bucket's picture, a steel one's full model too, looks
+  down into its mouth. The model in hand and in a pile is not tinted: a model's pieces carry no colour of their own to the GPU
+  (`Piece` holds a transform and flag words), so a tint there means a new per-piece colour and a shader change, not this round.
+- **`/give <bucket> of <fluid> [n]`** gives that bucket holding a block of the fluid at its pour heat: a check's way to a lava
+  or an oil bucket.
+- **A car's light** is its base's network: lit while the network its ride draws on gives power, whatever its own cell touches.
+- **Every rider's car** is drawn under its feet at their height over its floor, another player's (its figure eased between
+  rosters) as this client's own, so no one sees a car step a cell at a time.
 - **The recipe viewer** shows a work's third input and up to three outputs; it is found from any of its outputs and its third
   input. Only a row of several outputs makes room for them (its text wraps).
 Replaces: 0496's "the cell it rides through draws", its brown-out and its open "a ride under way is not saved; a call from another floor".
-Open: the car's light shows its own cell's network, not its base's; another's lift still steps a cell at a time.
+Open: a bucket in hand or in a pile shows water's colour whatever it holds.
 
 ## Block patterns with parts [0039]
 
