@@ -628,8 +628,226 @@ light = { point = "cuff", colour = "lamp", strength = 0.4 }
                    more=working(about("y", "stirrer", 1.0), 1.0, 'sound = "dynamo.hum"\nlight = { point = "cuff", colour = "lamp", strength = 0.6 }\n').replace("its shaft does", WIRE) + more)
 
 
+def floodlight(state):
+    """A floodlight on a short iron yoke over a round foot: a steel head with cooling fins behind, a bronze bezel and a big lens over a
+    bright reflector; `lit` its lens full of light (the effect `lamp glow`), `dim` fainter (`lamp glow dim`), as the electric lamp."""
+    name = "floodlight" + (f" {state}" if state else "")
+    m = Parts(name, w=256)
+    iron = lambda key, base=None: metal(("flood", key), ramp="wrought iron", base=base)
+    m.box((8, 0, 8), (16, 2, 16), iron("foot", 3.4))
+    m.box((13, 1.9, 13), (6, 3, 6), iron("stem"))
+    m.box((5, 4.8, 14), (22, 2, 4), iron("yoke"))
+    for k, x in enumerate([5, 25]):
+        m.box((x, 6.8, 14.5), (2, 12, 3), iron("arm"), share="flood arm")
+        m.box((x + (-1.4 if k == 0 else 1.4), 14, 15), (2, 2, 2), metal("flood pivot", ramp="bronze"), share="flood pivot")
+    m.box((7.4, 8, 11), (17, 16, 10), iron("head", 3.6))
+    for k in range(3):
+        m.box((8.4, 9 + 5 * k, 20.9), (15, 2, 3), iron("fin", 4.6), share="flood fin")
+    m.box((6.5, 7, 9.4), (19, 18, 2), metal("flood bezel", ramp="bronze"))
+    if state:
+        t = 7 if state == "lit" else 5.6
+        m.box((8, 8.5, 8.9), (16, 15, 1), lambda face, x, y, w, h: pc.R("glint", t if 1 < x < w - 2 and 1 < y < h - 2 else t - 1))
+    else:
+        m.box((8, 8.5, 9.0), (16, 15, 1), lambda face, x, y, w, h: pc.R("tin", 6.6 if (x + y) % 4 else 5.6))
+        m.box((14, 14, 8.4), (4, 4, 1), lambda face, x, y, w, h: pc.R("glint", 6.4))
+        m.box((8, 8.5, 8.0), (16, 15, 0), glass)
+    m.box((13, 1, 23.8), (4, 3, 2), metal("flood gland", ramp="bronze"))
+    glow = f"""
+[[point]]
+name = "lens"
+part = "body"
+at = [4.0, 4.0, 1.8]
+
+[[state]]
+name = "placed"
+effects = [{{ effect = "{'lamp glow' if state == 'lit' else 'lamp glow dim'}", point = "lens" }}]
+"""
+    return m.write("copper", "a steel lamp head on an iron yoke, a bronze bezel round a big lens" + (", alight" if state == "lit" else ", dimly alight" if state else ""),
+                   more=glow if state else "")
+
+
+def enamel(t=6.2):
+    """White enamel: calm, a lit top edge, a soft shade at the foot."""
+    def p(face, x, y, w, h):
+        k = (h + 1) // 2
+        return pc.R("fat", t + {"top": 0.4, "bottom": -1.6}.get(face, 0) + (0.5 if y < 2 and h > 4 else -0.6 if y >= h - 2 and h > 4 else 0))
+    return p
+
+
+def fridge():
+    """A tall white enamelled cabinet on four feet: a freezer door over the big door, a chrome handle on each, a badge; at the back low down the
+    compressor's dark grille with the copper coil over it."""
+    m = Parts("fridge", w=256)
+    m.box((2, 2, 3), (28, 40, 27), enamel())
+    for k, (x, z) in enumerate([(3, 4), (26, 4), (3, 26), (26, 26)]):
+        m.box((x, 0, z), (3, 2, 3), plain("steel", 3.0), share="fridge foot")
+    m.box((2.5, 3, 1.4), (27, 26, 2), enamel(6.4))
+    m.box((2.5, 29.6, 1.4), (27, 11, 2), enamel(6.4))
+    for k, (y, hh) in enumerate([(9, 14), (32, 6)]):
+        m.box((24, y, 0.2), (2, hh, 1), lambda face, x, y, w, h: pc.R("tin", 7 if x == 0 else 5.6))
+        m.box((24.3, y - 0.6, 0.9), (1, 1, 1), plain("steel", 5), share="fridge handle foot")
+        m.box((24.3, y + hh - 0.4, 0.9), (1, 1, 1), plain("steel", 5), share="fridge handle foot")
+    m.box((6, 25, 1.0), (6, 2, 1), metal("fridge badge", ramp="tin", base=6.5))
+    m.box((1.5, 41.8, 2.5), (29, 1, 28), enamel(6.6))
+    # the back: the compressor's grille, low, and the coil over it
+    m.box((5, 3, 29.6), (22, 10, 1), grille)
+    for k in range(5):
+        m.box((6, 15 + 5 * k, 30.3), (20, 1, 1), metal(("fridge coil", k), ramp="copper nugget"), share="fridge coil")
+    for k, x in enumerate([5, 26]):
+        m.box((x, 14.5, 30.4), (1, 22, 1), metal(("fridge coil end", k), ramp="copper nugget"), share="fridge coil end")
+    m.box((14, 3.5, 29.2), (4, 4, 2), metal("fridge gland", ramp="bronze"))
+    return m.write("copper", "a tall white enamelled cabinet with chrome handles, a compressor grille and a copper coil low at its back",
+                   more='\n[[state]]\nname = "working"\nsound = "dynamo.hum"\n')
+
+
+def electric_oven():
+    """A squat cream enamelled oven: a glass door over a dark lit oven with a rack, a chrome bar over the door, two black dials and a lamp on
+    the panel above it, two hot plates on its top."""
+    m = Parts("electric oven", w=256)
+    m.box((2, 1.9, 2), (28, 22, 28), enamel(5.8))
+    m.box((3, 0, 3), (26, 2, 26), plain("steel", 3.0))
+    m.box((3, 4, 1.2), (26, 14, 1), enamel(6.2))
+
+    def window(face, x, y, w, h):
+        if min(x, w - 1 - x, y, h - 1 - y) == 0:
+            return pc.R("coal lump", 2.2)
+        if y == h // 2:
+            return tone("steel", 4.4)
+        if x == 1 and y < h // 2:
+            return pc.R("glint", 6.6)
+        return pc.R("ember", 2.8) if y >= h - 3 else pc.R("coal lump", 1.0)
+    m.box((6, 6, 0.8), (20, 9, 1), window)
+    m.box((5, 16, 0.2), (22, 1, 1), lambda face, x, y, w, h: pc.R("tin", 7 if y == 0 else 5.8))
+    for k, x in enumerate([6, 26]):
+        m.box((x - 0.5, 15.6, 0.6), (1, 1, 1), plain("steel", 5), share="oven bar foot")
+    # the panel: two dials and a lamp
+    m.box((3, 18.6, 1.4), (26, 5, 1), plain("steel", 3.4))
+    for k, x in enumerate([6, 22]):
+        round_(m, "z", 0.4, 1, 4, lambda face, px, py, w, h: pc.R("coal lump", 1.4 if py else 3.0), (x + 2, 21), "oven dial")
+        m.box((x + 1.5, 21.8, 0.0), (1, 1, 1), lambda face, px, py, w, h: pc.R("fat", 6.8), share="oven dial mark")
+    m.box((14.5, 19.8, 0.8), (3, 2, 1), glow("ember", 5.4))
+    # the top: two hot plates
+    for k, x in enumerate([6, 18]):
+        round_(m, "y", 23.8, 1, 9, lambda face, px, py, w, h: pc.R("coal lump", 1.6 if (px + py) % 3 else 2.8), (x + 4, 14), "oven plate")
+    m.box((14, 3, 29.8), (4, 4, 2), metal("oven gland", ramp="bronze"))
+    more = """
+[[point]]
+name = "oven"
+part = "body"
+at = [4, 1.3, 0.6]
+
+[[state]]
+name = "working"
+light = { point = "oven", colour = "lamp", strength = 0.5 }
+sound = "dynamo.hum"
+"""
+    return m.write("copper", "a squat cream oven with a glass door, a chrome bar, two dials and a lamp, two hot plates on top", more=more)
+
+
+def switch():
+    """A knife switch on a slate panel standing on an iron post: two copper blades in their clips, joined by a black handle, closed; the cables
+    from its terminals down the post into a gland at its foot."""
+    m = Parts("switch", w=256)
+    slate = lambda face, x, y, w, h: pc.R("coal lump", 2.6 if (x // 2 + y // 2) % 5 else 2.2) if face != "top" else pc.R("coal lump", 3.4)
+    m.box((10, 0, 10), (12, 2, 12), metal("switch foot", ramp="wrought iron", base=3.4))
+    m.box((14, 1.9, 17), (4, 10, 4), metal("switch post", ramp="wrought iron"))
+    m.box((5, 11, 15), (22, 18, 2), slate)
+    for k, x in enumerate([10, 20]):
+        m.box((x, 13, 14), (2, 3, 1), metal(("switch hinge", k), ramp="bronze"), share="switch hinge")
+        m.box((x, 23, 14), (2, 3, 1), metal(("switch clip", k), ramp="bronze"), share="switch clip")
+        m.box((x - 0.5, 27, 13.6), (3, 2, 1), metal(("switch lug", k), ramp="bronze"), share="switch lug")
+        m.box((x + 0.5, 1.9, 21.2), (1, 10, 1), dark, share="switch cable")
+    m.part("knife", [4, 14.5 / 4, 13.5 / 4])
+    for k, x in enumerate([10.5, 20.5]):
+        m.box((x, 14, 12.6), (1, 12, 1), metal(("knife", k), ramp="native copper"), share="switch knife")
+    m.box((9, 25, 11.4), (14, 1, 1), lambda face, x, y, w, h: pc.R("coal lump", 1.2))
+    m.box((14.5, 25.5, 9.4), (3, 3, 2), lambda face, x, y, w, h: pc.R("coal lump", 1.6 if y else 2.8))
+    m.part("frame", [0, 0, 0])
+    m.box((14, 0.5, 21.5), (4, 2, 3), metal("switch gland", ramp="bronze"))
+    return m.write("coal", "a copper knife switch closed on a slate panel on an iron post, its cables down into a gland")
+
+
+def circuit_breaker(tripped):
+    """A small grey box on a wall plate: a black lever, up and closed or (`tripped`) down, a flag window green or red beside it, a label, and a
+    gland over and under it."""
+    m = Parts("circuit breaker tripped" if tripped else "circuit breaker", w=128)
+    m.box((8, 4, 26), (16, 24, 4), metal("breaker plate", ramp="wrought iron", base=3.4))
+    m.box((10, 7, 19), (12, 18, 7), metal("breaker box", ramp="steel", base=4.6))
+    m.box((11, 9, 18.4), (10, 14, 1), hatch)
+    m.box((13, 14, 17.6), (3, 6, 1), lambda face, x, y, w, h: pc.R("coal lump", 0.8))
+    m.box((13.5, 15 if tripped else 17, 15.6), (2, 3, 2), lambda face, x, y, w, h: pc.R("coal lump", 2.6 if y == 0 else 1.6))
+    m.box((17.5, 15.5, 17.6), (2, 3, 1), glow("ember", 4.6) if tripped else glow("glaze green", 5.2))
+    m.box((12.5, 10, 17.8), (7, 2, 1), lambda face, x, y, w, h: pc.R("fat", 6.4 if x % 3 else 4.4))
+    for k, y in enumerate([25, 3.2]):
+        m.box((14, y, 20.5), (4, 4, 4), metal(("breaker gland", k), ramp="bronze"), share="breaker gland")
+    return m.write("hematite", "a small steel box on a wall plate, its black lever " + ("down, a red flag: tripped" if tripped else "up, a green flag: closed"))
+
+
+def electric_heater():
+    """A bar heater on two feet: a curved chrome reflector, two fireclay rods wound with wire across it behind a wire guard, a knob and a lamp on
+    its side; in `working` the rods glow and warm the room's light."""
+    m = Parts("electric heater", w=256)
+    chrome = lambda t: (lambda face, x, y, w, h: pc.R("tin", t + (0.8 if y < 2 else 0)))
+    for k, x in enumerate([4, 25]):
+        m.box((x + 0.5, 0, 10), (3, 2, 12), plain("steel", 3.4), share="heater foot")
+    m.box((4, 1.8, 13), (24, 3, 8), plain("steel", 3.8))
+    m.box((3, 4.8, 18), (26, 20, 3), chrome(5.4))
+    m.box((4, 4.8, 14), (24, 2, 4), chrome(6.0))
+    m.box((4, 23, 14), (24, 2, 4), chrome(6.0))
+    m.box((3.2, 6.6, 14.1), (2, 17, 4), plain("steel", 4.0))
+    m.box((26.8, 6.6, 14.1), (2, 17, 4), plain("steel", 4.0))
+    m.box((4, 6.8, 17.2), (24, 16, 1), chrome(6.6))
+
+    def rod(face, x, y, w, h):
+        return pc.R("ember", 3.6 if x % 2 else 2.6)
+    for k, y in enumerate([10, 17]):
+        m.box((5, y, 15.4), (22, 2, 2), rod, share="heater rod")
+    for k in range(6):
+        m.box((6 + 4 * k, 6.9, 13.4), (1, 16, 1), plain("steel", 5.2), share="heater guard")
+    m.box((4.6, 13.6, 13.2), (22, 1, 1), plain("steel", 5.2))
+    m.box((28.8, 8, 15), (2, 3, 3), lambda face, x, y, w, h: pc.R("coal lump", 1.6))
+    m.box((28.9, 13, 15.5), (1, 2, 2), glow("ember", 5.4))
+    m.box((14, 2, 20.8), (4, 3, 2), metal("heater gland", ramp="bronze"))
+    more = """
+[[point]]
+name = "rods"
+part = "body"
+at = [4, 3.5, 3.6]
+
+[[state]]
+name = "working"
+light = { point = "rods", colour = "lamp", strength = 0.9 }
+"""
+    return m.write("copper", "a bar heater: two wound rods across a chrome reflector behind a wire guard, a knob and a lamp", more=more)
+
+
+def lift():
+    """A lift's car floor, a block across: a checker steel plate on a frame, low rails on three sides, a gate bar on the front, and a post with
+    the call box (up and down, green and red) and the cable to it; its hoist comes with its code."""
+    m = Parts("lift", w=256)
+    iron = lambda key, base=None: metal(("lift", key), ramp="wrought iron", base=base)
+    checker = lambda face, x, y, w, h: tone("steel", 5.4 if (x // 2 + y // 2) % 3 == 0 else 4.2) if face == "top" else tone("steel", 3.2)
+    m.box((0, 0, 0), (32, 3, 32), checker)
+    for k, (x, z) in enumerate([(0.2, 0.2), (29.8, 0.2), (0.2, 29.8), (29.8, 29.8)]):
+        m.box((x, 2.9, z), (2, 16, 2), iron("corner"), share="lift corner")
+    for k, (at, size) in enumerate([((0.4, 16.6, 2), (1, 2, 28)), ((30.6, 16.6, 2), (1, 2, 28)), ((2, 16.6, 30.6), (28, 2, 1)),
+                                    ((0.4, 9, 2), (1, 2, 28)), ((30.6, 9, 2), (1, 2, 28)), ((2, 9, 30.6), (28, 2, 1))]):
+        m.box(at, size, iron(("rail", k), 4.6))
+    m.box((2, 12, 0.6), (28, 2, 1), lambda face, x, y, w, h: pc.R("gold nugget", 5.4) if (x // 3) % 2 else pc.R("coal lump", 1.4))
+    # the call box on a post in the back corner
+    m.box((24, 2.9, 25), (2, 14, 2), iron("post"))
+    m.box((21.5, 16.8, 23.6), (7, 8, 4), metal("lift box", ramp="steel", base=4.4))
+    m.box((22.5, 17.8, 23), (5, 6, 1), hatch)
+    lamp(m, 23, 21, 22.4, "glaze green", 5.4, "lift up")
+    m.box((23.5, 18.5, 21.8), (3, 2, 1), glow("ember", 4.4))
+    m.box((24.4, 24.6, 24.6), (1, 7, 1), dark)
+    return m.write("hematite", "a lift's checker plate floor with low rails, a gate bar and a call box on a post")
+
+
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
-          crystal_puller, chip_fab, compute_box, chemical_reactor]
+          crystal_puller, chip_fab, compute_box, chemical_reactor,
+          lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch,
+          lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift]
 
 
 def check(names):
@@ -658,13 +876,13 @@ def check(names):
 
 
 if __name__ == "__main__":
-    names = [f.__name__.replace("_", " ").replace("lead acid", "lead-acid") for f in MAKERS]
     if sys.argv[1:] != ["check"]:
         files = sum((f() for f in MAKERS), [])
         drafts = DATA / "drafts.txt"
         have = drafts.read_text(encoding="utf-8").splitlines()
         drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
         print(f"{len(files)} files")
+    names = [p.stem for p in (DATA / "models").glob("*.toml") if "tools/paint_electric.py" in p.read_text(encoding="utf-8").split("\n", 2)[1]]
     bad = check(names)
-    print("\n".join(bad) or "check ok")
+    print(f"{len(names)} models: " + ("\n".join(bad) or "check ok"))
     sys.exit(1 if bad else 0)

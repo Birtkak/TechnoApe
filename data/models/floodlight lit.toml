@@ -1,0 +1,87 @@
+# A draft floodlight lit (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a steel lamp head on an iron yoke, a bronze bezel round a big lens, alight); made by tools/paint_electric.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 2, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 1.9, 13.0]
+size = [6, 3, 6]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [5.0, 4.8, 14.0]
+size = [22, 2, 4]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [5.0, 6.8, 14.5]
+size = [2, 12, 3]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [3.6, 14.0, 15.0]
+size = [2, 2, 2]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [25.0, 6.8, 14.5]
+size = [2, 12, 3]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [26.4, 14.0, 15.0]
+size = [2, 2, 2]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [7.4, 8.0, 11.0]
+size = [17, 16, 10]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [8.4, 9.0, 20.9]
+size = [15, 2, 3]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [8.4, 14.0, 20.9]
+size = [15, 2, 3]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [8.4, 19.0, 20.9]
+size = [15, 2, 3]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [6.5, 7.0, 9.4]
+size = [19, 18, 2]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [8.0, 8.5, 8.9]
+size = [16, 15, 1]
+uv = [42, 26]
+
+[[part.boxes]]
+at = [13.0, 1.0, 23.8]
+size = [4, 3, 2]
+uv = [76, 26]
+
+[[point]]
+name = "lens"
+part = "body"
+at = [4.0, 4.0, 1.8]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "lamp glow", point = "lens" }]
