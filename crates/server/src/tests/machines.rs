@@ -2790,7 +2790,7 @@ fn a_lift_rides_on_the_power_at_its_base_and_waits_out_a_brown_out() {
     // the car at the upper floor, lit by a flywheel beside it; nothing at the shaft's foot
     put(&mut s, &[(at(0, 0, 4), BLOCKS.id("lift")), (at(-1, 0, 4), BLOCKS.id("electric flywheel"))], 9.0e6);
     wait(&mut s, 3.0);
-    assert_eq!(s.world.block(at(0, 0, 4)), BLOCKS.id("lift lit"), "lit by the flywheel beside it");
+    assert_eq!(s.world.block(at(0, 0, 4)), BLOCKS.id("lift"), "dark: lit by its base's network, not by the flywheel beside it");
     drain(&l[0]);
     ride(&mut s, at(0, 0, 4), 3);
     assert_eq!(lift_at(&s), Some(4), "no power at its base: it does not move");

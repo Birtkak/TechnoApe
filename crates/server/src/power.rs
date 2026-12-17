@@ -250,6 +250,8 @@ impl Server {
             _ => 0.0,
         };
         let mut rides: Vec<Option<usize>> = vec![None; self.lifts.len()];
+        // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
+        let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
         self.lifts.iter_mut().for_each(|l| l.power = 0.0);
         for (ni, net) in nets.iter_mut().enumerate() {
             let g = &net.graph;
@@ -322,7 +324,11 @@ impl Server {
                         let watts = if !crate::lifts::is_lift(m) { watts } else { crate::lifts::STANDBY_W };
                         want += watts;
                         uses[node(i)] += watts;
-                        lamps.push((b, m, row.block, lit));
+                        if crate::lifts::is_lift(m) {
+                            cars.push((b, m, row.block, lit));
+                        } else {
+                            lamps.push((b, m, row.block, lit));
+                        }
                     }
                     Kind::Wire { .. } => {}
                 }
@@ -387,6 +393,7 @@ impl Server {
                 self.elec.stored.insert(*k, st.energy);
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            net_shares.push(share);
             for (l, r) in self.lifts.iter_mut().zip(&rides) {
                 if *r == Some(ni) {
                     l.power = share;
@@ -435,6 +442,17 @@ impl Server {
                     self.world.set_block(b, to);
                     changed.push((b, to));
                 }
+            }
+        }
+        for (b, m, dark, lit) in cars {
+            let base = crate::lifts::base(&self.world, b);
+            // (the car itself counts only standing at its base)
+            let on = |c: Block| (c != b || base == b) && crate::lifts::touching(base).any(|t| t == c);
+            let share = nets.iter().zip(&net_shares).find(|(n, _)| n.cells.iter().any(|&c| on(c))).map_or(0.0, |x| *x.1);
+            let to = lamp_block(share, m, dark, lit);
+            if to != m {
+                self.world.set_block(b, to);
+                changed.push((b, to));
             }
         }
         let melted = self.heat_cables(&nets, real * dt, changed);
