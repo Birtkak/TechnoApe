@@ -433,7 +433,7 @@ spawn, a coastal strike): once the sea floods the bowl and the blanket's thin co
 takes 0.2 to 1 s (water's regap, its steps and its cooling: some 47 us an edit), so the 500 m crater forms over
 many minutes; the perf-debt row has the ideas.
 
-### Meteorites fall by themselves, a few a year [draft, 2026-12-17]
+### Meteorites fall by themselves, a few a year [0508, 2026-12-17]
 On the home (its `data/bodies.toml` row's `falls`: Terra 4 a year of 54 days, some 27 hours of play) a meteorite falls by itself.
 All of it comes from the seed and the clock (`engine::meteorites`), nothing in the save: the year is cut into slots of a year over
 `falls`, each slot has one fall at a moment in it, its place even over the sphere, an iron of 1 to 2 m at 1.2 to 2.5 km/s (slowed by

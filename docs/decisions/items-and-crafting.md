@@ -800,7 +800,7 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
-### The star telescope [draft, 2026-12-17]
+### The star telescope [0507, 2026-12-17]
 The `star telescope` (block 1100, its model by `tools/paint_sky.py`): a bronze refractor on a wooden tripod, the Steam Age's (glass and
 bronze are the Steam Age's own, and the sky is there from the first night): glass, three bronze ingots and two sticks at the workbench.
 Its row's `window = "telescope"` (one of `blocks::WINDOWS`) is no window: the place button puts the view through it, the
