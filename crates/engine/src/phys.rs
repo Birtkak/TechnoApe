@@ -720,6 +720,18 @@ pub fn is_lift(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == "lift" || d.name == "lift lit")
 }
 
+/// The lift's car whose shaft cell `b` is: b itself if it is a car, else for a cell of air the first cell not air over or
+/// under it (64 at most) if that is a car. The place button on it uses the lift, or calls it (crates/server/src/lifts.rs).
+pub fn lift_car(world: &World, b: Block) -> Option<Block> {
+    if is_lift(world.block(b)) {
+        return Some(b);
+    }
+    if world.block(b) != crate::blocks::AIR {
+        return None;
+    }
+    [1, -1].into_iter().find_map(|d| (1..=64).map(|k| Block { pos: b.pos + glam::IVec3::Z * k * d, ..b }).find(|&c| world.block(c) != crate::blocks::AIR).filter(|&c| is_lift(world.block(c))))
+}
+
 /// A seated player's step (ADR 0216), `(seat, stand)` its feet on the seat and where it stood
 /// before: held on the seat with no speed, only the look turning; the jump or the down key stands it up where it
 /// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)

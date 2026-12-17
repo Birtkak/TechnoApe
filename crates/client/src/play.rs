@@ -1566,7 +1566,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
@@ -3609,6 +3609,10 @@ impl App {
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
+            let screened = match self.screen.as_ref().map(|s| &s.1) {
+                Some(Err(why)) => why.clone(),
+                _ => "This network's power, once a second.".to_string(),
+            };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -3626,6 +3630,7 @@ impl App {
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
+                Menu::Screen => ("Compute Box", screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
@@ -3660,6 +3665,9 @@ impl App {
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             let items = if picker { &[] } else { items };
             hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
+                hud::screen(&mut paint, &hud::screen_sections(r));
+            }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
         }

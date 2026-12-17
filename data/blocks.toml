@@ -5679,10 +5679,13 @@ metal = 0.4
 
 # The knife switch ([draft], data/power.toml): a `wire` that joins the cables at its faces while closed; used, it opens
 # (`switch off`, no machine, so the network parts there) and used again closes.
+# The switch and the circuit breaker hang on a wall: placed, they face the look (`turns`, ADR 0419), their backs to the wall
+# looked at; opened, tripped or reset they keep their turn ([draft]).
 [[block]]
 id = 854
 name = "switch"
 model = "switch"
+turns = [890, 891, 892]
 opens = "switch off"
 hardness = 1.0
 tool = "pick"
@@ -5697,6 +5700,7 @@ metal = 0.3
 id = 855
 name = "switch off"
 model = "switch off"
+turns = [893, 894, 895]
 opens = "switch"
 drops = "switch"
 hardness = 1.0
@@ -5715,6 +5719,7 @@ metal = 0.3
 id = 856
 name = "circuit breaker"
 model = "circuit breaker"
+turns = [896, 897, 898]
 opens = "circuit breaker tripped"
 hardness = 1.0
 tool = "pick"
@@ -5729,6 +5734,7 @@ metal = 0.2
 id = 857
 name = "circuit breaker tripped"
 model = "circuit breaker tripped"
+turns = [899, 900, 901]
 opens = "circuit breaker"
 drops = "circuit breaker"
 hardness = 1.0
@@ -5752,5 +5758,38 @@ loose = true
 sound = "metal"
 colour = [0.70, 0.70, 0.72]
 colour2 = [0.95, 0.45, 0.20]
+pattern = "frame"
+metal = 0.3
+
+# The screen ([draft], data/power.toml): placed facing the look (its turned twins, `turns`; `screen lit`'s keep it), touching a Compute Box on a network, it draws 50 W and is `screen lit`; used, it
+# shows that network's power (made, drawn, stored, the biggest users and sources, ten minutes of history). Dark without power.
+[[block]]
+id = 859
+name = "screen"
+model = "screen"
+window = "screen"
+turns = [902, 903, 904]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.30, 0.31, 0.33]
+colour2 = [0.10, 0.14, 0.12]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 860
+name = "screen lit"
+model = "screen lit"
+drops = "screen"
+window = "screen"
+turns = [905, 906, 907]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.30, 0.31, 0.33]
+colour2 = [0.35, 0.85, 0.55]
 pattern = "frame"
 metal = 0.3
