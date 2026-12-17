@@ -144,6 +144,14 @@ kind = "store"
 capacity = 1.04e7
 rate = 3000.0
 
+# The nickel-iron battery ([draft] the meteorite falls): Edison's cells, 5 kWh (1.8e7 J) in a block and 4000 W back at
+# most: more than the lead-acid bank, the nickel's reward (taste defaults).
+[[machine]]
+block = "nickel-iron battery"
+kind = "store"
+capacity = 1.8e7
+rate = 4000.0
+
 # The ore line (taste defaults): a washer's drum and pump 500 W, a centrifuge's bowl 1500 W.
 [[machine]]
 block = "ore washer"

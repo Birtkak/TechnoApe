@@ -183,7 +183,7 @@ impl Server {
                     }
                 }
                 self.meteor_rest(prev, m.v * 0.1, s.size, block);
-                if block.is_some() {
+                if block.is_some() || self.quiet_at(hit) {
                     return;
                 }
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s crushed a pit {d:.1} m across and lodged in it", s.size, s.speed));
@@ -192,7 +192,7 @@ impl Server {
                 // (at most `REST_V`: the rigid bodies' solver holds a quarter block a substep; a grazing rock that met
                 // the ground whole is slowed by it, as the solver's friction would)
                 self.meteor_rest(prev, m.v.clamp_length_max(REST_V), s.size, block);
-                if block.is_some() {
+                if block.is_some() || self.quiet_at(hit) {
                     return;
                 }
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s met the ground whole", s.size, s.speed));
@@ -396,7 +396,7 @@ impl Server {
 
     pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64, block: Option<u16>) {
         let t0 = Instant::now();
-        let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
+        let mut c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
             Some(k) => {
                 let (_, job) = self.digs.swap_remove(k);
                 let Ok(c) = job.join() else {
@@ -417,6 +417,11 @@ impl Server {
                 }
             }
         };
+        // a meteorite's rarer find ([draft] the meteorite falls): a third of them leave a lump of taenite in the floor
+        if block.is_none() {
+            let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ hit.pos.x as u64 ^ (hit.pos.y as u64) << 20 ^ (hit.pos.z as u64) << 40;
+            engine::meteorites::rare(&mut c.edits, BLOCKS.id(engine::impact::IMPACTOR), BLOCKS.id("taenite"), seed);
+        }
         // what stands in the blast dies (bugs/2026-11-30_19-28-58)
         let mid = self.world.block_centre(hit);
         let reach = c.radius * engine::impact::LETHAL;
@@ -552,7 +557,7 @@ impl Server {
         } else {
             0
         };
-        if block.is_some() {
+        if block.is_some() || self.quiet_at(hit) {
             return;
         }
         self.say(format!(
@@ -683,6 +688,67 @@ impl Server {
         for c in &self.clients {
             c.link.send(ToClient::Chat(line.clone()));
         }
+    }
+
+    /// A meteoroid sent to strike cell `hit` (ADR 0230, 0343), coming along `-flat` at strike `s`'s angle: flown back
+    /// `secs` from the strike it is aimed to make, forward again to foresee where and when it strikes, its crater's dig
+    /// started on a worker if it is too big for a tick, and its flight told (`Event::Meteoroid`). `/meteor`'s, and a
+    /// fall's that comes by itself (`sky_falls`). The cell and strike foreseen, how it meets the ground, its full
+    /// crater's width and the seconds it flies.
+    pub(super) fn launch_meteor(&mut self, hit: Block, flat: DVec3, s: engine::impact::Strike, secs: f64) -> Result<(Block, engine::impact::Strike, engine::impact::Contact, f64, f64), &'static str> {
+        let world = &self.world;
+        let a = s.angle.to_radians();
+        let up_hit = phys::up(world, world.block_centre(hit));
+        let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
+        // a real body on a real path (ADR 0343): flown back from the strike it is aimed to make, then
+        // forward as each tick will fly it, to foresee where and when it strikes
+        let dt = 1.0 / TICK_HZ as f64;
+        let m = engine::impact::Meteoroid::aimed(world, world.block_centre(hit), dir * s.speed, s.size, secs, dt);
+        // (a minute over: a small one sinks through a deep sea at some m/s)
+        let Some((ticks, hit, v)) = m.predict(world, dt, ((secs + 60.0) * TICK_HZ) as usize) else {
+            return Err("it would miss the ground");
+        };
+        let (s, dir) = engine::impact::Meteoroid { v, ..m }.strike(world, hit);
+        // (the command is heard before this tick's meteoroids fly, so its first tick of flight is this one: it
+        // strikes on the tick `ticks - 1` on, and the client, told at the tick's end, sees it after that first)
+        let secs = (ticks - 1) as f64 / TICK_HZ as f64;
+        let g = world.gravity(world.block_centre(hit)).length();
+        let strikes = self.tick + ticks as u64 - 1;
+        // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
+        // round it (ADR 0338)
+        // (by the one rule it meets the ground with, ADR 0345)
+        let met = engine::impact::contact(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
+        // (past the blocks' limit nothing is dug: the land is reshaped when it strikes, ADR 0351)
+        let full = engine::impact::crater_full(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
+        let wide = match met {
+            engine::impact::Contact::Crater(d) if full <= engine::impact::MAX_DIAMETER => d,
+            _ => 0.0,
+        };
+        if wide > engine::impact::ONE_TICK {
+            let view = world.view_near(hit, wide * 2.0 + 64.0);
+            let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
+            let job = std::thread::spawn(move || {
+                // (on a pool of its own, two cores left: the air's step, tiles and meshing share the global one)
+                let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).max(1);
+                let dig = || {
+                    let mut c = engine::impact::dig(&view, hit, &s, dir, seed);
+                    c.in_order(&view, hit);
+                    c
+                };
+                match rayon::ThreadPoolBuilder::new().num_threads(n).build() {
+                    Ok(pool) => pool.install(dig),
+                    Err(_) => dig(),
+                }
+            });
+            self.digs.push(((hit, strikes), job));
+        }
+        self.meteors.push((hit, m, strikes));
+        let f = |v: DVec3| v.as_vec3().to_array();
+        let mut seen = m;
+        seen.fly(world, 1.0 / TICK_HZ as f64);
+        let from = seen.p - world.block_centre(hit);
+        self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
+        Ok((hit, s, met, full, secs))
     }
 
     /// A chat line from client `i` (ADR 0023): a '/' command runs here and answers it alone; any other line
@@ -1064,6 +1130,24 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
                 format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
             }
+            Some("fall") => {
+                // the meteorite falls' playtest ([draft]): the clock to a second before the next slot's fall, which comes
+                // by itself as any does (`sky_falls`), its place told to the asker when it is sent
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/fall is a playtest's: /playmode creative or spectator first".into();
+                }
+                let Some(per) = engine::meteorites::slot_s(self.world.rows[0].falls, self.world.bodies[0].year) else {
+                    return "no meteorites fall here (data/bodies.toml falls)".into();
+                };
+                let now = self.world.time;
+                let Some(k) = engine::meteorites::due(self.seed, now, now + 2.0 * per, per) else { return "no fall within two slots".into() };
+                let t = engine::meteorites::fall(self.seed, k, per, 0).t - 1.0;
+                self.set_clock(t);
+                self.fall_t = Some(t);
+                self.fall_asker = Some(self.clients[i].player.id);
+                "the clock is a second before the next meteorite fall".into()
+            }
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
@@ -1113,57 +1197,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let Some((hit, _)) = hit else {
                     return "no ground there to strike".into();
                 };
-                let a = s.angle.to_radians();
-                let up_hit = phys::up(world, world.block_centre(hit));
-                let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
-                // a real body on a real path (ADR 0343): flown back from the strike it is aimed to make, then
-                // forward as each tick will fly it, to foresee where and when it strikes
-                let dt = 1.0 / TICK_HZ as f64;
-                let m = engine::impact::Meteoroid::aimed(world, world.block_centre(hit), dir * s.speed, s.size, secs, dt);
-                // (a minute over: a small one sinks through a deep sea at some m/s)
-                let Some((ticks, hit, v)) = m.predict(world, dt, ((secs + 60.0) * TICK_HZ) as usize) else {
-                    return "it would miss the ground".into();
+                let (hit, s, met, full, secs) = match self.launch_meteor(hit, flat, s, secs) {
+                    Ok(v) => v,
+                    Err(e) => return e.into(),
                 };
-                let (s, dir) = engine::impact::Meteoroid { v, ..m }.strike(world, hit);
-                // (the command is heard before this tick's meteoroids fly, so its first tick of flight is this one: it
-                // strikes on the tick `ticks - 1` on, and the client, told at the tick's end, sees it after that first)
-                let secs = (ticks - 1) as f64 / TICK_HZ as f64;
-                let g = world.gravity(world.block_centre(hit)).length();
-                let strikes = self.tick + ticks as u64 - 1;
-                // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
-                // round it (ADR 0338)
-                // (by the one rule it meets the ground with, ADR 0345)
-                let met = engine::impact::contact(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
-                // (past the blocks' limit nothing is dug: the land is reshaped when it strikes, ADR 0351)
-                let full = engine::impact::crater_full(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
-                let wide = match met {
-                    engine::impact::Contact::Crater(d) if full <= engine::impact::MAX_DIAMETER => d,
-                    _ => 0.0,
-                };
-                if wide > engine::impact::ONE_TICK {
-                    let view = world.view_near(hit, wide * 2.0 + 64.0);
-                    let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
-                    let job = std::thread::spawn(move || {
-                        // (on a pool of its own, two cores left: the air's step, tiles and meshing share the global one)
-                        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).max(1);
-                        let dig = || {
-                            let mut c = engine::impact::dig(&view, hit, &s, dir, seed);
-                            c.in_order(&view, hit);
-                            c
-                        };
-                        match rayon::ThreadPoolBuilder::new().num_threads(n).build() {
-                            Ok(pool) => pool.install(dig),
-                            Err(_) => dig(),
-                        }
-                    });
-                    self.digs.push(((hit, strikes), job));
-                }
-                self.meteors.push((hit, m, strikes));
-                let f = |v: DVec3| v.as_vec3().to_array();
-                let mut seen = m;
-                seen.fly(world, 1.0 / TICK_HZ as f64);
-                let from = seen.p - world.block_centre(hit);
-                self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
                 let makes = match met {
                     _ if full > engine::impact::MAX_DIAMETER => format!("the land reshaped, a crater of about {full:.0} m"),
                     engine::impact::Contact::Crater(d) => format!("a crater of about {d:.0} m"),

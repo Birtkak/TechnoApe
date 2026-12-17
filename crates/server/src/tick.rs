@@ -669,6 +669,7 @@ impl Server {
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
         // ADR 0338), else dug now; one long past its foreseen tick has flown off
+        self.sky_falls();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -683,6 +684,11 @@ impl Server {
         });
         for (hit, prev, m, foreseen) in struck {
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
+            // a fall that came by itself: told to who saw it, where (`tell_fall`)
+            let at = foreseen.map_or(hit, |f| f.0);
+            if self.quiet_at(at) {
+                self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
+            }
         }
         // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
         let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();
@@ -703,10 +709,13 @@ impl Server {
         // (out of the world while they step: they read its ground)
         // ejecta too fast for the solver fly by gravity alone (ADR 0350), and are not stepped by it
         self.fly_ejecta(&mut changed);
+        // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
+        self.balloons(&mut changed);
+        self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let flying = &self.flying;
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id)).collect();
+        let (flying, balloons) = (&self.flying, &self.balloons);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }

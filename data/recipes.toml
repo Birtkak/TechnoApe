@@ -111,6 +111,20 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
+# The gravimeter ([draft]): a steel case, a glass tube with the spring of steel in it and its weight, copper wire to the dial.
+[[recipe]]
+name = "gravimeter"
+grid = ["PGP", "WSW", "PPP"]
+key = { P = "steel plate", G = "glass", W = "copper wire", S = "steel ingot" }
+out = ["gravimeter", 1]
+
+# The hydrogen balloon ([draft]): an envelope of rubber (rubberised cloth, as the first hydrogen balloons'), a net of plant fibre, sand to let go.
+[[recipe]]
+name = "balloon"
+grid = ["RRR", "RFR", "FSF"]
+key = { R = "rubber", F = "plant fibre", S = "sand" }
+out = ["balloon", 1]
+
 # The lift ([draft]): a steel plate floor and frame, an electric motor for its hoist and copper wire to it.
 [[recipe]]
 name = "lift"
@@ -131,6 +145,14 @@ name = "telescope"
 grid = ["G", "I", "I"]
 key = { G = "glass", I = "copper ingot" }
 out = ["telescope", 1]
+
+# The star telescope ([draft]): a glass objective at the end of a tube of two bronze ingots, a bronze mount, a tripod of
+# three sticks. The Steam Age's: glass and bronze are its, and the sky is there from the first night.
+[[recipe]]
+name = "star telescope"
+grid = ["GBB", " B ", "S S"]
+key = { G = "glass", B = "bronze ingot", S = "stick" }
+out = ["star telescope", 1]
 
 [[recipe]]
 name = "wooden door"
@@ -741,6 +763,23 @@ in = ["hematite rubble", 1]
 out = ["iron ingot", 1]
 heat = 1400
 seconds = 10
+
+# Meteoric iron and taenite ([draft] the meteorite falls): a meteorite's metal is already iron, so a block of it gives
+# two ingots in the bloomery (a round play amount, ADR 0490). Taenite's nickel melts at 1455 C, past the bloomery: the
+# blast furnace parts it, two nickel ingots and the iron left as one.
+[[melt]]
+name = "iron from meteoric iron"
+in = ["meteoric iron", 1]
+out = ["iron ingot", 2]
+heat = 1400
+seconds = 12
+
+[[melt]]
+name = "nickel from taenite"
+in = ["taenite", 1]
+out = [["nickel ingot", 2], ["iron ingot", 1]]
+heat = 1460
+seconds = 15
 
 [[melt]]
 name = "iron from pebbles"
@@ -1730,6 +1769,13 @@ grid = ["IGI", "ISI", "IGI"]
 key = { I = "iron ingot", G = "bronze cog", S = "wooden shaft" }
 out = ["driven rail", 4]
 
+# The gravity rail ([draft]): polished steel in bronze chairs, laid straight; a cart on it loses nothing.
+[[recipe]]
+name = "gravity rail"
+grid = ["S S", "SBS", "S S"]
+key = { S = "steel ingot", B = "bronze ingot" }
+out = ["gravity rail", 16]
+
 [[recipe]]
 name = "minecart"
 grid = ["P P", "PPP"]
@@ -2289,6 +2335,13 @@ name = "lead-acid battery"
 grid = ["PWP", "PAP", "GGG"]
 key = { P = "lead plate", W = "copper wire", A = "sulfuric acid", G = "blown glass" }
 out = ["lead-acid battery", 1]
+
+# The nickel-iron battery ([draft] the meteorite falls): nickel plates and iron in steel cans, wired.
+[[recipe]]
+name = "nickel-iron battery"
+grid = ["NWN", "NIN", "PPP"]
+key = { N = "nickel ingot", W = "copper wire", I = "iron ingot", P = "steel plate" }
+out = ["nickel-iron battery", 1]
 
 # The ore line: the washer keeps half as much again of the metal the crusher's ore gives (two crushed into three
 # concentrates), the centrifuge twice as much (one into two), for more power. A concentrate smelts as a crushed ore.

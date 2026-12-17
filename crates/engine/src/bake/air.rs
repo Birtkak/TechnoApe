@@ -853,15 +853,19 @@ impl Air {
     }
     /// The surface wind at a column, east and north, m/s (the mean over its edges, for pictures).
     pub fn surface_wind(&self, c: usize) -> (f32, f32) {
+        self.layer_wind(c, 0)
+    }
+    /// The wind of layer `l` (under `Params::tops[l]`) at a column, east and north, m/s.
+    pub fn layer_wind(&self, c: usize, l: usize) -> (f32, f32) {
         if self.p.momentum {
-            return (self.vel[c * LAYERS * 2], self.vel[c * LAYERS * 2 + 1]);
+            return (self.vel[(c * LAYERS + l) * 2], self.vel[(c * LAYERS + l) * 2 + 1]);
         }
         let d = self.dir[c];
         let (e, nn) = basis(d);
         let mut v = DVec3::ZERO;
         let (lo, hi) = (self.adj_at[c] as usize, self.adj_at[c + 1] as usize);
         for &k in &self.adj[lo..hi] {
-            v += self.edges[k as usize].normal * self.wind[k as usize * LAYERS] as f64;
+            v += self.edges[k as usize].normal * self.wind[k as usize * LAYERS + l] as f64;
         }
         v *= 2.0 / (hi - lo).max(1) as f64;
         (v.dot(e) as f32, v.dot(nn) as f32)

@@ -27,8 +27,9 @@ pub struct Strike {
 /// The playtest's meteorite: an iron 1.9 m across at 1 km/s, 30 degrees up (low enough to be seen coming from where
 /// F10's row watches): a crater of about 11 m in Terra's stone, some 20 m in dirt (ADR 0345).
 pub const DEFAULT: Strike = Strike { size: 1.9, speed: 1000.0, angle: 30.0 };
-/// What the impactor is made of, and its density and the ground's (kg/m³).
-pub const IMPACTOR: &str = "iron-nickel";
+/// What the impactor is made of, and its density and the ground's (kg/m³): meteoric iron ([draft] the meteorite falls;
+/// was the core's iron-nickel, which no tool of the Steam Age takes).
+pub const IMPACTOR: &str = "meteoric iron";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while

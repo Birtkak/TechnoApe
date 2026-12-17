@@ -268,9 +268,12 @@ pub fn elements(formula: &str) -> Result<BTreeMap<String, f64>, String> {
 }
 
 /// A block's density, kg/m3, by its sound (lane C): a block item is its whole cell of it.
-/// shortcut: one density a sound and wood's and ice's, an ore no heavier than its rock; a block row's own `density` when
-/// carrying weight or a scale needs it.
+/// shortcut: one density a sound and wood's and ice's; a block row's own `density` where it is written (the ores', for the
+/// gravimeter).
 fn density(d: &crate::blocks::Def) -> f64 {
+    if d.density > 0.0 {
+        return d.density;
+    }
     if d.wood {
         return 600.0;
     }

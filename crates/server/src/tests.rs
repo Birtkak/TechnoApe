@@ -6920,7 +6920,7 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert!(said.iter().any(|t| t.contains("/meteor is a playtest's")), "survival makes no iron from nothing: {said:?}");
     assert!(said.iter().any(|t| t.contains("usage: /meteor")), "{said:?}");
-    assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of iron-nickel")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of meteoric iron")), "{said:?}");
     let struck = said.iter().find(|t| t.starts_with("meteorite struck")).unwrap_or_else(|| panic!("{said:?}"));
     let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
     assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { secs, .. } if (*secs - crate::commands::METEOR_S as f32).abs() < 0.2)));
@@ -8614,4 +8614,102 @@ fn a_slow_wind_sea_never_holds_the_tick() {
     }
     s.step_waves();
     assert!(s.seas.iter().all(|x| x.spin.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
+}
+
+/// [draft] the meteorite falls: from the seed and the clock alone a meteorite falls by itself (`data/bodies.toml`
+/// `falls`), seen coming `meteorites::COMING_S` from space, never within `CLEAR_M` of a home or a built block (its first
+/// place, on a home here, and its second, by a built block, are passed over for the slot's next); it leaves meteoric iron in its crater, says nothing to everyone, and
+/// tells each player who saw it where it fell.
+#[test]
+fn a_fall_passed_over_is_not_told_to_its_asker_later() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::hello("a".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    // four meteors in the air: the slot's fall is passed over
+    for _ in 0..4 {
+        links[0].send(ToServer::Chat("/meteor ahead".into()));
+    }
+    links[0].send(ToServer::Chat("/fall".into()));
+    for _ in 0..(2.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    assert_eq!(s.meteors.len(), 4);
+    assert_eq!(s.fall_asker, None, "the asker kept for a later fall");
+}
+
+#[test]
+fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() {
+    use engine::meteorites as mf;
+    // the world up to the fall's coming, with a block put at `built` first: where it will strike
+    let fall = |built: Option<(Block, &str)>| {
+        let (mut s, links) = server_with(2);
+        let (pole, _) = on_land(&s);
+        for (k, l) in links.iter().enumerate() {
+            l.send(ToServer::hello(format!("ape{k}")));
+            l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        }
+        s.tick();
+        let per = mf::slot_s(s.world.rows[0].falls, s.world.bodies[0].year).expect("Terra has falls");
+        let now = s.world.time;
+        let k = mf::due(s.seed, now, now + 2.0 * per, per).expect("a fall within two slots");
+        let first = mf::fall(s.seed, k, per, 0);
+        // a home where its first place would strike, the second player on it, the first one round the far side
+        let b = &s.world.bodies[0];
+        let home = s.world.block_at(b.stand_point(first.dir));
+        s.clients[0].marks.home = Some(home);
+        let far = b.stand_point(-first.dir);
+        links[0].send(ToServer::Move { pos: far.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        links[1].send(ToServer::Move { pos: b.stand_point(first.dir).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        if let Some((at, block)) = built {
+            s.world.set_block(at, BLOCKS.id(block));
+        }
+        // the clock to half a second before it
+        s.tick0 = ((first.t - 0.5) * TICK_HZ).round() as u64 - s.tick;
+        for _ in 0..(TICK_HZ as usize) {
+            s.tick();
+        }
+        assert_eq!(s.meteors.len(), 1, "no fall came");
+        let hit = s.meteors[0].0;
+        let at = s.world.block_centre(hit);
+        assert!(at.distance(s.world.block_centre(home)) > mf::CLEAR_M, "it fell {} m from a home", at.distance(s.world.block_centre(home)));
+        (s, links, hit)
+    };
+    // a block built where it would strike (any built block is a base): it strikes elsewhere, clear of it
+    let (_, _, was) = fall(None);
+    // (a block no one makes, as a crater's ejecta lay, is no base: it strikes there all the same)
+    assert_eq!(fall(Some((was, "stone"))).2, was, "a stone put counted as a base");
+    let (mut s, links, hit) = fall(Some((was, "planks")));
+    let at = s.world.block_centre(hit);
+    assert!(at.distance(s.world.block_centre(was)) > mf::CLEAR_M, "it fell {} m from a built block", at.distance(s.world.block_centre(was)));
+    let c0 = s.world.bodies[0].centre;
+    assert!(s.world.fluid_surface(at + (at - c0).normalize()).is_none(), "it fell into a sea, where nothing is found");
+    for _ in 0..((mf::COMING_S + 5.0) * TICK_HZ) as usize {
+        s.tick();
+    }
+    assert!(s.meteors.is_empty(), "it never struck");
+    let iron = BLOCKS.id("meteoric iron");
+    let got: Vec<Vec<ToClient>> = links.iter().map(drain).collect();
+    let said = |k: usize| got[k].iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+    let edits: Vec<(Block, u16)> = got.iter().flatten().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    // (a small one's one cell of it may be taenite, `meteorites::RARE`)
+    let taenite = BLOCKS.id("taenite");
+    assert!(edits.iter().any(|e| [iron, taenite].contains(&e.1) && s.world.block(e.0) == e.1), "no meteoric iron in its floor");
+    assert!(edits.iter().filter(|e| e.1 == 0).count() > 8, "no crater dug");
+    let events: Vec<Event> = got.iter().flatten().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    // (seen coming from as far out as it was flown back: `COMING_S`, or less where `Meteoroid::aimed` stopped early, as it
+    // does some 9 km out over this small test world)
+    assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { secs, .. } if *secs > 5.0 && (*secs as f64) < mf::COMING_S + 1.0)), "not seen coming: {:?}", events.iter().filter(|e| matches!(e, Event::Meteoroid { .. })).collect::<Vec<_>>());
+    for k in 0..2 {
+        assert!(!said(k).iter().any(|t| t.starts_with("meteorite")), "a fall's numbers said to everyone: {:?}", said(k));
+    }
+    // who is told is told the way from where it stands
+    let c = s.world.bodies[0].centre;
+    for k in 0..2 {
+        let eye = s.clients[k].phys.pos + phys::up(&s.world, s.clients[k].phys.pos) * phys::EYE;
+        assert!(said(k).iter().filter(|t| t.starts_with("a meteorite fell ")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
+    }
+    // (the two stand on opposite sides: one of them has it over the horizon)
+    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("a meteorite fell "))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }

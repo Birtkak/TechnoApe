@@ -573,6 +573,26 @@ known_by = ["have:telescope"]
 group = "metal"
 at = [5, 4]
 
+# [draft] the star telescope and the meteorite falls
+[[entry]]
+name = "star-telescope"
+age = "steam"
+title = "Star telescope"
+question = "Luna has bright hills and dark seas. What are they made of?"
+text = "Glass, three bronze ingots and two sticks at the workbench. Place it and right-click to look through: the wheel zooms, hold left click on Luna to map her ground there. A meteorite coming in is marked, with where it will land."
+known_by = ["have:star telescope"]
+points_at = ["meteoric-iron"]
+group = "metal"
+
+[[entry]]
+name = "meteoric-iron"
+age = "steam"
+title = "Meteoric iron"
+question = "Some nights a star falls, and stays."
+text = "A few times a year a meteorite falls, never near a bed or a base. Its crater holds meteoric iron: an iron pick takes it, and the bloomery makes two iron ingots of a block. One crater in three holds taenite, iron rich in nickel."
+known_by = ["have:meteoric iron", "have:taenite"]
+group = "metal"
+
 [[entry]]
 name = "sawmill"
 age = "steam"
@@ -723,6 +743,15 @@ points_at = ["ore-washer"]
 group = "power"
 main = true
 at = [2, 1]
+
+[[entry]]
+name = "nickel-iron-battery"
+age = "electric"
+title = "Nickel-iron battery"
+question = "Nickel fell from the sky. Edison put it in a battery."
+text = "Taenite in the blast furnace gives 2 nickel ingots and an iron ingot. Nickel ingots round an iron ingot, with copper wire and steel plates, make a battery that stores 5 kWh and gives 4000 W."
+known_by = ["have:nickel-iron battery", "have:nickel ingot"]
+group = "power"
 
 [[entry]]
 name = "ore-washer"
@@ -882,6 +911,33 @@ text = "Wire an electric oven (2000 W). It heats to 300 C on its power share and
 known_by = ["have:electric oven"]
 group = "food"
 at = [2, 4]
+
+[[entry]]
+name = "gravimeter"
+age = "electric"
+title = "Gravimeter"
+question = "A heavy ore pulls a little harder than the rock round it. Could you feel it?"
+text = "Place the gravimeter on level ground and use it: it reads the pull there against the planet's mean, in mm/s2. Dense ore below reads more, caves and soil less; it says which way the ground pulls most. Move it and read again."
+known_by = ["have:gravimeter"]
+group = "machines"
+
+[[entry]]
+name = "gravity-train"
+age = "electric"
+title = "Gravity train"
+question = "A straight tunnel between two places dips through the rock. What would a cart do in it?"
+text = "Dig a straight tunnel to a far point, deepest in the middle, and lay gravity rail along it. A minecart let go at one end falls and coasts up to the far end with no power, in the same time however long the tunnel."
+known_by = ["have:gravity rail"]
+group = "machines"
+
+[[entry]]
+name = "balloon"
+age = "electric"
+title = "Hydrogen balloon"
+question = "Hydrogen is far lighter than air. How high would a bag of it carry you?"
+text = "Place the balloon, hold a hydrogen tank and use it to fill and board it. It climbs until the thin air holds it; back vents gas to come down, forward drops ballast to climb. Its box reports height, pressure and temperature."
+known_by = ["have:balloon"]
+group = "space"
 
 [[entry]]
 name = "weather-station"
