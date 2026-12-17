@@ -57,7 +57,7 @@ impl Server {
     }
 
     /// The holder under the run of chutes from `b` down, or `b` itself where no chute is.
-    fn down_chutes(&self, mut b: Block) -> Block {
+    pub(super) fn down_chutes(&self, mut b: Block) -> Block {
         let chute = BLOCKS.id("chute");
         for _ in 0..RUN {
             if self.world.block(b) != chute {

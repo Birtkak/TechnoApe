@@ -765,13 +765,25 @@ fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
     assert!(g.heat == AIR_C && g.slots[IN].is_some() && g.slots[OUT].is_none(), "off the network: {g:?}");
 }
 
-/// Electric motor ([draft]): a motor touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
+/// Electric motor (ADR 0484): a motor, either way round, touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
 /// rubble it turns the shaft through it and the crusher crushes at full rate; the flywheel taken away, the line stands.
 #[test]
 fn an_electric_motor_turns_a_crusher_by_wire() {
+    // (along i, and turned along j: its turned twin, as the portable boiler's)
+    for along_j in [false, true] {
+        motor_turns_a_crusher(along_j);
+    }
+}
+
+fn motor_turns_a_crusher(along_j: bool) {
     use engine::furnace::{Furnace, IN, OUT};
     let (mut s, l) = server_with(1);
-    let b = machines_at(&mut s, &l[0], &[(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]);
+    let put = if along_j {
+        [(1, 0, 0, "electric flywheel"), (0, 0, 0, "electric motor 1"), (0, 1, 0, "wooden shaft 1"), (0, 2, 0, "crusher")]
+    } else {
+        [(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]
+    };
+    let b = machines_at(&mut s, &l[0], &put);
     let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
     s.note_shafts(&edits);
     let crusher = b[3];
@@ -817,4 +829,53 @@ fn a_shaft_machine_at_full_rate_draws_no_power_by_wire() {
     let used = s.power_ledger().used;
     wait(&mut s, 5.0);
     assert!(s.power_ledger().used > used, "by wire once the wheel is gone");
+}
+
+/// Mining drill ([draft]): on a charged flywheel, a drill headed -i (turned a half: placed looking along -i) digs the three stones ahead of its head one by one into the chest behind it
+/// (their rubble, as a pick's dig gives) and stops at a chest built in its line, leaving the stone past it; one with no power digs nothing, and
+/// one before rock no tool of the Electric age takes (grade 4) leaves it.
+#[test]
+fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
+    let (stone, rubble) = (BLOCKS.id("stone"), BLOCKS.get(BLOCKS.id("stone")).unwrap().rubble.unwrap());
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (1, 0, 0, "chest"), (-4, 0, 0, "chest")];
+    put.extend([-1, -2, -3, -5].map(|x| (x, 0, 0, "stone")));
+    // (no power: a drill alone, stone ahead; and one on the wheel before rock past its grade)
+    put.extend([(0, 6, 0, "mining drill 2"), (-1, 6, 0, "stone"), (0, 2, 0, "mining drill 2"), (-1, 2, 0, "bridgmanite")]);
+    let b = machines_at(&mut s, &l[0], &put);
+    let cell = |x: i32, y: i32| b[put.iter().position(|p| p.0 == x && p.1 == y).unwrap()];
+    wait(&mut s, 30.0);
+    for x in [-1, -2, -3] {
+        assert_eq!(s.world.block(cell(x, 0)), AIR, "dug {x}");
+    }
+    assert_eq!(s.world.block(cell(-4, 0)), BLOCKS.id("chest"), "a chest in its line stops it");
+    assert_eq!(s.world.block(cell(-5, 0)), stone, "past it");
+    assert_eq!(s.chests.get(&key(cell(1, 0))).map(|c| c.iter().flatten().filter(|t| t.item == rubble).map(|t| t.n).sum::<u16>()), Some(3), "into the chest behind");
+    assert_eq!(s.world.block(cell(-1, 6)), stone, "no power, no dig");
+    assert_eq!(s.world.block(cell(-1, 2)), BLOCKS.id("bridgmanite"), "past its grade");
+}
+
+/// Mining drill, the review: seconds spent on one cell are not carried to another block put there, and a drill at a face's edge with its back
+/// to it puts what it digs in its own cell, not off the face.
+#[test]
+fn a_mining_drill_starts_a_changed_cell_again_and_keeps_its_output_on_the_face() {
+    let (mut s, l) = server_with(1);
+    let put = [(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (-1, 0, 0, "stone")];
+    let b = machines_at(&mut s, &l[0], &put);
+    // (2 of the stone's 2.5 s, then granite's 3 s: carried, a second more would dig it)
+    for _ in 0..100 {
+        if s.mining.get(&key(b[1])).is_some_and(|m| m.2 >= 2.0) {
+            break;
+        }
+        wait(&mut s, 0.1);
+    }
+    assert_eq!(s.world.block(b[2]), BLOCKS.id("stone"), "not dug yet");
+    s.world.set_block(b[2], BLOCKS.id("granite"));
+    wait(&mut s, 1.1);
+    assert_eq!(s.world.block(b[2]), BLOCKS.id("granite"), "its own 3 s, not the stone's seconds and one more");
+    let n = s.world.bodies[b[1].body as usize].n;
+    let edge = Block { pos: glam::IVec3::new(n - 1, b[1].pos.y, b[1].pos.z), ..b[1] };
+    s.world.set_block(edge, BLOCKS.id("mining drill 2"));
+    assert_eq!(s.mine_out(edge), edge, "its back off the face: its own cell");
+    assert_eq!(s.mine_out(b[1]), Block { pos: b[1].pos + glam::IVec3::X, ..b[1] }, "else the cell behind it");
 }

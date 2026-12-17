@@ -4,8 +4,10 @@ colours = ["hematite"]
 
 [[part]]
 name = "body"
+pivot = [4.0, 4.0, 4.0]
 box = [1, 1, 1]
 voxels = "."
+turn = [0.0, 180.0, 0.0]
 
 [[part.boxes]]
 at = [2.0, 0.0, 1.0]

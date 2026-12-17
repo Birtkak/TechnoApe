@@ -194,7 +194,7 @@ def steam_turbine():
 def mining_drill():
     """An iron frame on skids, a wound motor lying along it, a gear case at its front and the drill head out of it: a stepped steel cone
     with hard teeth, turning; a lamp, a gauge and a gland on the back."""
-    m = Parts("mining drill", w=256)
+    m = Parts("mining drill", w=256, turn=[0, 180, 0])  # its head drawn toward -z, turned to +z: a placed model faces the look along +z
     iron = lambda key, base=None: metal(("drill", key), ramp="wrought iron", base=base)
     for k, x in enumerate([2, 26]):
         m.box((x, 0, 1), (4, 3, 30), iron("skid"), share="drill skid")

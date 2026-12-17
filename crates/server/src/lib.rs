@@ -652,6 +652,9 @@ pub struct Server {
     /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
     /// `<save>.survey`.
     drills: BTreeMap<PileKey, drills::Drill>,
+    /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
+    /// after a load.
+    mining: HashMap<PileKey, (Block, u16, f32)>,
     findings: Vec<engine::survey::Finding>,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,

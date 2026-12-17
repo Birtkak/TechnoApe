@@ -17,14 +17,15 @@
 
 # The steel boiler (ADR 0402): 26 casings behind and over its interface, the middle of its front's bottom row. Every casing but the one
 # shut in at the core (I) may be a part instead, any number of each, wherever wanted (ADR 0452): a safety valve, a boiler intake, where a
-# pipe brings it its water (ADR 0430), a shaft outlet, where its shaft comes out, and a generator, which gives its power by wire (ADR 0434).
+# pipe brings it its water (ADR 0430), a shaft outlet, where its shaft comes out, a generator, which gives its power by wire (ADR 0434),
+# and a steam turbine, which gives its steam's power by wire, six times the generator's ([draft]).
 [[multiblock]]
 name = "steel boiler"
 heart = "H"
 layers = ["CCC HCC CCC", "CCC CIC CCC", "CCC CCC CCC"]
 guide = [
     "Feed it by pipe, or pour water buckets on its casing (each intake stores one bucket). Use its interface to add fuel and light it with the bow drill.",
-    "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire.",
+    "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire; a steam turbine gives up to 15 kW by wire from the steam itself, which its shaft then lacks.",
     "Boilers side by side or back to back may share the wall between them: build the next one onto it.",
     "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve lets it out in time.",
 ]
@@ -38,4 +39,5 @@ C = [
     { placed = "boiler intake", formed = "boiler inlet" },
     { placed = "shaft outlet", formed = "boiler outlet" },
     { placed = "generator", formed = "boiler generator" },
+    { placed = "steam turbine", formed = "boiler turbine" },
 ]

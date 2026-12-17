@@ -80,6 +80,15 @@ block = "boiler generator"
 kind = "dynamo"
 watts = 2500.0
 
+# The steel boiler's steam turbine ([draft]): a dynamo with no shaft, turned by its boiler's steam itself, at the share of its fire's
+# full steam the boiler boiled (crates/server/src/power.rs); what it is asked for it takes from the boiler's shaft. 15 kW from the
+# 300 kW fire: 5 %, five times the piston's 1 % (Newcomen's, ADR 0384), six times the generator's 2500 W. Taste default: a real small
+# turbine set gives 20 to 30 % of its steam's heat, which here would be 60 kW, past what a thick cable carries (18 kW).
+[[machine]]
+block = "boiler turbine"
+kind = "dynamo"
+watts = 15000.0
+
 # The vacuum pump (ADR 0402): draws only while it has a tube to empty, and works at the share of this it gets. A dynamo behind one step gear
 # (about 165 W) runs it and a lamp (taste default).
 [[machine]]
@@ -159,3 +168,9 @@ watts = 8000.0
 block = "chip fab"
 kind = "use"
 watts = 3000.0
+
+# The mining drill ([draft]): 4000 W while it has rock ahead (taste default: a small rock drill's motor), digging at the share it gets.
+[[machine]]
+block = "mining drill"
+kind = "use"
+watts = 4000.0

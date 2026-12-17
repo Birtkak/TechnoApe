@@ -3105,6 +3105,33 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "plain"
 
+# The steam turbine ([draft]): a piece any outer casing of the steel boiler may be, as the generator. Formed, the boiler turbine is a
+# dynamo of its wires driven by the boiler's steam itself, not its shaft (data/power.toml); no shaft part, so no turned twin.
+[[block]]
+id = 877
+name = "steam turbine"
+model = "steam turbine"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.75, 0.55, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 878
+name = "boiler turbine"
+model = "steam turbine"
+drops = "steam turbine"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.75, 0.55, 0.30]
+pattern = "plain"
+
 # The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
 
 [[block]]
@@ -3632,6 +3659,20 @@ pattern = "plain"
 id = 871
 name = "electric motor"
 model = "electric motor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.40, 0.46]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
+[[block]]
+id = 876
+name = "electric motor 1"
+model = "electric motor"
+turn = 1
+drops = "electric motor"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -5478,6 +5519,21 @@ colour = [0.76, 0.77, 0.79]
 colour2 = [0.16, 0.38, 0.26]
 pattern = "frame"
 metal = 0.5
+
+# The mining drill ([draft]): an electric machine whose head digs the rock ahead of it a cell at a time, along a line of 16, into the
+# holder or chute behind it (crates/server/src/drills.rs). Placed, it faces the look (its turned twins, `turns`), its head away.
+[[block]]
+id = 879
+name = "mining drill"
+model = "mining drill"
+turns = [880, 881, 882]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.75, 0.55, 0.30]
+pattern = "plain"
 
 # Cast aluminium: what molten aluminium (data/fluids.toml) freezes into, as lead's (id 416).
 [[block]]

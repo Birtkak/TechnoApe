@@ -1637,6 +1637,13 @@ grid = ["S", "C"]
 key = { S = "wooden shaft", C = "boiler casing" }
 out = ["shaft outlet", 1]
 
+# The steel boiler's steam turbine ([draft]): a generator in a steel case with a ring of bronze nozzles (taste default).
+[[recipe]]
+name = "steam turbine"
+grid = ["SBS", "BGB", "SBS"]
+key = { S = "steel plate", B = "bronze plate", G = "generator" }
+out = ["steam turbine", 1]
+
 # The steel boiler's generator (ADR 0434): two dynamos on a casing, wired together (taste default).
 [[recipe]]
 name = "generator"
@@ -1791,6 +1798,13 @@ name = "electric motor"
 grid = ["IWI", "WSW", "IWI"]
 key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
 out = ["electric motor", 1]
+
+# The mining drill ([draft]): an electric motor turning a steel drill bit in a steel frame.
+[[recipe]]
+name = "mining drill"
+grid = ["PMP", "PBP", "P P"]
+key = { P = "steel plate", M = "electric motor", B = "steel drill bit" }
+out = ["mining drill", 1]
 
 [[recipe]]
 name = "vacuum pump"

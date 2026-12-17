@@ -85,11 +85,14 @@ pub(super) struct Power {
     pub(super) heat: BTreeMap<PileKey, f64>,
     /// The weak cells that smoked at the last step, with their heat: what `burn` heats beside them next.
     pub(super) hot: Vec<(Block, f64)>,
+    /// Each steam turbine at the last step and the boiler whose steam turns it ([draft]): what it was asked for is taken from that
+    /// boiler's shaft (`Server::steam_share`).
+    pub(super) turbines: Vec<(PileKey, PileKey)>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new() }
     }
 }
 
@@ -233,6 +236,7 @@ impl Server {
         // machines and the cables served but charges no store, and a machine draws nothing
         let real = (hz as f64 * self.dt / dt).min(1.0);
         let mut stale = false;
+        self.elec.turbines.clear();
         for net in &mut nets {
             let g = &net.graph;
             // (each machine cell is a node: only cable is ever in a run)
@@ -263,7 +267,13 @@ impl Server {
                     Kind::Dynamo { watts } => {
                         dynamos.push(key(b));
                         // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
-                        let d = self.shafts.drive(key(b)) as f64;
+                        // (a steam turbine, a dynamo with no shaft, by the share of its fire's full steam its boiler boiled: [draft])
+                        let boiler = engine::shaft::SHAFTS.of(m).is_none().then(|| self.engine_at(b)).flatten();
+                        if let Some(h) = boiler {
+                            self.elec.turbines.push((key(b), key(h)));
+                        }
+                        // (its boiler's turbines share its steam alike: the review. shortcut: one on a wall two boilers share draws on the first only)
+                        let d = boiler.map_or(self.shafts.drive(key(b)) as f64, |h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64);
                         let follows = matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { follows: true, .. }));
                         let can = watts * if follows { d * d } else { d };
                         full += can;
@@ -271,10 +281,11 @@ impl Server {
                         turned[node(i)] += can * self.elec.asked(key(b));
                     }
                     // a machine with works draws only while it has one to do; an engine of a shaft (the electric motor) while its line has work
-                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) => {
+                    // (and a mining drill, while it has rock ahead, [draft])
+                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) || crate::drills::mine_way(m).is_some() => {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some()));
+                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some();
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             want += watts * real;
                             uses[node(i)] += watts * real;
