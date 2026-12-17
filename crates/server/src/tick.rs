@@ -657,6 +657,7 @@ impl Server {
         lap.mark("b_burn");
         self.bursts(&mut changed);
         self.drills(&mut changed);
+        self.mining(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);

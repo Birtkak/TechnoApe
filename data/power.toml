@@ -168,3 +168,9 @@ watts = 8000.0
 block = "chip fab"
 kind = "use"
 watts = 3000.0
+
+# The mining drill ([draft]): 4000 W while it has rock ahead (taste default: a small rock drill's motor), digging at the share it gets.
+[[machine]]
+block = "mining drill"
+kind = "use"
+watts = 4000.0

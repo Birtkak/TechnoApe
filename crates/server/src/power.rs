@@ -281,10 +281,11 @@ impl Server {
                         turned[node(i)] += can * self.elec.asked(key(b));
                     }
                     // a machine with works draws only while it has one to do; an engine of a shaft (the electric motor) while its line has work
-                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) => {
+                    // (and a mining drill, while it has rock ahead, [draft])
+                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) || crate::drills::mine_way(m).is_some() => {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some()));
+                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some();
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             want += watts * real;
                             uses[node(i)] += watts * real;

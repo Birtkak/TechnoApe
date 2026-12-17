@@ -5519,3 +5519,18 @@ colour = [0.76, 0.77, 0.79]
 colour2 = [0.16, 0.38, 0.26]
 pattern = "frame"
 metal = 0.5
+
+# The mining drill ([draft]): an electric machine whose head digs the rock ahead of it a cell at a time, along a line of 16, into the
+# holder or chute behind it (crates/server/src/drills.rs). Placed, it faces the look (its turned twins, `turns`), its head away.
+[[block]]
+id = 879
+name = "mining drill"
+model = "mining drill"
+turns = [880, 881, 882]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.75, 0.55, 0.30]
+pattern = "plain"

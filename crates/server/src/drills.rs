@@ -49,11 +49,63 @@ impl Server {
     /// The layer `deep` under the drill at `b`: never through what someone put there (a chest, a machine, a bed).
     fn drill_rock(&self, b: Block, deep: i32) -> Layer {
         let Some(cells) = self.drill_layer(b, deep) else { return Layer::Blocked };
-        let made = |c: &Block| BLOCKS.get(self.world.block(*c)).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::multiblocks::of(&self.world, *c).is_some();
-        if cells.iter().any(made) {
+        if cells.iter().any(|c| self.built(*c)) {
             return Layer::Blocked;
         }
         Layer::Rock(cells.into_iter().filter(|c| survey::cracks(self.world.block(*c))).collect())
+    }
+
+    /// Whether someone put what is at `c` there (a chest, a machine, a bed, a piece of a steel boiler): no drill goes through it.
+    fn built(&self, c: Block) -> bool {
+        BLOCKS.get(self.world.block(c)).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::multiblocks::of(&self.world, c).is_some()
+    }
+
+    /// The cell the mining drill at `b` digs next and its block ([draft]): the first along its head's line, `MINE_REACH` at most, that is
+    /// not open (its own hole, a cave); None when that is a liquid, something built, rock past its grade, over a face's edge or the world's
+    /// floor, or there is none, or `b` is no mining drill.
+    pub(super) fn mine_next(&self, b: Block) -> Option<(Block, u16)> {
+        let ahead = mine_way(self.world.block(b))?;
+        let n = self.world.bodies[b.body as usize].n;
+        for k in 1..=MINE_REACH {
+            let c = Block { pos: b.pos + ahead * k, ..b };
+            if !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || self.world.closed_floor(c) || self.world.fluid_surface(self.world.block_centre(c)).is_some() {
+                return None;
+            }
+            let m = self.world.block(c);
+            let d = BLOCKS.get(m)?;
+            if d.solid {
+                return (!self.built(c) && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= MINE_GRADE)).then_some((c, m));
+            }
+        }
+        None
+    }
+
+    /// Every mining drill at work a tick on by its power share ([draft]): a cell dug through is this tick's edit, and what it gives goes into
+    /// the holder (or down the chute) behind the drill, or lies there.
+    pub(super) fn mining(&mut self, changed: &mut Vec<(Block, u16)>) {
+        self.mining.retain(|k, _| mine_way(self.world.block(unkey(*k))).is_some());
+        let at_work: Vec<PileKey> = self.elec.working().filter(|k| mine_way(self.world.block(unkey(*k))).is_some()).collect();
+        for k in at_work {
+            let b = unkey(k);
+            let Some((c, m)) = self.mine_next(b) else { continue };
+            let secs = self.mining.entry(k).or_default();
+            *secs += self.dt as f32 * self.elec.share(k);
+            if *secs < BLOCKS.get(m).map_or(0.0, |d| d.hardness) / MINE_SPEED {
+                continue;
+            }
+            *secs = 0.0;
+            self.world.set_block(c, engine::blocks::AIR);
+            changed.push((c, engine::blocks::AIR));
+            // what a pick's dig would give: what it yields (coal's lumps), else its rubble, else the block itself as it drops.
+            // shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them
+            let (item, n) = engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1));
+            *self.item_made.entry(item).or_default() += n as i64;
+            let behind = Block { pos: b.pos - mine_way(self.world.block(b)).unwrap_or_default(), ..b };
+            let left = self.fill(self.down_chutes(behind), Stack::new(item, n));
+            if left > 0 {
+                self.lay(behind, vec![Stack::new(item, left)], (0, 0));
+            }
+        }
     }
 
     /// Whether the drill at `b` has rock to bore: what makes it a load on its shaft.
@@ -171,6 +223,20 @@ impl Server {
             c.link.send(ToClient::Findings(vec![f.clone()]));
         }
     }
+}
+
+/// Cells along its line a mining drill digs at most, the least grade of tool whose rock it takes (an iron pick's: every ore of the Electric
+/// age, not the deep rock that waits for grade 4) and its speed against a block's hardness, as a pick's (taste defaults; [draft]).
+const MINE_REACH: i32 = 16;
+const MINE_GRADE: u8 = 3;
+const MINE_SPEED: f32 = 3.0;
+
+/// The way mining drill `m`'s head faces (its model's +z, turned a half in its file: `edit::TURNS` by its turn, the look it was placed
+/// along); None for any other block.
+pub(super) fn mine_way(m: u16) -> Option<IVec3> {
+    let d = BLOCKS.get(m).filter(|d| d.upright() == BLOCKS.id("mining drill"))?;
+    let t = engine::edit::TURNS[d.turn as usize];
+    Some(IVec3::new(t[0], t[1], 0))
 }
 
 fn bit() -> u16 {

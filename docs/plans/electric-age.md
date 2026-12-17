@@ -20,7 +20,7 @@ and numbered at merge (next free: 0483).
 - [x] **Sorter:** a conveyor piece that sends one chosen item one way and the rest straight on (`sorter`)
 - [x] **Turbine:** a steel-boiler piece that takes far more steam than the generator piece and gives several times
       its 2500 W (`steam turbine`)
-- [ ] **Mining drill:** an electric drill that digs the cells ahead of it and puts what it digs out behind
+- [x] **Mining drill:** an electric drill that digs the cells ahead of it and puts what it digs out behind
       (`mining drill`)
 
 ## B. Data (items, blocks, recipes, power, journal)

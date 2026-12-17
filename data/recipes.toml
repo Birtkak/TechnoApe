@@ -1799,6 +1799,13 @@ grid = ["IWI", "WSW", "IWI"]
 key = { W = "copper wire", I = "iron plate", S = "wooden shaft" }
 out = ["electric motor", 1]
 
+# The mining drill ([draft]): an electric motor turning a steel drill bit in a steel frame.
+[[recipe]]
+name = "mining drill"
+grid = ["PMP", "PBP", "P P"]
+key = { P = "steel plate", M = "electric motor", B = "steel drill bit" }
+out = ["mining drill", 1]
+
 [[recipe]]
 name = "vacuum pump"
 grid = [" G ", "BCB", "IWI"]
