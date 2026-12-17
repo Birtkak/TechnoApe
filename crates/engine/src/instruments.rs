@@ -20,11 +20,14 @@ impl Panel {
         let fin = |v: &[f32]| v.iter().all(|x| x.is_finite());
         match self {
             Panel::Station(s) => fin(&[s.temp, s.pa, s.trend.unwrap_or(0.0), s.wind[0], s.wind[1], s.rain, s.rain_hour, s.smog]),
-            Panel::Well(w) => fin(&[w.rock, w.rest, w.heat, w.water, w.half_days.unwrap_or(0.0)]),
+            Panel::Well(w) => fin(&[w.rock, w.rest, w.heat, w.water, w.half_days.unwrap_or(0.0)]) && (0..=DEEPEST).contains(&w.depth),
             Panel::Liquefier(l) => fin(&[l.share]) && l.tanks.iter().all(|&u| (0..=TANK).contains(&u)),
         }
     }
 }
+
+/// How deep a drill head bores at most, m (taste: 512 m in some 13 minutes).
+pub const DEEPEST: i32 = 512;
 
 /// A weather station's reading of the air grid at its place.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -138,10 +141,10 @@ pub fn half_days(rest: f64, rock: f64, heat: f64) -> Option<f64> {
     if at(rest - heat / g) >= heat / 2.0 {
         return None;
     }
-    // else stepped a tenth of an hour at a time (a year at the most)
-    let dt = DAY / 240.0;
+    // else stepped an hour at a time (120 days at the most: past that it reads steady)
+    let dt = DAY / 24.0;
     let (mut t, mut s) = (rock, 0.0);
-    while s < 365.0 * DAY {
+    while s < 120.0 * DAY {
         if at(t) <= heat / 2.0 {
             return Some(s / DAY);
         }
@@ -184,12 +187,13 @@ pub fn split(mix: [f64; 4], m3: f64, rho: [f64; 3]) -> [f64; 3] {
 pub const BUCKET_W_K: f64 = 2.0;
 pub const FRIDGE_W: f64 = 50.0;
 
-/// The units of a liquid boiled off in second `step` of the world's clock by `watts` of real heat leaking in (`vaporise` J/kg, `density`
-/// kg/m3), on the world's heat (`HEAT_PACE` x `LIGHT`: 300 times real, as every block's): the whole units its running total passes that
-/// second, so a leak of under a unit a second boils its share; never more than `units`.
-pub fn boiled(units: i64, watts: f64, step: u64, vaporise: f64, density: f64) -> i64 {
+/// The units of a liquid boiled off in the `dt` s of the world's clock up to `t` by `watts` of real heat leaking in (`vaporise` J/kg,
+/// `density` kg/m3), on the world's heat (`HEAT_PACE` x `LIGHT`: 300 times real, as every block's): the whole units its running total
+/// passes in that stretch, so a leak of under a unit a second boils its share, and a time warp's long step boils its whole stretch;
+/// never more than `units`.
+pub fn boiled(units: i64, watts: f64, t: f64, dt: f64, vaporise: f64, density: f64) -> i64 {
     let rate = watts.max(0.0) * HEAT_PACE / (vaporise / LIGHT) / density * U as f64;
-    let n = (rate * (step + 1) as f64).floor() - (rate * step as f64).floor();
+    let n = (rate * t).floor() - (rate * (t - dt)).floor();
     (n as i64).clamp(0, units.max(0))
 }
 
@@ -280,13 +284,16 @@ mod tests {
         let secs = |w: f64| {
             let (mut u, mut t) = (U, 0u64);
             while u > 0 && (t as f64) < 100.0 * DAY {
-                u -= boiled(u, w, t, vap, rho);
                 t += 1;
+                u -= boiled(u, w, t as f64, 1.0, vap, rho);
             }
             t as f64 / DAY
         };
         let (bucket, fridge) = (secs(open), secs(FRIDGE_W));
         assert!((0.3..2.0).contains(&bucket) && (3.0..20.0).contains(&fridge), "a bucket {bucket} days, a fridge's {fridge}");
-        assert_eq!(boiled(10, 1e9, 7, vap, rho), 10, "never more than it holds");
+        assert_eq!(boiled(10, 1e9, 7.0, 1.0, vap, rho), 10, "never more than it holds");
+        // a time warp's minute boils a minute's worth, as sixty seconds do
+        let one: i64 = (1..=60).map(|k| boiled(U, open, 600.0 + k as f64, 1.0, vap, rho)).sum();
+        assert_eq!(boiled(U, open, 660.0, 60.0, vap, rho), one);
     }
 }

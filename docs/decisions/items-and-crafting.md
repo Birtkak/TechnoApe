@@ -2252,19 +2252,20 @@ Decision:
   full 300 kW, the water piped to any face (91 units a second at full, as the boiler).
 - The heat it can give: `instruments::draw`, none at 100 C rock, the full 300 kW from 250 C, straight between; that sets its steam,
   so its shaft's torque. The heat it draws is only what its shaft's work costs at the steel boiler's rate (300 kW of heat for its
-  best 3 kW of shaft, the engine's torque times speed over 4; `Shafts::put`, its line's work shared among its engines): with nothing
+  best 3 kW of shaft, the engine's torque times speed over 4; `Shafts::put`, its line's work shared among its engines by the drive each gave, so on a boiler's line it pays only its own): with nothing
   on its shaft it draws its friction's few kW, a dynamo on 151 W of shaft some 15 kW. The rock is an 8 m
   cube at the bore's foot whose heat capacity is the stone's (data/thermal.toml) over `interior::LIGHT`; every joule drawn is
   kept in `taken` per cube and the rock is its rest heat less taken over that capacity: heat conserved. Under 250 C the draw
-  halves in about 4.7 in-game days at full draw, more above (the flat part first). Taken is saved beside the world
-  (`<save>.works`), the smallest store: one f64 per worked cube.
-- The rock around warms a worked cube back by conduction, once a second: the cube as a sphere of its volume in rock without end
+  halves in about 4.7 in-game days at full draw, more above (the flat part first). Taken is in the save (a tail flagged in
+  `rigid.next`, with the liquefiers' tanks) and in the state's hash: one f64 per worked cube.
+- The rock around warms a worked cube back by conduction, once a second over the world's seconds since the last (a time warp's
+  many; the bore and the well's draw go by real seconds, as the power's machines): the cube as a sphere of its volume in rock without end
   (4 pi k r, the rock class's 2.0 W/(m K) of data/thermal.toml, basalt and granite's range), sped by `HEAT_PACE` as every block's
   heat. Left alone, a cube gets half its loss back in about 12.7 in-game days.
 Alternatives rejected: a well that warms the world's live heat field (blocks off the near zone have none); a fade by a clock
 (not conserved).
 - Its panel's half-life is the days until it gives half of what it draws now, drawing that while the rock allows and the rock
-  around warming it back (`instruments::half_days`, stepped a tenth of an hour at a time); "steady" when the warming back holds
+  around warming it back (`instruments::half_days`, stepped an hour at a time, 120 days at most); "steady" when the warming back holds
   the rock where it still gives half or more.
 Open: the bore is one column of casing.
 
@@ -2274,11 +2275,14 @@ boil off when warm, for cold and for the Space age's oxidiser. Decision:
 - `air liquefier` (1204) is a `use` row of 20 kW. At full power it liquefies 0.2 m3 of liquid air a minute, a play amount (about
   a hundred times real for the power), split by the body's air's mole fractions into `liquid nitrogen`, `liquid oxygen` and `liquid
   argon` (data/fluids.toml: 808, 1141, 1395 kg/m3; boiling -195.8, -183.0, -185.8 C; heats of vaporisation), held in three
-  tanks of four buckets (saved in `.works`); full tanks stop it and it draws nothing. Their mass leaves the body's `Atmos`.
+  tanks of four buckets (in the save; a tank whose liquefier is gone is dropped on load); full tanks stop it and it draws nothing.
+  Their mass leaves the body's `Atmos`, no more than it holds, and the tanks get only what it took.
 - A right click with an empty bucket fills it from its fullest tank at the liquid's boiling point (the bucket's fluid payload,
-  ADR 0494); otherwise its panel. A bucket boils off by its heat leak (2 W per K over the felt air or the chest's, the heat at world
-  pace over the liquid's latent heat): in warm air in under a day; the boiled gas goes back into the air. In a `fridge` a
-  liquid nitrogen bucket takes the fridge's 50 W leak (shared among the buckets there) and the fridge draws nothing while one is in.
+  ADR 0494); otherwise its panel. A bucket boils off by its heat leak (2 W per K over the felt air where it is, the heat at world
+  pace over the liquid's latent heat), by one rule wherever a stack lives (a hand, a chest, a pile, a furnace, a loose stack on a
+  belt or a death's), only holders with one looked at: in warm air in under a day; the boiled gas goes back into the body's air, or
+  on a body without air is lost to space, counted. In a `fridge` the liquid nitrogen buckets share its 50 W leak, what else is in
+  it stays as cold as them, and the fridge draws nothing while one is in (oxygen or argon alone: they share the leak, it draws).
 - The journal's `liquid oxygen` entry in the Space age is pointed at by rocket propellant.
 Alternatives rejected: liquids taken from the coarse air grid (it keeps no gases by kind); a fixed boil-off clock (not by heat).
 Open: pipes carry no cryogenic fluid; a poured liquid does not boil; no quench yet; liquid argon has no use yet.

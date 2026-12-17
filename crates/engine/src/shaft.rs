@@ -286,6 +286,15 @@ impl Ledger {
     }
 }
 
+/// Each part's drive at `omega`, N m at the line's speed (its torque times its ratio): a wheel's or an engine's, none for the rest.
+pub fn drives(omega: f64, parts: &[(&Part, Now, f64)]) -> Vec<f64> {
+    parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
+        (_, Now::Wheel { v, depth }) => p.torque(omega * r, *v, *depth),
+        (Kind::Engine { torque, speed }, Now::Engine { steam }) => torque * steam.clamp(0.0, 1.0) * (1.0 - omega * r / speed).max(0.0),
+        _ => 0.0,
+    }).collect()
+}
+
 /// One network's step of `dt` s from `omega` rad/s: its parts, what each is now and its ratio to the network's speed (`parts`; all 0,
 /// jammed, it stands). The wheels' torque at
 /// this speed, less the working loads' and the friction (which hold it still while the wheels give less), over the
@@ -296,11 +305,7 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
     if parts.is_empty() || !(inertia > 0.0) {
         return (0.0, Ledger::default());
     }
-    let drive: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
-        (_, Now::Wheel { v, depth }) => p.torque(omega * r, *v, *depth),
-        (Kind::Engine { torque, speed }, Now::Engine { steam }) => torque * steam.clamp(0.0, 1.0) * (1.0 - omega * r / speed).max(0.0),
-        _ => 0.0,
-    }).sum();
+    let drive: f64 = drives(omega, parts).iter().sum();
     let load: f64 = parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
         (Kind::Load { torque, speed, follows }, Now::Load { share }) => share.clamp(0.0, 1.0) * if follows { torque * (omega * r / speed).min(1.0) } else { torque },
         _ => 0.0,

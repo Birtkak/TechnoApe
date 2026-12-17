@@ -7,11 +7,9 @@ use engine::liquid::U;
 use glam::IVec3;
 
 /// How deep a drill head bores at most, m, and the seconds a metre takes at its full rate (taste: 512 m in some 13 minutes).
-pub(super) const DEEPEST: i32 = 512;
+pub(super) const DEEPEST: i32 = ins::DEEPEST;
 const BORE_S: f32 = 1.5;
 
-/// What `<save>.works` holds: the heat each cube of rock has lost to wells, J, and each liquefier's tanks, units.
-pub(super) type WorksFile = (Vec<(PileKey, f64)>, Vec<(PileKey, [f64; 3])>);
 
 #[derive(Default)]
 pub(super) struct Instruments {
@@ -34,6 +32,10 @@ pub(super) struct Instruments {
     pub(super) boiled_off: [f64; 3],
     /// The heat the rock around has given back to worked cubes, J, ever (not saved).
     pub(super) back: f64,
+    /// The kilograms of each gas boiled off on a body with no air: lost to space, counted (not saved).
+    pub(super) to_space: [f64; 3],
+    /// The world's clock at the last step, s: a time warp's long step warms the rock and boils the buckets its whole stretch.
+    t: Option<f64>,
     /// A test's rock heat under every bore, C, in place of the world's.
     #[cfg(test)]
     pub(super) rock: Option<f64>,
@@ -68,6 +70,14 @@ fn liquids() -> [Option<u8>; 3] {
 }
 
 impl Server {
+    /// The works a save held ([draft]): the rock the wells cooled and the tanks, of the liquefiers its edits still have (`note_instruments`
+    /// first); a stale tank is dropped.
+    pub(super) fn restore_works(&mut self, edits: &[(Block, u16)], works: &crate::save::Works) {
+        self.note_instruments(edits);
+        self.ins.taken = works.0.iter().copied().collect();
+        self.ins.tanks = works.1.iter().copied().filter(|(k, _)| self.ins.at.get(k).is_some_and(|m| is_liquefier(*m))).collect();
+    }
+
     /// The instruments the edits put down or took away (`changed`, or a save's edits): a liquefier taken away lets what it held boil back
     /// into the air.
     pub(super) fn note_instruments(&mut self, changed: &[(Block, u16)]) {
@@ -92,8 +102,10 @@ impl Server {
     fn boil_back(&mut self, body: u16, s: usize, units: f64) {
         let Some(kind) = liquids()[s] else { return };
         let kg = units / U as f64 * engine::fluids::FLUIDS.now().get(kind).density as f64;
-        if let Some(a) = self.atmos_mut(body as usize) {
-            a.add(s, kg);
+        // (a body with no air: lost to space, counted)
+        match self.atmos_mut(body as usize) {
+            Some(a) => a.add(s, kg),
+            None => self.ins.to_space[s] += kg,
         }
         self.ins.boiled_off[s] += kg;
     }
@@ -151,9 +163,15 @@ impl Server {
         if self.tick % TICK_HZ as u64 != 0 || (self.ins.at.is_empty() && self.ins.tanks.is_empty() && self.ins.taken.is_empty()) && !self.cold_anywhere() {
             return;
         }
-        // the rock around warms each worked cube back by conduction
+        // the world's seconds since the last step (a time warp's many), and the real seconds of machines' work in it: as the power's
+        // `real`, a warp does not hurry the machines
+        let now = self.world.time;
+        let dt = self.ins.t.map_or(1.0, |t| (now - t).max(0.0));
+        self.ins.t = Some(now);
+        let work_s = TICK_HZ as f64 * self.dt;
+        // the rock around warms each worked cube back by conduction, over the world's time
         for t in self.ins.taken.values_mut() {
-            let now = ins::recovered(*t, 1.0);
+            let now = ins::recovered(*t, dt);
             self.ins.back += *t - now;
             *t = now;
         }
@@ -180,7 +198,7 @@ impl Server {
                         continue;
                     }
                     let secs = self.ins.secs.entry(k).or_default();
-                    *secs += rate;
+                    *secs += rate * work_s as f32;
                     if *secs >= BORE_S {
                         *secs = 0.0;
                         let c = Block { pos: b.pos - IVec3::Z * (self.bore(b) + 1), ..b };
@@ -197,7 +215,7 @@ impl Server {
                     let best = engine::shaft::SHAFTS.of(m).map_or(1.0, |p| match p.kind { engine::shaft::Kind::Engine { torque, speed } => torque * speed / 4.0, _ => 1.0 });
                     let want = (ins::FULL_W * self.shafts.put.get(&k).copied().unwrap_or(0.0) / best).min(q);
                     // water by pipe on its faces, what boils at that heat (`pipes::BOILS` units a second at 300 kW)
-                    let need = (super::pipes::BOILS as f64 * want / ins::FULL_W).round() as i64;
+                    let need = (super::pipes::BOILS as f64 * want / ins::FULL_W * work_s).round() as i64;
                     let mut took = 0;
                     for d in super::pipes::FACES {
                         let c = Block { pos: b.pos + d, ..b };
@@ -212,7 +230,7 @@ impl Server {
                     let used = want * water;
                     if used > 0.0 {
                         let cube = self.bottom(b, depth).2;
-                        *self.ins.taken.entry(cube).or_default() += used;
+                        *self.ins.taken.entry(cube).or_default() += used * work_s;
                     }
                     // its steam goes to the shaft and then the air, as the steel boiler's (ADR 0430)
                     self.book_steam(took);
@@ -225,64 +243,101 @@ impl Server {
                     let fluids = engine::fluids::FLUIDS.now();
                     let kinds = liquids();
                     let rho = kinds.map(|k| k.map_or(1000.0, |k| fluids.get(k).density as f64));
-                    let v = ins::split(g.mix, ins::LIQUID_A_MIN / 60.0 * share, rho);
-                    let t = self.ins.tanks.entry(k).or_default();
+                    let v = ins::split(g.mix, ins::LIQUID_A_MIN / 60.0 * share * work_s, rho);
+                    let room = self.ins.tanks.get(&k).copied().unwrap_or_default().map(|u| ins::TANK as f64 - u);
+                    // the air it liquefies leaves the planet's air: no more than that air holds, and only what it took goes in its tanks
+                    let Some(a) = self.atmos_mut(b.body as usize) else { continue };
                     let mut kg = [0.0; 3];
                     for s in 0..3 {
-                        let units = (v[s] * U as f64).min(ins::TANK as f64 - t[s]).max(0.0);
-                        t[s] += units;
-                        kg[s] = units / U as f64 * rho[s];
+                        let want = (v[s] * U as f64).min(room[s]).max(0.0) / U as f64 * rho[s];
+                        kg[s] = want.min(a.kg()[s].max(0.0));
+                        a.add(s, -kg[s]);
                     }
-                    // the air it liquefied is gone from the planet's air
-                    if let Some(a) = self.atmos_mut(b.body as usize) {
-                        for s in 0..3 {
-                            a.add(s, -kg[s]);
-                        }
+                    let t = self.ins.tanks.entry(k).or_default();
+                    for s in 0..3 {
+                        t[s] += kg[s] / rho[s] * U as f64;
+                        self.ins.liquefied[s] += kg[s];
                     }
-                    (0..3).for_each(|s| self.ins.liquefied[s] += kg[s]);
                 }
                 _ => {}
             }
         }
-        self.boil_off();
+        self.boil_off(now, dt);
     }
 
-    /// Whether any player or chest holds a bucket of a cold liquid (one that boils under 0 C).
+    /// Whether a bucket of a cold liquid (one that boils under 0 C) is anywhere a stack lives: a player's slots, a chest, a pile, a
+    /// furnace, a loose stack (on a belt, thrown, a death's).
     fn cold_anywhere(&self) -> bool {
-        self.clients.iter().flat_map(|c| c.slots.iter()).chain(self.chests.values().flatten()).any(|s| s.is_some_and(|s| cold(s).is_some()))
+        let c = |s: &Slot| s.is_some_and(|s| cold(s).is_some());
+        self.clients.iter().any(|p| p.slots.iter().any(c))
+            || self.chests.values().any(|v| v.iter().any(c))
+            || self.piles.values().any(|p| p.slots.iter().any(c))
+            || self.furnaces.values().any(|f| f.slots.iter().any(c))
+            || self.world.rigid.list.iter().any(|r| r.loose.as_ref().is_some_and(|l| cold(l.stack).is_some()))
     }
 
-    /// A second of every bucket of a cold liquid boiling off: in a player's hands and pack by the air there, in a chest by the air at it, in
-    /// a fridge by the fridge's cabinet's leak shared by its buckets of liquid nitrogen (which keep it cold: it draws nothing while it holds
-    /// them, `fridge_cold`). What boils off goes back into the air.
-    fn boil_off(&mut self) {
-        let fridge = BLOCKS.id("fridge");
-        let step = self.tick / TICK_HZ as u64;
+    /// The `dt` s of the world's clock up to `t` of every bucket of a cold liquid boiling off, by one rule wherever a stack lives: by the air
+    /// where it is (a player's, a chest's, a pile's, a furnace's, a loose stack's), and in a fridge holding liquid nitrogen by the fridge's
+    /// cabinet's leak shared by its nitrogen buckets (they keep it and the rest in it cold: it draws nothing, `fridge_cold`); in a fridge
+    /// without, at the fridge's cold. Only the holders with one are looked at. What boils off goes back into the air.
+    fn boil_off(&mut self, t: f64, dt: f64) {
+        let kinds = liquids();
+        let has = |v: &[Slot]| v.iter().any(|s| s.is_some_and(|s| cold(s).is_some()));
         let air = |s: &Server, p: DVec3| super::tick::felt_live(&s.world, s.weather.as_ref(), p).unwrap_or(engine::liquid::AMBIENT as f64);
+        let open = |at: f64| move |b: f64| ins::BUCKET_W_K * (at - b);
         let mut back: Vec<(u16, usize, f64)> = Vec::new();
         for i in 0..self.clients.len() {
-            let (pos, body) = (self.clients[i].phys.pos, self.world.block_at(self.clients[i].phys.pos).body);
-            let t = air(self, pos);
-            let mut dirty = false;
-            for s in self.clients[i].slots.iter_mut() {
-                if let Some((g, left)) = s.as_mut().and_then(|st| boil(st, step, |b| ins::BUCKET_W_K * (t - b))) {
-                    back.push((body, g, left));
-                    dirty = true;
-                }
+            if !has(&self.clients[i].slots) {
+                continue;
             }
-            self.clients[i].inv_dirty |= dirty;
+            let (pos, body) = (self.clients[i].phys.pos, self.world.block_at(self.clients[i].phys.pos).body);
+            let leak = open(air(self, pos));
+            for s in self.clients[i].slots.iter_mut().flatten() {
+                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (body, g, n)));
+            }
+            self.clients[i].inv_dirty = true;
         }
-        for k in self.chests.keys().copied().collect::<Vec<_>>() {
+        let fridge = BLOCKS.id("fridge");
+        for k in self.chests.iter().filter(|c| has(c.1)).map(|c| *c.0).collect::<Vec<_>>() {
             let b = unkey(k);
+            let all = self.chests[&k].iter().filter(|s| s.is_some_and(|s| cold(s).is_some())).count();
+            let n2 = self.chests[&k].iter().filter(|s| s.is_some_and(|s| cold(s).is_some_and(|c| Some(c.0) == kinds[0]))).count();
             let in_fridge = self.world.block(b) == fridge;
-            let n2 = liquids()[0];
-            let held = self.chests[&k].iter().filter(|s| s.is_some_and(|s| cold(s).is_some_and(|c| Some(c.0) == n2))).count().max(1) as f64;
-            let t = air(self, self.world.block_centre(b));
-            for s in self.chests.get_mut(&k).unwrap().iter_mut() {
-                let leak = |boil_c: f64| if in_fridge { ins::FRIDGE_W / held } else { ins::BUCKET_W_K * (t - boil_c) };
-                if let Some((g, left)) = s.as_mut().and_then(|st| boil(st, step, leak)) {
-                    back.push((b.body, g, left));
-                }
+            let at = air(self, self.world.block_centre(b));
+            for s in self.chests.get_mut(&k).unwrap().iter_mut().flatten() {
+                let nitrogen = cold(*s).is_some_and(|c| Some(c.0) == kinds[0]);
+                // in a fridge the cabinet's leak is shared: by the liquid nitrogen when it holds some (what else it holds stays as cold as
+                // it), else by every cold bucket in it
+                let leak = |boil_c: f64| match (in_fridge, n2 > 0) {
+                    (true, true) if nitrogen => ins::FRIDGE_W / n2 as f64,
+                    (true, true) => 0.0,
+                    (true, false) => ins::FRIDGE_W / all as f64,
+                    _ => ins::BUCKET_W_K * (at - boil_c),
+                };
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
+            }
+        }
+        for k in self.piles.iter().filter(|p| has(&p.1.slots)).map(|p| *p.0).collect::<Vec<_>>() {
+            let b = unkey(k);
+            let leak = open(air(self, self.world.block_centre(b)));
+            for s in self.piles.get_mut(&k).unwrap().slots.iter_mut().flatten() {
+                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+            }
+        }
+        // shortcut: a furnace's cold bucket boils by the air at it, not its fire's heat; by the fire when one is put in a lit one on purpose
+        for k in self.furnaces.iter().filter(|f| has(&f.1.slots)).map(|f| *f.0).collect::<Vec<_>>() {
+            let b = unkey(k);
+            let leak = open(air(self, self.world.block_centre(b)));
+            for s in self.furnaces.get_mut(&k).unwrap().slots.iter_mut().flatten() {
+                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+            }
+        }
+        let loose: Vec<usize> = (0..self.world.rigid.list.len()).filter(|&i| self.world.rigid.list[i].loose.as_ref().is_some_and(|l| cold(l.stack).is_some())).collect();
+        for i in loose {
+            let pos = self.world.rigid.list[i].pos;
+            let (leak, body) = (open(air(self, pos)), self.world.block_at(pos).body);
+            if let Some(l) = self.world.rigid.list[i].loose.as_mut() {
+                back.extend(boil(&mut l.stack, t, dt, &leak).map(|(g, n)| (body, g, n)));
             }
         }
         for (body, s, units) in back {
@@ -290,7 +345,8 @@ impl Server {
         }
     }
 
-    /// Whether the fridge at `b` holds a bucket of liquid nitrogen: it keeps it cold and the fridge draws nothing.
+    /// Whether the fridge at `b` holds a bucket of liquid nitrogen: it keeps it cold and the fridge draws nothing (liquid oxygen or argon
+    /// alone does not).
     pub(super) fn fridge_cold(&self, b: Block) -> bool {
         let n2 = liquids()[0];
         self.chests.get(&key(b)).is_some_and(|v| v.iter().any(|s| s.is_some_and(|s| cold(s).is_some_and(|c| Some(c.0) == n2))))
@@ -357,13 +413,17 @@ impl Server {
     }
 
     /// What `<save>.works` holds.
-    pub(super) fn works_file(&self) -> WorksFile {
+    pub(super) fn works_file(&self) -> crate::save::Works {
         (self.ins.taken.iter().map(|(k, j)| (*k, *j)).collect(), self.ins.tanks.iter().map(|(k, t)| (*k, *t)).collect())
     }
 }
 
 /// A bucket of a cold liquid (one of the liquefier's): its tank's index and the units it holds; None for anything else.
 fn cold(st: Stack) -> Option<(u8, usize, i64)> {
+    // (most stacks hold no fluid: asked first, so a walk over every stack is cheap)
+    if st.payload == 0 {
+        return None;
+    }
     let (kind, units, _) = ITEMS.held_fluid(st)?;
     let s = liquids().iter().position(|k| *k == Some(kind))?;
     Some((kind, s, units))
@@ -371,13 +431,13 @@ fn cold(st: Stack) -> Option<(u8, usize, i64)> {
 
 /// A second of the bucket `st` boiling off by the heat `leak` (W, of its liquid's boiling point, C) lets in: its units less what boiled,
 /// empty when none is left; returns its gas's index and the units boiled, if any.
-fn boil(st: &mut Stack, step: u64, leak: impl Fn(f64) -> f64) -> Option<(usize, f64)> {
+fn boil(st: &mut Stack, t: f64, dt: f64, leak: impl Fn(f64) -> f64) -> Option<(usize, f64)> {
     let (kind, s, units) = cold(*st)?;
     let f = engine::fluids::FLUIDS.now();
     let row = f.get(kind);
     let at = row.boil.as_ref().map_or(-190.0, |b| b.at as f64);
     let vaporise = row.heat.as_ref().map_or(200_000.0, |h| h.vaporise as f64);
-    let n = ins::boiled(units, leak(at), step, vaporise, row.density as f64);
+    let n = ins::boiled(units, leak(at), t, dt, vaporise, row.density as f64);
     if n <= 0 {
         return None;
     }

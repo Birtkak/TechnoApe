@@ -117,15 +117,71 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
     let now = s.ins.taken.values().sum::<f64>();
     let want = ins::recovered(left, engine::sky::DAY as f64);
     assert!(now < left && (now - want).abs() < 0.01 * left, "{left} J short, a day later {now} J against {want}");
-    // kept beside the save
-    let path = std::env::temp_dir().join(format!("technoape-works-{}.sav", std::process::id()));
-    Server::write_herds(&s.beside(), &path).unwrap();
-    let mut back = baked();
-    back.read_herds(&path);
-    assert_eq!(back.ins.taken, s.ins.taken);
-    for e in ["herds", "charts", "survey", "works", "atmos"] {
-        let _ = std::fs::remove_file(path.with_extension(e));
+    // under a time warp the rock warms back by the world's time, as it would have (from just after a step)
+    while s.tick % TICK_HZ as u64 != 1 {
+        s.tick();
     }
+    let now = s.ins.taken.values().sum::<f64>();
+    s.warp = 60;
+    wait(&mut s, 2.0);
+    s.warp = 1;
+    let warped = s.ins.taken.values().sum::<f64>();
+    let want = ins::recovered(now, 120.0);
+    assert!((warped - want).abs() < 1e-3 * (now - want), "two seconds at 60 times: {now} J to {warped} J against {want}");
+    // kept in the save, and in the state's hash
+    let h = s.hash();
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert!(!back.ins.taken.is_empty());
+    assert_eq!(back.ins.taken, s.ins.taken);
+    s.ins.taken.values_mut().for_each(|t| *t += 1.0);
+    assert_ne!(s.hash(), h, "the rock's heat is in the hash");
+}
+
+/// A well on a line a portable boiler drives too pays for its own share of the line's work, by the drive each gave, not half of it.
+#[test]
+fn a_well_on_a_boiler_s_line_pays_for_its_own_work() {
+    let mut s = baked();
+    s.ins.rock = Some(220.0);
+    let over = over_land(&s);
+    let mut z = 0;
+    while !BLOCKS.get(s.world.block(over(1, z - 1))).is_some_and(|d| d.solid) {
+        z -= 1;
+    }
+    let at = |x| over(x, z);
+    let side = |b: Block| Block { pos: b.pos + glam::IVec3::Y, ..b };
+    for k in 1..=12 {
+        s.world.set_block(Block { pos: at(1).pos - glam::IVec3::Z * k, ..at(1) }, BLOCKS.id("well casing"));
+    }
+    let mut line = vec![(at(1), "well head"), (side(at(1)), "pressure tank"), (at(2), "dynamo"), (at(3), "copper cable")];
+    line.extend((4..8).map(|k| (at(k), "electric lamp")));
+    put(&mut s, &line);
+    s.pipe_net();
+    let tank = side(at(1));
+    let (well, boiler) = (key(at(1)), key(at(0)));
+    let run = |s: &mut Server, secs: usize| {
+        for _ in 0..secs {
+            let have = s.pipes.net.units(tank).unwrap_or(0);
+            s.pipes.net.add(tank, engine::liquid::U - have);
+            wait(s, 1.0);
+        }
+    };
+    run(&mut s, 30);
+    let alone = s.shafts.put[&well];
+    // a portable boiler on the line's other end, fired
+    s.world.set_block(at(0), BLOCKS.id("portable boiler"));
+    let mut f = engine::furnace::Furnace { heat: 100.0, ..Default::default() };
+    f.slots[engine::furnace::IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    f.slots[engine::furnace::FUEL] = Some(Stack::new(ITEMS.named("log").unwrap(), 64));
+    s.furnaces.insert(boiler, f);
+    s.note_shafts(&[(at(0), BLOCKS.id("portable boiler"))]);
+    run(&mut s, 30);
+    let (w, b) = (s.shafts.put[&well], s.shafts.put.get(&boiler).copied().unwrap_or(0.0));
+    let Some(Ok(Panel::Well(p))) = s.panel(at(1)) else { panic!() };
+    println!("shared line: the well {w:.0} W of shaft (alone {alone:.0} W), the boiler {b:.0} W; the well draws {:.0} W of heat", p.heat);
+    // the boiler, turning near its top speed, gives little: the well pays for most of the work, by what each gave, not half each
+    let line = s.shafts.put.values().sum::<f64>();
+    assert!(b > 0.0 && (w + b - line).abs() < 1e-9 * line, "the engines' shares make the line's work");
+    assert!((w - b).abs() > 0.5 * (w + b), "the well's share of the line's work: {w} W of {} W", w + b);
 }
 
 /// The air liquefier on its power makes liquid nitrogen, oxygen and argon by the air's mix, takes their mass out of the planet's air, fills
@@ -171,8 +227,35 @@ fn an_air_liquefier_splits_the_air_and_its_liquid_boils_back() {
     let fridge = at(4, 3);
     put(&mut s, &[(fridge, "fridge")]);
     let bucket = s.clients[i].slots[hand].take().unwrap();
-    s.chests.insert(key(fridge), { let mut v = vec![None; 27]; v[0] = Some(bucket); v });
-    wait(&mut s, 3.0);
+    s.chests.insert(key(fridge), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(bucket); v });
+    // liquid oxygen with it stays as cold as it, boiling nothing
+    let fl = engine::fluids::FLUIDS.now();
+    let lox = Stack { payload: engine::items::bucket_payload(fl.kind("liquid oxygen").unwrap(), 500, -183.0), ..Stack::new(ITEMS.named("steel bucket").unwrap(), 1) };
+    s.chests.get_mut(&key(fridge)).unwrap()[1] = Some(lox);
+    wait(&mut s, 60.0);
     assert!(s.fridge_cold(fridge));
+    assert_eq!(ITEMS.held_fluid(s.chests[&key(fridge)][1].unwrap()).map(|h| h.1), Some(500), "the oxygen beside the nitrogen");
+    // liquid oxygen alone keeps no fridge cold: it draws its power
+    let other = at(5, 3);
+    put(&mut s, &[(other, "fridge")]);
+    s.chests.insert(key(other), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(lox); v });
+    assert!(!s.fridge_cold(other));
+    // a full bucket is no empty one to a sorter's filter
+    assert!(!ITEMS.alike(lox, Stack::new(ITEMS.named("steel bucket").unwrap(), 1)));
+    // a bucket in a pile on the ground boils off as one in the hand
+    let pile = at(6, 1);
+    s.piles.insert(key(pile), crate::Pile { slots: { let mut v = vec![None; engine::items::PILE_SLOTS]; v[0] = Some(lox); v }, wait: (0, 0) });
+    wait(&mut s, 60.0);
+    let left = s.piles.get(&key(pile)).and_then(|p| p.slots[0]).and_then(|st| ITEMS.held_fluid(st)).map_or(0, |h| h.1);
+    assert!(left < 500, "a pile's liquid oxygen: {left} units after a minute");
+    // the tanks are in the save; a tank whose liquefier is gone is not
+    let snap = s.snapshot();
+    assert!(!snap.works.1.is_empty());
+    let mut tanks = snap.works.1.clone();
+    tanks.push((key(at(7, 3)), [5.0; 3]));
+    let save = Save { works: (snap.works.0.clone(), tanks), ..snap };
+    let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.ins.tanks.keys().copied().collect::<Vec<_>>(), vec![key(at(3, 3))]);
+    assert_eq!(back.ins.tanks[&key(at(3, 3))], s.ins.tanks[&key(at(3, 3))]);
     let _ = c;
 }
