@@ -34,14 +34,15 @@ pub const CRAFT: usize = 9;
 /// cells, the two armour's (ADR 0479: a chest plate over the shirt, leggings over the trousers; the cap's and the boots' slots take a
 /// helmet or armoured boots alike) after the offhand. A slot takes only an item whose `wear` names its part.
 pub const WEAR_AT: usize = CRAFT_AT + CRAFT;
-pub const WEAR: [&str; 6] = ["head", "chest", "legs", "feet", "chest armour", "legs armour"];
+pub const WEAR: [&str; 8] = ["head", "chest", "legs", "feet", "chest armour", "legs armour", "head armour", "feet armour"];
 /// The offhand (bugs/2026-11-30_18-41-54, ADR 0321): the second thing held, in the left hand, after the clothes;
 /// it takes any item.
 pub const OFFHAND: usize = WEAR_AT + 4;
-/// The armour's two slots (ADR 0479), after the offhand so a save of before keeps its offhand where it was.
+/// The armour's four slots (ADR 0479, 0481: chest, legs, then head and feet, in `WEAR`'s order), after the offhand so a save of before
+/// keeps its offhand where it was.
 pub const ARMOUR_AT: usize = OFFHAND + 1;
 /// Every slot a player has.
-pub const SLOTS: usize = ARMOUR_AT + 2;
+pub const SLOTS: usize = ARMOUR_AT + 4;
 
 /// The slot of `WEAR`'s part k.
 pub const fn wear_slot(k: usize) -> usize {
@@ -199,7 +200,8 @@ pub fn steam_worn(slots: &[Slot]) -> Option<(Steam, f64)> {
 /// then steam gear on its back; 0 none.
 pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
     let at = |k: usize| slots.get(k).copied().flatten().map_or(0, |s| s.item);
-    let over = |k: usize| [k + 3].into_iter().filter(|_| (1..3).contains(&k)).map(|a| at(wear_slot(a))).find(|i| *i != 0).unwrap_or(at(wear_slot(k)));
+    // (part k's armour: the head's, chest's, legs' and feet's in `WEAR`)
+    let over = |k: usize| Some(at(wear_slot([6, 4, 5, 7][k]))).filter(|i| *i != 0).unwrap_or(at(wear_slot(k)));
     std::array::from_fn(|k| if k < 4 { over(k) } else if steam_worn(slots).is_some() { at(WORN) } else { 0 })
 }
 
@@ -1351,7 +1353,7 @@ mod tests {
             s[k] = Some(Stack::new(ITEMS.named(n).unwrap(), 1));
         }
         assert_eq!(armour(&s), 0.0, "carried, it keeps nothing off");
-        (0..4).for_each(|k| s.swap(k, wear_slot([0, 4, 5, 3][k])));
+        (0..4).for_each(|k| s.swap(k, wear_slot([6, 4, 5, 7][k])));
         assert!(ape_fits(&s) && (0.30..0.36).contains(&armour(&s)), "{}", armour(&s));
         // a hundred bites of 2: a third off with the set, and a helmet alone its 7 %
         let hundred = |s: &[Slot]| {
@@ -1359,12 +1361,12 @@ mod tests {
             (0..100).map(|_| armoured(s, 2, &mut kept) as u32).sum::<u32>()
         };
         assert_eq!(hundred(&s), 134);
-        [4, 5, 3].iter().for_each(|&k| s[wear_slot(k)] = None);
+        [4, 5, 7].iter().for_each(|&k| s[wear_slot(k)] = None);
         assert_eq!(hundred(&s), 186);
         // ADR 0480: iron's set keeps off 45 %, steel's 55 %, each piece more than copper's
         for (set, all) in [("iron", 0.45), ("steel", 0.55)] {
             let mut t = ape();
-            for (k, n) in [(0, "helmet"), (4, "chestplate"), (5, "leggings"), (3, "boots")] {
+            for (k, n) in [(6, "helmet"), (4, "chestplate"), (5, "leggings"), (7, "boots")] {
                 let n = format!("{set} {n}");
                 t[wear_slot(k)] = Some(Stack::new(ITEMS.named(&n).unwrap(), 1));
                 let copper = ITEMS.get(ITEMS.named(&n.replace(set, "copper")).unwrap()).unwrap().armour;
@@ -1419,26 +1421,27 @@ mod tests {
         assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects() == Some(24.0));
     }
 
-    /// ADR 0479: a chest plate and leggings go in the armour's own slots, over a shirt and trousers, never in theirs; a helmet in the cap's.
+    /// ADR 0479, 0481: armour goes in its own four slots, over the cap, shirt, trousers and boots, never in theirs.
     /// Copper keeps far less cold off than the cloth under it; seen, the armour hides what it is worn over.
     #[test]
     fn armour_goes_over_clothes_in_its_own_slots() {
         let it = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("{n}"));
         let one = |n: &str| Some(Stack::new(it(n), 1));
         let mut s = ape();
-        (s[WEAR_AT + 1], s[WEAR_AT + 2], s[ARMOUR_AT], s[ARMOUR_AT + 1], s[WEAR_AT]) = (one("leather chestpiece"), one("leather pants"), one("copper chestplate"), one("copper leggings"), one("copper helmet"));
+        (s[WEAR_AT], s[WEAR_AT + 1], s[WEAR_AT + 2], s[WEAR_AT + 3]) = (one("leather cap"), one("leather chestpiece"), one("leather pants"), one("leather boots"));
+        (s[ARMOUR_AT], s[ARMOUR_AT + 1], s[ARMOUR_AT + 2], s[ARMOUR_AT + 3]) = (one("copper chestplate"), one("copper leggings"), one("copper helmet"), one("copper boots"));
         assert!(ape_fits(&s));
-        assert_eq!((worn_at(it("copper chestplate")), worn_at(it("copper leggings")), worn_at(it("fibre shirt"))), (Some(ARMOUR_AT), Some(ARMOUR_AT + 1), Some(WEAR_AT + 1)));
-        for (k, n) in [(WEAR_AT + 1, "copper chestplate"), (ARMOUR_AT, "fibre shirt"), (ARMOUR_AT + 1, "copper chestplate")] {
+        assert_eq!(["copper chestplate", "copper leggings", "copper helmet", "steel boots", "fibre shirt"].map(|n| worn_at(it(n))), [ARMOUR_AT, ARMOUR_AT + 1, ARMOUR_AT + 2, ARMOUR_AT + 3, WEAR_AT + 1].map(Some));
+        for (k, n) in [(WEAR_AT + 1, "copper chestplate"), (ARMOUR_AT, "fibre shirt"), (ARMOUR_AT + 1, "copper chestplate"), (WEAR_AT, "iron helmet"), (ARMOUR_AT + 3, "leather boots")] {
             let mut t = s.clone();
             t[k] = one(n);
             assert!(!ape_fits(&t), "{n} in slot {k}");
         }
         let w = |n: &str| ITEMS.get(it(n)).unwrap().warmth;
         assert!(w("copper chestplate") * 4.0 <= w("leather chestpiece") && w("copper leggings") * 4.0 <= w("leather pants") && w("copper helmet") * 2.0 <= w("leather cap"));
-        assert_eq!(seen_worn(&s)[..3], [it("copper helmet"), it("copper chestplate"), it("copper leggings")]);
-        s[ARMOUR_AT] = None;
-        assert_eq!(seen_worn(&s)[1], it("leather chestpiece"));
+        assert_eq!(seen_worn(&s)[..4], [it("copper helmet"), it("copper chestplate"), it("copper leggings"), it("copper boots")]);
+        (s[ARMOUR_AT], s[ARMOUR_AT + 2]) = (None, None);
+        assert_eq!(seen_worn(&s)[..2], [it("leather cap"), it("leather chestpiece")]);
     }
 
     #[test]

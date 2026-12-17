@@ -361,15 +361,19 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         &[("shin_l", 0.0, 0.45), ("shin_r", 0.0, 0.45)],
     ];
     let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
+    // (which of them are trims, not shells: their planes kept apart by a step of their own)
+    let mut trimmed: Vec<std::ops::Range<usize>> = Vec::new();
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
         let metal = ["copper ", "iron ", "steel "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [[206, 116, 66], [124, 122, 120], [166, 174, 184]][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], [140, 148, 160]][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
+            // (counted as trims: as shells its boxes, after every other, drifted off the back)
+            let from = add.len();
             let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
             let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
             let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
@@ -394,16 +398,20 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             }
             if jet {
                 put(mid - 5.6, 17.6, z - 4.2, [11, 1, 1], 4);
-                put(mid - 1.5, 6.0, z - 5.0, [3, 5, 5], 5);
+                // (a hair off the middle: square on it, its side met a mandrill's tail in one plane)
+                put(mid - 1.43, 6.0, z - 5.0, [3, 5, 5], 5);
             }
-            put(mid - 5.0, 3.3, z - 0.3, [10, 10, 1], 5);
+            // (9 high and a little further back: at 10, and 0.3 back, it met an orangutan's back and its shirt in one plane)
+            put(mid - 5.0, 3.3, z - 0.42, [10, 9, 1], 5);
+            trimmed.push(from..add.len());
             continue;
         }
         for &(name, lo, hi) in COVER[k] {
             let Some(pi) = model.parts.iter().position(|p| p.name == name) else { continue };
-            // a cap only over the boxes that reach the head's top: not the muzzle, not the ears
-            let top = model.parts[pi].boxes.iter().map(|b| b.at[1] + b.size[1] as f32).fold(f32::MIN, f32::max);
-            for b in model.parts[pi].boxes.iter().filter(|b| k != 0 || b.at[1] + b.size[1] as f32 >= top - 1.0) {
+            // a cap only over the boxes that reach the head's own (its first box's) top: not the muzzle, not the ears; a
+            // gorilla's crest above it as well as the head (only the crest's, it floated over it)
+            let top = model.parts[pi].boxes.first().map_or(f32::MIN, |b| b.at[1] + b.size[1] as f32);
+            for b in model.parts[pi].boxes.iter().filter(|b| k != 0 || b.at[1] + b.size[1] as f32 >= top - 0.5) {
                 // a part of a turned box would turn about another middle: whole, or not at all
                 let (lo, hi) = if b.turn != [0.0; 3] { (0.0, 1.0) } else { (lo, hi) };
                 let sy = b.size[1] as f32;
@@ -416,14 +424,59 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
                 add.push((pi, engine::models::Bx { at, size, turn: b.turn, uv: [0, 0] }, cloth, stuff));
             }
         }
+        let from = add.len();
+        trims(&model, k, stuff, cloth, &mut add);
+        trimmed.push(from..add.len());
     }
     if add.is_empty() {
         return None;
     }
     // pieces flush with each other (the upper arms and the chest, the two thighs) would share their planes and flicker:
-    // each a hair off the last, under a third of a pixel in all
-    for (k, (_, b, _, _)) in add.iter_mut().enumerate() {
-        b.at = b.at.map(|v| v + (k + 1) as f32 * 0.013);
+    // each shell a hair further out than the last, counted over the whole outfit (a shirt's meets the trousers'); the trims (a
+    // left and a right knee plate meet) a hair the other way, counted afresh for each piece, so none meets a shell. Neither
+    // goes past a sixth of a pixel: counted over every box, a full set and a jetpack drifted half a pixel off the body
+    let mut shells = 0;
+    for (j, (_, b, _, _)) in add.iter_mut().enumerate() {
+        let off = match trimmed.iter().find(|r| r.contains(&j)) {
+            Some(r) => -0.012 * (j - r.start + 1) as f32,
+            None => {
+                shells += 1;
+                shells as f32 * 0.0117
+            }
+        };
+        b.at = b.at.map(|v| v + off);
+    }
+    // and what still meets another face of its part in one plane by chance (a jetpack's band and a mandrill's shirt), a
+    // hair further on that axis, a few rounds at most
+    for _ in 0..4 {
+        let mut moved = false;
+        for j in 0..add.len() {
+            let (pi, bj) = (add[j].0, add[j].1.clone());
+            if bj.turn != [0.0; 3] {
+                continue;
+            }
+            let span = |b: &engine::models::Bx| (b.at, std::array::from_fn::<f32, 3, _>(|i| b.at[i] + b.size[i] as f32));
+            let (lo, hi) = span(&bj);
+            let others = model.parts[pi].boxes.iter().chain(add[..j].iter().filter(|a| a.0 == pi).map(|a| &a.1)).filter(|b| b.turn == [0.0; 3]);
+            let mut nudge = [0.0f32; 3];
+            for o in others {
+                let (ol, oh) = span(o);
+                for ax in 0..3 {
+                    let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
+                    let over = (hi[u].min(oh[u]) - lo[u].max(ol[u])).min(hi[v].min(oh[v]) - lo[v].max(ol[v]));
+                    if over > 0.05 && ((lo[ax] - ol[ax]).abs() < 0.01 || (hi[ax] - oh[ax]).abs() < 0.01) {
+                        nudge[ax] = 0.023;
+                    }
+                }
+            }
+            if nudge != [0.0; 3] {
+                add[j].1.at = std::array::from_fn(|i| add[j].1.at[i] + nudge[i]);
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
     }
     // each new box's net in a strip of its own under the look's painting
     let w = paint.w.max(add.iter().map(|(_, b, _, _)| 2 * (b.size[0] + b.size[2])).max().unwrap_or(0));
@@ -440,22 +493,25 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let (nw, nh) = (2 * (b.size[0] + b.size[2]), b.size[2] + b.size[1]);
         for y in 0..nh {
             for x in 0..nw {
-                // fibre woven, every third row darker and a checker of light; leather mottled, its edges stitched; copper in
-                // plates four rows high, the light on each one's upper edge, a rivet at every fourth pixel under it
                 let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
-                let row = y.saturating_sub(b.size[2]) % 4;
-                let k = if stuff == 2 {
-                    0.9 + n as f32 * 0.02 + [0.22, if x % 4 == 1 { 0.3 } else { 0.0 }, -0.04, -0.3][row as usize]
-                } else if stuff > 2 {
-                    // sheet metal, a darker seam near each end
-                    let y = y.saturating_sub(b.size[2]);
-                    0.92 + n as f32 * 0.025 - if y == 2 || y + 3 == b.size[1] { 0.25 } else { 0.0 } + if y == 0 { 0.15 } else { 0.0 }
-                } else if stuff == 1 {
-                    0.86 + n as f32 * 0.04 - if y == b.size[2] || y + 1 == nh { 0.25 } else { 0.0 }
+                // which face of the box's net this pixel is on, and where on it: the top strip as the top face, the sides below
+                let (sx, sy, sz) = (b.size[0], b.size[1], b.size[2]);
+                let (fx, fw, fy, fh) = if y < sz {
+                    (x.checked_sub(sz).filter(|v| *v < sx).unwrap_or(0), sx, y, sz)
                 } else {
-                    1.0 - if y % 3 == 2 { 0.18 } else { 0.0 } + if (x + y) % 2 == 0 { 0.05 } else { -0.05 }
+                    let fx = [(0, sz), (sz, sx), (sz + sx, sz), (2 * sz + sx, sx)].iter().find(|(o, w)| x >= *o && x < o + w).map_or((0, 1), |(o, w)| (x - o, *w));
+                    (fx.0, fx.1, y - sz, sy)
                 };
-                let c = cloth.map(|c| (c as f32 * k).clamp(0.0, 255.0) as u8);
+                // the face: the top strip's top and bottom, then the four sides (two of them front and back)
+                let face = if y >= sz { 2 + usize::from(fx_side(x, sz, sx) % 2 == 1) } else if (sz..sz + sx).contains(&x) { 0 } else { 1 };
+                let c = if stuff > 2 && stuff < 6 {
+                    // steam gear: sheet metal, a darker seam near each end
+                    let y = y.saturating_sub(b.size[2]);
+                    let k = 0.92 + n as f32 * 0.025 - if y == 2 || y + 3 == b.size[1] { 0.25 } else { 0.0 } + if y == 0 { 0.15 } else { 0.0 };
+                    cloth.map(|c| (c as f32 * k).clamp(0.0, 255.0) as u8)
+                } else {
+                    worn_px(stuff, cloth, face, fx, fw, fy, fh, n)
+                };
                 px[((v + y) * w + x) as usize] = [c[0], c[1], c[2], 255];
             }
         }
@@ -467,6 +523,251 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     l.scale = base.scale;
     l.pictures = pictures(&l, Some(&painting));
     Some(l)
+}
+
+/// Which side of a box's net column `x` is on (0 to 3), its depth `sz` and width `sx`.
+fn fx_side(x: u32, sz: u32, sx: u32) -> u32 {
+    [(0, sz), (sz, sx), (sz + sx, sz), (2 * sz + sx, sx)].iter().position(|(o, w)| x >= *o && x < o + w).unwrap_or(0) as u32
+}
+
+// what a trim is made of (`dress`'s `stuff` past the steam gear's 3 to 5): a dark leather strap, brass, the piece's metal
+// polished, plaited cord
+const STRAP: usize = 6;
+/// Worn copper's colour.
+const COPPER: [u8; 3] = [180, 108, 72];
+const BRASS: usize = 7;
+const TRIM: usize = 8;
+const CORD: usize = 9;
+
+/// The parts that make a worn piece more than a skin (the developer, 2026-12-17: the painted skins "look cheap"): for wear
+/// `k` (head, chest, legs, feet) of `stuff` (0 fibre, 1 leather, 2 metal in `cloth`), boxes on the look's parts in their own
+/// frame: armour's collar, belt and buckle, breast ridge, shoulder plates, thigh and knee plates, brim, crest and toe caps;
+/// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts (`tools/paint_figures.py`).
+fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
+    use engine::models::Bx;
+    // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
+    let heavy = stuff == 2 && cloth != COPPER;
+    let (strap, brass, cord) = ([70, 44, 28], [200, 150, 58], [168, 140, 92]);
+    // a part's box (its first, its lowest, or round all its unturned ones) as its least and most corner: every trim is sized
+    // from it, so a gorilla's belt goes round a gorilla
+    #[derive(Clone, Copy)]
+    struct A {
+        pi: usize,
+        lo: [f32; 3],
+        hi: [f32; 3],
+    }
+    impl A {
+        fn mid(&self, i: usize) -> f32 {
+            (self.lo[i] + self.hi[i]) / 2.0
+        }
+        fn len(&self, i: usize) -> f32 {
+            self.hi[i] - self.lo[i]
+        }
+    }
+    let part = |name: &str, pick: u8| -> Option<A> {
+        let pi = model.parts.iter().position(|p| p.name == name)?;
+        let bs: Vec<&Bx> = model.parts[pi].boxes.iter().filter(|b| b.turn == [0.0; 3]).collect();
+        let span = |b: &Bx| (b.at, std::array::from_fn(|i| b.at[i] + b.size[i] as f32));
+        let (lo, hi) = match pick {
+            0 => span(bs.first()?),
+            1 => span(bs.iter().min_by(|a, b| a.at[1].total_cmp(&b.at[1]))?),
+            _ => bs.iter().map(|b| span(b)).reduce(|a, b| (std::array::from_fn(|i| a.0[i].min(b.0[i])), std::array::from_fn(|i| a.1[i].max(b.1[i]))))?,
+        };
+        Some(A { pi, lo, hi })
+    };
+    type Out = Vec<(usize, Bx, [u8; 3], usize)>;
+    fn put(o: &mut Out, a: A, at: [f32; 3], size: [f32; 3], c: [u8; 3], s: usize) {
+        let size = size.map(|v| v.round().max(1.0) as u32);
+        o.push((a.pi, Bx { at, size, turn: [0.0; 3], uv: [0, 0] }, c, s));
+    }
+    // a band round `a` from height y, t high, m out from its box on every side (the shells are 1 out)
+    fn wrap(o: &mut Out, a: A, y: f32, t: f32, m: f32, c: [u8; 3], s: usize) {
+        let (w, d) = ((a.len(0) + 2.0 * m).round(), (a.len(2) + 2.0 * m).round());
+        put(o, a, [a.mid(0) - w / 2.0, y, a.mid(2) - d / 2.0], [w, t, d], c, s);
+    }
+    let o = add;
+    // the boxes' fronts face +z
+    match (k, stuff) {
+        (0, _) => {
+            let (Some(h), Some(all)) = (part("head", 0), part("head", 2)) else { return };
+            let brim = h.lo[1] + (h.len(1) * 0.66).round() - 0.5;
+            if stuff == 2 {
+                wrap(o, h, brim, 1.0, 1.5, cloth, TRIM);
+                put(o, h, [h.mid(0) - 1.0, all.hi[1] + 0.7, h.mid(2) - (h.len(2) + 1.0) / 2.0], [2.0, 1.0, h.len(2) + 1.0], cloth, TRIM);
+                if heavy {
+                    wrap(o, h, brim + 1.1, 1.0, 1.65, cloth, TRIM);
+                }
+            } else {
+                let w = (h.len(0) * 0.8).round();
+                put(o, h, [h.mid(0) - w / 2.0, brim, h.hi[2] - 2.0], [w, 1.0, 5.0], cloth, stuff);
+                if stuff == 1 {
+                    wrap(o, h, brim + 0.7, 1.0, 1.2, strap, STRAP);
+                }
+            }
+        }
+        (1, _) => {
+            let (Some(b), Some(all)) = (part("body", 0), part("body", 2)) else { return };
+            let (cx, cz) = (b.mid(0), b.mid(2));
+            // round every body box at the hips (an orangutan's belly too, not a mandrill's tail higher up); a quarter pixel
+            // forward: square on the hips, its back met the trousers' in one plane
+            let hips = model.parts[b.pi].boxes.iter().filter(|x| x.turn == [0.0; 3] && x.at[1] <= b.lo[1] + 0.5 && x.at[1] + x.size[1] as f32 >= b.lo[1] + 0.5);
+            let hips = hips.fold(b, |a, x| A { pi: a.pi, lo: std::array::from_fn(|i| a.lo[i].min(x.at[i])), hi: std::array::from_fn(|i| a.hi[i].max(x.at[i] + x.size[i] as f32)) });
+            let belt = |o: &mut Out| {
+                let mut b2 = hips;
+                b2.lo[2] += 0.25;
+                b2.hi[2] += 0.25;
+                wrap(o, b2, b.lo[1] - 0.6, 2.0, 1.4, strap, STRAP);
+                put(o, b, [hips.mid(0) - 1.5, b.lo[1] - 0.9, hips.hi[2] + 1.35], [3.0, 3.0, 1.0], brass, BRASS);
+            };
+            // a ridge, a belly plate or laces down the front only where no box (an orangutan's belly and chest) stands out of it
+            let flat = all.hi[2] <= b.hi[2] + 0.5;
+            if stuff == 2 {
+                let w = (b.len(0) * 0.75).round();
+                put(o, b, [cx - w / 2.0, all.hi[1] - 0.4, cz - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], cloth, TRIM);
+                belt(o);
+                if flat {
+                    put(o, b, [cx - 0.5, b.lo[1] + b.len(1) * 0.2, b.hi[2] + 0.9], [1.0, b.len(1) * 0.7, 1.0], cloth, TRIM);
+                }
+                if heavy && flat {
+                    put(o, b, [b.lo[0], b.lo[1] + 1.6, b.hi[2] + 0.8], [b.len(0), b.len(1) * 0.35, 1.0], cloth, 2);
+                }
+                for arm in ["arm_l", "arm_r"] {
+                    let Some(a) = part(arm, 2) else { continue };
+                    let grow = if heavy { 5.0 } else { 4.0 };
+                    let (w, d) = ((a.len(0) + grow).round(), (a.len(2) + grow).round());
+                    let at = |w: f32, y: f32, d: f32| [a.mid(0) - w / 2.0, y, a.mid(2) - d / 2.0];
+                    put(o, a, at(w, a.hi[1] - 1.4, d), [w, 3.0, d], cloth, TRIM);
+                    put(o, a, at(w - 1.0, a.hi[1] - 3.4, d - 1.0), [w - 1.0, 2.0, d - 1.0], cloth, 2);
+                    if heavy {
+                        put(o, a, at(w - 2.0, a.hi[1] - 5.2, d - 2.0), [w - 2.0, 2.0, d - 2.0], cloth, 2);
+                    }
+                    put(o, a, [a.mid(0) - 0.5, a.hi[1] - 0.4, a.mid(2) + d / 2.0], [1.0; 3], brass, BRASS);
+                }
+            } else if stuff == 1 {
+                let w = (b.len(0) * 0.65).round();
+                put(o, b, [cx - w / 2.0, all.hi[1] - 0.6, cz - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], cloth, 1);
+                belt(o);
+                if flat {
+                    put(o, b, [cx - 1.0, b.lo[1] + b.len(1) * 0.45, b.hi[2] + 1.1], [2.0, b.len(1) * 0.5, 1.0], cord, CORD);
+                }
+                for arm in ["arm_l", "arm_r"] {
+                    let Some(a) = part(arm, 2) else { continue };
+                    wrap(o, a, a.hi[1] - 1.4, 2.0, 1.5, cloth, 1);
+                }
+            } else {
+                let w = (b.len(0) * 0.65).round();
+                put(o, b, [cx - w / 2.0, all.hi[1] - 0.6, cz - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], cord, CORD);
+                wrap(o, b, b.lo[1] + 1.4, 1.0, 1.4, cord, CORD);
+            }
+        }
+        (2, _) => {
+            for (leg, shin) in [("leg_l", "shin_l"), ("leg_r", "shin_r")] {
+                let (Some(l), Some(s)) = (part(leg, 0), part(shin, 0)) else { continue };
+                if stuff == 2 {
+                    let w = (l.len(0) + 1.0).round();
+                    put(o, l, [l.mid(0) - w / 2.0, l.lo[1] - 1.6, l.hi[2] + 0.9], [w, 6.0, 1.0], cloth, TRIM);
+                    if heavy {
+                        // (the right's a shade further in: between a gorilla's close legs the two inner plates met in a plane)
+                        let e = if leg == "leg_r" { 0.15 } else { 0.0 };
+                        put(o, l, [l.lo[0] - 1.63 + e, l.lo[1] - 1.2, l.lo[2]], [1.0, 5.0, l.len(2)], cloth, TRIM);
+                        put(o, l, [l.hi[0] + 0.63 - e, l.lo[1] - 1.2, l.lo[2]], [1.0, 5.0, l.len(2)], cloth, TRIM);
+                    }
+                    put(o, s, [s.lo[0], s.hi[1] - 3.8, s.hi[2] + 1.1], [s.len(0), 3.0, 1.0], cloth, TRIM);
+                    put(o, s, [s.mid(0) - 0.5, s.hi[1] - 2.8, s.hi[2] + 2.1], [1.0; 3], brass, BRASS);
+                } else {
+                    if stuff == 1 {
+                        put(o, s, [s.lo[0] + 0.5, s.hi[1] - 2.6, s.hi[2] + 1.1], [s.len(0) - 1.0, 3.0, 1.0], strap, STRAP);
+                    }
+                    let (c, m) = if stuff == 1 { (cloth, 1) } else { (cord, CORD) };
+                    wrap(o, s, s.lo[1] + (s.len(1) * 0.45).round() - 0.4, 1.0, 1.4, c, m);
+                }
+            }
+        }
+        (3, _) => {
+            for shin in ["shin_l", "shin_r"] {
+                let (Some(s), Some(f)) = (part(shin, 0), part(shin, 1)) else { continue };
+                let top = s.lo[1] + (s.len(1) * 0.45).round() - 0.6;
+                if stuff == 2 {
+                    let w = (f.len(0) + 3.0).round();
+                    put(o, f, [f.mid(0) - w / 2.0, f.lo[1] - 1.3, f.hi[2] - 1.4], [w, 3.0, 3.0], cloth, TRIM);
+                    wrap(o, s, top, 1.0, 1.5, cloth, TRIM);
+                } else {
+                    wrap(o, f, f.lo[1] - 1.6, 1.0, 1.6, strap, STRAP);
+                    if stuff == 1 {
+                        put(o, f, [f.mid(0) - 1.0, f.lo[1] - 0.4, f.hi[2] + 1.1], [2.0, 3.0, 1.0], cord, CORD);
+                        wrap(o, s, top, 1.0, 1.5, cloth, 1);
+                    } else {
+                        wrap(o, f, f.lo[1] + 1.0, 1.0, 1.3, cord, CORD);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A worn pixel's colour (2026-12-17): `stuff`'s material in `base` through a ramp from a cool shadow to a warm light (metal
+/// lighter), lit by its face (0 top, 1 bottom, 2 a side, 3 the front or back), lighter up each side; metal with a
+/// shine down a quarter of its width and a lit upper edge, leather mottled with a stitched edge, fibre woven with soft folds.
+#[allow(clippy::too_many_arguments)]
+fn worn_px(stuff: usize, base: [u8; 3], face: usize, fx: u32, fw: u32, fy: u32, fh: u32, n: u32) -> [u8; 3] {
+    let metal = matches!(stuff, 2 | BRASS | TRIM);
+    let side = face >= 2;
+    let nf = n as f32 - 3.0;
+    let mut v = [0.84, 0.3, 0.5, 0.6][face] + if side { 0.16 * (0.5 - fy as f32 / fh.max(2) as f32) } else { 0.0 };
+    let edge_x = fx == 0 || fx + 1 >= fw;
+    if metal {
+        v += nf * 0.012 + if stuff == TRIM { 0.03 } else { 0.0 };
+        if side && fw >= 4 && fx == fw / 4 {
+            v += 0.17;
+        } else if side && fw >= 8 && fx == fw / 4 + 1 {
+            v += 0.08;
+        }
+        if side && fy == 0 {
+            v += 0.14;
+        } else if side && fy + 1 == fh && fh > 2 {
+            v -= 0.2;
+        } else if edge_x && fw > 2 {
+            v -= 0.1;
+        }
+    } else if stuff == 1 || stuff == STRAP {
+        v += nf * 0.025;
+        // (stitched down the edges of the front's and back's large panels only: on every face it was busy)
+        let stitch = stuff == 1 && face == 3 && fw >= 7 && fh >= 6 && (fx == 1 || fx + 2 == fw) && fy % 2 == 1 && fy + 1 < fh;
+        if stitch {
+            return [178, 152, 112];
+        }
+        if side && (fy + 1 == fh || edge_x) {
+            v -= 0.12;
+        } else if side && fy == 0 {
+            v += 0.08;
+        }
+    } else {
+        v += if (fx + fy) % 2 == 0 { 0.03 } else { -0.03 };
+        if stuff == CORD {
+            v += if (fx + fy) % 3 == 0 { 0.1 } else { -0.04 };
+        } else if side && fy % 5 == 4 && (fx + fy / 5) % 3 != 0 {
+            v -= 0.07;
+        } else if side && edge_x {
+            v -= 0.06;
+        } else if side && fy + 1 == fh {
+            v -= 0.1;
+        }
+    }
+    ramp(base, v, metal)
+}
+
+/// `base` at shade `v` (0 to 1, `base` at 0.55): from a cool shadow up to a warm light, metal's further.
+fn ramp(base: [u8; 3], v: f32, metal: bool) -> [u8; 3] {
+    let v = v.clamp(0.0, 1.0);
+    let b = base.map(|c| c as f32);
+    let dark = [b[0] * 0.26 + 8.0, b[1] * 0.28 + 10.0, b[2] * 0.32 + 22.0];
+    let reach = if metal { 0.6 } else { 0.42 };
+    let light = [b[0] + (255.0 - b[0]) * reach + 6.0, b[1] + (255.0 - b[1]) * reach + 2.0, b[2] + (255.0 - b[2]) * reach - 8.0];
+    std::array::from_fn(|i| {
+        let c = if v < 0.55 { dark[i] + (b[i] - dark[i]) * v / 0.55 } else { b[i] + (light[i] - b[i]) * (v - 0.55) / 0.45 };
+        c.clamp(0.0, 255.0) as u8
+    })
 }
 
 /// What is shown in hand at the lower right (ADR 0115): the item or block by name (drawn when a model has its
@@ -3877,8 +4178,16 @@ want {want:?}");
     #[test]
     fn a_dressed_looks_pieces_share_no_face() {
         let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
-        for (look, set) in [("ape chimp brown", "copper"), ("ape gorilla black", "copper"), ("ape chimp brown", "iron"), ("ape gorilla black", "steel")] {
-            let wear = ["helmet", "chestplate", "leggings", "boots"].map(|n| it(&format!("{set} {n}")));
+        // (every species, every set: the trims are sized from each look's own parts, 2026-12-17)
+        let looks = ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"];
+        let sets = ["copper", "iron", "steel", "fibre", "leather"];
+        for (look, set) in looks.iter().flat_map(|l| sets.iter().map(move |s| (*l, *s))) {
+            let parts = match set {
+                "fibre" => ["cap", "shirt", "pants", "boots"],
+                "leather" => ["cap", "chestpiece", "pants", "boots"],
+                _ => ["helmet", "chestplate", "leggings", "boots"],
+            };
+            let wear = parts.map(|n| it(&format!("{set} {n}")));
             let base = shipped(look);
             let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it("steam jetpack")]).unwrap();
             let poses = l.model.pose(None, 0.0);
@@ -3904,7 +4213,7 @@ want {want:?}");
                     }
                 }
             }
-            assert!(bad.is_empty(), "{look}: {} faces shared: {bad:?}", bad.len());
+            assert!(bad.is_empty(), "{look} {set}: {} faces shared: {bad:?}", bad.len());
         }
     }
 
@@ -3918,8 +4227,10 @@ want {want:?}");
         let boxes = |l: &Loaded, part: &str| l.model.parts.iter().find(|p| p.name == part).map_or(0, |p| p.boxes.len());
         let all = dress(&base, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]).unwrap();
         assert_eq!(all.name, dressed_name(&base.name, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]));
+        // (a shell over each box, and the trims besides: belts, collars, soles, 2026-12-17)
         for (part, more) in [("body", 1), ("arm_l", 1), ("fore_l", 0), ("leg_r", 1), ("shin_r", 2)] {
-            assert_eq!(boxes(&all, part), boxes(&base, part) * (1 + more), "{part}");
+            let (got, shells) = (boxes(&all, part), boxes(&base, part) * (1 + more));
+            assert!(got >= shells && (more > 0 || got == shells), "{part}: {got} {shells}");
         }
         assert!(boxes(&all, "head") > boxes(&base, "head") && boxes(&all, "head") < 2 * boxes(&base, "head"), "the cap leaves the muzzle and ears");
         assert!(all.quads.iter().map(Vec::len).sum::<usize>() > base.quads.iter().map(Vec::len).sum::<usize>());
@@ -3930,7 +4241,7 @@ want {want:?}");
         assert!(cap.at[1] > h.at[1] + h.size[1] as f32 / 2.0 && cap.at[1] + cap.size[1] as f32 > h.at[1] + h.size[1] as f32 && cap.size[0] == h.size[0] + 2);
         // and the boots only on the shins' lower part
         let only_boots = dress(&base, [0, 0, 0, it("fibre boots"), 0]).unwrap();
-        assert_eq!((boxes(&only_boots, "shin_l"), boxes(&only_boots, "head")), (boxes(&base, "shin_l") * 2, boxes(&base, "head")));
+        assert!(boxes(&only_boots, "shin_l") >= boxes(&base, "shin_l") * 2 && boxes(&only_boots, "head") == boxes(&base, "head"));
         // a jetpack hangs behind the back, clear of the body in front (ADR 0402)
         let jet = dress(&base, [0, 0, 0, 0, it("steam jetpack")]).unwrap();
         let back = |l: &Loaded| l.model.parts.iter().find(|p| p.name == "body").unwrap().boxes.iter().map(|b| b.at[2]).fold(f32::MAX, f32::min);
