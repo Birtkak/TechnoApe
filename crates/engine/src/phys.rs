@@ -416,6 +416,33 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     true
 }
 
+/// The grid's two level lines at `pos`, laid level on `up` (`right` where one cannot be): a column's walls run along them.
+fn grid_lines(world: &World, pos: DVec3, up: DVec3, right: DVec3) -> (DVec3, DVec3) {
+    let (bi, face, g) = world.grid_at(pos);
+    let b = &world.bodies[bi];
+    let along = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).reject_from(up).normalize_or(right);
+    (along(0.5, 0.0), along(0.0, 0.5))
+}
+
+/// How far a fall goes off a wall it meets, for each metre fallen: a column's walls run to the body's centre and lean
+/// in as the box falls past them (and the pull leans off the radius by a body's tide), far under a hundredth.
+const LEAN: f64 = 0.01;
+
+/// Where a box falling by `d` from `pos` lands off the walls beside it, when only a wall stops it (ADR 0XXX): the
+/// same fall from a hair aside, along the grid's lines or between them. None when something under it does.
+fn off_wall(world: &World, pos: DVec3, d: DVec3, up: DVec3) -> Option<DVec3> {
+    // (a floor under the box's middle settles it at once: a standing player pays one look-up)
+    if solid_at(world, pos + d - up * 0.05) {
+        return None;
+    }
+    let (gi, gj) = grid_lines(world, pos, up, up.any_orthonormal_vector());
+    let aside = d.length() * LEAN + CONTACT;
+    [gi, -gi, gj, -gj, gi + gj, gi - gj, gj - gi, -gi - gj]
+        .into_iter()
+        .map(|s| pos + d + s.normalize_or_zero() * aside)
+        .find(|&q| !blocked(world, q))
+}
+
 /// Auto jump (the settings, ADR 0033): a walking player has a ledge one block high in the way, with room
 /// on top of it. The client turns this into a jump; the server sees an ordinary jump.
 pub fn ledge_ahead(world: &World, p: &Player) -> bool {
@@ -973,10 +1000,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             // stopped: the move again along the grid's own two lines, so a walk or flight into a wall at a slant
             // slides along it instead of stopping dead (bug 2026-11-25_20-05-44); whichever went further is kept.
             // (the lines cross at a slant away from a face's middle: the level move is solved in their basis)
-            let (bi, face, g) = world.grid_at(was);
-            let b = &world.bodies[bi];
-            let along = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).reject_from(up).normalize_or(right);
-            let (gi, gj) = (along(0.5, 0.0), along(0.0, 0.5));
+            let (gi, gj) = grid_lines(world, was, up, right);
             let (level, k) = (dr + df, gi.dot(gj));
             let det = 1.0 - k * k;
             if det > 1e-6 {
@@ -990,7 +1014,13 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 }
             }
         }
+        let was = p.pos;
         if slide(world, &mut p.pos, du) {
+            // a fall stopped by a wall alone goes on a hair off it (the report of 2026-12-17: stuck on a shaft's side)
+            if let Some(q) = (d.dot(down) > 0.0).then(|| off_wall(world, was, du, up)).flatten() {
+                p.pos = q;
+                continue;
+            }
             if d.dot(down) > 0.0 {
                 on_ground = true;
             }
@@ -998,7 +1028,9 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         }
     }
     // (under water it swims, also along the bed: it does not stand)
-    p.on_ground = !submerged && (on_ground || (p.vel.dot(down) >= 0.0 && blocked(world, p.pos + down * (2.0 * CONTACT))));
+    // (a wall the box touches is no ground: the fall goes on past it, as above)
+    let touch = down * (2.0 * CONTACT);
+    p.on_ground = !submerged && (on_ground || (p.vel.dot(down) >= 0.0 && blocked(world, p.pos + touch) && off_wall(world, p.pos, touch, up).is_none()));
     // a sprint went further forward than the walk's share would in the step, with a twentieth to spare; a
     // stroke moved along the look at all (5 cm/s), not held against a wall
     let sprinted = sprint_share > 0.0 && (p.pos - start).dot(fwd) > WALK * sprint_share * dt * 1.05
@@ -1137,6 +1169,71 @@ mod tests {
         let unknown = crate::cut::BASE + 900;
         w.set_block(at(5, 0), unknown);
         assert!(blocked(&w, floor(&w, at(5, 0)) + up * 0.8));
+    }
+
+    /// A fall down a dug shaft reaches its bottom (the developer's report, 2026-12-17: "when falling it's still quite
+    /// easy to get stuck in the side of the blocks", a shaft 345 m down on Callisto). A column's walls run to the
+    /// body's centre, so they lean in as the box falls past them: 1 x 1 and 2 x 2, one that widens on the way, deep
+    /// where the cells are smaller, across a cube face's seam; falling straight, pressed into a wall and into a corner;
+    /// on both grids.
+    #[test]
+    fn a_fall_down_a_shaft_never_stops_on_its_walls() {
+        let stone = BLOCKS.id("granite");
+        for warp in [0.0, 0.05] {
+            // the size of Callisto's grid
+            let mut w = World::with_grid(1536, 32, 1337, None, None, warp, 0);
+            let (bi, face, g0) = w.grid_at(ground(&w));
+            let (n, top_l) = (w.bodies[bi].n, g0.z.floor() as i32);
+            let deep_l = w.bodies[bi].layer_of(0.7 * w.bodies[bi].radius).floor() as i32;
+            let cell = |w: &World, i: i32, j: i32, l: i32| {
+                let b = &w.bodies[bi];
+                w.block_at(b.centre + b.dir(face, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(l as f64 + 0.5))
+            };
+            // (name, first column i and j, width at the top, width under `out` layers down, top layer)
+            let (i0, j0) = (g0.x.floor() as i32, g0.y.floor() as i32);
+            let shapes = [
+                ("1x1", i0, j0, 1, 1, top_l - 10),
+                ("2x2", i0, j0, 2, 2, top_l - 10),
+                ("2x2 widening to 3x3", i0, j0, 2, 3, top_l - 10),
+                ("1x1 deep", i0, j0, 1, 1, deep_l),
+                ("2x2 deep", i0, j0, 2, 2, deep_l),
+                ("2x2 across the seam", n - 1, j0, 2, 2, top_l - 10),
+            ];
+            for (name, i0, j0, w0, w1, top) in shapes {
+                let depth = 30;
+                let bot = top - depth;
+                for l in bot - 1..=top + 2 {
+                    let wide = if l > top - depth / 2 { w0 } else { w1 };
+                    for i in -2..w1 + 2 {
+                        for j in -2..w1 + 2 {
+                            let open = l > bot && (0..wide).contains(&i) && (0..wide).contains(&j);
+                            let c = cell(&w, i0 + i, j0 + j, l);
+                            w.set_block(c, if open { crate::blocks::AIR } else { stone });
+                        }
+                    }
+                }
+                let b = &w.bodies[bi];
+                let at = |i: f64, j: f64, l: f64| b.centre + b.dir(face, i0 as f64 + i, j0 as f64 + j) * b.layer_r(l);
+                let f = w0 as f64;
+                let start_l = (top - 1) as f64 + 0.05;
+                let along = (at(f * 0.5 + 0.1, f * 0.5, start_l) - at(f * 0.5 - 0.1, f * 0.5, start_l)).normalize();
+                // from the middle: falling straight, pressed into the +i wall, into a corner either way
+                for mv in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [1.0, -1.0], [0.0, 1.0]] {
+                    let pos = at(f * 0.5, f * 0.5, start_l);
+                    let up = super::up(&w, pos);
+                    let mut p = Player::at(pos, tangent(along, up, DVec3::X));
+                    assert!(!blocked(&w, p.pos), "{name} warp {warp}: the start is free");
+                    let go = Input { mv, fwd: p.fwd.as_vec3().to_array(), ..Default::default() };
+                    for _ in 0..(5.0 / DT) as usize {
+                        step(&w, &mut p, &go, DT);
+                        let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
+                        assert!(!p.on_ground || l <= bot + 1, "{name} warp {warp}, pressing {mv:?}: stood on a wall at layer {l} of {top}..{bot}, grid {:?} from {i0} {j0}, half widths {:?}, vel {:?}", w.grid_at(p.pos), half_widths(&w.bodies[bi], face, w.grid_at(p.pos).2), p.vel);
+                    }
+                    let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
+                    assert_eq!(l, bot + 1, "{name} warp {warp}, pressing {mv:?}: at the bottom");
+                }
+            }
+        }
     }
 
     /// A box whose grid comes out in the thousands is not on it (under layer 0): it
