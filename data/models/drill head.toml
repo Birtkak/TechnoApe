@@ -1,0 +1,95 @@
+# A draft drill head (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a rotary drill rig: a riveted casing on skids, a bronze gear case and a square steel kelly turning down into the bore); made by tools/paint_air.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [26.0, 0.0, 1.0]
+size = [4, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 2.9, 4.0]
+size = [26, 18, 24]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [5.0, 4.5, 3.2]
+size = [22, 14, 1]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [7.0, 9.0, 2.2]
+size = [7, 7, 1]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [20.0, 11.0, 3.0]
+size = [4, 4, 1]
+uv = [230, 0]
+
+[[part.boxes]]
+at = [20.5, 11.5, 2.4]
+size = [3, 3, 1]
+uv = [240, 0]
+
+[[part.boxes]]
+at = [0.0, 11.5, 13.5]
+size = [3, 5, 5]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [29.0, 11.5, 13.5]
+size = [3, 5, 5]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [9.0, 20.8, 10.0]
+size = [14, 6, 12]
+uv = [16, 42]
+
+[[part]]
+name = "kelly"
+parent = "body"
+at = [0, 0, 0]
+pivot = [2.0, 0.0, 2.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, -8.0, 14.0]
+size = [4, 40, 4]
+uv = [68, 42]
+
+[[part.boxes]]
+at = [12.5, 27.0, 12.5]
+size = [7, 2, 7]
+uv = [84, 42]
+
+[[part.boxes]]
+at = [13.0, -9.0, 13.0]
+size = [6, 2, 6]
+uv = [112, 42]
+
+# working: it turns while its shaft does (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 2.0
+loop = true
+key = [
+  { part = "kelly", t = 0.0, turn = [0, 0, 0] },
+  { part = "kelly", t = 2.0, turn = [0, 360, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"

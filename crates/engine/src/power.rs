@@ -48,19 +48,24 @@ pub struct Reading {
     pub users: Vec<(String, u16, f32)>,
     pub sources: Vec<(String, u16, f32)>,
     pub history: Vec<(f32, f32)>,
+    /// The instruments on the network ([draft]: weather stations, air liquefiers), each a panel, at most `PANELS`; with `own`, the one
+    /// machine used, shown alone (a station's, a well's or a liquefier's own panel: the network's numbers are none).
+    pub panels: Vec<crate::instruments::Panel>,
+    pub own: bool,
 }
 
 /// How many users and sources a reading names, how many samples its history keeps, and the seconds between two.
 pub const TOP: usize = 5;
 pub const HISTORY: usize = 120;
 pub const SAMPLE_S: u64 = 5;
+pub const PANELS: usize = 4;
 
 impl Reading {
     /// Whether a reading off the wire is one a server makes: every number finite, the lists within their bounds.
     pub fn fits(&self) -> bool {
         let fin = |x: &f32| x.is_finite();
         let list = |v: &Vec<(String, u16, f32)>| v.len() <= TOP && v.iter().all(|(n, _, w)| n.len() <= 64 && fin(w));
-        [self.made, self.drawn, self.stored, self.capacity, self.charging].iter().all(fin) && list(&self.users) && list(&self.sources) && self.history.len() <= HISTORY && self.history.iter().all(|(a, b)| fin(a) && fin(b))
+        [self.made, self.drawn, self.stored, self.capacity, self.charging].iter().all(fin) && list(&self.users) && list(&self.sources) && self.history.len() <= HISTORY && self.history.iter().all(|(a, b)| fin(a) && fin(b)) && self.panels.len() <= PANELS && self.panels.iter().all(|p| p.fits())
     }
 }
 

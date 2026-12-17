@@ -1,0 +1,196 @@
+# A draft well head (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a geothermal well head: a flanged spool with two red-wheeled valves and a gauge, a lagged steam line to an engine with a flywheel); made by tools/paint_air.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 2, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 2.0, 3.0]
+size = [12, 2, 12]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [5.0, 9.5, 3.0]
+size = [12, 2, 12]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [5.0, 16.5, 3.0]
+size = [12, 2, 12]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [5.0, 23.5, 3.0]
+size = [12, 2, 12]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [7.0, 2.1, 5.0]
+size = [8, 24, 8]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [14.5, 12.5, 7.5]
+size = [5, 3, 3]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [19.5, 12.5, 5.5]
+size = [1, 3, 7]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [19.56, 12.5, 5.5]
+size = [1, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [19.62, 12.5, 5.5]
+size = [1, 3, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [19.68, 12.5, 5.5]
+size = [1, 3, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [14.5, 19.5, 7.5]
+size = [5, 3, 3]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [19.5, 19.5, 5.5]
+size = [1, 3, 7]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [19.56, 19.5, 5.5]
+size = [1, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [19.62, 19.5, 5.5]
+size = [1, 3, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [19.68, 19.5, 5.5]
+size = [1, 3, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [8.5, 26.0, 6.5]
+size = [5, 4, 5]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [2.0, 22.0, 4.5]
+size = [7, 7, 1]
+uv = [20, 32]
+
+[[part.boxes]]
+at = [4.5, 20.0, 7.5]
+size = [3, 1, 1]
+uv = [36, 32]
+
+[[part.boxes]]
+at = [15.0, 21.0, 6.5]
+size = [8, 3, 3]
+uv = [44, 32]
+
+[[part.boxes]]
+at = [2.0, 2.0, 16.0]
+size = [28, 18, 14]
+uv = [66, 32]
+
+[[part.boxes]]
+at = [4.0, 4.0, 29.2]
+size = [24, 14, 1]
+uv = [150, 32]
+
+[[part.boxes]]
+at = [22.0, 20.0, 19.0]
+size = [6, 6, 6]
+uv = [200, 32]
+
+[[part.boxes]]
+at = [10.0, 8.0, 32.0]
+size = [5, 5, 2]
+uv = [224, 32]
+
+[[part.boxes]]
+at = [11.5, 9.5, 30.6]
+size = [2, 2, 2]
+uv = [238, 32]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 2.0, 2.875]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 14.5, 21.5]
+size = [32, 3, 3]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [0.02, 14.5, 21.5]
+size = [32, 3, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [70, 64]
+
+[[part.boxes]]
+at = [27.0, 12.0, 13.0]
+size = [2, 8, 20]
+uv = [140, 64]
+
+[[part.boxes]]
+at = [27.06, 12.0, 13.0]
+size = [2, 8, 20]
+turn = [45.0, 0.0, 0.0]
+uv = [140, 64]
+
+[[part.boxes]]
+at = [27.12, 12.0, 13.0]
+size = [2, 8, 20]
+turn = [90.0, 0.0, 0.0]
+uv = [140, 64]
+
+[[part.boxes]]
+at = [27.18, 12.0, 13.0]
+size = [2, 8, 20]
+turn = [135.0, 0.0, 0.0]
+uv = [140, 64]
+
+# working: it turns while the well raises steam (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"
