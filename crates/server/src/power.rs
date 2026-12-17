@@ -657,12 +657,17 @@ impl Server {
             return Err("The screen is dark: it needs power by wire.".into());
         }
         let boxed = BLOCKS.id("compute box");
-        if ![glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].iter().any(|d| self.world.block(Block { pos: at.pos + *d, ..at }) == boxed) {
+        let beside: Vec<Block> = [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].iter().map(|d| Block { pos: at.pos + *d, ..at }).filter(|b| self.world.block(*b) == boxed).collect();
+        if beside.is_empty() {
             return Err("No Compute Box: place the screen touching one.".into());
         }
         let Some(net) = self.elec.nets.as_ref().and_then(|n| n.iter().find(|n| n.solved && n.cells.contains(&at))) else {
             return Err("Reading the network...".into());
         };
+        // (the review: a box beside it counts only on its own network)
+        if !beside.iter().any(|b| net.cells.contains(b)) {
+            return Err("There is no Compute Box on this network: cable it in with the screen.".into());
+        }
         let history = self.elec.screens.get(&key(at)).map_or_else(Vec::new, |h| h.iter().copied().collect());
         Ok(power::Reading { history, ..net.reading.clone() })
     }

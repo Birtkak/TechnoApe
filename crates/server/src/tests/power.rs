@@ -1132,3 +1132,22 @@ fn a_turned_screen_keeps_its_turn_lit_and_reads_its_network() {
     wait(&mut s, 3.0);
     assert_eq!(s.world.block(screen), BLOCKS.id("screen 2"), "dark, still turned");
 }
+
+/// [draft] The review: a Compute Box beside a lit screen that is not on the screen's network (here one the networks never took
+/// in) is no Compute Box for it: the screen says so rather than reading.
+#[test]
+fn a_screen_reads_only_with_a_compute_box_on_its_network() {
+    let (mut s, _l) = server_with(1);
+    let (_, wheel, lamp, _) = panel_wheel_lamp(&mut s);
+    let down = |b: Block, k: i32| Block { pos: b.pos - glam::IVec3::Z * k, ..b };
+    let screen = down(lamp, 1);
+    s.world.set_block(screen, BLOCKS.id("screen"));
+    s.note_power(&[(screen, BLOCKS.id("screen"))]);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    wait(&mut s, 3.0);
+    // (set, never noted: in no network)
+    s.world.set_block(down(lamp, 2), BLOCKS.id("compute box"));
+    assert_eq!(s.world.block(screen), BLOCKS.id("screen lit"));
+    let r = s.screen_reading(screen);
+    assert!(r.as_ref().is_err_and(|e| e.contains("no Compute Box on this network")), "{r:?}");
+}
