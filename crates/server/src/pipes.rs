@@ -25,7 +25,7 @@ pub(super) const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::N
 #[derive(Default)]
 pub(super) struct Pipes {
     /// Every pipe and pressure tank, by its cell, found as the machines are: its block.
-    cells: BTreeMap<PileKey, u16>,
+    pub(super) cells: BTreeMap<PileKey, u16>,
     /// Their network and its water; built again before its next use once `stale`.
     pub(super) net: pipes::Pipes,
     stale: bool,
@@ -45,7 +45,7 @@ impl Server {
     pub(super) fn note_pipes(&mut self, changed: &[(Block, u16)]) {
         for &(b, m) in changed {
             let k = key(b);
-            if pipes::is_cell(m) || engine::boiler::pipe_port(m) {
+            if pipes::is_cell(m) || engine::boiler::pipe_port(m) || crate::cooling::is_tower(m) {
                 // (a cell that changes kind keeps its units)
                 self.pipes.stale |= self.pipes.cells.insert(k, m) != Some(m);
             } else if self.pipes.cells.remove(&k).is_some() {

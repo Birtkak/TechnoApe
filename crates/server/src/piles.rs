@@ -141,7 +141,8 @@ impl Server {
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
                     // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
-                    if pair {
+                    // (a chip fab's cells pay nothing: the fab gone pays its one, `Server::fabs`)
+                    if pair || crate::cooling::fab_part(old) {
                         continue;
                     }
                     if let Some((item, n)) = edit::yields(old) {
@@ -1023,7 +1024,7 @@ impl Server {
                 }
                 c.body_dig = None;
                 // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
-                if d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d)) {
+                if (d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d))) && !crate::cooling::fab_part(old) {
                     let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
                     if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
                         return false;

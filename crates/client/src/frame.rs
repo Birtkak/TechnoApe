@@ -848,6 +848,10 @@ impl App {
                     let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
                     let mut valves = Vec::new();
                     for (b, fill, bar, steam, temp, flow) in v {
+                        // a cooling tower steams while its water is warm ([draft]: the server cools it by boiling some off)
+                        if BLOCKS.get(self.world.block(b)).and_then(|d| BLOCKS.get(d.upright())).is_some_and(|d| d.name == "cooling tower") {
+                            self.models.set_state(b, (fill > 0 && temp >= 30).then_some("working"));
+                        }
                         if (fill, bar, steam) == (0, 0, 0) {
                             self.world.told_pipes.remove(&b);
                         } else {
@@ -875,6 +879,12 @@ impl App {
                 }
                 // the looked-at cable's reading (ADR 0443): kept only for the cell looked at now (a late one for a cell
                 // left is dropped); the look-at panel shows it while the look is on that cell
+                // the looked-at machine's reading ([draft]), kept as a cable's is
+                Recv::Msg(ToClient::Gauge { at, gauge }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_gauge = Some((at, gauge));
+                    }
+                }
                 Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat, leak }) => {
                     if self.sensed.cable == Some(at) {
                         self.world.told_cable = Some((at, flow, limit, loss, heat, leak));

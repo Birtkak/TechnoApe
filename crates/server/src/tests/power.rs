@@ -605,7 +605,8 @@ fn machines_short_of_power_slow_alike() {
     let (lamps, pumps) = wheel_lamps(&mut s, &l[0], 300, true);
     wait(&mut s, 3.0);
     let want = 300.0 * 60.0 + 2.0 * 100.0;
-    let (a, b) = (s.elec.share(key(pumps[0])), s.elec.share(key(pumps[1])));
+    // (what each draws: a pump works its tubes only once it has pumped down, [draft])
+    let (a, b) = (s.cool.drawn[&key(pumps[0])] as f32, s.cool.drawn[&key(pumps[1])] as f32);
     eprintln!("the pumps' shares {a} {b}, want {}", 1.0e4 / want);
     assert!(a == b && (a as f64 - 1.0e4 / want).abs() < 1e-3, "{a} {b}");
     assert!(lamps.iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp dim")), "the lamps at the same share");

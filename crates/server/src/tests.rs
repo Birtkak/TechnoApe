@@ -13,6 +13,7 @@ mod power;
 mod radiation;
 mod machines;
 mod instruments;
+mod cooling;
 mod leaves;
 mod building;
 mod saves;

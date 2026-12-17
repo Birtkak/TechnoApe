@@ -480,46 +480,7 @@ def crystal_puller():
                    + '\n[[point]]\nname = "melt"\npart = "body"\nat = [4, 6, 0.6]\n')
 
 
-def chip_fab():
-    """A clean box: pale enamelled panels, a glass front over a bright clean chamber where an arm stands over a wafer under a violet lamp,
-    filter vents on its top, a lamp, a gland and a gauge on its sill."""
-    m = Parts("chip fab", w=256)
-    pale = lambda key: metal(("fab", key), ramp="tin", base=5.6)
-    m.box((1, 0, 1), (30, 3, 30), metal("fab plinth", ramp="steel", base=3.6))
-    m.box((2, 2.9, 2), (28, 8, 28), pale("sill"))
-    m.box((2, 10.9, 10), (28, 18, 20), pale("back"))
-    for k, x in enumerate([2, 28]):
-        m.box((x, 10.9, 2), (2, 18, 8), pale(("cheek", k)), share="fab cheek")
-    m.box((1.5, 28.6, 1.5), (29, 3, 29), pale("roof"))
-    for k, x in enumerate([5, 17]):
-        m.box((x, 31.4, 8), (10, 1, 16), grille, share="fab filter")
-    # the chamber behind the glass: a bright floor, a wafer, an arm and its violet lamp
-    m.box((4, 10.6, 3.6), (24, 1, 7), lambda face, x, y, w, h: pc.R("tin", 7))
-    m.box((4, 11.3, 9.9), (24, 17, 0), lambda face, x, y, w, h: pc.R("tin", 6.4 if (x // 4 + y // 4) % 2 else 6.0))
-    round_(m, "y", 11.5, 1, 6, lambda face, x, y, w, h: pc.R("indigo", 5.0 + (x + y) % 2), (16, 6.5), "fab wafer")
-    m.box((14.5, 11.6, 8.4), (3, 12, 1), metal("fab arm", ramp="steel"))
-    m.box((12, 22, 3.8), (8, 2, 6), metal("fab arm head", ramp="steel"))
-    m.box((13, 21.4, 4.8), (6, 1, 4), lambda face, x, y, w, h: pc.R("indigo", 6.8))
-    # the glass front
-    m.box((4, 10.8, 1.7), (24, 18, 1), glass)
-    # the sill: a lamp, a gauge, the gland
-    m.box((4, 4, 1.4), (24, 6, 1), hatch)
-    lamp(m, 6, 5, 1.0, "glaze green", 5.4, "fab on")
-    lamp(m, 10.5, 5, 1.0, "indigo", 5.6, "fab lamp")
-    gauge(m, 15.5, 3.5, 1.0)
-    gland(m, 23, 4.5, 1.0)
-    more = """
-[[point]]
-name = "chamber"
-part = "body"
-at = [4, 4, 1.5]
-
-[[state]]
-name = "working"
-light = { point = "chamber", colour = "lamp", strength = 0.4 }
-sound = "dynamo.hum"
-"""
-    return m.write("tin", "a pale clean box, a glass front over a bright chamber with a wafer under a violet lamp, filter vents on top", more=more)
+# (the chip fab is tools/paint_cooling.py's: 4 x 4 x 4, ADR 0506 amended)
 
 
 def compute_box():
@@ -899,7 +860,7 @@ light = { point = "face", colour = "lamp", strength = 0.25 }
 
 
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
-          crystal_puller, chip_fab, compute_box, chemical_reactor,
+          crystal_puller, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
           lambda: screen(False), lambda: screen(True)]

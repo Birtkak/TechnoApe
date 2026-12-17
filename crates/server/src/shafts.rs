@@ -154,7 +154,7 @@ impl Server {
     /// working while their furnace has work, its speed and its loads' drives kept; the parts that started or stopped
     /// turning told to everyone.
     pub(super) fn shafts(&mut self) {
-        if self.shafts.parts.is_empty() && self.world.turning.is_empty() && self.elec.working().next().is_none() {
+        if self.shafts.parts.is_empty() && self.world.turning.is_empty() && self.elec.working().next().is_none() && self.drawing().next().is_none() {
             return;
         }
         self.shaft_nets();
@@ -239,9 +239,10 @@ impl Server {
         }
         self.shafts.nets = if stale { None } else { Some(nets) };
         // the parts whose pace changed, set turning or standing too, to everyone
-        // (an electric machine at work is told as one, at its clip's own pace)
-        changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0).map(|b| (*b, 0)));
-        changed.extend(self.elec.working().map(unkey).filter(|b| !self.world.turning.contains_key(b) && !self.shafts.speed.contains_key(&key(*b))).map(|b| (b, shaft::LEVEL1)));
+        // (an electric machine at work is told as one, at its clip's own pace: one drawing, a pump pumping down too, [draft])
+        changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0 && !self.cool.drawn.get(&key(**b)).is_some_and(|d| *d > 0.0)).map(|b| (*b, 0)));
+        let drawing: BTreeSet<PileKey> = self.elec.working().chain(self.drawing()).collect();
+        changed.extend(drawing.into_iter().map(unkey).filter(|b| !self.world.turning.contains_key(b) && !self.shafts.speed.contains_key(&key(*b))).map(|b| (b, shaft::LEVEL1)));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {

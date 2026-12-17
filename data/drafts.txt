@@ -1219,3 +1219,13 @@ data/textures/taenite.png
 data/models/nickel ingot.toml
 data/models/nickel ingot.png
 data/textures/nickel.png
+data/models/cooling tower interface.toml
+data/models/cooling tower interface.png
+data/models/cooling tower.toml
+data/models/cooling tower.png
+data/textures/radiator.png
+data/textures/tower slat.png
+data/textures/tower wall.png
+data/textures/air filter.png
+data/models/chip fab body.toml
+data/models/chip fab body.png
