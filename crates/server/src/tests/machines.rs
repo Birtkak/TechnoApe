@@ -2489,6 +2489,72 @@ fn a_lift_carries_its_rider_to_the_next_floor_and_back() {
     assert!(crate::lifts::is_lift(s.world.block(lift)) && s.clients[0].seat.is_none(), "and down again");
 }
 
+/// The review: a lift neither rides into a player, nor carries its rider on through a block put in its way, nor
+/// overwrites what stands in its shaft (a torch, a plant, water: it stops under any cell that is not air).
+#[test]
+fn a_lift_waits_for_a_player_stops_at_a_block_and_breaks_nothing() {
+    let (mut s, l) = server_with(2);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    let shaft = |s: &mut Server| {
+        for k in 0..10 {
+            for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                s.world.set_block(at(i, j, k), 0);
+            }
+        }
+        s.world.set_block(at(0, 0, -1), BLOCKS.id("stone"));
+        s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+    };
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
+    let stand = |s: &mut Server, c: usize, b: Block| {
+        let p = s.world.block_centre(b) + up * 0.5;
+        (s.clients[c].phys.pos, s.clients[c].player.pos) = (p, p.to_array());
+    };
+    let go = |s: &mut Server, b: Block, ticks: usize| {
+        s.world.set_block(b, BLOCKS.id("lift lit"));
+        stand(s, 0, b);
+        l[0].send(ToServer::Use(b));
+        s.tick();
+        l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); ticks] });
+        for _ in 0..ticks {
+            s.tick();
+        }
+    };
+    let lift_at = |s: &Server| (-1..10).find(|&k| crate::lifts::is_lift(s.world.block(at(0, 0, k))));
+    let h = |s: &Server| (s.clients[0].phys.pos - s.world.block_centre(at(0, 0, 0))).dot(up);
+    // (3) a torch in the shaft: no ride through it, the torch kept
+    shaft(&mut s);
+    s.clients[1].phys.pos = s.world.block_centre(at(5, 5, 8));
+    s.world.set_block(at(0, 0, 3), BLOCKS.id("torch"));
+    go(&mut s, at(0, 0, 0), 60);
+    assert_eq!((lift_at(&s), s.world.block(at(0, 0, 3))), (Some(0), BLOCKS.id("torch")), "stops under a torch, which stays");
+    // (2) a block put at the stop mid-ride: the rider stands where the lift had come to, not in the block
+    shaft(&mut s);
+    go(&mut s, at(0, 0, 0), 12);
+    assert!(s.clients[0].seat.is_some(), "riding");
+    s.world.set_block(at(0, 0, 4), BLOCKS.id("stone"));
+    for _ in 0..50 {
+        s.tick();
+    }
+    let stop = lift_at(&s);
+    assert!(s.clients[0].seat.is_none() && s.world.block(at(0, 0, 4)) == BLOCKS.id("stone"), "stopped, the stone kept");
+    assert!(stop.is_some_and(|k| k < 4 && (h(&s) - (k as f64 + 0.5)).abs() < 0.3), "standing on the lift at layer {stop:?}: {}", h(&s));
+    // (1) a player standing at the bottom of the shaft: the lift waits over it
+    shaft(&mut s);
+    s.world.set_block(at(0, 0, 0), 0);
+    let feet = s.world.block_centre(at(0, 0, 0)) - up * 0.45;
+    (s.clients[1].phys.pos, s.clients[1].player.pos) = (feet, feet.to_array());
+    go(&mut s, at(0, 0, 4), 60);
+    assert_eq!(lift_at(&s), Some(2), "waits over the player's head");
+    assert!(s.clients[0].seat.is_some(), "still riding");
+    s.clients[1].phys.pos = s.world.block_centre(at(5, 5, 8));
+    l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 30] });
+    for _ in 0..30 {
+        s.tick();
+    }
+    assert!(lift_at(&s) == Some(0) && s.clients[0].seat.is_none(), "and on down when it has gone");
+}
+
 /// [draft] A sorter's filter of a bucket picks by what it holds too: an empty bucket's takes no full one, a bucket of water's only
 /// buckets of water (any amount), never one of molten tin.
 #[test]

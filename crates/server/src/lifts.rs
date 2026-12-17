@@ -27,11 +27,12 @@ fn over(b: Block, k: i32) -> Block {
 
 /// Where the lift in cell `b` rides to: the next stop up, else the next down, else none. A stop is a layer the
 /// platform can take the place of a floor in: a solid cell beside it with two free over that one (somewhere to walk
-/// out); the shaft's end, the last layer before a solid one, is a stop too (none open to the sky). The shaft, and two layers over the
-/// platform for its rider, must be free all the way.
+/// out); the shaft's end, the last layer before one that is not air, is a stop too (none open to the sky). The shaft, and two
+/// layers over the platform for its rider, must be air all the way: a lift stops under a torch, a plant or water, never breaks it.
 pub(super) fn stop(world: &World, b: Block) -> Option<Block> {
     // (the lift's own cell is free to it: it leaves it)
     let free = |c: Block| c == b || !BLOCKS.solid(world.block(c));
+    let clear = |c: Block| c == b || world.block(c) == engine::blocks::AIR;
     let floor = |k: i32| {
         let c = over(b, k);
         [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().map(|(i, j)| Block { pos: c.pos + glam::IVec3::new(i, j, 0), ..c }).any(|n| !free(n) && free(over(n, 1)) && free(over(n, 2)))
@@ -41,7 +42,7 @@ pub(super) fn stop(world: &World, b: Block) -> Option<Block> {
         let mut last = None;
         for k in 1..=REACH {
             let k = k * dir;
-            if !free(over(b, k)) || !free(over(b, k + 1)) || !free(over(b, k + 2)) {
+            if !clear(over(b, k)) || !clear(over(b, k + 1)) || !clear(over(b, k + 2)) {
                 return last;
             }
             last = Some(over(b, k));
@@ -90,7 +91,8 @@ impl Server {
     }
 
     /// Every lift a tick on: its platform block goes with it from cell to cell, its rider seated on it; at its stop the rider stands
-    /// on it. One whose rider got off, left or died stops where it is.
+    /// on it. One whose rider got off, left or died stops where it is. It waits while another player's feet or head is in the
+    /// next cell; a cell that is not air, there or in the two over it, ends the ride where it has come to.
     /// shortcut: not saved; a lift under way at a save stays in the cell it had reached, its rider seated (jump stands it up).
     pub(super) fn lifts(&mut self, changed: &mut Vec<(Block, u16)>) {
         let mut k = 0;
@@ -107,18 +109,35 @@ impl Server {
             let p = a + (b - a) * (l.went / a.distance(b)).min(1.0);
             let now = if done { l.to } else { self.world.block_at(p - phys::up(&self.world, p) * 0.4) };
             let l = *l;
-            if now != l.at && !BLOCKS.solid(self.world.block(now)) {
-                let m = self.world.block(l.at);
-                if is_lift(m) {
-                    for (c, to) in [(l.at, engine::blocks::AIR), (now, m)] {
-                        self.world.set_block(c, to);
-                        changed.push((c, to));
-                    }
+            let mut end = done;
+            if now != l.at {
+                let others = self.clients.iter().filter(|c| c.player.id != l.rider).any(|c| {
+                    let f = self.world.block_at(c.phys.pos);
+                    f == now || over(f, 1) == now
+                });
+                if others {
+                    self.lifts[k].went -= SPEED * self.dt;
+                    self.ride(k);
+                    k += 1;
+                    continue;
                 }
-                self.lifts[k].at = now;
+                let clear = |c: Block| c == l.at || self.world.block(c) == engine::blocks::AIR;
+                if [0, 1, 2].iter().all(|&h| clear(over(now, h))) {
+                    let m = self.world.block(l.at);
+                    if is_lift(m) {
+                        for (c, to) in [(l.at, engine::blocks::AIR), (now, m)] {
+                            self.world.set_block(c, to);
+                            changed.push((c, to));
+                        }
+                    }
+                    self.lifts[k].at = now;
+                } else {
+                    end = true;
+                }
             }
-            if done {
-                let stand = b + phys::up(&self.world, b) * 0.5;
+            if end {
+                let at = self.lifts[k].at;
+                let stand = self.world.block_centre(at) + phys::up(&self.world, b) * 0.5;
                 if let Some(c) = self.clients.iter_mut().find(|c| c.player.id == l.rider) {
                     c.seat = None;
                     (c.phys.pos, c.phys.vel) = (stand, DVec3::ZERO);
