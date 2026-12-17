@@ -1,0 +1,78 @@
+# A draft gravity rail (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (two polished steel rails clamped in bronze chairs on steel sleepers); made by tools/paint_gravity.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 2.0]
+size = [26, 2, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.9, 2.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [23.0, 1.9, 2.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 10.0]
+size = [26, 2, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.9, 10.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [23.0, 1.9, 10.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 18.0]
+size = [26, 2, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.9, 18.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [23.0, 1.9, 18.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 26.0]
+size = [26, 2, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.9, 26.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [23.0, 1.9, 26.5]
+size = [4, 1, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [6.0, 2.8, 0.0]
+size = [2, 3, 32]
+uv = [74, 0]
+
+[[part.boxes]]
+at = [24.0, 2.8, 0.0]
+size = [2, 3, 32]
+uv = [74, 0]

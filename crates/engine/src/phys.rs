@@ -719,6 +719,12 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
     lie_dir(world, world.block_at(seat)).map_or(SEAT_EYE, |_| LIE_EYE)
 }
 
+/// Whether the place button uses block m though it has no window, seat or door ([draft]): the gravimeter reads, the packed balloon
+/// is filled and boarded (crates/server/src/balloons.rs).
+pub fn used_bare(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon")
+}
+
 /// Whether block m is a lift, dark or powered ([draft]; crates/server/src/lifts.rs): its rider is held on it as on a seat, standing.
 pub fn is_lift(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == "lift" || d.name == "lift lit")

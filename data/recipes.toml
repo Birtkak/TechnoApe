@@ -111,6 +111,20 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
+# The gravimeter ([draft]): a steel case, a glass tube with the spring of steel in it and its weight, copper wire to the dial.
+[[recipe]]
+name = "gravimeter"
+grid = ["PGP", "WSW", "PPP"]
+key = { P = "steel plate", G = "glass", W = "copper wire", S = "steel ingot" }
+out = ["gravimeter", 1]
+
+# The hydrogen balloon ([draft]): an envelope of rubber (rubberised cloth, as the first hydrogen balloons'), a net of plant fibre, sand to let go.
+[[recipe]]
+name = "balloon"
+grid = ["RRR", "RFR", "FSF"]
+key = { R = "rubber", F = "plant fibre", S = "sand" }
+out = ["balloon", 1]
+
 # The lift ([draft]): a steel plate floor and frame, an electric motor for its hoist and copper wire to it.
 [[recipe]]
 name = "lift"
@@ -1754,6 +1768,13 @@ name = "driven rail"
 grid = ["IGI", "ISI", "IGI"]
 key = { I = "iron ingot", G = "bronze cog", S = "wooden shaft" }
 out = ["driven rail", 4]
+
+# The gravity rail ([draft]): polished steel in bronze chairs, laid straight; a cart on it loses nothing.
+[[recipe]]
+name = "gravity rail"
+grid = ["S S", "SBS", "S S"]
+key = { S = "steel ingot", B = "bronze ingot" }
+out = ["gravity rail", 16]
 
 [[recipe]]
 name = "minecart"
