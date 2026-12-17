@@ -62,6 +62,10 @@ pub struct View {
 }
 
 impl View {
+    /// Every layer's wind of every column (`aloft`), read off the air.
+    fn aloft(a: &Air) -> Vec<[[f32; 2]; LAYERS]> {
+        (0..a.n).map(|c| std::array::from_fn(|l| a.layer_wind(c, l).into())).collect()
+    }
     fn of(a: &Air, runoff: Vec<u32>, rain_units: &[u64], steps: usize) -> View {
         let n = a.n;
         let theta: Vec<f32> = (0..n).map(|c| a.theta[c * LAYERS]).collect();
@@ -83,8 +87,7 @@ impl View {
         for v in &runoff {
             h = fnv(h, &v.to_le_bytes());
         }
-        let aloft = (0..n).map(|c| std::array::from_fn(|l| a.layer_wind(c, l).into())).collect();
-        View { t: a.t, theta, rain, cover, wind, aloft, runoff, ledger: a.ledger(), hash: h, ms: 0.0 }
+        View { t: a.t, theta, rain, cover, wind, aloft: Self::aloft(a), runoff, ledger: a.ledger(), hash: h, ms: 0.0 }
     }
 }
 
@@ -404,8 +407,10 @@ impl Weather {
     /// The weather of a save, with the job it had back but not shown yet (`pending`), at this tick.
     pub fn with_pending(mut self, pending: Option<(u64, View)>, tick: u64) -> Weather {
         let job = self.job.get_mut().unwrap();
-        if let (Some((left, view)), Some(Job::Idle(_))) = (pending, job.as_ref()) {
+        if let (Some((left, mut view)), Some(Job::Idle(_))) = (pending, job.as_ref()) {
             let Some(Job::Idle(air)) = job.take() else { unreachable!() };
+            // (its winds aloft are not saved: the job's air, which the save kept, gives them back)
+            view.aloft = View::aloft(&air.air);
             *job = Some(Job::Back { air, view, due: tick + left });
         }
         self

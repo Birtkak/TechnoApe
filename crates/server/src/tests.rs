@@ -8714,3 +8714,25 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     // (the two stand on opposite sides: one of them has it over the horizon)
     assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("a meteorite fell "))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }
+
+/// A save made while an air job is back but not shown keeps that job's view whole: its winds aloft (a balloon's,
+/// not serialized) come back from the job's air, so a save and a load leave the rain's pending view as it was.
+#[test]
+fn a_save_with_an_air_job_back_loads_its_winds_aloft() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    s.air_ready = true;
+    let snap = loop {
+        s.tick();
+        if s.weather.as_ref().unwrap().busy() {
+            let snap = s.snapshot();
+            if snap.rain.1.is_some() {
+                break snap;
+            }
+        }
+        assert!(s.tick < 200 * TICK_HZ as u64, "no job back at a save");
+    };
+    assert!(!snap.rain.1.as_ref().unwrap().1.aloft.is_empty());
+    let b = Server::from_save(Save::from_bytes(&snap.to_bytes()).unwrap(), channel().1);
+    assert!(b.snapshot().rain == snap.rain, "the pending view changed in a save and a load");
+}
