@@ -2791,9 +2791,7 @@ impl Liquids {
         self.held_heats().into_iter().map(|x| x.2).collect()
     }
     fn held_heats(&self) -> Vec<(Col, i32, u8, Therm)> {
-        // (not a heat left on a node its fluid has left: `cool` drops it at the node's next turn, and a load, which gives heats only to
-        // nodes that hold some, would have put it on another node of the column: the soak's dams, 2026-12-17)
-        let mut v: Vec<(Col, i32, u8, Therm)> = self.heat.iter().filter(|(&a, _)| self.nodes[a as usize].water > 0).map(|(&a, &h)| (self.nodes[a as usize].col, self.nodes[a as usize].floor, self.nodes[a as usize].kind, h)).collect();
+        let mut v: Vec<(Col, i32, u8, Therm)> = self.heat.iter().map(|(&a, &h)| (self.nodes[a as usize].col, self.nodes[a as usize].floor, self.nodes[a as usize].kind, h)).collect();
         v.sort_unstable_by_key(|x| (x.0, x.1, x.2));
         v
     }
@@ -3581,6 +3579,17 @@ impl Liquids {
         let parts = spread(pool.as_deref(), awake.chunks(ch).zip(first.chunks_mut(ch)).collect(), part);
         let Moved { touched, states, foreign } = self.carry_out(g, &awake, Flows { sh: ch.trailing_zeros(), first, parts }, &pulls, pool.as_deref());
         self.awake = self.stay(awake, &touched, &states, &pu, pool.as_deref());
+        // a node its fluid left keeps no heat: its crust to a neighbour, as `drop_layer` does (else a save wrote it until `cool`'s turn,
+        // and fluid back before that took the old heat; the soak of dams, 2026-12-17)
+        if !self.heat.is_empty() {
+            for &a in &touched {
+                if self.nodes[a as usize].water == 0 {
+                    if let Some(h) = self.heat.remove(&a) {
+                        self.hand_crust(a, self.nodes[a as usize].kind, &h);
+                    }
+                }
+            }
+        }
 
         if self.other {
             let layered: Vec<u32> = touched.iter().zip(&states).filter(|x| x.1 & LAYERED != 0).map(|x| *x.0).collect();
@@ -6648,6 +6657,28 @@ mod tests {
         };
         let (by_water, by_lava) = (loss(WATER), loss(LAVA));
         assert!((by_water / by_lava - 1.0).abs() < 1e-9, "beside water {by_water} W, beside lava {by_lava} W");
+    }
+
+    /// A node its fluid leaves keeps no heat to the next `cool` (the soak of dams, 2026-12-17: a save between wrote it, and a load put it on
+    /// another node): warm water on a ledge runs off it, and water poured there again before any `cool` has no heat of the old.
+    #[test]
+    fn a_node_its_fluid_leaves_keeps_no_heat() {
+        let mut g = Box3::new(4, 1, 6);
+        g.fill(0..4, 0..1, 0..1, true);
+        g.fill(0..1, 0..1, 1..3, true);
+        let mut w = stored(&g);
+        assert!(w.pour_kind(&g, col(0, 0), 3, U / 4, WATER));
+        let ledge = |w: &Liquids| *w.cols[&col(0, 0)].iter().find(|&&i| w.nodes[i as usize].floor == 3).unwrap();
+        let a = ledge(&w);
+        w.heat.insert(a, Therm { t: 60.0, age: 0.0, frac: 0.0, solid: 0 });
+        for _ in 0..120 {
+            w.step(&g);
+        }
+        assert_eq!(w.nodes[ledge(&w) as usize].water, 0, "it ran off");
+        assert!(w.heat.get(&ledge(&w)).is_none(), "its heat went with it: {:?}", w.heat.get(&ledge(&w)));
+        assert!(w.pour_kind(&g, col(0, 0), 3, U / 4, WATER));
+        w.step(&g);
+        assert!(w.heat.get(&ledge(&w)).is_none_or(|h| h.t != 60.0), "the new water has none of the old's");
     }
 
     /// The heat riding the flow (`mix_heat`: one pass, one look-up a link) is the reference's (`mix_heat_ref`: the
