@@ -109,6 +109,11 @@ watts = 3000.0
 block = "electric motor"
 kind = "use"
 watts = 1000.0
+# (and stood up, ADR 0488)
+[[machine]]
+block = "electric motor upright"
+kind = "use"
+watts = 1000.0
 # The shaft machines by wire (docs/plans/electric-age.md B): the 150 W their shaft takes at full rate (data/shafts.toml),
 # through a motor of about 85 %: 180 W. A machine runs at the better of its shaft's and its wire's share.
 [[machine]]

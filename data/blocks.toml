@@ -5546,6 +5546,21 @@ sound = "metal"
 colour = [0.74, 0.76, 0.79]
 metal = 0.6
 
+# The electric motor stood up (ADR 0488): its axle up and down, to drive a standing shaft; placed on the top or underside of an upright
+# shaft or a gearbox, as a wooden shaft stands there (`edit::facing`).
+[[block]]
+id = 883
+name = "electric motor upright"
+model = "electric motor upright"
+drops = "electric motor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.40, 0.46]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
 # The chemical reactor (ADR 0488): a glass-lined steel vessel stirred and heated by wire, where plastic and acid are made.
 [[block]]
 id = 848

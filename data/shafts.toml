@@ -214,6 +214,16 @@ friction = 5.0
 torque = 2400.0
 speed = 1.5
 
+# The electric motor stood up (ADR 0488): the same engine, its axle up and down (`upright`).
+[[part]]
+block = "electric motor upright"
+kind = "engine"
+upright = true
+inertia = 20.0
+friction = 5.0
+torque = 2400.0
+speed = 1.5
+
 # The sorter ([draft]): a conveyor's belt under a gate; a belt as the conveyor is.
 [[part]]
 block = "sorter"

@@ -425,7 +425,7 @@ pub fn turned_of(m: u16) -> u16 {
 }
 
 fn upright_shaft(m: u16) -> bool {
-    crate::shaft::SHAFTS.of(m).is_some_and(|p| p.kind == crate::shaft::Kind::Upright)
+    crate::shaft::SHAFTS.of(m).is_some_and(|p| p.kind == crate::shaft::Kind::Upright || p.up)
 }
 
 /// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a
@@ -566,6 +566,11 @@ mod tests {
         assert_eq!((BLOCKS.get(up).unwrap().name.as_str(), turned_of(up)), ("upright shaft", shaft));
         assert!(turns_into(shaft, up) && !turns_into(gear, up));
         assert_eq!(turned_of(facing(&w2, cell, BLOCKS.id("flywheel"), look(0), Some(IVec3::Z))), BLOCKS.id("flywheel"));
+        // the electric motor stands there too, its axle up (ADR 0488)
+        let motor = BLOCKS.id("electric motor");
+        let up = facing(&w2, cell, motor, look(0), Some(IVec3::Z));
+        assert_eq!((BLOCKS.get(up).unwrap().name.as_str(), turned_of(up), crate::shaft::axis(up)), ("electric motor upright", motor, Some(IVec3::Z)));
+        assert!(turns_into(motor, up));
         let bed = BLOCKS.id("bed");
         assert!(turns_into(bed, facing(&w, cell, bed, look(0), None)) && !turns_into(bed, bed), "a bed goes down as its foot");
         let stone = BLOCKS.id("stone");

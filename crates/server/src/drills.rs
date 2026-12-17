@@ -74,7 +74,9 @@ impl Server {
             let m = self.world.block(c);
             let d = BLOCKS.get(m)?;
             if d.solid {
-                return (!self.built(c) && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= MINE_GRADE)).then_some((c, m));
+                // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
+                let room = self.room_for(self.down_chutes(self.mine_out(b)), mined(m).0);
+                return (room && !self.built(c) && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= MINE_GRADE)).then_some((c, m));
             }
         }
         None
@@ -100,9 +102,7 @@ impl Server {
             self.mining.remove(&k);
             self.world.set_block(c, engine::blocks::AIR);
             changed.push((c, engine::blocks::AIR));
-            // what a pick's dig would give: what it yields (coal's lumps), else its rubble, else the block itself as it drops.
-            // shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them
-            let (item, n) = engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1));
+            let (item, n) = mined(m);
             // (booked as a hand's dig books what it takes: made, the cell's block no item of the ledger)
             *self.item_made.entry(item).or_default() += n as i64;
             let behind = self.mine_out(b);
@@ -234,6 +234,12 @@ impl Server {
             c.link.send(ToClient::Findings(vec![f.clone()]));
         }
     }
+}
+
+/// What a mining drill's dig of block `m` gives, as a pick's would: what it yields (coal's lumps), else its rubble, else the block itself as
+/// it drops. shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them.
+fn mined(m: u16) -> (u16, u16) {
+    engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1))
 }
 
 /// Cells along its line a mining drill digs at most, the least grade of tool whose rock it takes (an iron pick's: every ore of the Electric
