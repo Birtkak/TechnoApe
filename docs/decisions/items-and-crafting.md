@@ -800,7 +800,7 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
-### The gravity rail and the gravity train [draft, 2026-12-17]
+### The gravity rail and the gravity train [0509, 2026-12-17]
 The `gravity rail` (blocks 1000 to 1005: straight in two turns and a slope in four; the draft `gravity rail` and `gravity rail slope` models
 of tools/paint_gravity.py; 6 steel ingots round a bronze one make 16): laid and turned as the rail is (ADR 0402), but it turns only to
 gravity rails and has no bend. A cart on it feels the true pull along its way (`World::gravity` dotted with the rail's direction, real
@@ -816,7 +816,7 @@ friction would still stop the train); a frictionless rail with the slope constan
 Open: the gravity rail is lossless by decree (polished and greased, an honest vacuum tube would be the real thing); a cart at 30 m/s
 passes through a player in its way as any cart does; a chord longer than a face's seam is not possible (rails end there).
 
-### The hydrogen balloon [draft, 2026-12-17]
+### The hydrogen balloon [0510, 2026-12-17]
 The `balloon` (block 1007; the draft `balloon` model: a wicker basket, its envelope netted on it, a fill valve and an instrument box;
 5 rubber, 3 plant fibre and a sand): the place button on it with a hydrogen tank in hand (from the electrolyser) fills it, the tank
 given back empty, and the ape stands in its basket (a seat, `rides`, as a cart's). It flies as a rigid body of its envelope cells and

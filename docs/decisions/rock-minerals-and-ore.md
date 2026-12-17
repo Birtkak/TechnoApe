@@ -241,7 +241,7 @@ hot-and-cold walk.
   | Elements an answer names | 3 | `ore::PROSPECT_NAMES` |
   | The knock's pitch | 0.85 empty, 1 + 0.12 (band + 1) | `crates/client/src/frame.rs` |
 
-### The gravimeter: prospecting by mass [draft, 2026-12-17]
+### The gravimeter: prospecting by mass [0511, 2026-12-17]
 The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
 dial and lamp in its hatch, the spring's glass tube on top; steel plates, glass, copper wire and a steel ingot): placed, the place button
 reads the pull where it stands (`engine::gravimeter::read`): the planet's smooth pull there (`World::gravity`, the interior as a sphere)
