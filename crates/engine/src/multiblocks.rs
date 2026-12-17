@@ -1,7 +1,8 @@
 //! Multiblocks (ADR 0402, 0429): machines built of many blocks, each a row of `data/multiblocks.toml`: layers of letters and a key
 //! that names what each cell is placed as and formed into, a port's cell any one of several. Every cell holding a piece it takes,
 //! the pieces turn into the formed blocks; one gone, the others turn back into what was placed. The heart's cell carries the
-//! machine and the pattern turns with it. Nothing is saved but the blocks.
+//! machine and the pattern turns with it. Machines side by side may share their wall (ADR 0477): a piece formed in one is as good as
+//! placed for the next, and stays formed while either stands. Nothing is saved but the blocks.
 //! shortcut: on one face of the planet's grid only, as the shafts are.
 use crate::blocks::{Registry, AIR, BLOCKS};
 use crate::world::{Block, World};
@@ -73,6 +74,11 @@ impl Pattern {
     /// Whether `m` is placed in any of its cells.
     pub fn takes(&self, m: u16) -> bool {
         self.cells.iter().any(|c| c.1.iter().any(|q| q.placed.contains(&m)))
+    }
+
+    /// Whether the cell at step `d` (at turn 0) is in an outer face, where two machines may share it (ADR 0477): not shut in on all six sides.
+    fn outer(&self, d: IVec3) -> bool {
+        [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|a| [d + *a, d - *a].iter().any(|n| !self.cells.iter().any(|c| c.0 == *n)))
     }
 
     /// The steps from its heart turned `t` to its cells and the pieces each takes, the heart's first.
@@ -237,31 +243,43 @@ pub fn settle(w: &World, b: Block) -> Vec<(Block, u16)> {
     let is = |d: IVec3| w.edit(at(d)).unwrap_or(AIR);
     if let Some((p, t, formed)) = heart(is(IVec3::ZERO)) {
         if !formed {
-            let made: Option<Vec<(Block, u16)>> = p.cells(t).map(|(d, ps)| ps.iter().find(|q| q.placed(t) == is(d)).map(|q| (at(d), q.formed(t)))).collect();
+            let made: Option<Vec<(Block, u16)>> = p.cells(t).zip(&p.cells).map(|((d, ps), c)| takes(ps, t, is(d), || p.outer(c.0)).map(|m| (at(d), m))).collect();
             if let Some(made) = made {
                 return made;
             }
-        } else if p.cells(t).all(|(d, ps)| ps.iter().any(|q| q.formed(t) == is(d))) {
+        } else if p.cells(t).all(|(d, ps)| ps.iter().any(|q| q.formed.contains(&is(d)))) {
             return Vec::new();
         }
     }
-    // (a heart put against a formed one, or under it, has that one's pieces in its own cells: they stay)
-    reach().iter().filter_map(|&d| MULTIBLOCKS.formed.get(&is(d)).map(|f| (at(d), f.1))).filter(|(c, _)| of(w, *c).is_none_or(|h| h == b)).collect()
+    // (another formed machine's pieces stay: a heart put against one or under it, or a wall the two share)
+    reach().iter().filter_map(|&d| MULTIBLOCKS.formed.get(&is(d)).map(|f| (at(d), f.1))).filter(|(c, _)| owners(w, *c).all(|h| h == b)).collect()
 }
 
-/// The formed heart the block in `b` is a piece of, itself too: its cell.
+/// What `m` in a cell that takes `pieces` is formed into, in a pattern turned `t`: a placed piece its formed one; in an `outer` cell a piece
+/// another machine has formed stays what it is. None when it is no piece of the cell.
+fn takes(pieces: &[Piece], t: usize, m: u16, outer: impl Fn() -> bool) -> Option<u16> {
+    pieces.iter().find_map(|q| if q.placed(t) == m { Some(q.formed(t)) } else { q.formed.contains(&m).then_some(m) }).filter(|f| *f != m || outer())
+}
+
+/// The formed heart the block in `b` is a piece of, itself too: its cell; of a wall two share, the first's.
 pub fn of(w: &World, b: Block) -> Option<Block> {
-    let m = w.edit(b)?;
-    let &(k, _) = MULTIBLOCKS.formed.get(&m)?;
-    if MULTIBLOCKS.hearts.contains_key(&m) {
-        return Some(b);
-    }
-    let p = &MULTIBLOCKS.rows[k];
+    owners(w, b).next()
+}
+
+/// Every formed heart the block in `b` is a piece of.
+pub fn owners(w: &World, b: Block) -> impl Iterator<Item = Block> + '_ {
+    let m = w.edit(b).filter(|m| MULTIBLOCKS.formed.contains_key(m));
+    let own = m.filter(|m| MULTIBLOCKS.hearts.contains_key(m)).map(|_| b);
     // (the cells that take `m` in each turn, their heart that far back formed and turned so)
-    (0..p.turns())
-        .flat_map(|t| p.cells(t).filter(move |(_, ps)| ps.iter().any(|q| q.formed(t) == m)).map(move |(d, _)| (t, Block { pos: b.pos - d, ..b })))
-        .find(|&(t, c)| w.edit(c).and_then(|h| MULTIBLOCKS.hearts.get(&h)) == Some(&(k, t, true)))
-        .map(|(_, c)| c)
+    let near = m.filter(|_| own.is_none()).into_iter().flat_map(move |m| {
+        MULTIBLOCKS.rows.iter().enumerate().flat_map(move |(k, p)| {
+            (0..p.turns())
+                .flat_map(move |t| p.cells(t).filter(move |(_, ps)| ps.iter().any(|q| q.formed.contains(&m))).map(move |(d, _)| (t, Block { pos: b.pos - d, ..b })))
+                .filter(move |&(t, c)| w.edit(c).and_then(|h| MULTIBLOCKS.hearts.get(&h)) == Some(&(k, t, true)))
+                .map(|(_, c)| c)
+        })
+    });
+    own.into_iter().chain(near)
 }
 
 /// The middle cell of the pattern whose heart, placed or formed, is at `b`: where it stands, its heart being in an outer face (ADR 0455).
@@ -285,13 +303,13 @@ pub enum Holds {
 /// first) and what it holds now; a cell past its face's edge is left out. None for any other block.
 pub fn plan(w: &World, b: Block, m: u16) -> Vec<(Block, u16, Holds)> {
     let Some((p, t, false)) = heart(m) else { return Vec::new() };
-    let holds = |c: Block, ps: &[Piece]| match w.block(c) {
+    let holds = |c: Block, ps: &[Piece], outer: bool| match w.block(c) {
         AIR => Holds::Nothing,
-        is if ps.iter().any(|q| q.placed(t) == is) => Holds::Fits,
+        is if takes(ps, t, is, || outer).is_some() => Holds::Fits,
         _ => Holds::Wrong,
     };
     let n = w.bodies[b.body as usize].n;
-    p.cells(t).skip(1).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps)).filter(|(c, _)| (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).map(|(c, ps)| (c, ps[0].placed(t), holds(c, ps))).collect()
+    p.cells(t).zip(&p.cells).skip(1).map(|((d, ps), c)| (Block { pos: b.pos + d, ..b }, ps, p.outer(c.0))).filter(|(c, ..)| (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).map(|(c, ps, outer)| (c, ps[0].placed(t), holds(c, ps, outer))).collect()
 }
 
 /// The unformed heart whose `plan` shows with `held` in hand: the first of `at` (the aimed block, then the cell a piece would go into)
@@ -563,6 +581,62 @@ mod tests {
             assert!(back.iter().all(|(c, _)| placed(p, 0, a, 0).iter().any(|q| q.0 == *c)), "{apart}: the first's pieces only");
             assert!(settle(&w, b).is_empty());
         }
+    }
+
+    /// Two boilers with one wall between them (ADR 0477), side by side and back to back: the second takes the first's
+    /// formed wall for its own; a casing of the wall gone parts both, one of the first's own parts the first alone, and put back each forms
+    /// again. A machine reaching into another, not only its wall, does not form.  (One on the other shares none: the upper one's
+    /// interface is in the layer between.)
+    #[test]
+    fn two_boilers_share_a_wall() {
+        let p = MULTIBLOCKS.named("steel boiler").unwrap();
+        let step = |a: Block, d: IVec3| Block { pos: a.pos + d, ..a };
+        let build = |w: &mut World, h: Block, t: usize, port: usize| {
+            for (c, m) in placed(p, t, h, port) {
+                if w.block(c) == AIR {
+                    w.set_block(c, m);
+                }
+            }
+            let made = settle(w, h);
+            set(w, &made);
+            made.len()
+        };
+        for (apart, t) in [(IVec3::new(0, 2, 0), 0), (IVec3::new(4, 0, 0), 2)] {
+            // (every kind of piece in the wall)
+            for port in 0..p.cells.iter().map(|c| c.1.len()).max().unwrap() {
+                let (mut w, a) = small();
+                let b = step(a, apart);
+                assert_eq!((build(&mut w, a, 0, port), build(&mut w, b, t, port)), (27, 27), "{apart}, piece {port}");
+                let whole = |w: &World, h: Block| w.edit(h).and_then(heart).is_some_and(|h| h.2) && settle(w, h).is_empty();
+                assert!(whole(&w, a) && whole(&w, b), "{apart}: both stand");
+                let (of_a, of_b) = (cells_of(&w, a), cells_of(&w, b));
+                let wall = *of_a.iter().find(|c| of_b.contains(c)).unwrap();
+                assert_eq!(of_a.iter().filter(|c| of_b.contains(c)).count(), 9);
+                let own = *of_a.iter().find(|c| **c != a && !of_b.contains(c)).unwrap();
+                // the first's own casing: the second keeps its wall
+                let was = w.block(own);
+                w.set_block(own, AIR);
+                let back = settle(&w, a);
+                assert_eq!(back.len(), 17, "{apart}: its 26 left less the wall's 9");
+                set(&mut w, &back);
+                assert!(whole(&w, b) && !whole(&w, a));
+                w.set_block(own, MULTIBLOCKS.formed[&was].1);
+                let made = settle(&w, a);
+                set(&mut w, &made);
+                assert!(whole(&w, a) && whole(&w, b), "{apart}: again");
+                // a casing of the wall: both part, and nothing formed is left
+                w.set_block(wall, AIR);
+                for h in [a, b] {
+                    let back = settle(&w, h);
+                    set(&mut w, &back);
+                }
+                assert!(of_a.iter().chain(&of_b).all(|c| formed(w.block(*c)).is_none()), "{apart}: both come apart whole");
+            }
+        }
+        let (mut w, a) = small();
+        build(&mut w, a, 0, 0);
+        assert_eq!(build(&mut w, step(a, IVec3::new(0, 1, 0)), 0, 0), 0, "one block over is no wall");
+        assert!(settle(&w, a).is_empty());
     }
 
     /// A bad row is refused with a message that names what is wrong.

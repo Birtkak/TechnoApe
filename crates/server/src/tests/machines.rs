@@ -201,7 +201,7 @@ fn a_gearbox_drives_a_sawmill_round_a_corner() {
 /// into two coils of wire, no hand on them (ADR 0399); the wheel gone, what is in stays.
 #[test]
 fn a_trip_hammer_and_a_wire_drawer_work_metal() {
-    let ours = [("trip hammer", "copper ingot", "copper plate", 2), ("trip hammer", "bronze ingot", "bronze plate", 2), ("trip hammer", "iron ingot", "iron plate", 2), ("wire drawer", "copper plate", "copper wire", 4)];
+    let ours = [("trip hammer", "copper ingot", "copper plate", 2), ("trip hammer", "bronze ingot", "bronze plate", 2), ("trip hammer", "iron ingot", "iron plate", 2), ("trip hammer", "iron plate", "iron rivet", 16), ("wire drawer", "copper plate", "copper wire", 4)];
     for (machine, from, to, n) in ours {
         let (mut s, _l) = server_with(0);
         let (_, air) = on_land(&s);
@@ -228,8 +228,8 @@ fn a_trip_hammer_and_a_wire_drawer_work_metal() {
     }
 }
 
-/// A blast furnace (ADR 0399) on charcoal with bellows turning beside it passes iron's melting point and makes steel; with the
-/// shaft gone its fire falls back to charcoal's own heat and it makes none. The bellows take power only while they blow a fire.
+/// A blast furnace (ADR 0399, 0475) on coke with bellows turning beside it passes iron's melting point and makes steel; with the
+/// shaft gone its fire falls back to the coke's own heat and it makes none. The bellows take power only while they blow a fire.
 #[test]
 fn bellows_blow_a_blast_furnace_hot_enough_for_steel() {
     let (mut s, _l) = server_with(0);
@@ -245,7 +245,7 @@ fn bellows_blow_a_blast_furnace_hot_enough_for_steel() {
     let load = |s: &mut Server| {
         let mut f = Furnace { heat: 1000.0, ..Default::default() };
         f.slots[IN] = Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 2));
-        f.slots[FUEL] = Some(Stack::new(ITEMS.named("charcoal").unwrap(), 32));
+        f.slots[FUEL] = Some(Stack::new(ITEMS.named("coke").unwrap(), 32));
         s.furnaces.insert(key(furnace), f);
     };
     wait(&mut s, 20.0);
@@ -261,7 +261,7 @@ fn bellows_blow_a_blast_furnace_hot_enough_for_steel() {
     load(&mut s);
     wait(&mut s, 60.0);
     let f = &s.furnaces[&key(furnace)];
-    assert!(count(&f.slots, "charcoal") == 32 && count(&f.slots, "iron ingot") == 2, "not blown: no charcoal burned for nothing: {f:?}");
+    assert!(count(&f.slots, "coke") == 32 && count(&f.slots, "iron ingot") == 2, "not blown: no coke burned for nothing: {f:?}");
 }
 
 /// The cost row of docs/perf-debt.md: 20 lines side by side (each a wheel, a shaft, a crusher and three chutes), the
@@ -1094,6 +1094,75 @@ fn a_turned_steel_boiler_forms_and_bursts_whole() {
     assert_eq!(s.world.block(around), BLOCKS.id("stone"));
 }
 
+/// Two steel boilers lit side by side with one wall, and the wall's inlet, the only one.
+fn two_boilers(s: &mut Server) -> ([Block; 2], Block) {
+    let (_, air) = on_land(s);
+    let a = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+    steel_boiler_with(s, a, 0, |d, m| m == BLOCKS.id("boiler intake") && d.y == 1);
+    let b = Block { pos: a.pos + glam::IVec3::new(0, 2, 0), ..a };
+    let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+    let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
+    assert_eq!(changed.len(), 18, "the wall's nine stand already");
+    changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+    s.boilers(&mut changed);
+    s.note_shafts(&changed);
+    s.note_pipes(&changed);
+    assert!([a, b].iter().all(|h| engine::boiler::formed(s.world.block(*h))), "both formed");
+    let inlets = engine::boiler::inlets(&s.world, a);
+    assert!(inlets.len() == 1 && inlets == engine::boiler::inlets(&s.world, b), "one inlet, in the wall");
+    s.furnaces.insert(key(b), s.furnaces[&key(a)].clone());
+    s.pipe_net();
+    ([a, b], inlets[0])
+}
+
+/// ADR 0477: a second boiler built onto the first's side shares its wall: both stand, and burn on the one inlet in it, no water made or
+/// lost; a casing of that wall dug parts both.
+#[test]
+fn two_boilers_run_with_one_wall() {
+    let (mut s, _l) = server_with(0);
+    let ([a, b], inlet) = two_boilers(&mut s);
+    let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
+    let (held, ledger) = (s.pipes.net.units(inlet).unwrap(), s.water_ledger());
+    wait(&mut s, 10.0);
+    let left = s.pipes.net.units(inlet).unwrap();
+    assert!(left < held && s.water_ledger() == ledger, "{held} to {left}, the ledger {ledger} to {}", s.water_ledger());
+    assert!([a, b].iter().all(|h| s.boils_now(key(*h))), "both boil");
+    let wall = Block { pos: a.pos + glam::IVec3::new(1, 1, 2), ..a };
+    s.world.set_block(wall, AIR);
+    s.boilers(&mut vec![(wall, AIR)]);
+    for h in [a, b] {
+        assert!(p.cells(0).all(|(d, _)| engine::multiblocks::formed(s.world.block(Block { pos: h.pos + d, ..h })).is_none()), "both apart");
+    }
+}
+
+/// Review of ADR 0477: a wall's inlet with less water than both fires boil is shared between them: neither is dry (and bursts).
+#[test]
+fn two_boilers_share_a_thin_feed() {
+    let (mut s, _l) = server_with(0);
+    let (hearts, inlet) = two_boilers(&mut s);
+    for k in 0..6 {
+        let held = s.pipes.net.units(inlet).unwrap();
+        s.pipes.net.add(inlet, 60 - held);
+        wait(&mut s, 1.0);
+        assert!(hearts.iter().all(|h| s.boils_now(key(*h))), "second {k}: {:?}", hearts.map(|h| s.boils_now(key(h))));
+    }
+}
+
+/// Review of ADR 0477: a pipe on a wall two boilers share takes the steam of whichever has some.
+#[test]
+fn a_pipe_on_a_shared_wall_takes_steam_from_the_lit_boiler() {
+    for cold in [0, 1] {
+        let (mut s, _l) = server_with(0);
+        let (hearts, _) = two_boilers(&mut s);
+        s.furnaces.remove(&key(hearts[cold]));
+        let pipe = Block { pos: hearts[0].pos + glam::IVec3::new(1, 1, 3), ..hearts[0] };
+        s.world.set_block(pipe, BLOCKS.id("copper pipe"));
+        s.note_pipes(&[(pipe, BLOCKS.id("copper pipe"))]);
+        wait(&mut s, 5.0);
+        assert!(s.pipes.net.steam(pipe).unwrap() > 0, "boiler {cold} cold");
+    }
+}
+
 /// ADR 0402: a pump on a portable boiler's own shaft keeps its bucket full out of the water under it, every unit counted, and stands idle
 /// without water. (The steel boiler drinks by pipe only, ADR 0430.)
 #[test]
@@ -1731,43 +1800,90 @@ fn a_conveyor_brings_a_machine_only_what_it_takes() {
     assert_eq!(s.draw(at(8), 8, None), None);
 }
 
-/// ADR 0402: a steam digger bores its 3 x 3 hole under itself and every block of it is in the chest beside it; with the chest gone it stands.
+/// ADR 0475: a prospecting drill on stone and a shaft, a steel bit used on it, cracks the 2 x 2 under itself 64 deep and takes nothing, ore and what is
+/// built left as they are; its bit is worn out, and its page saves the ore about the hole to everyone's map, which a save keeps.
 #[test]
-fn a_steam_digger_bores_down_into_its_chest() {
-    let (mut s, _l) = server_with(0);
+fn a_prospecting_drill_cracks_its_hole_and_finds_the_ore_beside_it() {
+    let (mut s, l) = server_with(2);
     let (_, air) = on_land(&s);
     let at = |i: i32, j: i32, z: i32| Block { pos: air.pos + glam::IVec3::new(i, j, z), ..air };
-    let hole = |z: i32| (0..9).map(move |k| at(k % 3 - 1, k / 3 - 1, -z));
-    // ten layers of dirt on stone
-    for z in 1..=12 {
-        for b in hole(z) {
-            s.world.set_block(b, BLOCKS.id(if z < 3 { "dirt" } else { "stone" }));
-        }
+    let hole = |z: i32| (0..4).map(move |k| at(k % 2, k / 2, -z));
+    let (stone, cracked, coal, dirt) = (BLOCKS.id("stone"), BLOCKS.id("cracked stone"), BLOCKS.id("coal"), BLOCKS.id("dirt"));
+    for b in (1..=66).flat_map(hole) {
+        s.world.set_block(b, stone);
     }
-    let edits = [(at(0, 0, 0), BLOCKS.id("steam digger")), (at(0, 1, 0), BLOCKS.id("chest"))];
-    for (b, m) in edits {
-        s.world.set_block(b, m);
-    }
+    s.world.set_block(at(0, 0, -5), coal);
+    s.world.set_block(at(1, 1, -1), dirt);
+    // a body of coal 10 m beside the hole, 30 m down, and one out of reach
+    let kind = engine::ore::MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
+    let body = |di: f64, dz: f64| engine::ore::OreBody { kind, face: air.face, at: glam::DVec3::new(air.pos.x as f64 + 0.5 + di, air.pos.y as f64 + 0.5, air.pos.z as f64 + 0.5 - dz), a: 4.0, b: 4.0, h: 4.0, angle: 0.0 };
+    s.world.body_mut(air.body as usize).set_ores(vec![body(14.0, 30.0), body(40.0, 30.0)]);
+    s.world.ore_left = None;
+    let edits = [(at(0, 0, 0), BLOCKS.id("prospecting drill"))];
+    s.world.set_block(edits[0].0, edits[0].1);
     s.note_shafts(&edits);
-    fired(&mut s, at(1, 0, 0));
-    let open = |s: &Server| (1..=12).flat_map(hole).filter(|b| s.world.block(*b) == AIR).count() as u32;
-    wait(&mut s, 90.0);
-    let dug = open(&s);
-    let chest = &s.chests[&key(at(0, 1, 0))];
-    assert!((40..90).contains(&dug), "{dug}");
-    assert_eq!((count(chest, "dirt"), count(chest, "stone rubble")), (18, dug - 18));
-    assert!((1..=dug as i32 / 9).flat_map(hole).all(|b| s.world.block(b) == AIR), "layer by layer");
-    s.world.set_block(at(0, 1, 0), AIR);
-    s.chests.remove(&key(at(0, 1, 0)));
-    wait(&mut s, 5.0);
-    let dug = open(&s);
+    fired(&mut s, at(-1, 0, 0));
+    for c in &mut s.clients {
+        c.phys.pos = s.world.block_centre(at(0, -1, 0));
+        c.creative = true;
+    }
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().rev().find_map(|m| if let ToClient::Drill { line, found, saved, .. } = m { Some((line, found, saved)) } else { None });
+    let bits = |s: &Server| count(&s.clients[0].slots, "steel drill bit");
+    s.clients[0].slots[0] = Some(Stack::new(ITEMS.named("steel drill bit").unwrap(), 2));
+    s.clients[0].hand = 0;
+    s.use_drill(0, at(0, 0, 0));
+    assert!(told(&l[0]).unwrap().0.contains("bare stone"), "dirt under one foot");
     wait(&mut s, 10.0);
-    assert!(open(&s) == dug && !s.digs_now(at(0, 0, 0)), "no chest, no digging");
-    // a chute in the hole, put there by someone, is not dug
-    s.world.set_block(at(0, 1, -1), BLOCKS.id("chute"));
-    s.world.set_block(at(0, 1, 0), BLOCKS.id("chest"));
-    wait(&mut s, 10.0);
-    assert_eq!(s.world.block(at(0, 1, -1)), BLOCKS.id("chute"));
+    assert!(!s.drills_now(at(0, 0, 0)) && s.world.block(at(0, 0, -1)) == stone, "it does not bore from dirt");
+    s.world.set_block(at(1, 1, -1), stone);
+    assert_eq!(bits(&s), 1, "the bit is in it");
+    s.use_drill(0, at(0, 0, 0));
+    assert_eq!(bits(&s), 1, "it takes one");
+    wait(&mut s, 60.0);
+    let deep = (1..=64).take_while(|z| hole(*z).all(|b| [cracked, coal].contains(&s.world.block(b)))).count();
+    assert!((10..=21).contains(&deep), "{deep} layers in a minute");
+    assert!(s.world.block(at(0, 0, -5)) == coal && s.chests.is_empty() && s.piles.is_empty(), "nothing taken");
+    // what someone built stops it until it is gone
+    let chest = at(1, 0, -30);
+    s.world.set_block(chest, BLOCKS.id("chest"));
+    wait(&mut s, 240.0);
+    assert_eq!((s.world.block(chest), s.world.block(at(0, 0, -30))), (BLOCKS.id("chest"), stone));
+    s.use_drill(0, at(0, 0, 0));
+    let (line, found, _) = told(&l[0]).unwrap();
+    assert!(line.contains("29 of 64") && line.contains("in the way") && found.is_none(), "{line}");
+    s.save_finding(0, at(0, 0, 0));
+    assert!(s.findings.is_empty(), "no finding before the hole is done");
+    s.world.set_block(chest, stone);
+    wait(&mut s, 240.0);
+    assert!(s.world.block(at(1, 1, -64)) == cracked && s.world.block(at(0, 0, -65)) == stone, "64 down, no deeper");
+    s.use_drill(0, at(0, 0, 0));
+    let (_, found, saved) = told(&l[0]).unwrap();
+    let found = found.expect("the hole is done");
+    assert!(!saved && found.ores.len() == 1 && found.ores[0].gives == "lead", "{found:?}");
+    assert!((29..=31).contains(&found.ores[0].depth) && (9..=11).contains(&found.ores[0].off), "{found:?}");
+    assert_eq!(found.layers.iter().map(|l| l.1).sum::<u16>(), 64);
+    // saved, everyone has it; marked mined out, everyone sees that
+    drain(&l[1]);
+    s.save_finding(0, at(0, 0, 0));
+    s.mark_mined(0, at(0, 0, 0), true);
+    let seen: Vec<bool> = drain(&l[1]).into_iter().filter_map(|m| if let ToClient::Findings(v) = m { Some(v[0].mined) } else { None }).collect();
+    assert_eq!(seen, [false, true]);
+    // saved again (another page open before the mark), the mark stays (the review)
+    s.save_finding(0, at(0, 0, 0));
+    assert!(s.findings.len() == 1 && s.findings[0].mined);
+    // kept beside the save
+    let dir = std::env::temp_dir().join(format!("technoape-survey-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("w.sav");
+    Server::write_herds(&s.beside(), &path).unwrap();
+    let (mut t, _l) = server_with(0);
+    t.read_herds(&path);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(t.findings == s.findings && t.drills == s.drills && t.findings[0].mined);
+    // taken up, the worn out bit is gone
+    s.world.set_block(at(0, 0, 0), AIR);
+    s.tick();
+    assert!(s.drills.is_empty() && s.piles.is_empty());
 }
 
 /// ADR 0402: an ore cart stands under a conveyor and is filled by it, runs down its line with all it carries and stops over a chute, which empties it into

@@ -46,7 +46,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
-mod diggers;
+mod drills;
 mod chutes;
 mod gas;
 mod atmos;
@@ -338,6 +338,8 @@ struct Client {
     /// acts on nothing, and no other client is sent it. Not saved: a save keeps where leaving it would put the
     /// player (`saved_in`), so a world where nobody is one saves and hashes as before.
     spectator: bool,
+    /// The tick this client last marked a finding mined out (ADR 0478: once a second at most).
+    marked: Option<u64>,
     /// Where it went into spectator mode: where it lands if its own column has no ground to stand on (`landing`).
     entered: DVec3,
     /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
@@ -647,8 +649,10 @@ pub struct Server {
     boilers: boilers::Boilers,
     /// The copper pipes, the pressure tanks and their water (`pipes::Pipes`, ADR 0418).
     pipes: pipes::Pipes,
-    /// What each steam digger is at (`diggers`, ADR 0402).
-    diggers: BTreeMap<PileKey, diggers::Bore>,
+    /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
+    /// `<save>.survey`.
+    drills: BTreeMap<PileKey, drills::Drill>,
+    findings: Vec<engine::survey::Finding>,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,

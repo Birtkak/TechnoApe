@@ -1,10 +1,11 @@
 # TechnoApe – Progression: from ape to orbit
 
-- **Status:** living document, rewritten 2026-11-30 for the developer's calls of that day: **three ages,
-  Steam, Electric and Space** (ADR 0301), first orbit roughly 10 to 15 hours in (a guideline: fun gameplay is
-  key), **no megaprojects** (whether a milestone gets a planet-scale build is decided at that milestone),
+- **Status:** living document, rewritten 2026-11-30 for the developer's calls of that day and on 2026-12-17
+  for **four ages, Steam, Electric, Compute and Space** (ADR 0482; it was three, ADR 0301), **no hours per
+  age** (ADR 0482: features are added, the developer plays, and what is too slow or too easy is changed then),
+  **no megaprojects** (whether a milestone gets a planet-scale build is decided at that milestone),
   **electricity as one logic** with no voltage tiers (ADR 0303). The milestone tables are a pool of ideas
-  sorted into the three ages, to be cut as content is made; what is built is in `docs/plans/roadmap.md`.
+  sorted into the ages, to be cut as content is made; what is built is in `docs/plans/roadmap.md`.
   The longer game this was first written for (ADR 0009: LV to an exotic tier, a megaproject an age, about
   100 hours to orbit) no longer holds. `ore-budget.md`'s amounts were made for it and are stale.
 
@@ -12,8 +13,10 @@
 You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire
 (copper after about half an hour) to shafts, cogs and machines that work while you are away, and ends at the
 first generator (ADR 0137). The **Electric age** is one electricity all the way up: wires, generators,
-machines in lines, a factory that processes ore, the instruments that find it, and the rocket. The **Space
-age** starts at first orbit: the satellite, Luna visited and then lived on. What comes after Luna is decided
+machines in lines, a factory that processes ore, the instruments that find it, silicon, and at its end the
+**Compute Box** (ADR 0482). The **Compute age** is what the box makes possible: a screen to work it, a factory
+that decides for itself, and the box as a part of everything with logic built in. The **Space age** begins
+with the rocket: orbit, the satellite, Luna visited and then lived on. What comes after Luna is decided
 then. Power stays the main thing to the end.
 
 Two rules keep the ages from becoming a list:
@@ -21,23 +24,25 @@ Two rules keep the ages from becoming a list:
 2. **The Steam Age teaches the whole game.** Boil water, turn a shaft: its fire, boiler and cogs are
    the inside of every later power plant. A reactor is a hotter fire under a bigger boiler.
 
-## The ages at a glance (2026-11-30)
+## The ages at a glance (2026-12-17)
 
-| Age | Hours (a guideline) | From | To |
-|---|---|---|---|
-| **Steam** | 0 to about 4 | bare hands, flint, fire, copper, bronze | shafts and cogs, the first machines that work alone, iron and steel, the first generator |
-| **Electric** | about 4 to 10-15 | wires, generators, machines in lines | ore processed by a factory, the instruments and drills, the rocket |
-| **Space** | from 10-15 | first orbit | the satellite, Luna visited, then lived on |
+| Age | From | To |
+|---|---|---|
+| **Steam** | bare hands, flint, fire, copper, bronze | shafts and cogs, the first machines that work alone, iron and steel, the first generator, the first circuit |
+| **Electric** | wires, generators, machines in lines | ore processed by a factory, chemistry, big power, silicon, the Compute Box |
+| **Compute** | the Compute Box on a screen | logic in the factory, the box built into machines, everything the rocket needs |
+| **Space** | the rocket | orbit, the satellite, Luna visited, then lived on |
 
-- The hours per age are a proposal inside the developer's 10 to 15 to orbit.
+- No hours per age (ADR 0482): how long an age takes is found by playing, and changed when the developer
+  says it is too slow or too easy.
 - No age ends in a set megaproject. An age ends when the next one's first thing can be made.
 - After Luna: open.
 
-## Milestones per age (ideas, sorted into the three ages)
+## Milestones per age (ideas, sorted into the ages)
 
 What each big step is and what it gives you. Rows are cut and moved as content is made.
 
-### The Steam Age (to about 4 hours)
+### The Steam Age
 There is no stone age of its own (the developer, 2026-11-16; ADR 0137): flint tools, fire and copper are the
 Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 
@@ -54,7 +59,7 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
 | **Iron** | a bloomery furnace (below) on charcoal | iron tools, a hand cart on rails, the trip hammer and a dynamo's core |
 | **Glass and lead** | sand and limestone in the bloomery; galena in the crucible | bulbs, lenses, windows; solder, with tin |
-| **Steel** | a blast furnace blown by bellows on a shaft (built): iron on charcoal | the steel multiblock boiler |
+| **Steel** | a blast furnace blown by bellows on a shaft (built): iron on coke, coal baked in a bloomery (ADR 0478) | the steel multiblock boiler |
 | **Steam generator** | a steam engine turning a dynamo: an iron core wound with copper wire (no lodestone, ADR 0399) | the first electricity |
 | **The first circuit** | a plank board, copper wire, solder and a glass vacuum tube | The Steam Age is over. |
 
@@ -70,35 +75,48 @@ only works what its heat reaches.
 | **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
 | **Blast furnace** | 1600 C | molten iron, steel | late in the Steam Age, with bellows on a shaft (ADR 0399); a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
-### The Electric age (about 4 hours to first orbit at 10 to 15)
+### The Electric age
 One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
-is in "Power" below.
+is in "Power" below. The age is seven steps, each needing the one before it, and ends at the Compute Box
+(the developer, 2026-12-17; ADR 0482).
+
+| # | Milestone | What it is | What it gives |
+|---|---|---|---|
+| 1 | **Wire and the first grid** | copper wire from the dynamo to the machines; a bulb; lead and acid cells | power goes round corners: machines stand where you want them, not where the shaft runs; light at night and underground; power through the night |
+| 2 | **Electric motor and machines** | electric furnace, crusher, press; powered conveyors that split by item | smaller, faster machines; shafts retire into the power plant; a line that feeds itself |
+| 3 | **Steel in bulk and the ore line** | the blast furnace with an electric blower; the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | drills, rails, pressure; ore found by instrument (quartz and bauxite among it), bulk digging, more metal from the same finite ore |
+| 4 | **Chemistry** | the electrolyser splits water and ores with current; acid; plastic and rubber from grown crops and wood | aluminium; hydrogen and oxygen (the first way water leaves the cycle); circuit boards, seals and insulation |
+| 5 | **Big power** | a big boiler's steam through a turbine; a solar field of silicon panels that want sun and no cloud; water pumped uphill, flywheels, battery banks | several times the power per fuel, the night survived on stored day: the power the silicon furnace asks for |
+| 6 | **Silicon** | three machines: the arc furnace (quartz to silicon), the crystal puller (a single crystal, sawn to wafers), the chip fab (wafers to chips) | the chip: the second kind of circuit after the vacuum tube (ADR 0399) |
+| 7 | **The Compute Box** | made out of parts: a board, chips, memory, a case | The Electric age is over. |
+
+Side branches, in the pool but on nobody's way to the Compute Box:
 
 | Milestone | What it is | What it gives |
 |---|---|---|
-| **Wire and the first grid** | copper wire from the dynamo to the machines | power goes round corners: machines stand where you want them, not where the shaft runs |
-| **Electric motor and machines** | electric furnace, crusher, press | smaller, faster machines; shafts retire into the power plant |
-| **Battery** | lead and acid cells | power through the night; the first storage |
-| **Electric light** | a bulb | work and farming at night and underground |
 | **Cold store** | a closed room cooled by a compressor | food stops spoiling: the food need becomes a factory |
-| **Belts and sorters** | powered conveyors that split by item | a line that feeds itself |
-| **Steel in bulk** | the blast furnace with an electric blower | drills, rails, pressure |
-| **Drills and the ore line** | the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | ore found by instrument, bulk digging, more metal from the same finite ore |
-| **Electrolyser** | splits water and ores with current | aluminium; hydrogen and oxygen. The first way water leaves the cycle. |
 | **Railway and locomotive** | steel track, a steam or electric engine | bulk ore from far away |
 | **Chimney, filter, scrubber** | height, then a filter bed, then machines that take dirt out of air and water | the answers to smog (`reactive-world.md` stage 3) |
-| **Turbine and storage** | a big boiler's steam through a turbine; water pumped uphill, flywheels, battery banks | several times the power per fuel; the night survived on stored day |
-| **Solar field** | panels of silicon (so after the dynamo, ADR 0399) that want sun and no cloud | clean power that follows the day |
-| **Circuits and logic** | silicon circuits, the second kind after the vacuum tube (ADR 0399); sensors, switches, arms | a factory that decides for itself |
-| **Plastics, rubber and fuel** | chemistry on grown crops and wood; hydrogen and oxygen, or methane | seals, suits, the jetpack, rocket engines |
-| **Pressure suit** | sealed, with air tanks | high altitude and vacuum: the air need in a bottle |
-| **Rocket or launcher** | a chemical rocket, or an electric rail up a mountain (orbit is 204 m/s on the 4 km Terra) | orbit: the Space age |
 
-### The Space age (from first orbit)
+### The Compute age
+The Compute Box is two things (the developer, 2026-12-17; ADR 0482): **a block** you place, connect to a
+screen and work, and **a part** of everything that has logic built in: rockets, spaceships, drones. The rows
+are a first pool; what the screen shows and what the age holds besides is decided as it is built.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
-| **Survey satellite** | a computer and instruments in a stable orbit | the planet map and its ore from above (`prospecting.md`) |
+| **Screen and the box at work** | a glass screen tube (the vacuum tube grown up) wired to a placed Compute Box | you work the box: it reads your power network and your factory |
+| **Logic** | sensors, switches, arms, each with a chip or a box behind it | a factory that decides for itself |
+| **Drones** | a small flying machine with a Compute Box in it | hands where you are not |
+| **Fuel** | hydrogen and oxygen, or methane | the jetpack, rocket engines |
+| **Pressure suit** | sealed, with air tanks | high altitude and vacuum: the air need in a bottle |
+
+### The Space age (begins with the rocket)
+
+| Milestone | What it is | What it gives |
+|---|---|---|
+| **Rocket or launcher** | a chemical rocket with a Compute Box to steer it, or an electric rail up a mountain (orbit is 204 m/s on the 4 km Terra) | orbit |
+| **Survey satellite** | a Compute Box and instruments in a stable orbit | the planet map and its ore from above (`prospecting.md`) |
 | **First moon landing** | you, a suit, a flag | samples of the ores the planet lacks; Luna's craters (`prospecting.md`) |
 | **Sealed habitat and airlock** | a room that holds air and heat in vacuum | a place to take the suit off |
 | **Life support loop** | plants, a water recycler | no deliveries needed |
@@ -238,6 +256,6 @@ a fire, is the moment the ape stops fearing the night (ADR 0137).
 - ~~The troop of AI players~~ dropped 2026-11-30 (ADR 0303): AI apes are play-testing bots only.
 - How fast needs drain and what death costs (proposed in `needs.md`).
 - Which ores sit where (faces, depth, corners, moon) and how much: the finite budget.
-- The hours per age (the table above is a proposal), found by the bot playthrough and by playing.
+- What the Compute age holds besides its first pool, and what the Compute Box's screen shows.
 - What comes after Luna, and what the next planet changes.
 - How hard pollution and radiation punish.

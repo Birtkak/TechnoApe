@@ -1272,7 +1272,7 @@ loop = 4.0
 from = [{ base = "furnace.burn" }]
 chain = [{ lowpass = 2400 }]
 
-# The steam digger at work (ADR 0402): stone ground far down under a turning table.
+# The prospecting drill at work (ADR 0475): stone ground far down under a turning table.
 [[sound]]
 name = "digger"
 bus = "world"

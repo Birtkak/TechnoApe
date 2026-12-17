@@ -404,18 +404,16 @@ impl Server {
             let units = water_bucket.filter(|(_, d)| d.full.as_ref().is_some_and(|(fluid, _)| fluid == "water"))
                 .map_or(0, |(s, _)| s.payload as i64);
             if units == U {
-                let boiler = super::pipes::FACES.iter().find_map(|d| {
-                    let near = Block { pos: at.pos + *d, ..at };
-                    let heart = engine::multiblocks::of(&self.world, near)?;
-                    engine::boiler::formed(self.world.block(heart)).then_some(heart)
-                });
-                if let Some(boiler) = boiler {
+                let boilers: Vec<Block> = super::pipes::FACES.iter().flat_map(|d| engine::multiblocks::owners(&self.world, Block { pos: at.pos + *d, ..at }))
+                    .filter(|heart| engine::boiler::formed(self.world.block(*heart)))
+                    .collect();
+                if !boilers.is_empty() {
                     self.pipe_net();
-                    let inlets = engine::boiler::inlets(&self.world, boiler);
-                    let room: i64 = inlets.iter().map(|b| {
+                    // (the first with room: a wall may be two boilers', ADR 0477)
+                    let found = boilers.iter().map(|heart| engine::boiler::inlets(&self.world, *heart)).find(|inlets| inlets.iter().map(|b| {
                         (self.pipes.net.full(*b).unwrap_or(0) - self.pipes.net.units(*b).unwrap_or(0)).max(0)
-                    }).sum();
-                    if room >= units {
+                    }).sum::<i64>() >= units);
+                    if let Some(inlets) = found {
                         let mut left = units;
                         for inlet in inlets {
                             let free = (self.pipes.net.full(inlet).unwrap_or(0) - self.pipes.net.units(inlet).unwrap_or(0)).max(0);

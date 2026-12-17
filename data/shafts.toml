@@ -171,7 +171,7 @@ inertia = 2.0
 friction = 5.0
 ratio = 2.0
 
-# The conveyor (ADR 0402): two rollers; a long belt is a load by its friction alone. The steam digger: 300 W, so a portable boiler turns one.
+# The conveyor (ADR 0402): two rollers; a long belt is a load by its friction alone. The prospecting drill (ADR 0475): 300 W, so a portable boiler turns one.
 [[part]]
 block = "conveyor"
 kind = "belt"
@@ -179,7 +179,7 @@ inertia = 1.0
 friction = 5.0
 
 [[part]]
-block = "steam digger"
+block = "prospecting drill"
 kind = "load"
 inertia = 60.0
 friction = 5.0

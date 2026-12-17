@@ -78,7 +78,7 @@ Recorded in ADR 0301 to 0303 and in the design documents named.
 
 | Question | The call |
 |---|---|
-| The ages | three: Steam, Electric, Space; first orbit roughly 10 to 15 hours in; after Luna open (`progression.md`) |
+| The ages | four: Steam, Electric, Compute, Space; no hours per age (ADR 0482); after Luna open (`progression.md`) |
 | Megaprojects | removed; decided per milestone |
 | Electricity | one logic, no voltage tiers (`networks.md`) |
 | Fine cells and chiselling | dropped; the built chips and loose blocks stay |

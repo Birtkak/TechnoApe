@@ -772,6 +772,14 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // a prospecting drill used (ADR 0475): its page, over the game or over itself
+                Recv::Msg(ToClient::Drill { at, line, found, saved }) => {
+                    self.drill = Some((at, line, found, saved));
+                    if self.menu.is_none() {
+                        self.set_menu(Some(Menu::Drill));
+                    }
+                }
+                Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
@@ -856,12 +864,15 @@ impl App {
                         let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
                         if let Some(over) = valve {
                             // (its valve put in another place: the old one is quiet)
-                            if let Some(old) = self.blowing.insert(b, over).filter(|o| *o != over) {
+                            if let Some(old) = self.blowing.insert(b, over).filter(|o| !self.blowing.values().any(|v| v == o)) {
                                 self.models.set_state(old, None);
                             }
                             self.models.set_state(over, Some("working"));
                         } else if let Some(over) = self.blowing.remove(&b) {
-                            self.models.set_state(over, None);
+                            // (a valve in a wall two boilers share blows while either does, ADR 0477)
+                            if !self.blowing.values().any(|v| *v == over) {
+                                self.models.set_state(over, None);
+                            }
                         }
                     }
                 }
@@ -1781,7 +1792,10 @@ impl App {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
             // (the dead cast none: their bodies lie, ADR 0231)
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| {
+                let feet = eye.pos - eye.up * self.eye_h();
+                (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
+            });
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1796,6 +1810,7 @@ impl App {
             let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
             let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
                 if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
+                    let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }
                 o
@@ -1867,11 +1882,13 @@ impl App {
         self.watch.retain(|id, _| drawn.contains(id));
         for b in &mut herd {
             let up = engine::phys::up(&self.world, b.pos);
+            let (y, z) = self.watch.entry(b.id).or_insert((0.0, b.fwd));
+            *z = crate::watch::turn_to(*z, b.fwd, up, dt_w);
+            b.fwd = *z;
             let want = if watched { crate::watch::target(b.act, self.me.pos - b.pos, up, b.fwd) } else { 0.0 };
             // with nobody to watch, a standing one looks about now and then (ADR 0270)
             // (played runs only: a filmed or measured one keeps its animals' heads ahead, the review of 0270)
             let want = if want == 0.0 && b.act == 0 && self.run == "play" { crate::watch::glance(b.id, self.watch_t) } else { want };
-            let y = self.watch.entry(b.id).or_insert(0.0);
             *y = crate::watch::ease(*y, want, dt_w);
             b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
         }
@@ -1911,7 +1928,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1950,7 +1967,26 @@ impl App {
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
                 crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
+                look_side: 0.0,
             });
+        }
+        // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
+        // (whose head the view is in has no figure drawn: its shadow comes round as its body would)
+        let head = within.unwrap_or(me);
+        self.turned.retain(|id, _| *id == head || figures.iter().any(|f| f.id == *id));
+        if !figures.iter().any(|f| f.id == head) {
+            let z = crate::watch::follow(crate::watch::facing(&self.turned, head, cf, eye.fwd), eye.fwd, eye.up, dt_w);
+            self.turned.insert(head, (cf, z));
+        }
+        for f in figures.iter().filter(|f| f.lean == crate::looks::LIE_LEAN) {
+            self.turned.insert(f.id, (f.body, f.fwd));
+        }
+        for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
+            let was = crate::watch::facing(&self.turned, f.id, f.body, f.fwd);
+            let z = crate::watch::follow(was, f.fwd, f.up, dt_w);
+            self.turned.insert(f.id, (f.body, z));
+            f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
+            f.fwd = z;
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();
@@ -2907,13 +2943,14 @@ impl crate::app::App {
                 }
                 // its last drawn place, so it falls where it was seen
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
+                let fwd = self.watch.get(id).map_or(DVec3::from_array(fwd.map(f64::from)), |w| w.1);
                 self.animals.remove(id);
                 self.animal_hits.remove(id);
                 // knocked away from the one who killed it, when that was you near it (ADR 0232)
                 let up = (feet - self.world.bodies[0].centre).normalize_or(DVec3::Z);
                 let away = (feet - self.me.pos).reject_from(up);
                 let push = if away.length() < 8.0 { away.normalize_or_zero() * 2.5 } else { DVec3::ZERO } + up * 1.5;
-                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd: DVec3::from_array(fwd.map(f64::from)), scale, push, t: 0.0 }
+                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd, scale, push, t: 0.0 }
             }
             Event::Died { by } => {
                 let name = self.globe.others.iter().find(|o| o.id == *by).map_or_else(String::new, |o| o.name.clone());
@@ -2923,6 +2960,8 @@ impl crate::app::App {
                     let (feet, fwd, _) = s.at(now);
                     (feet, fwd)
                 };
+                // (it falls the way its body was drawn)
+                let fwd = crate::watch::facing(&self.turned, *by, self.world.frame_at(feet), fwd);
                 let model = if *by == self.globe.id { self.models.look.clone() } else { look };
                 // its live figure goes now, not at the next `Near` (the next after its respawn shows it again)
                 if let Some(s) = self.seen.get_mut(by) {
@@ -2940,10 +2979,11 @@ impl crate::app::App {
         self.corpses.push((corpse, now));
     }
 
-    /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over one tick.
+    /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over a
+    /// tick and a half, so a view a little late does not stop it in between (as `looks::NEAR_SPAN`).
     pub(crate) fn animal_at(&self, id: u32, now: Instant) -> Option<DVec3> {
         let (a, from, at) = self.animals.get(&id)?;
-        let k = (now.duration_since(*at).as_secs_f64() * engine::net::TICK_HZ).min(1.0);
+        let k = (now.duration_since(*at).as_secs_f64() * engine::net::TICK_HZ / 1.5).min(1.0);
         Some(from.lerp(DVec3::from_array(a.pos), k))
     }
 }

@@ -178,8 +178,7 @@ impl Server {
         let inlet = |s: &Server, b: Block| engine::boiler::inlet(s.world.block(b));
         let cells: Vec<Block> = self.pipes.net.cells().map(|c| c.0).filter(|c| !inlet(self, *c)).collect();
         for b in cells {
-            let found = FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|n| !inlet(self, *n)).find_map(|n| {
-                let at = self.engine_at(n)?;
+            let found = FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|n| !inlet(self, *n)).flat_map(|n| self.engines_at(n)).find_map(|at| {
                 let f = self.furnaces.get(&key(at)).filter(|f| f.burning() && f.heat >= 100.0)?;
                 let room = self.pipes.net.steam_room(b, (engine::boiler::bar(f.heat) * 100.0) as i64)? / pipes::GRAIN;
                 // (a boiler with none to give leaves the next face its turn)

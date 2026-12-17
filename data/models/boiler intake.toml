@@ -1,5 +1,5 @@
 # A draft boiler intake (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block with a big bolted copper pipe flange on each face); made by tools/-c.
+# boxes at 32 px a metre (a riveted steel block with a big copper pipe flange in a frame on each face); made by tools/paint_machines.py.
 colours = ["hematite"]
 
 [[part]]
@@ -13,31 +13,61 @@ size = [32, 32, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [-4.0, 6.0, 6.0]
-size = [4, 20, 20]
+at = [-0.9, 2.0, 2.0]
+size = [1, 28, 28]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [32.0, 6.0, 6.0]
-size = [4, 20, 20]
-uv = [48, 64]
+at = [31.9, 2.0, 2.0]
+size = [1, 28, 28]
+uv = [0, 64]
 
 [[part.boxes]]
-at = [6.0, -4.0, 6.0]
-size = [20, 4, 20]
-uv = [0, 104]
+at = [2.0, -0.9, 2.0]
+size = [28, 1, 28]
+uv = [0, 120]
 
 [[part.boxes]]
-at = [6.0, 32.0, 6.0]
-size = [20, 4, 20]
-uv = [0, 128]
+at = [2.0, 31.9, 2.0]
+size = [28, 1, 28]
+uv = [0, 120]
 
 [[part.boxes]]
-at = [6.0, 6.0, -4.0]
-size = [20, 20, 4]
-uv = [80, 128]
+at = [2.0, 2.0, -0.9]
+size = [28, 28, 1]
+uv = [0, 149]
 
 [[part.boxes]]
-at = [6.0, 6.0, 32.0]
-size = [20, 20, 4]
-uv = [0, 152]
+at = [2.0, 2.0, 31.9]
+size = [28, 28, 1]
+uv = [0, 149]
+
+[[part.boxes]]
+at = [32.0, 4.0, 4.0]
+size = [2, 24, 24]
+uv = [58, 149]
+
+[[part.boxes]]
+at = [-2.0, 4.0, 4.0]
+size = [2, 24, 24]
+uv = [0, 197]
+
+[[part.boxes]]
+at = [4.0, 32.0, 4.0]
+size = [24, 2, 24]
+uv = [0, 245]
+
+[[part.boxes]]
+at = [4.0, -2.0, 4.0]
+size = [24, 2, 24]
+uv = [0, 271]
+
+[[part.boxes]]
+at = [4.0, 4.0, 32.0]
+size = [24, 24, 2]
+uv = [0, 297]
+
+[[part.boxes]]
+at = [4.0, 4.0, -2.0]
+size = [24, 24, 2]
+uv = [52, 297]

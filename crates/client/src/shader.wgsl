@@ -41,9 +41,10 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     if (wi > wj && wi > wl) { axis = 0u; } else if (wj > wl) { axis = 1u; }
     // a pixel's footprint there, longer on a face seen edge on (a column is about a metre: grid units)
     let w1 = g.inv_vp * vec4f(uv.x * 2.0 - 1.0 + 2.0 / f32(size.x), 1.0 - uv.y * 2.0, 1.0, 1.0);
-    // only a block face snaps: a slope, a plant, a model or an effect (a normal off the grid's axes) keeps its pixel's
+    // only a block face snaps: a slope, a plant, a model or an effect (a normal off the grid's axes) keeps its pixel's,
+    // and so does what is in hand: the world's texels would slide over it
     var k = 0.0;
-    if (max(wi, max(wj, wl)) > 0.99) { k = tx_k(TEXELS, gb.w * length(normalize(w1.xyz / w1.w) - vd) / max(abs(dot(n, vd)), 0.25)); }
+    if ((ge.y & 1u) == 0u && max(wi, max(wj, wl)) > 0.99) { k = tx_k(TEXELS, gb.w * length(normalize(w1.xyz / w1.w) - vd) / max(abs(dot(n, vd)), 0.25)); }
     let gs = tx_snap(tg.g, axis, k);
     let p = p0 + brot(bb, tx_point(tg.face, gs, gr) - tx_point(tg.face, tg.g, gr));
     let f = g.n_lamps.y;
@@ -995,11 +996,12 @@ struct GOut {
 };
 
 // the normal folded onto an octahedron as two 16-bit numbers, and the distance's f32 bits: 8 bytes a pixel
-// instead of 16 (ADR 0025, J2)
+// instead of 16 (ADR 0025, J2). The distance's last bit says whether this is the first person's hand or what it holds
+// (`fs_model` sets it; post.wgsl `temporal`), which moves with the camera and not with the world
 fn gb_pack(n: vec3f, d: f32) -> vec2u {
     var o = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
     if (n.z < 0.0) { o = (1.0 - abs(o.yx)) * select(vec2f(-1.0), vec2f(1.0), o >= vec2f(0.0)); }
-    return vec2u(pack2x16snorm(o), bitcast<u32>(d));
+    return vec2u(pack2x16snorm(o), bitcast<u32>(d) & ~1u);
 }
 
 // the G-buffer's normal, folded onto an octahedron as two 16-bit numbers (ADR 0025, J2; `gb_pack` in shader.wgsl)

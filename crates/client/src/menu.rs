@@ -263,9 +263,9 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // its animals (ADR 0083), its region files (incremental saves) and its waypoints go with it, so the next world of that name starts with none and this one
+    // its animals (ADR 0083), its region files (incremental saves), its waypoints and its drills' findings (ADR 0475) go with it, so the next world of that name starts with none and this one
     // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
-    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into())];
+    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into()), (from.with_extension("survey"), to.with_extension("survey"))];
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
         if let Err(e) = std::fs::rename(&a, &b) {
@@ -379,9 +379,6 @@ pub(crate) enum Menu {
     /// The question before world k of the list is removed.
     Remove(usize),
     Pause,
-    /// The places the player marked (the pause menu's), the nearest first under a row that makes a new one: a click
-    /// opens one, a right click or Delete takes one away, the button beside it hides or shows it.
-    Waypoints,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -408,6 +405,8 @@ pub(crate) enum Menu {
     Console,
     /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
     Sleep,
+    /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
+    Drill,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
     Lost,
 }
@@ -442,15 +441,6 @@ pub(crate) const ROLL: f64 = 1.5;
 pub(crate) fn cycle<T: Copy + PartialEq>(list: &[T], cur: T, back: bool) -> T {
     let i = list.iter().position(|v| *v == cur).unwrap_or(0);
     list[if back { (i + list.len() - 1) % list.len() } else { (i + 1) % list.len() }]
-}
-
-/// The waypoint list's line under its title.
-pub(crate) const WAY_HINT: &str = "Nearest first. Click one to change it, the button beside it to hide or show it. Right click or Delete takes it away.";
-
-/// How many characters of a waypoint list's row fit beside its Hide button on a UI `w` wide.
-pub(crate) fn way_cols(w: f32) -> usize {
-    let b = hud::menu_boxes(w, 600.0, &[String::new()], &[])[0];
-    ((w - 16.0 - hud::side_box(b)[0] - hud::side_box(b)[2]) / (hud::ADV * hud::PX * 1.5)).max(0.0) as usize
 }
 
 /// Whether a mouse press goes to the open menu: not while a line is written over it (the chat's, the bug report's). A
@@ -540,8 +530,8 @@ impl App {
                 })
                 .collect();
         }
-        if self.menu == Some(Menu::Waypoints) {
-            return vec![hud::ACTION];
+        if self.menu == Some(Menu::Drill) {
+            return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
         let Some(Menu::Page(p)) = self.menu else { return Vec::new() };
         let rows = self.page_rows(p);
@@ -556,6 +546,14 @@ impl App {
                 (_, Some(t)) => 3 + t,
             })
             .collect()
+    }
+
+    /// The drill's page, each row with its tone: the save button, the ores, the rock, Back; Back alone until the hole is done.
+    fn drill_rows(&self) -> Vec<(String, u8)> {
+        let Some((_, _, Some(f), saved)) = &self.drill else { return vec![("Back".into(), 0)] };
+        let heads = |h: &str, l: Vec<String>| std::iter::once((h.to_string(), 2)).chain(l.into_iter().map(|l| (l, 3))).collect::<Vec<_>>();
+        let save = if *saved { ("On the map".into(), 0) } else { ("Save to the map".into(), hud::ACTION) };
+        [vec![save], heads("Ore", f.ore_lines()), heads("Rock, from the top down", f.layer_lines()), vec![("Back".into(), 0)]].concat()
     }
 
     /// The menu's buttons on its open page, all of them: the menu shows as many as fit, from `scroll` on.
@@ -604,12 +602,9 @@ impl App {
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
+            Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
-            Some(Menu::Waypoints) => {
-                let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
-                ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
-            }
+            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
                 let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
@@ -618,8 +613,8 @@ impl App {
                     format!("Colour: {:pic$}{}", "", nav::COLOUR_NAMES[p.colour % nav::COLOURS.len()], pic = hud::PIC),
                     format!("Icon: {:pic$}{}", "", nav::ICONS[p.icon % nav::ICONS.len()], pic = hud::PIC),
                     format!("Shown: {}", p.view_text()),
-                    "Watch from anywhere".into(),
-                    "Remove this waypoint".into(),
+                    "Show from anywhere".into(),
+                    "Delete this waypoint".into(),
                     "Done".into(),
                 ]
             }
@@ -673,25 +668,14 @@ impl App {
     pub(crate) fn menu_pics(&self) -> Vec<hud::Pic> {
         let c = |p: &nav::Waypoint, a: f32| { let c = nav::colour(p.colour); [c[0], c[1], c[2], a] };
         match self.menu {
-            // (a hidden one's faint)
-            Some(Menu::Waypoints) => [None].into_iter().chain(self.waypoints.iter().map(|p| Some((0, p.icon, c(p, if p.hidden { 0.3 } else { 1.0 }))))).collect(),
             Some(Menu::Waypoint(j)) => self.waypoints.get(j).map_or(Vec::new(), |p| vec![None, Some(("Colour: ".len(), hud::SWATCH, c(p, 1.0))), Some(("Icon: ".len(), p.icon, c(p, 1.0)))]),
             _ => Vec::new(),
         }
     }
 
-    /// What the waypoints' pages draw besides their rows, whose boxes `boxes` are: a button beside each of the list, a
-    /// picker's tiles.
+    /// What a waypoint's picker draws in place of rows: its tiles, in `boxes`.
     pub(crate) fn waypoint_buttons(&self, p: &mut hud::Paint, boxes: &[[f32; 4]], hover: Option<usize>) {
         match self.menu {
-            Some(Menu::Waypoints) => {
-                let under = self.side_under(boxes);
-                for (k, w) in self.waypoints.iter().enumerate() {
-                    if let Some(b) = (k + 1).checked_sub(self.scroll).and_then(|v| boxes.get(v)) {
-                        hud::button(p, hud::side_box(*b), if w.hidden { "Show" } else { "Hide" }, None, under == Some(k), false);
-                    }
-                }
-            }
             Some(Menu::Pick(j, row)) => {
                 let Some(w) = self.waypoints.get(j) else { return };
                 let (names, now, c) = (self.menu_items(), w.chosen(row), nav::colour(w.colour));
@@ -707,13 +691,6 @@ impl App {
             }
             _ => {}
         }
-    }
-
-    /// The waypoint whose Hide button in the list is under the pointer, the rows' boxes being `boxes`.
-    fn side_under(&self, boxes: &[[f32; 4]]) -> Option<usize> {
-        let (x, y) = self.pointer;
-        let v = boxes.iter().map(|b| hud::side_box(*b)).position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])?;
-        (v + self.scroll).checked_sub(1).filter(|k| *k < self.waypoints.len())
     }
 
     /// Whether a mouse press is the open menu's (`takes_press`).
@@ -765,7 +742,8 @@ impl App {
             }
             return;
         }
-        let v = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+        // (the last drawn is on top: the map's Edit and Delete may lie over its other buttons)
+        let v = self.menu_boxes.iter().rposition(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         // a click anywhere but on the row typed into keeps what was typed, as Enter does
         if let Some(e) = self.edit.as_ref().map(|e| e.0) {
             if keeps_typing(e, v.map(|v| v + self.scroll), self.menu_sliders().get(e).is_some_and(|s| s.is_some())) {
@@ -774,11 +752,8 @@ impl App {
             self.submit();
         }
         let Some(v) = v else {
-            if let Some(k) = self.side_under(&self.menu_boxes).filter(|_| self.menu == Some(Menu::Waypoints)) {
-                self.hide_waypoint(k);
-            }
-            if self.menu == Some(Menu::Globe) {
-                self.globe_press(back);
+            if self.menu == Some(Menu::Globe) && !back {
+                self.globe_press();
             }
             return;
         };
@@ -829,6 +804,10 @@ impl App {
 
     /// The keyboard's place in the menu moves by `d` rows; the window of rows follows it.
     pub(crate) fn select(&mut self, d: i32) {
+        // (the map shows no row lit and all its buttons at once: a scroll here would move what a click hits)
+        if self.menu == Some(Menu::Globe) {
+            return;
+        }
         let n = self.menu_items().len();
         if n == 0 {
             return;
@@ -886,7 +865,6 @@ impl App {
                 self.sel = Some(k.min(self.menu_items().len() - 1));
                 return;
             }
-            (Some(Menu::Waypoints), Some(k)) if k > 0 => return self.hide_waypoint(k - 1),
             _ => {}
         }
         let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
@@ -917,26 +895,7 @@ impl App {
                 self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
             }
             (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
-            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.finish(),
-            (Some(Menu::Pause), 2) => self.set_menu(Some(Menu::Waypoints)),
-            // a new one where the player stands, its name open to type over
-            (Some(Menu::Waypoints), 0) => {
-                let n = self.waypoints.len();
-                self.act("waypoint");
-                if let Some(name) = self.waypoints.get(n).map(|w| w.name.clone()) {
-                    self.set_menu(Some(Menu::Waypoint(n)));
-                    self.edit = Some((0, name));
-                    self.act("key:all");
-                }
-            }
-            (Some(Menu::Waypoints), k) if k <= self.waypoints.len() => {
-                if back {
-                    self.remove_waypoint(k - 1);
-                } else {
-                    self.set_menu(Some(Menu::Waypoint(k - 1)));
-                }
-            }
-            (Some(Menu::Waypoints), _) => self.set_menu(Some(Menu::Pause)),
+            (Some(Menu::Title), 3) | (Some(Menu::Pause), 3) => self.finish(),
             // a waypoint's page: the name is typed (Enter or a click away keeps it), the next rows open their picker
             (Some(Menu::Waypoint(j)), 0) if j < self.waypoints.len() => self.edit = Some((0, self.waypoints[j].name.clone())),
             (Some(Menu::Waypoint(j)), row) if j < self.waypoints.len() && row <= nav::VIEW_ROW => self.set_menu(Some(Menu::Pick(j, row))),
@@ -952,18 +911,24 @@ impl App {
                 p.hidden = false;
                 p.view = nav::View::Always;
                 self.save_waypoints();
-                self.set_menu(Some(Menu::Waypoints));
             }
             (Some(Menu::Waypoint(j)), 5) => {
                 self.remove_waypoint(j);
-                self.set_menu(Some(Menu::Waypoints));
+                self.set_menu(Some(Menu::Globe));
             }
-            (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(Menu::Waypoints)),
+            (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(Menu::Globe)),
             (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
                 self.playtest(k);
                 self.set_menu(None);
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
+            (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
+            (Some(Menu::Drill), 0) => {
+                if let Some((at, _, _, saved @ false)) = &mut self.drill {
+                    *saved = true;
+                    self.link.send(ToServer::Survey(*at));
+                }
+            }
             // the right button on a world asks whether to remove it
             (Some(Menu::Worlds), k) if k < self.worlds.len() && back => self.set_menu(Some(Menu::Remove(k))),
             (Some(Menu::Remove(k)), row) if row == remove_row(k) && !back => {
@@ -1023,7 +988,7 @@ impl App {
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
-            (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 2) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),
             (Some(Menu::Settings), _) => self.set_menu(Some(self.home())),
             (Some(Menu::Confirm), 0) => {
@@ -1174,7 +1139,7 @@ impl App {
     }
 
     /// How far a waypoint is from the player, its body where it is now; None on a body this world has not.
-    fn waypoint_far(&self, p: &nav::Waypoint) -> Option<f64> {
+    pub(crate) fn waypoint_far(&self, p: &nav::Waypoint) -> Option<f64> {
         let (w, me) = (&self.world, self.me.pos);
         (p.body < w.bodies.len()).then(|| {
             let (rot, off) = w.place(p.body, w.frame_at(me));
@@ -1190,15 +1155,6 @@ impl App {
         format!("On {}, {} away{at}. {how}", self.world.bodies[p.body].name, nav::far_text(far))
     }
 
-    /// Hides waypoint `k` everywhere, or shows it again.
-    fn hide_waypoint(&mut self, k: usize) {
-        if let Some(w) = self.waypoints.get_mut(k) {
-            w.hidden = !w.hidden;
-            self.audio.play("ui.click", None, 1.0, 1.0, false);
-            self.save_waypoints();
-        }
-    }
-
     /// Keeps the waypoints in their file, when the world has one.
     pub(crate) fn save_waypoints(&mut self) {
         if let Some(f) = self.waypoint_file.clone() {
@@ -1211,6 +1167,8 @@ impl App {
     pub(crate) fn remove_waypoint(&mut self, k: usize) {
         if k < self.waypoints.len() {
             let w = self.waypoints.remove(k);
+            // (the next one has its place in the list now)
+            self.globe.picked = None;
             self.note(format!("{} removed", w.name));
             self.save_waypoints();
         }
@@ -1369,11 +1327,6 @@ impl App {
         if m == Some(Menu::Worlds) {
             self.worlds = list_worlds();
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
-        }
-        if m == Some(Menu::Waypoints) && m != self.menu {
-            // sorted as the page opens, not while it is open: a row does not move from under the pointer
-            let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();
-            self.waypoints = nav::nearest_first(&far).into_iter().map(|k| self.waypoints[k].clone()).collect();
         }
         if m != self.menu {
             // a press held in the inventory ends with it, as the journal's map held

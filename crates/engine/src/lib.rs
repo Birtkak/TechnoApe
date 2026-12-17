@@ -31,6 +31,7 @@ pub mod watchdog;
 pub mod cut;
 pub mod crack;
 pub mod ore;
+pub mod survey;
 pub mod creatures;
 pub mod edit;
 pub mod fire;

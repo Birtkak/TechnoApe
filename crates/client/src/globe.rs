@@ -5,6 +5,7 @@
 //! storage buffer laid out as `OFF`. Everything here is plain numbers, so the tests and the spike
 //! (prototypes/globe-map) run it without a GPU.
 use engine::bake::{grid::Grid, Map};
+use engine::survey::Finding;
 use engine::world::{Block, World};
 use glam::DVec3;
 use std::f64::consts::PI;
@@ -249,6 +250,42 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
         }
     }
     (out, relief)
+}
+
+/// A button of the map's page: the bodies' (by their place in `order`), then `WORDS`, then the modes' tabs, then the ores
+/// found on the body (`State::ores`, ADR 0475), then those under what is picked, there only while something is: a waypoint's
+/// two (`PICKED`, ADR 0476) or a finding's one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Body(usize),
+    Back,
+    Here,
+    Tab(Mode),
+    Ore(usize),
+    Edit,
+    Delete,
+    Mined,
+}
+/// The buttons under the bodies', and the picked waypoint's, in `button`'s order.
+pub const WORDS: [&str; 2] = ["Back to game", "Mark my position"];
+pub const PICKED: [&str; 2] = ["Edit", "Delete"];
+
+/// Button `k` of a page of `bodies` bodies and `ores` ores, `found` when a finding is picked: the one order its words, its
+/// boxes, its drawing and its click go by.
+pub fn button(k: usize, bodies: usize, ores: usize, found: bool) -> Option<Button> {
+    Some(match k.checked_sub(bodies) {
+        None => Button::Body(k),
+        Some(0) => Button::Back,
+        Some(1) => Button::Here,
+        Some(t) => match t - WORDS.len() {
+            t if t < Mode::ALL.len() => Button::Tab(Mode::ALL[t]),
+            t => match t - Mode::ALL.len() {
+                t if t < ores => Button::Ore(t),
+                t if found => *[Button::Mined].get(t - ores)?,
+                t => *[Button::Edit, Button::Delete].get(t - ores)?,
+            },
+        },
+    })
 }
 
 /// What the globe's picture shows (ADR 0241, "The map's view modes"): the ground as it looks, or one field of the
@@ -611,6 +648,14 @@ pub struct State {
     pub body: usize,
     /// Where a press on the globe began, and whether it has moved since (a drag, not a click).
     pub drag: Option<((f32, f32), bool)>,
+    /// The waypoint picked by a click, and where (UI pixels) and when the last click was (a second there soon after is
+    /// a double click).
+    pub picked: Option<usize>,
+    pub clicked: Option<((f32, f32), std::time::Instant)>,
+    /// What the server's prospecting drills found (ADR 0475), the one picked by a click, and the only ore shown (None: all).
+    pub findings: Vec<Finding>,
+    pub finding: Option<Block>,
+    pub ore: Option<String>,
     pub file: Option<String>,
     /// Each body's meridian (`App::meridian`).
     pub zeros: Vec<DVec3>,
@@ -669,6 +714,11 @@ impl State {
             zoom: 1.0,
             body: 0,
             drag: None,
+            picked: None,
+            clicked: None,
+            findings: Vec::new(),
+            finding: None,
+            ore: None,
             file,
             zeros,
             saved: std::time::Instant::now(),
@@ -679,6 +729,27 @@ impl State {
             waiting: vec![Default::default(); n],
             caps: rows.iter().map(|r| relief_max(&r.name)).collect(),
         }
+    }
+    /// Findings from the server (ADR 0475), each in place of the one of its cell.
+    pub fn found(&mut self, new: Vec<Finding>) {
+        for f in new {
+            match self.findings.iter_mut().find(|o| o.at == f.at) {
+                Some(o) => *o = f,
+                None => self.findings.push(f),
+            }
+        }
+    }
+    /// The elements found on body `b` by name, each with its ore's block.
+    pub fn ores(&self, b: usize) -> Vec<(String, u16)> {
+        let all = self.findings.iter().filter(|f| f.at.body as usize == b).flat_map(|f| &f.ores);
+        all.map(|o| (o.gives.clone(), o.block)).collect::<std::collections::BTreeMap<_, _>>().into_iter().collect()
+    }
+    /// The findings shown on body `b`, each with the ores to colour it by: all of its own, or the one the map is kept to.
+    /// (a kept ore that this body has none of keeps nothing back: its button is not there to let go)
+    pub fn blotches(&self, b: usize) -> Vec<(&Finding, Vec<u16>)> {
+        let only = self.ore.as_ref().filter(|o| self.ores(b).iter().any(|x| x.0 == **o));
+        let here = self.findings.iter().filter(|f| f.at.body as usize == b);
+        here.map(|f| (f, f.ores.iter().filter(|o| only.is_none_or(|k| *k == o.gives)).map(|o| o.block).collect::<Vec<_>>())).filter(|f| only.is_none() || !f.1.is_empty()).collect()
     }
     /// Starts body `b`'s picture of `map` on a worker of its own (tens of ms), once.
     pub fn ask(&mut self, b: usize, map: std::sync::Arc<Map>) {
@@ -1916,7 +1987,35 @@ mod tests {
         assert_eq!(ramp(&r, 5.0), [50.0, 100.0, 25.0]);
         assert_eq!(ramp(&r, -3.0), [0.0; 3]);
         assert_eq!(ramp(&r, 99.0), [100.0, 200.0, 50.0]);
+        // bugs/2026-12-16_18-30-58-crash: every button there is has its meaning, the last tab the last mode
+        let n = 5 + WORDS.len() + Mode::ALL.len();
+        assert_eq!((button(4, 5, 0, false), button(5, 5, 0, false), button(6, 5, 0, false)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here)));
+        assert_eq!((button(7, 5, 0, false), button(n - 1, 5, 0, false)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Rock))));
+        assert_eq!((button(n, 5, 0, false), button(n + 1, 5, 0, false), button(n + 2, 5, 0, false)), (Some(Button::Edit), Some(Button::Delete), None));
+        // two ores found on the body, and a finding picked in place of a waypoint (ADR 0475)
+        assert_eq!((button(n + 1, 5, 2, false), button(n + 2, 5, 2, false), button(n + 4, 5, 2, false)), (Some(Button::Ore(1)), Some(Button::Edit), None));
+        assert_eq!((button(n + 2, 5, 2, true), button(n + 3, 5, 2, true)), (Some(Button::Mined), None));
         assert_eq!(Mode::ALL.iter().map(|m| m.next()).collect::<Vec<_>>()[5], Mode::Terrain, "Tab comes round");
+    }
+
+    /// ADR 0475: a finding told again replaces its own; the map kept to one ore shows only the holes that met it, in its colour, and a body
+    /// without it shows all of its own.
+    #[test]
+    fn the_map_keeps_to_one_ore() {
+        let rows = &engine::bodies::BODIES;
+        let mut s = State::new(rows, vec![DVec3::X; rows.len()], None);
+        let at = |body: u16, x: i32| Block { body, face: 0, pos: glam::IVec3::new(x, 0, 9) };
+        let ore = |gives: &str, block: u16| engine::survey::Ore { gives: gives.into(), block, depth: 9, off: 2, blocks: 300 };
+        let f = |at: Block, ores: Vec<engine::survey::Ore>| Finding { at, by: "ape".into(), ores, layers: vec![], mined: false };
+        s.found(vec![f(at(0, 1), vec![ore("tin", 7), ore("lead", 8)]), f(at(0, 2), vec![ore("lead", 8)]), f(at(0, 3), vec![]), f(at(1, 1), vec![ore("iron", 9)])]);
+        s.found(vec![Finding { mined: true, ..f(at(0, 2), vec![ore("lead", 8)]) }]);
+        assert!(s.findings.len() == 4 && s.findings[1].mined);
+        assert_eq!(s.ores(0), [("lead".to_string(), 8), ("tin".to_string(), 7)]);
+        let shown = |s: &State, b: usize| s.blotches(b).into_iter().map(|(f, c)| (f.at.pos.x, c)).collect::<Vec<_>>();
+        assert_eq!(shown(&s, 0), [(1, vec![7, 8]), (2, vec![8]), (3, vec![])]);
+        s.ore = Some("tin".into());
+        assert_eq!(shown(&s, 0), [(1, vec![7])]);
+        assert_eq!(shown(&s, 1), [(1, vec![9])]);
     }
 
     /// Every mode colours by its own field, and the globe's relief (the top byte) is the same in all of them.

@@ -122,8 +122,10 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 
 ## Ages and progression
 
-- **Three ages: Steam, Electric, Space.** Rotation (shafts, cogs) powers everything until the first generator, about
-  4 hours in (a proposal); first orbit roughly 10 to 15 hours in, a guideline. Metals: copper in the first half hour,
+- **Four ages: Steam, Electric, Compute, Space** [0482]. No hours per age: the pace is found by playing [0482].
+  Rotation (shafts, cogs) powers everything until the first generator. The Electric age ends at the **Compute
+  Box**, a block worked through a screen and a part of everything with logic built in; the Space age begins
+  with the rocket [0482]. Metals: copper first,
   bronze through the Steam Age, iron at its end, steel in the Electric age [0137, 0301].
 - **The Steam Age:** flint tools, fire, copper (about half an hour), bronze, crank, boiler and engine, cogs, shaft
   machines, farm, iron. It **ends with the first steam generator** (a steam engine turning a dynamo). No megaproject
@@ -153,6 +155,19 @@ blueprints (`roadmap.md`).
 Replaces: 0009's tiers (LV to Exotic), its megaproject an age and its hours (about 100 to orbit).
 Open: `ore-budget.md`'s amounts are stale until redone from the recipes. (The design documents were brought in
 line on 2026-11-30.)
+
+### Four ages, the Compute Box, no hours per age [0482, 2026-12-17]
+The developer's calls. **Four ages: Steam, Electric, Compute, Space.** The Electric age is seven steps (grid,
+motor and machines, steel and the ore line, chemistry, big power, silicon, the Compute Box;
+`progression.md`) and **ends at the Compute Box**, made out of parts. The box is a **block** that is placed,
+connected to a screen and worked there, and a **crafting part** of everything with logic built in (rockets,
+spaceships, drones). **Silicon is three machines:** arc furnace, crystal puller, chip fab. The **Compute
+age** follows; the **Space age begins with the rocket**, which with the pressure suit and fuel leaves the
+Electric age. **No hours per age and none to orbit:** features are added, the developer plays, and what is
+too slow or too easy is changed then.
+Replaces: 0301's three ages and its hours (orbit in roughly 10 to 15, the Steam Age about 4).
+Open: what the Compute age holds besides its first pool; what the screen shows; the journal's fourth tab
+(`data/journal.toml` knows `steam`, `electric`, `space`).
 
 ### Loose ends closed: no fine cells, one electricity, bots only, shared surveys [0303, 2026-11-30]
 The developer's calls. **Fine cells are removed** from the vision and the plan: what breaks loose is a rigid
@@ -213,6 +228,8 @@ Replaces: for now, 0096's order of features first and speed in batches.
 - 0009's power-decision history (a new kind of power every age): replaced in the same ADR by tiered electricity.
 - 0009's tiers (LV to Exotic), a megaproject an age (0008, 0009; 0137's POWER!), about 110-150 hours to the moon
   base, an exotic resource after it: replaced by 0301.
+- 0301's three ages (Steam, Electric, Space) and its hours (first orbit roughly 10 to 15 in, the Steam Age about
+  4): replaced by 0482 (four ages, no hours).
 - 0009's electricity in voltage tiers with transformers: replaced by 0303 (one logic).
 - 0002's AI players that play on their own, and the vision's troop: replaced by 0303.
 - 0033's 12.5 cm fine cells for gases, chiselling and intricate building (0078's and 0079's plan beyond the chips and

@@ -970,8 +970,8 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - A place is a body, a latitude, a longitude and a height. North is the body's spin axis; Terra's longitude 0 runs
   through the spawn, a moon's through the middle of the face turned to its planet (`crates/client/src/nav.rs`) [0030].
 - A compass strip and waypoints: earned in survival, always there in creative (the tool that earns them does not exist
-  yet). N drops a waypoint; the pause menu lists and removes them; kept beside the save as `<save>.waypoints` and go with
-  a removed world [0030]. (The list, the pickers and hiding one: ADR 0458 below.)
+  yet). Made and changed on the map alone (ADR 0476 below); kept beside the save as `<save>.waypoints` and go with
+  a removed world [0030]. (The pickers and hiding one: ADR 0458 below.)
 - A waypoint has a colour, an icon (diamond, square, plus, ring) and a view: on its own body (default), always, or within
   a radius (0.5 to 100 km). File line `body|x|y|z|colour|icon|view|name`; old `body|x|y|z|name` lines still read.
   Waypoints on another body are drawn where that body is now (`World::place`). A waypoint set to "always" is drawn
@@ -985,7 +985,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
-### Waypoints: a list by distance, choices drawn, a click away keeps the name [0458, 2026-12-12]
+### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
 From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
 
@@ -998,12 +998,41 @@ From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
 - **20 colours** (`nav::COLOURS`). The file keeps a colour's place in the list, so colours are only ever added at its
   end; a line of the first format, which has none, still takes its by turn through the first six. A test keeps every two,
   and the Death mark's bone white, at least 0.2 apart in RGB. A new waypoint takes the first colour the fewest have.
-- **The list** is sorted nearest first as it opens (and stands still while open), in columns: icon in its colour, name,
-  distance, body. Its first row makes one where you stand and opens its name to type over. Latitude and longitude
-  (creative's) moved to the waypoint's page.
-- **Hide and Show** on the row: a hidden waypoint shows nowhere, the globe too, and keeps its view; in the file the view
+- **A hidden waypoint** shows nowhere in the world and keeps its view; in the file the view
   has `off ` before it (`off body`). An older build reads such a line as the first format, with the fields in its name.
 - Not built: groups, sharing one in chat, more icons, sorting by name, waypoints kept for a remote server.
+
+### Waypoints live on the map; held things and turning bodies; the pipes' style [0476, 2026-12-16]
+
+From the developer's reports bugs/2026-12-16_18-29-08, 18-30-05, 18-30-58-crash, a clip of their play, and their words:
+"remove the hotkey to make a waypoint and have it just be a single but good and clear system in the map", "when u double
+click on the map it will make one with the new create settings ... if its a existing one u can click edit or delete".
+
+- **One place for waypoints: the map.** Two quick clicks on the globe make a waypoint there and open its settings; a click
+  on one shows a green Edit and a red Delete under it; a gold button marks where you stand. A picture of a mouse with its
+  left button lit says so at the map's foot. The key N, the `waypoint` act, the pause menu's list, its distances in
+  columns and the right click that removed one are gone; the map writes each one's distance beside its name instead.
+  Survival still makes one only on charted land (ADR 0077). The map shows a hidden waypoint faint, else nothing could show
+  it again.
+- **The page's buttons have one order** (`globe::button`) that their words, boxes, drawing and clicks go by: a button
+  added to three of the four made every open of the map a crash.
+- **What is in hand keeps its light.** The bounce light's history followed the ground behind a held thing, so old light
+  slid over it at every step. The G-buffer's distance gives its last bit to say "in hand" (`gb_pack`, `fs_model`), and
+  such a pixel's history is the same pixel's of the frame before. The offhand's thing is treated as the hand's (it was
+  shaded by the player's own body, and cut by walls).
+- **Bodies turn, not snap.** An animal's drawn heading and a figure's body come round at up to 7 rad/s, eased
+  (`watch::turn_to`); a figure's head looks at once, the body follows.
+- **Things on the ground** are drawn larger (0.6 m across, tools 0.8, at most 1.5 times): the drawing alone, not the
+  server's box.
+- **Fluid blocks share the pipes' look**: the pressure tank, lagged pipe, boiler intake and safety valve are painted
+  in the pipes' plates with the pipes' own flange where one joins, and a joint is a dark seam between two bright rims, so
+  an upright pipe's joints read too.
+- **The pump** follows the developer's picture: a copper body in bronze trim with two vents on a dark bed, a grey head
+  open in front (no glass, their call) with the wheel turning in it, a dark port where pipes join. One block tall; it no longer
+  reaches into the ground. A shaft that joins in front ends in a bronze collar.
+- **A shaft is a true octagon** on every machine ("that shaft does not look right": two crossed squares were a star).
+
+Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1209,7 +1238,51 @@ a full bucket, a spectator). A pour that falls (water let go high up) lands afte
 booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
 Replaces: 0217's right click that poured a full bucket.
 
+### Clothes and armour round the ape: armour in slots of its own, cold through metal [0479, 2026-12-17]
+The developer's call (from a picture of another game's character screen, "the layout, not its look: we keep techy stuff"):
+- The ape stands in the middle of its panel with what it wears in a column at each side: down the left the cap, shirt, trousers and
+  boots (`head`, `chest`, `legs`, `feet`); down the right the pack, then a chest plate and leggings level with the shirt and trousers.
+  An empty one shows a faint cyan outline of what goes in it. Under the panel: warmth and armour, and in the inventory health and hunger.
+  Creative's screen has the same panel, the offhand under it.
+- **Armour has two slots of its own** (`chest armour`, `legs armour`; four since 0481), worn over the shirt and trousers; the cap's and the boots'
+  slots are shared, a helmet or copper boots go there. Seen by others the armour hides what is under it. The slots come after the
+  offhand (`items::ARMOUR_AT`), so a save of before keeps its offhand; a chest plate or leggings it wore in the clothes' slot moves
+  to its own when loaded. Protocol 0x7A_0015.
+- **Metal keeps little cold off**: the copper set warms 0.5, 1, 0.5 and 0.5 C (was as warm as leather, 2, 5, 3, 2); the cloth under
+  it does the warming. Its armour is as before.
+Alternatives rejected: armour and clothes in one slot each (the old way); metal that makes the cold worse (a sign change in warmth).
+Replaces: 0298's four worn slots in a 2 x 2 under the ape; 0402's copper armour as warm as leather.
+Amended by 0481: the helmet and boots have armour slots of their own too, the pack under the ape.
+
+### Four armour slots, worn armour as plates [0481, 2026-12-17]
+The developer's call ("add a helmet/boots slot for armour actually, and have the pattern on armour be different since it's ugly"):
+- **Armour has four slots** (`head armour`, `feet armour` after 0479's two), down the ape's right level with the cap, shirt,
+  trousers and boots they go over; every helmet and metal boots wear there, none in the clothes' slots. Seen, each hides the piece under
+  it. The pack's slot moves under the ape, the offhand beside it, the stats beside those. A save of before keeps its slots and moves a
+  helmet or boots it wore in the clothes' slots to their own. Protocol 0x7A_0016.
+- **Worn pieces have parts of their own** (painted skins, two rounds of patterns, were "cheap"; this was "fine"): armour a collar, a
+  belt with a brass buckle, a ridge down the breast, layered shoulder plates with a rivet, thigh and knee plates, a helmet's brim and
+  crest, toe caps and cuffs; iron's and steel's heavier (a third shoulder plate, a belly plate, side plates on the thighs, a double
+  brim) than copper's. Clothes: fibre a rope belt, collar and ties, leather shoulder pads, laces, a belt, knee patches, a hat band,
+  soles. Each is sized from the look's own part boxes, so a gorilla's belt goes round a gorilla; nothing down the front where a box
+  stands out of it (an orangutan's belly). Every face is shaded through a ramp from a cool shadow to a warm light; metal with a shine
+  and a lit upper edge, leather stitched down its front's large panels, fibre with soft folds. The items' own models are unchanged.
+- **Models get a warm fill** on the side away from the sun, a fifth of its light at most by day and only where one ray finds the sun
+  (`fs_model`; none in a cave or under a roof): a figure's shaded front was a flat cold blue under the sky's light alone. Not yet
+  told apart in orbit, where nothing throws it back.
+- **The inventory draws rather than writes** ("everything in the inventory icons instead of text"): the headings (clothes, armour,
+  pack and its slots, hand, hotbar, the ground, the crafting grid) are cyan outlines; the body's temperature (a red thermometer, the number
+  coloured by the core sign's level, icy to hot), armour (an iron-grey shield), health and hunger an outline and a number each, in a
+  column under the clothes, a size up and spaced (the developer: "less smushed together and a bit bigger"); by the clothes' heading
+  the felt temperatures they keep the body comfortable in (`vitals::COMFORT`, its cold end lowered by their warmth), e.g. "7° - 30°".
+  The pack's slot sits under the armour, the offhand left of the hotbar (in creative in the ape's column, level with it); no pack worn a large faint pack; the mouse's hints behind a mouse outline at the panel's foot, shown on hover. The
+  offhand sits left of the pack under the clothes. Creative's category names and the block windows' headings stay written.
+Replaces: 0479's shared cap and boots slots, the pack at the top of the right column; 0402's banded worn copper; the written
+headings, stats and hints of the inventory.
+
 ## No longer holds
+- 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
+  the ape, little warmth (0479).
 
 - 0239's diorama at 3 UI pixels a pixel, drawn on the frame thread and handed to the UI as rects: drawn on a worker at the window's
   pixels (0453).

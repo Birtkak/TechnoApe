@@ -196,7 +196,7 @@ impl Server {
         let seq = match m {
             ToServer::Edit { seq, .. } | ToServer::Bucket { seq, .. } | ToServer::Take { seq, .. } => Some(*seq),
             ToServer::Items { seq, from, to, .. } if world_side(from) || world_side(to) => Some(*seq),
-            ToServer::Dig(Some(_)) | ToServer::Strike(_) | ToServer::Use(_) | ToServer::Wrench(_) | ToServer::Choose { .. } => None,
+            ToServer::Dig(Some(_)) | ToServer::Strike(_) | ToServer::Use(_) | ToServer::Wrench(_) | ToServer::Survey(_) | ToServer::Choose { .. } => None,
             _ => return false,
         };
         let b = self.world.frame_at(self.clients[i].phys.pos);

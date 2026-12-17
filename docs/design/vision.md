@@ -61,10 +61,10 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
     planet-scale build is decided at that milestone.
   - **Planet size is a parameter:** 4 km as standard (the default again, 2026-11-30), 8 km for the huge one
     (ADR 0021).
-- **Ages (the developer, 2026-11-30, ADR 0301; `progression.md`):** **you are an ape** that starts with bare
-  hands. Three ages are tracked: **Steam** (flint, fire, copper after half an hour, then steam and cogs),
-  **Electric** and **Space**; first orbit roughly 10 to 15 hours in, a guideline, fun gameplay first; after
-  Luna the rest is decided then. **Electricity is one logic** (ADR 0303): no voltage tiers. **Released steam
+- **Ages (the developer, 2026-11-30 and 2026-12-17, ADR 0301 and 0482; `progression.md`):** **you are an ape** that starts with bare
+  hands. Four ages are tracked: **Steam** (flint, fire, copper, then steam and cogs), **Electric** (it ends at
+  the Compute Box), **Compute** and **Space** (it begins with the rocket); no hours per age, the pace is
+  found by playing; after Luna the rest is decided then. **Electricity is one logic** (ADR 0303): no voltage tiers. **Released steam
   returns as rain.** Late in the game a **whole planet can be mined out and drained** (ADR 0009).
 - The planet's air (ADR 0010, detail in `progression.md` and `reactive-world.md`): a **water cycle, weather, pollution and
   radiation** run for the whole planet, not only around players.

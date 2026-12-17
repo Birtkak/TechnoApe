@@ -1,5 +1,5 @@
 # A draft thick cable (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a thick cable in black cloth, a big copper splice and lugs); made by tools/-c.
+# boxes at 32 px a metre (a thick cable in black cloth, a big copper splice and lugs); made by tools/paint_machines.py.
 colours = ["copper"]
 
 [[part]]

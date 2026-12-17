@@ -1,5 +1,5 @@
 # A draft steel boiler (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (the interface, its fire in, and a chimney; the casings round it are blocks of their own); made by tools/-c.
+# boxes at 32 px a metre (the interface, its fire in, and a chimney; the casings round it are blocks of their own); made by tools/paint_machines.py.
 colours = ["hematite"]
 
 [[part]]
@@ -18,74 +18,84 @@ size = [28, 28, 1]
 uv = [128, 0]
 
 [[part.boxes]]
-at = [5.0, 4.0, -2.0]
-size = [22, 12, 1]
+at = [6.0, 5.0, -1.6]
+size = [20, 10, 1]
 uv = [186, 0]
 
 [[part.boxes]]
-at = [7.0, 6.0, -2.4]
-size = [18, 8, 1]
+at = [5.0, 15.0, -2.4]
+size = [22, 2, 2]
 uv = [0, 64]
 
 [[part.boxes]]
-at = [9.0, 5.6, -3.0]
-size = [1, 9, 1]
-uv = [38, 64]
+at = [5.0, 4.0, -2.4]
+size = [22, 1, 2]
+uv = [48, 64]
 
 [[part.boxes]]
-at = [13.0, 5.6, -3.0]
-size = [1, 9, 1]
-uv = [42, 64]
-
-[[part.boxes]]
-at = [17.0, 5.6, -3.0]
-size = [1, 9, 1]
-uv = [46, 64]
-
-[[part.boxes]]
-at = [21.0, 5.6, -3.0]
-size = [1, 9, 1]
-uv = [50, 64]
-
-[[part.boxes]]
-at = [5.0, 18.0, -3.0]
-size = [10, 10, 2]
-uv = [54, 64]
-
-[[part.boxes]]
-at = [6.0, 19.0, -3.4]
-size = [8, 8, 1]
-uv = [78, 64]
-
-[[part.boxes]]
-at = [18.0, 22.0, -3.0]
-size = [9, 2, 1]
+at = [7.5, 4.5, -2.2]
+size = [1, 10, 1]
 uv = [96, 64]
 
 [[part.boxes]]
-at = [21.5, 18.5, -3.2]
-size = [2, 9, 1]
-uv = [116, 64]
+at = [11.5, 4.5, -2.2]
+size = [1, 10, 1]
+uv = [96, 64]
 
 [[part.boxes]]
-at = [21.0, 21.5, -3.8]
-size = [3, 3, 3]
-uv = [122, 64]
+at = [15.5, 4.5, -2.2]
+size = [1, 10, 1]
+uv = [96, 64]
 
 [[part.boxes]]
-at = [20.0, 8.0, -4.0]
-size = [4, 2, 1]
-uv = [134, 64]
+at = [19.5, 4.5, -2.2]
+size = [1, 10, 1]
+uv = [96, 64]
 
 [[part.boxes]]
-at = [5.0, 8.0, -4.0]
+at = [23.5, 4.5, -2.2]
+size = [1, 10, 1]
+uv = [96, 64]
+
+[[part.boxes]]
+at = [6.0, 18.0, -2.0]
+size = [9, 9, 1]
+uv = [100, 64]
+
+[[part.boxes]]
+at = [6.5, 18.5, -2.6]
+size = [8, 8, 1]
+uv = [120, 64]
+
+[[part.boxes]]
+at = [17.0, 18.0, -2.0]
+size = [9, 9, 1]
+uv = [138, 64]
+
+[[part.boxes]]
+at = [18.0, 19.0, -2.5]
+size = [3, 3, 1]
+uv = [158, 64]
+
+[[part.boxes]]
+at = [18.0, 23.0, -2.5]
+size = [3, 3, 1]
+uv = [166, 64]
+
+[[part.boxes]]
+at = [22.5, 19.0, -2.8]
 size = [2, 7, 1]
-uv = [144, 64]
+uv = [174, 64]
+
+[[part.boxes]]
+at = [21.5, 21.5, -3.0]
+size = [4, 2, 1]
+uv = [180, 64]
 
 [[part.boxes]]
 at = [10.0, 97.0, 74.0]
 size = [12, 11, 12]
-uv = [150, 64]
+uv = [190, 64]
 
 [[part.boxes]]
 at = [8.5, 105.0, 72.5]

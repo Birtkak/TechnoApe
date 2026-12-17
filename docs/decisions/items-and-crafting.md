@@ -1681,6 +1681,29 @@ The last line of part 4 of `docs/plans/power.md`: the steel boiler's power by wi
 - Looking at a generator cell shows its own power line ("Takes 2970 W by shaft, gives up to 2500 W by wire"), not the boiler's steam
   and water.
 
+### Machines share a wall, and every hatch one frame [0477, 2026-12-16]
+
+The developer's words, with pictures of GregTech's machines: "how it can be multiple multiblocks together with a shared wall, how the
+hatches look, how u can share textures ... with this id like to see our boiler look reworked too".
+
+- **A wall may be two machines'.** A piece one has formed counts as placed for the next, in cells that are in an outer face of it
+  (`Pattern::outer`); a formed piece stays formed while any machine of its stands (`multiblocks::owners`). Boilers stand side by side
+  (2 blocks apart) or back to back (4). One straight over another shares nothing: the upper one's interface would be in the layer between. A
+  wall's casing dug, or either boiler burst, parts both.
+- **What is in the wall serves both**: an inlet feeds both fires (a thin feed is split between them, so neither runs dry beside the other), an outlet or a generator
+  joins both shafts into one line. A click on the wall opens the first's window, and a pipe on it takes the steam of whichever has some.
+- **The casing is calm**: a lit edge, a frame, a plain plate with rivets two each way from its corners; its ramp a neutral grey, not blue.
+- **Every hatch has one frame** (`hatch` in `tools/paint_machines.py`), drawn over the casing's own texture, and an inlay that says
+  what it is: the intake the pipes' copper flange, the shaft outlet a bronze bearing with the shaft's end, the generator a copper coil
+  round a fan that turns, the safety valve louvres with a dark steel stack on top, its cap lifting as it blows off, the interface its fire's door, a dial and two lamps (red while only placed, green as a
+  machine). A machine to come draws its hatches with the same frame on its own casing.
+- **This look is the default for every machine** (the developer, seeing it: "have this style be the default from now. rework our machines we
+  have now in this vibe too"; the safety valve's copper top with its lever was turned down for the plain steel stack). Every machine of
+  `tools/paint_machines.py` is painted with the same `metal`, `wood` and `stone`: pixels of two, a calm middle, a lit edge and a dark foot,
+  rivets on the large plates, iron and steel in the casing's greys. Shapes and moving parts are as they were.
+- **Painted boxes are drawn in merged quads** (`Bx::merged`): neighbours of one colour on a face are one quad, as a calm painting allows. All models
+  together had grown past their share of the GPU's buffer (1 478 320 of 2 097 152); the safety valve's 23 900 pixels are now 874 quads.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:
@@ -1937,7 +1960,67 @@ Line 6 of part 5 of `docs/plans/power.md`, on 0438's flows and 0440's heat.
 Alternatives rejected: every reading to every client once a second (a cost for each cable nobody looks at); the reading worked
 out on the client (it has no flows).
 
+### The prospecting drill, and coke and boiler plate as steps to steel [0475, 2026-12-16]
+The developer's calls; built as ADR 0478 says. A miner that brings rock up comes later in the game; the Steam Age's
+drill finds ore, it does not mine it.
+- **The prospecting drill** is the steam digger remade: 2 x 2, standing on stone only, on a shaft. It bores 64 blocks
+  down and takes nothing out: the 2 x 2 column under it turns to cracked stone, which stays (a mark of the survey, and
+  quicker to dig by hand). A hole wears out one steel drill bit, a new item; the rig is picked up and moved.
+- **Its finding**: every ore body within 16 m of the hole (ore, richness, depth) and the column's rock layers from
+  top to bottom. A button in the machine's screen saves the finding.
+- **On the map** a saved finding is a blotch in its ore's colour, as the rock colours are, shared by everyone on the
+  server with the finder's name. Hovering it reads the details. The map filters by ore, and a blotch can be marked
+  mined out, which dims it.
+- **Boiler plate**: rivets (iron, at the trip hammer) and plates make it; the steel boiler and the pressure tank need it.
+- **Coke**: coal baked in a closed oven; steel needs it, so charcoal alone no longer makes steel.
+Alternatives rejected: only the hole's own column read, or the nearest body of each ore however far (too many holes,
+or no search); a firebox of its own or the worn steam tank as its power; a hole that costs only time; findings kept
+by each player alone.
+Replaces (built, 0478): 0402's steam digger (a 3 x 3 hole, 64 deep, rubble into a chest beside it), and charcoal as the
+blast furnace's fuel for steel (0399).
+Open: coal becomes a must-find before steel, to be held against "nothing near the spawn but copper"; the recipes, the
+drill's time and the bit's cost (taste defaults, tuned by playing); a bronze bearing and a pressure valve with a
+gauge as the optional items; when it is built, given ADR 0463 (speed and stability before content).
+
+### The prospecting drill and the steps to steel, as built [0478, 2026-12-17]
+0475 built, with these defaults (taste, tuned by playing):
+- **The drill** (block 399, the old digger's id and recipe, `was = ["steam digger"]`) stays one solid block; its 4.5 m oak derrick is
+  drawn over its 2 x 2 (its cell, +i and +j), whose other three cells are not solid, as the digger's 3 x 3 was. Put down anywhere,
+  it stands idle and its page says why until all four cells under it are bare rock; nothing is refused at placing.
+- A steel bit (3 steel ingots, `["I I", " I "]`) is fitted by using it on the drill. A layer of four cells takes 3 s at the shaft's
+  full rate (a hole in some 3 minutes, a load like the digger's). Rock (anything with a rubble twin) turns to `cracked stone`
+  (block 839: digs in a third of stone's time into stone rubble); ore, soil, caves and what was built are left. Something built in
+  the column (a window, a model, a multiblock) stops it until it is gone. Taken up before the first layer, the bit comes back; after
+  it, the bit is gone.
+- **The finding** (`engine::survey`): every ore body with blocks left whose nearest point to the hole is within 16 m, with its depth
+  under the drill, how far beside the hole and its blocks left to one figure ("about 300 blocks" is its richness); the rock read
+  from the world as generated, top down, in beds. The drill's page (the place button on it) shows it and "Save to the map"; the
+  page is read when opened, not live.
+- **The map**: a saved finding is a blotch of 21 cells in its ores' block colours on a dark edge, the hole's 16 m across or 16
+  pixels, faint once marked mined out, grey for a hole that met no ore. The pointer over it reads the finder, the ores and the rock.
+  The ores found on the shown body are buttons under the mode tabs: one pressed shows only the holes that met it, pressed again all.
+  A click picks a blotch and offers "Mined out" (or "Not mined out"), which anyone may press. The findings and the holes under way
+  are kept beside the save in `<save>.survey` and go with it when the world is removed; every player gets all on joining.
+- **Coke**: one coal lump baked 10 s at 1000 C (the bloomery: no new oven) gives one coke. Its fire is 1515 C; the blast furnace's
+  bellows now add 80 C, not 300, so charcoal (1450 + 80) falls short of steel's 1540 C and coke (1515 + 80) reaches it.
+- **Boiler plate**: the trip hammer beats one iron plate into 8 iron rivets; 4 rivets and 2 steel plates make 2 boiler plate, which
+  the boiler casing, the steel boiler interface and the pressure tank now take in place of plain steel plate.
+Not built: the bronze bearing and the pressure valve with a gauge (optional in 0475). Shortcut: holes and findings are not in
+a server's recording, so a replay begun on a save with a hole under way runs without it.
+Replaces: 0402's steam digger (rod and bit drawn down its hole, rubble into a chest); charcoal for steel (0399); the bellows' 300 C.
+
+### Iron and steel armour [0480, 2026-12-17]
+The developer's call ("make the iron and steel armour sets too"); the plan's line asked for bronze's too, which is left out: it would
+sit between copper's and iron's with nothing of its own. Defaults (taste):
+- Four pieces each, `iron`/`steel` `helmet`, `chestplate`, `leggings`, `boots`, made as copper's: the same grids at a workbench, the
+  metal's plates on the leather piece. Worn in the same slots (0479), as little warmth as copper's (0.5, 1, 0.5, 0.5 C).
+- Kept off a bite or a falling rock: iron 9, 18, 11 and 7 % (the set 45 %), steel 11, 22, 14 and 8 % (55 %); copper's set is 33 %.
+- Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
+Not built: a journal entry of their own (copper's stands for armour).
+
 ## No longer holds
+- 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
+- Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
   middle): any outer casing (0452).
 - The `steel firebox` in the middle of the steel boiler's bottom layer as its heart, its shaft out at both ends of it (0402, 0429), and the

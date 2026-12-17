@@ -13,7 +13,7 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 ## 2. Armour and what it is for
 - [x] Copper armour: a leather piece and copper plates; a whole set takes a third off bites and falling rock, nothing off falls and fire
 - [x] Wolves: night hunters a lit fire keeps off
-- [ ] Bronze, iron and steel sets, if copper's is fun
+- [x] Iron and steel armour sets (ADR 0480); bronze's not made: copper's and iron's lie either side of it
 
 ## 3. Steam on your back
 - [x] A worn steam tank, filled at a boiler with steam up, its gauge on the screen
@@ -28,14 +28,15 @@ than its block. What each one is in the game is recorded in `docs/decisions/item
 - [x] Bursting when dry or over pressure, and the safety valve against it
 
 ## 5. A factory on shafts
-- [x] The steam digger: bores down and fills a chest
+- [x] The prospecting drill: bores 64 m, takes nothing, saves the ore about its hole to everyone's map (ADR 0475, 0478)
+- [x] Coke for steel, rivets and boiler plate for the steel boiler (ADR 0475, 0478)
 - [x] The conveyor: items sideways
 - [x] The flywheel and the clutch lever
 - [x] Upright shafts, and gear ratios
 
 ## 6. Minecarts and rails
 - [x] Rails that turn to meet each other, climb and bend; the driven rail on a shaft
-- [x] The minecart to ride, the ore cart that chutes, conveyors and the digger fill
+- [x] The minecart to ride, the ore cart that chutes, and conveyors fill
 
 ## 7. To the first circuit
 - [x] Lead, and solder

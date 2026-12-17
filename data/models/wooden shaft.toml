@@ -1,5 +1,5 @@
 # A draft wooden shaft (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (an octagonal oak axle with a key, iron collars and a coupling); made by tools/paint_machines.py.
+# boxes at 32 px a metre (an octagonal oak axle with iron collars and a coupling); made by tools/paint_machines.py.
 colours = ["log"]
 
 [[part]]
@@ -18,30 +18,36 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 13.0, 13.0]
-size = [32, 6, 6]
+at = [0.0, 12.53, 14.47]
+size = [32, 7, 3]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [0.5, 13.0, 13.0]
-size = [31, 6, 6]
-turn = [45.0, 0.0, 0.0]
-uv = [0, 12]
+at = [0.002, 14.53, 12.47]
+size = [32, 3, 7]
+uv = [0, 10]
 
 [[part.boxes]]
-at = [4.0, 19.0, 15.0]
-size = [24, 1, 2]
-uv = [74, 12]
+at = [0.004, 12.53, 14.47]
+size = [32, 7, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.006, 14.53, 12.47]
+size = [32, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 10]
 
 [[part.boxes]]
 at = [1.0, 12.0, 12.0]
 size = [3, 8, 8]
-uv = [0, 24]
+uv = [78, 10]
 
 [[part.boxes]]
 at = [28.0, 12.0, 12.0]
 size = [3, 8, 8]
-uv = [22, 24]
+uv = [100, 10]
 
 [[part]]
 name = "link-z"
@@ -54,7 +60,7 @@ voxels = "."
 [[part.boxes]]
 at = [0.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [44, 24]
+uv = [0, 26]
 
 [[part]]
 name = "link+z"
@@ -67,7 +73,7 @@ voxels = "."
 [[part.boxes]]
 at = [31.0, 13.5, 13.5]
 size = [1, 5, 5]
-uv = [56, 24]
+uv = [12, 26]
 
 # working: it turns while its shaft does (the server's `ToClient::Turning`)
 [[clip]]
