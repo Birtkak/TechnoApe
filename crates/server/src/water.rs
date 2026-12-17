@@ -1,9 +1,14 @@
 //! Server: the item ledger, the water and sky sent to players, the bucket and shape checks.
 use super::*;
 
-/// The units of water a stack holds: a full water bucket's payload, else none.
+/// The units of water a stack holds: a bucket's of water (`Items::held_fluid`), else none.
 pub(super) fn water_in(st: &Stack) -> i64 {
-    ITEMS.get(st.item).and_then(|d| d.full.as_ref()).filter(|f| f.0 == "water").map_or(0, |_| st.payload as i64)
+    ITEMS.held_fluid(*st).filter(|h| h.0 == engine::fluids::WATER).map_or(0, |h| h.1)
+}
+
+/// The empty bucket a bucket stack is ([draft]): a bucket kind's own item, or a full row's empty one.
+fn empty_of(d: &engine::items::Def) -> Option<u16> {
+    if d.melts.is_some() { Some(d.id) } else { d.full.as_ref().map(|f| f.1) }
 }
 
 /// Tile t's coarse copy (`ToClient::FarWater`, ADR 0250): each cell of FAR_CELL x FAR_CELL columns of which a quarter
@@ -53,7 +58,8 @@ impl Server {
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack));
-        slots.flatten().flatten().copied().chain(loose).filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
+        let kind = engine::fluids::FLUIDS.now().kind(fluid);
+        slots.flatten().flatten().copied().chain(loose).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
     }
 
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and
@@ -401,8 +407,7 @@ impl Server {
         if inside && !fill && self.clients[i].vitals.dead.is_none() && self.world.block_centre(at).distance(feet) <= REACH {
             let k = self.clients[i].hand as usize;
             let water_bucket = self.clients[i].slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item).map(|d| (s, d)));
-            let units = water_bucket.filter(|(_, d)| d.full.as_ref().is_some_and(|(fluid, _)| fluid == "water"))
-                .map_or(0, |(s, _)| s.payload as i64);
+            let units = water_bucket.map_or(0, |(s, _)| water_in(&s));
             if units == U {
                 let boilers: Vec<Block> = super::pipes::FACES.iter().flat_map(|d| engine::multiblocks::owners(&self.world, Block { pos: at.pos + *d, ..at }))
                     .filter(|heart| engine::boiler::formed(self.world.block(*heart)))
@@ -425,7 +430,7 @@ impl Server {
                             if left == 0 { break; }
                         }
                         if left == 0 {
-                            let (water_item, empty) = (water_bucket.unwrap().0.item, water_bucket.unwrap().1.full.clone().unwrap().1);
+                            let (water_item, empty) = (water_bucket.unwrap().0.item, empty_of(water_bucket.unwrap().1).unwrap());
                             self.clients[i].slots[k] = Some(Stack::new(empty, 1));
                             *self.item_made.entry(water_item).or_default() -= 1;
                             *self.item_made.entry(empty).or_default() += 1;
@@ -460,47 +465,57 @@ impl Server {
             (true, false) => {
                 // an empty bucket, or one part full that takes more of its fluid (bugs/2026-11-30_18-39-32: a bucket
                 // holds a block, U units, 1000 mB; a thin film fills it part way and the next scoop tops it up)
-                let (empty, melts, had) = match held {
-                    Some(d) if d.melts.is_some() => (d.id, d.melts.unwrap(), 0),
-                    Some(d) if d.full.is_some() => {
-                        let e = d.full.as_ref().unwrap().1;
-                        (e, ITEMS.get(e).and_then(|e| e.melts).unwrap_or(0.0), c.slots[k].map_or(0, |s| s.payload as i64))
-                    }
-                    _ => return false,
-                };
+                let Some((d, st)) = held.zip(c.slots[k]) else { return false };
+                let Some(empty) = empty_of(d) else { return false };
+                let melts = ITEMS.get(empty).and_then(|e| e.melts).unwrap_or(0.0);
+                let had = ITEMS.held_fluid(st);
                 // the fluid anywhere in the cell: a film under its middle is water too
                 let Some(kind) = water.kind_in(&g, col, at.pos.z) else { return false };
                 let fluids = engine::fluids::FLUIDS.now();
                 let f = fluids.get(kind);
-                let Some(full) = ITEMS.filled(empty, &f.name) else {
-                    let why = if f.heat.as_ref().is_some_and(|h| h.pour >= melts) { "would melt in" } else { "does not hold" };
-                    c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
-                    return false;
-                };
-                // a part full bucket of another fluid takes none of this one
-                if had > 0 && held.is_some_and(|d| d.id != full) {
+                // its heat where it lies ([draft]), else its pour heat: at or over the bucket's metal's melting point the bucket
+                // melts in it, what it held with it, and the fluid stays
+                let heat = water.temp_at(col, at.pos.z).map_or(f.heat.as_ref().map_or(15.0, |h| h.pour as f32), |t| t as f32);
+                if heat >= melts {
+                    c.slots[k] = None;
+                    c.inv_dirty = true;
+                    *self.item_made.entry(st.item).or_default() -= 1;
+                    *self.matter_out.entry("melted").or_default() += engine::recipes::mass(st.item);
+                    self.removed += water_in(&st);
+                    c.link.send(ToClient::Chat(format!("the {} melted in the {}", ITEMS.name(empty), f.name)));
                     return false;
                 }
-                // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
-                let took = water.scoop_kind(&g, col, at.pos.z, U - had, kind);
+                // a part full bucket of another fluid takes none of this one
+                let (had_units, had_heat) = had.map_or((0, heat), |h| (h.1, h.2));
+                if had.is_some_and(|h| h.0 != kind && h.1 > 0) {
+                    return false;
+                }
+                // up to a block: a shallow cell fills it part way, the units it holds kept in the stack's payload
+                let took = water.scoop_kind(&g, col, at.pos.z, U - had_units, kind);
                 if took <= 0 {
                     return false;
                 }
-                // the item in hand becomes the full bucket (an empty one, or a full one that held none, of any fluid)
-                let was = held.unwrap().id;
-                c.slots[k] = Some(Stack { payload: (had + took) as u64, ..Stack::new(full, 1) });
+                // the item in hand becomes the full bucket: a row of its own (water in the copper bucket: the water bucket,
+                // which boilers and recipes take), else the bucket kind with the fluid, its units and their mixed heat in its payload
+                let was = st.item;
+                let units = had_units + took;
+                let (full, payload) = match ITEMS.filled(empty, &f.name) {
+                    Some(row) => (row, units as u64),
+                    None => (empty, engine::items::bucket_payload(kind, units, (had_heat * had_units as f32 + heat * took as f32) / units as f32)),
+                };
+                c.slots[k] = Some(Stack { payload, ..Stack::new(full, 1) });
                 if was != full {
                     *self.item_made.entry(was).or_default() -= 1;
                     *self.item_made.entry(full).or_default() += 1;
                 }
                 true
             }
-            (false, false) if held.is_some_and(|d| d.full.is_some()) => {
+            (false, false) if c.slots[k].is_some_and(|st| ITEMS.held_fluid(st).is_some()) => {
                 let d = held.unwrap();
-                let (fluid, empty) = d.full.clone().unwrap();
-                let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);
+                let empty = empty_of(d).unwrap();
+                // shortcut: the poured fluid takes the sim's heat for it, not the bucket's; give it the payload's when a cooled melt is poured
+                let (kind, units, _) = ITEMS.held_fluid(c.slots[k].unwrap()).unwrap();
                 // (one /give or creative's grid made holds nothing: it pours nothing and is empty again)
-                let units = c.slots[k].map_or(0, |s| s.payload as i64);
                 if units > 0 && land > self.tick + 1 {
                     // in the air until it lands (water booked as taken out meanwhile, so the ledger holds)
                     self.pours.push((land, at, units, kind));
@@ -509,8 +524,10 @@ impl Server {
                     return false;
                 }
                 c.slots[k] = Some(Stack::new(empty, 1));
-                *self.item_made.entry(d.id).or_default() -= 1;
-                *self.item_made.entry(empty).or_default() += 1;
+                if d.id != empty {
+                    *self.item_made.entry(d.id).or_default() -= 1;
+                    *self.item_made.entry(empty).or_default() += 1;
+                }
                 true
             }
             // creative's bucket takes and gives the fluid `/fluid` chose; `made` and `removed` count water's only

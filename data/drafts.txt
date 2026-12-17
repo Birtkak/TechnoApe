@@ -1169,3 +1169,13 @@ data/models/electric heater.toml
 data/models/electric heater.png
 data/models/lift.toml
 data/models/lift.png
+data/models/steel bucket.toml
+data/models/steel bucket.png
+data/models/steel bucket of water.toml
+data/models/steel bucket of water.png
+data/models/steel bucket of water 1.toml
+data/models/steel bucket of water 1.png
+data/models/steel bucket of water 2.toml
+data/models/steel bucket of water 2.png
+data/models/steel bucket of water 3.toml
+data/models/steel bucket of water 3.png

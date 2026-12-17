@@ -1247,6 +1247,26 @@ a full bucket, a spectator). A pour that falls (water let go high up) lands afte
 booked as removed while it falls so the water ledger holds; the pourer sees it fall (effect `pour`).
 Replaces: 0217's right click that poured a full bucket.
 
+### A bucket holds any liquid in its payload; too hot, it melts; a steel bucket [draft, 2026-12-18]
+The developer's call: a bucket kind (an item row with `melts`: the copper `bucket`, 1085 C, and the new `steel bucket`, 1480 C,
+steel's freeze in data/fluids.toml; three steel plates at the workbench) scoops any fluid. Its payload holds which, how much and how
+hot (`items::bucket_payload`: bits 0..32 the units, 32..40 the fluid's kind, 40..56 the heat + 300 C; 0 is empty), read by
+`Items::held_fluid`; a scoop onto what it holds mixes the heats. No item rows are made at load, so live reload and `Items.hash` hold.
+Water in the copper bucket is still the `water bucket` row (payload: its units, as before), so its recipes, the boilers, pipes and
+old saves are unchanged; water in the steel bucket rides in its payload and pours into a formed boiler's casing as the row does.
+Scooping a fluid whose heat at that cell (`Liquids::temp_at`, else its pour heat) is at or over `melts` destroys the bucket and what
+it held (items, matter and water booked); the fluid stays; chat says "the bucket melted in the lava". So the copper bucket carries
+water, oil, molten tin, lead, aluminium and bronze; the steel one those and lava and molten copper; neither molten iron,
+iron-nickel or steel. The tooltip names a bucket kind's fluid and heat ("Holds 1000 / 1000 mB of molten tin at 300 C"); it is drawn
+as its water bucket at its fill (the copper row's models, "steel bucket of water" for steel), not tinted: a model's parts take no tint.
+A sorter's filter compares what a bucket holds too (`Items::alike`: the same item and the same fluid, any amount; a tool's wear is
+no matter): an empty bucket's filter takes no full one, a bucket of water's only buckets of water.
+Alternatives rejected: an item row per bucket and fluid made at load (ids after the file's rows moved as rows were added, so live
+reload refused them; the hash ignored fluids.toml).
+Replaces: 0217's refusal of a fluid too hot for the bucket; ADR 0485's filter by item alone.
+Open: a poured melt takes the sim's heat, not the payload's; the recipes and the steel boiler's water take the water bucket row only;
+a tint of the fluid's colour; an effect when a bucket melts.
+
 ### Clothes and armour round the ape: armour in slots of its own, cold through metal [0479, 2026-12-17]
 The developer's call (from a picture of another game's character screen, "the layout, not its look: we keep techy stuff"):
 - The ape stands in the middle of its panel with what it wears in a column at each side: down the left the cap, shirt, trousers and

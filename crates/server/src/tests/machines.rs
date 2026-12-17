@@ -2434,6 +2434,42 @@ fn a_sorter_sorts_a_stack_that_crossed_its_middle_between_two_looks() {
     assert_eq!(s.chests.get(&key(at(2, 1))).map(|c| count(c, "planks")), Some(1), "aside");
 }
 
+/// [draft] A sorter's filter of a bucket picks by what it holds too: an empty bucket's takes no full one, a bucket of water's only
+/// buckets of water (any amount), never one of molten tin.
+#[test]
+fn a_sorter_filter_of_a_bucket_picks_by_its_fluid() {
+    let (mut s, _l) = server_with(1);
+    s.clients.clear();
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+    let sorter = at(2, 0);
+    for (b, n) in [(sorter, "sorter"), (at(3, 0), "conveyor"), (at(2, 1), "chest")] {
+        s.world.set_block(b, BLOCKS.id(n));
+    }
+    for b in [sorter, at(3, 0)] {
+        s.world.turning.insert(b, engine::shaft::LEVEL1);
+    }
+    let steel = ITEMS.named("steel bucket").unwrap();
+    let fluids = engine::fluids::FLUIDS.now();
+    let holding = |kind: &str, units: i64| Stack { payload: items::bucket_payload(fluids.kind(kind).unwrap(), units, 300.0), ..Stack::new(steel, 1) };
+    let (empty, water, tin) = (Stack::new(steel, 1), holding("water", 4000), holding("molten tin", 100));
+    let (mid, next) = (s.world.block_centre(sorter), s.world.block_centre(at(3, 0)));
+    let up = phys::up(&s.world, mid);
+    let aside = |s: &mut Server, filter: Stack, thrown: Stack| {
+        s.chests.insert(key(sorter), vec![Some(filter)]);
+        s.chests.insert(key(at(2, 1)), vec![None; items::CHEST_SLOTS]);
+        s.world.rigid.list.clear();
+        s.world.rigid.spawn_loose(crate::piles::loose_of(thrown, (0, 0), 0), mid + (next - mid) * 0.6 + up * 0.6, glam::DQuat::IDENTITY, (next - mid) * 2.5, DVec3::ZERO);
+        s.tick = (s.tick / 1000 + 1) * 1000;
+        s.conveyors();
+        s.chests.get(&key(at(2, 1))).is_some_and(|c| c.iter().flatten().any(|st| st.item == steel))
+    };
+    assert!(aside(&mut s, empty, empty), "an empty one by an empty one's");
+    assert!(!aside(&mut s, empty, water), "a full one not by an empty one's");
+    assert!(aside(&mut s, holding("water", 50), water), "a bucket of water by a bucket of water's, any amount");
+    assert!(!aside(&mut s, water, tin) && !aside(&mut s, water, empty), "nothing else by it");
+}
+
 /// [draft] Several inputs and outputs: a chute under a crusher takes from its second out slot as from its first, and a
 /// chute over a crucible's fire fills its second input with what mixes with the first (tin beside copper: bronze), but
 /// nothing that would stall it.

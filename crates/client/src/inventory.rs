@@ -3425,8 +3425,13 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
         return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));
     }
     // a full bucket's fluid in millibuckets, a block 1000 (bugs/2026-11-30_18-39-32)
-    if ITEMS.get(s.item).is_some_and(|d| d.full.is_some()) {
-        return Some(format!("Holds {} / 1000 mB", (s.payload as i64 * 1000 + engine::liquid::U / 2) / engine::liquid::U));
+    if let Some((kind, units, heat)) = ITEMS.held_fluid(s) {
+        let mb = (units * 1000 + engine::liquid::U / 2) / engine::liquid::U;
+        // (what a bucket kind holds is named, and how hot: [draft])
+        return Some(match ITEMS.get(s.item).is_some_and(|d| d.melts.is_some()) {
+            true => format!("Holds {mb} / 1000 mB of {} at {heat:.0} °C", engine::fluids::FLUIDS.now().get(kind).name),
+            false => format!("Holds {mb} / 1000 mB"),
+        });
     }
     let stack = ITEMS.stack(s.item);
     match h {
@@ -3523,6 +3528,9 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     // a full bucket says how much it holds: a block is 1000 mB (bugs/2026-11-30_18-39-32)
     let water = ITEMS.named("water bucket").unwrap();
     assert_eq!(tip(Holder::Ape, Stack { payload: (engine::liquid::U / 4) as u64, ..Stack::new(water, 1) }).as_deref(), Some("Holds 250 / 1000 mB"));
+    let tin = engine::fluids::FLUIDS.now().kind("molten tin").unwrap();
+    let steel = Stack { payload: engine::items::bucket_payload(tin, engine::liquid::U, 300.0), ..Stack::new(ITEMS.named("steel bucket").unwrap(), 1) };
+    assert_eq!(tip(Holder::Ape, steel).as_deref(), Some("Holds 1000 / 1000 mB of molten tin at 300 °C"), "[draft] any liquid, named");
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
