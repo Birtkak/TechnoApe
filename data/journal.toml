@@ -884,6 +884,36 @@ group = "food"
 at = [2, 4]
 
 [[entry]]
+name = "weather-station"
+age = "electric"
+title = "Weather station"
+question = "Will it rain on the harvest, and where does the smoke go?"
+text = "Set a weather station in the open and right click it: the air's heat, its pressure and whether that is falling, the wind, the rain of the last hour and the smog over you. A glass falling a hectopascal in three hours means rain is coming. Cable it to a Compute Box's network and its screen shows it too."
+known_by = ["have:weather station"]
+group = "machines"
+at = [0, 5]
+
+[[entry]]
+name = "geothermal-well"
+age = "electric"
+title = "Geothermal well"
+question = "The deep rock is hot. Can its heat raise steam?"
+text = "A drill head on a turning shaft bores a cased well straight down, a metre at a time, until the rock is hot enough or it is 512 m deep. Rifts and the ground round volcanoes are hot nearest the top. Take the drill up and set a well head on the bore: water by pipe goes down, steam comes up and turns its shaft as a steel boiler's does. Rock under 100 C gives nothing, 250 C its full 300 kW of heat. The rock really cools as the well draws on it, so its steam fades over days: drill the next well a little way off."
+known_by = ["have:drill head", "have:well head"]
+group = "power"
+at = [1, 5]
+
+[[entry]]
+name = "air-liquefier"
+age = "electric"
+title = "Air liquefier"
+question = "What is the air made of, and can it be poured?"
+text = "The air liquefier draws in the planet's own air, cools it past where nitrogen, argon and oxygen boil and runs each off into its tank: about four parts nitrogen to one of oxygen and a trace of argon, as the air holds them. It takes 20 kW. Use an empty bucket on it for its fullest tank. Left out in the warm a bucket of it boils away within a day; in a fridge, liquid nitrogen keeps the fridge cold with no power at all. The air it takes is gone from the planet's air."
+known_by = ["have:air liquefier"]
+group = "machines"
+at = [2, 5]
+
+[[entry]]
 name = "space-suit"
 age = "space"
 title = "Space suit"
@@ -939,6 +969,7 @@ known_by = ["have:rocket propellant"]
 group = "space"
 main = true
 at = [1, 2]
+points_at = ["liquid-oxygen"]
 
 [[entry]]
 name = "reduced-ilmenite"
@@ -969,3 +1000,13 @@ text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3 for f
 known_by = ["have:helium-3"]
 group = "space"
 at = [1, 4]
+
+[[entry]]
+name = "liquid-oxygen"
+age = "space"
+title = "Liquid oxygen"
+question = "What will a rocket burn its fuel with?"
+text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liquefier's second tank. Keep it cold and keep it: it boils off in the warm. The rocket that takes it comes later."
+known_by = ["have:air liquefier"]
+group = "space"
+at = [2, 2]

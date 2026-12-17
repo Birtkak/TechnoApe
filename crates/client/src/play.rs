@@ -3611,7 +3611,16 @@ impl App {
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
+                Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
+            };
+            // (an instrument's own panel is named by its block, [draft]; a screen's is the Compute Box's)
+            let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
+                Some(n) if !n.starts_with("screen") => {
+                    let mut c = n.chars();
+                    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+                }
+                _ => "Compute Box".to_string(),
             };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
@@ -3630,7 +3639,7 @@ impl App {
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
-                Menu::Screen => ("Compute Box", screened.as_str()),
+                Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());

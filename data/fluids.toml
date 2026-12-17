@@ -145,3 +145,30 @@ colour = [0.80, 0.81, 0.84]
 freeze = { at = 660.0, into = "aluminium" }
 heat = { pour = 720.0, capacity = 1180.0, latent = 397000.0, conduct = 90.0, emissivity = 0.1 }
 reacts = [{ with = "water", gives = ["aluminium", "steam"], heat = 0.0 }]
+
+# The air liquefier's liquids ([draft]): the handbooks' numbers at one atmosphere (CRC Handbook). `boil.at` is their boiling point, where
+# a bucket of them boils off by the heat leaking in (`instruments::boiled`, its `vaporise`); `latent` is their freeze's.
+# shortcut: poured into the world they lie as a cold liquid and do not boil (liquids.md step 5 boils water alone).
+[[fluid]]
+name = "liquid nitrogen"
+density = 808.0
+viscosity = 1
+colour = [0.80, 0.86, 0.90]
+boil = { at = -195.8, into = "nitrogen" }
+heat = { pour = -196.0, capacity = 2040.0, latent = 25700.0, conduct = 0.14, emissivity = 0.9, vaporise = 199000.0 }
+
+[[fluid]]
+name = "liquid oxygen"
+density = 1141.0
+viscosity = 1
+colour = [0.55, 0.72, 0.95]
+boil = { at = -183.0, into = "oxygen" }
+heat = { pour = -183.5, capacity = 1700.0, latent = 13900.0, conduct = 0.15, emissivity = 0.9, vaporise = 213000.0 }
+
+[[fluid]]
+name = "liquid argon"
+density = 1395.0
+viscosity = 1
+colour = [0.86, 0.82, 0.92]
+boil = { at = -185.8, into = "argon" }
+heat = { pour = -186.0, capacity = 1120.0, latent = 29500.0, conduct = 0.12, emissivity = 0.9, vaporise = 161000.0 }

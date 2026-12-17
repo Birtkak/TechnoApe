@@ -168,6 +168,7 @@ impl Server {
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
+            ins: Default::default(),
             mining: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
@@ -237,6 +238,13 @@ impl Server {
                 Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("survey").display()),
             }
         }
+        // the rock the geothermal wells cooled and the air liquefiers' tanks (`<save>.works`, [draft])
+        if let Ok(b) = std::fs::read(save.with_extension("works")) {
+            match postcard::from_bytes::<crate::instruments::WorksFile>(&b) {
+                Ok((taken, tanks)) => (self.ins.taken, self.ins.tanks) = (taken.into_iter().collect(), tanks.into_iter().collect()),
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("works").display()),
+            }
+        }
         let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
         match self.herds.load(&b) {
             Ok(()) => self.herds_loaded = Some(b),
@@ -245,17 +253,18 @@ impl Server {
     }
 
     /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
-    pub(super) fn write_cuts((_, _, _, cuts, _): &Beside, path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_cuts((_, _, _, cuts, _, _): &Beside, path: &Path) -> std::io::Result<()> {
         crate::save::synced(cuts, &path.with_extension("cuts.tmp"), &path.with_extension("cuts"))
     }
 
     /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
-    pub(super) fn write_herds((herds, charts, atmos, _, survey): &Beside, path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_herds((herds, charts, atmos, _, survey, works): &Beside, path: &Path) -> std::io::Result<()> {
         // the herds first: charts that cannot be written never cost them
         crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
         crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
         crate::save::synced(survey, &path.with_extension("survey.tmp"), &path.with_extension("survey"))?;
+        crate::save::synced(works, &path.with_extension("works.tmp"), &path.with_extension("works"))?;
         crate::save::synced(atmos, &path.with_extension("atmos.tmp"), &path.with_extension("atmos"))
     }
 
@@ -263,7 +272,7 @@ impl Server {
     pub(super) fn beside(&self) -> Beside {
         let survey: crate::drills::SurveyFile = (self.drills.iter().map(|(k, d)| (*k, d.clone())).collect(), self.findings.clone());
         let cuts: CutsFile = (self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect(), self.designs.clone());
-        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"), postcard::to_allocvec(&survey).expect("the survey serialises"))
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"), postcard::to_allocvec(&survey).expect("the survey serialises"), postcard::to_allocvec(&self.works_file()).expect("the works serialise"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -276,6 +285,7 @@ impl Server {
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
         s.note_pipes(&save.edits);
+        s.note_instruments(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
@@ -880,8 +890,8 @@ pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {
     b
 }
 
-/// The files beside a save, in `Server::beside`'s order: the herds, the charts, the air, the pieces and the survey.
-pub(super) type Beside = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+/// The files beside a save, in `Server::beside`'s order: the herds, the charts, the air, the pieces, the survey and the works.
+pub(super) type Beside = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// What `<save>.cuts` holds (ADR 0420): the pieces' table, and each player's designs by name.
 type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);

@@ -532,14 +532,71 @@ pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
     };
     let top = r.history.iter().map(|h| h.0.max(h.1)).fold(1.0f32, f32::max);
     let bars = |f: fn(&(f32, f32)) -> f32| r.history.iter().map(|h| f(h) / top).collect::<Vec<f32>>();
-    vec![
+    let panels = r.panels.iter().map(panel_section);
+    if r.own {
+        return panels.collect();
+    }
+    let mut v = vec![
         Section { title: "Power now", rows: vec![("Made", watts(r.made), 1), ("Drawn", watts(r.drawn), 0), ("Balance", watts(balance), if balance < 0.0 { 3 } else { 1 })], graph: None },
         Section { title: "Batteries", rows: vec![("Stored", format!("{} of {}", joules(r.stored), joules(r.capacity)), 0), ("Flow", watts(r.charging), if r.charging < 0.0 { 2 } else { 1 }), (till.0, till.1, till.2)], graph: None },
         Section { title: "Biggest users", rows: list(&r.users), graph: None },
         Section { title: "Biggest sources", rows: list(&r.sources), graph: None },
         Section { title: "Made, last 10 min", rows: vec![("Most", watts(top), 0)], graph: Some((bars(|h| h.0), 1.0)) },
         Section { title: "Drawn, last 10 min", rows: Vec::new(), graph: Some((bars(|h| h.1), 0.0)) },
-    ]
+    ];
+    v.extend(panels);
+    v
+}
+
+/// An instrument's panel as a screen's section ([draft]): a weather station's air, a geothermal well's rock, an air liquefier's tanks.
+pub fn panel_section(p: &engine::instruments::Panel) -> Section {
+    use engine::instruments::Panel;
+    let mb = |u: i64| format!("{} mB", u * 1000 / engine::liquid::U);
+    match p {
+        Panel::Station(s) => {
+            let (e, n) = (s.wind[0], s.wind[1]);
+            // (the wind is named by where it comes from)
+            let from = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][((((-e).atan2(-n).to_degrees() + 360.0 + 22.5) % 360.0) / 45.0) as usize % 8];
+            let smog = if s.smog < 0.1 { "clear" } else if s.smog < 0.5 { "hazy" } else { "thick" };
+            let trend = s.trend.map_or("reading".to_string(), |t| format!("{:+.1} hPa", t / 100.0));
+            let falling = s.trend.is_some_and(|t| t <= engine::instruments::FALLING_PA);
+            Section {
+                title: "Weather station",
+                rows: vec![
+                    ("Air", format!("{:.1} C", s.temp), 0),
+                    ("Pressure", format!("{:.1} hPa", s.pa / 100.0), 0),
+                    ("Over 3 hours", trend, if falling { 2 } else { 0 }),
+                    ("Wind", format!("{:.1} m/s from the {from}", e.hypot(n)), 0),
+                    ("Rain now", format!("{:.1} mm an hour", s.rain), if s.rain > 0.5 { 2 } else { 0 }),
+                    ("Rain, last hour", format!("{:.2} mm", s.rain_hour), 0),
+                    ("Smog", format!("{:.2}, {smog}", s.smog), if s.smog >= 0.5 { 3 } else if s.smog >= 0.1 { 2 } else { 0 }),
+                    ("Forecast", s.forecast().to_string(), if falling { 2 } else { 1 }),
+                ],
+                graph: None,
+            }
+        }
+        Panel::Well(w) => Section {
+            title: "Geothermal well",
+            rows: vec![
+                ("Bore", format!("{} m", w.depth), 0),
+                ("Rock", if w.depth > 0 { format!("{:.0} C, was {:.0} C", w.rock, w.rest) } else { "not bored yet".into() }, if w.rock as f64 >= engine::instruments::BOIL_C { 1 } else { 0 }),
+                ("Heat drawn", watts(w.heat), if w.heat > 0.0 { 1 } else { 0 }),
+                ("Water", format!("{:.0} %", w.water * 100.0), if w.water < 0.99 { 3 } else { 0 }),
+                ("Half in", w.half_days.map_or("none: the rock is under 100 C".to_string(), |d| format!("{d:.1} days")), 0),
+            ],
+            graph: None,
+        },
+        Panel::Liquefier(l) => Section {
+            title: "Air liquefier",
+            rows: vec![
+                ("Power", format!("{:.0} % of 20 kW", l.share * 100.0), if l.share < 0.99 { 2 } else { 1 }),
+                ("Liquid nitrogen", format!("{} of {}", mb(l.tanks[0]), mb(engine::instruments::TANK)), 0),
+                ("Liquid oxygen", format!("{} of {}", mb(l.tanks[1]), mb(engine::instruments::TANK)), 0),
+                ("Liquid argon", format!("{} of {}", mb(l.tanks[2]), mb(engine::instruments::TANK)), 0),
+            ],
+            graph: None,
+        },
+    }
 }
 
 /// A section's width and height at `px` pixels a dot, and where its values start after the labels: in one

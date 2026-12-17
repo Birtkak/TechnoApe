@@ -595,7 +595,12 @@ impl Server {
         } else if window == Some("drill") {
             self.use_drill(i, at);
         } else if near && c.vitals.dead.is_none() && window == Some("screen") {
-            // a screen's panel ([draft]): told now, then once a second while open
+            // an air liquefier filling an empty bucket in hand ([draft]), else a screen's panel (an instrument's own): told now, then once a
+            // second while open
+            if self.fill_from_liquefier(i, at) {
+                return;
+            }
+            let c = &mut self.clients[i];
             c.screen = Some(at);
             let reading = self.screen_reading(at);
             self.clients[i].link.send(ToClient::Screen { at, open: true, reading });

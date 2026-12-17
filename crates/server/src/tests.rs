@@ -12,6 +12,7 @@ mod devtools;
 mod power;
 mod radiation;
 mod machines;
+mod instruments;
 mod leaves;
 mod building;
 mod saves;

@@ -1635,6 +1635,23 @@ of its speed over 30 m/s (a 4 m/s breeze 0.02, a 25 m/s storm 0.7), the rain's b
 sound setting, soft (the default) or strong (half as loud again).
 Open: the recorded wind, rain, thunder and chime takes (CC0) are still to be downloaded and chosen.
 
+### The weather station reads the live air grid [draft, 2026-12-18]
+Context: the developer asked for a machine that reads the real air where it stands and warns of rain before it comes. Decision:
+- `weather station` (block 1200, model by `tools/paint_air.py`) is a `use` row of 5 W (its telemetry); a right click opens its own
+  panel (`window = "screen"`, `power::Reading { own, panels }`, `engine::instruments::Panel::Station`), read once a second.
+- What it reads is the server's `Weather` at its block: heat, wind and rain from `here`; smog the column's dust optical depth
+  (`Weather::tau`); pressure an air's at its height (`liquid::phases::pressure` of the body's gases) plus the grid's thermal low
+  at the ground (`Air::surface_lows`: minus the density times the momentum's push times the column's heat over its rest, the
+  area-weighted mean removed, so a warm column is low and a cold one high).
+- It samples its glass every fifth of an hour (15 s) and keeps 16; the trend is the change over three game hours, read only when
+  three hours are kept. Falling 1 hPa or more: "Rain likely: the glass is falling"; rising as much: fair; raining now says so. The
+  rain over the last hour is the sampled rate summed.
+- On a network with a screen and a Compute Box the stations' and liquefiers' panels are added to the screen's (up to `PANELS`, 4).
+  PROTOCOL 0x7A_0019.
+Alternatives rejected: a forecast read from the simulation's future (it would know what no glass can); a station that needs no
+power (the screen's network row is the point).
+Open: the samples are not saved (a restart reads the trend again); forced weather (`/weather`) is not seen in its glass.
+
 ## No longer holds
 
 - 0462's "the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest" (open) and its rejected "left as the

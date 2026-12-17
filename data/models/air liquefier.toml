@@ -1,0 +1,163 @@
+# A draft air liquefier (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (an air liquefier: a frost-white column over a riveted compressor, copper coils up its side and three tank taps); made by tools/paint_air.py.
+colours = ["tin"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 2, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 1.9, 2.0]
+size = [28, 14, 28]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [4.0, 3.5, 1.2]
+size = [24, 11, 1]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [6.0, 5.0, 1.0]
+size = [12, 8, 1]
+uv = [50, 42]
+
+[[part.boxes]]
+at = [21.0, 9.0, 0.6]
+size = [4, 4, 1]
+uv = [76, 42]
+
+[[part.boxes]]
+at = [21.5, 9.5, 0.0]
+size = [3, 3, 1]
+uv = [86, 42]
+
+[[part.boxes]]
+at = [21.0, 4.5, 0.6]
+size = [4, 4, 1]
+uv = [76, 42]
+
+[[part.boxes]]
+at = [21.5, 5.0, 0.0]
+size = [3, 3, 1]
+uv = [94, 42]
+
+[[part.boxes]]
+at = [24.0, 4.0, 32.2]
+size = [5, 5, 2]
+uv = [102, 42]
+
+[[part.boxes]]
+at = [25.5, 5.5, 30.8]
+size = [2, 2, 2]
+uv = [116, 42]
+
+[[part.boxes]]
+at = [7.0, 15.8, 7.0]
+size = [18, 30, 18]
+uv = [124, 42]
+
+[[part.boxes]]
+at = [6.5, 16.0, 6.5]
+size = [19, 2, 19]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [6.5, 30.0, 6.5]
+size = [19, 2, 19]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [6.5, 45.0, 6.5]
+size = [19, 2, 19]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [25.2, 18.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.2, 22.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.2, 26.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.2, 30.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.2, 34.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.2, 38.5, 9.0]
+size = [2, 2, 14]
+uv = [76, 90]
+
+[[part.boxes]]
+at = [25.6, 17.5, 22.5]
+size = [1, 22, 1]
+uv = [108, 90]
+
+[[part.boxes]]
+at = [12.0, 20.0, 5.4]
+size = [8, 3, 2]
+uv = [112, 90]
+
+[[part.boxes]]
+at = [14.5, 20.5, 4.4]
+size = [3, 2, 1]
+uv = [132, 90]
+
+[[part.boxes]]
+at = [12.0, 27.0, 5.4]
+size = [8, 3, 2]
+uv = [112, 90]
+
+[[part.boxes]]
+at = [14.5, 27.5, 4.4]
+size = [3, 2, 1]
+uv = [140, 90]
+
+[[part.boxes]]
+at = [12.0, 34.0, 5.4]
+size = [8, 3, 2]
+uv = [112, 90]
+
+[[part.boxes]]
+at = [14.5, 34.5, 4.4]
+size = [3, 2, 1]
+uv = [148, 90]
+
+[[part.boxes]]
+at = [19.0, 38.0, 5.8]
+size = [7, 7, 1]
+uv = [156, 90]
+
+[[part.boxes]]
+at = [14.0, 45.8, 14.0]
+size = [4, 4, 4]
+uv = [172, 90]
+
+[[point]]
+name = "frost"
+part = "body"
+at = [2, 4, 0.8]
+
+[[state]]
+name = "working"
+light = { point = "frost", colour = "lamp", strength = 0.15 }
+sound = "dynamo.hum"
