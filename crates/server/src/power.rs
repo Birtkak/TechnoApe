@@ -241,6 +241,8 @@ impl Server {
         let mut deeds: Vec<(Block, power::Does, f64)> = Vec::new();
         // the breakers past their rating ([draft])
         let mut tripped: Vec<(Block, u16)> = Vec::new();
+        // (the blocks that trip, upright: the cells checked against them before any row is looked up)
+        let breakers: Vec<u16> = MACHINES.rows.iter().filter(|m| m.trips.is_some()).flat_map(|m| m.blocks()).collect();
         for net in &mut nets {
             let g = &net.graph;
             // (each machine cell is a node: only cable is ever in a run)
@@ -368,12 +370,17 @@ impl Server {
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
             net.solved = true;
-            // a breaker past its rating at this step trips ([draft]): in a run its edge's flow, at a node its worst edge's
+            // a breaker past its rating at this step trips ([draft]): in a run its edge's flow, at a node (a junction) all that
+            // flows into it from its runs
             for (i, &b) in net.cells.iter().enumerate() {
-                let Some((most, to)) = MACHINES.of(self.world.block(b)).and_then(|m| m.trips) else { continue };
+                let m = self.world.block(b);
+                if !breakers.contains(&BLOCKS.get(m).map_or(m, |d| d.upright())) {
+                    continue;
+                }
+                let Some((most, to)) = MACHINES.of(m).and_then(|m| m.trips) else { continue };
                 let through = match g.at[i] {
                     At::Run(e) => net.flow[e].abs(),
-                    At::Node(n) => g.edges.iter().zip(&net.flow).filter(|(e, _)| e.a == n || e.b == n).map(|(_, f)| f.abs()).fold(0.0, f64::max),
+                    At::Node(n) => g.edges.iter().zip(&net.flow).map(|(e, f)| if e.b == n { f.max(0.0) } else if e.a == n { (-f).max(0.0) } else { 0.0 }).sum(),
                     At::Idle => 0.0,
                 };
                 if through > most {

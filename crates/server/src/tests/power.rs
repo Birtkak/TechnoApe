@@ -992,3 +992,19 @@ fn a_vent_fan_by_wire_pushes_the_smoke_behind_it_out() {
     eprintln!("smoke left behind the fan: powered {}, not {}", left[0], left[1]);
     assert!(left[0] < 0.5 * left[1], "powered {} against {}", left[0], left[1]);
 }
+
+/// [draft] A breaker at a junction measures what passes through it, the flow into it from all its runs: two feeds of some
+/// 12 kW each into two loads of 12 kW each are 24 kW through it, past its 20 kW, though no one run is (the review of the power round).
+#[test]
+fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
+    for (n, trips) in [(200, true), (130, false)] {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(5, 5, 0, "circuit breaker"), (4, 5, 0, "bus bar"), (3, 5, 0, "electric flywheel"), (2, 5, 0, "electric flywheel"), (5, 4, 0, "bus bar"), (5, 3, 0, "electric flywheel"), (5, 2, 0, "electric flywheel"), (6, 5, 0, "bus bar"), (5, 6, 0, "bus bar")];
+        put.extend((0..n as i32).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
+        put.extend((0..n as i32).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
+        let b = machines_at(&mut s, &l[0], &put);
+        wait(&mut s, 5.0);
+        let want = if trips { "circuit breaker tripped" } else { "circuit breaker" };
+        assert_eq!(s.world.block(b[0]), BLOCKS.id(want), "{n} lamps a side");
+    }
+}

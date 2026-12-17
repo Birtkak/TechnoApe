@@ -2152,7 +2152,7 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 - `switch` (block 854) is a `wire` (16 mm2, 18 kW) that `opens` into `switch off` (855, no machine) and back: a right click
   parts the network there, as a door swings. Its open model is the switch's with the `knife` part turned 80 degrees out.
 - `circuit breaker` (856): a `wire` (25 mm2, 30 kW) with `trips = 20000` and `tripped = "circuit breaker tripped"` (857, no
-  machine) in data/power.toml: past 20 kW through it at a power step (its run's flow; at a junction its worst edge's) it trips,
+  machine) in data/power.toml: past 20 kW through it at a power step (its run's flow; at a junction all its runs carry into it) it trips,
   and the networks are built again; a right click resets it, and one closed opens by hand.
 - A `use` row may name `does = "heat"` or `"vent"` (data/power.toml): it draws its watts always while on a network, as a
   machine at work (its `working` state, the Turning message). `electric heater` (858, 2 kW) gives what it draws to the open

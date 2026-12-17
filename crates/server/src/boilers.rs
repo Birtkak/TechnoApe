@@ -256,7 +256,7 @@ impl Server {
             let room = match water_slot(f, full) {
                 // (one `/give` made holds no counted units: it boils as it is)
                 Some(k) => f.slots[k].map_or(0, |s| if s.payload == 0 { 0 } else { U - s.payload as i64 }),
-                None if f.slots[IN].is_none() && f.slots[OUT].is_some_and(|s| s.item == empty) => U,
+                None if f.slots[IN].is_none() && f.slots[OUT].is_some_and(|s| s.item == empty && ITEMS.held_fluid(s).is_none()) => U,
                 None => 0,
             };
             (room >= U / 100).then_some((at, room))

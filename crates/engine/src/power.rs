@@ -165,7 +165,7 @@ impl Machines {
 
 impl Machine {
     /// Its block and its lit blocks.
-    fn blocks(&self) -> impl Iterator<Item = u16> {
+    pub fn blocks(&self) -> impl Iterator<Item = u16> {
         let lit: &'static [u16] = match self.kind {
             Kind::Use { lit, .. } => lit,
             _ => &[],

@@ -2563,3 +2563,22 @@ fn a_six_slot_furnace_in_a_replayed_save_stays_a_furnace() {
     let f = back.furnaces.get(&key(air)).expect("still a furnace");
     assert_eq!((f.slots.len(), f.slots[IN]), (engine::furnace::SLOTS, ingot));
 }
+
+/// [draft] A boiler gone dry with a bucket in its out slot drinks again only if that bucket is empty: one that holds a fluid
+/// (ADR 0494, its payload) is not filled over it.
+#[test]
+fn a_dry_boiler_takes_no_water_into_a_bucket_that_holds_a_fluid() {
+    for holds in [false, true] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let heart = Block { pos: air.pos + glam::IVec3::new(0, 0, 6), ..air };
+        boiler_burning(&mut s, heart, engine::liquid::U);
+        let a = engine::shaft::axis(s.world.block(heart)).unwrap();
+        let pump = Block { pos: heart.pos + a, ..heart };
+        let payload = if holds { engine::items::bucket_payload(engine::fluids::WATER, 500, 15.0) } else { 0 };
+        let f = s.furnaces.get_mut(&key(heart)).unwrap();
+        f.slots[IN] = None;
+        f.slots[OUT] = Some(Stack { payload, ..Stack::new(ITEMS.named("bucket").unwrap(), 1) });
+        assert_eq!(s.thirsty(pump, &[-a]).is_some(), !holds, "a bucket holding a fluid: {holds}");
+    }
+}
