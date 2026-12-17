@@ -587,7 +587,7 @@ shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and t
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
 ## No longer holds
 
-- 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (draft "The
+- 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (0497, "The
   Studio's view is a stage, not a world").
 - 0044's "still to decide" list (texture array, shared renderer code, interface library, file layout, model drawing): decided
   by 0045, 0046, 0047, 0049.
