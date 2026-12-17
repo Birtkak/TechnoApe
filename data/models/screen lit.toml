@@ -1,0 +1,62 @@
+# A draft screen lit (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a screen on a steel neck: a riveted casing, a hatch frame round a glass panel, glowing with two traces); made by tools/paint_electric.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 10.0]
+size = [16, 2, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.0, 1.9, 15.0]
+size = [4, 6, 4]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [2.0, 7.8, 12.0]
+size = [28, 21, 9]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [3.0, 8.8, 11.2]
+size = [26, 19, 1]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [5.0, 12.0, 10.6]
+size = [22, 14, 1]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [24.0, 9.2, 10.8]
+size = [4, 4, 1]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [24.5, 9.7, 10.2]
+size = [3, 3, 1]
+uv = [10, 30]
+
+[[part.boxes]]
+at = [5.0, 9.6, 10.9]
+size = [8, 1, 1]
+uv = [18, 30]
+
+[[part.boxes]]
+at = [14.0, 10.0, 22.6]
+size = [4, 4, 2]
+uv = [36, 30]
+
+[[point]]
+name = "face"
+part = "body"
+at = [4.0, 4.0, 2.0]
+
+[[state]]
+name = "placed"
+light = { point = "face", colour = "lamp", strength = 0.25 }

@@ -316,6 +316,8 @@ pub(crate) struct App {
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
+    /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).
+    pub(crate) screen: Option<(Block, Result<engine::power::Reading, String>)>,
     /// The BlockCutter used (ADR 0420), while its window is open: the shape being cut and its view.
     pub(crate) cutter: Option<crate::cutter::Cutter>,
     /// This player's saved designs as the server last told them, by name.

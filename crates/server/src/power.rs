@@ -41,6 +41,19 @@ fn lamp_level(share: f64, n: usize) -> usize {
     }
 }
 
+/// The row a turned twin `m` is a turn of and its quarter turns (a turned screen, [draft]); any other block itself, 0.
+fn turn_of(m: u16) -> (u16, u8) {
+    BLOCKS.get(m).map_or((m, 0), |d| (d.faces.unwrap_or(m), d.turn))
+}
+
+/// Row `base`'s twin turned `k` quarters (itself at 0, or a row with no such twin).
+fn twin_of(base: u16, k: u8) -> u16 {
+    if k == 0 {
+        return base;
+    }
+    BLOCKS.placeable().find(|d| d.faces == Some(base) && d.turn == k).map_or(base, |d| d.id)
+}
+
 /// The block a lamp now `m` (`dark` or one of `lit`) is at `share`: its level's, unless its own level is still within
 /// `HOLD` of the share.
 fn lamp_block(share: f64, m: u16, dark: u16, lit: &[u16]) -> u16 {
@@ -58,6 +71,8 @@ struct Net {
     flow: Vec<f64>,
     lost: f64,
     solved: bool,
+    /// What a screen on it shows, from its last step ([draft]; no history: each screen keeps its own).
+    reading: power::Reading,
 }
 
 /// The electricity the server keeps.
@@ -88,11 +103,13 @@ pub(super) struct Power {
     /// Each steam turbine at the last step and each boiler whose steam turns it (both, on a wall two share) ([draft]): what it was asked for is taken from that
     /// boiler's shaft (`Server::steam_share`).
     pub(super) turbines: Vec<(PileKey, PileKey)>,
+    /// Each screen's made and drawn, W, every `power::SAMPLE_S` s, the last `power::HISTORY` ([draft]).
+    screens: BTreeMap<PileKey, std::collections::VecDeque<(f32, f32)>>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new() }
     }
 }
 
@@ -109,6 +126,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.screens.remove(&k);
     }
 
     /// The share of its power the dynamo at cell k is asked for, 0 to 1 (ADR 0438).
@@ -188,7 +206,7 @@ impl Server {
                 let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
                 let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
                 let graph = power::Graph::new(&cells, &kinds);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default() }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -252,6 +270,8 @@ impl Server {
             };
             let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
             let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
+            // (for a screen, [draft]: each user's want and each source's power by its row's block, W; a dynamo's at the share asked)
+            let (mut users, mut sources, mut turning): (Vec<(u16, f64)>, Vec<(u16, f64)>, Vec<(u16, f64)>) = (Vec::new(), Vec::new(), Vec::new());
             // by node: the panels' power at their last look, the dynamos' and the machines' want, W
             let (mut sun_at, mut turned, mut uses) = (vec![0.0; g.nodes], vec![0.0; g.nodes], vec![0.0; g.nodes]);
             for (i, &b) in net.cells.iter().enumerate() {
@@ -263,10 +283,12 @@ impl Server {
                 match row.kind {
                     Kind::Panel { .. } => {
                         panels.push((node(i), b));
-                        sun_at[node(i)] += match self.elec.sun.get(&key(b)) {
+                        let w = match self.elec.sun.get(&key(b)) {
                             Some(&w) => w,
                             None => self.look(b),
-                        }
+                        };
+                        sun_at[node(i)] += w;
+                        sources.push((row.block, w));
                     }
                     Kind::Store { capacity, rate } => stores.push((key(b), node(i), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
                     // what its shaft gives it at the share it is asked for (ADR 0438); what it could give at its shaft's rate now
@@ -288,6 +310,7 @@ impl Server {
                         full += can;
                         // (at the share its shaft carried since the last step: a share asked now loads its shaft from the next tick)
                         turned[node(i)] += can * self.elec.asked(key(b));
+                        turning.push((row.block, can * self.elec.asked(key(b))));
                     }
                     // a machine with works draws only while it has one to do; an engine of a shaft (the electric motor) while its line has work
                     // (and a mining drill, while it has rock ahead, [draft])
@@ -299,6 +322,7 @@ impl Server {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
+                            users.push((row.block, watts * real));
                         }
                     }
                     // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
@@ -307,6 +331,7 @@ impl Server {
                         want += watts * real;
                         uses[node(i)] += watts * real;
                         works.push(key(b));
+                        users.push((row.block, watts * real));
                         deeds.push((b, row.does.unwrap(), watts * real));
                     }
                     Kind::Use { watts, lit } => {
@@ -314,6 +339,7 @@ impl Server {
                         let watts = if !crate::lifts::is_lift(m) || self.lifts.iter().any(|l| l.at == b) { watts } else { crate::lifts::STANDBY_W };
                         want += watts;
                         uses[node(i)] += watts;
+                        users.push((row.block, watts));
                         lamps.push((b, m, row.block, lit));
                     }
                     Kind::Wire { .. } => {}
@@ -341,6 +367,7 @@ impl Server {
             let mut s: Vec<Store> = stores.iter().map(|x| x.2).collect();
             let turned_w: f64 = turned.iter().sum();
             let (mut share, mut panels_w) = (1.0, 0.0);
+            let (mut last, mut last_tf) = (power::Ledger::default(), 0.0);
             for made_n in &made_k {
                 panels_w = made_n.iter().sum::<f64>();
                 let cap = turned_w.min((want + net.lost - panels_w).max(0.0) + turned_w * real);
@@ -362,6 +389,7 @@ impl Server {
                 net.lost = g.edges.iter().zip(&net.flow).map(|(e, f)| e.loss(*f)).sum();
                 let (sh, l) = power::step(made, want, net.lost, &mut s, h);
                 share = sh;
+                (last, last_tf) = (l, tf * give);
                 let led = &mut self.elec.ledger;
                 for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.lost, l.lost), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
                     *a += b;
@@ -372,6 +400,32 @@ impl Server {
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
             net.solved = true;
+            // what a screen on it shows ([draft])
+            let name = |m: u16| BLOCKS.get(m).map_or_else(String::new, |d| d.name.clone());
+            let named = |v: Vec<(u16, f64)>, by: f64| v.into_iter().map(|(m, w)| (name(m), w * by)).collect::<Vec<_>>();
+            let mut from = named(sources, 1.0);
+            from.extend(named(turning, last_tf));
+            net.reading = power::Reading {
+                made: (last.made / h) as f32,
+                drawn: ((last.used + last.lost) / h) as f32,
+                stored: s.iter().map(|x| x.energy).sum::<f64>() as f32,
+                capacity: s.iter().map(|x| x.capacity).sum::<f64>() as f32,
+                charging: ((last.charged - last.drawn) / h) as f32,
+                users: power::top(&named(users, share)),
+                sources: power::top(&from),
+                history: Vec::new(),
+            };
+            if self.tick % (power::SAMPLE_S * hz) == 0 {
+                for &b in &net.cells {
+                    if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("screen")) {
+                        let q = self.elec.screens.entry(key(b)).or_default();
+                        q.push_back((net.reading.made, net.reading.drawn));
+                        while q.len() > power::HISTORY {
+                            q.pop_front();
+                        }
+                    }
+                }
+            }
             // a breaker past its rating at this step trips ([draft]): in a run its edge's flow, at a node (a junction) all that
             // flows into it from its runs
             for (i, &b) in net.cells.iter().enumerate() {
@@ -409,7 +463,9 @@ impl Server {
             }
             // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
-                let to = lamp_block(share, m, dark, lit);
+                // (a turned one, a screen: judged as its row, and kept turned)
+                let (base, k) = turn_of(m);
+                let to = twin_of(lamp_block(share, base, dark, lit), k);
                 if to != m {
                     self.world.set_block(b, to);
                     changed.push((b, to));
@@ -591,6 +647,45 @@ impl Server {
         if c.told_cable != Some(r) {
             c.told_cable = Some(r);
             c.link.send(ToClient::Cable { at, flow: r.0, limit: r.1, loss: r.2, heat: r.3 });
+        }
+    }
+
+    /// What the screen at `at` shows ([draft]): its network's reading at the last step, with its own history; or why nothing: dark
+    /// (no power), no Compute Box touching it, or no step yet.
+    pub(super) fn screen_reading(&self, at: Block) -> Result<power::Reading, String> {
+        if turn_of(self.world.block(at)).0 != BLOCKS.id("screen lit") {
+            return Err("The screen is dark: it needs power by wire.".into());
+        }
+        let boxed = BLOCKS.id("compute box");
+        let beside: Vec<Block> = [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].iter().map(|d| Block { pos: at.pos + *d, ..at }).filter(|b| self.world.block(*b) == boxed).collect();
+        if beside.is_empty() {
+            return Err("No Compute Box: place the screen touching one.".into());
+        }
+        let Some(net) = self.elec.nets.as_ref().and_then(|n| n.iter().find(|n| n.solved && n.cells.contains(&at))) else {
+            return Err("Reading the network...".into());
+        };
+        // (the review: a box beside it counts only on its own network)
+        if !beside.iter().any(|b| net.cells.contains(b)) {
+            return Err("There is no Compute Box on this network: cable it in with the screen.".into());
+        }
+        let history = self.elec.screens.get(&key(at)).map_or_else(Vec::new, |h| h.iter().copied().collect());
+        Ok(power::Reading { history, ..net.reading.clone() })
+    }
+
+    /// Every client with a screen open is told its reading once a second ([draft]); one walked away from, or dead, closes.
+    pub(super) fn tell_screens(&mut self) {
+        if self.tick % TICK_HZ as u64 != 0 {
+            return;
+        }
+        for i in 0..self.clients.len() {
+            let c = &self.clients[i];
+            let Some(at) = c.screen else { continue };
+            if c.vitals.dead.is_some() || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || BLOCKS.get(self.world.block(at)).is_none_or(|d| d.window.as_deref() != Some("screen")) {
+                self.clients[i].screen = None;
+                continue;
+            }
+            let reading = self.screen_reading(at);
+            self.clients[i].link.send(ToClient::Screen { at, open: false, reading });
         }
     }
 
