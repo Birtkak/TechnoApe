@@ -51,6 +51,8 @@ pub struct Part {
     pub kind: Kind,
     pub inertia: f64,
     pub friction: f64,
+    /// An engine whose axle stands, joining up and down (the electric motor stood up, ADR 0488).
+    pub up: bool,
 }
 
 impl Part {
@@ -96,6 +98,7 @@ struct Row {
     speed: Option<f64>,
     ratio: Option<f64>,
     follows: Option<bool>,
+    upright: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +124,9 @@ impl Parts {
             if r.follows.is_some() && r.kind != "load" {
                 return Err(format!("{who}: only a load follows its speed"));
             }
+            if r.upright.is_some() && r.kind != "engine" {
+                return Err(format!("{who}: only an engine stands upright (an upright shaft is its own kind)"));
+            }
             if r.ratio.is_some() != (r.kind == "step") {
                 return Err(format!("{who}: a step gear has a ratio, and no other part"));
             }
@@ -143,7 +149,7 @@ impl Parts {
             if rows.iter().any(|o| o.block == block) {
                 return Err(format!("{who}: a block that is a part twice"));
             }
-            rows.push(Part { block, kind, inertia: pos(Some(r.inertia), "inertia")?, friction: r.friction });
+            rows.push(Part { block, kind, inertia: pos(Some(r.inertia), "inertia")?, friction: r.friction, up: r.upright == Some(true) });
         }
         Ok(Parts { rows })
     }
@@ -164,6 +170,7 @@ pub fn axis(id: u16) -> Option<IVec3> {
     let turn = BLOCKS.get(id).map_or(0, |d| d.turn as usize);
     let t = crate::edit::TURNS[if matches!(p.kind, Kind::Step { .. }) { turn } else { turn % 2 }];
     match p.kind {
+        _ if p.up => Some(IVec3::Z),
         Kind::Upright => Some(IVec3::Z),
         _ => p.axle().then_some(IVec3::new(t[0], t[1], 0)),
     }
@@ -576,6 +583,16 @@ mod tests {
         ];
         let nets: Vec<Vec<usize>> = networks(&cells).into_iter().map(|n| n.into_iter().map(|p| p.0).collect()).collect();
         assert_eq!(nets, [vec![0, 1, 2, 3, 4, 5, 7, 8, 9, 10], vec![6], vec![11]]);
+    }
+
+    /// The upright electric motor (ADR 0488) joins up and down only: under an upright shaft it turns the gearbox on top and the crusher beside
+    /// that; a crusher beside the motor itself is not joined.
+    #[test]
+    fn an_upright_electric_motor_drives_a_standing_shaft() {
+        let cells = vec![up(0, 0, 0, "electric motor upright"), up(0, 0, 1, "upright shaft"), up(0, 0, 2, "gearbox"), up(1, 0, 2, "crusher"), up(1, 0, 0, "crusher")];
+        let nets: Vec<Vec<usize>> = networks(&cells).into_iter().map(|n| n.into_iter().map(|p| p.0).collect()).collect();
+        assert_eq!(nets, [vec![0, 1, 2, 3], vec![4]]);
+        assert!(matches!(part("electric motor upright").kind, Kind::Engine { .. }));
     }
 
     /// The portable boiler runs a crusher and a sawmill on one line at about full rate, two machines as it should.

@@ -90,10 +90,10 @@ def gauge(m, x, y, z):
 # ---------------------------------------------------------------------------------------------------------------------------------------
 
 
-def electric_motor():
+def electric_motor(name="electric motor", turn=(0, -90, 0)):
     """A squat ribbed motor on its feet, the shaft along x: a cast body with cooling fins, a fan cowl at its back, copper windings
     showing at the drive end, a terminal box with a gland and two insulators on top; the steel shaft stub out of one face (its +z)."""
-    m = Parts("electric motor", w=256, turn=[0, -90, 0])
+    m = Parts(name, w=256, turn=list(turn))
     iron = lambda key, base=None: metal(("motor", key), ramp="wrought iron", base=base)
     mid = (15, 16)
     m.box((2, 0, 6), (22, 2, 20), iron("bed"))
@@ -120,6 +120,11 @@ def electric_motor():
     m.box((31, 12.5, 13.5), (1, 5, 5), metal("motor coupling", ramp="wrought iron"))
     return m.write("copper", "a ribbed motor with copper windings at its drive end, a terminal box with two insulators, the shaft out of one face",
                    more=working(about("x", "shaft"), 4.0, 'sound = "dynamo.hum"\n').replace("its shaft does", WIRE))
+
+
+def electric_motor_upright():
+    """The electric motor stood on its cowl, its shaft up (ADR 0488): the same drawing turned a quarter about z."""
+    return electric_motor("electric motor upright", (0, 0, 90))
 
 
 def sorter():
@@ -571,7 +576,7 @@ sound = "dynamo.hum"
     return m.write("copper", "a dark steel cabinet with a chip on a green board behind its window, four lamps, vents and copper cable ports", more=more)
 
 
-MAKERS = [electric_motor, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
+MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
           crystal_puller, chip_fab, compute_box]
 
 

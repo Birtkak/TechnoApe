@@ -770,23 +770,24 @@ fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
 #[test]
 fn an_electric_motor_turns_a_crusher_by_wire() {
     // (along i, and turned along j: its turned twin, as the portable boiler's)
-    for along_j in [false, true] {
-        motor_turns_a_crusher(along_j);
+    // (and stood up under a standing shaft, a gearbox on top beside the crusher: ADR 0488)
+    for way in 0..3 {
+        motor_turns_a_crusher(way);
     }
 }
 
-fn motor_turns_a_crusher(along_j: bool) {
+fn motor_turns_a_crusher(way: u8) {
     use engine::furnace::{Furnace, IN, OUT};
     let (mut s, l) = server_with(1);
-    let put = if along_j {
-        [(1, 0, 0, "electric flywheel"), (0, 0, 0, "electric motor 1"), (0, 1, 0, "wooden shaft 1"), (0, 2, 0, "crusher")]
-    } else {
-        [(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]
+    let put = match way {
+        0 => vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")],
+        1 => vec![(1, 0, 0, "electric flywheel"), (0, 0, 0, "electric motor 1"), (0, 1, 0, "wooden shaft 1"), (0, 2, 0, "crusher")],
+        _ => vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor upright"), (0, 0, 1, "upright shaft"), (0, 0, 2, "gearbox"), (1, 0, 2, "crusher")],
     };
     let b = machines_at(&mut s, &l[0], &put);
     let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
     s.note_shafts(&edits);
-    let crusher = b[3];
+    let crusher = *b.last().unwrap();
     // (the review: with no work on its line it draws nothing and stands)
     let used = s.power_ledger().used;
     wait(&mut s, 5.0);

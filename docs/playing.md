@@ -372,7 +372,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The Electric age's first machines ([draft]): the `electric furnace` (`["PWP", "WBW", "PPP"]`: 5 steel plates, 3 copper wire, a bloomery)
   takes no fuel; on a network it draws 3000 W while it has work and heats toward 1500 C by the share it gets (a bloomery's works, not steel).
   The `electric motor` (`["IWI", "WSW", "IWI"]`: 4 iron plates, 4 copper wire, a wooden shaft) draws 1000 W while its line has work and turns the shaft along
-  its axle as a boiler does: a crusher, the bellows and a conveyor at full rate. `/give electric_furnace`, `/give electric_motor`.
+  its axle as a boiler does: a crusher, the bellows and a conveyor at full rate; placed on the top or underside of an upright shaft or
+  a gearbox it stands, its axle up, as a wooden shaft does. `/give electric_furnace`, `/give electric_motor`.
   Check: `cargo test -p server electric_`, `cargo test -p engine electric`.
 - The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
   sets what it picks (one shown on its gate; with the hand empty it gives it back); that item goes off its left side, into a chest or chute
