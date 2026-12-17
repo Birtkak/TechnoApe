@@ -3640,6 +3640,20 @@ colour = [0.36, 0.40, 0.46]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "plain"
 
+[[block]]
+id = 876
+name = "electric motor 1"
+model = "electric motor"
+turn = 1
+drops = "electric motor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.40, 0.46]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "plain"
+
 # The sorter ([draft]): a conveyor piece under a gate. It runs as a conveyor does; the place button with an item in hand sets what it
 # picks (one of it shown on the gate, `shows`), with the hand empty takes it back; that item goes off its side (the tray's, the
 # left of its run: +j for turn 0), the rest straight on (crates/server/src/chutes.rs).

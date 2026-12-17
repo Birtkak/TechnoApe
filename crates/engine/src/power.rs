@@ -129,6 +129,8 @@ impl Machines {
 
     /// The machine block `id` is (its own or one of its lit blocks).
     pub fn of(&self, id: u16) -> Option<&Machine> {
+        // (a turned twin is its row's machine, as in `shaft::Parts::of`: the electric motor turned)
+        let id = BLOCKS.get(id).map_or(id, |d| d.upright());
         self.rows.iter().find(|m| m.blocks().any(|b| b == id))
     }
 }

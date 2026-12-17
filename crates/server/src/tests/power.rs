@@ -765,13 +765,25 @@ fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
     assert!(g.heat == AIR_C && g.slots[IN].is_some() && g.slots[OUT].is_none(), "off the network: {g:?}");
 }
 
-/// Electric motor ([draft]): a motor touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
+/// Electric motor (ADR 0484): a motor, either way round, touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
 /// rubble it turns the shaft through it and the crusher crushes at full rate; the flywheel taken away, the line stands.
 #[test]
 fn an_electric_motor_turns_a_crusher_by_wire() {
+    // (along i, and turned along j: its turned twin, as the portable boiler's)
+    for along_j in [false, true] {
+        motor_turns_a_crusher(along_j);
+    }
+}
+
+fn motor_turns_a_crusher(along_j: bool) {
     use engine::furnace::{Furnace, IN, OUT};
     let (mut s, l) = server_with(1);
-    let b = machines_at(&mut s, &l[0], &[(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]);
+    let put = if along_j {
+        [(1, 0, 0, "electric flywheel"), (0, 0, 0, "electric motor 1"), (0, 1, 0, "wooden shaft 1"), (0, 2, 0, "crusher")]
+    } else {
+        [(0, 1, 0, "electric flywheel"), (0, 0, 0, "electric motor"), (1, 0, 0, "wooden shaft"), (2, 0, 0, "crusher")]
+    };
+    let b = machines_at(&mut s, &l[0], &put);
     let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
     s.note_shafts(&edits);
     let crusher = b[3];
