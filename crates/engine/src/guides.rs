@@ -412,7 +412,7 @@ wait = 1.0
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides");
         let (gs, _) = Guides::load(&dir, &BLOCKS);
         let g = gs.named("steel-boiler").unwrap();
-        assert_eq!((g.title.as_str(), g.size, g.steps.len()), ("Steel boiler", [5, 3, 5], 9));
+        assert_eq!((g.title.as_str(), g.size, g.steps.len()), ("Steel boiler", [5, 3, 5], 10));
         assert_eq!(gs.of("boiler casing").map(|g| g.name.as_str()), Some("steel-boiler"));
         assert!(g.of.contains(&"steel boiler interface".to_string()) && g.of.contains(&"safety valve".to_string()));
         assert!(g.steps[0].text.contains("8 boiler casing") && g.steps[0].text.contains("1 steel boiler interface"), "{}", g.steps[0].text);

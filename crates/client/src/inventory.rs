@@ -1085,9 +1085,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let fs = fires();
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
-    // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab and chemical reactor, which run only their own works)
+    // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
+    // machine and aluminium smelter, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 14 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 18 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -1095,9 +1096,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible]);
     s.show(id("tin ingot"), false);
     assert_eq!(s.cats(), [Cat::Crucible]);
-    // iron at 1400: the bloomery's alone; charcoal at 400: a campfire's
+    // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
     s.show(id("iron ingot"), false);
-    assert_eq!(s.cats(), [fire("bloomery")]);
+    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace")]);
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order

@@ -1,0 +1,24 @@
+# A draft welded plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (two steel plates joined by a bright weld bead); made by tools/paint_shop.py.
+colours = ["steel"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 8.0]
+size = [11, 1, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [16.0, 0.0, 8.0]
+size = [11, 1, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.5, 0.4, 8.5]
+size = [1, 1, 15]
+uv = [54, 0]

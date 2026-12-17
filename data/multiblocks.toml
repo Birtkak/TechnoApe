@@ -28,11 +28,12 @@ guide = [
     "It gives 3000 W. Its shaft comes out at every shaft outlet. A generator turns that into 2500 W by wire; a steam turbine gives up to 15 kW by wire from the steam itself, which its shaft then lacks.",
     "Boilers side by side or back to back may share the wall between them: build the next one onto it.",
     "Steam nobody uses raises its pressure, and at 20 bar it bursts. A safety valve lets it out in time.",
+    "Built all of welded casings, no riveted one, it holds 40 bar: its unused steam never bursts it, but dry it still does.",
 ]
 
 [multiblock.key]
 H = { placed = "steel boiler interface", formed = "steel boiler" }
-I = { placed = "boiler casing", formed = "boiler wall" }
+I = [{ placed = "boiler casing", formed = "boiler wall" }, { placed = "welded boiler casing", formed = "welded boiler wall" }]
 C = [
     { placed = "boiler casing", formed = "boiler wall" },
     { placed = "safety valve", formed = "boiler valve" },
@@ -40,7 +41,38 @@ C = [
     { placed = "shaft outlet", formed = "boiler outlet" },
     { placed = "generator", formed = "boiler generator" },
     { placed = "steam turbine", formed = "boiler turbine" },
+    { placed = "welded boiler casing", formed = "welded boiler wall" },
 ]
+
+# The aluminium smelter ([draft], ADR 0506): a Hall-Heroult pot line of 23 bus casings, 4 deep, 3 wide and 2 high behind its interface,
+# the middle of its front's bottom row. Every wall carries power (a smelter wall is a bus bar of data/power.toml), so its power port is any
+# wall a cable touches; alumina and coke go in at its interface's window and aluminium comes out there.
+[[multiblock]]
+name = "aluminium smelter"
+heart = "H"
+layers = ["CCCC HCCC CCCC", "CCCC CCCC CCCC"]
+guide = [
+    "Put alumina and coke in its interface: the coke is the anodes the current burns, the alumina is split in a bath of molten cryolite at 960 C.",
+    "It draws 100 kW by wire, more than one bus bar carries: bring power to its walls by several. Short of power it stands warm and makes nothing.",
+]
+
+[multiblock.key]
+H = { placed = "aluminium smelter interface", formed = "aluminium smelter" }
+C = { placed = "bus casing", formed = "smelter wall" }
+
+# The arc furnace (ADR 0506): its pot in 17 bus casings, 3 by 3 by 2 behind its interface. Its power comes in at any wall, as the
+# smelter's; quartz and coke go in at its interface's window and silicon comes out there.
+[[multiblock]]
+name = "arc furnace"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC"]
+guide = [
+    "Put quartz and coke in its interface. It draws 20 kW by wire into any of its walls and wants nearly all of it to reach 1900 C.",
+]
+
+[multiblock.key]
+H = { placed = "arc furnace interface", formed = "arc furnace" }
+C = { placed = "bus casing", formed = "arc furnace wall" }
 
 # The cooling tower ([draft], progression.md Electric step 9; ADR 0506): 26 slats behind and over its interface, as the boiler's casings.
 # Formed, its heart is a tank of the pipes' water: warm water piped in from a machine's loop is cooled by the draught, a share boiled off

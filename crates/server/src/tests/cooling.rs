@@ -1,7 +1,7 @@
 //! [draft] Cooling, vacuum and the clean room (`server::cooling`, progression.md Electric steps 9 and 10).
 use super::*;
 use engine::cooling as co;
-use engine::furnace::{Furnace, IN, IN2};
+use engine::furnace::{Furnace, IN, IN2, OUT};
 
 /// A server on a small baked map: its live air and its weather.
 fn baked() -> Server {
@@ -34,28 +34,29 @@ fn stack(n: &str, k: u16) -> Option<Stack> {
     Some(Stack::new(ITEMS.named(n).unwrap(), k))
 }
 
-/// An arc furnace at its 20 kW wastes 10 kW into its casing: it gets hot, past 60 C slows and draws less (holding near 150 C, some half
-/// its speed); a pressure tank of water on two of its faces takes its heat and it comes back to full speed, the water warmer.
+/// An electrolyser at its 10 kW wastes 5 kW into its casing: it gets hot, past 60 C slows and draws less; a pressure tank of water on two
+/// of its faces takes its heat and it comes back to full speed, the water warmer. (The arc furnace was the first subject; since ADR 0506
+/// it is a multiblock whose 18 cells of casing shed its waste in the air.)
 #[test]
-fn a_hot_arc_furnace_slows_and_water_on_its_faces_brings_it_back() {
+fn a_hot_electrolyser_slows_and_water_on_its_faces_brings_it_back() {
     let mut s = baked();
     let at = over_land(&s);
-    put(&mut s, &[(at(0, 0, 0), "arc furnace"), (at(0, 1, 0), "electric flywheel"), (at(0, 2, 0), "electric flywheel"), (at(0, 3, 0), "electric flywheel")]);
+    put(&mut s, &[(at(0, 0, 0), "electrolyser"), (at(0, 1, 0), "electric flywheel"), (at(0, 2, 0), "electric flywheel"), (at(0, 3, 0), "electric flywheel")]);
     let k = key(at(0, 0, 0));
-    // (kept fed: a work takes 25 quartz a minute)
+    // (kept fed: copper refined, an acid and 8 ingots a work)
     let run = |s: &mut Server, secs: u32| {
         for _ in 0..secs / 30 {
             let f = s.furnaces.entry(k).or_default();
-            (f.slots[IN], f.slots[IN2]) = (stack("quartz", 64), stack("coke", 64));
+            (f.slots[IN], f.slots[IN2], f.slots[OUT]) = (stack("sulfuric acid", 16), stack("copper ingot", 64), None);
             wait(s, 30.0);
         }
     };
     run(&mut s, 600);
     let (t, drawn) = (s.cool.heat[&k], s.cool.drawn[&k]);
     println!("hot: {t:.0} C, drawing {drawn:.2}");
-    assert!(t > co::HOT + 20.0 && t < co::CUT && drawn < 0.8 && drawn > 0.2, "{t} {drawn}");
+    assert!(t > co::HOT && t < co::CUT && drawn < 0.9 && drawn > 0.2, "{t} {drawn}");
     let g = s.gauge(at(0, 0, 0)).unwrap();
-    assert!(g.heat > 80.0 && g.speed < 0.8 && g.pa.is_none() && g.air.is_none(), "{g:?}");
+    assert!(g.heat > co::HOT as f32 && g.speed < 0.9 && g.pa.is_none() && g.air.is_none(), "{g:?}");
     // two tanks of water on its faces
     put(&mut s, &[(at(1, 0, 0), "pressure tank"), (at(-1, 0, 0), "pressure tank")]);
     s.pipe_net();
@@ -213,7 +214,7 @@ fn a_chip_fab_in_a_filtered_sealed_room_makes_good_chips() {
     assert!(s.cool.fabs.is_empty());
 }
 
-/// The cost of the second of cooling in a base: 40 arc furnaces and pumps at work, a fab in a room, a hundred radiators and a tower;
+/// The cost of the second of cooling in a base: 40 electrolysers and pumps at work, a fab in a room, a hundred radiators and a tower;
 /// the mean tick's cooling time on stderr. Run: `cargo test --profile play -p server cooling_costs -- --ignored --nocapture`.
 #[test]
 #[ignore]
@@ -222,13 +223,13 @@ fn cooling_costs_in_a_base() {
     let at = over_land(&s);
     let mut v: Vec<(Block, &str)> = Vec::new();
     for k in 0..40 {
-        v.extend([(at(2 * k, 0, 0), "arc furnace"), (at(2 * k, 1, 0), "electric flywheel"), (at(2 * k, 2, 0), "vacuum pump"), (at(2 * k, -1, 0), "radiator"), (at(2 * k, -2, 0), "radiator")]);
+        v.extend([(at(2 * k, 0, 0), "electrolyser"), (at(2 * k, 1, 0), "electric flywheel"), (at(2 * k, 2, 0), "vacuum pump"), (at(2 * k, -1, 0), "radiator"), (at(2 * k, -2, 0), "radiator")]);
     }
     v.push((at(0, 10, 0), "chip fab"));
     put(&mut s, &v);
     for k in 0..40 {
         let mut f = Furnace::default();
-        (f.slots[IN], f.slots[IN2]) = (stack("quartz", 64), stack("coke", 64));
+        (f.slots[IN], f.slots[IN2]) = (stack("sulfuric acid", 16), stack("copper ingot", 64));
         s.furnaces.insert(key(at(2 * k, 0, 0)), f);
     }
     wait(&mut s, 10.0);

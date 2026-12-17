@@ -1319,4 +1319,36 @@ seconds=8
         assert!(RECIPES.named("planks").unwrap().cells.iter().flatten().any(|c| c.contains(&log)), "sawn to planks");
         assert!(RECIPES.fuel(log).is_some() && RECIPES.works.iter().any(|w| w.input.0 == log && w.out.0 == id("charcoal")), "burns and chars");
     }
+
+    /// [draft] Steps 4 and 7 of the Electric age: the arc welder, the lathe and the mill make welded plate and the precision parts, the
+    /// crystal puller and the steel shaft are built of them, and aluminium is split only in the aluminium smelter (a multiblock, ADR 0506),
+    /// which draws more than one bus bar carries, never in the electrolyser.
+    #[test]
+    fn the_machine_shop_welder_and_smelter_make_their_parts() {
+        use crate::power::{Kind, MACHINES};
+        let block = |n: &str| crate::blocks::BLOCKS.id(n);
+        let made_in = |out: &str, machine: &str| RECIPES.works.iter().any(|w| w.outputs().any(|o| o.0 == id(out)) && w.machine == Some(block(machine)));
+        for (out, machine) in [("ball bearing", "lathe"), ("true shaft", "lathe"), ("cut gear", "milling machine"), ("welded plate", "arc welder"), ("aluminium ingot", "aluminium smelter")] {
+            assert!(made_in(out, machine), "{out} in the {machine}");
+        }
+        assert!(!RECIPES.works.iter().any(|w| w.machine == Some(block("electrolyser")) && w.out.0 == id("aluminium ingot")), "the electrolyser splits no alumina");
+        let takes = |r: &str, n: &str| RECIPES.named(r).unwrap().cells.iter().flatten().any(|c| c.contains(&id(n)));
+        for n in ["ball bearing", "true shaft", "cut gear"] {
+            assert!(takes("crystal puller", n), "the crystal puller needs {n}");
+        }
+        assert!(takes("steel shaft", "ball bearing") && takes("steel shaft", "true shaft"));
+        assert!(takes("welded boiler casing", "welded plate") && takes("welded pressure tank", "welded plate"), "welded steel is the welder's");
+        let watts = |n: &str| match MACHINES.of(block(n)).map(|m| m.kind) {
+            Some(Kind::Use { watts, .. }) => watts,
+            k => panic!("{n}: {k:?}"),
+        };
+        let bus = match MACHINES.of(block("bus bar")).unwrap().kind {
+            Kind::Wire { carries, .. } => carries,
+            _ => unreachable!(),
+        };
+        assert!(watts("aluminium smelter") > bus && RECIPES.furnace(block("aluminium smelter")).is_some_and(|f| f.powered));
+        for n in ["arc welder", "lathe", "milling machine"] {
+            assert!(watts(n) > 0.0 && RECIPES.furnace(block(n)).is_some_and(|f| f.driven), "{n}");
+        }
+    }
 }

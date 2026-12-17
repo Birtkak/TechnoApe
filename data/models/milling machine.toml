@@ -1,0 +1,137 @@
+# A draft milling machine (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a green column on a riveted base, a table with a plate clamped on it, a toothed cutter turning over it); made by tools/paint_shop.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [28, 10, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 2.0, 1.1]
+size = [24, 6, 1]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [6.0, 3.0, 0.6]
+size = [4, 4, 1]
+uv = [162, 0]
+
+[[part.boxes]]
+at = [6.5, 3.5, 0.0]
+size = [3, 3, 1]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [22.0, 2.5, -0.9]
+size = [5, 5, 2]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [23.5, 4.0, -2.3]
+size = [2, 2, 2]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [9.0, 9.8, 20.0]
+size = [14, 30, 9]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [12.0, 26.0, 28.8]
+size = [8, 8, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [7.0, 9.8, 6.0]
+size = [18, 5, 14]
+uv = [22, 39]
+
+[[part.boxes]]
+at = [4.0, 14.6, 7.0]
+size = [24, 2, 12]
+uv = [86, 39]
+
+[[part.boxes]]
+at = [10.0, 16.4, 9.0]
+size = [12, 1, 8]
+uv = [158, 39]
+
+[[part.boxes]]
+at = [10.0, 34.0, 6.0]
+size = [12, 6, 15]
+uv = [198, 39]
+
+[[part]]
+name = "cutter"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 3.125]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 23.0, 12.0]
+size = [3, 11, 1]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [14.5, 23.06, 12.0]
+size = [3, 11, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [14.5, 23.12, 12.0]
+size = [3, 11, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [14.5, 23.18, 12.0]
+size = [3, 11, 1]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [12.5, 18.0, 11.0]
+size = [7, 5, 3]
+uv = [8, 60]
+
+[[part.boxes]]
+at = [12.5, 18.06, 11.0]
+size = [7, 5, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [8, 60]
+
+[[part.boxes]]
+at = [12.5, 18.12, 11.0]
+size = [7, 5, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [8, 60]
+
+[[part.boxes]]
+at = [12.5, 18.18, 11.0]
+size = [7, 5, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [8, 60]
+
+# working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 1.0
+loop = true
+key = [
+  { part = "cutter", t = 0.0, turn = [0, 0, 0] },
+  { part = "cutter", t = 1.0, turn = [0, 360, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

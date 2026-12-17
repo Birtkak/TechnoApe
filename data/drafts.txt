@@ -1202,6 +1202,35 @@ data/models/well head.png
 data/models/air liquefier.toml
 data/models/air liquefier.png
 data/textures/well casing.png
+data/models/arc welder.toml
+data/models/arc welder.png
+data/models/welded pressure tank.toml
+data/models/welded pressure tank.png
+data/models/lathe.toml
+data/models/lathe.png
+data/models/milling machine.toml
+data/models/milling machine.png
+data/models/steel shaft.toml
+data/models/steel shaft.png
+data/models/aluminium smelter interface.toml
+data/models/aluminium smelter interface.png
+data/models/aluminium smelter.toml
+data/models/aluminium smelter.png
+data/models/arc furnace interface.toml
+data/models/arc furnace interface.png
+data/textures/welded boiler casing.png
+data/textures/welded boiler wall.png
+data/textures/bus casing.png
+data/textures/smelter wall.png
+data/textures/arc furnace wall.png
+data/models/ball bearing.toml
+data/models/ball bearing.png
+data/models/true shaft.toml
+data/models/true shaft.png
+data/models/cut gear.toml
+data/models/cut gear.png
+data/models/welded plate.toml
+data/models/welded plate.png
 data/models/refined cable.toml
 data/models/refined cable.png
 data/models/bare wire.toml

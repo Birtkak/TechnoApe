@@ -1,0 +1,145 @@
+# A draft arc welder (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted transformer cabinet, a current dial in its hatch, coiled leads, holder and clamp on top); made by tools/paint_shop.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 3, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.9, 2.0]
+size = [28, 22, 28]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [4.0, 5.0, 1.1]
+size = [24, 17, 1]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [7.0, 10.0, 0.4]
+size = [10, 10, 1]
+uv = [50, 50]
+
+[[part.boxes]]
+at = [19.0, 15.0, 0.6]
+size = [4, 4, 1]
+uv = [72, 50]
+
+[[part.boxes]]
+at = [19.5, 15.5, 0.0]
+size = [3, 3, 1]
+uv = [82, 50]
+
+[[part.boxes]]
+at = [19.0, 9.5, 0.6]
+size = [4, 4, 1]
+uv = [72, 50]
+
+[[part.boxes]]
+at = [19.5, 10.0, 0.0]
+size = [3, 3, 1]
+uv = [90, 50]
+
+[[part.boxes]]
+at = [23.0, 6.0, -0.9]
+size = [5, 5, 2]
+uv = [98, 50]
+
+[[part.boxes]]
+at = [24.5, 7.5, -2.3]
+size = [2, 2, 2]
+uv = [112, 50]
+
+[[part.boxes]]
+at = [4.0, 24.8, 6.0]
+size = [10, 1, 20]
+uv = [120, 50]
+
+[[part.boxes]]
+at = [18.0, 24.8, 6.0]
+size = [10, 1, 20]
+uv = [120, 50]
+
+[[part.boxes]]
+at = [14.0, 25.5, 18.5]
+size = [12, 3, 5]
+uv = [180, 50]
+
+[[part.boxes]]
+at = [14.0, 25.56, 18.5]
+size = [12, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [180, 50]
+
+[[part.boxes]]
+at = [14.0, 25.62, 18.5]
+size = [12, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [180, 50]
+
+[[part.boxes]]
+at = [14.0, 25.68, 18.5]
+size = [12, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [180, 50]
+
+[[part.boxes]]
+at = [15.0, 28.3, 19.0]
+size = [10, 3, 4]
+uv = [214, 50]
+
+[[part.boxes]]
+at = [15.0, 28.36, 19.0]
+size = [10, 3, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [214, 50]
+
+[[part.boxes]]
+at = [15.0, 28.42, 19.0]
+size = [10, 3, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [214, 50]
+
+[[part.boxes]]
+at = [15.0, 28.48, 19.0]
+size = [10, 3, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [214, 50]
+
+[[part.boxes]]
+at = [6.3, 25.6, 20.0]
+size = [8, 3, 3]
+uv = [0, 71]
+
+[[part.boxes]]
+at = [2.5, 26.4, 21.0]
+size = [4, 1, 1]
+uv = [22, 71]
+
+[[part.boxes]]
+at = [8.0, 25.6, 26.0]
+size = [5, 2, 4]
+uv = [32, 71]
+
+[[part.boxes]]
+at = [30.0, 8.0, 10.0]
+size = [1, 12, 10]
+uv = [50, 71]
+
+[[point]]
+name = "rod"
+part = "body"
+at = [0.6, 3.4, 2.7]
+
+[[state]]
+name = "working"
+effects = [{ effect = "sparks", point = "rod" }]
+light = { point = "rod", colour = "lamp", strength = 1.2 }
+sound = "dynamo.hum"

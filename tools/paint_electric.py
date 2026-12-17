@@ -390,7 +390,7 @@ def centrifuge():
 
 
 def arc_furnace():
-    """A refractory pot bound in steel on a plinth, a brick roof on it, three graphite electrodes down through the roof, each in a copper
+    """Replaced by tools/paint_shop.py's multiblock heart (ADR 0506); kept for its look. A refractory pot bound in steel on a plinth, a brick roof on it, three graphite electrodes down through the roof, each in a copper
     clamp on an arm from a steel mast behind, a copper bus to every clamp; the pot's spout to the front, the glow of the arc under the roof."""
     m = Parts("arc furnace", w=256)
     iron = lambda key, base=None: metal(("arc", key), ramp="wrought iron", base=base)
@@ -859,7 +859,7 @@ light = { point = "face", colour = "lamp", strength = 0.25 }
                    more=glow if lit else "")
 
 
-MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
+MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge,
           crystal_puller, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,

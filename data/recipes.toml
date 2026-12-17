@@ -2518,7 +2518,7 @@ seconds = 4
 crucible = true
 
 # Aluminium: bauxite crushed (three to four, as every ore), its alumina leached in the washer (about half of bauxite is
-# alumina), then in the electrolyser at 960 C on coke anodes (2 Al2O3 + 3 C -> 4 Al + 3 CO2): 10 kg of alumina holds
+# alumina), then in the aluminium smelter (ADR 0506) at 960 C on coke anodes (2 Al2O3 + 3 C -> 4 Al + 3 CO2): 10 kg of alumina holds
 # 5.3 kg of aluminium, 4 come out. 13 to 15 kWh a kg today (IAI): 2.0e8 J booked.
 [[melt]]
 name = "crush bauxite"
@@ -2543,7 +2543,7 @@ with = ["coke", 1]
 out = ["aluminium ingot", 4]
 heat = 960
 seconds = 30
-machine = "electrolyser"
+machine = "aluminium smelter"
 energy = 2.0e8
 
 [[melt]]
@@ -2618,16 +2618,18 @@ heat = 1
 seconds = 18
 machine = "crusher"
 
+# The arc furnace is a multiblock (ADR 0506): its interface, in 17 bus casings (below).
 [[recipe]]
-name = "arc furnace"
-grid = ["CTC", "S S", "SSS"]
-key = { C = "coke", T = "thick cable", S = "steel plate" }
-out = ["arc furnace", 1]
+name = "arc furnace interface"
+grid = ["CTC", "SUS", "SSS"]
+key = { C = "coke", T = "thick cable", S = "steel plate", U = "pressure gauge" }
+out = ["arc furnace interface", 1]
 
+# The crystal puller turns its seed and its crucible on true shafts in ball bearings, driven through cut gears (step 4's parts).
 [[recipe]]
 name = "crystal puller"
-grid = ["AWA", "GBG", "SSS"]
-key = { A = "aluminium plate", W = "copper wire", G = "blown glass", B = "crucible", S = "steel plate" }
+grid = ["ATA", "GBG", "RCR"]
+key = { A = "aluminium plate", T = "true shaft", G = "blown glass", B = "crucible", R = "ball bearing", C = "cut gear" }
 out = ["crystal puller", 1]
 
 [[recipe]]
@@ -2790,6 +2792,126 @@ name = "air liquefier"
 grid = ["AMA", "LBL", "AWA"]
 key = { A = "aluminium plate", M = "electric motor", L = "lagged pipe", B = "circuit board", W = "copper wire" }
 out = ["air liquefier", 1]
+
+# Welding and the machine shop ([draft], step 4 of the Electric age). The arc welder: a transformer (an iron core wound with copper wire)
+# and its thick leads in a steel case. The lathe and the milling machine: a steel bed, an electric motor, gears. All by wire, worked as
+# the chip fab (`driven`: their share of power is their rate).
+[[recipe]]
+name = "arc welder"
+grid = ["STS", "WIW", "SSS"]
+key = { S = "steel plate", T = "thick cable", W = "copper wire", I = "iron ingot" }
+out = ["arc welder", 1]
+
+[[recipe]]
+name = "lathe"
+grid = ["SMS", "IGI", "SSS"]
+key = { S = "steel plate", M = "electric motor", I = "steel ingot", G = "bronze cog" }
+out = ["lathe", 1]
+
+[[recipe]]
+name = "milling machine"
+grid = ["SMS", "GIG", "SSS"]
+key = { S = "steel plate", M = "electric motor", I = "steel ingot", G = "bronze cog" }
+out = ["milling machine", 1]
+
+[[furnace]]
+block = "arc welder"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "lathe"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "milling machine"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+# Welded steel (no rivets, no boiler plate): the welder joins two steel plates into a welded plate; four make four welded boiler casings
+# and seven round a copper pipe a welded pressure tank, at a workbench, as the riveted ones are made of boiler plate.
+[[melt]]
+name = "weld steel plate"
+in = ["steel plate", 2]
+out = ["welded plate", 1]
+heat = 1
+seconds = 8
+machine = "arc welder"
+
+[[recipe]]
+name = "welded boiler casing"
+grid = ["PP", "PP"]
+key = { P = "welded plate" }
+out = ["welded boiler casing", 4]
+
+[[recipe]]
+name = "welded pressure tank"
+grid = ["PCP", "P P", "PPP"]
+key = { P = "welded plate", C = "copper pipe" }
+out = ["welded pressure tank", 1]
+
+# The lathe turns two steel ingots into a true shaft, or one into four ball bearings (balls and races, case-hardened packed in charcoal); the
+# mill cuts two gears from a plate.
+[[melt]]
+name = "turn true shaft"
+in = ["steel ingot", 2]
+out = ["true shaft", 1]
+heat = 1
+seconds = 12
+machine = "lathe"
+
+[[melt]]
+name = "turn ball bearings"
+in = ["steel ingot", 1]
+with = ["charcoal", 1]
+out = ["ball bearing", 4]
+heat = 1
+seconds = 12
+machine = "lathe"
+
+[[melt]]
+name = "cut gears"
+in = ["steel plate", 1]
+out = ["cut gear", 2]
+heat = 1
+seconds = 10
+machine = "milling machine"
+
+# The steel shaft: a true shaft between two ball bearings, two blocks of it.
+[[recipe]]
+name = "steel shaft"
+grid = ["BTB"]
+key = { B = "ball bearing", T = "true shaft" }
+out = ["steel shaft", 2]
+
+# The aluminium smelter ([draft], ADR 0506): its interface, a steel pot with a gauge and its carbon lining; its walls are bus casings,
+# steel plate lined with a bus bar (also the arc furnace's). To 1200 C by wire, so aluminium's 960 C is reached at 80 % of its power
+# (taste: rise 40, fall 10; a big pot heats slowly).
+[[recipe]]
+name = "aluminium smelter interface"
+grid = ["SUS", "TCT", "SSS"]
+key = { S = "steel plate", U = "pressure gauge", T = "thick cable", C = "coke" }
+out = ["aluminium smelter interface", 1]
+
+[[recipe]]
+name = "bus casing"
+grid = ["SBS"]
+key = { S = "steel plate", B = "bus bar" }
+out = ["bus casing", 2]
+
+[[furnace]]
+block = "aluminium smelter"
+top = 1200
+rise = 40
+fall = 10
+powered = true
 
 # Cooling, vacuum and the clean room ([draft], progression.md Electric steps 9 and 10). At a workbench.
 # The radiator: copper plate folded into fins round a copper pipe.

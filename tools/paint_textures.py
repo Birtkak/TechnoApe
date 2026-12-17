@@ -520,6 +520,28 @@ def lamp(rng, r):
     return c
 
 
+def welded(rng, r, v=0):
+    """A welded steel plate ([draft]): the riveted plate's edges and frame, no rivets, and a bright weld bead across its middle."""
+    c = riveted(rng, r, v)
+    for x, y in [(x, y) for x in (4, 6, 9, 11) for y in (4, 6, 9, 11) if 4 in (x, y) or 11 in (x, y)]:
+        put(c, x, y, r["m"])
+    for k in range(2, N - 2):
+        put(c, k, 7, r["L"] if k % 2 else r["l"])
+        put(c, k, 8, r["s"])
+    return c
+
+
+def bussed(rng, r, cu, v=0):
+    """A bus casing ([draft], ADR 0506): the riveted plate with a copper bus bar along its middle."""
+    c = riveted(rng, r, v)
+    for k in range(1, N - 1):
+        put(c, k, 6, cu["l"])
+        put(c, k, 7, cu["m"])
+        put(c, k, 8, cu["m"])
+        put(c, k, 9, cu["d"])
+    return c
+
+
 def riveted(rng, r, v=0):
     """One steel plate a face (the developer's references, 2026-12-16; ADR 0477): a lit edge over a dark joint, a frame a pixel wide round a
     calm plate, and dark rivets inside it, two each way from every corner. Three variants, told apart by a worn pixel or two only: a wall of them is one machine."""
@@ -1847,6 +1869,11 @@ def build(pal, blocks):
     tex("copper", 3, lambda g, v: plate(g, R("copper")))
     tex("boiler casing", 3, lambda g, v: riveted(g, R("boiler casing"), v))
     out["boiler wall"] = out["boiler casing"]  # formed, it stays the casing it was (ADR 0450)
+    tex("welded boiler casing", 3, lambda g, v: welded(g, R("boiler casing"), v))
+    out["welded boiler wall"] = out["welded boiler casing"]
+    tex("bus casing", 3, lambda g, v: bussed(g, R("boiler casing"), R("copper"), v))
+    out["smelter wall"] = out["bus casing"]
+    out["arc furnace wall"] = out["bus casing"]
 
     # rocks: told apart by shape, not only by colour
     def rock(name, top, side=None, n=3):

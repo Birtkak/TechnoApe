@@ -129,6 +129,11 @@ impl Server {
         if is_fab(self.world.block(b)) { fab_cells(b, self.world.block(b)) } else { vec![b] }
     }
 
+    /// The cells of the casing the machine at `b` warms: a formed multiblock's every cell (ADR 0506), else its own.
+    fn casing_cells(&self, b: Block) -> Vec<Block> {
+        if engine::multiblocks::heart(self.world.block(b)).is_some_and(|h| h.2) { engine::multiblocks::cells_of(&self.world, b) } else { vec![b] }
+    }
+
     /// The vacuum the machine at `b` has, Pa: a pump its own, a machine the best of the pumps on its faces; None with no pump.
     pub(super) fn vacuum(&self, b: Block) -> Option<f64> {
         if !self.world.loaded(b.body as usize) {
@@ -335,8 +340,14 @@ impl Server {
             let air = self.air_c(b);
             let t = self.cool.heat.get(&k).copied().unwrap_or(air);
             let waste = co::WASTE * watts * self.cool.drawn.get(&k).copied().unwrap_or(0.0);
-            let water: Vec<(Block, f64)> = pipes::FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
-            let (t, took) = co::casing(t, air, waste, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
+            // (a multiblock's casing is all its cells, ADR 0506: each cell a casing's capacity and air, the water on any outer face)
+            let cells = self.casing_cells(b);
+            let n = cells.len() as f64;
+            let outer = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c));
+            let water: Vec<(Block, f64)> = outer.filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
+            let (t, took) = co::casing(t, air, waste / n, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
+            // (`casing` books the water's J against one cell's capacity; n cells share it)
+            let t = t + took.iter().sum::<f64>() * (1.0 - 1.0 / n) / co::C_CASE;
             for ((c, _), j) in water.iter().zip(took) {
                 let h = self.pipes.net.heat(*c).unwrap_or(0);
                 let n = co::whole(self.cool.rest.entry(key(*c)).or_default(), j / co::WATER_J_K);

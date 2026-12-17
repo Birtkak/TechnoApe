@@ -433,6 +433,23 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   2.5 s at full power), through its own hole and caves; what it digs (a pick's rubble, coal's lumps) goes into the chest or chute behind it
   (while that is full it stops and draws nothing), else lies there. It stops at water or lava, anything built, rock no iron pick takes and the end of its reach. `/give mining_drill`.
   Check: `cargo test -p server mining_drill`.
+- Welding and the machine shop ([draft], step 4): the `arc welder` (`["STS", "WIW", "SSS"]`: 5 steel plates, thick cable, 2 copper wire, an iron
+  ingot), the `lathe` and the `milling machine` (`["SMS", "IGI", "SSS"]` and `["SMS", "GIG", "SSS"]`: steel plates, an electric motor, steel
+  ingots, bronze cogs) are machines with a furnace's window, run by wire (5, 3 and 3 kW) at the share they get. The welder joins 2 steel plates into a `welded
+  plate`; 4 of them make 4 `welded boiler casing` and 7 round a copper pipe a `welded pressure tank` at a workbench; the lathe a `true shaft` of 2 steel ingots or 4
+  `ball bearing` of one and a charcoal; the mill 2 `cut gear` of a steel plate. A steel boiler built of welded casings with no riveted one bursts at 40 bar,
+  not 20 (its unused steam never bursts it; dry it still does), the look-at panel says so; the welded tank holds 60 bar on the pipe line, the
+  riveted one 25. A true shaft between two ball bearings makes 2 `steel shaft`, a shaft of a tenth of the oak axle's friction. The crystal
+  puller now takes a true shaft, 2 ball bearings and a cut gear. `/give arc_welder`, `/give lathe`, `/give milling_machine`.
+  Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
+- The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its
+  ghost shows the cells still to fill. The smelter: its `aluminium smelter interface` (`["SUS", "TCT", "SSS"]`) in the middle of the front of
+  23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium
+  ingots at 960 C. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
+  power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
+  of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. A lone old arc furnace block no longer forms anything:
+  dig it and build the multiblock. The electrolyser no longer makes aluminium. `/give aluminium_smelter_interface`, `/give bus_casing 32`.
+  Check: `cargo test -p server great_current`, `cargo test -p engine powered_through_their_walls`.
 
 ## Watching the bot play the Steam Age
 

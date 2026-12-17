@@ -10,6 +10,9 @@ use std::sync::LazyLock;
 pub const STEAM: f32 = 180.0;
 pub const VALVE: f32 = 190.0;
 pub const BURST: f32 = 212.0;
+/// C where a boiler of welded casings bursts ([draft]): 40 bar. A riveted seam holds about 70 % of its plate, a welded one all of it, and
+/// a welded drum is made thicker; twice the riveted boiler's is a default waiting on play.
+pub const BURST_WELDED: f32 = 251.5;
 /// C a second its heat climbs over `STEAM` with water in it, and dry over a fire.
 const CLIMB: f32 = 0.3;
 const CLIMB_DRY: f32 = 1.5;
@@ -63,6 +66,19 @@ pub fn inlets(w: &World, b: Block) -> Vec<Block> {
     multiblocks::cells_of(w, b).into_iter().filter(|c| w.edit(*c).is_some_and(inlet)).collect()
 }
 
+/// The heat the boiler at `b` bursts at: `BURST_WELDED` for a formed steel boiler of welded walls none of whose cells is a riveted wall, else `BURST` (its
+/// weakest seam).
+pub fn burst(w: &World, b: Block) -> f32 {
+    let (riveted, welded) = (BLOCKS.id("boiler wall"), BLOCKS.id("welded boiler wall"));
+    // (anything but a formed steel boiler with welded walls and no riveted one, the portable boiler too, bursts at `BURST`)
+    let walls: Vec<Option<u16>> = if w.edit(b).is_some_and(formed) { multiblocks::cells_of(w, b).into_iter().map(|c| w.edit(c)).collect() } else { Vec::new() };
+    if walls.contains(&Some(welded)) && !walls.contains(&Some(riveted)) {
+        BURST_WELDED
+    } else {
+        BURST
+    }
+}
+
 /// What holds a steel boiler back of its fire, its water and its demand (ADR 0430), each the share of its full power it lets through:
 /// the least under 1 (0 its fire, 1 its water, 2 its demand; the first on a tie) and that share; none at full power.
 pub fn holds(shares: [f32; 3]) -> Option<(usize, f32)> {
@@ -70,9 +86,9 @@ pub fn holds(shares: [f32; 3]) -> Option<(usize, f32)> {
 }
 
 /// The heat its fire drives it to and how fast (C, C/s), at `heat` now: `STEAM` with all its steam used (`used` 0..1 of its best power), up
-/// to 40 C over it with none; with no water (`dry`) past `BURST`; a safety valve holds it at `VALVE` either way.
-pub fn climbs(heat: f32, used: f32, dry: bool, safe: bool, rise: f32) -> (f32, f32) {
-    let to = if dry { BURST + 20.0 } else { STEAM + 40.0 * (1.0 - used.clamp(0.0, 1.0)) };
+/// to 40 C over it with none; with no water (`dry`) past its `burst`; a safety valve holds it at `VALVE` either way.
+pub fn climbs(heat: f32, used: f32, dry: bool, safe: bool, rise: f32, burst: f32) -> (f32, f32) {
+    let to = if dry { burst + 20.0 } else { STEAM + 40.0 * (1.0 - used.clamp(0.0, 1.0)) };
     let by = if heat < STEAM { rise } else if dry { CLIMB_DRY } else { CLIMB };
     (if safe { to.min(VALVE) } else { to }, by)
 }
@@ -125,9 +141,9 @@ mod tests {
     /// Well used it stays under its bursting heat, left idle or dry it passes it, and a valve keeps it under either way.
     #[test]
     fn unused_steam_bursts_it_and_a_valve_does_not_let_it() {
-        assert!(climbs(STEAM, 0.3, false, false, 4.0).0 < BURST && climbs(STEAM, 0.0, false, false, 4.0).0 > BURST);
-        assert!(climbs(STEAM, 1.0, true, false, 4.0).0 > BURST);
-        assert!(climbs(STEAM, 0.0, true, true, 4.0).0 == VALVE && climbs(STEAM, 1.0, false, true, 4.0).0 == STEAM);
+        assert!(climbs(STEAM, 0.3, false, false, 4.0, BURST).0 < BURST && climbs(STEAM, 0.0, false, false, 4.0, BURST).0 > BURST);
+        assert!(climbs(STEAM, 1.0, true, false, 4.0, BURST).0 > BURST);
+        assert!(climbs(STEAM, 0.0, true, true, 4.0, BURST).0 == VALVE && climbs(STEAM, 1.0, false, true, 4.0, BURST).0 == STEAM);
         assert!((bar(180.0) - 10.0).abs() < 1.0 && (bar(BURST) - 20.0).abs() < 1.0);
     }
 
@@ -144,5 +160,29 @@ mod tests {
     #[test]
     fn heat_of_is_bars_other_way() {
         assert!((heat_of(bar(150.0)) - 150.0).abs() < 0.01 && (heat_of(10.0) - 177.8).abs() < 0.1);
+    }
+
+    /// [draft] A steel boiler of welded casings, none riveted, bursts at 40 bar, not 20: wet it never climbs that far with its steam unused,
+    /// dry it still does. One riveted wall in it and it bursts at 20 again.
+    #[test]
+    fn a_welded_boiler_holds_twice_the_pressure() {
+        use crate::multiblocks::{settle, MULTIBLOCKS};
+        let mut w = World::new(768, 256, 7);
+        let b = w.block_at(w.bodies[0].centre + glam::DVec3::new(0.1, 0.2, 0.97).normalize() * (w.bodies[0].radius + 60.0));
+        let p = MULTIBLOCKS.named(NAME).unwrap();
+        let welded = BLOCKS.id("welded boiler casing");
+        let cells: Vec<Block> = p.cells(0).map(|(d, _)| Block { pos: b.pos + d, ..b }).collect();
+        for (k, c) in cells.iter().enumerate() {
+            w.set_block(*c, if k == 0 { BLOCKS.id("steel boiler interface") } else { welded });
+        }
+        for (c, m) in settle(&w, b) {
+            w.set_block(c, m);
+        }
+        assert!(formed(w.block(b)));
+        assert!((bar(burst(&w, b)) - 40.0).abs() < 1.0, "{}", bar(burst(&w, b)));
+        assert!(climbs(STEAM, 0.0, false, false, 4.0, burst(&w, b)).0 < burst(&w, b) && climbs(STEAM, 0.0, true, false, 4.0, burst(&w, b)).0 > burst(&w, b));
+        // (built with one riveted casing there: formed, it is a riveted wall)
+        w.set_block(cells[5], BLOCKS.id("boiler wall"));
+        assert!(formed(w.block(b)) && burst(&w, b) == BURST, "one riveted wall");
     }
 }

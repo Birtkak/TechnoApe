@@ -1760,6 +1760,34 @@ machine is a multiblock unless there is a reason not to; in the Space age and af
 factory machine is one. Small helpers (a gauge, a meter, a valve, a pipe) stay single blocks.
 The silicon step's arc furnace is a multiblock; the chip fab is one block with a 4 x 4 x 4 model (the developer, same day).
 
+### Welding, the machine shop and the great-current multiblocks [draft, 2026-12-17]
+Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
+- **The arc welder** (single block, 5 kW by wire, worked as the chip fab: its share of power is its rate) joins 2 steel plates into a `welded plate`; 4
+  make 4 `welded boiler casing`, 7 round a copper pipe a `welded pressure tank`, at a workbench as the riveted ones of boiler plate. A welded seam holds its plate, a riveted one about 70 %: a steel boiler of
+  welded casings with no riveted wall bursts at 40 bar (251.5 C, `boiler::BURST_WELDED`), so its unused steam (at most 23 bar) never bursts it,
+  but dry it still does; the welded tank holds 60 bar on the pipe line (`pipes::BURST_WELDED`), the riveted one 25. Defaults waiting on play.
+- **The machine shop** (single blocks, 3 kW each): the lathe turns a `true shaft` (2 steel ingots) or 4 `ball bearing` (1 and a charcoal to case-harden them), the milling
+  machine 2 `cut gear` (a steel plate). A true shaft between two bearings makes 2 `steel shaft`, a shaft part of 0.1 N m friction, a tenth of
+  the oak axle's (a rolling bearing loses a fiftieth of a plain one's or less). The crystal puller takes a true shaft, 2 bearings and a cut gear.
+- **The aluminium smelter** (ADR 0506: a multiblock, `data/multiblocks.toml`): its interface in the middle of the front of 23 `bus casing`,
+  4 deep, 3 wide, 2 high. Alumina and coke in, aluminium out at its interface's window; the electrolyser no longer makes aluminium. 100 kW by
+  wire (a real pot draws half a megawatt and more): more than a bus bar's 72 kW and six steam turbines' 90 kW, so it is the first demand that
+  needs big power; never lowered to fit a source. Heated by its share toward 1200 C, so short of 80 % it makes nothing.
+- **The arc furnace** becomes a multiblock the same way (the developer, ADR 0506 amended): 17 bus casings, 3 by 3 by 2, its old block the
+  formed heart, placed as `arc furnace interface`; its recipe, 20 kW and 2400 C kept. An old arc furnace block put down alone, without its walls, turns back into its interface (`multiblocks::settle`), so it never works wall-less.
+- **Power port**: every formed wall of both is a wire of 600 mm2 (300 kW) in `data/power.toml`, a pot shell's collector bus, so a cable
+  on any wall reaches the heart; no separate port block. As every pair of electric blocks side by side is joined (`power::networks`), a lamp
+  or machine against a wall is on the heart's network too, and the walls join the networks that touch them; a cable-only port would need a
+  rule of its own in the network build, left until it matters in play. Items go in and out at the interface's window.
+- **Their casing** (the cooling loop's waste heat, `server::cooling`): a formed multiblock's casing is all its cells, each a casing's heat
+  capacity and air, and water on any outer face of any cell cools it. So the smelter's 50 kW of waste over 24 cells holds some 35 C over
+  the air and runs without water, and the arc furnace's 10 kW over 18 never slows; the cooling test's hot machine is now the electrolyser.
+  A taste call open: whether the big pots should want the cooling loop instead (a smaller share of their cells as casing).
+Alternatives rejected: a welded steel pipe (a third pipe kind and model, no source past 23 bar yet); a cryolite item (no fluorine source in
+the ground; the bath is taken as part of the built pot); a precision gearbox (another model; the steel shaft shows the gain).
+Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
+from its walls twice a tick (`docs/perf-debt.md`).
+
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
 - The developer's call: its water comes **by pipe**, not by an intake that lifts water itself (the research note's sketch).

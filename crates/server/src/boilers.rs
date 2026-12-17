@@ -124,7 +124,7 @@ impl Server {
         let used = self.used(b)?;
         // (dry: it boiled nothing in the last second for want of water, ADR 0430)
         let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could, _)| n == 0 && could > 0);
-        let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise);
+        let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise, boiler::burst(&self.world, b));
         Some(FurnaceDef { top, rise, ..def.clone() })
     }
 
@@ -225,7 +225,7 @@ impl Server {
 
     /// The boiler at `b` as hot as `heat`: past its bursting heat it bursts at the next tick's edits.
     pub(super) fn strained(&mut self, b: Block, heat: f32) {
-        if heat >= boiler::BURST {
+        if heat >= boiler::burst(&self.world, b) {
             self.boilers.burst.push(b);
         }
     }

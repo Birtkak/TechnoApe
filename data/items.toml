@@ -60,8 +60,9 @@ machines = [
     "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
     "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "electric heater", "lift", "gravimeter", "balloon",
-    "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
-    "weather station", "drill head", "well head", "air liquefier", "radiator", "cooling tower interface", "tower slat", "air filter",
+    "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
+    "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
+    "milling machine", "steel shaft", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter",
 ]
 
 [[item]]
@@ -1458,7 +1459,7 @@ look = "galena"
 tip = ["Crushed lead ore washed clean", "Smelts into lead"]
 
 # Aluminium: bauxite crushed, its alumina leached out in the washer (Bayer's way, shortcut: its caustic liquor is not
-# followed), then split from its oxygen in the electrolyser on coke anodes (Hall and Heroult's).
+# followed), then split from its oxygen in the aluminium smelter on coke anodes (Hall and Heroult's; ADR 0506).
 [[item]]
 name = "crushed bauxite"
 mass = 30.0
@@ -1470,14 +1471,14 @@ name = "alumina"
 density = 3950
 mass = 10.0
 look = "gypsum"
-tip = ["Aluminium oxide, a white powder", "The electrolyser splits it on coke"]
+tip = ["Aluminium oxide, a white powder", "The aluminium smelter splits it on coke"]
 
 [[item]]
 name = "aluminium ingot"
 density = 2700
 mass = 1.0
 look = "tin"
-tip = ["Light, and it does not rust", "Split from alumina in the electrolyser"]
+tip = ["Light, and it does not rust", "Split from alumina in the aluminium smelter"]
 
 [[item]]
 name = "aluminium plate"
@@ -1538,6 +1539,37 @@ tip = ["Chips that hold what a computer knows"]
 name = "aluminium case"
 look = "tin"
 tip = ["A light box of aluminium plate"]
+
+# The machine shop's precision parts ([draft], step 4): turned on the lathe and cut on the milling machine from steel. A ball bearing of a
+# 60 mm shaft, a true shaft and a cut gear weigh what made them (ADR 0490: round amounts, light items).
+# Welded plate ([draft]): two steel plates joined edge to edge by the arc welder, no rivets: the welded boiler casing and tank are of it.
+[[item]]
+name = "welded plate"
+density = 7850
+mass = 2.0
+look = "steel"
+tip = ["Steel plates joined by an arc weld", "No rivets: it holds more pressure"]
+
+[[item]]
+name = "ball bearing"
+density = 7850
+mass = 0.25
+look = "steel"
+tip = ["Hard steel balls in a ring", "A shaft in them loses little"]
+
+[[item]]
+name = "true shaft"
+density = 7850
+mass = 2.0
+look = "steel"
+tip = ["A steel bar turned true on a lathe"]
+
+[[item]]
+name = "cut gear"
+density = 7850
+mass = 0.5
+look = "steel"
+tip = ["Steel teeth cut to a hair on a milling machine"]
 
 # Aluminium wire (ADR 0488): a plate drawn as copper's; a chip may be bonded with it as well as with gold.
 [[item]]
