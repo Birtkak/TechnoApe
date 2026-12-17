@@ -4,11 +4,9 @@ colours = ["hematite"]
 
 [[part]]
 name = "body"
+pivot = [4.0, 4.0, 4.0]
 box = [1, 1, 1]
 voxels = "."
-# turned a half about the cell's middle, its head to +z: a placed block's model faces the look along +z (crates/client/src/models.rs
-# `turned`), so the drill's head points away from who places it (the mining drill, [draft]). shortcut: by hand here, not by the painter
-pivot = [4.0, 0.0, 4.0]
 turn = [0.0, 180.0, 0.0]
 
 [[part.boxes]]
