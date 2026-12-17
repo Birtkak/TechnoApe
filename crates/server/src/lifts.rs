@@ -4,6 +4,8 @@ use super::*;
 
 /// How fast a lift rides, m/s.
 pub(super) const SPEED: f64 = 2.0;
+/// What a lift standing draws, W: its controls, enough to tell it lit by a network that can give power ([draft]).
+pub(super) const STANDBY_W: f64 = 10.0;
 /// The most layers a lift rides in one go.
 const REACH: i32 = 64;
 
@@ -15,7 +17,7 @@ pub(super) struct Lift {
     to: Block,
     went: f64,
     /// The cell the platform block stands in now.
-    at: Block,
+    pub(super) at: Block,
 }
 
 pub(super) use engine::phys::is_lift;

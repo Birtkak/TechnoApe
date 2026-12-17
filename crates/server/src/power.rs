@@ -310,6 +310,8 @@ impl Server {
                         deeds.push((b, row.does.unwrap(), watts * real));
                     }
                     Kind::Use { watts, lit } => {
+                        // (a lift, ADR 0496: its watts while it rides, else a standby trickle that keeps it lit while its network gives power)
+                        let watts = if !crate::lifts::is_lift(m) || self.lifts.iter().any(|l| l.at == b) { watts } else { crate::lifts::STANDBY_W };
                         want += watts;
                         uses[node(i)] += watts;
                         lamps.push((b, m, row.block, lit));

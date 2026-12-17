@@ -792,10 +792,12 @@ under any cell that is not air (none open to the sky; 64 layers at most). The sh
 stops under a torch, a plant, a ladder or water and never breaks or drops it (the review's call, simpler than dropping what it
 meets). The platform block moves with it cell by cell; the rider's own client draws it under its feet (`Models::lifted`), so it
 rises with it. It waits while another player's feet or head is in its next cell; a block put in its way mid-ride ends the ride
-where it has come to. At the stop the ape stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`.
+where it has come to. At the stop the ape stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`, drawn only while it
+rides; standing it draws a 10 W standby (`lifts::STANDBY_W`, its controls) that keeps it lit while its network gives power. The
+cell it rides through draws, so a ride stays powered only with the network beside its shaft (a cable up it).
 Alternatives rejected: the platform as a moving rigid body (bodies already carry who stands on them, but a body's cell is a full
 solid cube and is drawn as one, not as the lift's model); a teleport with a fade (the seat moves the ape smoothly already).
-Open: power drawn only while it rides (it draws as a lamp does, standing powered: needs a `use` arm in power.rs); another's lift
+Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
 ## Block patterns with parts [0039]

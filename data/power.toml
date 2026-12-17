@@ -249,7 +249,7 @@ watts = 200.0
 does = "vent"
 
 # The lift ([draft]): its hoist's motor, about 3 kW; `lift lit` while it has power, and only then does it ride.
-# shortcut: drawn while it stands powered, as a lamp is, not only while it rides; a `use` arm for it in power.rs when that is wanted.
+# Its watts only while it rides; standing, a 10 W standby (`lifts::STANDBY_W`) keeps it lit while its network gives power.
 [[machine]]
 block = "lift"
 kind = "use"
