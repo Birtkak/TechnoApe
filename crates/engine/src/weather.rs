@@ -46,6 +46,10 @@ pub struct View {
     pub cover: Vec<f32>,
     /// the surface wind, east and north, m/s
     pub wind: Vec<[f32; 2]>,
+    /// every layer's wind (`Params::tops`), east and north, m/s: what a balloon drifts in ([draft]). Not sent or kept
+    /// (a view read from elsewhere has none: the surface's is used)
+    #[serde(skip)]
+    pub aloft: Vec<[[f32; 2]; LAYERS]>,
     /// water units (`liquid::U` a block) the column's ground ran off to its rivers over the job: what W5's
     /// reaches take as live rain (air.md, pass 7)
     pub runoff: Vec<u32>,
@@ -79,7 +83,8 @@ impl View {
         for v in &runoff {
             h = fnv(h, &v.to_le_bytes());
         }
-        View { t: a.t, theta, rain, cover, wind, runoff, ledger: a.ledger(), hash: h, ms: 0.0 }
+        let aloft = (0..n).map(|c| std::array::from_fn(|l| a.layer_wind(c, l).into())).collect();
+        View { t: a.t, theta, rain, cover, wind, aloft, runoff, ledger: a.ledger(), hash: h, ms: 0.0 }
     }
 }
 
@@ -686,6 +691,14 @@ impl Weather {
         let v = &self.view;
         Here { temp: at(&v.theta) - self.p.cool((over_sea as f32).min(self.p.tops[LAYERS - 1])), rain: at(&v.rain), cover: at(&v.cover), wind: v.wind[k as usize] }
     }
+
+    /// The wind at unit direction `d`, `over_sea` metres over the sea level, east and north, m/s: the layer of the
+    /// grid that height is in (its top layer's above it).
+    pub fn wind_at(&self, d: DVec3, over_sea: f64) -> [f32; 2] {
+        let k = self.grid.locate(d) as usize;
+        let l = self.p.tops.iter().position(|&t| over_sea as f32 <= t).unwrap_or(LAYERS - 1);
+        self.view.aloft.get(k).map_or(self.view.wind[k], |w| w[l])
+    }
 }
 
 #[cfg(test)]
@@ -1067,5 +1080,20 @@ mod tests {
         // over the air's top it reads as the top layer, never past absolute zero (60 km read -6409 C, ADR 0072)
         assert_eq!(w.here(d, 60_000.0).temp, w.here(d, w.p.tops[LAYERS - 1] as f64).temp);
         assert!(w.here(d, 60_000.0).temp > -273.15);
+    }
+
+    /// A balloon's wind ([draft]): at the ground the surface wind, higher up its layer's, which is not the ground's
+    /// everywhere.
+    #[test]
+    fn the_wind_aloft_is_its_layers() {
+        let w = Weather::new(&climate(), None, crate::sky::YEAR).unwrap();
+        let d = DVec3::new(0.3, 0.8, 0.2).normalize();
+        assert_eq!(w.wind_at(d, 0.0), w.here(d, 0.0).wind);
+        let k = w.column(d);
+        assert_eq!(w.wind_at(d, 1000.0), w.view.aloft[k][LAYERS - 1]);
+        assert_eq!(w.wind_at(d, 9000.0), w.view.aloft[k][LAYERS - 1]);
+        let differs = w.view.aloft.iter().zip(&w.view.wind).filter(|(a, s)| a[LAYERS - 1] != **s).count();
+        println!("{differs} of {} columns: their top layer's wind not the ground's; here {:?} against {:?}", w.view.wind.len(), w.wind_at(d, 1000.0), w.wind_at(d, 0.0));
+        assert!(differs * 2 > w.view.wind.len());
     }
 }

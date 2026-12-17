@@ -800,6 +800,80 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
+### The gravity rail and the gravity train [0509, 2026-12-17]
+The `gravity rail` (blocks 1000 to 1005: straight in two turns and a slope in four; the draft `gravity rail` and `gravity rail slope` models
+of tools/paint_gravity.py; 6 steel ingots round a bronze one make 16): laid and turned as the rail is (ADR 0402), but it turns only to
+gravity rails and has no bend. A cart on it feels the true pull along its way (`World::gravity` dotted with the rail's direction, real
+radial gravity) and loses nothing (no slope constant, no rolling friction, no drag), up to 200 m/s. So a straight tunnel between two points
+of the ground, a chord through the rock stepped to the grid's layers, is a gravity train: let go at one end, a cart falls and coasts up
+to near the far end with no power, in the chord's half period, the same for any chord: pi sqrt(R / g), 44 s on the 4 km Terra and 63 s
+on the 8 km one. Measured (`rail::tests::a_cart_falls_through_a_chord_to_the_far_end`, a 301 m chord 27 m deep through the 531 m test
+planet): 15.6 s against 16.24 s for a bead on the straight chord in the same field (16.34 for a uniform ball), stopping 4 m short of the
+far end (the stepped track's corners); plain rail in the same tunnel stops 101 m short. Age: Electric, a side branch beside the railway
+(steel in bulk is step 3; the long tunnel wants its mining drill).
+Alternatives rejected: real gravity on every rail (the developer's slope feel, `SLOPE`, would change for all of them, and rail's
+friction would still stop the train); a frictionless rail with the slope constant (its time would not be the chord's).
+Open: the gravity rail is lossless by decree (polished and greased, an honest vacuum tube would be the real thing); a cart at 30 m/s
+passes through a player in its way as any cart does; a chord longer than a face's seam is not possible (rails end there).
+
+### The hydrogen balloon [0510, 2026-12-17]
+The `balloon` (block 1007; the draft `balloon` model: a wicker basket, its envelope netted on it, a fill valve and an instrument box;
+5 rubber, 3 plant fibre and a sand): the place button on it with a hydrogen tank in hand (from the electrolyser) fills it, the tank
+given back empty, and the ape stands in its basket (a seat, `rides`, as a cart's). It flies as a rigid body of its envelope cells and
+basket (blocks 1008, 1009; a shell 9 m across) that the solver leaves alone (as ejecta in flight) and `crates/server/src/balloons.rs`
+moves by `engine::balloon`: a zero-pressure envelope of 240 m3, 150 kg dry, 80 kg rider, 10 kg sand. Its lift is the air it puts aside:
+the air's density from the world's isothermal column (`phases::pressure`, its datum's temperature) at the weather's temperature at that
+height; the hydrogen swells until the envelope is full and the overflow leaves by the neck, so it climbs to where a full envelope weighs
+what it carries and levels off: 609 m on a standard air (88 kPa, 1.08 kg/m3), reached at 625 m in the test, some 5 m/s up off
+the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s. The envelope is sized for that: the ape's breath ends at 1,500 m (`AIR_TOP_M`, needs.md), so the ceiling, its ballast let
+go too, stays under it (a 500 m3 one levelled at 3.5 km and its rider choked at 1.5). What it let go past the ceiling is lift lost: it then
+sinks slowly (1 m/s) until ballast is let go (forward key, 1 kg/s), as a real one does. Back vents hydrogen at the crown (0.4 kg/s); emptied, it comes down under its cloth at under 8 m/s. It is dragged by
+the air (a sphere's drag) towards the weather's wind there. Its box tells the rider every 5 s: height, pressure, temperature, air
+density, climb, hydrogen and ballast. Down, with nobody aboard, it packs into its block where its basket stands. From 1 km over the 4 km
+Terra (radius 3.9 km) its horizon is 2.9 km off and bends round you. Age: Electric, after the electrolyser (step 4: hydrogen). Not for the Space age: it climbs no
+higher than the air holds it.
+Alternatives rejected: the column in a pull falling as the distance squared (truer over these small planets, but it holds
+far more air high up than the body's air's mass is reckoned with, `Atmos::new`, and on the 4 km Terra it never thins enough: the
+balloon would leave for space); a hot-air balloon (a burner's fuel, a lower ceiling: hydrogen is what the electrolyser already makes); a seat
+moved with no body (nobody would see the balloon); the solver stepping it (it would have to learn buoyancy in air for one body).
+Every cell of it, envelope and basket, meets the land: a move that would put one in a solid block is tried upright only, then level
+only, else held (a roof over its crown holds it under; `a_balloon_under_a_roof_stays_under_it`). It drifts with the air grid's wind
+at its layer (`weather::View::wind_at`, the four layers' tops 30, 150, 500 and 1,500 m; the surface's under the first). It is saved
+with the world: its body's id, flight (gas, ballast, speed) and whether one rode it, after the works in the rigid bodies' tail,
+flagged by bit 21 of `next` (`BALLOONS_BIT`; a save format change, no version bump, a save without it loads the body as cloth; the
+rigid bodies' id counter is so capped at 2^21, asserted on saving). Loaded with a rider, it hangs still where it was, venting
+nothing, however long, until a player stands at its basket (its rider, put back where the save had them), who is aboard again
+(`a_balloon_in_flight_is_saved_and_its_rider_boards_again`); loaded without one, it comes down as an empty one. Its gas and ballast
+are in the server's hash. A packed balloon with no room for its 9 x 9 x 12 m body over it is refused before the tank is taken.
+With a block in hand the place button puts the block against a gravimeter or a packed balloon rather than using it.
+Open: no gas leak, no superheat by the sun; a rider jumping out falls; any player at its basket boards a waiting balloon, not only
+its rider. Known replay limit: the wind it drifts on is the weather's view, which a worker finishes on a tick the wall clock
+decides, so a replay of a balloon flight can drift apart (the weather's hash is in the server's, so it is seen when it does).
+
+### The star telescope [0507, 2026-12-17]
+The `star telescope` (block 1100, its model by `tools/paint_sky.py`): a bronze refractor on a wooden tripod, the Steam Age's (glass and
+bronze are the Steam Age's own, and the sky is there from the first night): glass, three bronze ingots and two sticks at the workbench.
+Its row's `window = "telescope"` (one of `blocks::WINDOWS`) is no window: the place button puts the view through it, the
+client's alone (the server is not told), with the handheld telescope's narrow zoom held without a button, 16x at first, the wheel 2x
+to 64x, the mouse aiming at the zoomed speed, the feet held still; the place button again, Esc, or a step 3 m away leaves it. A clock
+drive turns the look with the sky (`telescope::drive`: the look kept on one direction of the inertial frame as the body turns), since
+a day of 30 minutes takes Luna across an 8x view in seconds. Its readouts stand in a band at the foot of the view, clear of Luna's
+disc at any zoom (at 64x she fills half the view's height). Through it she is drawn as she looks: the night's moon gain (4.5,
+so a small moon is found in the dark) fades to the day's 1.6 as the view narrows (from the projection, `moon_gain`), so her regolith
+reads grey with mare and highland apart; her chunks split by her size on screen (`View::lod_dist`: the distance over the zoom, for
+another body than the camera's), so at 64x her craters show with light and shade; the telescope's own model is not drawn. Through it is the sky the
+renderer draws, nothing drawn for it: Luna's phases and her face, the sun's eclipses, the stars. The dig button held half a second on
+Luna names her rock province under the reticle and the minerals that form in it on her (`engine::telescope`: the line of sight met
+with her sphere where `World::place` puts her, her map's cell there, `data/minerals.toml`'s kinds of that province and body), so her
+ground is mapped from home before the rocket. A meteorite on its way (`App::meteors`) is boxed where it is, and "will land near
+<way> in <s>" from where the player stands (`meteorites::way`). Luna's map is asked for on the worker when she is not loaded.
+Alternatives rejected: a second camera inside the telescope (the handheld one's zoom is the same view, no renderer change); the
+province named at once (a held half second reads as taking a sighting, and stops a sweep of the mouse naming every province it
+crosses).
+Open: the view is the ape's eye, not the eyepiece's; the reticle is all there is of the eyepiece (no round mask); Luna's ground is
+named by her sphere, not her relief (a few km of relief on her moves a province's edge by a pixel at 64x); a sighting is not kept
+(on the map, a journal page); near particles (leaves, rain) are drawn magnified across the view; on a small test planet
+her 1 m blocks are a pixel at 64x and her limb shows their terraces.
 ### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [0500, 2026-12-17]
 - A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
   there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
@@ -1677,6 +1751,14 @@ Part 3 of `docs/plans/power.md`, the M2 of 0414 built.
   one formed. A file of that name wins.
 - Holding a placed piece while aiming at an unformed heart or a cell of its pattern, or at a face that places into one, shows what it still wants (0455).
 Alternatives rejected: a free-size shell (M3) and one item a structure (M1), in the research note.
+
+### Late machines are multiblocks [0506, 2026-12-17]
+The developer's call: the further on in the game, the more machines are multiblocks (rows of `data/multiblocks.toml`,
+ADR 0429). Early Electric (wire, meter, motors, machine shop) stays single blocks; from the aluminium smelter on
+(steps 7 to 12 of `progression.md`: smelter, big power, cooling tower, clean room, silicon) a new important
+machine is a multiblock unless there is a reason not to; in the Space age and after, nearly every important
+factory machine is one. Small helpers (a gauge, a meter, a valve, a pipe) stay single blocks.
+The silicon step's arc furnace is a multiblock; the chip fab is one block with a 4 x 4 x 4 model (the developer, same day).
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.

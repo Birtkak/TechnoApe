@@ -154,6 +154,8 @@ struct Raw {
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
+    #[serde(default)]
+    falls: f64,
 }
 
 /// A row's `[body.gases]`: the pressure at its datum, Pa, and its mix by mole fraction, by gas.
@@ -295,6 +297,9 @@ pub struct Row {
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
     pub gases: Option<Gases>,
+    /// Meteorites that fall on it by themselves a year of the home's (`meteorites`; 0: none). The server makes the
+    /// home's alone.
+    pub falls: f64,
 }
 
 /// The world's clock is held well short of this, s (some 30,000 years; `/time`).
@@ -395,6 +400,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if let Some(o) = &old {
             check(o).map_err(|e| format!("body '{}': its old make-up: {e}", r.name))?;
         }
+        if !(r.falls >= 0.0 && r.falls <= 1000.0) {
+            return Err(format!("body '{}': falls {} is meteorites a year, 0 to 1000", r.name, r.falls));
+        }
         match r.sun_density {
             Some(_) if !r.home => return Err(format!("body '{}': only the home's row names the sun's density", r.name)),
             Some(d) if !(d > 0.0 && d.is_finite()) => return Err(format!("body '{}': sun_density {d} is kg/m3, over 0", r.name)),
@@ -457,7 +465,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, colour: r.colour.unwrap_or([0.7; 3]) });
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));

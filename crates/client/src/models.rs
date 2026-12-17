@@ -1460,6 +1460,8 @@ pub struct Models {
     /// The lifts ridden, this client's and every other player's, and how far each rider's feet are over its floor, m ([draft];
     /// `frame::lifted`): drawn there, so a car rises with its rider rather than a cell at a time.
     pub lifted: Vec<(Block, f32)>,
+    /// The star telescope looked through ([draft]): not drawn, its tube in the view a dark bar across the sky.
+    pub hidden: Option<Block>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
@@ -1619,6 +1621,7 @@ impl Models {
             paced: 0.0,
             wind: [0.0; 2],
             lifted: Vec::new(),
+            hidden: None,
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -2165,7 +2168,7 @@ impl Models {
         // (by model and place in its instances: what a clear pipe's window shows)
         let mut bores: std::collections::HashMap<(usize, usize), Seen> = Default::default();
         self.bores.retain(|b, _| world.models.get(b).is_some_and(|id| engine::pipes::is_clear(*id)));
-        for (b, id) in &world.models {
+        for (b, id) in world.models.iter().filter(|(b, _)| self.hidden != Some(**b)) {
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
             // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
             if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {

@@ -79,6 +79,7 @@ only works what its heat reaches.
 One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
 is in "Power" below. The age is twelve steps, each needing the one before it, and ends at the Compute Box
 (the developer, 2026-12-17; ADR 0482; steps 2, 4, 6's refined copper, 7, 9 and 10 added the same day).
+From step 7 on the important machines are multiblocks, and nearly all of them in the Space age (ADR 0506).
 
 | # | Milestone | What it is | What it gives |
 |---|---|---|---|

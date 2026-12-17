@@ -51,6 +51,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `lines=stdin` runs each line another program writes to the game as if typed and sent (the Studio's Try in game),
   `seconds=` ends a play run, `stream_log=1` prints the streamer's state every 30th frame as a JSON line on stderr (`stream_t`, chunks missing, holes, requests, jobs in flight, slots: how long a /goto's ground takes), `settings=out/x.txt` keeps the real settings out of it), and a
   filmstrip shows the result.
+- The star telescope ([draft], Steam Age: glass, three bronze ingots and two sticks, `["GBB", " B ", "S S"]`): placed, right click
+  looks through it (the handheld telescope's zoom with no button held, 16x at first, the wheel 2x to 64x, the mouse aims, a clock
+  drive turns the view with the sky so what you aim at stays put, the feet stay still; right click again, Esc or a step of 3 m away
+  leaves it); held left click on Luna for half a second names her rock province there and the
+  minerals that form in it, from her baked map ("Luna, kreep terrane: merrillite pocket (thorium)"); a meteorite coming in is boxed
+  where it is, with "will land near 2.4 km north-east in 40 s" in the band at the foot of the view, under Luna's line. Off-screen: `acts="2:playtest:10,6:say:/place star
+  telescope,7:mount,8:glass:24,9:L"` (`mount` looks through the star telescope under the feet; F10's "Luna full" row first).
+  Meteorite falls ([draft]): `falls` in data/bodies.toml (Terra 4 a year, some 27 hours of play) by themselves, from the seed and
+  the clock, seen coming 60 s from space; on land, never within 100 m of a bed, a chest, a furnace, a crop or any block put; each player who saw it is
+  told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
+  block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
+  nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
   window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or
@@ -370,6 +382,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   its shaft from another floor calls the car there, empty. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, and a chute over it fill it where it stands; a chute under its rail and a conveyor that starts beside it
   empty it. Check: `cargo test -p engine rail`, `cargo test -p server cart`; off-screen `acts="2:R,3:walk,6:halt"` (`walk` the forward key held, `jump` the jump key, `halt` lets go).
+- What uses the planet's gravity ([draft]): the `gravity rail` (6 steel ingots round a bronze ingot, `["S S", "SBS", "S S"]`, make 16) lies and turns as the rail does, straight or up a
+  block only; a cart on it falls by the true pull and loses nothing, so along a straight tunnel between two points (a chord through the rock, deepest in its middle) a
+  cart let go at one end coasts to near the other with no power in pi sqrt(R / g) (44 s on the 4 km Terra, 63 s on the 8 km one). The `gravimeter` (`["PGP", "WSW", "PPP"]`:
+  steel plates, glass, copper wire, a steel ingot): placed, the place button on it says in chat the pull there, the planet's mean and the difference in mm/s2 (dense ore
+  under it reads more, soil and caves less) and which way the ground pulls most; move it and read again. The `balloon` (`["RRR", "RFR", "FSF"]`: rubber, plant fibre, sand):
+  placed, the place button on it with a `hydrogen tank` in hand fills it (the tank comes back empty) and you stand in its basket; it climbs to where the air holds it (about
+  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; its box says height, pressure and temperature every
+  5 s; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
+  `cargo test -p server --lib -- a_gravimeter_tells a_balloon_climbs`; off-screen (`planet=6144 seed=7`) the balloon
+  `acts="2:say:/give balloon,3:say:/give hydrogen tank,3.5:yaw:180,4:1,5:pitch:-65,6:R,6.2:r,8:2,9:R,9.2:r"`, the gravimeter `acts="1:say:/playmode creative,2:say:/give gravimeter,3:1,4:pitch:-35,5:R,5.2:r,7:R,7.2:r"`.
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
   (`["WIW", "ISI", "WIW"]`: 4 copper wire, 4 iron plates, a wooden shaft) takes 240 W by shaft and gives up to 200 W by wire: about 90 W straight on a portable boiler's
   shaft, 165 W behind one step gear. `copper cable` joins it to what it touches: an `electric lamp` (60 W, full with nearly all of it, dim short of it) and the `vacuum pump`
