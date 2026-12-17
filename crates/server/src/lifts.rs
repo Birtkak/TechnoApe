@@ -18,10 +18,7 @@ pub(super) struct Lift {
     at: Block,
 }
 
-/// Whether block m is a lift, dark or powered.
-pub(super) fn is_lift(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == "lift" || d.name == "lift lit")
-}
+pub(super) use engine::phys::is_lift;
 
 /// The layer `k` cells over cell b (under it for a negative k).
 fn over(b: Block, k: i32) -> Block {

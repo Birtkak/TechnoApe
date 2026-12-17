@@ -681,7 +681,16 @@ pub fn lie_dir(world: &World, b: Block) -> Option<DVec3> {
 
 /// The eye's height over the seat point `seat` (`seat_at`): low over a bed's mattress, a sitter's on a chair.
 pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
+    // (a lift's rider stands on its floor, [draft])
+    if is_lift(world.block(world.block_at(seat))) {
+        return EYE;
+    }
     lie_dir(world, world.block_at(seat)).map_or(SEAT_EYE, |_| LIE_EYE)
+}
+
+/// Whether block m is a lift, dark or powered ([draft]; crates/server/src/lifts.rs): its rider is held on it as on a seat, standing.
+pub fn is_lift(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.name == "lift" || d.name == "lift lit")
 }
 
 /// A seated player's step (ADR 0216), `(seat, stand)` its feet on the seat and where it stood

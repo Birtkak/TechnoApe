@@ -785,14 +785,15 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 
 ### The lift [draft, 2026-12-18]
 The `lift` (block 884; `lift lit` 885 while powered; the draft `lift` model): a car floor at the foot of a shaft of free cells. The place
-button on it, powered, seats the ape on its floor (as a chair does: `ToClient::Seat` each tick) and carries it at 2 m/s to the next stop
+button on it, powered, holds the ape standing on its floor (a chair's seat, `ToClient::Seat` each tick; `phys::seat_eye` gives a lift
+the standing eye, and the server's seated step keeps a lift's rider as a chair's) and carries it at 2 m/s to the next stop
 up, else down: the next layer with a solid cell beside the shaft and two free over that (a floor to walk out on), else the shaft's end
-under a solid cell (none open to the sky; 64 layers at most). The platform block moves with it cell by cell, and at the stop the ape
-stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`.
+under a solid cell (none open to the sky; 64 layers at most). The platform block moves with it cell by cell; the rider's own client
+draws it under its feet (`Models::lifted`), so it rises with it. At the stop the ape stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`.
 Alternatives rejected: the platform as a moving rigid body (bodies already carry who stands on them, but a body's cell is a full
 solid cube and is drawn as one, not as the lift's model); a teleport with a fade (the seat moves the ape smoothly already).
-Open: power drawn only while it rides (it draws as a lamp does, standing powered: needs a `use` arm in power.rs); the platform seen
-stepping a cell at a time while its rider rises smoothly; a ride under way is not saved; a call from another floor; the rider sits.
+Open: power drawn only while it rides (it draws as a lamp does, standing powered: needs a `use` arm in power.rs); another's lift
+seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
 ## Block patterns with parts [0039]
 

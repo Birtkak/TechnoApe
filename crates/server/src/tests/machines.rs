@@ -2466,9 +2466,12 @@ fn a_lift_carries_its_rider_to_the_next_floor_and_back() {
     let h = |s: &Server| (s.clients[0].phys.pos - s.world.block_centre(lift)).dot(up);
     assert!(s.clients[0].seat.is_some(), "it sits on the lift");
     let h0 = h(&s);
+    // (the rider's own steps keep it on the lift: a lift is no chair)
+    l[0].send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 20] });
     for _ in 0..20 {
         s.tick();
     }
+    assert!(s.clients[0].seat.is_some(), "still riding");
     let rose = h(&s) - h0;
     assert!((rose - crate::lifts::SPEED).abs() < 0.3, "2 m in a second: {rose}");
     for _ in 0..40 {

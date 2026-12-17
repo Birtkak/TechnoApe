@@ -1612,7 +1612,8 @@ fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
 /// gone stands at once, and steps as ever.
 fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     let Some(s) = c.seat else { return false };
-    let chair = BLOCKS.get(world.block(world.block_at(s.0))).is_some_and(|d| d.seat);
+    // (a lift's floor holds its rider as a chair does, [draft])
+    let chair = BLOCKS.get(world.block(world.block_at(s.0))).is_some_and(|d| d.seat) || phys::is_lift(world.block(world.block_at(s.0)));
     if !(chair || c.rides) || c.phys.pos.distance(s.0) > 0.5 || c.vitals.dead.is_some() {
         c.seat = None;
         return false;

@@ -349,7 +349,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `rail` (6 iron ingots round a stick, `["I I", "ISI", "I I"]`, make 16; ADR 0402): lies along your look and turns to meet the rails beside it, round a bend or up a
   block. The `driven rail` (`["IGI", "ISI", "IGI"]`: 6 iron ingots, 2 bronze cogs and a wooden shaft make 4) on a shaft pulls a cart on while the shaft turns, 8 m/s off
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
-  the way you look, back brakes, jump gets out, the dig button takes it up. The `lift` (steel plates, an electric motor and copper wire), powered (3 kW): the place button on it sits you on its floor and it rides
+  the way you look, back brakes, jump gets out, the dig button takes it up. The `lift` (steel plates, an electric motor and copper wire), powered (3 kW): the place button on it stands you on its floor and it rides
   its shaft of free cells at 2 m/s to the next floor up (a solid cell beside the shaft with room over it), else down, or the shaft's end, and
   stands you on it there; jump gets off on the way. The `ore cart` (a chest over a minecart) carries 27 stacks: the place button opens it, walk against
   it to push it. A conveyor that ends at the rail, and a chute over it fill it where it stands; a chute under its rail and a conveyor that starts beside it
