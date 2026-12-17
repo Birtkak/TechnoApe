@@ -474,9 +474,11 @@ fn with_turns(rows: Vec<Raw>) -> Result<Vec<Raw>, String> {
 }
 
 impl Def {
-    /// The block whose shaft part and furnace this one is: a turned twin's, the one it is `alike` or drops; else itself.
+    /// The block whose shaft part, furnace and machine this one is: a turned twin of `turns` (ADR 0419), the row it is a
+    /// turn of (not what it drops: `switch off 1` drops the switch but is the open switch turned); a row the file turns,
+    /// the one it is `alike` or drops; else itself.
     pub fn upright(&self) -> u16 {
-        self.alike.or(self.drops).filter(|_| self.turn != 0).unwrap_or(self.id)
+        self.faces.or(self.alike).or(self.drops).filter(|_| self.turn != 0).unwrap_or(self.id)
     }
     /// Its look in season `s`: 0 summer (the row's own), 1 spring, 2 autumn, 3 winter, the rows of the
     /// renderer's look table.
