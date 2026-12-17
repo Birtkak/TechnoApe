@@ -383,8 +383,6 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             // (the developer, 2026-12-09: down the grid's side they were not seen; bugs/2026-11-26_14-45-38,
             // bugs/2026-12-08_21-01-40 and ADR 0321 put them in creative)
             l.ape = [x0, ct + HEAD, APE_W, APE_H];
-            // the offhand under the ape left of the pack, the stats under them
-            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0, ct + HEAD + APE_H + 30.0, SIZE, SIZE]));
             // the categories: a row each down the grid's left (the developer, 2026-12-09: bare icons over the grid
             // were "not the best")
             let sx = x0 + APE_W + SEP;
@@ -407,8 +405,6 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             let mx = x0 + APE_W + SEP;
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
-            // the offhand (ADR 0321): under the ape left of the pack (the developer, 2026-12-17: on the left), as creative's
-            l.spots.push((Holder::Ape, items::OFFHAND as u16, [x0, ct + HEAD + APE_H + 30.0, SIZE, SIZE]));
             // the pile over the 2 x 2
             let cx = mx + wide + SEP;
             l.ground = [cx, ct + HEAD, 2.0 * step - GAP, 2.0 * step - GAP];
@@ -432,14 +428,18 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         }
     }
     // what is worn round the ape (ADR 0298, 0479, 0481; the developer's picture, 2026-12-17): the clothes down its left, head to feet,
-    // the armour down its right level with what it goes over; the pack under the ape
+    // the armour down its right level with what it goes over; the pack under the armour, the offhand left of the hotbar (the developer,
+    // 2026-12-17), the readings under the clothes
     if l.ape[2] > 0.0 {
+        // (in creative level with the hotbar but in the ape's column: left of it are the categories)
+        let ox = if screen == Screen::Creative { x0 } else { hx - SEP - SIZE };
+        l.spots.push((Holder::Ape, items::OFFHAND as u16, [ox, hot_y, SIZE, SIZE]));
         let right = x0 + APE_W - SIZE;
         for k in 0..items::WEAR.len() {
             let (x, row) = if k < 4 { (x0, k) } else { (right, [1, 2, 0, 3][k - 4]) };
             l.spots.push((Holder::Ape, items::wear_slot(k) as u16, [x, l.ape[1] + row as f32 * step, SIZE, SIZE]));
         }
-        l.spots.push((Holder::Ape, items::WORN as u16, [x0 + step, l.ape[1] + l.ape[3] + 30.0, SIZE, SIZE]));
+        l.spots.push((Holder::Ape, items::WORN as u16, [right, l.ape[1] + l.ape[3] + 24.0, SIZE, SIZE]));
     }
     if screen != Screen::Creative {
         for k in 0..open.saturating_sub(items::ROWS_AT) {
@@ -671,13 +671,13 @@ fn the_inventory_fades_in_rising_and_then_stands_whole() {
 fn rule_icon(p: &mut hud::Paint, x: f32, y: f32, k: usize, n: &str, right: f32) {
     head_icon(p, x, y, k);
     let px = hud::SMALL;
-    p.text_px(x + 26.0, y - 18.0, n, [CYAN[0], CYAN[1], CYAN[2], 0.85], px);
-    line_from(p, x + 26.0 + n.chars().count() as f32 * hud::ADV * px + 8.0, y, right);
+    p.text_px(x + 32.0, y - 18.0, n, [CYAN[0], CYAN[1], CYAN[2], 0.85], px);
+    line_from(p, x + 32.0 + n.chars().count() as f32 * hud::ADV * px + 10.0, y, right);
 }
 
 /// A heading's outline over the slots at (x, y), where a written heading's words were.
 fn head_icon(p: &mut hud::Paint, x: f32, y: f32, k: usize) {
-    glyph(p, x, y - 22.0, k, [CYAN[0], CYAN[1], CYAN[2], 0.85], 2.0);
+    glyph(p, x, y - 23.5, k, [CYAN[0], CYAN[1], CYAN[2], 0.85], 2.4);
 }
 
 fn line_from(p: &mut hud::Paint, from: f32, y: f32, right: f32) {
@@ -2251,8 +2251,9 @@ impl App {
             // right of the offhand in creative
             let a = l.ape;
             head_icon(p, a[0], a[1], SHIRT);
-            // the warmth the clothes keep, beside their heading
-            p.text_px(a[0] + 26.0, a[1] - 18.0, &format!("+{:.1}°C", items::warmth(&self.inv) + 0.0), [0.55, 0.8, 1.0, 0.85], small);
+            // the felt temperatures the clothes keep the body comfortable in (`vitals::Core::rate`'s band), beside their heading
+            let (lo, hi) = (engine::vitals::COMFORT.0 - items::warmth(&self.inv), engine::vitals::COMFORT.1);
+            p.text_px(a[0] + 32.0, a[1] - 18.0, &format!("{:.0}° - {:.0}°", lo + 0.0, hi), [0.55, 0.8, 1.0, 0.85], small);
             head_icon(p, a[0] + a[2] - 20.0, a[1], PLATE);
             let arm = items::armour(&self.inv);
             let dim = [0.55, 0.62, 0.7, 0.6];
@@ -2263,20 +2264,20 @@ impl App {
             let temp = [[0.45, 0.75, 1.0, 1.0], [0.62, 0.85, 1.0, 1.0], [0.88, 0.9, 0.92, 1.0], [1.0, 0.72, 0.3, 1.0], [1.0, 0.32, 0.25, 1.0]][hud::core_level(core)];
             let red = [0.95, 0.28, 0.24, 1.0];
             let mut lines = vec![
-                (WARM, red, format!("{core:.1}°C"), temp),
+                (WARM, red, format!("{core:.1}°"), temp),
                 (SHIELD, [0.62, 0.65, 0.7, 1.0], format!("{:.0}%", arm * 100.0 + 0.0), if arm > 0.0 { [0.95, 0.68, 0.42, 1.0] } else { dim }),
             ];
             if self.screen() == Screen::Inventory {
                 let max = engine::vitals::MAX;
                 lines.extend([(HEART, hud::HEALTH, format!("{}/{max}", self.vitals.0), hud::HEALTH), (FOOD, hud::HUNGER, format!("{}/{max}", self.vitals.1), hud::HUNGER)]);
             }
-            // (in the inventory one column right of the offhand and the pack, left of the pack's rows, which a large pack takes down
-            // beside it; under them in creative)
-            let (x, y, step) = if self.screen() == Screen::Creative { (a[0], a[1] + a[3] + 30.0 + SIZE + 14.0, 22.0) } else { (a[0] + 2.0 * (SIZE + GAP) + 4.0, a[1] + a[3] + 22.0, 19.0) };
+            // a column under the clothes, roomy and a size up (the developer, 2026-12-17: "less smushed together and a bit bigger")
+            let (x, y) = (a[0], a[1] + a[3] + 16.0);
+            let big = small * 1.1;
             for (k, (g, gc, t, c)) in lines.iter().enumerate() {
-                let (gx, gy) = (x, y + step * k as f32);
-                glyph(p, gx, gy - 1.0, *g, *gc, 2.0);
-                p.text_px(gx + 26.0, gy, t, *c, small);
+                let (gx, gy) = (x, y + k as f32 * 30.0);
+                glyph(p, gx, gy - 2.0, *g, *gc, 2.4);
+                p.text_px(gx + 32.0, gy + 1.0, t, *c, big);
             }
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 head_icon(p, wb[0], wb[1], PACK);
