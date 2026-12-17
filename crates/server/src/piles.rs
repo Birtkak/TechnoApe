@@ -533,8 +533,8 @@ impl Server {
         }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
-        if crate::lifts::is_lift(self.world.block(at)) {
-            self.use_lift(i, at);
+        if let Some(car) = phys::lift_car(&self.world, at) {
+            self.use_lift(i, car, at);
             return;
         }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive

@@ -800,6 +800,35 @@ solid cube and is drawn as one, not as the lift's model); a teleport with a fade
 Open: lit by the standby, it may still lack its 3 kW for a ride (it rides anyway: no brown-out yet); another's lift
 seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
 
+### The lift's power at its foot, its call and its load; a bucket's picture by its fluid; a work's every output [draft, 2026-12-17]
+- A ride draws the lift's 3 kW from the network at its **base**, the shaft's foot (the lowest air cell under the car, or the car
+  there): `power()` adds it to the network a machine or cable beside the base is in and gives the ride that network's share. No
+  machine beside the base: no ride ("no power at its shaft's foot"). A share under one (a brown-out) holds the car where it is
+  until power comes back. The car itself draws only its standby, for its light. The base is the foot rather than the cell the lift
+  was placed in so there is nothing to keep or save.
+- **A call:** the place button on the car or on a cell of its shaft (`phys::lift_car`: the first cell not air over or under an air
+  cell, if a car) rides it when the player stands on it, else calls it, empty, to the stop at the player's floor (the shaft cell
+  under its feet or at them, beside a floor or at an end). The client aims into a shaft only with nothing that places in hand. A
+  player stepping on an empty car under way and using it takes it on.
+- **A load:** a ride is not saved; each saved car not at a stop sets off, empty, to its next stop as the save loads (the smaller
+  change: no save format change). Its rider loads standing on it.
+- **A full bucket's slot picture** is tinted by its fluid: the pixels of the model's part named `water` times the fluid's
+  `colour` over water's (data/fluids.toml), so water is unchanged; every bucket's picture, a steel one's full model too, looks
+  down into its mouth. The model in hand and in a pile is not tinted: a model's pieces carry no colour of their own to the GPU
+  (`Piece` holds a transform and flag words), so a tint there means a new per-piece colour and a shader change, not this round.
+- **`/give <bucket> of <fluid> [n]`** gives that bucket holding a block of the fluid at its pour heat: a check's way to a lava
+  or an oil bucket.
+- **A car's light** is its base's network: lit while the network its ride draws on gives power, whatever its own cell touches.
+- **A lift ends** when its car is dug; an empty car that has waited 30 s (a brown-out, no network at its base, a player in its
+  way) gives up and stands where it is. A ride never draws on the car's own network, and a riding car is listed once on a
+  screen, by its ride. An empty car going on after a load takes a player whose feet are in it (one saved riding it) as its rider.
+- **Every rider's car** is drawn under its feet at their height over its floor, another player's (its figure eased between
+  rosters) as this client's own, so no one sees a car step a cell at a time.
+- **The recipe viewer** shows a work's third input and up to three outputs; it is found from any of its outputs and its third
+  input. Only a row of several outputs makes room for them (its text wraps).
+Replaces: 0496's "the cell it rides through draws", its brown-out and its open "a ride under way is not saved; a call from another floor".
+Open: a bucket in hand or in a pile shows water's colour whatever it holds.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

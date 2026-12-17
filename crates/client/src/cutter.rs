@@ -220,7 +220,8 @@ pub(crate) fn picture(shape: &Shape, n: u16, look: (f32, f32), paint: [Option<Pi
             }
         }
     }
-    Sprite { n, runs }
+    let wet = vec![false; runs.len()];
+    Sprite { n, runs, wet }
 }
 
 /// Where cube `at`'s middle shows in the view, (u, v) each -1 to 1 (a script's pointer put on it).

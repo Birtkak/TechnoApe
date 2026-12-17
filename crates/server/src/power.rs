@@ -218,6 +218,7 @@ impl Server {
     /// served, its stores charged or drawn, its runs' flows and loss, and the share it asks of its dynamos next.
     pub(super) fn power(&mut self, changed: &mut Vec<(Block, u16)>) {
         if self.elec.machines.is_empty() {
+            self.lifts.iter_mut().for_each(|l| l.power = 0.0);
             return;
         }
         self.power_nets();
@@ -261,7 +262,16 @@ impl Server {
         let mut tripped: Vec<(Block, u16)> = Vec::new();
         // (the blocks that trip, upright: the cells checked against them before any row is looked up)
         let breakers: Vec<u16> = MACHINES.rows.iter().filter(|m| m.trips.is_some()).flat_map(|m| m.blocks()).collect();
-        for net in &mut nets {
+        // a lift's ride draws on the network at its base (ADR 0496 amended, [draft]); one at no network has no power
+        let ride_w = match MACHINES.of(BLOCKS.id("lift")).map(|r| r.kind) {
+            Some(Kind::Use { watts, .. }) => watts,
+            _ => 0.0,
+        };
+        let mut rides: Vec<Option<usize>> = vec![None; self.lifts.len()];
+        // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
+        let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
+        self.lifts.iter_mut().for_each(|l| l.power = 0.0);
+        for (ni, net) in nets.iter_mut().enumerate() {
             let g = &net.graph;
             // (each machine cell is a node: only cable is ever in a run)
             let node = |i: usize| match g.at[i] {
@@ -335,14 +345,31 @@ impl Server {
                         deeds.push((b, row.does.unwrap(), watts * real));
                     }
                     Kind::Use { watts, lit } => {
-                        // (a lift, ADR 0496: its watts while it rides, else a standby trickle that keeps it lit while its network gives power)
-                        let watts = if !crate::lifts::is_lift(m) || self.lifts.iter().any(|l| l.at == b) { watts } else { crate::lifts::STANDBY_W };
+                        // (a lift's car: a standby trickle that keeps it lit while its network gives power; a ride draws at its base)
+                        let watts = if !crate::lifts::is_lift(m) { watts } else { crate::lifts::STANDBY_W };
                         want += watts;
                         uses[node(i)] += watts;
-                        users.push((row.block, watts));
-                        lamps.push((b, m, row.block, lit));
+                        // (a riding car is listed once, by its ride on its base's network: not "2 x lift")
+                        if !self.lifts.iter().any(|l| l.at == b) {
+                            users.push((row.block, watts));
+                        }
+                        if crate::lifts::is_lift(m) {
+                            cars.push((b, m, row.block, lit));
+                        } else {
+                            lamps.push((b, m, row.block, lit));
+                        }
                     }
                     Kind::Wire { .. } => {}
+                }
+                for (r, l) in rides.iter_mut().zip(&self.lifts) {
+                    // (never a car's own network: one alone over its base has none to give, and it would wait for ever)
+                    if r.is_none() && !crate::lifts::is_lift(m) && crate::lifts::touching(l.base).any(|t| t == b) {
+                        *r = Some(ni);
+                        want += ride_w;
+                        users.push((BLOCKS.id("lift"), ride_w));
+                        // (a cable in a run: the run's end, which takes it near enough for the flow)
+                        uses[match g.at[i] { At::Run(e) => g.edges[e].a, _ => node(i) }] += ride_w;
+                    }
                 }
             }
             // each sub-step's panels' power by node: their last look's, or under a warp the sun through the step
@@ -399,6 +426,12 @@ impl Server {
                 self.elec.stored.insert(*k, st.energy);
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            net_shares.push(share);
+            for (l, r) in self.lifts.iter_mut().zip(&rides) {
+                if *r == Some(ni) {
+                    l.power = share;
+                }
+            }
             net.solved = true;
             // what a screen on it shows ([draft])
             let name = |m: u16| BLOCKS.get(m).map_or_else(String::new, |d| d.name.clone());
@@ -470,6 +503,17 @@ impl Server {
                     self.world.set_block(b, to);
                     changed.push((b, to));
                 }
+            }
+        }
+        for (b, m, dark, lit) in cars {
+            let base = crate::lifts::base(&self.world, b);
+            // (the car itself counts only standing at its base)
+            let on = |c: Block| (c != b || base == b) && crate::lifts::touching(base).any(|t| t == c);
+            let share = nets.iter().zip(&net_shares).find(|(n, _)| n.cells.iter().any(|&c| on(c))).map_or(0.0, |x| *x.1);
+            let to = lamp_block(share, m, dark, lit);
+            if to != m {
+                self.world.set_block(b, to);
+                changed.push((b, to));
             }
         }
         let melted = self.heat_cables(&nets, real * dt, changed);
@@ -729,6 +773,11 @@ impl Server {
     }
 
     /// Every step's energy summed.
+    /// Whether a machine of the networks stands in cell `b`.
+    pub(super) fn is_machine(&self, b: Block) -> bool {
+        self.elec.machines.contains_key(&key(b))
+    }
+
     pub fn power_ledger(&self) -> power::Ledger {
         self.elec.ledger
     }
