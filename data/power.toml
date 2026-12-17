@@ -94,7 +94,7 @@ block = "electric furnace"
 kind = "use"
 watts = 3000.0
 
-# The electric motor ([draft]): 1000 W (taste default), always drawn while on a network; at its share it turns its shaft as a
+# The electric motor ([draft]): 1000 W (taste default), drawn only while its shaft line has work; at its share it turns its shaft as a
 # piston does (data/shafts.toml: about 900 W of shaft at the bellows' 0.75 rad/s).
 [[machine]]
 block = "electric motor"

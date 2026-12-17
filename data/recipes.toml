@@ -437,11 +437,12 @@ hrr = 150000
 blast = ["bellows", 80]
 
 # The electric furnace ([draft]): no fire; heated by wire (`powered`), its heat heads for its top by the share of its power it
-# gets (data/power.toml), and cools to the air's without. To 1600 C, the blast furnace's, so it runs the same works by heat:
-# iron melts to steel in it. rise and fall the bloomery's (taste defaults).
+# gets (data/power.toml), and cools to the air's without. To 1500 C: every work of the bloomery's runs in it by heat, but not
+# steel's 1540, whose carbon is the blast furnace's coke (an arc furnace's carbon is a later line). rise and fall the bloomery's
+# (taste defaults).
 [[furnace]]
 block = "electric furnace"
-top = 1600
+top = 1500
 rise = 80
 fall = 25
 powered = true

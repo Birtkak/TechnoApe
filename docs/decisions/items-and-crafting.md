@@ -2022,15 +2022,15 @@ Not built: a journal entry of their own (copper's stands for armour).
 The Electric age's first two lines (docs/plans/electric-age.md), on the furnace and shaft code as it is. Defaults (taste):
 - A `[[furnace]]` row with `powered = true` has no fire: no fuel slot, no spark, no air. Its heat heads for `air + (top - air) x
   share` at its `rise` and `fall`, the share its network gives it (data/power.toml `use`), drawn only while it has work, so it cools
-  to the air's with none. The `electric furnace` (block 870): to 1600 C, the blast furnace's, so iron becomes steel in it with no
-  coke and no bellows; 3000 W; `["PWP", "WBW", "PPP"]` (5 steel plates, 3 copper wire, a bloomery for its lining).
-- The `electric motor` (block 871): a `use` of 1000 W, drawn whenever it is on a network, and an `engine` of data/shafts.toml whose
+  to the air's with none. The window shows it as a driven machine's (no fuel slot). The `electric furnace` (block 870): to 1500 C,
+  so the bloomery's works run in it by heat, but not steel (1540 C), whose carbon is the blast furnace's coke; 3000 W; `["PWP", "WBW", "PPP"]` (5 steel plates, 3 copper wire, a bloomery for its lining).
+- The `electric motor` (block 871): a `use` of 1000 W, drawn only while its shaft line has work (a load at work, a belt or a
+  rail), and an `engine` of data/shafts.toml whose
   steam is its share: 2400 N m standing to nothing at 1.5 rad/s, 900 W of shaft at 0.75 rad/s (a crusher, the bellows and a
   conveyor at full rate together). `["IWI", "WSW", "IWI"]` (4 iron plates, 4 copper wire, a wooden shaft).
 - `electric = true` (the electrolyser's fuel standing for its electricity, 0366 amended) keeps its meaning; `powered` is apart.
-Alternatives rejected: the motor drawing only while a load on its line works (a lookup of the shaft's network from the power
-step; a motor standing alone on a network is rare).
-Open: the window still shows an empty fuel slot for the electric furnace (the client's `pot`); models for both (part C).
+Alternatives rejected: steel in it on coke in its second input (a second steel work for powered furnaces only, more code).
+Open: models for both (part C).
 
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).

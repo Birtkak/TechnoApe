@@ -161,7 +161,7 @@ fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     // taken out, or a save from before ADR 0324 with things there)
     let held = f.slots[IN2].is_some() || f.slots[MOULD].is_some();
     match (d.crucible.is_some(), f.crucible(d)) {
-        _ if d.driven => Pot::Driven,
+        _ if d.driven || d.powered => Pot::Driven,
         _ if engine::boiler::formed(d.block) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
         (true, true) => Pot::Full,
         (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
@@ -1106,11 +1106,11 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
 fn a_fire_that_mixes_two_shows_both_inputs() {
     use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, IN2};
     let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
-    for (name, two) in [("bloomery", true), ("blast furnace", true), ("portable boiler", false), ("campfire", false), ("crusher", false)] {
+    for (name, two) in [("bloomery", true), ("blast furnace", true), ("portable boiler", false), ("campfire", false), ("crusher", false), ("electric furnace", false)] {
         let d = RECIPES.furnace(ITEMS.named(name).unwrap()).unwrap();
         let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &Furnace::default())), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
         let has = |k: usize| l.spots.iter().any(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k);
-        assert!(has(IN) && has(IN2) == two && has(FUEL) != d.driven && has(CRUCIBLE) == d.crucible.is_some(), "{name}");
+        assert!(has(IN) && has(IN2) == two && has(FUEL) != (d.driven || d.powered) && has(CRUCIBLE) == d.crucible.is_some(), "{name}");
     }
 }
 
@@ -1119,13 +1119,14 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
     let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
-    let (bloomery, blast) = (id("bloomery"), id("blast furnace"));
+    let (bloomery, blast, electric) = (id("bloomery"), id("blast furnace"), id("electric furnace"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, blast]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
-    assert_eq!(catalysts(fire("bloomery")), [bloomery, blast]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery, electric, blast]);
+    assert_eq!(catalysts(fire("electric furnace")), [electric, blast]);
     assert_eq!(catalysts(fire("blast furnace")), [blast]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
@@ -2901,8 +2902,8 @@ impl App {
             head(p, l.out[0], l.out[1], "Out");
         }
         let want = f.wants(def, &RECIPES);
-        // a shaft's machine (the crusher, the sawmill): no fuel or heat, its shaft turning or not
-        if def.driven {
+        // a shaft's machine (the crusher, the sawmill) or one heated by wire: no fuel, its shaft turning or its power on or not
+        if def.driven || def.powered {
             let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b));
             let (ax, ay, aw) = (i[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (i[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);

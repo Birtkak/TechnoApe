@@ -891,19 +891,20 @@ mod tests {
     }
 
     /// Electric heat ([draft]): the electric furnace has no fire. Its heat heads for its top by the share of its power it gets
-    /// (`drive`): none, it stays at the air's; half, half way; all, its top, where iron becomes steel. It takes no fuel and no
-    /// spark, and burns nothing.
+    /// (`drive`): none, it stays at the air's; half, half way; all, its top, where bog iron smelts to iron. It takes no fuel and no
+    /// spark, and burns nothing. Steel is not made in it: its carbon is the blast furnace's coke, which a wire's heat lacks.
     #[test]
     fn an_electric_furnace_heats_by_its_power_share_and_burns_nothing() {
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("electric furnace")).expect("the electric furnace is a furnace");
-        assert!(def.powered && !def.driven && def.top >= 1540.0, "{def:?}");
-        let iron = || {
+        assert!(def.powered && !def.driven, "{def:?}");
+        let with = |item: &str| {
             let mut f = Furnace::default();
-            f.slots[IN] = Some(Stack::new(id("iron ingot"), 1));
+            f.slots[IN] = Some(Stack::new(id(item), 1));
             f
         };
-        let run = |drive: f32| {
-            let mut f = iron();
+        let iron = || with("bog iron");
+        let run_with = |item: &str, drive: f32| {
+            let mut f = with(item);
             let mut moved = Vec::new();
             assert!(!f.kindle(def, &RECIPES, &mut moved), "no spark catches in it");
             for _ in 0..20 * 120 {
@@ -911,13 +912,16 @@ mod tests {
             }
             (f, moved)
         };
+        let run = |drive: f32| run_with("bog iron", drive);
         let (cold, moved) = run(0.0);
         assert!(cold.heat == AIR_C && cold.slots[IN].is_some() && moved.is_empty(), "unpowered: {cold:?}");
         let (half, _) = run(0.5);
         assert!((half.heat - (AIR_C + 0.5 * (def.top - AIR_C))).abs() < 1.0 && half.slots[IN].is_some(), "half: {half:?}");
         let (hot, moved) = run(1.0);
-        assert!(hot.slots[OUT] == Some(Stack::new(id("steel ingot"), 1)) && !hot.burning(), "full: {hot:?}");
-        assert_eq!(moved, vec![(id("iron ingot"), -1), (id("steel ingot"), 1)]);
+        assert!(hot.slots[OUT] == Some(Stack::new(id("iron ingot"), 1)) && !hot.burning(), "full: {hot:?}");
+        assert_eq!(moved, vec![(id("bog iron"), -1), (id("iron ingot"), 1)]);
+        let (ingot, moved) = run_with("iron ingot", 1.0);
+        assert!(ingot.slots[OUT].is_none() && moved.is_empty(), "no steel without coke: {ingot:?}");
         let mut fuelled = iron().slots;
         fuelled[FUEL] = Some(Stack::new(id("charcoal"), 1));
         assert!(!fits(&fuelled, &iron().slots, &RECIPES, def), "no fuel goes in");
