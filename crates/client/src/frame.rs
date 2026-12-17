@@ -2004,6 +2004,8 @@ impl App {
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
         // (the wind as the plants take it: the air's here, none in another frame or a shot)
+        // the lift ridden drawn under the rider's feet ([draft]): their height over its floor, 0.1 m up its cell
+        self.models.lifted = self.seat.map(|(s, _)| (self.world.block_at(s), s)).filter(|(b, _)| phys::is_lift(self.world.block(*b))).map(|(b, s)| (b, ((s - self.world.block_centre(b)).dot(phys::up(&self.world, s)) + 0.4) as f32));
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {

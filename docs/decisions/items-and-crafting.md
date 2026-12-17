@@ -783,6 +783,21 @@ tin melt a campfire does); clicking an item in creative's list opening the windo
 scrolling the favourites (shortcut: as many as fit are shown, the rest kept).
 Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station "the first furnace hot enough".
 
+### The lift [draft, 2026-12-18]
+The `lift` (block 884; `lift lit` 885 while powered; the draft `lift` model): a car floor at the foot of a shaft of free cells. The place
+button on it, powered, holds the ape standing on its floor (a chair's seat, `ToClient::Seat` each tick; `phys::seat_eye` gives a lift
+the standing eye, and the server's seated step keeps a lift's rider as a chair's) and carries it at 2 m/s to the next stop
+up, else down: the next layer with a solid cell beside the shaft and two free over that (a floor to walk out on), else the shaft's end
+under any cell that is not air (none open to the sky; 64 layers at most). The shaft and the rider's two cells must be air: a lift
+stops under a torch, a plant, a ladder or water and never breaks or drops it (the review's call, simpler than dropping what it
+meets). The platform block moves with it cell by cell; the rider's own client draws it under its feet (`Models::lifted`), so it
+rises with it. It waits while another player's feet or head is in its next cell; a block put in its way mid-ride ends the ride
+where it has come to. At the stop the ape stands on it. Unpowered it says so. Power: a `use` row, 3 kW, `lit = ["lift lit"]`.
+Alternatives rejected: the platform as a moving rigid body (bodies already carry who stands on them, but a body's cell is a full
+solid cube and is drawn as one, not as the lift's model); a teleport with a fade (the seat moves the ape smoothly already).
+Open: power drawn only while it rides (it draws as a lamp does, standing powered: needs a `use` arm in power.rs); another's lift
+seen stepping a cell at a time; the ride moves in the server's 20 Hz steps; a ride under way is not saved; a call from another floor.
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

@@ -111,6 +111,13 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
+# The lift ([draft]): a steel plate floor and frame, an electric motor for its hoist and copper wire to it.
+[[recipe]]
+name = "lift"
+grid = ["PWP", "PMP", "PPP"]
+key = { P = "steel plate", M = "electric motor", W = "copper wire" }
+out = ["lift", 1]
+
 # The steel bucket ([draft]): three steel plates, as the copper one; it carries lava and molten copper.
 [[recipe]]
 name = "steel bucket"
