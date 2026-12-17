@@ -116,6 +116,15 @@ impl Server {
         }
     }
 
+    /// The car at `b`, loaded from a save, between stops: it goes on, empty, to the next.
+    pub(super) fn lift_goes_on(&mut self, b: Block) {
+        if is_lift(self.world.block(b)) && !is_stop(&self.world, b, b) {
+            if let Some(to) = stop(&self.world, b) {
+                self.set_off(usize::MAX, None, b, to);
+            }
+        }
+    }
+
     /// The car at `at` sets off to `to` with `rider`, on its base's power; with none there client i is told so.
     pub(super) fn set_off(&mut self, i: usize, rider: Option<u32>, at: Block, to: Block) {
         // (it rides on its base's network: lit there or not is only known at the next power step, so a car lit itself sets off)
@@ -148,7 +157,7 @@ impl Server {
     /// Every lift a tick on: its platform block goes with it from cell to cell, its rider seated on it; at its stop the rider stands
     /// on it. One whose rider got off, left or died stops where it is. It waits while another player's feet or head is in the
     /// next cell; a cell that is not air, there or in the two over it, ends the ride where it has come to.
-    /// shortcut: not saved; a lift under way at a save stays in the cell it had reached, its rider seated (jump stands it up).
+    /// A ride is not saved: its car is, and goes on after a load (`lift_goes_on`); its rider loads standing on it.
     pub(super) fn lifts(&mut self, changed: &mut Vec<(Block, u16)>) {
         let mut k = 0;
         while k < self.lifts.len() {

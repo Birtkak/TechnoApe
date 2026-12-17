@@ -288,6 +288,12 @@ impl Server {
         s.restore_charges(&save.charge);
         // and the cables' heat (ADR 0441)
         s.restore_cable_heat(&save.cable_heat);
+        // a lift saved on its way goes on, empty, to its next stop ([draft]): a ride is not saved, its car is
+        for &(b, m) in &save.edits {
+            if crate::lifts::is_lift(m) {
+                s.lift_goes_on(b);
+            }
+        }
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once
         for (b, m) in &save.edits {

@@ -2842,3 +2842,16 @@ fn a_lift_is_called_to_the_floor_its_shaft_is_used_from() {
     assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(s.world.block(at(0, 0, 0))), "the car came up to the floor");
     assert!(s.clients[0].seat.is_none() && (s.clients[0].phys.pos - feet).length() < 0.3, "the caller stays where it stood");
 }
+
+/// [draft] A lift saved on its way carries on after the load to the next stop, empty.
+#[test]
+fn a_lift_saved_on_its_way_goes_on_to_a_stop_after_a_load() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 2), BLOCKS.id("lift lit"));
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    wait(&mut back, 3.0);
+    assert!(crate::lifts::is_lift(back.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(back.world.block(at(0, 0, 2))), "on to the floor over it");
+}
