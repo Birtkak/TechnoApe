@@ -29,6 +29,10 @@ const SMOKES: f64 = 0.5;
 const DARK: f64 = 0.2;
 const FULL: f64 = 0.97;
 const HOLD: f64 = 0.02;
+/// A wet bare cell stays a node of its graph until it has been dry this long, world s ([draft]; taste default); and a network
+/// fizzes at most `FIZZ` of its shorts a second.
+const DRY_S: f64 = 60.0;
+const FIZZ: usize = 4;
 
 /// The level a share gives a lamp of `n` lit blocks: 0 dark, k its k-th lit block (n full; with one, dark under `FULL`).
 fn lamp_level(share: f64, n: usize) -> usize {
@@ -73,7 +77,9 @@ struct Net {
     solved: bool,
     /// What a screen on it shows, from its last step ([draft]; no history: each screen keeps its own).
     reading: power::Reading,
-    /// Its wet bare cells at the last look ([draft], Electric step 2): each cell's index and what it leaks to ground, W.
+    /// Its bare cells, by index, found once at the build; and those wet at the last step ([draft], Electric step 2): each cell's
+    /// index and what it leaks to ground, W.
+    bare: Vec<usize>,
     taps: Vec<(usize, f64)>,
 }
 
@@ -109,11 +115,16 @@ pub(super) struct Power {
     screens: BTreeMap<PileKey, std::collections::VecDeque<(f32, f32)>>,
     /// What each machine drew or gave at the last step, W (unsigned; the meter's reading, [draft]).
     metered: HashMap<PileKey, f64>,
+    /// Each bare cell found wet in the last `DRY_S` s, by the world time it was last ([draft]): a node of its network's graph
+    /// while it is here, so wetness coming and going does not build the graph again each time.
+    taps: BTreeMap<PileKey, f64>,
+    /// How many times a network's graph was built: all of them at once, or one for a newly wet cell (a test's count).
+    pub(super) builds: u64,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0 }
     }
 }
 
@@ -208,34 +219,46 @@ impl Server {
             .into_iter()
             .map(|n| {
                 let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
-                let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
-                let taps = self.taps(&cells);
-                let tapped: Vec<bool> = (0..cells.len()).map(|i| taps.iter().any(|t| t.0 == i)).collect();
-                let graph = power::Graph::tapped(&cells, &kinds, &tapped);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), taps }
+                let rows: Vec<&power::Machine> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine")).collect();
+                let kinds: Vec<Kind> = rows.iter().map(|r| r.kind).collect();
+                let bare: Vec<usize> = (0..cells.len()).filter(|&i| rows[i].bare).collect();
+                let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare));
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), bare, taps: Vec::new() }
             })
             .collect();
         self.elec.nets = Some(nets);
         self.elec.loaded = loaded;
+        self.elec.builds += 1;
     }
 
-    /// The wet bare cells among `cells` ([draft], Electric step 2): each one's index and leak, W.
-    fn taps(&self, cells: &[Block]) -> Vec<(usize, f64)> {
-        cells.iter().enumerate().filter(|(_, b)| MACHINES.of(self.world.block(**b)).is_some_and(|m| m.bare)).map(|(i, b)| (i, self.leak_of(*b))).filter(|t| t.1 > 0.0).collect()
+    /// Which of `cells` are nodes of their graph for being wet ([draft], Electric step 2): its `bare` cells kept in `taps`.
+    fn tapped(&self, cells: &[Block], bare: &[usize]) -> Vec<bool> {
+        let mut t = vec![false; cells.len()];
+        bare.iter().filter(|&&i| self.elec.taps.contains_key(&key(cells[i]))).for_each(|&i| t[i] = true);
+        t
     }
 
     /// What bare cell b leaks to ground now ([draft]): `power::SHORT_W` touching water on any face, `power::LEAK_W` in rain open
-    /// to the sky, else 0.
+    /// to the sky, else 0. `rained`: whether it rains, by weather column, kept for the step (one look a column).
     /// shortcut: a wet block (mud, a soaked log) does not count, only water standing beside it; until blocks keep wetness.
-    fn leak_of(&self, b: Block) -> f64 {
+    fn leak_of(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>) -> f64 {
         let w = &self.world;
         if engine::fire::beside(w, b).any(|c| w.water_surface(w.block_centre(c)).is_some()) {
             power::SHORT_W
-        } else if self.rain_on(b) > 0.1 && engine::fire::open_sky(w, b) {
+        } else if self.raining(b, rained) && engine::fire::open_sky(w, b) {
             power::LEAK_W
         } else {
             0.0
         }
+    }
+
+    /// Whether it rains on cell b's weather column now (over 0.1 mm an hour), looked up once a column and kept in `rained`.
+    fn raining(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>) -> bool {
+        let col = match self.weather.as_ref().filter(|_| b.body == 0) {
+            Some(wx) => wx.column(self.world.bodies[0].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5)),
+            None => 0,
+        };
+        *rained.entry((b.body, col)).or_insert_with(|| self.rain_on(b) > 0.1)
     }
 
     /// The rain on cell b now, mm an hour: the air's (as `burn` takes it), or a forced weather's where there is no air grid (a test's).
@@ -316,7 +339,31 @@ impl Server {
         // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
         let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
         self.lifts.iter_mut().for_each(|l| l.power = 0.0);
+        let mut rained = HashMap::new();
         for (ni, net) in nets.iter_mut().enumerate() {
+            // ([draft], Electric step 2) its wet bare cells, each kept a node of its graph while wet and `DRY_S` after: one newly wet
+            // in a run makes this network's graph again now, so its leak is drawn at this step
+            let mut wet = Vec::new();
+            let mut again = false;
+            for &i in &net.bare {
+                let w = self.leak_of(net.cells[i], &mut rained);
+                if w > 0.0 {
+                    self.elec.taps.insert(key(net.cells[i]), self.world.time);
+                    again |= matches!(net.graph.at[i], At::Run(_));
+                    wet.push((i, w));
+                }
+            }
+            if again {
+                match net.cells.iter().map(|&b| MACHINES.of(self.world.block(b)).map(|m| m.kind)).collect::<Option<Vec<Kind>>>() {
+                    Some(kinds) => {
+                        net.graph = power::Graph::tapped(&net.cells, &kinds, &self.tapped(&net.cells, &net.bare));
+                        net.flow = vec![0.0; net.graph.edges.len()];
+                        self.elec.builds += 1;
+                    }
+                    // (a machine gone by no edit this server saw: all are built again next tick)
+                    None => stale = true,
+                }
+            }
             let g = &net.graph;
             // (each machine cell is a node: only cable is ever in a run)
             let node = |i: usize| match g.at[i] {
@@ -329,21 +376,13 @@ impl Server {
             let (mut users, mut sources, mut turning): (Vec<(u16, f64)>, Vec<(u16, f64)>, Vec<(u16, f64)>) = (Vec::new(), Vec::new(), Vec::new());
             // by node: the panels' power at their last look, the dynamos' and the machines' want, W
             let (mut sun_at, mut turned, mut uses) = (vec![0.0; g.nodes], vec![0.0; g.nodes], vec![0.0; g.nodes]);
-            // ([draft], Electric step 2) what its wet bare cells leak, by node: a wet cell still in a run waits for the rebuild that
-            // makes it a node; a short fizzes
+            // what they leak, by node
             let mut leaks = vec![0.0; g.nodes];
-            let wet: Vec<(usize, f64)> = net.cells.iter().enumerate().filter(|(_, b)| MACHINES.of(self.world.block(**b)).is_some_and(|m| m.bare)).map(|(i, b)| (i, self.leak_of(*b))).filter(|t| t.1 > 0.0).collect();
             for &(i, w) in &wet {
-                match g.at[i] {
-                    At::Node(nd) => leaks[nd] += w,
-                    At::Run(_) => stale = true,
-                    At::Idle => {}
-                }
-                if w >= power::SHORT_W {
-                    self.events.push(Event::Cable { at: net.cells[i], melted: false });
+                if let At::Node(nd) = g.at[i] {
+                    leaks[nd] += w;
                 }
             }
-            net.taps = wet;
             let leak_w: f64 = leaks.iter().sum();
             // the meter's readings ([draft]): each machine's key, its W before the share, and what scales it (0 none, 1 the share, 2 the dynamos')
             let mut meter: Vec<(PileKey, f64, u8)> = Vec::new();
@@ -512,6 +551,13 @@ impl Server {
                 self.elec.metered.insert(k, w * [1.0, share, last_tf][by as usize]);
             }
             self.elec.shares.extend(works.into_iter().map(|k| (k, share as f32)));
+            // a short fizzes while current flows into it, at most `FIZZ` a network a second
+            if share > 0.0 {
+                for &(i, _) in wet.iter().filter(|t| t.1 >= power::SHORT_W).take(FIZZ) {
+                    self.events.push(Event::Cable { at: net.cells[i], melted: false });
+                }
+            }
+            net.taps = wet;
             net_shares.push(share);
             for (l, r) in self.lifts.iter_mut().zip(&rides) {
                 if *r == Some(ni) {
@@ -603,6 +649,9 @@ impl Server {
                 changed.push((b, to));
             }
         }
+        // (a cell dry `DRY_S` leaves its graph at the next build, whatever makes it)
+        let now = self.world.time;
+        self.elec.taps.retain(|_, t| now - *t < DRY_S);
         let melted = self.heat_cables(&nets, real * dt, changed);
         for &(b, to) in &tripped {
             self.world.set_block(b, to);

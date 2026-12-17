@@ -1260,3 +1260,55 @@ fn a_looked_at_machine_reads_its_watts_and_a_wet_cell_its_leak() {
     let leak = drain(l).into_iter().find_map(|m| if let ToClient::Cable { leak, .. } = m { Some(leak) } else { None });
     assert_eq!(leak, Some(engine::power::SHORT_W as f32));
 }
+
+/// [draft] (the review): a bare cell that turns wet in a run is drawn from at the step that finds it, its network's graph made
+/// again once; rain that comes and goes after does not build any graph again (the cell stays a node `DRY_S`), and the leak
+/// flows only while it rains.
+#[test]
+fn wetness_coming_and_going_builds_the_graph_once() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((1..=6).map(|x| (x, 0, 0, "bare wire")));
+    put.push((7, 0, 0, "electric lamp"));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 2.0);
+    let rain = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    let built = s.elec.builds;
+    s.force = rain;
+    wait(&mut s, 1.0);
+    assert_eq!(s.leak_at(b[3]), engine::power::LEAK_W, "drawn at the step that found it");
+    assert_eq!(s.elec.builds, built + 1, "its graph made again once");
+    for k in 0..6 {
+        s.force = if k % 2 == 0 { None } else { rain };
+        wait(&mut s, 1.0);
+        assert_eq!(s.leak_at(b[3]), if k % 2 == 0 { 0.0 } else { engine::power::LEAK_W }, "second {k}");
+    }
+    assert_eq!(s.elec.builds, built + 1, "no graph built again while the rain comes and goes");
+}
+
+/// The cost of 1,000 m of bare wire in rain (docs/perf-debt.md, [draft]): a flywheel, a lamp and ten 100 m lines of bare wire
+/// side by side, every cell wet; each step's wall time, printed. A network every cell of which is a node.
+#[test]
+fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((0..10).flat_map(|y| (1..=100).map(move |x| (x, 2 * y, 1, "bare wire"))));
+    put.extend((0..19).map(|y| (1, y, 1, "bare wire")).filter(|c| c.1 % 2 == 1));
+    put.push((0, 0, 1, "electric lamp"));
+    let b = machines_at(&mut s, &l[0], &put);
+    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    wait(&mut s, 3.0);
+    let wet = b.iter().filter(|c| s.leak_at(**c) > 0.0).count();
+    let mut each = Vec::new();
+    for _ in 0..5 {
+        for _ in 0..(TICK_HZ as usize - 1) {
+            s.tick();
+        }
+        let t = std::time::Instant::now();
+        s.tick();
+        each.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    each.sort_by(f64::total_cmp);
+    eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
+    assert!(wet > 900, "{wet}");
+}

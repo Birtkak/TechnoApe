@@ -2377,7 +2377,9 @@ Context: Electric age steps 2 and 6 (progression.md), picked by the developer 20
   face, 60 ohm (a metre-long rod's resistance to earth in fresh water of about 50 ohm m), 960 W. A wet cell is a node of its
   network's graph (`Graph::tapped`; the networks are built again when a cell turns wet in a run), its leak a demand there served
   at the network's share and booked as loss, so the cable feeding a short carries it, overloads and melts by ADR 0440's rule.
-  A short fizzes (a cable event a second). The rubber-coated `copper cable`, the thick cable and every other wire never leak:
+  A cell found wet in a run makes only its own network's graph again, at the step that finds it, and stays a node until it
+  has been dry 60 s, so rain coming and going builds nothing again. A short fizzes (a cable event a second, at most 4 a network,
+  only while current flows). The rubber-coated `copper cable`, the thick cable and every other wire never leak:
   rubber from the rubber tree is the early coat (no tarred cloth or enamel).
 - `multimeter` (item, iron plate, glass, copper wire, a rare earth magnet): only with it in hand does the look-at panel read a
   cable's `Flow`, `Loss`, `Leak` and `Warm`, and a machine's watts now of its rating (`Wire -45/60 W`; the server's
@@ -2390,6 +2392,8 @@ Context: Electric age steps 2 and 6 (progression.md), picked by the developer 20
   cable's 16 mm2 in refined copper, a fifth less loss and 20 kW (18 kW times the square root of 1.25).
 Alternatives rejected: a second readout for the meter (the look-at panel and `ToClient::Cable` carry it); salt water a dead
 short (one fresh-water figure for now).
+Known limits: wetness comes from the live weather, so a replay can leak apart from its run (the same class as the balloon's
+wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
 ## No longer holds
