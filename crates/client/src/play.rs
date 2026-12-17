@@ -1166,10 +1166,12 @@ impl App {
                     m.held = (a == "L").then(Instant::now);
                 }
             }
-            // the star telescope under the feet looked through (off-screen films: `say:/place star telescope` first)
+            // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
+            // `say:/place star telescope` first)
             "mount" => {
-                let b = self.world.block_at(self.me.pos - phys::up(&self.world, self.me.pos) * 0.5);
-                if self.world.block(b) == BLOCKS.id("star telescope") {
+                let up = phys::up(&self.world, self.me.pos);
+                let tele = BLOCKS.id("star telescope");
+                if let Some(b) = (0..4).map(|k| self.world.block_at(self.me.pos - up * (0.5 + k as f64))).find(|b| self.world.block(*b) == tele) {
                     self.mount_use(b);
                 }
             }

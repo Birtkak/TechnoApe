@@ -1242,7 +1242,9 @@ impl App {
         self.cam = (p.pos, p.fwd, up);
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
         let vp = proj * viewm;
-        let view = View::new(p.pos, frustum_planes(vp), &self.world);
+        let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
+        // (a telescope's zoom: another body drawn by her size on screen, `View::lod_dist`)
+        view.zoom = if self.run == "play" { self.zoom } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
         self.streamer.frame += 1;
@@ -2038,6 +2040,7 @@ impl App {
         // the lift ridden drawn under the rider's feet ([draft]): their height over its floor, 0.1 m up its cell
         let feet: Vec<DVec3> = self.seat.map(|(s, _)| s).into_iter().chain(self.models.figures.iter().filter(|f| f.body == cf).map(|f| p.pos + f.at)).collect();
         self.models.lifted = lifted(&self.world, &feet);
+        self.models.hidden = self.mount.map(|m| m.at);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {

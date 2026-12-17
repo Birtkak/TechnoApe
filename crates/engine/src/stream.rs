@@ -474,6 +474,10 @@ pub struct View {
     /// Per body (ADR 0022): the camera in the body's frame, and the body's frame turned into the camera's.
     /// Distances are measured in the body's frame; the frustum and the horizons in the camera's.
     at: Vec<(DVec3, DQuat)>,
+    /// The camera's frame, and how much narrower than a plain view it sees (a telescope's 2x to 64x, [draft] the
+    /// star telescope): another body's chunks split by their size on screen, `lod_dist`. 1 unless set.
+    cf: usize,
+    pub zoom: f64,
 }
 
 /// The cone from the camera that touches a body's core, so the per-chunk test has no divide.
@@ -502,7 +506,14 @@ impl View {
             let t2 = dc * dc - b.r0 * b.r0;
             Some(Horizon { u: cv / dc, plane: t2 / dc, sin: b.r0 / dc, cos: t2.sqrt() / dc })
         }).collect();
-        View { cam, planes, hz, at }
+        View { cam, planes, hz, at, cf, zoom: 1.0 }
+    }
+    /// How far chunk bounds `b` of body `body` are from the camera, for the detail it is drawn at: the distance to its
+    /// bounds, over the zoom on a body other than the camera's own (a telescope on Luna draws her as near as she
+    /// looks; the ground round the camera keeps its detail, which a zoom would ask far too much of).
+    pub fn lod_dist(&self, body: u16, b: &Bounds) -> f64 {
+        let d = ((b.c - self.cam_in(body)).length() - b.rad).max(0.0);
+        if body as usize == self.cf { d } else { d / self.zoom.max(1.0) }
     }
     /// A point of body `body` from the camera, in the camera's frame.
     fn rel(&self, body: u16, p: DVec3) -> DVec3 {
@@ -710,7 +721,7 @@ impl Streamer {
     /// Chunk `k` splits for this view: the camera is nearer than `kk` of its edges.
     fn splits(&self, world: &World, view: &View, k: &Key, kk: f64) -> bool {
         let bd = self.slots.get(k).map_or_else(|| world.bodies[k.body as usize].bounds(*k), |s| s.bounds);
-        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge()
+        k.level > 0 && view.lod_dist(k.body, &bd) < kk * k.edge()
     }
 
     /// Chunk `k` draws without its parent's cover: it has a mesh (or is empty), or it splits and all its
@@ -741,7 +752,7 @@ impl Streamer {
             return s.complete.1;
         }
         let bd = s.bounds;
-        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge();
+        let splits = k.level > 0 && view.lod_dist(k.body, &bd) < kk * k.edge();
         let done = splits
             && (0..8).all(|i| {
                 let c = k.child(i);
@@ -901,7 +912,7 @@ impl Streamer {
                 reach[b] = match known(k, i) {
                     Some(i) => {
                         let bd = &slots.slab[i as usize].bounds;
-                        k.level > 0 && (bd.c - view.cam_in(k.body)).length() - bd.rad < kk * k.edge()
+                        k.level > 0 && view.lod_dist(k.body, bd) < kk * k.edge()
                     }
                     None => self.in_band(world, *k),
                 };
@@ -924,7 +935,7 @@ impl Streamer {
             let slot = self.slots.at_mut(id);
             slot.last_seen = frame;
             let (bd, needs_job, pending, hurry) = (slot.bounds, slot.needs_job(), slot.state == State::Pending, slot.hurry());
-            let d = ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0);
+            let d = view.lod_dist(k.body, &bd);
             if k.level > 0 && d < kk * k.edge() {
                 if !draw && d >= self.opts.k * k.edge() && needs_job {
                     // split only because of the look-ahead margin: the real camera may still want this chunk itself
@@ -970,7 +981,7 @@ impl Streamer {
                     empty_leaves &= s.is_some_and(|s| {
                         s.state == State::Empty
                             && !s.needs_job()
-                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * c.edge())
+                            && !(c.level > 0 && view.lod_dist(c.body, &s.bounds) < kk * c.edge())
                     });
                     // as `all` over the children, stopping at the first that neither draws nor is out of view
                     let bounds = s.map(|s| s.bounds);
@@ -1871,6 +1882,36 @@ mod tests {
             let sl = s.slots.get(k).unwrap();
             assert!(sl.state == State::Pending && sl.inflight, "{k:?} took the dropped slot's mesh");
         }
+    }
+
+    /// [draft] the star telescope: a zoomed view splits another body's chunks as far out as she looks nearer (Luna at
+    /// 64x is drawn by her size on screen), and the camera's own body's as a plain view does.
+    #[test]
+    fn a_zoomed_view_splits_another_bodys_chunks_by_her_size_on_screen() {
+        let w = World::with_grid(768, 256, 7, None, None, 0.0, 0);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[0].spawn_point() + w.bodies[0].spawn * 1.7;
+        let plain = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let mut zoomed = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        zoomed.zoom = 64.0;
+        let (mut more, mut differ) = (0, 0);
+        for body in [0u16, 1] {
+            for level in 1..=w.bodies[body as usize].root_level {
+                for face in 0..6 {
+                    let k = Key { body, face, level, pos: IVec3::new(0, 0, (w.bodies[body as usize].layers >> (level as i32 + 5)) - 1).max(IVec3::ZERO) };
+                    let (a, b) = (s.splits(&w, &plain, &k, 4.0), s.splits(&w, &zoomed, &k, 4.0));
+                    assert!(!a || b, "{k:?}: a zoom never draws coarser");
+                    if body == 0 {
+                        differ += (a != b) as u32;
+                    } else {
+                        more += (b && !a) as u32;
+                    }
+                }
+            }
+        }
+        assert_eq!(differ, 0, "the camera's own body is split as a plain view splits it");
+        assert!(more > 0, "Luna's chunks split by her size at 64x");
     }
 
     /// A new Detail setting walks again with the camera still: a frame that only culls keeps the old detail.

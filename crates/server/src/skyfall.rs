@@ -65,13 +65,16 @@ impl Server {
 
     /// Whether a block was put within `CLEAR_M` of `p` on the home: a chunk's edits are looked through only when one of
     /// its cells lies within `CLEAR_M` and `CHUNK_REACH` (every other cell of its is within that of it).
-    /// shortcut: a put block is any edit to a solid block, a past crater's ejecta too; a fall is rare, so the edited
-    /// chunks are walked when one comes rather than kept up as edits come in.
+    /// A put block is one a recipe or a work makes (planks, bricks, glass, machines): a crater's ejecta and the ground
+    /// moved by hand are not. shortcut: a base of dug ground and laid stone alone is not seen; a fall is rare, so the
+    /// edited chunks are walked when one comes rather than kept up as edits come in.
     fn built_near(&self, p: DVec3) -> bool {
         let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: 0, face, pos });
+        // (a block a recipe or a work makes: the ground's own kinds, a crater's rock, rubble and iron, are not)
+        let made = |v: u16| BLOCKS.solid(v) && (engine::recipes::RECIPES.making(v).is_some() || engine::recipes::RECIPES.work_making(v).is_some());
         (self.world.edits.iter().filter(|(k, _)| k.body == 0)).any(|(k, m)| {
             m.keys().next().is_some_and(|q| at(k.face, *q).distance(p) <= mf::CLEAR_M + CHUNK_REACH)
-                && m.iter().any(|(q, &v)| BLOCKS.solid(v) && at(k.face, *q).distance(p) <= mf::CLEAR_M)
+                && m.iter().any(|(q, &v)| made(v) && at(k.face, *q).distance(p) <= mf::CLEAR_M)
         })
     }
 

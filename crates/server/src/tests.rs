@@ -8622,8 +8622,8 @@ fn a_slow_wind_sea_never_holds_the_tick() {
 #[test]
 fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() {
     use engine::meteorites as mf;
-    // the world up to the fall's coming, with a block built at `built` first: where it will strike
-    let fall = |built: Option<Block>| {
+    // the world up to the fall's coming, with a block put at `built` first: where it will strike
+    let fall = |built: Option<(Block, &str)>| {
         let (mut s, links) = server_with(2);
         let (pole, _) = on_land(&s);
         for (k, l) in links.iter().enumerate() {
@@ -8642,8 +8642,8 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
         let far = b.stand_point(-first.dir);
         links[0].send(ToServer::Move { pos: far.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
         links[1].send(ToServer::Move { pos: b.stand_point(first.dir).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-        if let Some(at) = built {
-            s.world.set_block(at, BLOCKS.id("planks"));
+        if let Some((at, block)) = built {
+            s.world.set_block(at, BLOCKS.id(block));
         }
         // the clock to half a second before it
         s.tick0 = ((first.t - 0.5) * TICK_HZ).round() as u64 - s.tick;
@@ -8658,7 +8658,9 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     };
     // a block built where it would strike (any built block is a base): it strikes elsewhere, clear of it
     let (_, _, was) = fall(None);
-    let (mut s, links, hit) = fall(Some(was));
+    // (a block no one makes, as a crater's ejecta lay, is no base: it strikes there all the same)
+    assert_eq!(fall(Some((was, "stone"))).2, was, "a stone put counted as a base");
+    let (mut s, links, hit) = fall(Some((was, "planks")));
     let at = s.world.block_centre(hit);
     assert!(at.distance(s.world.block_centre(was)) > mf::CLEAR_M, "it fell {} m from a built block", at.distance(s.world.block_centre(was)));
     let c0 = s.world.bodies[0].centre;
