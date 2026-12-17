@@ -212,6 +212,7 @@ impl Server {
                 watch: None,
                 look: None,
                 told_cable: None,
+                told_gauge: None,
                 screen: None,
                 slots: items::ape(),
                 water: 0,
@@ -798,6 +799,7 @@ impl Server {
         changed.extend(forming);
         lap.mark("falls");
         self.boilers(&mut changed);
+        self.fabs(&mut changed);
         lap.mark("boilers");
         self.rails(&mut changed);
         lap.mark("rails");
@@ -805,6 +807,7 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.power(&mut changed);
+        self.cooling();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");

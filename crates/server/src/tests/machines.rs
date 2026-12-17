@@ -2117,7 +2117,8 @@ fn a_cart_taken_turned_under_or_left_for_a_chair() {
 }
 
 /// ADR 0402: a boiler turns a dynamo, whose cable lights a lamp and, through a step gear, runs a vacuum pump that empties a tube; the dynamo
-/// loads its shaft only while something wants its power, the pump is told working, and with the fire's line cut the lamp goes out.
+/// loads its shaft only while something wants its power, the pump is told working, and with the fire's line cut the lamp goes out. (The
+/// pump pumps down to 1 Pa before it seals a tube, [draft]: `cooling`.)
 #[test]
 fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     let (mut s, l) = server_with(1);
@@ -2141,7 +2142,7 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     wait(&mut s, 5.0);
     assert!(s.shaft_speed(at(2)) < free && s.shaft_ledger().used > 0.0, "it loads its shaft");
     assert!(drain(&l[0]).into_iter().any(|m| matches!(&m, ToClient::Turning(v) if v.iter().any(|t| t.0 == at(4) && t.1 > 0))), "the pump is told working");
-    wait(&mut s, 25.0);
+    wait(&mut s, 200.0);
     let f = s.furnaces.get(&key(at(4))).cloned().unwrap_or_default();
     assert_eq!((count(&f.slots, "vacuum tube"), count(&f.slots, "open tube")), (2, 0), "{f:?}");
     wait(&mut s, 2.0);
@@ -2161,7 +2162,7 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     s.note_power(&lamp);
     wait(&mut s, 4.0);
     assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp lit"));
-    assert_eq!(s.elec.share(key(at(3))), 1.0);
+    assert_eq!(s.cool.drawn.get(&key(at(3))).copied(), Some(1.0));
     let cut = [(at(1), AIR)];
     s.world.set_block(at(1), AIR);
     s.note_shafts(&cut);

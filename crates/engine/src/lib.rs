@@ -27,6 +27,7 @@ pub mod belt;
 pub mod boiler;
 pub mod caves;
 pub mod clutter;
+pub mod cooling;
 pub mod crash;
 pub mod watchdog;
 pub mod cut;

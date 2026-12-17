@@ -74,6 +74,7 @@ impl Server {
     /// first); a stale tank is dropped.
     pub(super) fn restore_works(&mut self, edits: &[(Block, u16)], works: &crate::save::Works) {
         self.note_instruments(edits);
+        self.note_fabs(edits);
         self.ins.taken = works.0.iter().copied().collect();
         self.ins.tanks = works.1.iter().copied().filter(|(k, _)| self.ins.at.get(k).is_some_and(|m| is_liquefier(*m))).collect();
     }

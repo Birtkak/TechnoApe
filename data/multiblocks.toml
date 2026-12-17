@@ -73,3 +73,19 @@ guide = [
 [multiblock.key]
 H = { placed = "arc furnace interface", formed = "arc furnace" }
 C = { placed = "bus casing", formed = "arc furnace wall" }
+
+# The cooling tower ([draft], progression.md Electric step 9; ADR 0506): 26 slats behind and over its interface, as the boiler's casings.
+# Formed, its heart is a tank of the pipes' water: warm water piped in from a machine's loop is cooled by the draught, a share boiled off
+# into the sky (the rain's water); a pump must keep it topped up.
+[[multiblock]]
+name = "cooling tower"
+heart = "H"
+layers = ["SSS HSS SSS", "SSS SSS SSS", "SSS SSS SSS"]
+guide = [
+    "Run a pipe from the machines' water loop into its interface: warm water is cooled to the air's heat, and steam goes up into the sky.",
+    "It boils off about a bucket for every 2 MJ it sheds, so keep a pump on the line to top it up from a lake.",
+]
+
+[multiblock.key]
+H = { placed = "cooling tower interface", formed = "cooling tower" }
+S = { placed = "tower slat", formed = "tower wall" }

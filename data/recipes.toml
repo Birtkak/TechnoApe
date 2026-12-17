@@ -2912,3 +2912,31 @@ top = 1200
 rise = 40
 fall = 10
 powered = true
+
+# Cooling, vacuum and the clean room ([draft], progression.md Electric steps 9 and 10). At a workbench.
+# The radiator: copper plate folded into fins round a copper pipe.
+[[recipe]]
+name = "radiator"
+grid = ["PPP", "CCC", "PPP"]
+key = { P = "copper plate", C = "copper pipe" }
+out = ["radiator", 1]
+
+# The cooling tower's slats: cut stone on a steel frame; its interface: a steel basin with a copper pipe in and a gauge.
+[[recipe]]
+name = "tower slat"
+grid = ["SBS"]
+key = { S = "steel plate", B = "cut block" }
+out = ["tower slat", 4]
+
+[[recipe]]
+name = "cooling tower interface"
+grid = [" G ", "SCS", "SSS"]
+key = { G = "pressure gauge", S = "steel plate", C = "copper pipe" }
+out = ["cooling tower interface", 1]
+
+# The air filter: a motor's fan behind a pleated mat of fibre in an aluminium frame.
+[[recipe]]
+name = "air filter"
+grid = ["AFA", "AMA", "AWA"]
+key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", W = "copper wire" }
+out = ["air filter", 1]

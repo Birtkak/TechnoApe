@@ -349,3 +349,10 @@ block = "arc furnace wall"
 kind = "wire"
 copper = 600.0
 carries = 300000.0
+
+# The air filter ([draft], the clean room): a fan through a fibre filter, always drawing on its network; 300 W (taste default: a fan
+# filter unit's).
+[[machine]]
+block = "air filter"
+kind = "use"
+watts = 300.0

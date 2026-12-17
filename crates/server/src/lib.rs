@@ -48,6 +48,7 @@ mod pipes;
 mod carts;
 mod drills;
 mod instruments;
+mod cooling;
 mod lifts;
 mod balloons;
 mod chutes;
@@ -351,6 +352,8 @@ struct Client {
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
     told_cable: Option<(f32, f32, f32, u8, f32)>,
+    /// A machine's reading it was last sent of its look (`ToClient::Gauge`, [draft]).
+    told_gauge: Option<engine::cooling::Gauge>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
@@ -674,6 +677,8 @@ pub struct Server {
     /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
     /// liquefiers' tanks kept beside the save as `<save>.works`.
     ins: instruments::Instruments,
+    /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
+    cool: cooling::Cooling,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,

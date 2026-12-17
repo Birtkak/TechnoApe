@@ -1779,6 +1779,10 @@ Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
   on any wall reaches the heart; no separate port block. As every pair of electric blocks side by side is joined (`power::networks`), a lamp
   or machine against a wall is on the heart's network too, and the walls join the networks that touch them; a cable-only port would need a
   rule of its own in the network build, left until it matters in play. Items go in and out at the interface's window.
+- **Their casing** (the cooling loop's waste heat, `server::cooling`): a formed multiblock's casing is all its cells, each a casing's heat
+  capacity and air, and water on any outer face of any cell cools it. So the smelter's 50 kW of waste over 24 cells holds some 35 C over
+  the air and runs without water, and the arc furnace's 10 kW over 18 never slows; the cooling test's hot machine is now the electrolyser.
+  A taste call open: whether the big pots should want the cooling loop instead (a smaller share of their cells as casing).
 Alternatives rejected: a welded steel pipe (a third pipe kind and model, no source past 23 bar yet); a cryolite item (no fluorine source in
 the ground; the bath is taken as part of the built pot); a precision gearbox (another model; the steel shaft shows the gain).
 Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
@@ -2392,6 +2396,46 @@ boil off when warm, for cold and for the Space age's oxidiser. Decision:
 - The journal's `liquid oxygen` entry in the Space age is pointed at by rocket propellant.
 Alternatives rejected: liquids taken from the coarse air grid (it keeps no gases by kind); a fixed boil-off clock (not by heat).
 Open: pipes carry no cryogenic fluid; a poured liquid does not boil; no quench yet; liquid argon has no use yet.
+
+### Cooling, vacuum and the clean room [0513, 2026-12-17]
+Context: progression.md's Electric steps 9 and 10 (the developer's picks, 2026-12-17); late machines are multiblocks, the chip fab one block
+with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`, `server::cooling`; ids 1500 to 1515):
+- **Casing heat.** Every `use` machine at work wastes half its draw (`WASTE`) into its casing (25 kJ/K, a play time: the arc furnace
+  hot in minutes); the casing gives 60 W/K to the air (natural convection off a cubic metre) and 300 W/K to water in a pipe or tank on
+  each face (a water jacket), the water's heat booked in the pipes' own (units x C). Past 60 C it slows, to nothing at 120 C (a
+  cut-out); a slowed machine draws less, so it settles: the arc furnace (10 kW waste) near 90 C at some half speed, the crystal puller
+  short of the 98 % its melt needs; the chip fab and smaller ones stay cool. Not saved: a load starts casings at the air's heat.
+- **The loop.** Still water stirs its heat along joined cells (`Pipes::mix`, a quarter of the difference a second: a thermosiphon),
+  only on the networks holding a radiator, a tower or a cell a casing warms (a boiler's line keeps its heat where it was). Heat and
+  boiled water short of a whole unit are carried to the next second (`cooling::whole`), so a jacket a few degrees warm still cools.
+  A `radiator` (1500) is a pipe cell whose fins give 1/8 of its water's heat over the air's a second, sixteen times a bare pipe's play
+  rule (ADR 0445). The `cooling tower` (multiblock, 3 x 3 x 3 of `tower slat` round its `cooling tower interface`, 1501 to 1510) forms
+  a tank of the pipes' water that sheds up to 100 kW by boiling water off at the real ratio (2.26 MJ a kg over 4.19 kJ/kg K: 1 kg cools
+  540 kg by a degree); the boiled water goes into the sky's (`vapour`), so the tower is fed by a pump. It plumes while its water is 30 C
+  or more (the client, from the pipes it is told).
+- **Vacuum.** The `vacuum pump` holds a pressure: pumped toward 0.1 Pa (a two-stage rotary vane's floor) at 0.08/s of its share
+  (air to 1 Pa in some 2.5 minutes), leaking back 1/600 a second when stopped; the air's start is the body's whole air's pressure. It
+  seals tubes only under 1 Pa; a `crystal puller` needs 2 kPa and a `chip fab` 1 Pa from a pump on a face (of its body, for the fab),
+  and draws nothing waiting; a pump draws while a machine beside it has work.
+- **The clean room** is a free-form sealed room, not a multiblock: a clean room is the building round the fab, its size the player's,
+  and a pattern cannot hold air cells. Every 5 s (each fab in its own second of the five, by its cell) the air cells the fab's faces
+  open on are filled deep first (non-solid blocks pass) to 4096, and 16 cells from the fab on any axis; more, further or off the face,
+  and it is open, found in a few dozen cells. Particles of 0.5 um a m3: the open air's ISO 9 (3.52e7) times the smog over the sky (1 + its optical depth), plus
+  the near air's smoke (7e16 a kg); shut, 0.3 of that; each `air filter` (1511, 300 W, on the room's face) cleans 64 m3 to 1e-4 of it
+  (HEPA). Good chips are 1/(1 + n/1e6) of the work (Murphy's yield): 3 % in the open, 9 % shut, over 99 % filtered (ISO 5).
+- **The chip fab** (845, now turned to face its placer, twins 1513 to 1515) stands in 63 `chip fab body` cells (1512: solid, drawn by
+  the fab's model), 4 deep, one to its left and two to its right, 4 high; placed where any cell is off its face,
+  over the top or under the floor, not air, wet, or holds a player, an animal or something lying or moving, it comes back out as an
+  item. Any cell of it gone, by a dig, an area dig, lava or a meteor, takes it all and pays exactly one fab where it stood (a dig of its
+  cells pays nothing itself). A fab on a body not loaded waits for it, as a furnace does.
+- The look-at panel reads it (`ToClient::Gauge` after `ToServer::Look`, protocol 0x7A_001B): `Heat`, `Speed` while slowed, `Vacuum`,
+  and a fab's `Air ISO n` and `Good n%`.
+Alternatives rejected: a separate vacuum gauge block (the pump carries its gauge; the panel reads it); a clean-room multiblock
+(above); real radiator conductances (the pipes' own play rule already sheds more than a real finned panel).
+Open: models and paintings are Claude's drafts; the rest of the chip fab's body is not a use target (aim at the fab's own cell);
+the tower's plume is the client's guess from the water's heat, not the server's boiling; heat and vacuum are not saved (a load
+starts casings at the air's heat and pumps at its pressure), and the fab's air reads the live weather's smog, so a replay holds only
+with the same weather.
 
 ### Bare wire leaks, the multimeter reads, refined copper conducts [0512, 2026-12-17]
 Context: Electric age steps 2 and 6 (progression.md), picked by the developer 2026-12-17. Decision:

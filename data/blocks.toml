@@ -5514,6 +5514,7 @@ id = 845
 name = "chip fab"
 window = "crucible"
 model = "chip fab"
+turns = [1513, 1514, 1515]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -6380,4 +6381,103 @@ loose = true
 sound = "metal"
 colour = [0.34, 0.34, 0.36]
 colour2 = [0.90, 0.55, 0.20]
+pattern = "plain"
+
+# Cooling, vacuum and the clean room (progression.md, Electric steps 9 and 10; [draft], `server::cooling`). Ids 1500 to 1599.
+# The radiator: a copper pipe through a stack of fins, a pipe cell of the water's network whose fins give its water's heat to the air.
+[[block]]
+id = 1500
+name = "radiator"
+tip = ["A pipe in copper fins: cools the water in a loop", "Put it in the line from a hot machine"]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.48, 0.32]
+colour2 = [0.42, 0.30, 0.22]
+pattern = "rings"
+metal = 0.7
+
+# The cooling tower (data/multiblocks.toml): its interface, which carries the tower, and its formed heart, a tank of the pipes' water
+# whose water the draught through the tower cools by boiling some of it off into the sky.
+[[block]]
+id = 1501
+name = "cooling tower interface"
+model = "cooling tower interface"
+turns = [1502, 1503, 1504]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.62, 0.60]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 1505
+name = "cooling tower"
+model = "cooling tower"
+drops = "cooling tower interface"
+alike = "cooling tower"
+turns = [1506, 1507, 1508]
+tip = ["Cools a water loop by boiling some of it into the sky", "Feed it by pipe; it uses up water"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.62, 0.60]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+# The tower's shell: concrete-grey slats, laid as a casing is and formed into the tower's wall.
+[[block]]
+id = 1509
+name = "tower slat"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.66, 0.66, 0.63]
+colour2 = [0.48, 0.48, 0.46]
+pattern = "planks"
+
+[[block]]
+id = 1510
+name = "tower wall"
+drops = "tower slat"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.66, 0.66, 0.63]
+colour2 = [0.48, 0.48, 0.46]
+pattern = "planks"
+
+# The air filter: a fan behind a pleated fibre filter (HEPA's way); powered, it keeps the sealed room it stands in clean.
+[[block]]
+id = 1511
+name = "air filter"
+tip = ["Cleans the air of a sealed room: 64 m3 each", "300 W by wire"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.86, 0.86, 0.84]
+colour2 = [0.55, 0.57, 0.60]
+pattern = "frame"
+metal = 0.3
+
+# The chip fab's body (ADR 0506 amended): the 63 cells its 4 x 4 x 4 model stands in, solid so it is walked against as it is
+# drawn, unseen (a speck of a model inside the fab's: the fab's model draws them); dug, the fab comes away whole. Set and taken by the
+# server, never placed.
+[[block]]
+id = 1512
+name = "chip fab body"
+drops = "chip fab"
+model = "chip fab body"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.81, 0.82]
 pattern = "plain"
