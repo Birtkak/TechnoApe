@@ -214,7 +214,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `solar panel`, `solar tracker`, `electric flywheel`, `electric lamp`, `copper cable` (and the `thick cable` and `bus bar`, which carry more); put them face to face (or joined by
   cable) and they are one network: the lamp lights full with nearly all of its 60 W, dim from about a fifth (ADR 0442), from the panels by day and the
   flywheel by night. A cable looked at reads what it carries of its limit and what it loses, and warming or smoking when hot
-  (`Carries 2100 of 3600 W by wire, loses 84 W, `; ADR 0443); a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). In the bloomery:
+  (`Carries 2100 of 3600 W by wire, loses 84 W, `; ADR 0443); a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
+  `compute box` on a network lights while it has power (50 W, the box 30 W); a right click opens its panel: made, drawn and their
+  balance, the batteries and the time to empty or full, the five biggest users and sources, and ten minutes of made and drawn,
+  once a second; Back or Esc closes it ([draft]). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
   ingots a rare earth magnet; mare regolith helium-3.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,

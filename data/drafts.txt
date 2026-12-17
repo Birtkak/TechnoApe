@@ -1181,3 +1181,7 @@ data/models/steel bucket of water 2.toml
 data/models/steel bucket of water 2.png
 data/models/steel bucket of water 3.toml
 data/models/steel bucket of water 3.png
+data/models/screen.toml
+data/models/screen.png
+data/models/screen lit.toml
+data/models/screen lit.png

@@ -2185,6 +2185,26 @@ Optional pages, off the main path; amounts for play (0490). Defaults (taste):
 Open: the switch and breaker are cubes that do not turn to a wall; the heater's warmth reaches the room only through the near
 gas, which follows players (`KEEP`, 40 m).
 
+### The Compute Box's screen: the base's power on a panel [draft, 2026-12-18]
+Context: the developer wants to see the base's power use from a screen on the Compute Box. Decision:
+- `screen` (block 859; `screen lit` 860 while its network gives power) is a `use` row of 50 W with `lit`, and the `compute box`
+  is now a `use` row of 30 W (data/power.toml): a screen touching the box is one network node with it. Crafted at the
+  workbench `["SGS", "SBS", "SWS"]`: steel plate, a glass pane, a circuit board, copper wire. Its block's `window = "screen"`.
+- Each power step keeps a `power::Reading` per network (`server::power`): made and drawn (the machines' use and the cables'
+  loss) at the last sub-step, W; its stores' energy, room and what goes into them (out: less than 0); the five biggest users
+  and sources by block name, summed over machines of one name (`power::top`; a dynamo's power at the share asked, a panel's
+  at its last look). Each screen keeps its own history, a sample of made and drawn every 5 s, the last 120 (ten minutes).
+- A right click on a screen opens its panel: `ToClient::Screen { at, open, reading }` (PROTOCOL 0x7A_0018), `open` on the
+  reply to the `Use`, then once a second while the player is within reach; the client's `Menu::Screen` draws the sections
+  in the F3 overlay's glass style (`hud::screen`), Back or Esc closes it (`ToServer::Close`). A reading is refused in words:
+  dark (no power), no Compute Box touching it, or no step yet.
+- The electric heater far from every player (past the near gas's `KEEP`) draws its 2 kW and is told working as near; its
+  heat goes nowhere there, as a fire's breath far off, since the near gas keeps no cells far from players.
+Alternatives rejected: a screen that reads every network of the base (needs a notion of "the base"); the history in the
+network (it is built again on every edit, the history would be lost).
+Open: the screen does not turn to face its placer; the panel's history is lost when the screen is moved or the server
+restarts (not saved).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

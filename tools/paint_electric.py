@@ -847,10 +847,50 @@ def lift():
     return m.write("hematite", "a lift's checker plate floor with low rails, a gate bar and a call box on a post")
 
 
+def screen(lit):
+    """The Compute Box's screen ([draft]): a calm riveted casing on a short steel neck and foot, a hatch frame round a glass panel on its
+    front; `lit` the panel glows green with two traces across it (made and drawn) and lights the room a little, dark it is black glass. A
+    lamp under the panel, a cable gland behind."""
+    m = Parts("screen" + (" lit" if lit else ""), w=256)
+    steel = lambda key, base=None: metal(("screen", key), ramp="steel", base=base)
+    m.box((8, 0, 10), (16, 2, 14), steel("foot", 3.4))
+    m.box((14, 1.9, 15), (4, 6, 4), steel("neck", 4.2))
+    m.box((2, 7.8, 12), (28, 21, 9), casing)
+    m.box((3, 8.8, 11.2), (26, 19, 1), hatch)
+
+    def panel(face, x, y, w, h):
+        if not lit:
+            return pc.R("glint", 5.6) if (x, y) == (1, 1) else pc.R("coal lump", 0.8)
+        made = h // 3 + round(2 * math.sin(x / 3.0))
+        drawn = h // 2 + 2 + round(1.5 * math.sin(x / 2.2 + 1.0))
+        if y == made:
+            return pc.R("glaze green", 6.8)
+        if y == drawn:
+            return pc.R("gold nugget", 6.2)
+        return pc.R("glaze green", 1.6 + (0.5 if y % 4 == 0 else 0.0))
+    m.box((5, 12, 10.6), (22, 14, 1), panel)
+    lamp(m, 24, 9.2, 10.8, "glaze green" if lit else "coal lump", 5.6 if lit else 1.0, ("screen lamp", lit))
+    m.box((5, 9.6, 10.9), (8, 1, 1), metal("screen plate", ramp="gold nugget", base=4.6))
+    m.box((14, 10, 22.6), (4, 4, 2), metal("screen gland", ramp="bronze"))
+    glow = """
+[[point]]
+name = "face"
+part = "body"
+at = [4.0, 4.0, 2.0]
+
+[[state]]
+name = "placed"
+light = { point = "face", colour = "lamp", strength = 0.25 }
+"""
+    return m.write("copper", "a screen on a steel neck: a riveted casing, a hatch frame round a glass panel" + (", glowing with two traces" if lit else ", dark"),
+                   more=glow if lit else "")
+
+
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge, arc_furnace,
           crystal_puller, chip_fab, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch,
-          lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift]
+          lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
+          lambda: screen(False), lambda: screen(True)]
 
 
 def check(names):

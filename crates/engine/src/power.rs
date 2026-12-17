@@ -10,7 +10,7 @@
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::{Block, World};
 use glam::{DVec3, IVec3};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -34,6 +34,49 @@ pub enum Kind {
 pub const VOLTS: f64 = 240.0;
 /// Copper's resistivity, ohm m.
 const COPPER: f64 = 1.72e-8;
+
+/// A network's power as a screen shows it ([draft], `ToClient::Screen`): made and drawn now (the machines' use and the cables'
+/// loss), W; its stores' energy and room, J, and what goes into them now, W (out of them, less than 0); the biggest users and
+/// sources by machine name (how many, W), at most `TOP` each; and the made and drawn of the last `HISTORY` samples, oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    pub made: f32,
+    pub drawn: f32,
+    pub stored: f32,
+    pub capacity: f32,
+    pub charging: f32,
+    pub users: Vec<(String, u16, f32)>,
+    pub sources: Vec<(String, u16, f32)>,
+    pub history: Vec<(f32, f32)>,
+}
+
+/// How many users and sources a reading names, how many samples its history keeps, and the seconds between two.
+pub const TOP: usize = 5;
+pub const HISTORY: usize = 120;
+pub const SAMPLE_S: u64 = 5;
+
+impl Reading {
+    /// Whether a reading off the wire is one a server makes: every number finite, the lists within their bounds.
+    pub fn fits(&self) -> bool {
+        let fin = |x: &f32| x.is_finite();
+        let list = |v: &Vec<(String, u16, f32)>| v.len() <= TOP && v.iter().all(|(n, _, w)| n.len() <= 64 && fin(w));
+        [self.made, self.drawn, self.stored, self.capacity, self.charging].iter().all(fin) && list(&self.users) && list(&self.sources) && self.history.len() <= HISTORY && self.history.iter().all(|(a, b)| fin(a) && fin(b))
+    }
+}
+
+/// The `TOP` biggest of `each` (a machine's block name and its W), summed by name: (name, how many, W), the biggest first, none of 0 W.
+pub fn top(each: &[(String, f64)]) -> Vec<(String, u16, f32)> {
+    let mut by: Vec<(String, u16, f64)> = Vec::new();
+    for (n, w) in each {
+        match by.iter_mut().find(|b| &b.0 == n) {
+            Some(b) => (b.1, b.2) = (b.1.saturating_add(1), b.2 + w),
+            None => by.push((n.clone(), 1, *w)),
+        }
+    }
+    by.retain(|b| b.2 > 0.0);
+    by.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+    by.into_iter().take(TOP).map(|(n, k, w)| (n, k, w as f32)).collect()
+}
 
 /// What a `use` does with its power beside drawing it ([draft]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -597,6 +640,22 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         BLOCKS.id(n)
+    }
+
+    /// [draft] A screen's lists: summed by name, the biggest first, none of 0 W, at most `TOP`; a reading off the wire with a
+    /// list too long or a number not finite is refused.
+    #[test]
+    fn a_reading_names_the_biggest_by_name_and_refuses_odd_ones() {
+        let each: Vec<(String, f64)> = [("lamp", 60.0), ("heater", 2000.0), ("lamp", 60.0), ("fan", 0.0), ("a", 1.0), ("b", 2.0), ("c", 3.0), ("d", 4.0)].iter().map(|(n, w)| (n.to_string(), *w)).collect();
+        let t = top(&each);
+        assert_eq!(t[..2], [("heater".to_string(), 1, 2000.0), ("lamp".to_string(), 2, 120.0)]);
+        assert_eq!(t.len(), TOP);
+        assert!(!t.iter().any(|x| x.0 == "fan"));
+        let r = Reading { users: t.clone(), ..Reading::default() };
+        assert!(r.fits());
+        let long = Reading { users: [t.clone(), t].concat(), ..Reading::default() };
+        assert!(!long.fits());
+        assert!(!Reading { made: f32::NAN, ..Reading::default() }.fits());
     }
 
     /// The shipped rows: two panels (one tracking), the flywheel, the lamp and its lit block, the cable.

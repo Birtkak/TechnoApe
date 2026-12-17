@@ -212,6 +212,7 @@ impl Server {
                 watch: None,
                 look: None,
                 told_cable: None,
+                screen: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -795,6 +796,7 @@ impl Server {
         self.note_power(&changed);
         self.power(&mut changed);
         self.tell_cables();
+        self.tell_screens();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_shafts(&changed);

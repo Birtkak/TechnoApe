@@ -2171,6 +2171,13 @@ grid = ["SPS", "CWC"]
 key = { S = "steel plate", P = "plastic", C = "copper cable", W = "copper wire" }
 out = ["circuit breaker", 1]
 
+# The screen ([draft]): a glass pane over a circuit board in a steel plate case, copper wire to it.
+[[recipe]]
+name = "screen"
+grid = ["SGS", "SBS", "SWS"]
+key = { S = "steel plate", G = "glass pane", B = "circuit board", W = "copper wire" }
+out = ["screen", 1]
+
 [[recipe]]
 name = "electric heater"
 grid = ["SWS", "WWW", "SWS"]
