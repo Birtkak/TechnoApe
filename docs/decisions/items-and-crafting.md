@@ -2018,6 +2018,32 @@ sit between copper's and iron's with nothing of its own. Defaults (taste):
 - Seen worn as copper's plates are, in wrought iron's dark grey and steel's light one; their item models are copper's in the metal.
 Not built: a journal entry of their own (copper's stands for armour).
 
+### The Electric age's materials and machines, from the first grid to the Compute Box [draft, 2026-12-17]
+The developer's call: the age ends at the Compute Box, made of parts (0482); the chain below is data only
+(`docs/plans/electric-age.md` B). Each machine is a `driven` furnace with a `use` row (the vacuum pump's pattern), so it works at
+its network's share. Blocks 840 to 846. Defaults (taste unless real is said):
+- By wire: crusher, sawmill, trip hammer, wire drawer draw 180 W (their shaft's 150 W through an 85 % motor).
+- `lead-acid battery`: a `store` of 1.04e7 J (real: four 12 V 60 Ah car batteries) at 3000 W; lead plates (trip hammer), glass,
+  wire and `sulfuric acid` (2 crushed galena over a water bucket at 800 C, any closed fire; shortcut: the roasted lead is lost).
+- Ore line: `ore washer` (500 W) 2 crushed ore into 3 `<metal> concentrate`, `centrifuge` (1500 W) 1 into 2; a concentrate
+  smelts as a crushed ore. One concentrate a metal (copper, tin, iron, lead), not one a mineral.
+- Aluminium (real route, light): `bauxite` crushed, `alumina` leached in the ore washer (shortcut: no caustic liquor), the
+  electrolyser at 960 C on coke (Hall-Heroult) to 4 `aluminium ingot`; `aluminium plate` by the trip hammer. The plan's
+  `aluminium` is the item `aluminium ingot`, as every metal's.
+- `plastic`: Bakelite, 1 plank and 2 coal lumps at 160 C in any fire (real: phenol of coal tar, formaldehyde of wood spirit).
+- Silicon: `quartz` crushed from quartzite and quartz-veined rock rubble (gold quartz rubble gives `gold nugget`s, so gold is
+  found by the crusher); `arc furnace` (20 kW) 25 quartz and 16 coke to 1 `silicon` (the existing item, 12.5 kmol); `crystal
+  puller` (8 kW) 1 silicon to 4 `silicon boule`s of 80 kg; the sawmill a boule to 64 `silicon wafer`s; `chip fab` (3 kW) a
+  wafer and a gold nugget (bond wires) to 16 `chip`s. The arc furnace and the puller are driven until electric heat (plan A).
+  A steel boiler's generator alone runs the arc at an eighth: a silicon in 8 minutes.
+- The Compute Box: `circuit board` (copper wire on plastic), `memory` (3 chips, solder, a board), `aluminium case` (8 plates),
+  and `compute box` (2 chips, memory, 2 wire, a board, the case) at a workbench: a block (846, no window) and an item.
+- Journal: an `electric` page each for the battery, washer, centrifuge, aluminium, plastic, quartz, arc furnace, crystal puller,
+  chip fab, the parts and the Compute Box; the main path runs from the lamp through the battery to the Compute Box.
+- Their item models and the blocks' textures are drafts (`tools/paint_electric_items.py`, `tools/paint_textures.py`); the
+  machines' models come from the models part.
+Open: the energy each work books is real (arc, electrolyser) but its seconds are play's; the developer's play-test sets the pace.
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
