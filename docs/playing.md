@@ -217,13 +217,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`Carries 2100 of 3600 W by wire, loses 84 W, `; ADR 0443); a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
   `compute box` on a network lights while it has power (50 W, the box 30 W); a right click opens its panel: made, drawn and their
   balance, the batteries and the time to empty or full, the five biggest users and sources, and ten minutes of made and drawn,
-  once a second; Back or Esc closes it ([draft]). A `weather station` (5 W) read with a right click shows the live air where it
+  once a second; Back or Esc closes it ([draft]). A `weather station` (5 W; dark without power) read with a right click shows the live air where it
   stands: heat, pressure, wind, rain now and over the last hour, smog, and a forecast from three hours of its glass (falling 1 hPa: rain
   likely); on a network with a screen and Compute Box its rows show on the screen's panel too. A `drill head` on a turning shaft bores a
   cased well straight down (about a metre a second and a half, to 512 m or rock of 250 C); swapped for a `well head` with water piped to
-  any face, the rock's heat boils it and turns its shaft as an engine (full, 300 kW of heat and a steel boiler's shaft, at 250 C rock,
-  none under 100 C); the rock it draws from cools for good, fading over in-game days, and its right click reads depth, rock, heat drawn
-  and the half-life left. An `air liquefier` (20 kW) takes the planet's own air into liquid nitrogen, oxygen and argon by the mix,
+  any face, the rock's heat boils it and turns its shaft as an engine (a steel boiler's shaft at 250 C rock, none under 100 C); it
+  draws only the heat its shaft's work costs (100 W of heat a watt of shaft), the rock it draws from cools and the rock around warms
+  it back over some two weeks of days, and its right click reads depth, rock, heat drawn and the half-life left. An `air liquefier` (20 kW) takes the planet's own air into liquid nitrogen, oxygen and argon by the mix,
   0.2 m3 a minute; a right click with an empty bucket fills it from its fullest tank, otherwise its panel; such a bucket boils off
   in the warm (about 0.7 of a day), in a `fridge` it keeps the fridge cold with no power ([draft]). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron

@@ -2250,15 +2250,20 @@ Decision:
   1.5 s straight down through solid rock, to 512 m or rock at 250 C. `well head` (1203, turned twin 1205) set on the bore is a
   shaft engine like the steel boiler (8000 N m at 1.5 rad/s, ADR 0441's steam share): its steam is the heat it draws over the
   full 300 kW, the water piped to any face (91 units a second at full, as the boiler).
-- The heat it draws: `instruments::draw`, none at 100 C rock, the full 300 kW from 250 C, straight between. The rock is an 8 m
+- The heat it can give: `instruments::draw`, none at 100 C rock, the full 300 kW from 250 C, straight between; that sets its steam,
+  so its shaft's torque. The heat it draws is only what its shaft's work costs at the steel boiler's rate (300 kW of heat for its
+  best 3 kW of shaft, the engine's torque times speed over 4; `Shafts::put`, its line's work shared among its engines): with nothing
+  on its shaft it draws its friction's few kW, a dynamo on 151 W of shaft some 15 kW. The rock is an 8 m
   cube at the bore's foot whose heat capacity is the stone's (data/thermal.toml) over `interior::LIGHT`; every joule drawn is
   kept in `taken` per cube and the rock is its rest heat less taken over that capacity: heat conserved. Under 250 C the draw
-  halves in about 4.7 in-game days, more above (the flat part first). Taken is saved beside the world (`<save>.works`), the
-  smallest store: one f64 per worked cube.
+  halves in about 4.7 in-game days at full draw, more above (the flat part first). Taken is saved beside the world
+  (`<save>.works`), the smallest store: one f64 per worked cube.
+- The rock around warms a worked cube back by conduction, once a second: the cube as a sphere of its volume in rock without end
+  (4 pi k r, the rock class's 2.0 W/(m K) of data/thermal.toml, basalt and granite's range), sped by `HEAT_PACE` as every block's
+  heat. Left alone, a cube gets half its loss back in about 12.7 in-game days.
 Alternatives rejected: a well that warms the world's live heat field (blocks off the near zone have none); a fade by a clock
 (not conserved).
-Open: the rock's loss does not spread back in from around (a well cools its cube for good); the steam is spent even when its shaft
-turns nothing; the bore is one column of casing.
+Open: the bore is one column of casing; the panel's half-life counts the full draw and no warming back.
 
 ### The air liquefier: the planet's air into liquid gases [draft, 2026-12-18]
 Context: the developer asked for an Electric-age machine that takes the air and splits it by real boiling points into liquids that

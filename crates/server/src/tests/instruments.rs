@@ -32,8 +32,9 @@ fn over_land(s: &Server) -> impl Fn(i32, i32) -> Block {
 fn a_weather_station_reads_the_air_grid_and_a_screen_shows_it() {
     let mut s = baked();
     let at = over_land(&s);
-    put(&mut s, &[(at(0, 3), "electric flywheel"), (at(1, 3), "electric flywheel"), (at(2, 3), "compute box"), (at(3, 3), "screen"), (at(4, 3), "weather station"), (at(5, 3), "air liquefier")]);
-    s.restore_charges(&[(at(0, 3), 9.0e6), (at(1, 3), 9.0e6)]);
+    // (three flywheels: two give the liquefier's 20 kW and no more)
+    put(&mut s, &[(at(0, 3), "electric flywheel"), (at(1, 3), "electric flywheel"), (at(1, 4), "electric flywheel"), (at(2, 3), "compute box"), (at(3, 3), "screen"), (at(4, 3), "weather station"), (at(5, 3), "air liquefier")]);
+    s.restore_charges(&[(at(0, 3), 9.0e6), (at(1, 3), 9.0e6), (at(1, 4), 9.0e6)]);
     wait(&mut s, (ins::TREND_S + 3.0 * ins::SAMPLE_S) as f32);
     let Some(Ok(Panel::Station(st))) = s.panel(at(4, 3)) else { panic!("{:?}", s.panel(at(4, 3))) };
     let (pos, b) = (s.world.block_centre(at(4, 3)), &s.world.bodies[0]);
@@ -41,6 +42,10 @@ fn a_weather_station_reads_the_air_grid_and_a_screen_shows_it() {
     assert_eq!((st.temp, st.wind, st.rain), (here.temp, here.wind, here.rain));
     assert!((60_000.0..130_000.0).contains(&st.pa) && st.trend.is_some() && st.smog >= 0.0 && st.rain_hour >= 0.0, "{st:?}");
     println!("station: {st:?}, {}", st.forecast());
+    // one with no power reads nothing
+    put(&mut s, &[(at(0, 6), "weather station")]);
+    wait(&mut s, 2.0);
+    assert!(s.panel(at(0, 6)).unwrap().is_err_and(|e| e.contains("power")), "{:?}", s.panel(at(0, 6)));
     let own = s.screen_reading(at(4, 3)).unwrap();
     assert!(own.own && own.panels.len() == 1, "{own:?}");
     let r = s.screen_reading(at(3, 3)).expect("the screen reads");
@@ -70,25 +75,48 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
     assert!(depth >= 10, "bored {depth} m in 30 s: turning {}, drive {}, bores {}, under {} built {}", s.shaft_speed(at(1, 0)), s.shafts.drive(key(at(1, 0))), s.bores_now(at(1, 0)), BLOCKS.get(s.world.block(under)).map_or("?", |d| d.name.as_str()), s.built(under));
     let Some(Ok(Panel::Well(w))) = s.panel(at(1, 0)) else { panic!() };
     assert_eq!((w.depth, w.rest, w.heat), (depth, 220.0, 0.0), "a drill head reads its bore and draws nothing");
-    // the well head on the bore, a tank of water by it; nothing else on its shaft
+    // the well head on the bore, a tank of water by it; nothing else on its shaft: it turns, and draws only its own friction's heat
     put(&mut s, &[(at(0, 0), "air"), (side(at(0, 0)), "air"), (at(1, 0), "well head"), (side(at(1, 0)), "pressure tank")]);
     let tank = side(at(1, 0));
     s.pipe_net();
-    let (mut drawn, mut first, mut last) = (0.0, 0.0, 0.0);
-    for k in 0..600 {
-        let have = s.pipes.net.units(tank).unwrap_or(0);
-        s.pipes.net.add(tank, engine::liquid::U - have);
-        wait(&mut s, 1.0);
-        let Some(Ok(Panel::Well(w))) = s.panel(at(1, 0)) else { panic!() };
-        drawn += w.heat as f64;
-        (first, last) = (if k == 0 { w.heat } else { first }, w.heat);
-    }
-    assert!(first > 0.5 * ins::FULL_W as f32 && last < first, "{first} W fading to {last} W");
+    let run = |s: &mut Server, secs: usize| {
+        let (mut drawn, mut work) = (0.0, 0.0);
+        for _ in 0..secs {
+            let have = s.pipes.net.units(tank).unwrap_or(0);
+            s.pipes.net.add(tank, engine::liquid::U - have);
+            let w0 = s.shaft_ledger().put;
+            wait(s, 1.0);
+            let Some(Ok(Panel::Well(w))) = s.panel(at(1, 0)) else { panic!() };
+            (drawn, work) = (drawn + w.heat as f64, work + s.shaft_ledger().put - w0);
+        }
+        (drawn, work)
+    };
+    let (idle, idle_work) = run(&mut s, 60);
     assert!(s.shaft_speed(at(1, 0)) > 0.5, "its steam turns its shaft: {} rad/s", s.shaft_speed(at(1, 0)));
+    assert!(idle < 0.05 * ins::FULL_W * 60.0, "idle it drew {} W", idle / 60.0);
+    // a dynamo on its shaft lighting lamps: what its shaft gives, at a steel boiler's 300 kW of heat for 3 kW of shaft
+    let dyn_at = |k: i32| at(2 + k, 0);
+    let mut lamps = vec![(dyn_at(0), "dynamo"), (dyn_at(1), "copper cable")];
+    lamps.extend((2..6).map(|k| (dyn_at(k), "electric lamp")));
+    put(&mut s, &lamps);
+    run(&mut s, 30);
+    let taken0 = s.ins.taken.values().sum::<f64>();
+    let back0 = s.ins.back;
+    let (drawn, work) = run(&mut s, 120);
+    let full_mech = 8000.0 * 1.5 / 4.0;
+    assert!(drawn > 3.0 * idle * 2.0 && (drawn - ins::FULL_W * work / full_mech).abs() < 0.02 * drawn, "{} W of heat for {} W of shaft", drawn / 120.0, work / 120.0);
+    // the rock lost what it drew, less what flowed back in
+    let lost = s.ins.taken.values().sum::<f64>() - taken0;
+    assert!((lost - (drawn - (s.ins.back - back0))).abs() < 1e-3 * drawn, "the rock lost {lost} J, the well drew {drawn} J");
     let Some(Ok(Panel::Well(w))) = s.panel(at(1, 0)) else { panic!() };
-    let lost = ins::rock_capacity() * (w.rest - w.rock) as f64;
-    assert!((lost - drawn).abs() < 1e-3 * drawn, "the rock lost {lost} J, the well drew {drawn} J");
-    println!("well: {first:.0} W to {last:.0} W over 600 s, the rock {} C to {} C, half in {:?} days", w.rest, w.rock, w.half_days);
+    println!("well: {:.0} W of heat for {:.0} W of shaft (idle {:.0} W), the rock {} C to {} C", drawn / 120.0, work / 120.0, idle / 60.0, w.rest, w.rock);
+    // left alone a day, the rock around warms it back by conduction
+    put(&mut s, &[(at(1, 0), "air")]);
+    let left = s.ins.taken.values().sum::<f64>();
+    wait(&mut s, engine::sky::DAY as f32);
+    let now = s.ins.taken.values().sum::<f64>();
+    let want = ins::recovered(left, engine::sky::DAY as f64);
+    assert!(now < left && (now - want).abs() < 0.01 * left, "{left} J short, a day later {now} J against {want}");
     // kept beside the save
     let path = std::env::temp_dir().join(format!("technoape-works-{}.sav", std::process::id()));
     Server::write_herds(&s.beside(), &path).unwrap();

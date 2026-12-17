@@ -1637,8 +1637,9 @@ Open: the recorded wind, rain, thunder and chime takes (CC0) are still to be dow
 
 ### The weather station reads the live air grid [draft, 2026-12-18]
 Context: the developer asked for a machine that reads the real air where it stands and warns of rain before it comes. Decision:
-- `weather station` (block 1200, model by `tools/paint_air.py`) is a `use` row of 5 W (its telemetry); a right click opens its own
-  panel (`window = "screen"`, `power::Reading { own, panels }`, `engine::instruments::Panel::Station`), read once a second.
+- `weather station` (block 1200, model by `tools/paint_air.py`) is a `use` row of 5 W (its telemetry), at work while its network
+  gives power; a right click opens its own panel (`window = "screen"`, `power::Reading { own, panels }`,
+  `engine::instruments::Panel::Station`), read once a second. Without power it reads nothing, as the screen: "dark".
 - What it reads is the server's `Weather` at its block: heat, wind and rain from `here`; smog the column's dust optical depth
   (`Weather::tau`); pressure an air's at its height (`liquid::phases::pressure` of the body's gases) plus the grid's thermal low
   at the ground (`Air::surface_lows`: minus the density times the momentum's push times the column's heat over its rest, the

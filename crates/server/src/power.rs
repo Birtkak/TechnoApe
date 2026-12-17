@@ -336,9 +336,10 @@ impl Server {
                         }
                     }
                     // an air liquefier ([draft]): draws while a tank has room, as a machine at work
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) => {
+                    // (and a weather station always: its share is whether it reads)
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) => {
                         self.elec.shares.remove(&key(b));
-                        if self.liquefies(b) {
+                        if crate::instruments::is_station(m) || self.liquefies(b) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

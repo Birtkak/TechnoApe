@@ -113,6 +113,18 @@ pub fn rock_now(rest: f64, taken: f64) -> f64 {
     rest - taken / rock_capacity()
 }
 
+/// The conductance from a worked cube of rock to the rock around it, W/K at the world's pace: a sphere of the cube's volume in rock
+/// without end (4 pi k r), at the stone's conductivity (data/thermal.toml: basalt and granite's 2-3 W/(m K)), sped as every block's heat.
+pub fn rock_conductance() -> f64 {
+    let r = (3.0 * (REACH as f64).powi(3) / (4.0 * std::f64::consts::PI)).cbrt();
+    4.0 * std::f64::consts::PI * crate::thermal::THERMAL.of(crate::blocks::BLOCKS.id("stone")).0 * r * HEAT_PACE
+}
+
+/// What a cube that had lost `taken` J still lacks after `secs` s of the rock around it warming it back.
+pub fn recovered(taken: f64, secs: f64) -> f64 {
+    taken * (-rock_conductance() * secs / rock_capacity()).exp()
+}
+
 /// Days until a well on rock at `rock` C gives half of what it gives now (none when it gives nothing): drawn as `draw`, the rock
 /// over `BOIL_C` falls as exp(-t K / C) under `FULL_AT`, at a straight rate over it.
 pub fn half_days(rock: f64) -> Option<f64> {
@@ -194,6 +206,18 @@ mod tests {
 
     /// A well draws nothing from rock under boiling, the steel boiler's fire from rock at 250 C or more; the rock it draws on cools by
     /// what it took over its heat capacity, so its heat fades: half in some days, and the heat taken is the rock's loss to the joule.
+    #[test]
+    fn a_rested_well_s_rock_warms_back_over_days() {
+        let k = crate::thermal::THERMAL.of(crate::blocks::BLOCKS.id("stone")).0;
+        assert!((1.5..4.0).contains(&k), "rock's conductivity {k} W/(m K)");
+        let half = std::f64::consts::LN_2 * rock_capacity() / rock_conductance();
+        assert!((5.0..60.0).contains(&(half / DAY as f64)), "half back in {} days", half / DAY as f64);
+        assert!((recovered(1e9, half) - 0.5e9).abs() < 1e6 && recovered(1e9, 0.0) == 1e9 && recovered(0.0, 1e4) == 0.0);
+        // a second at a time as a whole stretch
+        let stepped = (0..3600).fold(1e9, |t, _| recovered(t, 1.0));
+        assert!((stepped - recovered(1e9, 3600.0)).abs() < 1.0);
+    }
+
     #[test]
     fn a_well_cools_its_rock_and_fades_over_days() {
         assert_eq!(draw(90.0), 0.0);

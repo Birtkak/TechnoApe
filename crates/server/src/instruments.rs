@@ -21,8 +21,9 @@ pub(super) struct Instruments {
     samples: BTreeMap<PileKey, std::collections::VecDeque<(f32, f32)>>,
     /// Each drill head's seconds on its next metre.
     secs: BTreeMap<PileKey, f32>,
-    /// Each well head's last second: the heat it drew, W, and the share of the water it needed its pipes gave.
-    wells: BTreeMap<PileKey, (f64, f64)>,
+    /// Each well head's last second: the heat its steam could carry (its shaft's torque), W, the share of the water it needed its pipes
+    /// gave, and the heat it drew for the work its shaft took, W.
+    wells: BTreeMap<PileKey, (f64, f64, f64)>,
     /// The heat taken from the rock by wells, J, by the cube of `ins::REACH` m its key's cell is the corner of (saved).
     pub(super) taken: BTreeMap<PileKey, f64>,
     /// Each liquefier's tanks: liquid nitrogen, oxygen and argon, units (saved).
@@ -31,6 +32,8 @@ pub(super) struct Instruments {
     /// tests weigh.
     pub(super) liquefied: [f64; 3],
     pub(super) boiled_off: [f64; 3],
+    /// The heat the rock around has given back to worked cubes, J, ever (not saved).
+    pub(super) back: f64,
     /// A test's rock heat under every bore, C, in place of the world's.
     #[cfg(test)]
     pub(super) rock: Option<f64>,
@@ -52,6 +55,10 @@ pub(super) fn is_well(m: u16) -> bool {
 /// Whether `m` is an air liquefier: a `use` that draws while a tank has room (`server::power`).
 pub(super) fn is_liquefier(m: u16) -> bool {
     kind(m) == Some("air liquefier")
+}
+
+pub(super) fn is_station(m: u16) -> bool {
+    kind(m) == Some("weather station")
 }
 
 /// The liquefier's fluids' kinds, in its tanks' order.
@@ -141,9 +148,16 @@ impl Server {
     /// Once a second: the stations sample, the drill heads bore, the wells draw on the rock and the liquefiers on the air; and the cold
     /// liquids in buckets boil off. A metre bored is this tick's edit.
     pub(super) fn instruments(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if self.tick % TICK_HZ as u64 != 0 || (self.ins.at.is_empty() && self.ins.tanks.is_empty()) && !self.cold_anywhere() {
+        if self.tick % TICK_HZ as u64 != 0 || (self.ins.at.is_empty() && self.ins.tanks.is_empty() && self.ins.taken.is_empty()) && !self.cold_anywhere() {
             return;
         }
+        // the rock around warms each worked cube back by conduction
+        for t in self.ins.taken.values_mut() {
+            let now = ins::recovered(*t, 1.0);
+            self.ins.back += *t - now;
+            *t = now;
+        }
+        self.ins.taken.retain(|_, t| *t > 1.0);
         let casing = BLOCKS.id("well casing");
         let sample = self.tick % (ins::SAMPLE_S as u64 * TICK_HZ as u64) == 0;
         for (k, m) in self.ins.at.clone() {
@@ -177,8 +191,13 @@ impl Server {
                 Some("well head") => {
                     let depth = self.bore(b);
                     let q = if depth > 0 { ins::draw(self.rock(b, depth).0) } else { 0.0 };
+                    // the heat the work its shaft took at the last step costs, at a steel boiler's 300 kW of heat for its best 3 kW of
+                    // shaft (its torque times its speed over 4), no more than its rock gives: a well with nothing on its shaft draws
+                    // only its friction's
+                    let best = engine::shaft::SHAFTS.of(m).map_or(1.0, |p| match p.kind { engine::shaft::Kind::Engine { torque, speed } => torque * speed / 4.0, _ => 1.0 });
+                    let want = (ins::FULL_W * self.shafts.put.get(&k).copied().unwrap_or(0.0) / best).min(q);
                     // water by pipe on its faces, what boils at that heat (`pipes::BOILS` units a second at 300 kW)
-                    let need = (super::pipes::BOILS as f64 * q / ins::FULL_W).round() as i64;
+                    let need = (super::pipes::BOILS as f64 * want / ins::FULL_W).round() as i64;
                     let mut took = 0;
                     for d in super::pipes::FACES {
                         let c = Block { pos: b.pos + d, ..b };
@@ -188,15 +207,16 @@ impl Server {
                             took += n;
                         }
                     }
-                    let water = if need > 0 { took as f64 / need as f64 } else { 1.0 };
-                    let used = q * water;
+                    let wet = super::pipes::FACES.iter().any(|d| self.pipes.net.units(Block { pos: b.pos + *d, ..b }).is_some_and(|n| n > 0));
+                    let water = if need > 0 { took as f64 / need as f64 } else { wet as u8 as f64 };
+                    let used = want * water;
                     if used > 0.0 {
                         let cube = self.bottom(b, depth).2;
                         *self.ins.taken.entry(cube).or_default() += used;
                     }
                     // its steam goes to the shaft and then the air, as the steel boiler's (ADR 0430)
                     self.book_steam(took);
-                    self.ins.wells.insert(k, (used, water));
+                    self.ins.wells.insert(k, (q * water, water, used));
                 }
                 Some("air liquefier") => {
                     let share = self.elec.share(k) as f64;
@@ -296,11 +316,13 @@ impl Server {
     pub(super) fn panel(&self, b: Block) -> Option<Result<Panel, String>> {
         let k = key(b);
         Some(match kind(self.world.block(b))? {
+            // (a station reads by wire, as the screen: dark without power)
+            "weather station" if self.elec.share(k) <= 0.0 => Err("The weather station is dark: it needs power by wire.".into()),
             "weather station" => self.station(b).map(Panel::Station),
             "drill head" | "well head" => {
                 let depth = self.bore(b);
                 let (rock, rest) = if depth > 0 { self.rock(b, depth) } else { (f64::NAN, f64::NAN) };
-                let (heat, water) = self.ins.wells.get(&k).copied().unwrap_or((0.0, 1.0));
+                let (_, water, heat) = self.ins.wells.get(&k).copied().unwrap_or((0.0, 1.0, 0.0));
                 let rock = if rock.is_finite() { rock } else { 0.0 };
                 Ok(Panel::Well(ins::Well { depth, rock: rock as f32, rest: if rest.is_finite() { rest as f32 } else { 0.0 }, heat: heat as f32, water: water as f32, half_days: ins::half_days(rock).map(|d| d as f32) }))
             }

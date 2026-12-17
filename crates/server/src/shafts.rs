@@ -25,6 +25,9 @@ pub(super) struct Shafts {
     drives: HashMap<PileKey, f32>,
     /// The engines whose line had work on it at the last step (a load at work, a belt or a rail): what an electric motor draws for.
     busy: std::collections::HashSet<PileKey>,
+    /// The work each engine put into its line at the last step, W (its line's, shared alike among its engines): what a geothermal well
+    /// draws heat for ([draft]).
+    pub put: HashMap<PileKey, f64>,
     /// Every step's work summed (and what joining or losing spinning parts took): put = used + friction + spin.
     pub ledger: shaft::Ledger,
     /// A test's stream for every wheel in place of the map's (no river to stand one in).
@@ -160,6 +163,7 @@ impl Server {
         let mut stale = false;
         self.shafts.drives.clear();
         self.shafts.busy.clear();
+        self.shafts.put.clear();
         let mut changed: Vec<(Block, u8)> = Vec::new();
         let mut n = 0u64;
         for net in &nets {
@@ -212,6 +216,11 @@ impl Server {
             let w0 = net.first().and_then(|p| self.shafts.speed.get(&key(p.0))).copied().unwrap_or(0.0);
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
+            // shortcut: a line's engines share its work alike, whatever each gives; by each one's torque when wells share lines with boilers
+            let engines: Vec<PileKey> = net.iter().filter(|(b, _)| SHAFTS.of(self.world.block(*b)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. }))).map(|(b, _)| key(*b)).collect();
+            for &k in &engines {
+                self.shafts.put.insert(k, l.put / self.dt / engines.len() as f64);
+            }
             let was: Vec<(f64, u8)> = net.iter().map(|(b, r)| (*r, self.world.turning.get(b).copied().unwrap_or(0))).collect();
             changed.extend(shaft::levels(w, &was).into_iter().zip(net).zip(&was).filter(|((l, _), was)| *l != was.1).map(|((l, p), _)| (p.0, l)));
             for &(b, r) in net {
