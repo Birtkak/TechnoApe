@@ -2808,3 +2808,37 @@ fn a_lift_rides_on_the_power_at_its_base_and_waits_out_a_brown_out() {
     }
     assert!(lift_at(&s) == Some(4) && s.clients[0].seat.is_none(), "and on to the floor with power back: {:?}", lift_at(&s));
 }
+
+/// A lift shaft of `at`'s cells with its power at the foot (a charged flywheel under at(0, 0, 0)), a floor at layer 4.
+fn lift_shaft(s: &mut Server, at: &dyn Fn(i32, i32, i32) -> Block) {
+    for k in 0..10 {
+        for (i, j) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            s.world.set_block(at(i, j, k), 0);
+        }
+    }
+    let fly = [(at(0, 0, -1), BLOCKS.id("electric flywheel"))];
+    s.world.set_block(fly[0].0, fly[0].1);
+    s.note_power(&fly);
+    s.restore_charges(&[(fly[0].0, 9.0e6)]);
+    s.world.set_block(at(1, 0, 4), BLOCKS.id("stone"));
+}
+
+/// [draft] A lift is called: the place button on its shaft from a floor, the car elsewhere, brings it to that floor empty;
+/// the caller is not moved.
+#[test]
+fn a_lift_is_called_to_the_floor_its_shaft_is_used_from() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32, k: i32| Block { pos: air.pos + glam::IVec3::new(i, j, k), ..air };
+    lift_shaft(&mut s, &at);
+    s.world.set_block(at(0, 0, 0), BLOCKS.id("lift lit"));
+    let up = phys::up(&s.world, s.world.block_centre(at(0, 0, 0)));
+    let feet = s.world.block_centre(at(1, 0, 5)) - up * 0.5;
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (feet, feet.to_array());
+    l[0].send(ToServer::Use(at(0, 0, 5)));
+    for _ in 0..60 {
+        s.tick();
+    }
+    assert!(crate::lifts::is_lift(s.world.block(at(0, 0, 4))) && !crate::lifts::is_lift(s.world.block(at(0, 0, 0))), "the car came up to the floor");
+    assert!(s.clients[0].seat.is_none() && (s.clients[0].phys.pos - feet).length() < 0.3, "the caller stays where it stood");
+}
