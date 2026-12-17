@@ -5892,7 +5892,7 @@ fn journals(got: &[ToClient]) -> Vec<Vec<(String, engine::journal::State)>> {
     got.iter().filter_map(|m| if let ToClient::Journal(v) = m { Some(v.clone()) } else { None }).collect()
 }
 
-/// The journal's ticks (ADR 0405): a named survival ape is told nothing done while it holds nothing, then the
+/// The journal's ticks (ADR 0405): a named survival ape is told nothing done (one empty word at the join) while it holds nothing, then the
 /// entries about a thing it comes to hold, once; a creative ape's slots tick nothing; the done entries are in its
 /// save and told again when it comes back, an old save's noticed entry not one; the journal is in no state hash.
 #[test]
@@ -5905,7 +5905,7 @@ fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     l.send(ToServer::hello("ape".into()));
     friend.send(ToServer::hello("friend".into()));
     s.tick();
-    assert!(journals(&drain(l)).is_empty(), "nothing done, nothing told");
+    assert_eq!(journals(&drain(l)), [Vec::new()], "nothing done: the join's word is empty (the client's mark of a save's ticks, [draft])");
     l.send(ToServer::Chat("/give clay 1".into()));
     friend.send(ToServer::Chat("/give clay 1".into()));
     wait(&mut s, 0.2);

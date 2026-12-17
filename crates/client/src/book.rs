@@ -430,6 +430,10 @@ pub(crate) struct Book {
     pub pin: Option<usize>,
     /// The entry done last in play and when: the goal's card shows it for `FRESH_S`.
     pub fresh: Option<(usize, std::time::Instant)>,
+    /// The server's first word since the join came (`news`): the ticks a save brings.
+    pub joined: bool,
+    /// The entry done in play that ended an age, and when: the age-over pop-up shows for `OVER_S` ([draft]).
+    pub over: Option<(usize, std::time::Instant)>,
 }
 
 impl Book {
@@ -446,6 +450,19 @@ impl Book {
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
         if self.pin.is_some_and(|k| self.done.contains(&k)) {
             self.pin = None;
+        }
+        new
+    }
+
+    /// `take` for the messages of play: the server's first since the join is the ticks a save brings, no news (the server sends it
+    /// even empty); after it, what is newly done, and an entry among it that ends an age starts the age-over pop-up ([draft]).
+    pub fn news(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
+        let new = self.take(v);
+        if !std::mem::replace(&mut self.joined, true) {
+            return Vec::new();
+        }
+        if let Some(&k) = new.iter().find(|&&k| JOURNAL.entries[k].age_over.is_some()) {
+            self.over = Some((k, std::time::Instant::now()));
         }
         new
     }
@@ -817,8 +834,10 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// The goal's card on the HUD (ADR 0410): for an ape in survival (only it is ticked), unless switched off.
+    /// The goal's card on the HUD (ADR 0410): for an ape in survival (only it is ticked), unless switched off. And an age over
+    /// in the middle of the screen, whatever the mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
+        age_over(&self.book, p);
         if self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
@@ -1085,6 +1104,32 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         p.rect(tx, ty, 2.0, 26.0, cyan, 0);
         p.text_px(tx + 10.0, ty + 5.0, &name, [0.97, 0.97, 0.97, 1.0], TEXT);
     }
+}
+
+/// Seconds the age-over pop-up shows, its last fading.
+const OVER_S: f32 = 6.0;
+
+/// The age-over pop-up ([draft]): in the middle of the screen, over the crosshair's height, the age ended large and the next begun under
+/// it, on the HUD's glass with a gold rim; for `OVER_S`, fading over its last second.
+pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
+    let Some((k, t)) = b.over else { return };
+    let (Some((ended, next)), s) = (&JOURNAL.entries[k].age_over, t.elapsed().as_secs_f32()) else { return };
+    if s >= OVER_S {
+        return;
+    }
+    let a = (OVER_S - s).min(1.0);
+    let (big, small) = (3.0 * TEXT, 1.5 * TEXT);
+    let (top, under) = (format!("The {ended} is over"), format!("The {next} begins"));
+    let width = |t: &str, px: f32| t.chars().count() as f32 * hud::ADV * px;
+    // (a line is ten font pixels high, as `hud::LINE`)
+    let (w, h) = (width(&top, big).max(width(&under, small)) + 64.0, 18.0 + 10.0 * big + 12.0 + 10.0 * small + 18.0);
+    let (x, y) = (((p.w - w) / 2.0).floor(), (p.h * 0.28).floor());
+    hud::glass(p, x, y, w, h);
+    let gold = [0.98, 0.80, 0.33, a];
+    p.rect(x, y, w, 3.0, gold, 0);
+    p.rect(x, y + h - 3.0, w, 3.0, gold, 0);
+    p.text_px(x + (w - width(&top, big)) / 2.0, y + 18.0, &top, gold, big);
+    p.text_px(x + (w - width(&under, small)) / 2.0, y + 18.0 + 10.0 * big + 12.0, &under, [0.95, 0.95, 0.95, a], small);
 }
 
 /// The goal's card on the HUD (ADR 0410): at the right edge, under the rows the top of the screen holds (the
@@ -1492,6 +1537,26 @@ mod tests {
         assert!(b.take(&[("chest".into(), State::Known)]).is_empty(), "told twice, new once");
         b.done.extend((0..es.len()).filter(|&k| es[k].main));
         assert_eq!(b.goal(), None);
+    }
+
+    /// The age-over pop-up ([draft]): an entry that ends an age, done in play, shows it once; told again, or among the ticks a join brings
+    /// (a load), it does not.
+    #[test]
+    fn an_age_ends_once_in_play_and_not_on_a_load() {
+        use engine::journal::State;
+        let k = |n: &str| JOURNAL.index(n).unwrap();
+        let circuit = [("circuit".to_string(), State::Known)];
+        let mut b = Book::default();
+        assert!(b.news(&[]).is_empty() && b.over.is_none(), "the join: nothing done");
+        assert_eq!(b.news(&circuit), [k("circuit")]);
+        assert_eq!(b.over.map(|o| o.0), Some(k("circuit")), "the Steam Age is over");
+        assert_eq!(JOURNAL.entries[k("circuit")].age_over.as_ref().map(|a| a.1.as_str()), Some("Electric Age"));
+        b.over = None;
+        assert!(b.news(&circuit).is_empty() && b.over.is_none(), "told twice, once");
+        let mut loaded = Book::default();
+        assert!(loaded.news(&circuit).is_empty() && loaded.over.is_none(), "a load's ticks are no news");
+        assert!(loaded.done.contains(&k("circuit")));
+        assert!(loaded.news(&[("compute-box".to_string(), State::Known)]) == [k("compute-box")] && loaded.over.map(|o| o.0) == Some(k("compute-box")));
     }
 
     /// The map tells its entries apart: one done, one to do next, one for later; on the recipes' tab, which has

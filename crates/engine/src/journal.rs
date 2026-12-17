@@ -68,6 +68,8 @@ pub struct Entry {
     /// On its age's main path (the row's `main = true`, ADR 0408): framed in gold in the book. The others are
     /// optional.
     pub main: bool,
+    /// Done, it ends an age and begins the next (the row's `ends` and `begins`, the ages' names as shown): the age-over pop-up ([draft]).
+    pub age_over: Option<(String, String)>,
 }
 
 /// A group of entries: its name in the rows, its title in the book's legend and the colour of its nodes.
@@ -118,6 +120,8 @@ struct Row {
     at: Option<[i32; 2]>,
     #[serde(default)]
     main: bool,
+    ends: Option<String>,
+    begins: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -183,6 +187,11 @@ impl Journal {
             if [&r.title, &r.question, &r.text].iter().any(|s| s.trim().is_empty()) {
                 return Err(at("a title, a question and a text".into()));
             }
+            let age_over = match (&r.ends, &r.begins) {
+                (Some(e), Some(b)) if !e.trim().is_empty() && !b.trim().is_empty() => Some((e.clone(), b.clone())),
+                (None, None) => None,
+                _ => return Err(at("ends and begins together, each an age's name".into())),
+            };
             let noticed_by = r.noticed_by.iter().map(|t| trigger(t)).collect::<Result<_, _>>().map_err(at)?;
             let known_by: Vec<Trigger> = r.known_by.iter().map(|t| trigger(t)).collect::<Result<_, _>>().map_err(at)?;
             let points_at = r.points_at.iter().map(|p| index(p).filter(|&i| i != k).ok_or(at(format!("points_at '{p}' is no other entry")))).collect::<Result<_, _>>()?;
@@ -202,7 +211,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main });
+            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), entries, groups: f.group })
@@ -275,6 +284,7 @@ impl Journal {
                 icon: Some(out),
                 at: [-1, -1],
                 main: false,
+                age_over: None,
             });
         }
         shelve(&mut self.entries);

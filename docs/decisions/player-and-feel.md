@@ -812,6 +812,15 @@ nothing (`hrr` 0) is no flame to the rays.
 - Not done: entries for things found and not made (ores, rocks, creatures); the rocket (not in the game);
   pictures for the things that have none (the tanks, silicon: they show as plain blocks).
 
+### An age's end shows in the middle of the screen [draft, 2026-12-18]
+A journal entry may name the age it ends and the next (`ends`, `begins`: the ages' names as shown). Done in play, it shows a
+pop-up over the crosshair for 6 s, its last second fading: "The <ends> is over" large in gold, "The <begins> begins" under it. The
+circuit ends the Steam Age (its entry now ticked by the circuit only, no longer by a vacuum tube), the Compute Box the Electric Age.
+Once per ape and world, as the ticks are: the server's first journal message since the join (the save's ticks) is sent even empty,
+and the client takes it as no news (`Book::news`); that also ends the goal card's old guess by the message's size.
+Alternatives rejected: an item row naming the age it ends (the journal already keeps what each ape has done, saved);
+a new message (the empty first word tells the same with no change on the wire).
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]

@@ -15,6 +15,8 @@
 # entry to each it `points_at`: place them so a line crosses no other node (leading right, or along a column).
 # `main = true` puts an entry on its age's main path (ADR 0408): a gold frame in the book, and a gold line between
 # two of them. The others are optional, framed in grey. A main entry should be led to by a main one.
+# `ends` and `begins` (together, the ages' names as shown): done in play, the entry ends that age and begins the next, and a pop-up
+# says so in the middle of the screen ([draft]; once per ape and world, as the ticks are kept).
 
 [[group]]
 name = "wood"
@@ -442,7 +444,9 @@ age = "steam"
 title = "The first circuit"
 question = "A wire carries power. Could it carry a choice?"
 text = "Use vacuum tubes, copper wire and solder on planks to make the first circuit."
-known_by = ["have:vacuum tube", "have:circuit"]
+known_by = ["have:circuit"]
+ends = "Steam Age"
+begins = "Electric Age"
 group = "power"
 main = true
 at = [9, 7]
@@ -833,6 +837,8 @@ title = "The Compute Box"
 question = "Could a box of chips do the thinking for you?"
 text = "Assemble chips, memory, wire, a board and a case at a workbench. Place it, or build it into what must think for itself. The Electric age is over."
 known_by = ["have:compute box"]
+ends = "Electric Age"
+begins = "Compute Age"
 group = "machines"
 main = true
 at = [9, 1]
