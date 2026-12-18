@@ -68,6 +68,7 @@ heart = "H"
 layers = ["CCC HCC CCC", "CCC CCC CCC"]
 guide = [
     "Put quartz and coke in its interface. It draws 20 kW by wire into any of its walls and wants nearly all of it to reach 1900 C.",
+    "Its walls are water-cooled: run a pipe of water over its walls or roof to radiators or a cooling tower, or it overheats in minutes.",
 ]
 
 [multiblock.key]

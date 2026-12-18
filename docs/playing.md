@@ -447,7 +447,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium
   ingots at 960 C. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
   power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
-  of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. A lone old arc furnace block no longer forms anything:
+  of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. It needs a cooling loop, as a real one's water-cooled
+  walls do: alone it is past 60 C in about 2 minutes, makes no silicon and slows to a tenth of its draw; a copper pipe of water on its
+  walls or roof, running to radiators or a cooling tower, holds it cool at full draw. The smelter is cooled by air and needs no loop
+  (`cargo test -p server tests::cooling`). A lone old arc furnace block no longer forms anything:
   dig it and build the multiblock. The electrolyser no longer makes aluminium. `/give aluminium_smelter_interface`, `/give bus_casing 32`.
   Check: `cargo test -p server great_current`, `cargo test -p engine powered_through_their_walls`.
 
