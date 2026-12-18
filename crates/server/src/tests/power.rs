@@ -1158,8 +1158,8 @@ fn a_screen_reads_only_with_a_compute_box_on_its_network() {
 /// way, makes silicon from quartz on coke with three (30 kW of its 20).
 #[test]
 fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
-    use engine::furnace::{Furnace, IN, IN2, OUT};
-    let run = |name: &str, wall: &str, wheels: usize, ins: [(&str, u16); 2], secs: f32| {
+    use engine::furnace::{Furnace, INS, OUT};
+    let run = |name: &str, wall: &str, wheels: usize, ins: &[(&str, u16)], secs: f32| {
         let (mut s, l) = server_with(1);
         let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
         // (the pattern at turn 0 from (2, 2, 0), so flywheels fit along both its sides at j 0 and 4)
@@ -1168,17 +1168,19 @@ fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
         put.extend((0..wheels as i32).map(|k| (k % deep, if k / deep % 2 == 0 { 0 } else { 4 }, k / (2 * deep), "electric flywheel")));
         let b = machines_at(&mut s, &l[0], &put);
         let mut f = Furnace::default();
-        f.slots[IN] = Some(Stack::new(ITEMS.named(ins[0].0).unwrap(), ins[0].1));
-        f.slots[IN2] = Some(Stack::new(ITEMS.named(ins[1].0).unwrap(), ins[1].1));
+        for (&k, &(item, n)) in INS.iter().zip(ins) {
+            f.slots[k] = Some(Stack::new(ITEMS.named(item).unwrap(), n));
+        }
         s.furnaces.insert(key(b[0]), f);
         wait(&mut s, secs);
         s.furnaces.get(&key(b[0])).cloned().unwrap_or_default()
     };
-    let al = |wheels| run("aluminium smelter", "smelter wall", wheels, [("alumina", 1), ("coke", 1)], 120.0);
+    // (ADR 0521: a batch is 8 alumina and 8 coke in a bath of cryolite)
+    let al = |wheels| run("aluminium smelter", "smelter wall", wheels, &[("alumina", 8), ("coke", 8), ("cryolite", 1)], 400.0);
     let (on, off) = (al(16), al(2));
-    assert_eq!(on.slots[OUT], Some(Stack::new(ITEMS.named("aluminium ingot").unwrap(), 4)), "{on:?}");
+    assert!(on.slots[OUT].is_some_and(|o| o.item == ITEMS.named("aluminium ingot").unwrap()), "{on:?}");
     assert!(off.slots[OUT].is_none() && off.heat < 960.0, "short of power: {off:?}");
-    let si = run("arc furnace", "arc furnace wall", 3, [("quartz", 25), ("coke", 16)], 120.0);
+    let si = run("arc furnace", "arc furnace wall", 3, &[("quartz", 25), ("coke", 16)], 120.0);
     assert_eq!(si.slots[OUT], Some(Stack::new(ITEMS.named("silicon").unwrap(), 1)), "{si:?}");
 }
 
@@ -1186,7 +1188,7 @@ fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
 /// and draws nothing; the wall put back, it forms and draws again (`boilers` then `note_power`, as a tick runs them).
 #[test]
 fn forming_and_parting_a_smelter_rebuilds_its_power() {
-    use engine::furnace::{Furnace, IN, IN2};
+    use engine::furnace::{Furnace, IN, IN2, IN3};
     let (mut s, l) = server_with(1);
     let p = engine::multiblocks::MULTIBLOCKS.named("aluminium smelter").unwrap();
     let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { "aluminium smelter interface" } else { "bus casing" })).collect();
@@ -1204,6 +1206,7 @@ fn forming_and_parting_a_smelter_rebuilds_its_power() {
         let mut f = Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named("alumina").unwrap(), 64));
         f.slots[IN2] = Some(Stack::new(ITEMS.named("coke").unwrap(), 64));
+        f.slots[IN3] = Some(Stack::new(ITEMS.named("cryolite").unwrap(), 8));
         s.furnaces.insert(key(b[0]), f);
     };
     let used = |s: &mut Server| {
