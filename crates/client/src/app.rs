@@ -295,6 +295,8 @@ pub(crate) struct App {
     /// A press with a stack lifted, held: the right button's, and the slots the pointer went over since, the first
     /// the one pressed on (2026-11-30: a drag spreads, a release on that one slot puts as a click did).
     pub(crate) inv_drag: Option<(bool, Vec<(engine::items::Holder, u16)>)>,
+    /// A shift press held in the inventory (Mouse Tweaks' shift-drag): the slot it last sent across.
+    pub(crate) inv_sweep: Option<(engine::items::Holder, u16)>,
     /// The slot a stack was last lifted from and when, for a double-click's gather.
     pub(crate) lift_at: Option<(engine::items::Holder, u16, std::time::Instant)>,
     pub(crate) inv_tab: usize,

@@ -1512,9 +1512,12 @@ impl App {
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
                 let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
-                let n = drops(self.inv.get(self.slot).copied().flatten(), all, phys::free(&self.world, &self.me, self.flying));
+                // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
+                let open = self.menu == Some(Menu::Inventory);
+                let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
+                let n = drops(self.inv.get(slot).copied().flatten(), all, !open && phys::free(&self.world, &self.me, self.flying));
                 if n > 0 {
-                    self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ground, 0), n);
+                    self.send_items((engine::items::Holder::Ape, slot as u16), (engine::items::Holder::Ground, 0), n);
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }

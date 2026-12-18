@@ -83,8 +83,8 @@ const APE_W: f32 = 2.0 * (SIZE + GAP) + 100.0;
 const APE_H: f32 = 4.0 * (SIZE + GAP) - GAP;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::SMALL;
-const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, put one   Shift: across, take all   Outside: throw";
-const HINT_BLOCK: &str = "Click: lift, put  Right: half, put one  Shift: across";
+const HINT_SURVIVAL: &str = "Click: lift, put, swap   Right: half, put one   Shift: across (held: every slot passed)   Wheel: one across   Q: drop";
+const HINT_BLOCK: &str = "Click: lift, put  Right: half, put one  Shift: across  Wheel: one across";
 /// The crafting grid's room with its arrow and output: the workbench's 3 x 3 (also a furnace's top part's
 /// width), the inventory's 2 x 2.
 const CRAFT_W: f32 = 3.0 * (SIZE + GAP) - GAP + 34.0 + SIZE;
@@ -281,6 +281,34 @@ pub(crate) struct Layout {
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
     /// drawn smaller (every part above is in the layout's pixels; the pointer is divided by it).
     pub k: f32,
+}
+
+/// Whether the wheel turned up over slot `into` takes from slot `from`, whose shift-click goes to `across`: from
+/// where a shift-click would send `into`'s kind of slot (the same holder; of the ape's, the hotbar or the rows as
+/// `into` is), and a crafting cell from the ape's hotbar and rows.
+fn wheel_pulls(from: (Holder, u16), across: Option<(Holder, u16)>, into: (Holder, u16)) -> bool {
+    let hot = |s: (Holder, u16)| (s.1 as usize) < items::HOTBAR;
+    let cell = |s: (Holder, u16)| s.0 == Holder::Ape && s.1 as usize >= CRAFT_AT;
+    if cell(into) {
+        return from.0 == Holder::Ape && !cell(from);
+    }
+    across.is_some_and(|to| to.0 == into.0 && !cell(to) && (into.0 != Holder::Ape || hot(to) == hot(into)))
+}
+
+#[test]
+fn the_wheel_pulls_from_where_a_shift_click_would_send() {
+    let (ape, b) = (Holder::Ape, Block { body: 0, face: 0, pos: glam::IVec3::ZERO });
+    let (hot, row, cell) = ((ape, 2), (ape, items::ROWS_AT as u16 + 3), (ape, CRAFT_AT as u16));
+    // into the hotbar from the rows, whose shift-click goes to the hotbar; not from another hotbar slot
+    assert!(wheel_pulls(row, Some((ape, 0)), hot));
+    assert!(!wheel_pulls((ape, 5), Some(row), hot));
+    // into a crafting cell from the pack, whatever its shift-click does; never from another cell
+    assert!(wheel_pulls(row, None, cell) && wheel_pulls(hot, Some(row), cell));
+    assert!(!wheel_pulls((ape, CRAFT_AT as u16 + 1), Some(hot), cell));
+    // into a chest from the ape, into the ape from the chest
+    assert!(wheel_pulls(row, Some((Holder::Chest(b), 4)), (Holder::Chest(b), 0)));
+    assert!(wheel_pulls((Holder::Chest(b), 4), Some(row), (ape, items::ROWS_AT as u16)));
+    assert!(!wheel_pulls((Holder::Chest(b), 4), Some(row), hot));
 }
 
 fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
@@ -1659,6 +1687,54 @@ impl App {
         }
     }
 
+    /// The ape's slot under the pointer (the drop key's), not under the recipe window.
+    pub(crate) fn hovered_ape_slot(&self) -> Option<usize> {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        let open = !(self.recipe_view.open && inside(l.win, p));
+        l.spots.iter().find(|s| open && s.0 == Holder::Ape && inside(s.2, p)).map(|s| s.1 as usize)
+    }
+
+    /// Shift held with the button down (Mouse Tweaks): every slot the pointer goes over is shift-clicked, once.
+    fn sweep_over(&mut self) {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
+        if h == Holder::Grid || self.inv_sweep == Some((h, i)) {
+            return;
+        }
+        self.inv_sweep = Some((h, i));
+        if let Some((st, to)) = self.slot_at(h, i).and_then(|st| Some((st, self.across(h, i, st)?))) {
+            self.put_items((h, i), to, st.n);
+        }
+    }
+
+    /// The wheel over a slot (Mouse Tweaks): down (`d` > 0) sends one of its stack across, as a shift-click does a
+    /// stack; up brings one of that item back into it from there (into a crafting cell: from the pack). False where
+    /// the wheel is the list's: off the slots, in creative, with a stack lifted.
+    pub(crate) fn inv_wheel(&mut self, d: i32) -> bool {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        if !self.crafting() || self.lifted.is_some() {
+            return false;
+        }
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return false };
+        let Some(st) = self.slot_at(h, i) else { return true };
+        if d > 0 {
+            if let Some(to) = self.across(h, i, Stack { n: 1, ..st }) {
+                self.put_items((h, i), to, 1);
+            }
+            return true;
+        }
+        let from = l.spots.iter().map(|s| (s.0, s.1)).filter(|&s| s != (h, i)).find(|&(fh, fi)| {
+            self.slot_at(fh, fi).is_some_and(|t| t.item == st.item && t.payload == st.payload && wheel_pulls((fh, fi), self.across(fh, fi, t), (h, i)))
+        });
+        if let Some(from) = from {
+            self.put_items(from, (h, i), 1);
+        }
+        true
+    }
+
     /// A click let go at once (acts' `lclick`, `rclick`, `sclick`): the press, then its release.
     pub(crate) fn inv_tap(&mut self, right: bool, shift: bool) {
         self.inv_click(right, shift);
@@ -1668,11 +1744,16 @@ impl App {
     /// The pointer moved with a press held over a slot (`inv_drag`): a slot of the ape, a pile, a chest or a
     /// furnace it goes over joins the drag (not creative's grid, nor where the stack was lifted from).
     pub(crate) fn inv_drag_over(&mut self) {
-        let (Some((_, over)), Some((fh, fi, _))) = (&self.inv_drag, self.lifted) else { return };
+        if self.inv_sweep.is_some() {
+            return self.sweep_over();
+        }
+        let (Some((right, over)), Some((fh, fi, _))) = (&self.inv_drag, self.lifted) else { return };
         let l = self.inv_layout();
         let p = self.inv_pointer(&l);
         let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
-        if h != Holder::Grid && (h, i) != (fh, fi) && !over.contains(&(h, i)) {
+        // (Mouse Tweaks' right drag: a slot gone over again gets one more)
+        let new = if *right { over.last() != Some(&(h, i)) } else { !over.contains(&(h, i)) };
+        if h != Holder::Grid && (h, i) != (fh, fi) && new {
             self.inv_drag.as_mut().unwrap().1.push((h, i));
         }
     }
@@ -1690,14 +1771,22 @@ impl App {
     /// (all, or one with the right button); dragged over more, the left button spreads the stack evenly over them
     /// and the right gives one each (`items::spread`), what is left kept lifted.
     pub(crate) fn inv_release(&mut self) {
+        self.inv_sweep = None;
         if self.cutter_release() {
             return;
         }
         let Some((right, over)) = self.inv_drag.take() else { return };
         let Some((fh, fi, n)) = self.lifted else { return };
         if let [to] = over[..] {
+            let (held, other) = (self.slot_at(fh, fi), self.slot_at(to.0, to.1));
             self.put_items((fh, fi), to, if right { 1 } else { n });
-            self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
+            // a whole stack put on another item swapped with it: that one is now held, as Minecraft's cursor takes it
+            // (where the move is predicted, the ape's own slots; elsewhere it lies where the held one lay)
+            let swapped = self.slot_at(fh, fi).filter(|s| !right && held.is_some_and(|f| f.item != s.item) && other.is_some_and(|t| t.item == s.item && t.n == s.n));
+            if swapped.is_some() {
+                self.lift_at = None;
+            }
+            self.lifted = if right { (n > 1).then_some((fh, fi, n - 1)) } else { swapped.map(|s| (fh, fi, s.n)) };
             return;
         }
         let Some(held) = self.slot_at(fh, fi) else { return };
@@ -2043,6 +2132,7 @@ impl App {
                     if let Some(to) = self.across(h, i, st) {
                         self.put_items((h, i), to, st.n);
                     }
+                    self.inv_sweep = (!right && h != Holder::Grid).then_some((h, i));
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     self.lifted = Some((h, i, n));
