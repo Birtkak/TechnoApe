@@ -616,6 +616,29 @@ shortcut: a body is a round post here, so a wall an animal brushes along is take
   radius and the light's spread is skipped before its asins. 160 pieces near Terra set 160 bits of the eclipse mask,
   every lit pixel looped them all: most of the G-buffer's cost after a break (11.4 ms with the masks, 4.0 without).
 
+### The light's idle loops skipped: an empty lamp cell, an empty eclipse row [draft-gpu-two-wins, 2026-12-18]
+`light_by` (shader_light.wgsl) returns as soon as the lamp grid's cell of the point holds no lamp, before the short
+list of the three strongest is set up and walked; and it walks a receiver's eclipse row (the sun's eight words, the
+moon's at night) only when two loads say a word of it is set (`far_off` walks every body as before). The light is
+the same: the fixed viewpoints, a lamp scene and a night scene differ from the old build's by no more than two runs
+of the old build do. Every lit pixel of the land, the water, the plants and a bounce's hit ran both loops for nothing
+in a view with no lamp near and no eclipse. The developer asked for the two biggest GPU wins, quickly.
+
+| run (quick, planet 6144, seed 1337, defaults, release, by turns twice) | GPU p50, ms | G-buffer | screen | trace | GPU p99 | frame p99 | frame thread's own work |
+|---|---|---|---|---|---|---|---|
+| `stand` before | 4.51 / 4.52 | 1.46 | 2.72 | 0.16 | 5.62 / 5.63 | 5.75 / 5.78 | 1.18 / 1.42 |
+| `stand` after | 4.37 / 4.07 | 1.27 | 2.47 | 0.15 | 5.25 / 5.14 | 5.35 / 5.26 | 1.33 / 1.25 |
+| `fly` before | 4.30 / 4.31 | 1.80 | 1.99 | 0.28 | 5.10 / 5.13 | 5.58 / 5.58 | 1.29 / 1.35 |
+| `fly` after | 3.98 / 3.98 | 1.48 | 1.98 | 0.25 | 4.78 / 4.84 | 5.23 / 5.26 | 1.21 / 1.21 |
+
+(The stages are the second pair's; a build's first run compiles its pipelines and reads high, `stand`'s 4.37.) Alone
+(play build, `gbsplit=1`): the lamp cell 4.70 -> 4.40 in `stand` and 4.50 -> 4.32 in `fly`, with the eclipse row 4.25
+and 4.20. No CPU cost: nothing but the shader changed.
+Alternatives rejected: one sun ray on water (0.27 ms of the sea view, but a shadow's edge on water turns hard); the
+sea's bed lit cheaply under deep water (1.0 ms of the sea view, but the land's pass does not know the water over it:
+by sea level alone a dry pit or mine under it would lose its shadows and lamps); the aurora asked for the night
+before its sines (no gain). `docs/perf-debt.md` has what the two views' time is now.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.

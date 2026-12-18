@@ -577,7 +577,9 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     // (the bits of this body's own row one by one, gpu.rs `eclipse_masks_by_receiver`: only the bodies that can
     // shade it, never itself)
     let far_off = length(p - g.bodies[body].ctr.xyz) > g.bodies[body].ctr.w + ECL_REACH;
-    for (var w = 0u; w < 8u; w++) {
+    // (a row with no body in it, as most are: two loads say so, and its eight words are not walked)
+    let hid = far_off || any((ecl_rx[body][0] | ecl_rx[body][1]) != vec4u(0u));
+    for (var w = select(8u, 0u, hid); w < 8u; w++) {
         var em = select(ecl_rx[body][w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);
         while (em != 0u) {
             let i = w * 32u + firstTrailingBit(em);
@@ -618,7 +620,8 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
         let ndm = shade_dot(n, md);
         if (ndm > 0.0) {
             var mv = 1.0;
-            for (var w = 0u; w < 8u; w++) {
+            let mhid = far_off || any((ecl_rx[body][2] | ecl_rx[body][3]) != vec4u(0u));
+            for (var w = select(8u, 0u, mhid); w < 8u; w++) {
                 var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);
                 while (mm != 0u) {
                     let i = w * 32u + firstTrailingBit(mm);
@@ -635,10 +638,6 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
         }
     }
     // the lamps: shadow rays to the LAMP_RAYS strongest here; the others get their mean visibility
-    var top = array<u32, LAMP_RAYS>(NONE, NONE, NONE);
-    var topw = array<f32, LAMP_RAYS>(0.0, 0.0, 0.0);
-    var topl = array<vec3f, LAMP_RAYS>(vec3f(0.0), vec3f(0.0), vec3f(0.0));
-    var rest = vec3f(0.0);
     var e0 = 0u;
     var e1 = 0u;
     let gc = vec3i(floor(p / LAMP_CELL)) + LAMP_G / 2;
@@ -647,6 +646,12 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
         e0 = lamp_cells[ci];
         e1 = lamp_cells[ci + 1u];
     }
+    // no lamp in this point's cell, as in most of any view: done, before the short list is set up and walked
+    if (e0 >= e1) { return o; }
+    var top = array<u32, LAMP_RAYS>(NONE, NONE, NONE);
+    var topw = array<f32, LAMP_RAYS>(0.0, 0.0, 0.0);
+    var topl = array<vec3f, LAMP_RAYS>(vec3f(0.0), vec3f(0.0), vec3f(0.0));
+    var rest = vec3f(0.0);
     for (var e = e0; e < e1; e++) {
         let i = lamp_cells[e];
         let lp = lamps[i];
