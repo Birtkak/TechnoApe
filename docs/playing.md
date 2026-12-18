@@ -199,8 +199,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   or the conduit's wall and the lava runs in, counted.
 - Ground water (generation 12, ADR 0190): under the land stands a water table. A cave whose floor lies under it is
   flooded to it, a spring where it meets the ground starts a stream, and a hole dug under it fills from the rock at the
-  rock's rate, at the calendar's pace (a shaft 3 m under the table on the 1536 planet fills in about 22 game minutes), to the
-  table and no higher; bail it and it fills again, counted. No keys or commands. `technoape-server report=1 seed=
+  rock's rate through the walls it wets (ADR 0527: a shaft 3 m under the table in sandstone is half full in about two hours, a deeper one
+  sooner; a gallery two high 12 m under it takes a twentieth of a bucket a column a minute, 100 m under it a third, in basalt a tenth of that), to the
+  table and no higher; bail it and it seeps back as slowly, counted: a sump bailed now and then keeps a mine dry. No keys or commands. `technoape-server report=1 seed=
   planet=` prints `ground_water`: the table's depth by province, in the wettest and driest quarters, the share of
   tight land (no table), springs and their streams, the flooded caves and the depth at and round the spawn.
 - Hill country (generation 15, ADR 0207): a new world's land is hills and uplands between the ranges, most of all on
