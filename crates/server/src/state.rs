@@ -300,6 +300,8 @@ impl Server {
         s.restore_cable_heat(&save.cable_heat);
         // and the pole lines strung ([draft])
         s.restore_spans(&save.spans);
+        // and the casings' heat and the pumps' pressure ([draft])
+        s.restore_cooling(&save.cooling);
         // a lift saved on its way goes on, empty, to its next stop ([draft]): a ride is not saved, its car is
         for &(b, m) in &save.edits {
             if crate::lifts::is_lift(m) {
@@ -611,6 +613,7 @@ impl Server {
             works: self.works_file(),
             balloons: self.balloons_file(),
             spans: self.span_list(),
+            cooling: self.cooling_file(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -727,6 +730,10 @@ impl Server {
         // the pole lines strung ([draft])
         if !self.elec.spans.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.elec.spans).unwrap());
+        }
+        // the casings' heat and the pumps' pressure ([draft]): only when there is any, so a world without keeps its hashes
+        if !self.cool.heat.is_empty() || !self.cool.pa.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&(&self.cool.heat, &self.cool.pa)).unwrap());
         }
         // the balloons' gas and ballast ([draft])
         if !self.balloons.is_empty() {

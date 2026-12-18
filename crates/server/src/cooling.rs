@@ -5,7 +5,8 @@
 //! chip are worked only under their pressure. Every few seconds each chip fab's air is looked at: in a sealed room, with the air filters
 //! at work in it, or in the open air with its smog and the near air's smoke; the share of good chips slows its work. A chip fab stands
 //! in a 4 x 4 x 4 body (ADR 0506 amended) set round it when it is placed.
-//! Nothing of this is saved: a load starts the casings at the air's heat and the pumps at its pressure.
+//! A save keeps the casings' heat and the pumps' pressure (`cooling_file`); the water's heat is the pipes'. The towers' and pipes' parts
+//! of a unit, the fabs' air and what was drawn are not: a load looks again.
 use super::*;
 use engine::cooling as co;
 use engine::pipes;
@@ -328,6 +329,18 @@ impl Server {
         });
         let sealed = (!open).then_some((room as f64, filters.len() as f64));
         co::particles(sealed, smog, smoke / room.max(1) as f64)
+    }
+
+    /// The casings' heat and the pumps' pressure, by cell: what a save keeps ([draft], the developer 2026-12-18).
+    pub(super) fn cooling_file(&self) -> (Vec<(Block, f64)>, Vec<(Block, f64)>) {
+        let list = |m: &BTreeMap<PileKey, f64>| m.iter().map(|(k, v)| (unkey(*k), *v)).collect();
+        (list(&self.cool.heat), list(&self.cool.pa))
+    }
+
+    /// A save's casings' heat and pumps' pressure; a cell that is no machine or pump now is dropped by the next second of cooling.
+    pub(super) fn restore_cooling(&mut self, (heat, pa): &(Vec<(Block, f64)>, Vec<(Block, f64)>)) {
+        self.cool.heat.extend(heat.iter().filter(|c| c.1.is_finite()).map(|c| (key(c.0), c.1)));
+        self.cool.pa.extend(pa.iter().filter(|c| c.1.is_finite() && c.1 >= 0.0).map(|c| (key(c.0), c.1)));
     }
 
     /// The second of cooling, the pumps and the fabs' air (after the power step).

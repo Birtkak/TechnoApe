@@ -419,3 +419,34 @@ fn a_chip_fab_needs_its_footprint_clear() {
     put(&mut s, &[(at(0, 0, 0), "chip fab")]);
     assert!(s.world.block(at(0, 0, 0)) == AIR && s.cool.fabs.is_empty());
 }
+
+/// [draft] The developer, 2026-12-18: a save keeps the casings' heat and the pumps' pressure. A hot arc furnace loaded is as hot, and a
+/// seconds on still near it; a pumped-down vacuum pump loaded is as low, and far under the air two seconds on; a save without the tail loads with the air's heat and pressure.
+#[test]
+fn heat_and_vacuum_survive_save_and_load() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 300);
+    let (hot, k) = (r.last().unwrap().1, key(at(0, 0, 0)));
+    assert!(hot > co::HOT, "{hot}");
+    let pump = at(0, 6, 0);
+    put(&mut s, &[(pump, "vacuum pump"), (at(0, 7, 0), "electric flywheel")]);
+    let mut f = Furnace::default();
+    f.slots[IN] = stack("open tube", 4);
+    s.furnaces.insert(key(pump), f);
+    wait(&mut s, 60.0);
+    let pa = s.cool.pa.get(&key(pump)).copied().unwrap();
+    assert!(pa < 50_000.0, "pumped down: {pa}");
+    let save = s.snapshot();
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.cool.heat.get(&k).copied(), s.cool.heat.get(&k).copied(), "the furnace's heat");
+    assert_eq!(back.cool.pa.get(&key(pump)).copied(), Some(pa), "the pump's pressure");
+    assert_eq!(back.hash(), Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1).hash());
+    wait(&mut back, 2.0);
+    let (h, p) = (back.cool.heat.get(&k).copied().unwrap_or(0.0), back.cool.pa.get(&key(pump)).copied().unwrap_or(f64::MAX));
+    assert!(h > hot - 10.0 && p < 10_000.0, "kept a second on (no more than 2 s of leak): {h} C, {p} Pa (saved {hot} C, {pa} Pa)");
+    let mut old = save;
+    old.cooling = Default::default();
+    let old = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert!(old.cool.heat.is_empty() && old.cool.pa.is_empty(), "a save without the tail starts at the air's");
+}
