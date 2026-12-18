@@ -1286,7 +1286,9 @@ fn diamond_forms_only_in_its_window_and_the_ledger_counts_it() {
     let kind = &MINERALS.kinds[k];
     let ds: Vec<usize> = (0..b.ores.len()).filter(|&o| b.ores[o].kind as usize == k).collect();
     assert!(!ds.is_empty() && ds.len() <= kind.count as usize, "{} bodies", ds.len());
-    assert!(ds.iter().all(|&o| o >= b.ores.len() - ds.len()), "the deep kinds' bodies come after the crust's");
+    // the appended kinds' bodies (fluorite's) come last of all, after the deep kinds'
+    let last = b.ores.iter().filter(|o| !MINERALS.kinds[o.kind as usize].appended).count();
+    assert!(ds.iter().all(|&o| o >= last - ds.len() && o < last), "the deep kinds' bodies come after the crust's");
     for &o in &ds {
         let d = &b.ores[o];
         let (f, i, j, z) = (d.face, d.at.x.floor() as i32, d.at.y.floor() as i32, d.at.z);

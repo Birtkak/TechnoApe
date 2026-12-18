@@ -276,6 +276,16 @@ older build cannot read a region save (it calls it an older world): no going bac
 also fills where nothing saves (a client, `save=0`, a soak), bounded by the chunks ever edited.
 Open: the water by region, when a world's water makes the header slow.
 
+### Casing heat and vacuum are saved [0522, 2026-12-18]
+The developer's call (2026-12-18): a save keeps each machine's casing heat (C, a parted multiblock heart's kept heat too) and each
+vacuum pump's pressure (Pa) by cell, as `Save::cooling` (postcard `(Vec<(Block, f64)>, Vec<(Block, f64)>)`), a tail after the pole
+lines flagged by `COOLING_BIT` (bit 19 of the version 28 flags word), written only when there is any. A load puts them back after the
+edits; a cell that is no machine or pump now is dropped by the next second of cooling. The state hash takes both maps when either
+holds anything, so a world without keeps its hashes. A save without the tail loads as before (casings at the air's heat, pumps at its
+pressure); no new version, as no older build reads a 28 with an unknown flag. The pipes' water's heat and the cables' were saved
+already (`PIPE_HEAT_BIT`, `CABLE_HEAT_BIT`). Why: a hot arc furnace or a pumped-down chamber that reset on every load was free cooling.
+Not saved: the parts of a unit the towers and pipes carry, what each machine drew, the fabs' air (looked at again within 5 s).
+
 ## Recordings
 
 - A dedicated server records to `out/rec/` with `record=1` (or `record=file`), else not; `technoape-server

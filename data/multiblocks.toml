@@ -52,7 +52,8 @@ name = "aluminium smelter"
 heart = "H"
 layers = ["CCCC HCCC CCCC", "CCCC CCCC CCCC"]
 guide = [
-    "Put alumina and coke in its interface: the coke is the anodes the current burns, the alumina is split in a bath of molten cryolite at 960 C.",
+    "Put alumina, coke and cryolite in its interface: the coke is the anodes the current burns, the alumina is split in a bath of molten cryolite at 960 C.",
+    "A batch takes 8 alumina, 8 coke and 1 cryolite and gives 32 ingots: with fewer of any it stands warm and makes nothing. The bath is lost slowly, 1 cryolite a batch. Cryolite is made in a chemical reactor from crushed fluorite, sulfuric acid and alumina.",
     "It draws 100 kW by wire, more than one bus bar carries: bring power to its walls by several. Short of power it stands warm and makes nothing.",
 ]
 

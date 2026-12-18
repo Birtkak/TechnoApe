@@ -1,7 +1,7 @@
 //! [draft] Cooling, vacuum and the clean room (`server::cooling`, progression.md Electric steps 9 and 10).
 use super::*;
 use engine::cooling as co;
-use engine::furnace::{Furnace, IN, IN2, OUT};
+use engine::furnace::{Furnace, IN, IN2, IN3, INS, OUT};
 
 /// A server on a small baked map: its live air and its weather.
 fn baked() -> Server {
@@ -76,7 +76,7 @@ fn pipes_cold() -> i64 {
 
 /// The multiblock `name` built of its placed pieces (turn 0, its heart at `at(0, 0, 0)`) with `wheels` charged flywheels at y -2 and 2
 /// against its walls, its heart kept fed with `ins` every 30 s for `secs`; the casing's heat and the share drawn every 30 s.
-fn pot_run(s: &mut Server, name: &str, wheels: i32, ins: [(&str, u16); 2], secs: u32) -> Vec<(u32, f64, f64)> {
+fn pot_run(s: &mut Server, name: &str, wheels: i32, ins: &[(&str, u16)], secs: u32) -> Vec<(u32, f64, f64)> {
     let at = over_land(s);
     let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
     let mut v: Vec<(Block, &str)> = p.cells(0).map(|(d, ps)| (at(d.x, d.y, d.z), BLOCKS.get(ps[0].placed(0)).unwrap().name.as_str())).collect();
@@ -88,7 +88,10 @@ fn pot_run(s: &mut Server, name: &str, wheels: i32, ins: [(&str, u16); 2], secs:
     let mut out = Vec::new();
     for t in 0..secs / 30 {
         let f = s.furnaces.entry(k).or_default();
-        (f.slots[IN], f.slots[IN2], f.slots[OUT]) = (stack(ins[0].0, ins[0].1), stack(ins[1].0, ins[1].1), None);
+        for (k, (n, c)) in INS.iter().zip(ins) {
+            f.slots[*k] = stack(n, *c);
+        }
+        f.slots[OUT] = None;
         wait(s, 30.0);
         out.push(((t + 1) * 30, s.cool.heat.get(&k).copied().unwrap_or(0.0), s.cool.drawn.get(&k).copied().unwrap_or(0.0)));
     }
@@ -103,7 +106,7 @@ fn pot_run(s: &mut Server, name: &str, wheels: i32, ins: [(&str, u16); 2], secs:
 #[test]
 fn a_lone_arc_furnace_overheats_and_cuts_out() {
     let mut s = baked();
-    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    let r = pot_run(&mut s, "arc furnace", 4, &[("quartz", 50), ("coke", 32)], 600);
     let at = |t: u32| r.iter().find(|x| x.0 == t).copied().unwrap();
     assert!(at(150).1 > co::HOT, "hot in two and a half minutes: {:?}", at(150));
     assert!(at(600).1 > co::CUT - 10.0 && at(600).2 < 0.2, "near its cut-out, drawing little: {:?}", at(600));
@@ -131,7 +134,7 @@ fn an_arc_furnace_on_a_cooling_loop_runs_at_full_draw() {
     let mut s = baked();
     let at = over_land(&s);
     roof(&mut s, true);
-    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    let r = pot_run(&mut s, "arc furnace", 4, &[("quartz", 50), ("coke", 32)], 600);
     println!("the roof's water {} C, the radiators' {} C", s.pipes.net.temp(at(1, 0, 2)).unwrap(), s.pipes.net.temp(at(1, 2, 2)).unwrap());
     assert!(r.iter().all(|x| x.1 < co::HOT && x.2 > 0.99), "{r:?}");
 }
@@ -142,7 +145,7 @@ fn an_arc_furnace_on_a_cooling_loop_runs_at_full_draw() {
 fn an_arc_furnace_under_water_with_no_radiator_overheats() {
     let mut s = baked();
     roof(&mut s, false);
-    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    let r = pot_run(&mut s, "arc furnace", 4, &[("quartz", 50), ("coke", 32)], 600);
     let last = r.last().copied().unwrap();
     assert!(last.1 > co::CUT - 10.0 && last.2 < 0.2, "{r:?}");
 }
@@ -153,7 +156,7 @@ fn an_arc_furnace_under_water_with_no_radiator_overheats() {
 fn a_reformed_arc_furnace_keeps_its_heat() {
     let mut s = baked();
     let at = over_land(&s);
-    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 300);
+    let r = pot_run(&mut s, "arc furnace", 4, &[("quartz", 50), ("coke", 32)], 300);
     let hot = r.last().unwrap().1;
     let (k, wall) = (key(at(0, 0, 0)), at(1, 0, 1));
     put(&mut s, &[(wall, "air")]);
@@ -173,7 +176,7 @@ fn a_reformed_arc_furnace_keeps_its_heat() {
 #[test]
 fn a_smelter_runs_with_no_cooling_loop() {
     let mut s = baked();
-    let r = pot_run(&mut s, "aluminium smelter", 16, [("alumina", 16), ("coke", 16)], 600);
+    let r = pot_run(&mut s, "aluminium smelter", 16, &[("alumina", 16), ("coke", 16), ("cryolite", 4)], 600);
     assert!(r.iter().all(|x| x.1 < co::HOT && x.2 > 0.99), "{r:?}");
 }
 
@@ -418,4 +421,71 @@ fn a_chip_fab_needs_its_footprint_clear() {
     s.lay(at(2, 1, 2), vec![Stack::new(ITEMS.named("stick").unwrap(), 1)], (0, 0));
     put(&mut s, &[(at(0, 0, 0), "chip fab")]);
     assert!(s.world.block(at(0, 0, 0)) == AIR && s.cool.fabs.is_empty());
+}
+
+/// [draft] The developer, 2026-12-18: a save keeps the casings' heat and the pumps' pressure. A hot arc furnace loaded is as hot, and a
+/// seconds on still near it; a pumped-down vacuum pump loaded is as low, and far under the air two seconds on; a save without the tail loads with the air's heat and pressure.
+#[test]
+fn heat_and_vacuum_survive_save_and_load() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let r = pot_run(&mut s, "arc furnace", 4, &[("quartz", 50), ("coke", 32)], 300);
+    let (hot, k) = (r.last().unwrap().1, key(at(0, 0, 0)));
+    assert!(hot > co::HOT, "{hot}");
+    let pump = at(0, 6, 0);
+    put(&mut s, &[(pump, "vacuum pump"), (at(0, 7, 0), "electric flywheel")]);
+    let mut f = Furnace::default();
+    f.slots[IN] = stack("open tube", 4);
+    s.furnaces.insert(key(pump), f);
+    wait(&mut s, 60.0);
+    let pa = s.cool.pa.get(&key(pump)).copied().unwrap();
+    assert!(pa < 50_000.0, "pumped down: {pa}");
+    let save = s.snapshot();
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.cool.heat.get(&k).copied(), s.cool.heat.get(&k).copied(), "the furnace's heat");
+    assert_eq!(back.cool.pa.get(&key(pump)).copied(), Some(pa), "the pump's pressure");
+    assert_eq!(back.hash(), Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1).hash());
+    wait(&mut back, 2.0);
+    let (h, p) = (back.cool.heat.get(&k).copied().unwrap_or(0.0), back.cool.pa.get(&key(pump)).copied().unwrap_or(f64::MAX));
+    assert!(h > hot - 10.0 && p < 10_000.0, "kept a second on (no more than 2 s of leak): {h} C, {p} Pa (saved {hot} C, {pa} Pa)");
+    let mut old = save;
+    old.cooling = Default::default();
+    let old = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
+    assert!(old.cool.heat.is_empty() && old.cool.pa.is_empty(), "a save without the tail starts at the air's");
+}
+
+/// [draft] Cryolite (the developer, 2026-12-18): the smelter splits alumina only in a bath of it. With alumina and coke and no cryolite it
+/// stands warm and makes nothing; given a charge of two, a batch of 8 alumina takes one of them and gives 32 ingots.
+#[test]
+fn the_smelter_needs_its_cryolite_bath_and_uses_it_slowly() {
+    let mut s = baked();
+    let at = over_land(&s);
+    pot_run(&mut s, "aluminium smelter", 16, &[], 0);
+    let k = key(at(0, 0, 0));
+    let mut f = Furnace::default();
+    (f.slots[IN], f.slots[IN2]) = (stack("alumina", 16), stack("coke", 16));
+    s.furnaces.insert(k, f);
+    wait(&mut s, 300.0);
+    let f = s.furnaces.get(&k).cloned().unwrap_or_default();
+    assert!(f.slots[OUT].is_none() && f.slots[IN].is_some_and(|x| x.n == 16), "no aluminium without a bath: {f:?}");
+    s.furnaces.get_mut(&k).unwrap().slots[IN3] = stack("cryolite", 2);
+    wait(&mut s, 300.0);
+    let f = s.furnaces.get(&k).cloned().unwrap_or_default();
+    let n = |k: usize| f.slots[k].map_or(0, |x| x.n);
+    println!("after 300 s with the bath: {} alumina, {} cryolite, {} ingots", n(IN), n(IN3), n(OUT));
+    assert!(f.slots[OUT].is_some_and(|x| x.item == ITEMS.named("aluminium ingot").unwrap() && x.n == 32), "{f:?}");
+    assert_eq!((n(IN), n(IN3)), (8, 1), "8 alumina and 1 cryolite a batch");
+}
+
+/// A pump dug with the last machine leaves no pressure behind: the second of cooling forgets it though nothing else is left to cool.
+#[test]
+fn a_dug_pump_leaves_no_pressure_behind() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "vacuum pump"), (at(0, 1, 0), "electric flywheel")]);
+    wait(&mut s, 3.0);
+    assert!(s.cool.pa.contains_key(&key(at(0, 0, 0))), "an idle pump holds the air's pressure");
+    put(&mut s, &[(at(0, 0, 0), "air"), (at(0, 1, 0), "air")]);
+    wait(&mut s, 3.0);
+    assert!(s.cool.pa.is_empty(), "{:?}", s.cool.pa);
 }

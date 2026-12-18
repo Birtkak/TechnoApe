@@ -2604,15 +2604,41 @@ heat = 1
 seconds = 15
 machine = "ore washer"
 
+# The bath ([draft], the developer 2026-12-18): alumina dissolves in molten cryolite (Na3AlF6), which is not split but
+# lost slowly (vapour, the lining): a pot is charged with it, then topped up. One cryolite for every 8 alumina, a round
+# play amount (real pots lose some 20 kg of fluoride a tonne of aluminium, ADR 0490): a batch of 8 at once, so the bath is
+# no input taken at alumina's rate.
 [[melt]]
 name = "aluminium"
-in = ["alumina", 1]
-with = ["coke", 1]
-out = ["aluminium ingot", 4]
+in = ["alumina", 8]
+with = [["coke", 8], ["cryolite", 1]]
+out = ["aluminium ingot", 32]
 heat = 960
-seconds = 30
+seconds = 240
 machine = "aluminium smelter"
-energy = 2.0e8
+energy = 1.6e9
+
+# Cryolite ([draft], the developer 2026-12-18): natural cryolite is all but gone (one mine, Ivittuut, worked out in 1987),
+# so it is made: fluorite crushed (three to four, as every ore), then in the chemical reactor at 250 C sulfuric acid frees its
+# fluorine as hydrogen fluoride (CaF2 + H2SO4 -> CaSO4 + 2 HF), which the alumina and the soda the washer's caustic liquor
+# leaves in it take up (6 HF + Al(OH)3 + 3 NaOH -> Na3AlF6 + 6 H2O). shortcut: the hydrogen fluoride is no item, taken up in
+# the same vessel; the soda is the washer's liquor, not followed (as for alumina); the gypsum is not given.
+[[melt]]
+name = "crush fluorite"
+in = ["fluorite rubble", 3]
+out = ["crushed fluorite", 4]
+heat = 1
+seconds = 12
+machine = "crusher"
+
+[[melt]]
+name = "cryolite"
+in = ["crushed fluorite", 2]
+with = [["sulfuric acid", 2], ["alumina", 1]]
+out = ["cryolite", 2]
+heat = 250
+seconds = 30
+machine = "chemical reactor"
 
 [[melt]]
 name = "beat aluminium plate"

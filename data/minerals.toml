@@ -65,11 +65,10 @@ name = "tin vein"
 block = "cassiterite"
 gives = "tin"
 shape = "vein"
-count = 12
-blocks = 1500
+count = 40
+blocks = 600
 depth = [3.0, 6.0]
-provinces = ["shield", "volcanic arc", "folded belt"]
-host = "granite"
+provinces = ["shield", "volcanic arc", "folded belt", "basin", "rift"]
 near_before_2 = [800.0, 1500.0]
 gravel = "tin gravel"
 halo = ["quartz-veined rock", "greisen"]
@@ -91,11 +90,11 @@ name = "bog iron"
 block = "bog iron"
 gives = "iron"
 shape = "bog"
-count = 30
+count = 60
 blocks = 500
 depth = [0.75, 0.75]
 provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
-biomes = ["wetland", "cold forest", "temperate forest", "bog", "swamp"]
+biomes = ["wetland", "cold forest", "temperate forest", "bog", "swamp", "grassland", "tundra", "savanna", "rain forest", "dry forest"]
 near_before_2 = [0.0, 500.0]
 
 [[kind]]
@@ -118,11 +117,10 @@ name = "coal seam"
 block = "coal"
 gives = "coal"
 shape = "seam"
-count = 10
-blocks = 110000
+count = 50
+blocks = 30000
 depth = [5.0, 20.0]
-provinces = ["basin"]
-host = "shale"
+provinces = ["basin", "folded belt", "rift"]
 near_before_2 = [0.0, 1500.0]
 sample = "coal lump"
 
@@ -131,19 +129,19 @@ name = "bauxite"
 block = "bauxite"
 gives = "aluminium"
 shape = "blanket"
-count = 4
-blocks = 47500
+count = 50
+blocks = 6000
 depth = [0.5, 0.5]
 provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
-biomes = ["rain forest", "savanna", "dry forest"]
+biomes = ["rain forest", "savanna", "dry forest", "dry scrub", "grassland", "temperate forest"]
 
 [[kind]]
 name = "lead pocket"
 block = "galena"
 gives = "lead"
 shape = "lump"
-count = 20
-blocks = 1750
+count = 40
+blocks = 1000
 depth = [10.0, 40.0]
 provinces = ["basin"]
 host = "limestone"
@@ -157,10 +155,10 @@ name = "gold vein"
 block = "gold quartz"
 gives = "gold"
 shape = "vein"
-count = 8
-blocks = 500
-depth = [40.0, 150.0]
-provinces = ["folded belt"]
+count = 60
+blocks = 150
+depth = [20.0, 100.0]
+provinces = ["folded belt", "shield", "volcanic arc", "basin"]
 gravel = "gold gravel"
 halo = ["bleached rock", "quartz-veined rock"]
 halo_m = 3.0
@@ -181,7 +179,7 @@ name = "uranium"
 block = "pitchblende"
 gives = "uranium"
 shape = "lump"
-count = 3
+count = 8
 blocks = 333
 depth = [40.0, 150.0]
 provinces = ["shield"]
@@ -249,3 +247,21 @@ blocks = 300
 depth = [6.0, 9.0]
 provinces = ["highland crust"]
 biomes = ["metal crater"]
+
+# Kinds added after worlds were made (`appended = true`): after every other row, so theirs keep their places and seeds
+# and an old world's bodies lie where they did; it gets the new kind's in rock not yet dug on its next load.
+# Fluorite ([draft], the developer 2026-12-18): hydrothermal veins in whatever rock the fluids crossed: the basins' limestone
+# (the Mississippi Valley and Pennine kind beside the lead), the folded belts' marble and schist, the shields' granite, the arcs'
+# and rifts' too. Many and small, so a vein is findable near any spawn: a smelter's cryolite takes little. No sample: found by its bleached, quartz-veined halo and the prospector.
+[[kind]]
+name = "fluorite vein"
+block = "fluorite"
+gives = "fluorite"
+shape = "vein"
+count = 80
+blocks = 200
+depth = [15.0, 80.0]
+provinces = ["basin", "folded belt", "shield", "volcanic arc", "rift"]
+halo = ["bleached rock", "quartz-veined rock"]
+halo_m = 2.0
+appended = true

@@ -1300,3 +1300,9 @@ data/models/angle grinder.toml
 data/models/angle grinder.png
 data/models/charging bench.toml
 data/models/charging bench.png
+data/textures/fluorite.png
+data/textures/fluorite rubble.png
+data/models/crushed fluorite.toml
+data/models/crushed fluorite.png
+data/models/cryolite.toml
+data/models/cryolite.png

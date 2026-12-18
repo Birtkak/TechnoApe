@@ -1498,6 +1498,20 @@ mass = 1.0
 look = "tin"
 tip = ["Light, and it does not rust", "Split from alumina in the aluminium smelter"]
 
+# Cryolite ([draft], the developer 2026-12-18): the aluminium smelter's bath, made from fluorite (data/recipes.toml).
+[[item]]
+name = "crushed fluorite"
+mass = 30.0
+look = "fluorite"
+tip = ["Crushed fluorspar", "A chemical reactor makes cryolite of it"]
+
+[[item]]
+name = "cryolite"
+density = 2950
+mass = 5.0
+look = "gypsum"
+tip = ["Sodium aluminium fluoride, a white salt", "The aluminium smelter's molten bath: a little goes a long way"]
+
 [[item]]
 name = "aluminium plate"
 density = 2700

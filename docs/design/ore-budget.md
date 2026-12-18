@@ -53,13 +53,14 @@ aluminium and steel by the thousand.
 | Mineral | Ore blocks | As bodies (*proposal*) |
 |---|---|---|
 | copper | 390,000 | 160 stream gravels of 300; 48 green-stained caps of 1,500; 6 deep bodies of 45,000 (more and smaller at the ground since 2026-12-12: an hour's walk found none) |
-| tin | 18,000 | 12 veins of 1,500, each with a gravel below it |
-| iron | 800,000 | 30 bog beds of 500; 4 banded layers of 190,000 (3 m thick, 90 m square) |
-| coal | 1,100,000 | 10 seams, 1.5 m thick, 100 m square |
-| aluminium (bauxite) | 190,000 | 4 surface blankets, 1 m thick, 75 m square |
-| lead, zinc, silver | 35,000 | 20 pockets in limestone |
-| gold | 4,000 | 8 quartz veins and their gravels |
-| uranium | 1,000 | 3 bodies |
+| tin | 24,000 | 40 veins of 600 in the shields, arcs, folded belts, basins and rifts (any rock), each with a gravel below it where a stream runs (2026-12-18: 12 of 1,500 in granite left some spawns 2 to 3 km from any) |
+| iron | 790,000 | 60 bog beds of 500 in the wet and the grassy biomes (2026-12-18: 30, in wet ones only); 4 banded layers of 190,000 (3 m thick, 90 m square) |
+| coal | 1,500,000 | 50 seams of 30,000 in the basins, folded belts and rifts, any rock (2026-12-18: 10 seams of 110,000 in the basins' shale) |
+| aluminium (bauxite) | 300,000 | 50 surface blankets of 6,000 in the warm and the temperate biomes (2026-12-18: 4 of 47,500, tropics only) |
+| lead, zinc, silver | 40,000 | 40 pockets of 1,000 in limestone (2026-12-18: 20 of 1,750) |
+| gold | 9,000 | 60 quartz veins of 150 in the folded belts, shields, arcs and basins, 20 to 100 m down, and their gravels (2026-12-18: 8 of 500 in the folded belts, 40 to 150 m) |
+| uranium | 2,700 | 8 bodies of 333 in the shields' granite (2026-12-18: 3) |
+| fluorite | 16,000 | 80 hydrothermal veins of 200 in any rock of the land's provinces, 15 to 80 m down: the smelter's cryolite, one for every 32 aluminium ingots ([draft] 2026-12-18) |
 | diamond | 480 | 8 small bodies of 60 in the mantle's ringwoodite, 560 to 900 m down, only where the pressure is 36 to 56 MPa and the rock under 110 C: under the cold old shields and basins, never under rifts and arcs; mantle worlds only (ADR 0158, a draft: no recipe or use yet) |
 
 All of it together covers well under 1 % of Terra's 102 km² of land. Ore is rare by area and generous by
@@ -76,6 +77,32 @@ like every other body (their rings are `near_before_2` in `data/minerals.toml`, 
 and 1 only); so do the caves and every other thing generated. The distances below for those five are what the
 rings gave; at generation 2 they are what a seed happens to give (seed 1, 4 km planet: tin 959 m, bog iron 309,
 banded iron 4,451, coal 1,672, lead 206).
+
+Since 2026-12-18 (the developer: "every ore and cave and biome ... is purely completely random", only copper loosely
+near) nothing is kept off the spawn either: no ore keep-out, no cave keep-out; copper gravel's ring under 150 m
+is the one rule left. So that no one is stuck looking for an ore in a playtest, the kinds the ages need were made
+commoner and less choosy, real geology exaggerated (tin and coal in any rock of their provinces, bog iron and
+bauxite under more climates, gold also in shields, arcs and basins and shallower, more and smaller bodies).
+`technoape-server report=1`, bodies and the nearest one's distance from the spawn, before -> after (before: main's
+data with 6 fluorite veins and the keep-outs; the 8 km planet has four times the 4 km one's bodies):
+
+| kind | 8 km 1 | 8 km 2 | 8 km 344448200 | 8 km 42 | 4 km 1 | 4 km 1337 | 4 km 42 | 4 km 7 |
+|---|---|---|---|---|---|---|---|---|
+| tin vein | 48, 1,428 m -> 160, 976 m | 48, 3,318 m -> 160, 1,458 m | 48, 959 m -> 160, 831 m | 48, 1,482 m -> 160, 1,482 m | 12, 527 m -> 40, 762 m | 12, 465 m -> 40, 1,158 m | 12, 2,560 m -> 40, 470 m | 12, 2,893 m -> 40, 970 m |
+| bog iron | 120, 1,425 m -> 240, 367 m | 120, 4,489 m -> 240, 300 m | 120, 246 m -> 240, 677 m | 120, 271 m -> 240, 713 m | 30, 954 m -> 60, 251 m | 30, 802 m -> 60, 802 m | 30, 184 m -> 60, 184 m | 30, 1,528 m -> 60, 1,240 m |
+| banded iron | 16, 6,140 m -> 16, 2,894 m | 16, 2,156 m -> 16, 2,156 m | 16, 1,804 m -> 16, 1,804 m | 16, 3,439 m -> 16, 2,501 m | 4, 5,675 m -> 4, 1,281 m | 4, 1,447 m -> 4, 1,447 m | 4, 10,284 m -> 4, 1,399 m | 4, 7,896 m -> 4, 7,372 m |
+| coal seam | 40, 3,375 m -> 200, 324 m | 40, 222 m -> 200, 794 m | 40, 881 m -> 200, 424 m | 40, 322 m -> 200, 993 m | 10, 3,011 m -> 50, 953 m | 10, 3,044 m -> 50, 1,105 m | 10, 1,507 m -> 50, 999 m | 10, 1,156 m -> 50, 1,015 m |
+| bauxite | 16, 2,257 m -> 200, 1,396 m | 16, 1,686 m -> 200, 13 m | 16, 3,508 m -> 200, 322 m | 16, 3,056 m -> 200, 293 m | 4, 4,850 m -> 50, 302 m | 4, 1,399 m -> 50, 243 m | 4, 1,419 m -> 50, 650 m | 4, 7,138 m -> 50, 1,726 m |
+| lead pocket | 80, 756 m -> 160, 354 m | 80, 157 m -> 160, 157 m | 80, 248 m -> 160, 248 m | 80, 398 m -> 160, 364 m | 20, 867 m -> 40, 867 m | 20, 1,056 m -> 40, 1,149 m | 20, 1,322 m -> 40, 964 m | 20, 772 m -> 40, 772 m |
+| gold vein | 32, 3,035 m -> 240, 327 m | 32, 2,799 m -> 240, 322 m | 32, 1,787 m -> 240, 596 m | 32, 1,350 m -> 240, 988 m | 8, 4,302 m -> 60, 1,346 m | 8, 4,817 m -> 60, 707 m | 8, 2,165 m -> 60, 925 m | 8, 1,997 m -> 60, 1,472 m |
+| uranium | 12, 5,499 m -> 32, 4,395 m | 12, 2,921 m -> 32, 1,964 m | 12, 6,714 m -> 32, 5,374 m | 12, 12,393 m -> 32, 2,256 m | 3, 4,234 m -> 8, 281 m | 3, 5,382 m -> 8, 440 m | 3, 2,815 m -> 8, 1,686 m | 3, 5,556 m -> 8, 5,556 m |
+| fluorite vein | 24, 2,050 m -> 320, 391 m | 24, 2,180 m -> 320, 251 m | 24, 1,854 m -> 320, 736 m | 24, 1,621 m -> 320, 629 m | 6, 5,730 m -> 80, 343 m | 6, 2,395 m -> 80, 604 m | 6, 2,445 m -> 80, 490 m | 6, 6,064 m -> 80, 1,072 m |
+
+Every kind up to the chips now lies within about 1.5 km on every seed but these: banded iron (by design the
+railway's reason; bog iron is the near iron, 184 to 1,240 m), uranium (the EV age, 1.7 to 5.6 km), bauxite on
+the 4 km planet's seed 7 (1,726 m; the 8 km planet's within 1,396 m) and the deep copper and caps (their own
+rings and rules; copper gravel lies 45 to 153 m out on every seed). `ore::tests::every_world_gets_its_fluorite`
+checks the needed kinds land on three seeds of a small planet.
 
 | Need | Distance | Depth | Why there |
 |---|---|---|---|

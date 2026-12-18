@@ -10,7 +10,8 @@ every number. Generation numbers: `rock-minerals-and-ore.md`.
   finds, enters and uses. [0159]
 - "Basalt and tubes": the arcs get basalt flows so lava tubes are not only a coastal rift's. [0160]
 - Nothing placed for where the spawn is except copper: caves too. A tube within 1.2 km of the spawn was dropped as a
-  target. [0160]
+  target. [0160] Nor kept off it (2026-12-18): "every ore and cave and biome ... is purely completely random"; see
+  rock-minerals-and-ore.md, [draft] Nothing keeps off the spawn.
 - Karst is the next kind after tubes and fissures. [0161]
 - The kinds' numbers are drafts for the developer. Open data calls: more tubes (a basalt flow layer higher on the arcs
   or flows favouring high ground, higher arcs in the bake), the median tube length (51 m against 150 asked), deeper
@@ -25,8 +26,7 @@ every number. Generation numbers: `rock-minerals-and-ore.md`.
   formula; a plain ball's span is the old one to the bit. Balls are bucketed by chunk footprint (`cave_tiles`, 32
   columns a tile). Coarse chunks (level > 0) show no caves. Made from the seed in a fixed order, so chunk order
   cannot matter. No plant stands on a cave's open mouth. [0063, 0159, 0160, 0161]
-- **Off limits:** seams (12 columns; a cave stays inside its face), the spawn (64 columns for the kinds, 100 and 40
-  for the old worms), the sea (no ball where the ground is under 3 m + its radius over the sea; a round tube uses its
+- **Off limits:** seams (12 columns; a cave stays inside its face), the sea (no ball where the ground is under 3 m + its radius over the sea; a round tube uses its
   radius, the older tube its height), and water: no cell under or beside (the eight columns round) a column with
   generated water over its ground (sea, lake, river: `water_at`); no opening where water stands. [0063, 0159, 0160]
 - **The host rule** (the kinds of `data/caves.toml`): every ball is checked before it is kept: every cell it hollows
@@ -70,7 +70,7 @@ appended, an old row is given an end in `generations`, never changed. [0159, 016
 ## The old worms (generation 0, and the limestone worm up to generation 2)
 - Limestone systems that hold to the water table (six tenths of the height over the sea smoothed over 40 m, at least
   3 m under the ground) and end where the limestone does; lava tubes 3 to 6 m under basalt ground, downhill, with
-  skylights. Kept off seams (12 columns), the spawn (40) and the sea (3 m of land). Which rock a worm is in is asked at
+  skylights. Kept off seams (12 columns) and the sea (3 m of land). Which rock a worm is in is asked at
   its ball's middle only. Kept in code unchanged. [0063, 0159]
 
 ## Lava tubes (basalt; rift and volcanic arc)
@@ -79,7 +79,7 @@ appended, an old row is given an end in `generations`, never changed. [0159, 016
   arc, 80 %; 3-8 m wide, 2.5-5 m tall, roof 4.5-6.5 m down, 150-700 m; a skylight about every 200 m, 20 % trenches.
   The walk: a metre a step, heading turned at most 0.1 rad a metre toward the ground's fall (read 4 m either side)
   with a slow winding; the floor never rises downhill; it ends where the fall drops under `slope`, the host or province
-  ends, the ground rises past the depth window, near the sea, water, a seam or the spawn; shorter than 40 m is not
+  ends, the ground rises past the depth window, near the sea, water, a seam; shorter than 40 m is not
   made. Openings: the first within 0.3 to 0.8 of `skylight`, then every 0.7 to 1.3 of it (one at least); a shaft of
   balls 3 to 5 m long, or with chance `trench` a fallen-in stretch of 20 to 50 m; under each the floor is left in a
   heap up to 0.45 of the height, falling off over its radius + 3 m. Branches with chance `branch` per 100 m, two deep.
@@ -101,7 +101,7 @@ closes. One start per 256 x 256 columns, 70 %, on a border within 24 m. The walk
 map provinces half a metre a step, at most 0.5 m a step toward the border found across its heading (scanned 10 m
 either side); a slot 1 to 2 m wide (r at least 0.6), 10 to 60 m tall (waving slowly, never under the least), its top 2
 to 5 m under the ground, 80-300 m long; with chance `open` (35 %) a stretch of 10 to 40 m rises through the ground
-(ramping over 5 m), where no water stands. It ends where the border is lost, near the sea, a seam or the spawn. Row
+(ramping over 5 m), where no water stands. It ends where the border is lost, near the sea or a seam. Row
 generations 1 and on. Seed 1, 4 km planet: 122 fissures, 11,282 m, 22 open stretches, 272,502 open cells (the same at
 generations 1 and 2). [0159, 0160]
 
@@ -123,7 +123,7 @@ sinkhole = [9.0, 18.0]; shaft = [3.0, 5.0]
   (`caves::water_table`) and follows it at most 0.08 m a metre; it runs along the table's contour (not down its
   slope), leaning 0.35 rad toward the fall, winding, steering by what lies 8 m ahead. It ends where a ball would open
   a non-limestone cell, a column outside the basin, wet ground, under the table of its own column, or into the soil
-  band; where its floor leaves the depth window; near the sea, a seam or the spawn keep-out (`Probe::off`); or within
+  band; where its floor leaves the depth window; near the sea or a seam (`Probe::off`); or within
   3 m of another passage's wall (`crowds`; a branch is let near its parent for its first 25 m).
 - **Branches:** 0.8 per 100 m after the first 25 m, two levels deep, up the slope on their side, half the length, a
   little narrower.
@@ -179,7 +179,7 @@ highest tide (`sky::TIDE_HIGH`, 1 m over the mean sea: the waves cut at the wate
 its floor); it is 4 to 9 m wide and 3 to 7 m tall at its mouth, a flat floor under an arch (an ellipsoid's upper 0.6),
 narrowing and lowering to half at its end, 12 to 45 m in, its heading wandering 0.4 rad. Its mouth is where it first
 cuts into the ground: from there 5 m in may cut the soil band (the arch's lip, as a hillside mouth's); past that it ends
-where less than 4.5 m of ground stands over its roof, and as every kind at its host, water inland, a seam, the spawn
+where less than 4.5 m of ground stands over its roof, and as every kind at its host, water inland, a seam
 and `WALL` from another sea cave. It may lie beside the sea where the water's surface is under every cell it cuts
 (`Probe::drains`: the sea at its mean stays where it is); every other kind keeps the old water rule. Its mouth is in
 `System::mouths` (one each), so `report=1` counts and finds them (the stand line looks back at the mouth from the
@@ -208,7 +208,7 @@ slope the ground stands a block over the cave's roof, and 2 m on down it lies le
 (one walks or climbs a block up to it, not up a cliff). On a slope steeper than some 30 degrees the start itself passes, so most mouths sit part way up a hillside, not at a cliff's foot. From there a level passage runs into the face, its floor half a
 metre under the foot's ground: the sea cave's passage (`into_cliff`, shared, to the bit): an arch over a flat floor,
 narrowing to half inward, its first 5 m may cut the soil band (the lip), past that it ends where less than 4.5 m of ground
-stands over its roof, at its host, water, a seam, the spawn keep-out or `WALL` from another cave of its kind on its face (a lava cave may meet a lava tube, a karst cave a karst passage: their air joins). None on the shore (under
+stands over its roof, at its host, water, a seam or `WALL` from another cave of its kind on its face (a lava cave may meet a lava tube, a karst cave a karst passage: their air joins). None on the shore (under
 `DRY` + its height over the sea: the sea caves' place). Its mouth is in `System::mouths`. Nothing is placed for the spawn.
 `report=1` prints `inland_mouths` (`caves::mouth_stats`: mouths but the sea caves', land km2, a km2, the median gap from a
 mouth to the next, the median walk from a land point to the nearest) and the nearest mouth's own point and a stand line
@@ -273,6 +273,8 @@ fissures only on the border between two provinces, so a kilometre round a spawn 
   (`docs/perf-debt.md` rows). [0159, 0160, 0161]
 
 ## No longer holds
+- The spawn keep-out (64 columns for the kinds, 100 and 40 for the old worms, a walk's end near the spawn) [0159, 0160]:
+  dropped 2026-12-18 (rock-minerals-and-ore.md, [draft] Nothing keeps off the spawn); `caves::CACHE_VERSION` 6.
 - 0159's generation-1 tube as the lava tube of new worlds: kept for generation 1 only, replaced by the round tube at
   generation 2 (0160).
 - 0159's "the kinds ride on the mantle flag" shortcut: replaced by the generation number (0160).
