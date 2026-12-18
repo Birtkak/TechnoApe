@@ -1262,3 +1262,15 @@ data/models/pump intake.toml
 data/models/pump intake.png
 data/models/electric pump.toml
 data/models/electric pump.png
+data/models/transformer.toml
+data/models/transformer.png
+data/models/wooden power pole.toml
+data/models/wooden power pole.png
+data/models/steel power pole.toml
+data/models/steel power pole.png
+data/models/power line.toml
+data/models/power line.png
+data/models/porcelain insulator.toml
+data/models/porcelain insulator.png
+data/models/line coil.toml
+data/models/line coil.png

@@ -595,6 +595,14 @@ out = ["crucible", 1]
 heat = 500
 seconds = 30
 
+# The porcelain insulator ([draft]): clay fired to porcelain at 1250 C: a bloomery's or an electric furnace's heat, not a campfire's.
+[[melt]]
+name = "fire porcelain insulator"
+in = ["clay", 1]
+out = ["porcelain insulator", 1]
+heat = 1250
+seconds = 60
+
 [[melt]]
 name = "fire pick head mould"
 in = ["raw pick head mould", 1]
@@ -2258,6 +2266,33 @@ name = "circuit breaker"
 grid = ["SPS", "CWC"]
 key = { S = "steel plate", P = "plastic", C = "copper cable", W = "copper wire" }
 out = ["circuit breaker", 1]
+
+# The transformer and the power poles ([draft]): a transformer is coils of copper wire on a core of steel plate, porcelain bushings
+# on its top; a pole a log or steel plate, a crossarm of porcelain insulators and the copper of its line.
+[[recipe]]
+name = "transformer"
+grid = ["IWI", "SWS", "SSS"]
+key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
+out = ["transformer", 1]
+
+# The line coil ([draft]): two coils of copper wire wound on a reel of sticks.
+[[recipe]]
+name = "line coil"
+grid = ["WSW"]
+key = { W = "copper wire", S = "stick" }
+out = ["line coil", 1]
+
+[[recipe]]
+name = "wooden power pole"
+grid = ["IWI", " L ", " L "]
+key = { I = "porcelain insulator", W = "copper wire", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
+out = ["wooden power pole", 1]
+
+[[recipe]]
+name = "steel power pole"
+grid = ["IWI", " S ", "SSS"]
+key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
+out = ["steel power pole", 1]
 
 # The screen ([draft]): a glass pane over a circuit board in a steel plate case, copper wire to it.
 [[recipe]]

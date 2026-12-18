@@ -132,7 +132,7 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
   [0137, 0301].
 - **Steam and rain:** released steam returns as rain, so ponds refill naturally [0009].
 - **Electricity:** generators are shafts turning dynamos [0009]; a cable limits and loses power, with no voltage
-  tiers [0303].
+  tiers [0303] but a pole line's 11 kV through transformers ([draft], items-and-crafting.md "Transformers and power poles").
 - **After Luna: open** [0301]. The older idea, an exotic resource or `lore.md`'s fuel ladder of chemical, fusion and
   antimatter [0009, 0136], is not planned.
 - **Three furnaces**, each one placed block with a plain window (in, fuel, out, heat): the crucible to 1100 C, the

@@ -2509,6 +2509,41 @@ Known limits: wetness comes from the live weather, so a replay can leak apart fr
 wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
+### Transformers and power poles: one high tier for long lines, strung by hand [0517, 2026-12-18]
+Context: the developer's pick (2026-12-18), Electric step 8 "Big power": lines between bases worth building, since power is the limit.
+Decision:
+- One more voltage, a pole line's 11 kV (`engine::power::HIGH_VOLTS`); every cable and machine stays at the one 240 V. A wire row may
+  say `high = true` (a pole) or `steps = true` (the `transformer`); its `Kind::Wire` carries a `tier` (Low, High, Steps). A high cell joins
+  by touch only another high one or a transformer (`power::joins`), so a pole beside a cable or a machine is not on its network.
+- The model stays watts at 240 V: a high wire's resistance is kept referred to 240 V, its copper's times (240 / 11000)^2 (the same
+  power at 11 kV is 1/46 the current), so the graph, the loss, the heat and the meter are unchanged. 200 m at 240 V: thin cable at
+  3 kW loses 448 W (15 %), thick at 10 kW 467 W (4.7 %); through a transformer at each end and 200 m of wooden-pole line at 10 kW, 19 W
+  (0.2 %), nearly all of it the transformers' windings.
+- `transformer` (1600; two porcelain insulators, two copper wire, five steel plate): 100 kW, its windings about 1 % at that (a metre
+  of 4 mm2 copper at 240 V). `wooden power pole` (1601; insulators, copper wire, two logs) 25 mm2 line, 1.5 MW, reach 24 m;
+  `steel power pole` (1602; insulators, copper wire, steel plate) 50 mm2, 2.5 MW, reach 48 m. The line is bare copper on porcelain:
+  it never leaks.
+- **Lines are strung by hand** (the developer's call, 2026-12-18): the `line coil` (item; two copper wire and a stick) used on one pole
+  and then another strings a span between them, one coil a span, if they are on one body and their centres at most the shorter of
+  their reaches apart (any two cells, side by side or across a corner, up to it; `power::spannable`, measured on the server). The coil
+  used on a strung pair, or a pick used on a pole, takes the line down and gives the coil back; a pole dug or built over drops its
+  lines' coils where it stood, and one swapped for a pole of less reach drops those now past it. A creative player pays the coil too
+  (else a line strung free gave a coil back when taken down). Only strung spans exist. Each span is an edge of the network's graph of its metres of line.
+- The spans are the server's (`Power::spans`), saved as a tail after the balloons (`SPANS_BIT`), and sent whole as `ToClient::Spans` on joining and after every change (PROTOCOL 0x7A_001C).
+  The client works out each span's eight pieces of sagging line once, when the list comes (a dark line crossarm to crossarm, 4.4 m over
+  each cell, `LINE_UP`, sagging a fortieth of its length), and draws them each frame. A span on a body not loaded yet is kept by a load.
+- Save version 28 (the review, 2026-12-18): the flags of the tails after the rigid bodies are a word of their own before the bodies;
+  27 and older kept them in the top bits of the bodies' `next` (bits 21 to 31), which capped the body ids (about a day of belts on
+  a busy server) and would have read an old save's ids past 2^20 as flags. Old saves read by their version, as before.
+- `porcelain insulator` (item): one clay fired at 1250 C for 60 s (a melt: a bloomery or an electric furnace, not a campfire).
+Alternatives rejected: poles that link themselves to the nearest in reach (the first version of this entry: two grids near each other
+merged by accident, and the server and the client had to agree on ties and rounding); voltage as a number on every network (one tier is
+all a long line needs).
+Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
+Known limits: a span ignores what lies between its poles (terrain, buildings); the spans go to clients whole, not as deltas; a pole is
+walked through above its cell.
+Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
+
 ## No longer holds
 - 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
   offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.
