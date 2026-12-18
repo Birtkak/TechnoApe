@@ -188,7 +188,7 @@ fn smooth_wind(cur: &[Cell], g: &Grid) -> Vec<[f32; 2]> {
 
 /// The clouds' slab over the sea, metres: its base and its thickness (clouds.wgsl `CL_BASE`, `CL_THICK`; a test
 /// holds the two files to one number).
-pub const CL_BASE: f64 = 250.0;
+pub const CL_BASE: f64 = engine::lightning::CLOUD_BASE;
 pub const CL_THICK: f64 = 390.0;
 
 /// Texels a side of the clouds' noise (`cloud_noise`; the 64 of clouds.wgsl `cl_puff`).
@@ -278,17 +278,6 @@ pub fn cl_cover(c: f32) -> f32 {
     c - 1.4 * (c - 0.3).max(0.0) * (1.0 - c)
 }
 
-/// Rain heavier than this, mm an hour, is a storm: it lightens (ADR 0076).
-pub const STORM: f32 = 8.0;
-/// Seconds a slot of lightning lasts: each stormy column may strike once a slot.
-const SLOT: f64 = 2.0;
-/// The share of slots a stormy column strikes in at `STORM` (up to twice that in heavier rain): under a storm
-/// over all the 13 x 13 columns `Fall::storm` looks at, a strike every 40 s, every 20 s in the heaviest (the
-/// developer's call, ADR 0076).
-const STRIKE: f64 = 2.0 / (40.0 * 169.0);
-/// Metres a second sound goes: thunder comes this late from where the flash was.
-const SOUND: f64 = 343.0;
-
 /// The body-frame wind vector of an (east, north) wind at unit direction `up` (the planet spins about z, as
 /// the air grid's `east_north`).
 pub fn wind_at(up: DVec3, w: [f32; 2]) -> DVec3 {
@@ -296,38 +285,44 @@ pub fn wind_at(up: DVec3, w: [f32; 2]) -> DVec3 {
     east * w[0] as f64 + up.cross(east) * w[1] as f64
 }
 
-/// The lightning of the stormy columns round unit direction `d` (`within` columns of its own each way) in
-/// world time [from, to): from the columns' rain, the seed and the clock alone, so every client sees and hears
-/// the same strikes. A strike is (world time, body-frame point at the clouds' base over its column).
-pub fn strikes(sky: &Sky, seed: i32, d: DVec3, sea: f64, from: f64, to: f64, within: i32) -> Vec<(f64, DVec3)> {
-    let m = sky.m();
-    if m == 0 || 6 * m * m != sky.cur.len() || to <= from {
-        return Vec::new();
-    }
-    let g = engine::bake::grid::Grid::bare(m, 1.0);
-    let (f, x, y) = g.locate_xy(d);
-    let (s0, s1) = ((from / SLOT).floor() as i64, (to / SLOT).floor() as i64);
-    let mut out = Vec::new();
-    for j in (y as i32 - within).max(0)..(y as i32 + within + 1).min(m as i32) {
-        for i in (x as i32 - within).max(0)..(x as i32 + within + 1).min(m as i32) {
-            let c = (f * m + j as usize) * m + i as usize;
-            let rain = engine::weather::decode(sky.cur[c]).1;
-            if rain < STORM {
-                continue;
+/// A lightning bolt's channel from `top` (the clouds' base) down to `ground` ([draft] lightning), as segments: the main
+/// channel zigzagging by midpoint displacement, and a few branches forking off its upper part that die out in the air.
+/// From `seed` alone, so a strike looks the same every frame it is drawn.
+pub fn bolt(seed: u64, top: DVec3, ground: DVec3) -> Vec<(DVec3, DVec3)> {
+    let mut h = seed | 1;
+    let mut rnd = move || {
+        h ^= h << 13;
+        h ^= h >> 7;
+        h ^= h << 17;
+        (h >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let down = (ground - top).normalize_or_zero();
+    let side = down.any_orthonormal_vector();
+    let side2 = down.cross(side);
+    // a path from a to b bent `depth` times, each midpoint pushed off the line by up to `jag` of its span
+    let path = |a: DVec3, b: DVec3, depth: u32, jag: f64, rnd: &mut dyn FnMut() -> f64| {
+        let mut pts = vec![a, b];
+        for _ in 0..depth {
+            let mut next = Vec::with_capacity(pts.len() * 2);
+            for w in pts.windows(2) {
+                let span = w[0].distance(w[1]);
+                let off = (side * (rnd() - 0.5) + side2 * (rnd() - 0.5)) * 2.0 * jag * span;
+                next.extend([w[0], (w[0] + w[1]) * 0.5 + off]);
             }
-            let p = STRIKE * (rain / STORM).min(2.0) as f64;
-            for s in s0..=s1 {
-                let mut h = engine::world::fnv(engine::world::FNV0, &seed.to_le_bytes());
-                h = engine::world::fnv(h, &(c as u64).to_le_bytes());
-                h = engine::world::fnv(h, &s.to_le_bytes());
-                let u = |k: u32| ((h >> (k * 16)) & 0xffff) as f64 / 65536.0;
-                let t = (s as f64 + u(1)) * SLOT;
-                if u(0) >= p || t < from || t >= to {
-                    continue;
-                }
-                out.push((t, g.dir_at(f, i as f64 + u(2), j as f64 + u(3)) * (sea + CL_BASE)));
-            }
+            next.push(*pts.last().unwrap());
+            pts = next;
         }
+        pts
+    };
+    let main = path(top, ground, 7, 0.22, &mut rnd);
+    let mut out: Vec<(DVec3, DVec3)> = main.windows(2).map(|w| (w[0], w[1])).collect();
+    let len = top.distance(ground);
+    for _ in 0..3 + (rnd() * 4.0) as usize {
+        let from = main[(rnd() * 0.7 * main.len() as f64) as usize];
+        let dir = (down + (side * (rnd() - 0.5) + side2 * (rnd() - 0.5)) * 1.6).normalize_or_zero();
+        let to = from + dir * len * (0.1 + 0.2 * rnd());
+        let b = path(from, to, 4, 0.25, &mut rnd);
+        out.extend(b.windows(2).map(|w| (w[0], w[1])));
     }
     out
 }
@@ -343,8 +338,6 @@ pub struct Fall {
     pub open: f32,
     /// thunder to play: (world time, metres away)
     thunder: Vec<(f64, f64)>,
-    /// world time strikes were looked for up to
-    struck: f64,
     /// the last flash's world time and distance
     flash: (f64, f64),
 }
@@ -419,34 +412,37 @@ impl Fall {
         }
     }
 
-    /// Lightning round world point `eye` at world time `now`: thunder played as its sound arrives, and the
-    /// flash's strength now, 0 to 1.
-    pub fn storm(&mut self, sky: &Sky, seed: i32, world: &engine::world::World, eye: DVec3, now: f64, audio: &mut crate::audio::Audio) -> f32 {
-        let b = &world.bodies[0];
-        let rel = eye - b.centre;
-        let Some(sea) = b.sea.map(|s| b.layer_r(s)) else { return 0.0 };
-        // a clock set back or jumped: look from now on
-        if now < self.struck || now - self.struck > 5.0 {
-            self.struck = now;
-            self.thunder.clear();
+    /// A strike `far` metres off seen at world time `now` (the server's `Event::Strike`, [draft] lightning): its flash, if
+    /// near enough to light the land (2.5 km), and its thunder, heard `far` / `lightning::SOUND` seconds later.
+    pub fn strike(&mut self, now: f64, far: f64) {
+        if far < 2500.0 && (now >= self.flash.0 || now + 5.0 < self.flash.0) {
+            self.flash = (now, far);
         }
-        for (t, at) in strikes(sky, seed, rel.normalize(), sea, self.struck, now, 6) {
-            let far = (at - rel).length();
-            if far < 2500.0 && t >= self.flash.0 {
-                self.flash = (t, far);
-                self.thunder.push((t + far / SOUND, far));
-            }
+        if far < engine::events::ERUPT_SEEN {
+            self.thunder.push((now + far / engine::lightning::SOUND, far));
         }
-        self.struck = now;
+    }
+
+    /// The distances of the thunder due by world time `now`, taken (a clock set back hears what was owed).
+    pub fn heard(&mut self, now: f64) -> Vec<f64> {
+        let mut due = Vec::new();
         self.thunder.retain(|&(t, far)| {
-            if t > now {
+            if t > now && t - now < 60.0 {
                 return true;
             }
+            due.push(far);
+            false
+        });
+        due
+    }
+
+    /// Lightning at world time `now`: the thunder due played, and the flash's strength now, 0 to 1.
+    pub fn storm(&mut self, now: f64, audio: &mut crate::audio::Audio) -> f32 {
+        for far in self.heard(now) {
             // shortcut: heard in the head (a row reaches 200 m at most), louder near; from the strike's way when
             // a row can reach kilometres
             audio.play("thunder", None, (1.6 - far / 1500.0).clamp(0.4, 1.5) as f32, 1.0, false);
-            false
-        });
+        }
         let since = now - self.flash.0;
         if !(0.0..0.7).contains(&since) {
             return 0.0;
@@ -567,29 +563,6 @@ pub(crate) mod tests {
         assert!(a * b < 0.0 && a.abs().min(b.abs()) > 4.0, "{a} and {b} m/s of 10");
     }
 
-    /// Lightning strikes only stormy columns, the same for every client of a seed, and once each: a window
-    /// split in two gives the strikes of the whole.
-    #[test]
-    fn lightning_is_the_seeds_and_falls_only_in_storms() {
-        let mut s = Sky::default();
-        let n = 6 * 8 * 8;
-        s.take(0.0, vec![engine::weather::encode(1.0, 1.0, [0.0; 2], 0.0, 10.0); n], Vec::new());
-        let d = DVec3::new(1.0, 0.1, 0.05).normalize();
-        assert!(strikes(&s, 7, d, 1000.0, 0.0, 600.0, 3).is_empty(), "no storm, no lightning");
-        s.take(0.0, vec![engine::weather::encode(1.0, 20.0, [0.0; 2], 0.0, 10.0); n], Vec::new());
-        let all = strikes(&s, 7, d, 1000.0, 0.0, 600.0, 3);
-        assert!((3..30).contains(&all.len()), "{} strikes in 10 minutes over 49 stormy columns", all.len());
-        assert_ne!(all, strikes(&s, 8, d, 1000.0, 0.0, 600.0, 3));
-        let mut split = strikes(&s, 7, d, 1000.0, 0.0, 250.5, 3);
-        split.extend(strikes(&s, 7, d, 1000.0, 250.5, 600.0, 3));
-        let key = |v: &mut Vec<(f64, DVec3)>| v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut whole = all.clone();
-        key(&mut split);
-        key(&mut whole);
-        assert_eq!(split, whole);
-        assert!(all.iter().all(|x| (x.1.length() - 1250.0).abs() < 1e-6));
-    }
-
     /// Rain and snow come out of the clouds (bug 2026-11-14_01-55-53, snow over the clouds at 327 m): none over
     /// the slab's top, thinning inside it, all of today's under its base; and the slab is the shader's.
     #[test]
@@ -653,18 +626,30 @@ pub(crate) mod tests {
         }
     }
 
+    /// [draft] lightning: a bolt runs from the clouds to the struck point unbroken, and forks.
     #[test]
-    fn a_storm_from_horizon_to_horizon_strikes_every_20_to_40_seconds() {
-        // 13 x 13 stormy columns round the camera, as `Fall::storm` looks (the developer's call, ADR 0076)
-        let mut s = Sky::default();
-        let n = 6 * 16 * 16;
-        let d = DVec3::new(1.0, 0.1, 0.05).normalize();
-        let every = |s: &Sky| 3600.0 / (0..6).map(|k| strikes(s, k, d, 1000.0, 0.0, 3600.0, 6).len()).sum::<usize>() as f64 * 6.0;
-        s.take(0.0, vec![engine::weather::encode(1.0, 40.0, [0.0; 2], 0.0, 10.0); n], Vec::new());
-        let heavy = every(&s);
-        s.take(0.0, vec![engine::weather::encode(1.0, 9.0, [0.0; 2], 0.0, 10.0); n], Vec::new());
-        let light = every(&s);
-        assert!((16.0..24.0).contains(&heavy), "a heavy storm strikes every {heavy:.1} s");
-        assert!((30.0..44.0).contains(&light), "a storm at its threshold strikes every {light:.1} s");
+    fn a_bolt_runs_from_the_cloud_to_the_ground() {
+        let (top, ground) = (DVec3::new(0.0, 0.0, 250.0), DVec3::ZERO);
+        let segs = bolt(7, top, ground);
+        let main = 1 << 7;
+        assert_eq!(segs[0].0, top);
+        assert_eq!(segs[main - 1].1, ground);
+        assert!(segs[..main].windows(2).all(|w| w[0].1 == w[1].0), "the channel is unbroken");
+        assert!(segs.len() > main, "it forks");
+        assert_eq!(segs, bolt(7, top, ground));
+        assert!(segs.iter().all(|s| s.0.z > -150.0 && s.0.z < 400.0 && s.0.truncate().length() < 300.0), "it stays near its line");
+    }
+
+    /// [draft] lightning: a strike's thunder comes a second later for every 343 m it is off; its flash at once, near enough.
+    #[test]
+    fn thunder_comes_later_the_further_off_the_strike() {
+        let mut f = Fall::default();
+        f.strike(100.0, 686.0);
+        f.strike(100.0, 3430.0);
+        assert!(f.heard(101.9).is_empty(), "nothing before the sound has come 686 m");
+        assert_eq!(f.heard(102.1), vec![686.0], "the near one after 2 s");
+        assert!(f.heard(109.9).is_empty());
+        assert_eq!(f.heard(110.1), vec![3430.0], "the far one after 10 s");
+        assert_eq!(f.flash, (100.0, 686.0), "the near one's flash (the far one's is past 2.5 km)");
     }
 }

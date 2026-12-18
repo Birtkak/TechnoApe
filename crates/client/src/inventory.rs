@@ -1203,7 +1203,9 @@ fn a_machine_whose_works_give_two_shows_a_second_out_slot() {
         [IN3, OUT2, OUT3].map(|k| l.spots.iter().any(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k))
     };
     let empty = Furnace::default();
-    assert_eq!(shows("chemical reactor", &empty), [false, true, false]);
+    // (cryolite takes three inputs in the reactor and in the aluminium smelter: their third slot shows empty too)
+    assert_eq!(shows("chemical reactor", &empty), [true, true, false]);
+    assert_eq!(shows("aluminium smelter", &empty), [true, false, false]);
     assert_eq!(shows("crusher", &empty), [false, true, false]);
     // the bloomery, not the electric furnace: its 1500 C reaches taenite's two-output melt at 1460 (the meteorites)
     assert_eq!(shows("bloomery", &empty), [false, false, false]);
@@ -1539,7 +1541,10 @@ impl App {
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
         // (a lift's shaft aimed into, its car elsewhere: the place button calls the car, [draft])
         let shaft = (!held && self.world.block_centre(before).distance(self.me.pos) <= items::BENCH_REACH && engine::phys::lift_car(&self.world, before).is_some_and(|c| c != before)).then_some(before);
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
+        // (a power pole with the line coil or a pick in hand: strung or taken down, [draft])
+        let held = self.inv.get(self.slot).copied().flatten();
+        let stringing = held.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item) || engine::items::tool(Some(s)).is_some_and(|t| t.kind.as_deref() == Some("pick")));
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1563,7 +1568,7 @@ impl App {
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too); a drill's page opens on its answer (ADR 0475)
-        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen"))) {
+        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| engine::power::is_pole(d.id) || d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen"))) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {
@@ -3182,7 +3187,7 @@ impl App {
     /// corner); its count over one when `count`, or a tool's wear.
     fn icon(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64), count: bool) {
         self.look_of(p, s, x, y, size, season);
-        if let Some(left) = crate::play::wear(s).filter(|_| count) {
+        if let Some(left) = crate::play::wear(s).or_else(|| crate::play::charge(s)).filter(|_| count) {
             hud::wear_bar(p, x + 2.0, y + size, size - 4.0, left);
         } else if count && s.n > 1 {
             let t = s.n.to_string();
@@ -3498,6 +3503,9 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
         return Some(format!("Worn: +{} slots", d.pack));
+    }
+    if let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), items::charge_left(s)) {
+        return Some(format!("Charge: {:.0} / {:.0} kJ", left / 1000.0, full / 1000.0));
     }
     if let Some(g) = ITEMS.get(s.item).and_then(|d| d.steam) {
         return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));

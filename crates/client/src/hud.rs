@@ -571,6 +571,7 @@ pub fn panel_section(p: &engine::instruments::Panel) -> Section {
                     ("Rain now", format!("{:.1} mm an hour", s.rain), if s.rain > 0.5 { 2 } else { 0 }),
                     ("Rain, last hour", format!("{:.2} mm", s.rain_hour), 0),
                     ("Smog", format!("{:.2}, {smog}", s.smog), if s.smog >= 0.5 { 3 } else if s.smog >= 0.1 { 2 } else { 0 }),
+                    ("Lightning, last hour", format!("{} within {} km", s.strikes, engine::instruments::STRIKES_M / 1000.0), if s.strikes > 0 { 2 } else { 0 }),
                     ("Forecast", s.forecast().to_string(), if falling { 2 } else { 1 }),
                 ],
                 graph: None,
@@ -1331,6 +1332,23 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
         if out.len() >= GHOST_MAX {
             out.truncate(GHOST_MAX);
             break;
+        }
+    }
+    out
+}
+
+/// The outline of pole line `a`-`b` ([draft], aimed at): four lines along each of its pieces, a hand's width round it.
+pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
+    let centre = world.bodies[a.body as usize].centre;
+    let v = |p: glam::DVec3| GhostVert { pos: (p - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(a.body) as u32, colour };
+    let c = engine::lines::curve(world, a, b);
+    let mut out = Vec::new();
+    for s in c.windows(2) {
+        let z = (s[1] - s[0]).normalize_or(glam::DVec3::Z);
+        let x = z.any_orthonormal_vector();
+        for o in [x, -x, z.cross(x), -z.cross(x)] {
+            out.push(v(s[0] + o * 0.06));
+            out.push(v(s[1] + o * 0.06));
         }
     }
     out

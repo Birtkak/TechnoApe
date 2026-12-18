@@ -76,8 +76,8 @@ only works what its heat reaches.
 | **Blast furnace** | 1600 C | molten iron, steel | late in the Steam Age, with bellows on a shaft (ADR 0399); a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
 ### The Electric age
-One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
-is in "Power" below. The age is twelve steps, each needing the one before it, and ends at the Compute Box
+One electricity: no voltage tiers but one, a pole line's 11 kV through a transformer at each end ([draft], 2026-12-18; ADR
+0303 amended). How a wire limits and loses power is in "Power" below. The age is twelve steps, each needing the one before it, and ends at the Compute Box
 (the developer, 2026-12-17; ADR 0482; steps 2, 4, 6's refined copper, 7, 9 and 10 added the same day).
 From step 7 on the important machines are multiblocks, and nearly all of them in the Space age (ADR 0506).
 
@@ -86,11 +86,11 @@ From step 7 on the important machines are multiblocks, and nearly all of them in
 | 1 | **Wire and the first grid** | copper wire from the dynamo to the machines; a bulb; lead and acid cells | power goes round corners: machines stand where you want them, not where the shaft runs; light at night and underground; power through the night |
 | 2 | **Insulated wire and the meter** | bare wire leaks in rain and shorts in water; a coated wire does not; a hand meter reads watts, loss and heat on any wire or machine | the weather becomes the grid's problem, and the grid can be measured before it is rebuilt |
 | 3 | **Electric motor and machines** | electric furnace, crusher, press; powered conveyors that split by item | smaller, faster machines; shafts retire into the power plant; a line that feeds itself |
-| 4 | **Welding and the machine shop** | an arc welder joins steel plate; an electric lathe and mill turn precision parts (bearings, true shafts, gears) | welded tanks and vessels that hold more pressure than bolted iron; shafts and turbines that lose less to friction; parts the crystal puller needs |
+| 4 | **Welding and the machine shop** | an arc welder joins steel plate; an electric lathe and mill turn precision parts (bearings, true shafts, gears); battery hand tools from them: a drill, a chainsaw and an angle grinder on a swappable battery pack, filled at a charging bench | welded tanks and vessels that hold more pressure than bolted iron; shafts and turbines that lose less to friction; parts the crystal puller needs; rock, wood and machines cut 2.5 times as fast as steel, on power from the grid |
 | 5 | **Steel in bulk and the ore line** | the blast furnace with an electric blower; the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | drills, rails, pressure; ore found by instrument (quartz and bauxite among it), bulk digging, more metal from the same finite ore |
 | 6 | **Chemistry** | the electrolyser splits water and ores with current; acid; plastic and rubber from grown crops and wood; copper refined in an acid bath | hydrogen and oxygen (the first way water leaves the cycle); circuit boards, seals and insulation; refined copper, the better cable that carries more and loses less |
 | 7 | **The aluminium smelter** | molten bauxite split by a great current | light metal for cables and frames, and the first demand big enough to need big power |
-| 8 | **Big power** | a big boiler's steam through a turbine; a solar field of silicon panels that want sun and no cloud; water pumped uphill, flywheels, battery banks | several times the power per fuel, the night survived on stored day: the power the silicon furnace asks for |
+| 8 | **Big power** | a big boiler's steam through a turbine; a solar field of silicon panels that want sun and no cloud; water pumped uphill, flywheels, a windmill of aluminium blades built in any pattern on a bearing, turning a shaft by the live wind ([draft]); battery banks; transformers and power poles: an 11 kV line between bases, on porcelain insulators fired from clay | several times the power per fuel, the night survived on stored day: the power the silicon furnace asks for, brought from where it is made |
 | 9 | **Cooling** | machines worked hard get hot; a water loop, a radiator and a cooling tower that puts steam in the sky | big machines run at full speed; the power plant tied to the water cycle and the weather |
 | 10 | **Vacuum and the clean room** | a vacuum pump and gauge; a sealed room with filtered air, because the world's dust is real | better vacuum tubes; the crystal puller and chip fab can work; a smoggy base makes fewer good chips |
 | 11 | **Silicon** | three machines: the arc furnace (quartz to silicon), the crystal puller (a single crystal, sawn to wafers), the chip fab (wafers to chips) | the chip: the second kind of circuit after the vacuum tube (ADR 0399) |
@@ -157,8 +157,10 @@ benchmark when built):
 - **Every generator is a shaft turning a dynamo.** Water wheel, windmill, steam engine, turbine, reactor: all
   make rotation first. Solar panels are the one exception. Rotation never goes obsolete; it moves inside the
   power plant.
-- **No voltage tiers.** One kind of electricity from the first dynamo to the reactor: no LV to IV, no
-  transformers between tiers, no machine burnt out by the wrong voltage. Better cables carry more and lose less.
+- **No voltage tiers, but the line.** One kind of electricity from the first dynamo to the reactor: no LV to IV, no
+  machine burnt out by the wrong voltage. Better cables carry more and lose less. The one exception ([draft], the developer's
+  pick 2026-12-18): a transformer steps 240 V up to a pole line's 11 kV and back down, and the line between loses
+  (240 / 11000)^2 of what the same copper would, so power can be made far from where it is used.
 - **Two ways to get it wrong** (decided, ADR 0414; the list is `docs/plans/power.md`): too little supply and machines slow down; too much through a
   cable and it heats, melts and can start a fire. A long thin line loses power on the way.
 - **In space,** waste heat only leaves through radiators: a power plant on Luna is limited by how fast it

@@ -948,6 +948,21 @@ rows = ["impact fireball flash", "impact fireball rise", "impact fireball spray"
 name = "impact cloud"
 rows = ["impact cloud column"]
 
+# ---- lightning ([draft], crates/client/src/frame.rs `bolt`): a strike's channel as glowing dots along its zigzag from the
+# clouds' base to what it struck, a burst each, sized up with the distance (`play_scaled`); the land's flash is the sky's ----
+[[effect]]
+name = "lightning bolt"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 0.0
+life = [0.18, 0.3]
+size = [0.35, 0.5]
+shrink = 0.6
+look = "square"
+gradient = [[0.0, "blue lamp light"], [0.5, "ice light"], [1.0, "ice"]]
+glow = 8.0
+
 # ---- the dev tools (ADR draft-dev-tools; crates/client/src/devtools.rs plays them each frame the beam is held) ----
 # the laser's beam: glowing red dots from the hand to what it cuts, a few frames' dots filling the line
 [[effect]]

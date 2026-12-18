@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_001B;
+pub const PROTOCOL: u32 = 0x7A_0023;
 
 impl ToServer {
     /// This build's first message.
@@ -179,6 +179,12 @@ pub enum ToServer {
     Survey(Block),
     /// The finding saved at this drill's cell marked mined out on everyone's map, or not.
     Mined(Block, bool),
+    /// The pole line between these two poles this player looks at ([draft], ADR 0517 as amended 2026-12-18): `Look` for a span,
+    /// read as its own edge of the network and answered as `Cable` at the first pole; a `Look` after it ends it.
+    LookSpan(Block, Block),
+    /// The place button on the pole line between these two poles ([draft]): with the line coil or a pick in hand, alive and within
+    /// `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
+    UseSpan(Block, Block),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -401,6 +407,9 @@ pub enum ToClient {
     /// The machine this player looks at (`ToServer::Look`, [draft]: cooling, vacuum and the clean room): its casing's heat and the
     /// speed that leaves it, its vacuum and its air, as `cooling::Gauge`; sent as it changes. To that player only.
     Gauge { at: Block, gauge: crate::cooling::Gauge },
+    /// Every pole line strung by hand ([draft], the power poles): each span's two poles. To a joining client, and to all whenever one is
+    /// strung or taken down. shortcut: the whole list each time, not a delta; one when lines number in the thousands.
+    Spans(Vec<(Block, Block)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -628,6 +637,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
+        ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

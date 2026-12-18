@@ -85,14 +85,15 @@ impl Shape {
 }
 
 /// What a shape does to the world, as (cell, block before): digging (`m` = air) clears every non-air cell,
-/// placing fills every air cell with `m` except those `keep_clear` names (where a player stands).
+/// placing fills every air cell with `m` except those `keep_clear` names (where a player stands); a solid block never goes
+/// where a pole line, post or crossarm passes ([draft], `lines::Lines::crosses`).
 pub fn changes(world: &World, shape: &Shape, m: u16, keep_clear: impl Fn(Block) -> bool) -> Vec<(Block, u16)> {
     shape
         .cells()
         .filter(|&b| !world.closed_floor(b))
         .filter_map(|b| {
             let old = world.block(b);
-            let does = if m == AIR { old != AIR } else { old == AIR && !(BLOCKS.solid(m) && keep_clear(b)) };
+            let does = if m == AIR { old != AIR } else { old == AIR && !(BLOCKS.solid(m) && (keep_clear(b) || world.lines.crosses(world, b))) };
             does.then_some((b, old))
         })
         .collect()
@@ -431,7 +432,7 @@ fn upright_shaft(m: u16) -> bool {
 /// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a
 /// client's turn.
 pub fn turns_into(m: u16, put: u16) -> bool {
-    let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some()));
+    let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some() && d.faces.is_none()));
     // (a turn of the item's own row, ADR 0419: never its open twin, which only a swing makes)
     BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base)) && turned_of(put) == base && !two_cells
 }

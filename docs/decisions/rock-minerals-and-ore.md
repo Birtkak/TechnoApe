@@ -11,7 +11,10 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Every rock and mineral must be something to find, mine and craft with; real-world logic decides where it is. [0063,
   0158, 0166]
 - Nothing in generation is placed for where the spawn is, except copper (2026-11-18): from generation 2 only the
-  copper kinds keep a ring round the spawn. [0160]
+  copper kinds keep a ring round the spawn. [0160] And nothing is kept off it either (2026-12-18): "Every ore and cave
+  and biome and whatever is purely completely random. Only thing for now that u need to check is that loosely there is
+  relevant closely some copper"; ores must still be findable, so no one is stuck in a playtest. ([draft] Nothing keeps
+  off the spawn, below.)
 - Ore must be something to look for: loose samples on the ground above every body and a prospecting strike that says
   what is near and how strong (2026-11-16). [0138]
 - A body dug almost empty must stop ringing rich from inside its own void (the developer's report, 2026-11-16). [0138]
@@ -111,10 +114,10 @@ Alternatives rejected: a new number per body (an interior temperature): not need
   rubble. Seed 1, 4 km: 8 bodies, 481 blocks, 595.6-695.0 m down, nearest 985 m from the spawn. [0158]
 - **Only copper near the spawn (generation 2).** `near` stays on copper gravel and deep copper; the rings of tin vein,
   bog iron, banded iron, coal seam and lead pocket are `near_before_2` (a row has one or the other), which
-  `ore::Kind::ring(gen)` applies below generation 2 only. The spawn keep-out (`ore.rs` `place`'s `fits`, `SPAWN + a`),
-  `caves.rs` `Probe::off` (64 columns) and the older worms' 100/40 columns stay. [0160]
+  `ore::Kind::ring(gen)` applies below generation 2 only. [0160] (The spawn keep-outs this kept were dropped
+  2026-12-18: [draft] Nothing keeps off the spawn.)
 - **Ore per body.** A kind's body (`ore::Kind::body`) is its provinces' (`rock::Province::body`); a row whose
-  provinces are two bodies' is refused; a kind is made only on its own body. The spawn keep-out and rings apply to the
+  provinces are two bodies' is refused; a kind is made only on its own body. Rings apply to the
   home's kinds only (another body's row with a ring is refused). Counts are on the kind's body's standard size:
   `count * (n / bodies::columns(body, 6144))^2`. Order: another body's mineral rows come after the home's (after the
   deep kinds); the parser refuses a home row after another body's. Gravel kinds need rivers (none on a body without),
@@ -270,6 +273,38 @@ physics' own gravity summing cells (a thousandth of the pull, every tick, for no
 Open: an arrow on the compass to the strongest pull (the line says it in words); ore bodies deeper than 64 m do not show; soil
 thicker or thinner than the generator's own does not show (it is the model).
 
+### Fluorite veins [0523, 2026-12-18]
+Fluorite (CaF2), for the aluminium smelter's cryolite (items-and-crafting.md, [draft] Cryolite): 80 hydrothermal veins of 200 blocks
+on the 4 km planet (320 on the 8 km one), 15 to 80 m down, in any rock of the land's five provinces (no host: the folded belts have
+no limestone, and a world of few basins got none), a bleached and quartz-veined halo 2 m out, no sample. Nearest 251 to 1,072 m
+from the spawn on eight seeds (ore-budget.md, "Where, from the spawn").
+- **Appended kinds.** Ore bodies are placed at load from the seed and each kind's row number, not baked, so a row put between others
+  moved every later kind's bodies in old worlds (a half-dug body turned back to rock). A kind added after worlds were made is
+  `appended = true` in data/minerals.toml: it comes after every other row (Luna's too), may be any body's crust kind and has no
+  window; the rows before keep their numbers, the gossan its index, and every older body its place (`ore::tests::
+  an_appended_kind_moves_no_other_kinds_bodies`). An old world gets the fluorite veins in its unedited rock on its next load; the
+  bake and its time are unchanged.
+
+### Nothing keeps off the spawn [0524, 2026-12-18]
+The developer's call: every ore, cave and biome is placed at random; the only spawn rule is copper gravel loosely near it (its
+`near` ring; deep copper keeps its 1 to 3 km ring). `ore::place`'s `fits` lost its keep-out (`SPAWN + a` columns), `caves.rs`
+its three (`Probe::off`'s 64 columns, the worms' and walks' 40, the worm starts' 100); the bake, biomes, clutter and landmarks had
+none. A kind with no ring passes over the ring kinds' bodies when it checks for overlap, so moving the spawn moves only copper's
+bodies (and their gravels and gossans): `ore::tests::only_coppers_ring_follows_the_spawn` moves the spawn onto a lead pocket and
+compares every other body and the caves. `caves::CACHE_VERSION` 5 -> 6; the cave walk's time is unchanged (the 8 km planet's
+report loads in 9.5 s against 10.3).
+- **Findable, not near:** the kinds the ages need were made commoner and less choosy, data only and real geology exaggerated, so
+  a playtest is not stuck on an ore: tin 12 -> 40 veins of 600 in any rock (granite before), also basins and rifts; bog iron 30
+  -> 60, also under grassland, tundra, savanna, rain and dry forest; coal 10 seams of 110,000 in shale -> 50 of 30,000 in any
+  rock of the basins, folded belts and rifts; bauxite 4 of 47,500 -> 50 of 6,000, also dry scrub, grassland and temperate
+  forest; lead 20 of 1,750 -> 40 of 1,000; gold 8 veins of 500 at 40 to 150 m in the folded belts -> 60 of 150 at 20 to 100 m,
+  also shields, arcs and basins; uranium 3 -> 8; fluorite as above (counts per 4 km planet). Before and after on four seeds
+  of each planet: ore-budget.md. `ore::tests::every_world_gets_its_fluorite` checks each such kind lands on three seeds.
+- **Old worlds:** their undug bodies and caves move (accepted: old generations may be dropped, the developer 2026-11-30); a
+  dug cell stays as the save keeps it.
+Replaces: 0160's keep-outs; 0063's and 0158's counts of those kinds (No longer holds).
+Open: banded iron stays rare and far by design (the railway's reason), uranium 1.7 to 5.6 km (the EV age).
+
 ### Oil: a lens under the seal, on a fold's crest [draft, 2026-12-18]
 Oil is an ore kind (`data/minerals.toml` `oil field`, gives `oil`): 12 layers of 8,000 blocks of `oil-bearing limestone` (block 1720,
 2,450 kg/m3, rubble 1733) on the 4 km planet, in the basin province only, host limestone. Two new row fields: `seal` (a block) makes a
@@ -278,11 +313,11 @@ seal (shale): crude migrating up until a cap stops it; `trap` (0..1) keeps a bod
 top over their unfolded datum, a share of the province's fold height) stands at that share or over: an anticline's crest (0.3). It rises no higher than its
 depth band's top (40 m under the ground: never just under a thin skin of shale at the surface, the review). So a
 field lies at the limestone's top, some 40 to 120 m down (real traps at 1 to 4 km, exaggerated as the landforms are). Placed by its rock
-alone: no ring, and the spawn's keep-out (`fits`, `SPAWN + a`) does not apply to it (the developer, 2026-12-18: nothing is kept away
-from the spawn, only some copper is loosely near it; the other kinds' keep-out is left as it is for now). Its sample is `bitumen`, tar seeping up over each field (a clutter pick-up); the
-prospecting drill names `oil`, the gravimeter reads less over it. The row comes last of all the kinds, after Luna's (a kind's
-index seeds its draws and names its bodies, so no other kind moved: the review); the rule that the deep kinds and another body's come
-last lets a sealed kind stand after them. `report=1` has an `oil` line (budget
+alone: no ring and no keep-out round the spawn (the developer, 2026-12-18: nothing is kept away from the spawn; since 0521's
+round no kind has one). Its sample is `bitumen`, tar seeping up over each field (a clutter pick-up); the
+prospecting drill names `oil`, the gravimeter reads less over it. The row is an `appended` kind, after fluorite's (a kind's
+index seeds its draws and names its bodies, so no other kind moved: the review), so an old world gets its fields in undug rock on
+its next load. `report=1` has an `oil` line (budget
 96,000 blocks) and its kind's. Placement adds no bake: it runs as the planet loads, as every kind's.
 Alternatives rejected: oil as a fluid in the rock's pores (the liquid model holds open cells; a block is the state and the save), pool
 bodies of the oil fluid underground (a cave of liquid oil is not how a reservoir is, and would drain into the first bore).
@@ -393,6 +428,11 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
   once per tile. [0095, 0158, 0160]
 
 ## No longer holds
+- The ore spawn keep-out (`fits`, `SPAWN + a`, 8 columns past a body's reach) and the caves' (64 columns for the kinds, 40 for the worms and walk ends, the worm starts 100) [0063,
+  0159, 0160]: dropped 2026-12-18 ([draft] Nothing keeps off the spawn).
+- 0063's and 0158's counts, hosts and windows of tin, bog iron, coal, bauxite, lead, gold and uranium: [draft] Nothing keeps
+  off the spawn.
+- Fluorite only in limestone, inserted before diamond (the first [draft] of 2026-12-18): appended, any rock (Fluorite veins).
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.

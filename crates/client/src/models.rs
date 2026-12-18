@@ -827,11 +827,12 @@ fn vessel(name: &str) -> bool {
 pub const FIRED: &str = "grapple gun fired";
 const HOOK: &str = "grapple hook";
 const ROPE: &str = "grapple rope";
+const LINE: &str = "power line";
 
-/// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill.
+/// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill, the battery tools.
 fn barrelled(item: &str) -> bool {
     let items = &engine::items::ITEMS;
-    item == FIRED || items.named(item).and_then(|i| items.get(i)).is_some_and(|d| d.grapple || d.tool.as_ref().is_some_and(|t| t.draws > 0.0))
+    item == FIRED || items.named(item).and_then(|i| items.get(i)).is_some_and(|d| d.grapple || d.tool.as_ref().is_some_and(|t| t.powered()))
 }
 
 fn tool_turn(item: &str) -> Mat4 {
@@ -1497,6 +1498,10 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
+    /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
+    pub lines: Vec<(usize, DVec3, DVec3)>,
+    /// A stand run's lines (`strung=1`): drawn with the server's, which knows nothing of the stand's poles.
+    pub stand_spans: Vec<(Block, Block)>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -1609,6 +1614,8 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
+            lines: Vec::new(),
+            stand_spans: Vec::new(),
             carts: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
@@ -2179,7 +2186,9 @@ impl Models {
                 }
                 continue;
             }
-            let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
+            // (a windmill blade in a row is its piece of one joined blade)
+            let piece = blade_look(world, *b, *id).map(|p| p.0);
+            let Some(m) = piece.or_else(|| BLOCKS.get(*id).and_then(|d| d.model.as_deref())).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
                 let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
@@ -2314,6 +2323,17 @@ impl Models {
                 put(rope, from + (to - from) * (k as f64 / n), (to - from).length() / n);
             }
             put(hook, to - z * 0.3, 1.0);
+        }
+        // the pole lines ([draft]): each piece the line's model stretched along it, near ones only
+        for &(body, from, to) in &self.lines {
+            let (Some(line), Some(&(cam, turn))) = (by_name(LINE), cams.get(body)) else { continue };
+            if (from - cam).length() > NEAR_M {
+                continue;
+            }
+            let z = (to - from).normalize_or(DVec3::Z);
+            let x = z.any_orthonormal_vector();
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), (to - from).extend(0.0), (from - cam).extend(1.0));
+            inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
         }
         // the carts, standing on their track, along z
         for &(body, ore, at, z, turns) in &self.carts {
@@ -2773,9 +2793,29 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
 pub(crate) fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
         Some(d) if d.hangs && engine::rail::ends(d.id).is_none() => hang(engine::fall::held_from(world, b)),
+        Some(d) if engine::links::is_blade(d.id) => blade_look(world, b, d.id).map_or(turned(d.turn), |p| p.1),
         Some(d) => turned(engine::links::turn(d.id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))),
         None => Mat4::IDENTITY,
     }
+}
+
+/// The joined look of the windmill blade `id` placed in cell `b` (`blade_piece`, its neighbours the placed blocks round it).
+fn blade_look(world: &World, b: Block, id: u16) -> Option<(&'static str, Mat4)> {
+    blade_piece(id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))
+}
+
+/// A windmill blade's piece of one joined blade (`engine::links::blade`, the developer 2026-12-18): its model's name and its turn in the
+/// cell, the model's y (its length) rolled about its thin z onto the way from the hub; None for any other block or a blade alone.
+pub(crate) fn blade_piece(id: u16, next: impl Fn(glam::IVec3) -> u16) -> Option<(&'static str, Mat4)> {
+    let (piece, d) = engine::links::blade(id, next)?;
+    let turn = turned(BLOCKS.get(id)?.turn);
+    // (the cell's frame: x the grid's j, y up, z its i)
+    let want = Vec3::new(d.y as f32, d.z as f32, d.x as f32);
+    let mid = FLOOR + Vec3::Y * 0.5;
+    (0..4)
+        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-mid))
+        .find(|m| m.transform_vector3(Vec3::Y).distance(want) < 1e-3)
+        .map(|m| (piece.model(), m))
 }
 
 /// A block's model turned `k` quarter turns about its cell's floor middle (a bed, ADR 0287): its +z, the head,
@@ -2830,6 +2870,24 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A joined blade's piece is drawn with its length (the model's y) along the way away from the hub and its thin z kept along the
+    /// row's thin way: a turn-0 blade's tip out along j, a turn-1 blade's root up.
+    #[test]
+    fn a_blade_piece_points_away_from_its_hub() {
+        let id = |n: &str| BLOCKS.id(n);
+        let (b0, b1) = (id("windmill blade"), id("windmill blade 1"));
+        let (name, m) = blade_piece(b0, |d| if d == -glam::IVec3::Y { b0 } else { engine::blocks::AIR }).unwrap();
+        assert_eq!(name, "windmill blade tip");
+        // (the cell's frame: x the grid's j, y up, z its i)
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::X) < 1e-5 && m.transform_vector3(Vec3::Z).distance(Vec3::Z) < 1e-5, "{m}");
+        let (name, m) = blade_piece(b1, |d| if d == -glam::IVec3::Z { id("windmill hub 1") } else { engine::blocks::AIR }).unwrap();
+        assert_eq!(name, "windmill blade root");
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::Y) < 1e-5, "{m}");
+        let (_, m) = blade_piece(b1, |d| if d == -glam::IVec3::X { b1 } else { engine::blocks::AIR }).unwrap();
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::Z) < 1e-5 && m.transform_vector3(Vec3::Z).abs().distance(Vec3::X) < 1e-5, "a turn-1 tip out along i, thin along j: {m}");
+        assert!(blade_piece(b0, |_| engine::blocks::AIR).is_none() && blade_piece(id("granite"), |_| b0).is_none());
+    }
 
     /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
     /// [draft] Every bucket's model is a vessel, so its slot picture looks into its mouth where its fluid shows: the steel

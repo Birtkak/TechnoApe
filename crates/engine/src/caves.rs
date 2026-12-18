@@ -13,14 +13,12 @@ use std::sync::LazyLock;
 /// A candidate start every this many columns, in each direction: some three limestone systems a square
 /// kilometre of basin.
 const SPACING: i32 = 384;
-/// Caves keep this far from a face's seam (a ball is cut there, `col_caves`) and from the spawn, columns.
+/// Caves keep this far from a face's seam (a ball is cut there, `col_caves`), columns. Nothing keeps off the spawn (the developer,
+/// 2026-12-18: every cave is random).
 const SEAM: f64 = 12.0;
-const SPAWN: f64 = 40.0;
 /// A ball whose ground is lower than this over the sea is not made: no cave opens under the sea (the
 /// generated sea starts at the generated floor, `Solid::generated`).
 const DRY: f64 = 3.0;
-/// The kinds of `data/caves.toml` keep this far from the spawn (its ground stays as before them), columns.
-const SPAWN_KINDS: f64 = 64.0;
 /// A kind's cave shorter than this many balls is not made.
 const MIN_RUN: usize = 40;
 /// A sea cave's (`sea_cave`), metres.
@@ -110,7 +108,7 @@ pub struct Kind {
     pub sinkhole: [f64; 2],
     pub shaft: [f64; 2],
     /// The row of `data/bodies.toml` its provinces are of (`rock::Province::body`): it is made on that body
-    /// only, and kept off the spawn only on the home's (row 0).
+    /// only.
     pub body: usize,
 }
 
@@ -277,7 +275,7 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
         let (k, face) = walks[w];
         let t = std::time::Instant::now();
         if let Some(r) = band {
-            let mut probe = Probe::new(b, face, kinds[k].body == 0, bounds.as_ref(), false);
+            let mut probe = Probe::new(b, face, bounds.as_ref(), false);
             let (mut found, mut made) = (Vec::new(), Vec::new());
             for cy in r..(r + BAND_ROWS).min(rows(k)) {
                 for cx in 0..rows(k) {
@@ -306,7 +304,7 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     starts.into_par_iter().enumerate().filter(|&(w, _)| split(walks[w].0)).for_each(|(w, s)| {
         let ((k, face), mut s) = (walks[w], s.into_inner().unwrap());
         s.sort_unstable();
-        let mut probe = Probe::new(b, face, kinds[k].body == 0, bounds.as_ref(), false);
+        let mut probe = Probe::new(b, face, bounds.as_ref(), false);
         let mut out = lists[w].lock().unwrap();
         s.into_iter().for_each(|(cy, cx)| walk_start(&mut probe, seed, k, &kinds[k], cx, cy, &mut out));
     });
@@ -343,7 +341,7 @@ fn walked(b: &Body, kind: &Kind) -> bool {
 /// Kind k's systems on one face, after `out`'s; `slow` checks a ball as before (`Probe::fits_slow`, the tests').
 #[allow(clippy::too_many_arguments)]
 fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, bounds: Option<&Reach>, slow: bool, out: &mut Vec<System>) {
-    let mut probe = Probe::new(b, face, kind.body == 0, bounds, slow);
+    let mut probe = Probe::new(b, face, bounds, slow);
     for cy in 0..b.n / kind.spacing {
         for cx in 0..b.n / kind.spacing {
             walk_start(&mut probe, seed, k, kind, cx, cy, out);
@@ -397,11 +395,7 @@ struct Col {
 struct Probe<'a> {
     b: &'a Body,
     face: u8,
-    /// The kind is the home's: it keeps off the spawn (on another body nothing is placed for a spawn).
-    home: bool,
     cols: FxMap<(i32, i32), Col>,
-    /// The spawn, as `Body::locate` gives it.
-    spawn: (usize, f64, f64),
     /// What the ground may do near a start (`refuses`); None where the body has no such bounds, or in the tests' walk.
     bounds: Option<&'a Reach>,
     /// The round tubes made on the face so far (generation 2): their axes' points (i, j, radius, the system's
@@ -447,8 +441,8 @@ pub(crate) const MOUTH_DROP: f64 = 3.0;
 const BAND: f64 = 4.0;
 
 impl<'a> Probe<'a> {
-    fn new(b: &'a Body, face: u8, home: bool, bounds: Option<&'a Reach>, slow: bool) -> Probe<'a> {
-        Probe { b, face, home, cols: FxMap::default(), spawn: b.locate(b.spawn), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow }
+    fn new(b: &'a Body, face: u8, bounds: Option<&'a Reach>, slow: bool) -> Probe<'a> {
+        Probe { b, face, cols: FxMap::default(), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow }
     }
     /// Column (i, j)'s rock, ground radius, and whether generated water stands over its ground.
     fn col(&mut self, i: i32, j: i32) -> (Rock, f64, bool) {
@@ -491,11 +485,10 @@ impl<'a> Probe<'a> {
             _ => false,
         }
     }
-    /// Too near a face's seam (a ball is cut there, `col_caves`; the slope is read 4 columns out) or the spawn.
+    /// Too near a face's seam (a ball is cut there, `col_caves`; the slope is read 4 columns out).
     fn off(&self, i: f64, j: f64, r: f64) -> bool {
         let (n, m) = (self.b.n as f64, SEAM + r + 4.0);
-        let (sf, si, sj) = self.spawn;
-        i < m || j < m || i > n - m || j > n - m || (self.home && self.face as usize == sf && (i - si).hypot(j - sj) < SPAWN_KINDS + r)
+        i < m || j < m || i > n - m || j > n - m
     }
     /// Water stands over the ground of column (i, j): the sea, a lake or a river would flood an opening there.
     fn wet(&mut self, i: f64, j: f64) -> bool {
@@ -616,7 +609,7 @@ fn wrap(a: f64) -> f64 {
 /// A lava tube from (i, j), heading a (deep-world.md 4): it follows the ground downhill a metre a step, a few
 /// metres under it, its floor never rising (`floor`: a branch's starts at its parent's), and ends where the slope
 /// flattens under the kind's `slope`, the host rock or its province ends, the ground rose so far over it that it
-/// left the depth window, or near the sea, water, a seam or the spawn. Then its skylights, each over a heap of
+/// left the depth window, or near the sea, water or a seam. Then its skylights, each over a heap of
 /// rock on the floor (the roof that fell), and its branches.
 #[allow(clippy::too_many_arguments)]
 fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, mut a: f64, mut floor: Option<f64>, branches: u32, out: &mut Vec<System>) {
@@ -894,7 +887,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
 /// 24 columns and follows it half a metre a step, a narrow tall slot whose height waves along it; over an open
 /// stretch its top breaks the ground. A ball in a rock that is no host is left out (the crack does not open
 /// there), so a fissure is in pieces where soft rock meets it; it ends where the border is lost, near the sea, a
-/// seam or the spawn.
+/// seam.
 fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     let (b, face, sea) = (p.b, p.face, shore(p.b));
     let map = b.map().unwrap();
@@ -978,7 +971,7 @@ pub const STEP: i32 = 1;
 /// stations `MOUTH_EVERY` apart (and its ends) the ground is read to either side, and ahead of an end, metre by metre
 /// up to `MOUTH_REACH`; the nearest place where it has fallen under the floor plus `MOUTH_OPEN` of the height (and
 /// not past `MOUTH_DROP` under it) is a mouth, reached by a level side passage of the passage's balls out a metre
-/// past it. None toward water, a seam or the spawn, or where the side passage does not fit the host or comes within `WALL` of
+/// past it. None toward water or a seam, or where the side passage does not fit the host or comes within `WALL` of
 /// another passage (`except` its own, kept already). Each:
 /// its station, the mouth's point and the side passage's balls.
 fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, except: Option<usize>, ball: impl Fn(f64, f64, f64, f64) -> Cave) -> Vec<(usize, DVec3, Vec<Cave>)> {
@@ -1157,7 +1150,7 @@ const STEEP: i32 = 10;
 /// down the slope a metre a step, up to `HILL_REACH`, to the foot of a steep face: there the ground 2 to 10 m up the
 /// slope stands a block over the cave's roof, and 2 m on down it lies less than `MOUTH_DROP` under the foot (one
 /// walks up to the mouth, not up a cliff). From there a level passage runs into the face (`into_cliff`), its floor
-/// half a metre under the foot's ground. None on the shore (the sea caves'), at water, a seam or the spawn.
+/// half a metre under the foot's ground. None on the shore (the sea caves'), at water or a seam.
 fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     let (b, face, sea) = (p.b, p.face as usize, shore(p.b));
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
@@ -1207,7 +1200,7 @@ const SIDES: usize = 2;
 /// down to `depth[0]` of cover, then a passage that winds, falls toward a depth of its own and swells into chambers,
 /// with a side passage off some of them. Dry: its floor stays `OVER_TABLE` over the ground water (`Body::table_at`),
 /// level or rising with it, so it starts where the table lies deep. A passage ends where the host or its province, or
-/// its cover, ends, at water, a seam, the spawn, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
+/// its cover, ends, at water, a seam, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
 fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
     use std::f64::consts::TAU;
     let (b, pf, face, sea) = (p.b, p.face, p.face as usize, shore(p.b));
@@ -1303,7 +1296,7 @@ fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
 /// the water table (toward the valley or the coast it drains to) at or just over the table, near-level, with
 /// branches up the slope (tributaries) and a hall where one leaves it; a passage ends where its limestone, its
 /// depth window under the ground or the dry ground ends, where its floor would fall under the table, near water, a
-/// seam or the spawn, and where it would come within `WALL` of another passage (a branch is let near its parent
+/// seam, and where it would come within `WALL` of another passage (a branch is let near its parent
 /// for its first `FORK` metres). Its sinkholes, where the limestone reaches up to the soil: a bowl in the ground
 /// and a shaft down to the passage. A system with no sinkhole is not made (nothing would lead into it).
 fn karst(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
@@ -1565,7 +1558,8 @@ mod tests {
     /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
     /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's (hers a start every 24 columns:
     /// as made, this small a moon has none). (Terra's changed with map version 24, ADR 0465: the caves read the water
-    /// table; the cache is kept by the map's hash, so no new `CACHE_VERSION`.)
+    /// table; the cache is kept by the map's hash, so no new `CACHE_VERSION`. Terra's again with `CACHE_VERSION` 6: no cave keeps off the
+    /// spawn, the developer 2026-12-18.)
     #[test]
     fn a_planet_with_a_mantle_walks_the_caves_it_did() {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1576,7 +1570,7 @@ mod tests {
         let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
         assert!(balls.iter().all(|b| !b.is_empty()));
         let got = balls.map(|b| b.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat())));
-        assert_eq!(got, [0xaa060dab50af7857, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        assert_eq!(got, [0x0d5daf3134ad1d13, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
     }
 
     #[test]
@@ -1631,7 +1625,7 @@ mod tests {
     #[test]
     fn two_widest_round_tubes_converging_keep_the_full_wall() {
         let b = Body::new(DVec3::ZERO, 256, 1);
-        let mut p = Probe::new(&b, 0, true, None, false);
+        let mut p = Probe::new(&b, 0, None, false);
         let r = CAVES.kinds.iter().filter(|k| k.shape == Shape::Tube && k.generations[0] >= 2).map(|k| k.width[1]).fold(0.0, f64::max) / 2.0;
         assert!(r >= 3.5, "the widest round tube {r} m in radius");
         // tube 0 just under j = 0 (the bottom of a grid cell, the far side from tube 1); tube 1 comes in at 30
@@ -1736,7 +1730,6 @@ pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let (sf, si, sj) = b.locate(b.spawn);
     let n = b.n;
     let home = b.rock_body() == 0;
     // from generation 3 a planet with the mantle has the karst of data/caves.toml in the limestone instead
@@ -1748,9 +1741,6 @@ pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
             for cx in 0..n / SPACING {
                 let mut rng = Rng(seed ^ 0xca5e ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
                 let (i, j) = ((cx * SPACING) as f64 + rng.f() * SPACING as f64, (cy * SPACING) as f64 + rng.f() * SPACING as f64);
-                if face == sf && (i - si).hypot(j - sj) < SPAWN + 60.0 {
-                    continue;
-                }
                 let d = b.dir(face, i, j);
                 let rock = b.rock_at(face, i, j, d);
                 let Some(p) = ROCKS.provinces.get(rock.province as usize) else { continue };
@@ -1787,7 +1777,7 @@ enum Worm {
 /// The caves' cache's version: a walk's rule changed in code is a new number (the test
 /// `the_caves_cache_gives_back_what_the_walk_gave` fails until it is; the data files' own text is hashed with it, so
 /// a row changed there misses the cache without a bump).
-pub const CACHE_VERSION: u32 = 5;
+pub const CACHE_VERSION: u32 = 6;
 
 /// The caves of a baked body, read from the cache beside the maps when it is there, else walked and kept for the
 /// next load: the walk is 30 s of the 8 km planet's load (measured 2026-12-06: 250 s of walking on the pool) and the
@@ -1915,11 +1905,10 @@ pub fn water_table(b: &Body, face: usize, i: f64, j: f64) -> f64 {
 }
 
 /// One cave's balls from (i, j): a limestone system holds to the water table and ends where the limestone
-/// does, a tube runs a few metres under the ground downhill; either ends near a seam, the spawn or the sea.
+/// does, a tube runs a few metres under the ground downhill; either ends near a seam or the sea.
 #[allow(clippy::too_many_arguments)]
 fn walk(b: &Body, rng: &mut Rng, worm: Worm, face: usize, mut i: f64, mut j: f64, mut a: f64, len: usize, branches: u32, out: &mut Vec<Cave>) {
     let (n, sea) = (b.n as f64, b.radius - SEA_DEPTH);
-    let (sf, si, sj) = b.locate(b.spawn);
     let tube_depth = 3.0 + rng.f() * 3.0;
     let mut z = None::<f64>;
     for _ in 0..len {
@@ -1928,7 +1917,7 @@ fn walk(b: &Body, rng: &mut Rng, worm: Worm, face: usize, mut i: f64, mut j: f64
             Worm::Limestone => 1.6 + rng.f() * 1.8,
             Worm::Tube => 1.8 + rng.f() * 1.0,
         };
-        if i < SEAM + r || j < SEAM + r || i > n - SEAM - r || j > n - SEAM - r || (face == sf && (i - si).hypot(j - sj) < SPAWN) {
+        if i < SEAM + r || j < SEAM + r || i > n - SEAM - r || j > n - SEAM - r {
             return;
         }
         let ground = b.ground_r(face, i, j);

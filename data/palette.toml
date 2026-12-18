@@ -8927,3 +8927,68 @@ ramp = "fridge white"
 name = "fridge white lit"
 rgb = "#eaeae0"
 ramp = "fridge white"
+
+[[colour]]
+name = "fluorite dark"
+rgb = "#503a77"
+ramp = "fluorite"
+
+[[colour]]
+name = "fluorite"
+rgb = "#855ca8"
+ramp = "fluorite"
+
+[[colour]]
+name = "fluorite lit"
+rgb = "#9c79b0"
+ramp = "fluorite"
+
+[[colour]]
+name = "fluorite light"
+rgb = "#b89ab8"
+ramp = "fluorite"
+
+[[colour]]
+name = "fluorite green"
+rgb = "#66a875"
+ramp = "fluorite green"
+
+[[colour]]
+name = "fluorite r1"
+rgb = "#2d1521"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r2"
+rgb = "#421e3d"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r3"
+rgb = "#4e275b"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r4"
+rgb = "#4b2f75"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r5"
+rgb = "#3e3c8e"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r6"
+rgb = "#4968a6"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r7"
+rgb = "#609cb5"
+ramp = "fluorite rich"
+
+[[colour]]
+name = "fluorite r8"
+rgb = "#7dbfbb"
+ramp = "fluorite rich"

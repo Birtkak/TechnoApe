@@ -162,12 +162,14 @@ impl Force {
             "cloudy" => f(0.75, 0.0, 0.0),
             "rain" => f(0.95, 4.0, 3.0),
             "storm" => f(1.0, 20.0, 12.0),
+            // a dry, fresh breeze of at least 8 m/s (a windmill's good day, [draft])
+            "windy" => Force { snow: Some(0.0), ..f(0.3, 0.0, 8.0) },
             "snow" => Force { temp: Some(-6.0), snow: Some(1.0), ..f(0.9, 3.0, 2.0) },
             // a dry sky of that cover share, 0 to 1, for the clouds' stills (ADR 0108)
             _ => f(name.parse().ok().filter(|c: &f32| (0.0..=1.0).contains(c))?, 0.0, 0.0),
         }))
     }
-    pub const NAMES: &'static str = "clear, cloudy, rain, storm, snow, auto, or a cover 0 to 1";
+    pub const NAMES: &'static str = "clear, cloudy, rain, storm, windy, snow, auto, or a cover 0 to 1";
     fn wind(&self, w: [f32; 2]) -> [f32; 2] {
         let s = w[0].hypot(w[1]);
         if s >= self.wind {

@@ -1158,8 +1158,8 @@ fn a_screen_reads_only_with_a_compute_box_on_its_network() {
 /// way, makes silicon from quartz on coke with three (30 kW of its 20).
 #[test]
 fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
-    use engine::furnace::{Furnace, IN, IN2, OUT};
-    let run = |name: &str, wall: &str, wheels: usize, ins: [(&str, u16); 2], secs: f32| {
+    use engine::furnace::{Furnace, INS, OUT};
+    let run = |name: &str, wall: &str, wheels: usize, ins: &[(&str, u16)], secs: f32| {
         let (mut s, l) = server_with(1);
         let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
         // (the pattern at turn 0 from (2, 2, 0), so flywheels fit along both its sides at j 0 and 4)
@@ -1168,17 +1168,19 @@ fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
         put.extend((0..wheels as i32).map(|k| (k % deep, if k / deep % 2 == 0 { 0 } else { 4 }, k / (2 * deep), "electric flywheel")));
         let b = machines_at(&mut s, &l[0], &put);
         let mut f = Furnace::default();
-        f.slots[IN] = Some(Stack::new(ITEMS.named(ins[0].0).unwrap(), ins[0].1));
-        f.slots[IN2] = Some(Stack::new(ITEMS.named(ins[1].0).unwrap(), ins[1].1));
+        for (&k, &(item, n)) in INS.iter().zip(ins) {
+            f.slots[k] = Some(Stack::new(ITEMS.named(item).unwrap(), n));
+        }
         s.furnaces.insert(key(b[0]), f);
         wait(&mut s, secs);
         s.furnaces.get(&key(b[0])).cloned().unwrap_or_default()
     };
-    let al = |wheels| run("aluminium smelter", "smelter wall", wheels, [("alumina", 1), ("coke", 1)], 120.0);
+    // (ADR 0521: a batch is 8 alumina and 8 coke in a bath of cryolite)
+    let al = |wheels| run("aluminium smelter", "smelter wall", wheels, &[("alumina", 8), ("coke", 8), ("cryolite", 1)], 400.0);
     let (on, off) = (al(16), al(2));
-    assert_eq!(on.slots[OUT], Some(Stack::new(ITEMS.named("aluminium ingot").unwrap(), 4)), "{on:?}");
+    assert!(on.slots[OUT].is_some_and(|o| o.item == ITEMS.named("aluminium ingot").unwrap()), "{on:?}");
     assert!(off.slots[OUT].is_none() && off.heat < 960.0, "short of power: {off:?}");
-    let si = run("arc furnace", "arc furnace wall", 3, [("quartz", 25), ("coke", 16)], 120.0);
+    let si = run("arc furnace", "arc furnace wall", 3, &[("quartz", 25), ("coke", 16)], 120.0);
     assert_eq!(si.slots[OUT], Some(Stack::new(ITEMS.named("silicon").unwrap(), 1)), "{si:?}");
 }
 
@@ -1186,7 +1188,7 @@ fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
 /// and draws nothing; the wall put back, it forms and draws again (`boilers` then `note_power`, as a tick runs them).
 #[test]
 fn forming_and_parting_a_smelter_rebuilds_its_power() {
-    use engine::furnace::{Furnace, IN, IN2};
+    use engine::furnace::{Furnace, IN, IN2, IN3};
     let (mut s, l) = server_with(1);
     let p = engine::multiblocks::MULTIBLOCKS.named("aluminium smelter").unwrap();
     let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { "aluminium smelter interface" } else { "bus casing" })).collect();
@@ -1204,6 +1206,7 @@ fn forming_and_parting_a_smelter_rebuilds_its_power() {
         let mut f = Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named("alumina").unwrap(), 64));
         f.slots[IN2] = Some(Stack::new(ITEMS.named("coke").unwrap(), 64));
+        f.slots[IN3] = Some(Stack::new(ITEMS.named("cryolite").unwrap(), 8));
         s.furnaces.insert(key(b[0]), f);
     };
     let used = |s: &mut Server| {
@@ -1396,4 +1399,275 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     each.sort_by(f64::total_cmp);
     eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
     assert!(wet > 900, "{wet}");
+}
+
+/// [draft] The charging bench: a battery pack in its slots fills at its 1 kW while it has power, and is told working; unpowered the
+/// pack keeps what it had; a full pack draws nothing.
+#[test]
+fn a_charging_bench_fills_a_pack_only_while_powered() {
+    let pack = ITEMS.named("battery pack").unwrap();
+    for powered in [true, false] {
+        let (mut s, l) = server_with(1);
+        let put: Vec<(i32, i32, i32, &str)> = if powered { vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")] } else { vec![(1, 0, 0, "charging bench")] };
+        let bench = *machines_at(&mut s, &l[0], &put).last().unwrap();
+        let empty = Stack { payload: 300_000, ..Stack::new(pack, 1) };
+        s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(empty); v });
+        wait(&mut s, 10.0);
+        let got = engine::items::charge_left(s.chests[&key(bench)][0].unwrap()).unwrap();
+        if powered {
+            assert!((7_000.0..=11_000.0).contains(&got), "{got} J in 10 s at 1 kW");
+            assert!(s.elec.share(key(bench)) > 0.0, "told working");
+        } else {
+            assert_eq!((got, s.elec.share(key(bench))), (0.0, 0.0), "no power: no charge");
+        }
+    }
+    // full, it draws nothing
+    let (mut s, l) = server_with(1);
+    let bench = *machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")]).last().unwrap();
+    s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(Stack::new(pack, 1)); v });
+    wait(&mut s, 5.0);
+    assert_eq!(s.elec.share(key(bench)), 0.0, "a full pack: no work");
+}
+
+/// [draft] The review of the charging bench: on a weak network, under half a joule a step, a pack still fills over time, and never by more
+/// than the bench was given; an open window is sent the bench's slots when a pack's whole kilojoules change, not each joule.
+#[test]
+fn a_weak_bench_fills_by_what_it_is_given_and_its_window_by_the_kilojoule() {
+    let pack = ITEMS.named("battery pack").unwrap();
+    let (mut s, l) = server_with(1);
+    let bench = *machines_at(&mut s, &l[0], &[(1, 0, 0, "charging bench")]).last().unwrap();
+    let empty = Stack { payload: 300_000, ..Stack::new(pack, 1) };
+    s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(empty); v });
+    let got = |s: &Server| engine::items::charge_left(s.chests[&key(bench)][0].unwrap()).unwrap();
+    for _ in 0..100 {
+        s.deed(bench, engine::power::Does::Charge, 0.3);
+    }
+    assert!((29.0..=30.0).contains(&got(&s)), "{} J from 30 J given in steps of 0.3", got(&s));
+    for _ in 0..10 {
+        s.deed(bench, engine::power::Does::Charge, 0.7);
+    }
+    assert!((35.0..=37.0).contains(&got(&s)), "{} J from 37 J given", got(&s));
+    // the window: a joule more is not sent, a kilojoule more is
+    s.clients[0].phys.pos = s.world.block_centre(bench);
+    s.clients[0].chest = Some(bench);
+    s.tick();
+    let sent = |l: &Link<ToServer, ToClient>| drain(l).iter().filter(|m| matches!(m, ToClient::Chest { .. })).count();
+    sent(&l[0]);
+    s.chests.get_mut(&key(bench)).unwrap()[0].as_mut().unwrap().payload -= 1;
+    s.tick();
+    assert_eq!(sent(&l[0]), 0, "a joule");
+    s.chests.get_mut(&key(bench)).unwrap()[0].as_mut().unwrap().payload -= 1000;
+    s.tick();
+    assert_eq!(sent(&l[0]), 1, "a kilojoule");
+}
+
+/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, `gap` m to another pole and
+/// a transformer down to a lamp (`low` the first's place: the transformer, or a cable that cannot join a pole); the lines strung by
+/// client 0 from the first pole to the second when `strung`. The server, the cells (flywheel, low, pole, pole, transformer, lamp) and
+/// what stringing said.
+fn pole_line(gap: i32, low: &'static str, strung: bool) -> (Server, Vec<Link<ToServer, ToClient>>, Vec<Block>, String) {
+    let (mut s, l) = server_with(1);
+    let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
+    let b = machines_at(&mut s, &l[0], &put);
+    coils_in_hand(&mut s, 5);
+    let said = if strung { s.string(0, b[2], b[3]) } else { String::new() };
+    wait(&mut s, 3.0);
+    (s, l, b, said)
+}
+
+/// Client 0 holds `n` line coils.
+fn coils_in_hand(s: &mut Server, n: u16) {
+    let h = s.clients[0].hand as usize;
+    s.clients[0].slots[h] = Some(items::Stack::new(ITEMS.named(engine::power::COIL).unwrap(), n));
+}
+
+/// The line coils lying loose.
+fn coils_lying(s: &Server) -> u16 {
+    let coil = ITEMS.named(engine::power::COIL).expect("the line coil");
+    s.world.rigid.loose().iter().filter(|l| l.1.stack.item == coil).map(|l| l.1.stack.n).sum()
+}
+
+/// [draft] A pole line carries power only where it is strung by hand (the developer, 2026-12-18): unstrung poles 20 m apart carry
+/// nothing; strung, the lamp lights and the multimeter on a pole reads its 60 W and next to no loss. 25 m (past a wooden pole's 24 m)
+/// is refused, and a pole touching the cable with no transformer carries nothing though strung.
+#[test]
+fn a_pole_line_carries_power_where_strung() {
+    let lit = |s: &Server, b: &[Block]| s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
+    let (s, _l, b, _) = pole_line(20, "transformer", false);
+    assert!(!lit(&s, &b), "poles in reach but not strung");
+    let (s, l, b, said) = pole_line(20, "transformer", true);
+    assert!(lit(&s, &b), "lit across 20 m of line: {said}");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1 && [v[0].0, v[0].1].contains(&b[2]) && [v[0].0, v[0].1].contains(&b[3]))), "the clients told");
+    let (flow, _, loss, _) = s.cable_flow(b[2]).expect("a pole reads its line");
+    eprintln!("the pole reads {flow} W, {loss} W lost");
+    assert!((flow - 60.0).abs() < 1e-6 && loss < 0.01, "{flow} {loss}");
+    let (s, _l, b, said) = pole_line(25, "transformer", true);
+    assert!(!lit(&s, &b) && said.starts_with("too far") && s.span_list().is_empty(), "25 m is past a wooden pole's reach: {said}");
+    let (s, _l, b, _) = pole_line(20, "copper cable", true);
+    assert!(!lit(&s, &b), "a pole joins a cable only through a transformer");
+}
+
+/// [draft] A strung span is kept by a save and found again by its load, the lamp across it lit again; a save without the tail has none.
+#[test]
+fn a_strung_span_survives_save_and_load() {
+    let (s, _l, b, _) = pole_line(20, "transformer", true);
+    let save = s.snapshot();
+    assert_eq!(save.spans.len(), 1);
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.span_list(), s.span_list());
+    wait(&mut back, 3.0);
+    assert_eq!(back.world.block(b[5]), BLOCKS.id("electric lamp lit"), "lit again after the load");
+    let mut old = save;
+    old.spans.clear();
+    assert!(Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1).span_list().is_empty());
+}
+
+/// [draft] A pole dug takes its lines down: no span is left, the lamp goes dark, and the line's coil lies where the pole stood.
+#[test]
+fn digging_a_pole_drops_its_lines_coils() {
+    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    let coils = coils_lying;
+    assert_eq!(coils(&s), 0);
+    s.world.set_block(b[3], AIR);
+    s.note_power(&[(b[3], AIR)]);
+    assert!(s.span_list().is_empty(), "its line came down");
+    assert_eq!(coils(&s), 1, "its coil dropped");
+    wait(&mut s, 3.0);
+    assert_ne!(s.world.block(b[5]), BLOCKS.id("electric lamp lit"));
+}
+
+/// [draft] A line strung in creative costs its coil as anywhere (the review, 2026-12-18: free there, a survival player took a coil out
+/// of nothing when they took it down).
+#[test]
+fn a_creative_player_pays_a_coil_for_a_line() {
+    let (s, _l, _b, said) = pole_line(20, "transformer", true);
+    assert!(s.clients[0].creative && said.starts_with("strung"), "{said}");
+    let h = s.clients[0].hand as usize;
+    assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(4), "one of the five coils went into the line");
+}
+
+/// [draft] A save's line on a body not loaded yet (Luna after a restart reads as air) is kept, not dropped with its coil (the review,
+/// 2026-12-18).
+#[test]
+fn a_line_on_an_unloaded_body_is_kept_by_a_load() {
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+    let i = (0..s.world.lazy.len()).find(|i| s.world.lazy[*i].is_some()).expect("a lazy body");
+    s.world.lazy[i].as_mut().unwrap().loaded = false;
+    let (a, b) = (Block { body: i as _, face: 0, pos: glam::IVec3::new(5, 5, 5) }, Block { body: i as _, face: 0, pos: glam::IVec3::new(15, 5, 5) });
+    s.restore_spans(&[(a, b)]);
+    assert_eq!(s.span_list().len(), 1);
+    wait(&mut s, 1.0);
+    assert_eq!(Save::from_bytes(&s.snapshot().to_bytes()).unwrap().spans.len(), 1, "saved again");
+}
+
+/// [draft] A pole that leaves with no edit (built over unseen) takes its lines down, and one swapped for a pole of shorter reach drops
+/// the lines now past it, their coils on the ground (the review, 2026-12-18).
+#[test]
+fn a_line_leaves_with_its_pole_or_its_reach() {
+    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    s.world.set_block(b[3], AIR);
+    wait(&mut s, 1.0);
+    assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "{:?} {}", s.span_list(), coils_lying(&s));
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "steel power pole"), (40, 0, 0, "steel power pole")]);
+    coils_in_hand(&mut s, 5);
+    let said = s.string(0, b[0], b[1]);
+    assert_eq!(s.span_list().len(), 1, "{said}");
+    let wooden = BLOCKS.id("wooden power pole");
+    s.world.set_block(b[1], wooden);
+    s.note_power(&[(b[1], wooden)]);
+    assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "40 m is past a wooden pole's 24 m");
+}
+
+/// [draft] A span whose line would pass through something solid is refused, saying why (the developer, 2026-12-18): a wall of
+/// stone between the poles under the line's height.
+#[test]
+fn a_span_through_a_hill_is_refused() {
+    let (mut s, l) = server_with(1);
+    let put: Vec<(i32, i32, i32, &str)> = [(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole")].into_iter().chain((0..8).map(|z| (10, 0, z, "granite"))).collect();
+    let b = machines_at(&mut s, &l[0], &put);
+    coils_in_hand(&mut s, 5);
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("blocked") && s.span_list().is_empty(), "{said}");
+    let h = s.clients[0].hand as usize;
+    assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(5), "no coil spent");
+}
+
+/// [draft] A block placed into a strung line's path is refused, as into a cell a player stands in; one beside it is placed.
+#[test]
+fn a_block_placed_into_a_line_is_refused() {
+    let (mut s, l, b, said) = pole_line(20, "transformer", true);
+    assert!(said.starts_with("strung"), "{said}");
+    let mid = engine::lines::curve(&s.world, b[2], b[3])[4];
+    let cell = s.world.block_at(mid);
+    s.clients[0].phys.pos = s.world.block_centre(cell) - engine::phys::up(&s.world, mid) * 3.0;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    // looked at, the line reads as its own span: the lamp's 60 W
+    l[0].send(ToServer::LookSpan(b[2], b[3]));
+    s.tick();
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Cable { at, flow, .. } if *at == b[2] && (*flow - 60.0).abs() < 1e-3)), "the span read");
+    let stone = BLOCKS.id("granite");
+    let mut changed = Vec::new();
+    // (as into a cell a player stands in: the edit is taken and changes nothing)
+    s.edit(0, &engine::edit::Shape::one(cell), stone, None, &mut changed);
+    assert_eq!(s.world.block(cell), AIR, "nothing placed into the line");
+    let beside = Block { pos: cell.pos + glam::IVec3::Y * 2, ..cell };
+    s.edit(0, &engine::edit::Shape::one(beside), stone, None, &mut changed);
+    assert_eq!(s.world.block(beside), stone, "placed beside it");
+}
+
+/// [draft] The place button with a pick on a line looked at takes that one span down and gives its coil back (the developer,
+/// 2026-12-18); a pole's other span stays up. The look reads the span (its 60 W) as the multimeter reads a pole.
+#[test]
+fn a_pick_on_a_line_takes_that_span_down() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole"), (20, 20, 0, "wooden power pole")]);
+    coils_in_hand(&mut s, 2);
+    s.string(0, b[0], b[1]);
+    s.string(0, b[1], b[2]);
+    assert_eq!(s.span_list().len(), 2);
+    let h = s.clients[0].hand as usize;
+    s.clients[0].slots[h] = Some(items::Stack::new(ITEMS.named("flint pick").unwrap(), 1));
+    // under the first line's middle
+    let mid = engine::lines::curve(&s.world, b[0], b[1])[4];
+    let feet = mid - engine::phys::up(&s.world, mid) * 4.0;
+    l[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l[0].send(ToServer::UseSpan(b[0], b[1]));
+    s.tick();
+    assert_eq!(s.span_list().len(), 1, "that one span came down");
+    assert!(!s.span_list().iter().any(|sp| [sp.0, sp.1].contains(&b[0])), "the first span's");
+    let coils: u16 = s.clients[0].slots.iter().flatten().filter(|st| Some(st.item) == ITEMS.named(engine::power::COIL)).map(|st| st.n).sum();
+    assert_eq!(coils, 1, "its coil back");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1)), "the clients told");
+}
+
+/// [draft] A pole is not placed where its post would stand through a player, nor a line strung through one (the review of
+/// 2026-12-18: they were held in it for good).
+#[test]
+fn a_pole_or_a_line_is_refused_through_a_player() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole")]);
+    coils_in_hand(&mut s, 5);
+    // the player stands where the line hangs, its middle at chest height
+    let mid = engine::lines::curve(&s.world, b[0], b[1])[4];
+    let u = engine::phys::up(&s.world, mid);
+    s.clients[0].phys.pos = mid - u * 1.2;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("in the way") && s.span_list().is_empty(), "{said}");
+    s.clients[0].phys.pos = mid + u * 3.0;
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("strung"), "away from it, strung: {said}");
+    // a pole under the player's feet's overhang: its post would stand through the box
+    let cell = Block { pos: b[0].pos + glam::IVec3::new(5, 0, 0), ..b[0] };
+    let over = s.world.block_centre(cell) + engine::phys::up(&s.world, s.world.block_centre(cell)) * 1.6;
+    s.clients[0].phys.pos = over;
+    s.clients[0].player.pos = over.to_array();
+    let mut changed = Vec::new();
+    s.edit(0, &engine::edit::Shape::one(cell), BLOCKS.id("wooden power pole"), None, &mut changed);
+    assert_eq!(s.world.block(cell), AIR, "not placed through the player");
+    s.clients[0].phys.pos = over + engine::phys::up(&s.world, over) * 4.0;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    s.edit(0, &engine::edit::Shape::one(cell), BLOCKS.id("wooden power pole"), None, &mut changed);
+    assert_eq!(s.world.block(cell), BLOCKS.id("wooden power pole"), "placed with the player off it");
 }

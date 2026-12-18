@@ -50,6 +50,7 @@ mod drills;
 mod instruments;
 mod oil;
 mod cooling;
+mod wind;
 mod lifts;
 mod balloons;
 mod chutes;
@@ -63,6 +64,7 @@ mod leaves;
 mod replay;
 mod devtools;
 mod skyfall;
+mod lightning;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -352,6 +354,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
+    /// The pole line it looks at ([draft], `ToServer::LookSpan`): its look is then the first pole, read as that span.
+    look_span: Option<(Block, Block)>,
     told_cable: Option<(f32, f32, f32, u8, f32)>,
     /// A machine's reading it was last sent of its look (`ToClient::Gauge`, [draft]).
     told_gauge: Option<engine::cooling::Gauge>,
@@ -457,6 +461,8 @@ struct Client {
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
     sent_seat: Option<(DVec3, DVec3)>,
+    /// The pole a line is being strung from with the line coil ([draft]). Not saved.
+    strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
@@ -626,6 +632,10 @@ pub struct Server {
     sky: Vec<engine::weather::Cell>,
     sky_at: Option<u64>,
     force: Option<engine::weather::Force>,
+    /// The world time lightning was struck up to (`lightning`; NaN: none yet), and the strikes of the last game hour, each
+    /// its time and the struck cell's middle: what the weather stations count. Not saved.
+    struck: f64,
+    strikes: Vec<(f64, DVec3)>,
     /// The snow stepped on every live column whatever the air, each once a second at its turn (`snow::turn`; the
     /// test's reference): false, the second is passed over while nothing is held and no player's square can snow
     /// (`snow_due`).
@@ -682,6 +692,9 @@ pub struct Server {
     oil: oil::Derricks,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
     cool: cooling::Cooling,
+    /// The windmills turning ([draft], `wind`): each bearing's body of sails, and whether those of a load were looked for.
+    mills: Vec<wind::Mill>,
+    mills_found: bool,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,

@@ -115,6 +115,10 @@ impl Server {
         if cells.iter().any(|&(b, _)| engine::fall::hangs_unheld(world, b, m)) {
             return false;
         }
+        // a pole whose post or crossarm would hold a player or an animal is not placed ([draft], the review of 2026-12-18)
+        if engine::lines::pole(put) && cells.iter().any(|&(b, _)| self.holds_anyone(&engine::lines::pole_pieces(world, b))) {
+            return false;
+        }
         // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
         // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
         let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {
@@ -165,10 +169,11 @@ impl Server {
                 }
                 // each cell the tool dug costs it a use (a hammer's shape as many); its last leaves nothing (ADR 0047,
                 // 0110), the ledger's "worn away"
-                let fit = tool.map_or(0, |t| cells.iter().filter(|(_, old)| BLOCKS.get(*old).is_some_and(|d| t.fits(d))).count());
+                let dug: Vec<&engine::blocks::Def> = tool.map_or(Vec::new(), |t| cells.iter().filter_map(|(_, old)| BLOCKS.get(*old).filter(|d| t.fits(d))).collect());
+                let fit = dug.len();
                 let worn = c.slots[c.hand as usize].map_or(AIR, |s| s.item);
                 if let Some(t) = tool {
-                    items::drew(&mut slots, t, fit);
+                    items::drew(&mut slots, t, &dug);
                 }
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
@@ -532,6 +537,10 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // a power pole with the line coil or a pick in hand ([draft])
+        if self.use_pole(i, at) {
+            return;
+        }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         if let Some(car) = phys::lift_car(&self.world, at) {
@@ -551,6 +560,11 @@ impl Server {
         // the packed balloon ([draft]): filled from the hydrogen tank in hand and boarded
         if name == Some("balloon") {
             self.use_balloon(i, at, changed);
+            return;
+        }
+        // a windmill bearing ([draft]): its sails set turning, or stopped
+        if crate::wind::is_bearing(self.world.block(at)) {
+            self.use_bearing(i, at, changed);
             return;
         }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
@@ -1035,7 +1049,7 @@ impl Server {
                 let k = c.hand as usize;
                 let worn = c.slots[k].map_or(AIR, |s| s.item);
                 if let Some(t) = tool.filter(|t| t.fits(d)) {
-                    items::drew(&mut c.slots, t, 1);
+                    items::drew(&mut c.slots, t, &[d]);
                 }
                 if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;

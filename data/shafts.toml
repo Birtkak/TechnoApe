@@ -258,3 +258,14 @@ block = "steel shaft"
 kind = "shaft"
 inertia = 0.01
 friction = 0.1
+
+# The windmill bearing ([draft], `server::wind`): an engine whose drive is its sails' torque in the wind at its speed (the server sets
+# its share of `torque`, the most its hub and iron bearing hold, from the wind each tick); `speed` far past any it reaches, so the
+# wind's own curve is its only limit. Its inertia the hub's; the blades' own is not counted (shortcut).
+[[part]]
+block = "windmill bearing"
+kind = "engine"
+inertia = 40.0
+friction = 5.0
+torque = 50000.0
+speed = 1000.0

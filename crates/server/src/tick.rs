@@ -211,6 +211,7 @@ impl Server {
                 entered: DVec3::ZERO,
                 watch: None,
                 look: None,
+                look_span: None,
                 told_cable: None,
                 told_gauge: None,
                 screen: None,
@@ -251,6 +252,7 @@ impl Server {
                 hooked: None,
                 seat: None,
                 sent_seat: None,
+                strung: None,
                 rides: false,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -377,6 +379,8 @@ impl Server {
                             self.clients[i].link.send(ToClient::Charts(b.clone()));
                         }
                         self.send_designs(i);
+                        // the pole lines strung ([draft])
+                        self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -552,6 +556,8 @@ impl Server {
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
+                    Recv::Msg(ToServer::LookSpan(a, b)) => self.look_at_span(i, a, b),
+                    Recv::Msg(ToServer::UseSpan(a, b)) => self.use_span(i, a, b),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
                     // each map once a connection: asked again while (or after) it goes, the ask is ignored
@@ -655,6 +661,8 @@ impl Server {
         }
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
+        // lightning ([draft]) before the fires, which burn on from what it set alight
+        self.lightning(&mut changed);
         self.burn(&mut changed);
         lap.mark("b_burn");
         self.bursts(&mut changed);
@@ -712,11 +720,13 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
+        self.mills(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let (flying, balloons) = (&self.flying, &self.balloons);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id)).collect();
+        let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -1484,7 +1494,7 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

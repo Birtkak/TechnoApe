@@ -859,11 +859,119 @@ light = { point = "face", colour = "lamp", strength = 0.25 }
                    more=glow if lit else "")
 
 
+def transformer():
+    """A pole transformer on its plinth ([draft]): a calm riveted tank, cooling fins down its two sides, a hatch on its front with a rating plate,
+    a gauge and the low side's cable gland; on its top three tall porcelain bushings for the 11 kV line and a copper stud on each."""
+    m = Parts("transformer", w=256)
+    steel = lambda key, base=None: metal(("transformer", key), ramp="steel", base=base)
+    m.box((2, 0, 2), (28, 3, 28), steel("plinth", 3.6))
+    m.box((5, 2.9, 5), (22, 22, 22), casing)
+    m.box((6, 4, 4.2), (20, 18, 1), hatch)
+    for k in range(5):
+        for x in (2.2, 27.8):
+            m.box((x, 5 + 4 * k, 7), (2, 2, 18), grille, share="transformer fin")
+    m.box((4, 24.8, 4), (24, 2, 24), steel("lid", 5.2))
+    for k, x in enumerate([8, 14, 20]):
+        insulator(m, x, 26.8, 14, ("transformer bushing", k))
+        m.box((x + 0.5, 32.4, 14.5), (3, 2, 3), porcelain, share="transformer bushing top")
+    m.box((8, 16, 3.6), (9, 4, 1), metal("transformer plate", ramp="gold nugget", base=4.6))
+    gauge(m, 19, 13, 4.2)
+    gland(m, 10, 7, 4.2, key="transformer gland")
+    return m.write("copper", "a transformer: a riveted steel tank with cooling fins, a hatch with a rating plate, a gauge and a gland, three porcelain bushings on its top")
+
+
+def power_pole(steel_pole):
+    """A power pole ([draft]), its line 4.4 m over its cell's centre (engine::power::LINE_UP): a creosoted log, or a riveted steel mast on a
+    bolted foot, up 5 m; a crossarm across its top on two braces, a porcelain insulator at each end and one on the pole's top that holds the
+    line (the client draws it, sagging, to the next pole)."""
+    m = Parts("steel power pole" if steel_pole else "wooden power pole", w=256)
+    if steel_pole:
+        mast = lambda key, base=None: metal(("pole", key), ramp="steel", base=base)
+        m.box((9, 0, 9), (14, 2, 14), mast("foot", 3.8))
+        m.box((12, 1.9, 12), (8, 70, 8), mast("mast low"))
+        m.box((12.5, 71.8, 12.5), (7, 72, 7), mast("mast high", 5.0))
+        for k, (x, z) in enumerate([(10, 10), (20, 10), (10, 20), (20, 20)]):
+            m.box((x, 1.8, z), (2, 1, 2), mast("bolt", 2.4), share="pole bolt")
+        arm = mast("arm", 4.6)
+    else:
+        m.box((12, 0, 12), (8, 144, 8), wood("pole log"))
+        arm = wood("pole arm")
+    # the crossarm and its braces, the insulators, the line's on the top
+    m.box((-6, 132, 14), (44, 4, 4), arm)
+    for k, x in enumerate([3, 25]):
+        m.box((x, 122, 14.5), (4, 2, 3), arm, turn=(0, 0, 35 if k else -35), share="pole brace")
+    for k, x in enumerate([-4, 32]):
+        insulator(m, x, 136, 14, ("pole insulator", k))
+    insulator(m, 14, 143.8, 14, "pole top insulator")
+    return m.write("copper", "a " + ("riveted steel" if steel_pole else "wooden") + " power pole: a crossarm on braces, porcelain insulators, the line on the top one")
+
+
+def porcelain_insulator():
+    """The porcelain insulator item ([draft]): fired clay glazed white, three skirts stacked round a neck, a copper stud on its top."""
+    m = pc.Model("porcelain insulator")
+    for k, (y, w) in enumerate([(0, 12), (4, 10), (8, 8)]):
+        m.box((16 - w / 2, y, 16 - w / 2), (w, 2, w), porcelain, share=("skirt", k))
+    m.box((13, 1.9, 13), (6, 10, 6), porcelain)
+    m.box((14.5, 11.8, 14.5), (3, 2, 3), lambda face, x, y, w, h: pc.R("native copper", 5))
+    return m.write("clay", "three glazed porcelain skirts round a neck, a copper stud on top", item=0.4)
+
+
+def line_coil():
+    """The line coil item ([draft]): copper line wound on a wooden reel, two cheeks and the copper between."""
+    m = pc.Model("line coil")
+    for k, z in enumerate([8, 22]):
+        m.box((8, 0, z), (16, 16, 2), wood(("reel", k)), share="reel cheek")
+    m.box((9, 1, 10), (14, 14, 12), lambda face, x, y, w, h: pc.R("native copper", 4.6 + (0.8 if y % 2 else 0)))
+    return m.write("copper", "copper line wound on a wooden reel", item=0.4)
+
+
+def power_line():
+    """A metre of the pole line ([draft]): a dark copper wire, stretched along a span's piece by the client."""
+    m = Parts("power line", w=128)
+    m.box((15.5, 15.5, 0), (1, 1, 32), lambda face, x, y, w, h: pc.R("coal lump", 2.4))
+    return m.write("coal", "a metre of a power pole's line")
+
+
+def charging_bench():
+    """[draft] The charging bench: a riveted steel cabinet; in the hatch on its front a gauge and two lamps (amber charging, green full);
+    on its top a steel plate with two cradles, a battery pack in one, a copper contact in the other; the gland on its side."""
+    m = Parts("charging bench", w=256)
+    iron = lambda key, base=None: metal(("charger", key), ramp="wrought iron", base=base)
+    m.box((1, 0, 1), (30, 3, 30), iron("plinth", 3.2))
+    m.box((2, 2.9, 2), (28, 14, 28), casing)
+    m.box((4, 5, 1.1), (24, 9, 1), hatch)
+    gauge(m, 6, 6, 0.6)
+    lamp(m, 16, 7.5, 0.6, "ember", 5.6, "charger charging")
+    lamp(m, 21, 7.5, 0.6, "glaze green", 5.4, "charger full")
+    m.box((1.5, 16.6, 1.5), (29, 2, 29), iron("top", 4.6))
+    case = lambda face, x, y, w, h: pc.R("coal lump", 2.0 if min(x, w - 1 - x, y, h - 1 - y) == 0 else 1.2)
+    for k, x in enumerate([4, 18]):
+        m.box((x, 18.5, 8), (10, 2, 14), iron(("cradle", k)), share="charger cradle")
+    m.box((21, 20.4, 13), (4, 1, 4), metal("charger contact", ramp="native copper"))
+    m.box((5, 20.4, 9), (8, 7, 12), case)
+    for k in range(3):
+        m.box((6 + 2.4 * k, 24, 8.4), (1, 1, 1), glow("glaze green", 5.4), share="charger pack lamp")
+    m.box((30, 8, 12), (2, 5, 5), metal("charger gland", ramp="bronze"))
+    m.box((31.6, 9.5, 13.5), (2, 2, 2), dark)
+    more = """
+[[point]]
+name = "lamps"
+part = "body"
+at = [0.6, 0.3, -0.1]
+
+[[state]]
+name = "working"
+light = { point = "lamps", colour = "lamp", strength = 0.4 }
+sound = "dynamo.hum"
+"""
+    return m.write("hematite", "a riveted steel cabinet, a gauge and two lamps in its hatch, two cradles on top with a battery pack in one", more=more)
+
+
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge,
           crystal_puller, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
-          lambda: screen(False), lambda: screen(True)]
+          lambda: screen(False), lambda: screen(True), transformer, lambda: power_pole(False), lambda: power_pole(True), power_line, porcelain_insulator, line_coil, charging_bench]
 
 
 def check(names):

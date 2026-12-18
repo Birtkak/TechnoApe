@@ -124,6 +124,8 @@ pub(crate) struct Sensed {
     pub(crate) eye: Option<(DVec3, DVec3)>,
     /// The cable cell the server was last told this player looks at (`ToServer::Look`, ADR 0443).
     pub(crate) cable: Option<Block>,
+    /// The pole line it was last told ([draft], `ToServer::LookSpan`): `cable` is then its first pole.
+    pub(crate) span: Option<(Block, Block)>,
 }
 
 /// Where the felt temperature is taken for an eye at `eye`, `eye_h` over the feet (`App::eye_h`: crouched, seated, lying):
@@ -144,6 +146,15 @@ const FREEZING: f64 = 0.0;
 /// The name of the item block `m` was placed from, or of the one a turned twin is like.
 fn placed_as(m: u16) -> String {
     BLOCKS.get(edit::turned_of(m)).and_then(|d| BLOCKS.get(d.alike.unwrap_or(d.id))).map_or("?".to_string(), |d| d.name.clone())
+}
+
+/// The look-at panel's lines for pole line `(a, b)` ([draft]): what the server read of its span (`ToServer::LookSpan`), its
+/// voltage and its metres.
+fn line_looked(w: &World, (a, b): (Block, Block)) -> Looked {
+    let m = w.block_centre(a).distance(w.block_centre(b));
+    let read = w.told_cable.filter(|c| c.0 == a).map_or(String::new(), |t| format!("Flow {:.0}/{:.0} W, Loss {:.0} W, ", t.1, t.2, t.3));
+    let note = format!("{read}{:.0} kV, {m:.0} m", engine::power::HIGH_VOLTS / 1000.0);
+    Looked { what: edit::Look::Block(a), name: "Power line".into(), note, item: None, model: None }
 }
 
 /// The look-at panel's lines for target `look`, `live` the weather's air at the eye: a block's name and its
@@ -518,10 +529,17 @@ impl App {
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
         let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body");
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
-        if cable != s.cable {
-            s.cable = cable;
-            self.link.send(ToServer::Look(cable));
-            if self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
+        // (a pole line, [draft]: read as its own span, the reading told at its first pole)
+        let cable = self.aim_line.map(|l| l.0).or(cable);
+        if (cable, self.aim_line) != (s.cable, s.span) {
+            // (a reading told at a span's first pole is the span's, not the pole's or another span's: forgotten as the span changes)
+            let other = self.aim_line != s.span;
+            (s.cable, s.span) = (cable, self.aim_line);
+            self.link.send(match self.aim_line {
+                Some((a, b)) => ToServer::LookSpan(a, b),
+                None => ToServer::Look(cable),
+            });
+            if other || self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_cable = None;
             }
             if self.world.told_gauge.is_some_and(|c| Some(c.0) != cable) {
@@ -534,6 +552,8 @@ impl App {
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
+                // a pole line ([draft]): its reading, its voltage and its length
+                None if self.aim_line.is_some() => self.aim_line.map(|l| line_looked(&self.world, l)),
                 // a pile on the ground (bugs/2026-11-30_19-15-13: it could not be aimed at)
                 None if pile.is_some() && !self.spectator => pile.map(|(b, st)| Looked {
                     what: edit::Look::Block(b),
@@ -737,13 +757,19 @@ fn the_sprint_view_eases_to_eight_degrees_and_back() {
     assert!((run(8.0, false, 18)).abs() < 1e-9, "back in 0.15 s: {}", run(8.0, false, 18));
 }
 
-/// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 /// How much of a tool's life is left, 0..1, for the bar on its slot (ADR 0110); None for any other stack.
 pub(crate) fn wear(s: engine::items::Stack) -> Option<f32> {
     let uses = engine::items::tool(Some(s))?.uses;
     Some(engine::items::left(Some(s))? as f32 / uses as f32)
 }
 
+/// A battery pack's charge left, 0..1, for the bar on its slot ([draft]); None for any other stack.
+pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
+    let full = engine::items::ITEMS.get(s.item)?.battery?;
+    Some((engine::items::charge_left(s)? / full) as f32)
+}
+
+/// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 pub(crate) fn wheel_slot(slot: usize, down: bool) -> usize {
     (slot + if down { 1 } else { 8 }) % 9
 }
@@ -1241,6 +1267,12 @@ impl App {
             }
             // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up or use, no landing
             "L" | "R" | "fly" if self.spectator => {}
+            // a pole line aimed at with the line coil or a pick in hand ([draft]): that one span comes down
+            "R" if self.aim_line.is_some() && self.takes_lines() => {
+                let (a, b) = self.aim_line.unwrap();
+                self.link.send(ToServer::UseSpan(a, b));
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            }
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
@@ -2745,6 +2777,12 @@ impl App {
         }).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
     }
 
+    /// The line coil or a pick in hand ([draft]): what takes a pole line down.
+    pub(crate) fn takes_lines(&self) -> bool {
+        let st = self.inv.get(self.slot).copied().flatten();
+        !self.hammer && (st.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item)) || engine::items::tool(st).is_some_and(|t| t.kind.as_deref() == Some("pick")))
+    }
+
     /// Whether the hand holds the telescope (bugs/2026-11-30_19-20-07), the build hammer not up.
     pub(crate) fn telescope_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
@@ -2866,9 +2904,9 @@ impl App {
         self.swung(now, engine::hand::Swing::Strike);
     }
 
-    /// A steam drill in hand with steam worn, on a block it digs (ADR 0402).
+    /// A steam drill in hand with steam worn, or a battery tool with a charged pack ([draft]), on a block it digs (ADR 0402).
     fn drills(&self, m: u16) -> bool {
-        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.draws > 0.0 && t.fits(d))
+        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.powered() && t.fits(d))
     }
 
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
@@ -2876,7 +2914,7 @@ impl App {
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
         // (a drill pushes at whatever it is held to, and never chops)
-        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.draws > 0.0);
+        let drills = kind == engine::hand::Swing::Dig && engine::items::tool_at(&self.inv, self.slot).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
@@ -3052,7 +3090,10 @@ impl App {
         }
         if self.drills(m) {
             self.audio.play("drill", None, 1.0, 1.0, false);
-            self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
+            // (steam's puff; a battery tool's motor gives none)
+            if self.hand_tool().is_some_and(|t| t.draws > 0.0) {
+                self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
+            }
         }
     }
 
@@ -3219,6 +3260,12 @@ impl App {
         if self.aim_body.is_some() {
             self.aim = None;
         }
+        // a pole line nearer than the aimed block takes the aim ([draft]): highlighted, read, taken down with a coil or a pick
+        let line = self.world.lines.ray(p.pos, p.fwd, AIM_REACH).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_line = line.filter(|_| !self.spectator && self.aim_body.is_none()).map(|l| l.0);
+        if self.aim_line.is_some() {
+            self.aim = None;
+        }
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
         self.aim_cart = self.cart_aimed(p.pos, p.fwd);
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
@@ -3268,16 +3315,19 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
+        // a pole line aimed at ([draft]): outlined along its length, drawn again each frame as a body's is
+        let line = self.aim_line;
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
         let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
+        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
+                _ if line.is_some() => line.map(|(a, b)| hud::line_ghost(&self.world, a, b, colour)).unwrap_or_default(),
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
@@ -3300,7 +3350,7 @@ impl App {
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
-            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some(), plan);
+            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
         }
         // the open cells for the air's dots again when the player is in another cell
         let here = self.gas_view.then(|| self.world.block_at(self.me.pos));

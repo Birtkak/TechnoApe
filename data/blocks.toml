@@ -947,6 +947,26 @@ size = 2
 amount = 0.35
 
 
+# Fluorite (fluorspar, CaF2; [draft], the developer 2026-12-18): purple and green banded crystal of hydrothermal veins in
+# limestone. Its fluorine makes the aluminium smelter's cryolite bath (data/recipes.toml).
+[[block]]
+id = 64
+name = "fluorite"
+density = 3180
+hardness = 6.0
+tool = "pick"
+grade = 1
+rubble = 199
+stack = 16
+sound = "stone"
+colour = [0.52, 0.36, 0.66]
+pattern = "speckle"
+colour2 = [0.30, 0.18, 0.44]
+colour3 = [0.66, 0.84, 0.62]
+size = 2
+amount = 0.45
+
+
 [[block]]
 id = 56
 name = "gossan"
@@ -3147,12 +3167,67 @@ colour = [0.42, 0.44, 0.47]
 colour2 = [0.75, 0.55, 0.30]
 pattern = "plain"
 
-# The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
+# The pump (ADR 0402), an offshore pump ([draft] offshore pump): two cells, like a bed. Its base, on a shaft, stands on the shore; placed
+# turned along the look, its intake (`head`) goes one cell on, over the water, and draws from the water under it as the lake drains
+# (`Server::pumps`). A one-cell pump of an older save draws from its own column or one beside it, as it did.
 
 [[block]]
 id = 383
 name = "pump"
 model = "pump"
+turns = [1540, 1541, 1542]
+head = "pump intake"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+tip = ["Place on the shore facing the water: its intake hangs over it and follows the water down"]
+
+# The electric pump ([draft] electric pump): the offshore pump driven by wire (data/power.toml), no shaft; four times the shaft pump's
+# rate. Its own intake (a pair is one step: one `below` a row), drawn as the pump's.
+
+[[block]]
+id = 1547
+name = "electric pump"
+model = "electric pump"
+turns = [1548, 1549, 1550]
+head = "electric pump intake"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+tip = ["Place on the shore facing the water: runs by wire, its intake follows the water down"]
+
+[[block]]
+id = 1551
+name = "electric pump intake"
+model = "pump intake"
+turns = [1552, 1553, 1554]
+drops = "electric pump"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 1543
+name = "pump intake"
+model = "pump intake"
+turns = [1544, 1545, 1546]
+drops = "pump"
+lie = true
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -6594,3 +6669,149 @@ colour2 = [0.10, 0.10, 0.11]
 colour3 = [0.32, 0.32, 0.33]
 size = 1
 amount = 0.25
+# The transformer and the power poles ([draft], data/power.toml `steps`, `high`, `reach`): the transformer steps a network's 240 V up to the
+# line's 11 kV and back down; a pole carries the line on porcelain insulators to the poles strung to it by hand with a line coil, joined by
+# touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).
+[[block]]
+id = 1600
+name = "transformer"
+model = "transformer"
+tip = ["Steps 240 V up to a pole line's 11 kV, and back down", "Up to 100 kW through it"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.66]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1601
+name = "wooden power pole"
+model = "wooden power pole"
+tip = ["Carries an 11 kV line, strung by hand to a pole within 24 m", "Joins a network through a transformer"]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.42, 0.30, 0.20]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "planks"
+
+[[block]]
+id = 1602
+name = "steel power pole"
+model = "steel power pole"
+tip = ["Carries an 11 kV line, strung by hand to a pole within 48 m", "Joins a network through a transformer"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.57, 0.60]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "frame"
+metal = 0.5
+
+# The windmill ([draft], Big power; `server::wind`, ids 1620 to 1639), as Create's: the bearing is a shaft part whose axle runs along its
+# turn (data/shafts.toml), drawn as a white nacelle; blades and frame (a hub, steel, iron, planks, logs) built in front of it, in any
+# pattern, are gathered when it is used into one body that turns about its axle, driven by the wind. Used again, it stops and the body
+# settles back into blocks. Blades in a straight line join into one tapered blade (`engine::links::blade`).
+[[block]]
+id = 1620
+name = "windmill bearing"
+turns = [1621]
+tip = ["Build blades on its end, then use it to turn them", "Gives the wind's power to a shaft; use it again to stop"]
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+model = "windmill bearing"
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A windmill blade ([draft]): a slim aerofoil panel of aluminium, thin as a glass pane (its model; turned across j as the pane is). It
+# catches the wind on a windmill bearing's body; alone it is a panel.
+[[block]]
+id = 1622
+name = "windmill blade"
+decor = true
+model = "windmill blade"
+turns = [1623]
+tip = ["An aluminium blade: catches the wind on a windmill", "Join blades to a windmill bearing, through steel, iron or planks"]
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A windmill hub ([draft]): a white spinner the blades' roots join, frame of the rotor (`server::wind`).
+[[block]]
+id = 1624
+name = "windmill hub"
+model = "windmill hub"
+turns = [1625]
+tip = ["A spinner for a windmill's blades", "Build it on a windmill bearing's end, the blades round it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# White steel ([draft], the developer 2026-12-18: general blocks that look good, windmills built freely): smooth off-white painted
+# steel, a building block for anything (a turbine's tower and nacelle among them); the blockcutter cuts it into slabs, stairs and
+# columns as any full block.
+[[block]]
+id = 1626
+name = "white steel"
+tip = ["Smooth white-painted steel plate", "Builds towers, nacelles, anything clean"]
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# The lightning rod ([draft], `engine::lightning`): a copper rod, stacked into a mast. Grounded (conductors from it down to the
+# unedited soil or rock: rods, metal blocks, wires), it takes every strike within 4 times its height and sends it into the
+# ground; nothing near it burns or trips. Not grounded it is only a tall thing to strike.
+[[block]]
+id = 1700
+name = "lightning rod"
+decor = true
+model = "lightning rod"
+see = "cutout"
+tip = ["Takes the lightning within 4 times its height", "Ground it: conductors down to the soil"]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.48, 0.30]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.6
+
+# The charging bench ([draft], battery tools): a riveted steel bench by wire, a chest's window of slots; a battery pack put in it is
+# filled at its draw (data/power.toml `does = "charge"`), and it draws only while one in it is short of full.
+[[block]]
+id = 1660
+name = "charging bench"
+model = "charging bench"
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.55, 0.90, 0.45]
+pattern = "frame"
+metal = 0.3

@@ -4,7 +4,8 @@
 //! lamps take what they need first, what is left charges its stores, and when the panels give too little the stores
 //! give it back; what no store can take is not made (a panel with nowhere to send it idles). Each network is a graph of
 //! its cable runs (`Graph`, ADR 0438): a flow a run at one voltage, and copper's loss a demand beside the machines'.
-//! Energy is conserved: made + drawn = used + lost + charged + spilled. No voltage tiers (ADR 0303).
+//! Energy is conserved: made + drawn = used + lost + charged + spilled. Two voltages ([draft], the transformer and the power poles):
+//! a pole line's 11 kV, joined to the 240 V cables only through a transformer, its loss its copper's referred to 240 V.
 //! shortcut: no overloads, no network across a face seam of the grid; both when wires are a game of their own
 //! (progression.md "Power, quite real").
 use crate::blocks::{Registry, BLOCKS};
@@ -26,8 +27,59 @@ pub enum Kind {
     /// Draws `watts` (a machine with works, a furnace row: while it has work); `lit`: the blocks it is while it has power,
     /// from dimmest to full (ADR 0442; none for a furnace row).
     Use { watts: f64, lit: &'static [u16] },
-    /// A cable: `ohm` a metre (copper's resistivity over its area) and the most it `carries`, W (ADR 0438).
-    Wire { ohm: f64, carries: f64 },
+    /// A cable: `ohm` a metre (copper's resistivity over its area, a high line's referred to 240 V) and the most it `carries`, W
+    /// (ADR 0438); its `tier` ([draft]).
+    Wire { ohm: f64, carries: f64, tier: Tier },
+}
+
+/// A wire's voltage ([draft], the transformer and the power poles): the cables' 240 V, a pole line's `HIGH_VOLTS`, or a transformer's
+/// both. A high cell joins by touch only another high one or a transformer (`joins`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tier {
+    Low,
+    High,
+    Steps,
+}
+
+/// A pole line's voltage ([draft]): 11 kV, a distribution line's. The same power at it is 240 / 11000 the current, so its copper loses
+/// (240 / 11000)^2 of what it would at 240 V: the line's resistance is kept referred to 240 V, as a transformer's books do.
+pub const HIGH_VOLTS: f64 = 11000.0;
+/// How high over its cell's centre a pole's line hangs, m (its model's crossarm; [draft]).
+pub const LINE_UP: f64 = 4.4;
+
+/// Whether machines of kinds `a` and `b` touching face to face are joined ([draft]): any two, but a high wire and a low one (any other
+/// machine is low) only through a transformer.
+pub fn joins(a: Kind, b: Kind) -> bool {
+    let tier = |k: Kind| match k {
+        Kind::Wire { tier, .. } => tier,
+        _ => Tier::Low,
+    };
+    !matches!((tier(a), tier(b)), (Tier::Low, Tier::High) | (Tier::High, Tier::Low))
+}
+
+/// The item a pole line is strung with ([draft], the developer, 2026-12-18): used on one pole and then on another within reach, one
+/// coil a span; used again on a strung pair (or the pick on a pole) it takes the line down and gives the coil back.
+pub const COIL: &str = "line coil";
+
+/// Whether block `m` is a power pole ([draft]): a high wire with a reach.
+pub fn is_pole(m: u16) -> bool {
+    MACHINES.of(m).is_some_and(|r| r.reach.is_some())
+}
+
+/// Whether poles of reaches `ra` and `rb`, `d` m apart (between their cells' centres), may be strung ([draft]): any two cells apart, out
+/// to the shorter reach.
+pub fn spannable(d: f64, ra: f64, rb: f64) -> bool {
+    d > 0.5 && d <= ra.min(rb)
+}
+
+/// Each cell's spans ([draft]), by index into the cells: the other pole and the metres.
+fn spans_by(n: usize, spans: &[(usize, usize, f64)]) -> Vec<Vec<(usize, f64)>> {
+    let mut by = vec![Vec::new(); n];
+    for &(a, b, m) in spans {
+        by[a].push((b, m));
+        by[b].push((a, m));
+    }
+    by
 }
 
 /// The one voltage of every network (ADR 0438, research E3's taste default), never shown: a run's current is its watts over it.
@@ -101,6 +153,8 @@ pub enum Does {
     Heat,
     /// Pushes the air behind it out of its front (the vent fan).
     Vent,
+    /// Fills the battery packs in its slots (the charging bench, [draft]); it draws only while one is short of full.
+    Charge,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +167,8 @@ pub struct Machine {
     pub does: Option<Does>,
     /// A wire of bare copper, no coat ([draft], Electric step 2): wet, it leaks to ground (`LEAK_W`, `SHORT_W`).
     pub bare: bool,
+    /// A pole's reach, m ([draft]): how far a line may be strung from it (`spannable`).
+    pub reach: Option<f64>,
 }
 
 impl Machine {
@@ -152,6 +208,11 @@ struct Row {
     bare: bool,
     #[serde(default)]
     refined: bool,
+    #[serde(default)]
+    high: bool,
+    #[serde(default)]
+    steps: bool,
+    reach: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -194,7 +255,16 @@ impl Machines {
                     // (a few rows, read once: kept for the program's life so a kind stays Copy)
                     Kind::Use { watts: pos(r.watts, "watts")?, lit: Box::leak(lit.into_boxed_slice()) }
                 }
-                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => Kind::Wire { ohm: if r.refined { REFINED } else { CRUDE } / (pos(r.copper, "copper")? * 1e-6), carries: pos(r.carries, "carries")? },
+                "wire" if none(&[area, eff, r.tracks, cap, rate, watts, r.lit.is_some()]) => {
+                    // (a high line's resistance referred to 240 V: the same power is VOLTS / HIGH_VOLTS the current)
+                    let (tier, by) = match (r.high, r.steps) {
+                        (false, false) => (Tier::Low, 1.0),
+                        (true, false) => (Tier::High, (VOLTS / HIGH_VOLTS).powi(2)),
+                        (false, true) => (Tier::Steps, 1.0),
+                        (true, true) => return Err(format!("{who}: high or steps, not both")),
+                    };
+                    Kind::Wire { ohm: if r.refined { REFINED } else { CRUDE } / (pos(r.copper, "copper")? * 1e-6) * by, carries: pos(r.carries, "carries")?, tier }
+                }
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
             };
@@ -208,12 +278,17 @@ impl Machines {
                 (None, _) => None,
                 (Some("heat"), Kind::Use { .. }) => Some(Does::Heat),
                 (Some("vent"), Kind::Use { .. }) => Some(Does::Vent),
-                (Some(d), _) => return Err(format!("{who}: does '{d}' is heat or vent, on a use")),
+                (Some("charge"), Kind::Use { .. }) => Some(Does::Charge),
+                (Some(d), _) => return Err(format!("{who}: does '{d}' is heat, vent or charge, on a use")),
             };
             if (r.bare || r.refined) && !matches!(kind, Kind::Wire { .. }) {
                 return Err(format!("{who}: bare and refined go on a wire"));
             }
-            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare };
+            if (r.high || r.steps) && !matches!(kind, Kind::Wire { .. }) || r.high != r.reach.is_some() {
+                return Err(format!("{who}: high and steps go on a wire, and a reach with high"));
+            }
+            let reach = r.reach.map(|x| pos(Some(x), "reach")).transpose()?;
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
@@ -366,7 +441,14 @@ pub fn step(made_w: f64, want_w: f64, lost_w: f64, stores: &mut [Store], dt: f64
 /// The networks of `cells` (the cells of machines): groups that touch face to face, on one body's face, as indices
 /// into `cells`, each sorted, in the order of their first cell.
 pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
-    let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
+    networks_of(cells, &[], &[])
+}
+
+/// `networks`, a high wire and a low cell touching apart ([draft], `joins`; `kinds` as long as `cells`, or empty for all low) and the
+/// pole line's `spans` (`spans`, by index into `cells`) joining.
+pub fn networks_of(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)]) -> Vec<Vec<usize>> {
+    let near = touching(cells, kinds);
+    let by = spans_by(cells.len(), spans);
     let mut seen = vec![false; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
@@ -376,13 +458,11 @@ pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
         seen[k] = true;
         let (mut net, mut todo) = (vec![k], vec![k]);
         while let Some(i) = todo.pop() {
-            for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z] {
-                if let Some(&j) = at.get(&Block { pos: cells[i].pos + d, ..cells[i] }) {
-                    if !seen[j] {
-                        seen[j] = true;
-                        net.push(j);
-                        todo.push(j);
-                    }
+            for j in near[i].iter().copied().chain(by[i].iter().map(|s| s.0)) {
+                if !seen[j] {
+                    seen[j] = true;
+                    net.push(j);
+                    todo.push(j);
                 }
             }
         }
@@ -390,6 +470,14 @@ pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
         out.push(net);
     }
     out
+}
+
+/// Each cell's neighbours face to face that it `joins`, in the order of the six sides (`kinds` empty: all of them).
+fn touching(cells: &[Block], kinds: &[Kind]) -> Vec<Vec<usize>> {
+    let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
+    let sides = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+    let ok = |i: usize, j: usize| kinds.is_empty() || joins(kinds[i], kinds[j]);
+    cells.iter().enumerate().map(|(i, c)| sides.iter().filter_map(|d| at.get(&Block { pos: c.pos + *d, ..*c }).copied()).filter(|&j| ok(i, j)).collect()).collect()
 }
 
 /// The most rings a network solves (`Graph`), in their fixed order; a ring's cable past them carries nothing.
@@ -456,21 +544,22 @@ impl Graph {
     /// is a node gives half its metre to each edge at it (a machine gives none). Two node cells side by side, one a
     /// cable, are an edge of their halves. Everything in a fixed order: cells, then the six sides.
     pub fn new(cells: &[Block], kinds: &[Kind]) -> Graph {
-        Graph::tapped(cells, kinds, &[])
+        Graph::tapped(cells, kinds, &[], &[])
     }
 
     /// `new`, each cable cell with `taps` true a node of its own ([draft]: a wet bare cell, where its leak is drawn); `taps`
-    /// as long as `cells`, or empty for none.
-    pub fn tapped(cells: &[Block], kinds: &[Kind], taps: &[bool]) -> Graph {
+    /// as long as `cells`, or empty for none. Each of `spans` ([draft], the pole line: two cells and the metres between) an edge of
+    /// its metres of the two poles' line, each pole a node; a high cell and a low one touching are apart (`joins`).
+    pub fn tapped(cells: &[Block], kinds: &[Kind], taps: &[bool], spans: &[(usize, usize, f64)]) -> Graph {
         let n = cells.len();
-        let at_cell: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
-        let sides = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
-        let near: Vec<Vec<usize>> = cells.iter().map(|c| sides.iter().filter_map(|d| at_cell.get(&Block { pos: c.pos + *d, ..*c }).copied()).collect()).collect();
+        let near = touching(cells, kinds);
         let wire = |i: usize| match kinds[i] {
-            Kind::Wire { ohm, carries } => Some((ohm, carries)),
+            Kind::Wire { ohm, carries, .. } => Some((ohm, carries)),
             _ => None,
         };
-        let run = |i: usize| wire(i).is_some() && near[i].len() == 2 && !taps.get(i).copied().unwrap_or(false);
+        let by = spans_by(n, spans);
+        let spanned = |i: usize| !by[i].is_empty();
+        let run = |i: usize| wire(i).is_some() && near[i].len() == 2 && !taps.get(i).copied().unwrap_or(false) && !spanned(i);
         // the nodes: touching machines one, each cable cell that is not in a run its own
         let mut node = vec![usize::MAX; n];
         let mut nodes = 0;
@@ -533,6 +622,12 @@ impl Graph {
                 let w = weak(&[&[i][..], &run_cells, &[cur]].concat(), carries);
                 edges.push(Edge { a: node[i], b: node[cur], ohm: ohm + half(cur), carries, cells: run_cells, weak: w });
             }
+        }
+        // the pole line's spans: its metres of the two poles' line (each pole's ohm a metre, their mean), and their halves
+        for &(i, j, m) in spans {
+            let carries = limit(i).min(limit(j));
+            let line = m * 0.5 * (wire(i).map_or(0.0, |w| w.0) + wire(j).map_or(0.0, |w| w.0));
+            edges.push(Edge { a: node[i], b: node[j], ohm: half(i) + line + half(j), carries, cells: Vec::new(), weak: weak(&[i, j], carries) });
         }
         Graph::link(at, nodes, edges)
     }
@@ -706,7 +801,7 @@ mod tests {
         // a list of one block reads; the old single name does not, nor an empty list
         assert!(Machines::parse("[[machine]]\nblock = \"stone\"\nkind = \"use\"\nwatts = 1.0\nlit = [\"granite\"]\n", &BLOCKS).is_ok_and(|m| matches!(m.rows[0].kind, Kind::Use { lit, .. } if lit == [id("granite")])));
         // the thin cable: 1.5 mm2 of copper, 3.6 kW
-        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (1.5 * 1e-6), carries: 3600.0 }));
+        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (1.5 * 1e-6), carries: 3600.0, tier: Tier::Low }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
         // ([draft]) the breaker trips past 20 kW into its tripped block, which is no machine; the switch open is none either;
         // the heater heats, the vent fan vents
@@ -738,8 +833,8 @@ mod tests {
             (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 1.0"), "go together"),
             (row("use", "watts = 1.0\ntrips = 1.0\ntripped = \"granite\""), "go together"),
             (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 0.0\ntripped = \"granite\""), "trips"),
-            (row("use", "watts = 1.0\ndoes = \"sing\""), "heat or vent"),
-            (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat or vent"),
+            (row("use", "watts = 1.0\ndoes = \"sing\""), "heat, vent or charge"),
+            (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat, vent or charge"),
             (row("use", "watts = 1.0\nbare = true"), "on a wire"),
             (row("use", "watts = 1.0\nrefined = true"), "on a wire"),
             (format!("{}{}", row("wire", "copper = 1.5\ncarries = 1.0"), row("wire", "copper = 1.5\ncarries = 1.0")), "twice"),
@@ -1085,7 +1180,7 @@ mod tests {
     #[test]
     fn thick_cable_and_the_bus_bar_are_wires() {
         for (n, mm2, w) in [("thick cable", 16.0, 18000.0), ("bus bar", 150.0, 72000.0)] {
-            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (mm2 * 1e-6), carries: w }), "{n}");
+            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (mm2 * 1e-6), carries: w, tier: Tier::Low }), "{n}");
         }
     }
 
@@ -1140,7 +1235,7 @@ mod tests {
             assert_eq!(m.of(id(n)).map(|r| r.bare), Some(bare), "{n}");
         }
         let wire = |n: &str| match m.of(id(n)).unwrap().kind {
-            Kind::Wire { ohm, carries } => (ohm, carries),
+            Kind::Wire { ohm, carries, .. } => (ohm, carries),
             k => panic!("{k:?}"),
         };
         let ((crude, crude_w), (fine, fine_w)) = (wire("thick cable"), wire("refined cable"));
@@ -1159,7 +1254,7 @@ mod tests {
         let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
         let tap = cells.iter().position(|c| c.pos.x == 4).unwrap();
         let taps: Vec<bool> = (0..cells.len()).map(|i| i == tap).collect();
-        let t = Graph::tapped(&cells, &kinds, &taps);
+        let t = Graph::tapped(&cells, &kinds, &taps, &[]);
         assert_eq!((g.edges.len(), t.nodes, t.edges.len()), (1, 3, 2));
         assert!((t.edges.iter().map(|e| e.ohm).sum::<f64>() - g.edges[0].ohm).abs() < 1e-15);
         let node = |i: usize| match t.at[i] {
@@ -1172,6 +1267,103 @@ mod tests {
         let from_panel = t.edges.iter().position(|e| e.a == node(0) || e.b == node(0)).unwrap();
         assert!((flow[from_panel].abs() - 1060.0).abs() < 1e-9 && (flow[1 - from_panel].abs() - 60.0).abs() < 1e-9, "{flow:?}");
         assert!(LEAK_W > 10.0 && LEAK_W < 200.0 && SHORT_W > 5.0 * LEAK_W, "{LEAK_W} {SHORT_W}");
+    }
+
+    /// The loss, W, of `w` W carried 200 m, through cells along x on one face from a solar panel at 0 to a lamp at the end: each one's
+    /// name, and the spans of the line by index into them.
+    fn loss_over(at: &[(i32, &str)], spans: &[(usize, usize, f64)], w: f64) -> f64 {
+        let cells: Vec<Block> = at.iter().map(|&(x, _)| Block { body: 1, face: 0, pos: IVec3::new(x, 0, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.1)).unwrap().kind).collect();
+        assert_eq!(networks_of(&cells, &kinds, spans).len(), 1, "one network");
+        let g = Graph::tapped(&cells, &kinds, &[], spans);
+        let node = |i: usize| match g.at[i] {
+            At::Node(n) => n,
+            a => panic!("{a:?}"),
+        };
+        let mut p = vec![0.0; g.nodes];
+        (p[node(0)], p[node(at.len() - 1)]) = (w, -w);
+        let flow = g.solve(&p);
+        g.edges.iter().zip(&flow).map(|(e, f)| e.loss(*f)).sum()
+    }
+
+    /// [draft] The transformer and the power poles: 10 kW over 200 m loses about 470 W in thick cable at 240 V (and 3 kW about 450 W in
+    /// thin), but some 19 W stepped up to 11 kV through a transformer at each end and a pole line of 200 m between (the transformers'
+    /// windings nearly all of it): the same copper at 46 times the voltage carries 1/46 the current, and loses 1/2100.
+    #[test]
+    fn a_long_high_line_through_transformers_loses_far_less_than_cable() {
+        let mut low = vec![(0, "solar panel")];
+        low.extend((1..=200).map(|x| (x, "thick cable")));
+        low.push((201, "electric lamp"));
+        let cable = loss_over(&low, &[], 10_000.0);
+        let mut thin = vec![(0, "solar panel")];
+        thin.extend((1..=200).map(|x| (x, "copper cable")));
+        thin.push((201, "electric lamp"));
+        let thin = loss_over(&thin, &[], 3_000.0);
+        // panel, transformer, pole | 200 m | pole, transformer, lamp; a pole every 20 m in the line's reach
+        let mut high = vec![(0, "solar panel"), (1, "transformer")];
+        high.extend((0..=10).map(|k| (2 + 20 * k, "wooden power pole")));
+        high.extend([(203, "transformer"), (204, "electric lamp")]);
+        // strung pole to pole
+        let spans: Vec<(usize, usize, f64)> = (2..12).map(|i| (i, i + 1, 20.0)).collect();
+        let line = loss_over(&high, &spans, 10_000.0);
+        eprintln!("200 m: thin cable 3 kW {thin:.1} W lost, thick cable 10 kW {cable:.1} W, 11 kV line 10 kW {line:.2} W");
+        assert!((cable - 467.0).abs() < 5.0 && (thin - 448.0).abs() < 5.0, "{cable} {thin}");
+        assert!(line < cable / 20.0 && line > 0.0, "{line} W against {cable} W");
+    }
+
+    /// [draft] A pole touching a cable or a machine is not joined to it; through a transformer it is.
+    #[test]
+    fn a_pole_joins_the_cables_only_through_a_transformer() {
+        let cells: Vec<Block> = (0..3).map(|x| Block { body: 1, face: 0, pos: IVec3::new(x, 0, 0) }).collect();
+        let nets = |names: [&str; 3]| networks_of(&cells, &names.map(|n| MACHINES.of(id(n)).unwrap().kind), &[]).len();
+        assert_eq!(nets(["electric lamp", "copper cable", "wooden power pole"]), 2);
+        assert_eq!(nets(["electric lamp", "wooden power pole", "steel power pole"]), 2);
+        assert_eq!(nets(["copper cable", "transformer", "wooden power pole"]), 1);
+        assert_eq!(nets(["electric lamp", "copper cable", "thick cable"]), 1);
+    }
+
+    /// [draft] A span is strung out to the shorter reach of its two poles (24 m for a wooden one, 48 for a steel one), and at any
+    /// distance from touching (side by side or across a corner) up to it; never a pole to itself.
+    #[test]
+    fn a_pole_spans_only_within_its_reach() {
+        assert!(spannable(20.0, 24.0, 24.0) && spannable(24.0, 24.0, 24.0) && !spannable(25.0, 24.0, 24.0), "a wooden pole's 24 m");
+        assert!(!spannable(25.0, 48.0, 24.0) && spannable(45.0, 48.0, 48.0), "the shorter reach of the two");
+        assert!(spannable(1.0, 24.0, 24.0) && spannable(2f64.sqrt(), 24.0, 24.0) && !spannable(0.0, 24.0, 24.0), "side by side, across a corner");
+        let m = &*MACHINES;
+        assert_eq!((m.of(id("wooden power pole")).and_then(|p| p.reach), m.of(id("steel power pole")).and_then(|p| p.reach)), (Some(24.0), Some(48.0)));
+        assert!(is_pole(id("steel power pole")) && !is_pole(id("transformer")) && !is_pole(id("copper cable")));
+        assert!(matches!(m.of(id("transformer")).map(|p| p.kind), Some(Kind::Wire { tier: Tier::Steps, .. })));
+    }
+
+    /// [draft] Two rows of poles side by side, each strung along itself, are two networks: touching poles join (a pole beside a pole),
+    /// but rows a few metres apart join only where a span is strung across.
+    #[test]
+    fn pole_rows_side_by_side_join_only_where_strung() {
+        let cells: Vec<Block> = (0..6).map(|k| Block { body: 1, face: 0, pos: IVec3::new(10 * (k % 3), 3 * (k / 3), 0) }).collect();
+        let kinds = vec![MACHINES.of(id("wooden power pole")).unwrap().kind; 6];
+        let rows = [(0, 1, 10.0), (1, 2, 10.0), (3, 4, 10.0), (4, 5, 10.0)];
+        assert_eq!(networks_of(&cells, &kinds, &rows).len(), 2);
+        let across = [&rows[..], &[(2, 5, 3.0)]].concat();
+        assert_eq!(networks_of(&cells, &kinds, &across).len(), 1);
+    }
+
+    /// [draft] The cost of a long pole line (docs/perf-debt.md): 2,000 poles strung in a chain and a lamp beside every tenth, the network
+    /// found and its graph set up once per edit, by each cell's own span list. Printed.
+    #[test]
+    fn a_line_of_2000_poles_costs_what_perf_debt_says() {
+        let mut at: Vec<(i32, i32, &str)> = (0..2000).map(|x| (x * 20, 0, "wooden power pole")).collect();
+        at.extend((0..200).map(|k| (k * 200, 1, "transformer")));
+        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let spans: Vec<(usize, usize, f64)> = (0..1999).map(|i| (i, i + 1, 20.0)).collect();
+        let t = std::time::Instant::now();
+        let nets = networks_of(&cells, &kinds, &spans);
+        let found = t.elapsed().as_secs_f64() * 1e6;
+        let t = std::time::Instant::now();
+        let g = Graph::tapped(&cells, &kinds, &[], &spans);
+        let built = t.elapsed().as_secs_f64() * 1e6;
+        eprintln!("2,000 poles, 1,999 spans, 200 transformers: {found:.0} us found, {built:.0} us the graph ({} nodes, {} edges)", g.nodes, g.edges.len());
+        assert!(nets.len() == 1 && g.edges.len() == 2199 && built < 200_000.0);
     }
 
     /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by

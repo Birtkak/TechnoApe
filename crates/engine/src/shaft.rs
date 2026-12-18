@@ -268,6 +268,15 @@ pub enum Now {
     Shaft,
     Engine { steam: f64 },
     Load { share: f64 },
+    /// A windmill's rotor on its bearing ([draft], server `wind`): its torque standing, N m, falling evenly to none at its runaway speed
+    /// `run`, rad/s; and its own inertia about its axle, kg m2, the line's too. Its drive is taken at the step's end, as a following
+    /// load's, so a big rotor on a light line settles at its speed instead of overshooting it.
+    Wind { torque: f64, run: f64, inertia: f64 },
+}
+
+/// A rotor's drive at `omega` (its own speed): `torque` falling evenly to none at `run`.
+fn wind(torque: f64, run: f64, omega: f64) -> f64 {
+    if run > 0.0 { torque * (1.0 - omega / run).max(0.0) } else { 0.0 }
 }
 
 /// One step's work, J: put in by the wheels and engines, used by the working loads, lost to friction, and gone into the spin
@@ -291,6 +300,7 @@ pub fn drives(omega: f64, parts: &[(&Part, Now, f64)]) -> Vec<f64> {
     parts.iter().map(|(p, n, r)| r * match (p.kind, n) {
         (_, Now::Wheel { v, depth }) => p.torque(omega * r, *v, *depth),
         (Kind::Engine { torque, speed }, Now::Engine { steam }) => torque * steam.clamp(0.0, 1.0) * (1.0 - omega * r / speed).max(0.0),
+        (_, Now::Wind { torque, run, .. }) => wind(*torque, *run, omega * r),
         _ => 0.0,
     }).collect()
 }
@@ -301,7 +311,7 @@ pub fn drives(omega: f64, parts: &[(&Part, Now, f64)]) -> Vec<f64> {
 /// summed inertia. Returns the new speed and the step's work. The powers are taken at the step's mean speed, so the
 /// ledger is exact: (drive - resist) dt times that mean is the change in 1/2 I w^2.
 pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
-    let inertia: f64 = parts.iter().map(|p| p.0.inertia * p.2 * p.2).sum();
+    let inertia: f64 = parts.iter().map(|(p, n, r)| (p.inertia + if let Now::Wind { inertia, .. } = n { *inertia } else { 0.0 }) * r * r).sum();
     if parts.is_empty() || !(inertia > 0.0) {
         return (0.0, Ledger::default());
     }
@@ -316,22 +326,44 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
         (Kind::Load { torque, speed, follows: true }, Now::Load { share }) => r * r * share.clamp(0.0, 1.0) * torque / speed,
         _ => 0.0,
     }).sum();
+    // and what a rotor gives less for each rad/s gained: its drive taken at the step's end too (the review: a rotor 23 m across on a
+    // bearing's inertia went 0 to 62 rad/s in a tick and gave 370 kW of the wind's 215)
+    let slope: f64 = parts.iter().map(|(_, n, r)| match n {
+        Now::Wind { torque, run, .. } if *run > 0.0 && omega * r < *run => r * r * torque / run,
+        _ => 0.0,
+    }).sum();
     let friction: f64 = parts.iter().map(|p| p.0.friction * p.2).sum();
     let resist = load + friction;
     // standing, it starts only once the drive passes what holds it
     if omega <= 0.0 && drive <= resist {
         return (0.0, Ledger::default());
     }
-    let next = omega + (drive - resist) / (inertia + stiff * dt) * dt;
+    let next = omega + (drive - resist) / (inertia + (stiff + slope) * dt) * dt;
     if next >= 0.0 {
         let mean = 0.5 * (omega + next);
-        let l = Ledger { put: drive * mean * dt, used: (load + stiff * (next - omega)) * mean * dt, friction: friction * mean * dt, spin: 0.5 * inertia * (next * next - omega * omega) };
+        let l = Ledger { put: (drive - slope * (next - omega)) * mean * dt, used: (load + stiff * (next - omega)) * mean * dt, friction: friction * mean * dt, spin: 0.5 * inertia * (next * next - omega * omega) };
         return (next, l);
     }
     // it stops within the step: the time to stop, at the mean speed omega / 2 over it; the rest of the step stands
     let t = omega * inertia / (resist - drive);
     let mean = 0.5 * omega;
     (0.0, Ledger { put: drive * mean * t, used: load * mean * t, friction: friction * mean * t, spin: -0.5 * inertia * omega * omega })
+}
+
+/// Each part's share of a step's work `l` from `omega` to `next` over `dt`, W: an engine's its drive at the step's mean speed, a
+/// rotor's (`Now::Wind`) too, less the drive it gave up within the step (its drive taken at the step's end, `step`), which is its alone;
+/// none for the rest. A step that stopped within it is shared by the drives.
+pub fn shares(omega: f64, next: f64, parts: &[(&Part, Now, f64)], l: &Ledger, dt: f64) -> Vec<f64> {
+    let d = drives(omega, parts);
+    let all: f64 = d.iter().sum();
+    let mean = 0.5 * (omega + next);
+    let wind: f64 = parts.iter().zip(&d).filter(|((_, n, _), _)| matches!(n, Now::Wind { .. })).map(|(_, x)| *x).sum();
+    let rest = l.put / dt - all * mean;
+    let by = if wind > 0.0 && next > 0.0 { wind } else { all };
+    parts.iter().zip(&d).map(|((_, n, _), x)| {
+        let ours = if wind > 0.0 && next > 0.0 { matches!(n, Now::Wind { .. }) } else { true };
+        if all > 0.0 { x * mean + if ours { rest * x / by } else { 0.0 } } else { 0.0 }
+    }).collect()
 }
 
 /// How fast the parts of a network turning at `omega` are shown (ADR 0402), in steps of a doubling: 0 stands, `LEVEL1` is as a model's
@@ -437,6 +469,47 @@ mod tests {
 
     fn up(x: i32, y: i32, z: i32, n: &str) -> (Block, u16) {
         (Block { body: 0, face: 0, pos: IVec3::new(x, y, 10 + z) }, BLOCKS.id(n))
+    }
+
+    /// A heavy rotor's drive on a light line (a windmill's, `Now::Wind`): it climbs to its runaway speed without passing it, its power in
+    /// any step is never more than its best (a quarter of torque x runaway), and the ledger balances; its own inertia slows the climb.
+    #[test]
+    fn a_rotor_on_a_light_line_never_overshoots_or_gives_more_than_its_best() {
+        let (b, g) = (part("windmill bearing"), part("wooden shaft"));
+        let climb = |inertia: f64| {
+            let parts = [(b, Now::Wind { torque: 120_000.0, run: 7.0, inertia }, 1.0), (g, Now::Shaft, 1.0)];
+            let (mut w, mut sum, mut most, mut first) = (0.0f64, Ledger::default(), 0.0f64, 0.0);
+            for k in 0..20 * 120 {
+                let (o, l) = step(w, &parts, 1.0 / 20.0);
+                assert!(o <= 7.0, "past its runaway: {o}");
+                most = most.max(l.put * 20.0 / (120_000.0 * 7.0 / 4.0));
+                sum.add(l);
+                if k == 0 {
+                    first = o;
+                }
+                w = o;
+            }
+            assert!((sum.put - sum.used - sum.friction - sum.spin).abs() < 1e-6 * sum.put.max(1.0), "{sum:?}");
+            assert!(most <= 1.0 + 1e-9, "a step's power {most} of its best");
+            (first, w)
+        };
+        let (light, heavy) = (climb(0.0), climb(20_000.0));
+        assert!(light.1 > 6.5 && heavy.1 > 6.5, "it runs up near its runaway: {light:?} {heavy:?}");
+        assert!(heavy.0 < light.0 / 10.0, "a heavy rotor climbs slower: {light:?} {heavy:?}");
+    }
+
+    /// A steam engine beside a windmill on one line is paid for its own drive only: the rotor's drive taken at the step's end is the
+    /// rotor's alone (the review: it was split among the line's engines by their drives).
+    #[test]
+    fn an_engine_beside_a_rotor_is_paid_for_its_own_drive() {
+        let (b, wm) = (part("portable boiler"), part("windmill bearing"));
+        let parts = [(b, Now::Engine { steam: 1.0 }, 1.0), (wm, Now::Wind { torque: 120_000.0, run: 7.0, inertia: 20_000.0 }, 1.0)];
+        let (w0, dt) = (1.0, 1.0 / 20.0);
+        let (w, l) = step(w0, &parts, dt);
+        let got = shares(w0, w, &parts, &l, dt);
+        let d = drives(w0, &parts);
+        assert!((got[0] - d[0] * 0.5 * (w0 + w)).abs() < 1e-9, "the boiler's own: {got:?}");
+        assert!((got.iter().sum::<f64>() - l.put / dt).abs() < 1e-6, "all of the step's work: {got:?} {}", l.put / dt);
     }
 
     /// A step gear's far end turns twice as fast, two of them four times, one set the other way back again; with all the work balanced a

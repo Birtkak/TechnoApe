@@ -1385,4 +1385,38 @@ seconds=8
         assert!(lube.with == Some((id("lubricant"), 1)) && lube.out.1 > charcoal.out.1);
         assert!(takes("asphalt", "bitumen") && RECIPES.named("asphalt").unwrap().out.0 == id("asphalt"));
     }
+
+    /// [draft] Cryolite (the developer, 2026-12-18): the aluminium smelter takes a cryolite bath, and that is made of what the world's
+    /// minerals give. Every input down the chain to its aluminium is made by a work or a grid, or dug from an ore body
+    /// `data/minerals.toml` places (its yield, its rubble, or the block), or is water in a bucket; the bath goes at an eighth of the
+    /// alumina's rate.
+    #[test]
+    fn the_smelters_cryolite_is_made_from_world_minerals() {
+        use crate::blocks::BLOCKS;
+        use std::collections::BTreeSet;
+        let dug = |b: u16| {
+            let d = BLOCKS.get(b).unwrap();
+            d.yields.as_ref().and_then(|y| ITEMS.named(&y.0)).or(d.rubble).or(d.drops).unwrap_or(b)
+        };
+        let ground: BTreeSet<u16> = crate::ore::MINERALS.kinds.iter().map(|k| dug(k.block)).chain([id("water bucket")]).collect();
+        fn made(i: u16, ground: &BTreeSet<u16>, path: &mut Vec<u16>) -> bool {
+            if ground.contains(&i) {
+                return true;
+            }
+            if path.contains(&i) {
+                return false;
+            }
+            path.push(i);
+            let ok = RECIPES.works.iter().filter(|w| w.outputs().any(|o| o.0 == i)).any(|w| w.inputs().all(|x| made(x.0, ground, path)))
+                || RECIPES.rows.iter().filter(|r| r.out.0 == i).any(|r| r.cells.iter().flatten().all(|c| c.iter().any(|x| made(*x, ground, path))));
+            path.pop();
+            ok
+        }
+        let al = RECIPES.works.iter().find(|w| w.name == "aluminium").expect("the smelter's work");
+        assert_eq!(al.third.map(|t| t.0), Some(id("cryolite")), "the smelter takes cryolite");
+        assert!(al.third.unwrap().1 * 8 <= al.input.1, "the bath goes slowly: {:?} for {:?}", al.third, al.input);
+        for (i, _) in al.inputs() {
+            assert!(made(i, &ground, &mut Vec::new()), "{} is not made from the world's minerals", ITEMS.name(i));
+        }
+    }
 }

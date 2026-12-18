@@ -278,6 +278,37 @@ impl Body {
         }
         out
     }
+    /// The top cell's layer of every generated column (its ground, or its highest plant) of [i0, i1] x [j0, j1] on a face,
+    /// i fastest: each cached tile's heights and plants read under one lock, the rest by `col_height` and `col_plants`
+    /// (a lightning strike's search, [draft]).
+    pub fn col_tops(&self, face: u8, i0: i32, j0: i32, i1: i32, j1: i32) -> Vec<i32> {
+        let wide = (i1 - i0 + 1).max(0) as usize;
+        let mut out = vec![0; wide * (j1 - j0 + 1).max(0) as usize];
+        let mut cold = Vec::new();
+        {
+            let map = self.tiles.map.lock().unwrap();
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
+                    let k = (i - i0) as usize + (j - j0) as usize * wide;
+                    let Some(e) = map.get(&(face, 0, x, y)).filter(|_| !self.gas) else {
+                        cold.push((i, j, k));
+                        continue;
+                    };
+                    let c = (i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P;
+                    let ground = self.first_air(e.0.h[c]) - 1;
+                    let p = &e.0.plants;
+                    let from = p.partition_point(|q| (q.0 as usize) < c);
+                    out[k] = p[from..].iter().take_while(|q| q.0 as usize == c).map(|q| q.1).fold(ground, i32::max);
+                }
+            }
+        }
+        for (i, j, k) in cold {
+            let ground = self.first_air(self.col_height(face, i, j)) - 1;
+            out[k] = self.col_plants(face, i, j).iter().map(|p| p.0).fold(ground, i32::max);
+        }
+        out
+    }
     /// `plants_with` over level-0 column (i, j): from its cached tile, else computed.
     pub fn col_plants(&self, face: u8, i: i32, j: i32) -> Vec<(i32, u16)> {
         if self.baked.is_none() {

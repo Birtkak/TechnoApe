@@ -25,7 +25,7 @@ hidden = [
 ]
 
 [tabs]
-tools = ["bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "dev laser", "dev heat gun"]
+tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "dev laser", "dev heat gun"]
 nature = ["fire"]
 ores = ["meteoric iron", "taenite"]
 rocks = [
@@ -44,7 +44,7 @@ building = [
     "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
-    "hazard plate",
+    "hazard plate", "lightning rod",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -56,14 +56,15 @@ lights = ["electric lamp"]
 machines = [
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan",
-    "pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
+    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
+    "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "electric heater", "lift", "gravimeter", "balloon",
+    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter",
     "oil derrick", "refinery column interface", "column section",
+    "milling machine", "steel shaft", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
 ]
 
 [[item]]
@@ -1087,6 +1088,24 @@ mass = 0.5
 look = "copper"
 tip = ["A coil drawn from copper plate by a wire drawer"]
 
+# The porcelain insulator ([draft], the transformer and the power poles): clay fired hard and glassy at 1250 C, in a bloomery or an
+# electric furnace; it holds a pole line's 11 kV off the pole.
+[[item]]
+name = "porcelain insulator"
+density = 2400
+mass = 0.5
+look = "clay"
+tip = ["Clay fired at 1250 C in a bloomery or an electric furnace", "Holds a power line off its pole"]
+
+# The line coil ([draft], the power poles; the developer, 2026-12-18): bare copper line on a reel, strung by hand from one pole to
+# another within reach, one coil a span; taken down, it comes back.
+[[item]]
+name = "line coil"
+density = 8960
+mass = 1.5
+look = "copper"
+tip = ["Strings a power line: use it on a pole, then on the next", "Use it on a strung pair, or a pick on a pole, to take it down"]
+
 # Steel (ADR 0399): iron melted in a blown blast furnace, its carbon the coke's (ADR 0475).
 [[item]]
 name = "steel ingot"
@@ -1481,6 +1500,20 @@ mass = 1.0
 look = "tin"
 tip = ["Light, and it does not rust", "Split from alumina in the aluminium smelter"]
 
+# Cryolite ([draft], the developer 2026-12-18): the aluminium smelter's bath, made from fluorite (data/recipes.toml).
+[[item]]
+name = "crushed fluorite"
+mass = 30.0
+look = "fluorite"
+tip = ["Crushed fluorspar", "A chemical reactor makes cryolite of it"]
+
+[[item]]
+name = "cryolite"
+density = 2950
+mass = 5.0
+look = "gypsum"
+tip = ["Sodium aluminium fluoride, a white salt", "The aluminium smelter's molten bath: a little goes a long way"]
+
 [[item]]
 name = "aluminium plate"
 density = 2700
@@ -1657,3 +1690,61 @@ mass = 0.5
 stack = 16
 look = "coal"
 tip = ["Tar: seeps up over an oil field", "Binds gravel into asphalt"]
+# Battery hand tools ([draft], the developer's pick 2026-12-18): an electric motor in hand on a battery pack carried anywhere in the
+# hotbar, the ape's rows or the offhand (the first with charge left is drawn). `watts`: what it draws while it digs, out of the pack
+# for each block's dig time (hardness / speed); with every pack empty it is a bare hand. `metal`: it fits only blocks heard as
+# metal (machines, metal blocks), whatever tool they name. Two and a half times steel's speed (the most a material is), steel's grade (grade 4 waits for core mining).
+[[material]]
+name = "battery drill"
+speed = 20.0
+grade = 3
+uses = 6000
+watts = 500.0
+
+[[material]]
+name = "battery chainsaw"
+speed = 20.0
+grade = 3
+uses = 6000
+watts = 2000.0
+
+[[material]]
+name = "battery grinder"
+speed = 20.0
+grade = 3
+uses = 6000
+watts = 1000.0
+metal = true
+
+# The battery pack: a lead-acid or nickel-iron battery's cells in a steel case with a plug, 300 kJ (a big cordless pack's
+# 80 Wh is 290 kJ). Its payload counts the joules drawn, so one made is full; the charging bench fills it.
+[[item]]
+name = "battery pack"
+stack = 1
+look = "lead-acid battery"
+battery = 300000.0
+tip = ["Holds 300 kJ for the battery tools", "yellow: Carry it: a drill, chainsaw or grinder draws on it", "yellow: The charging bench fills it"]
+
+[[item]]
+name = "electric drill"
+stack = 1
+look = "steel"
+tool = "pick"
+head = "battery drill"
+tip = ["Mines stone and ore 2.5 times as fast as a steel pick", "500 W from a battery pack carried; empty, a bare hand"]
+
+[[item]]
+name = "chainsaw"
+stack = 1
+look = "steel"
+tool = "axe"
+head = "battery chainsaw"
+tip = ["Fells trees and cuts wood 2.5 times as fast as a steel axe", "2 kW from a battery pack carried; empty, a bare hand"]
+
+[[item]]
+name = "angle grinder"
+stack = 1
+look = "steel"
+tool = "pick"
+head = "battery grinder"
+tip = ["Cuts metal blocks and machines loose fast", "1 kW from a battery pack carried; empty, a bare hand"]
