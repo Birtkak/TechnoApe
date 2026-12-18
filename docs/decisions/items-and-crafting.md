@@ -1607,7 +1607,7 @@ sat on, 0.125 for the bedroll (the developer: "2 block long and less chunky"). T
 - Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
-### The pump is an offshore pump: two cells, its intake following the water down; the electric pump [draft, 2026-12-18]
+### The pump is an offshore pump: two cells, its intake following the water down; the electric pump [0516, 2026-12-18]
 The developer's call (2026-12-18): the pump is placed on the shore, two blocks long, its pump part over the water, and it must not
 run dry when the lake it draws from drains a layer.
 - **Two cells, as a bed** (0287's pair, `above`/`below` with 0419's `turns`): the `pump` (383, its base and the shaft's load, turned
@@ -2511,7 +2511,7 @@ Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, 
 
 ## No longer holds
 - 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
-  offshore pump draws under its intake, following the water down to 24 ([draft] offshore pump); an old save's pump still does.
+  offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top
