@@ -1437,6 +1437,8 @@ impl App {
             a if a.starts_with("yaw:") => self.turn += a[4..].parse::<f64>().map_or(0.0, f64::to_radians),
             a if a.starts_with("scroll:") => self.scroll_by(a[7..].parse().unwrap_or(0)),
             a if a.starts_with("bind:") => self.bind_to(Bind::parse(&a[5..])),
+            // the settings screen's pages: tab:<k>, tab:next, tab:prev (Q and E)
+            a if a.starts_with("tab:") => self.settings_tab(&a[4..]),
             // key+:name and key-:name press and let go of a key or button itself (KeyW, Mouse1), through the
             // settings' bindings as the keyboard does
             a if a.starts_with("key+:") || a.starts_with("key-:") => {
@@ -1649,8 +1651,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Settings) => Some(self.home()),
-                Some(Menu::Page(_)) => Some(Menu::Settings),
+                Some(Menu::Page(_)) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoint(_)) => Some(Menu::Globe),
@@ -3699,6 +3700,17 @@ impl App {
         } else if self.loading.is_some() {
             // a world being made or fetched is a plain loading screen: no menu's buttons under it
             self.menu_boxes.clear();
+        } else if let Some(Menu::Page(page)) = self.menu {
+            let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
+            self.scroll = self.scroll.min(self.page_rows(page).len().saturating_sub(self.menu_fit()));
+            let (boxes, hover) = self.settings_draw(&mut paint, page, lw, lh, marks);
+            if self.lit.0 != hover {
+                self.lit = (hover, Instant::now());
+                if hover.is_some() {
+                    self.audio.play("ui.hover", None, 1.0, 1.0, false);
+                }
+            }
+            self.menu_boxes = boxes;
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
             let noted = self.title_note.clone().unwrap_or_else(|| "Pillars of Simulation Engine".into());
@@ -3734,8 +3746,7 @@ impl App {
                 Menu::Globe => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
-                Menu::Settings => ("Settings", "Click or Enter: the next value. Right click: the one before. Arrows move."),
-                Menu::Page(p) => settings::PAGES[p],
+                Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),

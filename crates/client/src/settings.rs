@@ -40,6 +40,8 @@ macro_rules! settings {
         /// Every setting; `as usize` is its place in `DEFS` and in `Settings::v`.
         #[derive(Clone, Copy, PartialEq, Debug)]
         pub enum S { $($id),* }
+        #[allow(dead_code)]
+        pub const ALL_S: &[S] = &[$(S::$id),*];
         pub const DEFS: &[Def] = &[$(Def { key: $key, label: $label, kind: $kind, default: $def }),*];
     };
 }
@@ -308,8 +310,8 @@ pub const PAGES: &[(&str, &str)] = &[
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
-        // grouped under headings that fold (bugs/2026-11-29_08-09-26: "the recommended preset should not just be
-        // lost in the list ... categorise with drop down menus and colour coded")
+        // grouped under headings (bugs/2026-11-29_08-09-26: "the recommended preset should not just be lost in the
+        // list"); since the settings screen (2026-12-18) every row shows, no group folds
         0 => vec![
             Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps),
             Row::Group("View"), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness),
@@ -331,42 +333,127 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     }
 }
 
-/// A group's colour, by its place on its page: an index of `hud::TINTS` (cyan, green, orange, yellow, lime).
-pub const GROUP_TINTS: [u8; 5] = [3, 4, 6, 2, 5];
-
-/// Whether group `name` on a page of `rows` is folded: the first group of a page starts open, the others shut,
-/// and a group in `toggled` the other way.
-pub fn folded(rows: &[Row], name: &str, toggled: &std::collections::HashSet<&'static str>) -> bool {
-    let first = rows.iter().find_map(|r| if let Row::Group(g) = r { Some(*g) } else { None }) == Some(name);
-    first == toggled.contains(name)
+/// Setting `s`'s value `v` as words or a number (a slider's with its unit).
+pub fn shown(s: S, v: f64) -> String {
+    match DEFS[s as usize].kind {
+        Kind::Choice(c) => c[(v.max(0.0) as usize).min(c.len() - 1)].to_string(),
+        Kind::Slider { unit, .. } => match unit {
+            Unit::Deg => format!("{v:.0}"),
+            Unit::Times => format!("{v:.2}x"),
+            Unit::Secs => format!("{v:.2}s"),
+            Unit::Pct => format!("{v:.0}%"),
+            Unit::Hours => format!("{v:.0} h"),
+        },
+        Kind::Steps { .. } if s == S::UiScale && v == 0.0 => "Auto".into(),
+        Kind::Steps { .. } if s == S::UiScale => format!("{:.0}%", v * 100.0),
+        Kind::Steps { .. } if s == S::Monitor && v == 0.0 => "the window's screen".into(),
+        Kind::Steps { .. } if s == S::SoundDevice && v == 0.0 => "system default".into(),
+        Kind::Steps { .. } => format!("{v:.0}"),
+    }
 }
 
-/// A page's rows with its folded groups' rows left out (their headings stay).
-pub fn fold(rows: Vec<Row>, toggled: &std::collections::HashSet<&'static str>) -> Vec<Row> {
-    let mut shut = false;
-    let all = rows.clone();
-    rows.into_iter()
-        .filter(|r| match r {
-            Row::Group(g) => {
-                shut = folded(&all, g, toggled);
-                true
-            }
-            _ => !shut,
-        })
-        .collect()
+/// The values a click steps `s` through, as `shown` writes them: a choice's names, a stepped row's list; none for a
+/// slider or a row whose values the PC decides (the monitor, the sound device).
+pub fn options(s: S) -> Vec<String> {
+    match DEFS[s as usize].kind {
+        Kind::Choice(c) => c.iter().map(|n| n.to_string()).collect(),
+        Kind::Steps { list, .. } => list.iter().map(|v| shown(s, *v)).collect(),
+        Kind::Slider { .. } => Vec::new(),
+    }
 }
 
-/// Each row's group colour (`GROUP_TINTS` by the group's place on the page), none before the first heading.
-pub fn group_tints(rows: &[Row]) -> Vec<Option<u8>> {
-    let mut k: Option<usize> = None;
-    rows.iter()
-        .map(|r| {
-            if let Row::Group(_) = r {
-                k = Some(k.map_or(0, |k| k + 1));
-            }
-            k.map(|k| GROUP_TINTS[k % GROUP_TINTS.len()])
-        })
-        .collect()
+/// What a row of the settings screen does, for its help pane: a sentence or two in plain words.
+pub fn help(row: Row) -> &'static str {
+    let s = match row {
+        Row::Set(s) => s,
+        Row::Resolution => return "The window's size in pixels, from the sizes your screen allows. In windowed fullscreen the window is always the screen's own size, so this row rests.",
+        Row::Preset => return "Sets detail distance, sun shadows, bounce light, reflections and lamp light at once. High is what the game is tuned for. Custom means those rows were changed by hand.",
+        Row::AutoPreset => return "Click to set the preset this PC's graphics memory and processor threads call for. The weaker of the two decides.",
+        Row::Key(_) => return "Left click, then press a key or a mouse button: the first key. Right click sets the second. Backspace clears it, Esc leaves it as it was.",
+        Row::KeyDefaults => return "Puts every key back to how the game came. Your other settings stay as they are.",
+        Row::Search => return "Click and type a word of an action, or a key's name, to show only the rows that match.",
+        Row::Group(_) => return "",
+    };
+    match s {
+        S::Width => "The window's width in pixels. Change it with the Resolution row on the Display page.",
+        S::Height => "The window's height in pixels. Change it with the Resolution row on the Display page.",
+        S::Monitor => "Which screen the game is shown on. The window's screen keeps it where you dragged it; pick another to move there.",
+        S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
+        S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
+        S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
+        S::Vsync => "Waits for the screen before showing each frame. It stops torn lines across the picture but adds a little delay to the mouse.",
+        S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
+        S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",
+        S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
+        S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
+        S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
+        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture.",
+        S::Sharpness => "How much the picture is sharpened after it is scaled up. It acts only when Render scale is under 100%.",
+        S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
+        S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
+        S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
+        S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Needs Ray tracing.",
+        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Needs Ray tracing.",
+        S::Reflections => "Shiny blocks and water show the world in them. Off, they reflect only the sky. Needs Ray tracing.",
+        S::Lamps => "How many lamps light a place at once: the nearest 16, the nearest 64, or every lamp in range.",
+        S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
+        S::Clouds => "How the clouds are drawn: none, thin or thicker layers, or full clouds you see the depth of.",
+        S::Rain => "How much rain and snow is drawn falling around you. The weather itself stays the same.",
+        S::Textures => "Blocks with their painted 16 pixel textures, or as plain flat colours.",
+        S::Relief => "Tilts each texel of a block by its brightness, so low light catches it and faces look carved.",
+        S::Leaves => "Fast leaves are solid. Fancy leaves can be seen through and let light pass, but slow the game when flying over forest.",
+        S::Vegetation => "How much grass and how many plants grow on the ground, and how far away they are drawn.",
+        S::Stars => "The stars and the galaxy in the night sky.",
+        S::Air => "Scattered air makes the sky blue, far land fade into haze and a low sun red. Flat is the plain painted sky.",
+        S::Water => "Off is a flat sheet. Simple has ripples and the sky in it. Traced shows the bed through it, the world in it and foam at the shore.",
+        S::Sensitivity => "How far the view turns for a move of the mouse. Higher turns faster.",
+        S::ZoomSens => "The mouse's sensitivity while zoomed in, as a share of the usual one. Lower makes aiming while zoomed steadier.",
+        S::InvertY => "Moving the mouse up looks down and down looks up, as in a flight game.",
+        S::ZoomMode => "Hold the zoom key to zoom, or press it once to zoom in and again to zoom out.",
+        S::SprintMode => "Hold the sprint key to run, or press it once to run until you stop walking forward.",
+        S::AutoJump => "Walk into a one block step and you jump up it by yourself.",
+        S::AutoTool => "A held dig takes the hotbar's fastest tool for the block into your hand by itself; never one from the pack.",
+        S::FlyTap => "How quickly jump must be pressed twice to start or stop flying in creative. Raise it if your double taps are missed.",
+        S::UiScale => "The size of the menus and the HUD. Auto follows the window: 100% at 1080p, 150% at 1440p, 200% at 4K.",
+        S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
+        S::ViewerCols => "How many items a row the inventory's item list shows. Its grip can be dragged to the same end.",
+        S::Marks => "Shows your waypoints in the world and on the compass. Their key shows or hides them while you play.",
+        S::Goal => "Shows the journal's goal as a card on the screen while you play.",
+        S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
+        S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
+        S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
+        S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
+        S::Volume => "How loud the whole game is. The rows under it are shares of this one.",
+        S::SoundDevice => "Which speakers or headphones the sound plays on. System default follows what Windows uses.",
+        S::VolWorld => "The world's sounds: blocks, machines, animals and the weather.",
+        S::VolSteps => "Footsteps, your own and other players'.",
+        S::VolUi => "The menus' clicks and ticks and the inventory's sounds.",
+        S::VolMusic => "The calm music that plays now and then, on the title too. 0 silences it.",
+        S::MuteBack => "Silences the game while another window is in front.",
+        S::SpaceSound => "In a vacuum, realistic carries only what you touch, through your suit. Softened lets some through; full plays everything as on the ground.",
+        S::WeatherSound => "How loud rain and wind are around you: soft, or half as loud again.",
+    }
+}
+
+/// What a graphics setting costs to draw, from what the code does (no numbers: they change with the PC).
+pub fn cost(s: S) -> Option<&'static str> {
+    Some(match s {
+        S::RenderScale => "lower is less work for the graphics card.",
+        S::Aa => "a little graphics card time.",
+        S::Sharpness | S::Textures | S::Stars => "none to speak of.",
+        S::RayTracing => "the largest graphics card cost of all; off saves the most.",
+        S::Fog => "graphics card; high more than low.",
+        S::Detail => "processor, graphics card and memory: more land to build and draw.",
+        S::Bounce | S::Reflections | S::Relief => "graphics card.",
+        S::Lamps => "graphics card: more lamps, more work a pixel.",
+        S::Particles | S::Rain => "processor and graphics card, more with more.",
+        S::Clouds => "graphics card; volumetric the most.",
+        S::Leaves => "fancy costs graphics card time, most over forest.",
+        S::Vegetation => "processor and graphics card: more plants to build and draw.",
+        S::Air => "scattered costs some graphics card time.",
+        S::Water => "graphics card; traced the most.",
+        _ => return None,
+    })
 }
 
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
@@ -460,16 +547,9 @@ impl Settings {
     }
     /// A slider row's place on its track (0 to 1) and its number as text.
     pub fn slider(&self, s: S) -> Option<(f32, String)> {
-        let Kind::Slider { lo, hi, unit, .. } = DEFS[s as usize].kind else { return None };
+        let Kind::Slider { lo, hi, .. } = DEFS[s as usize].kind else { return None };
         let v = self.get(s);
-        let text = match unit {
-            Unit::Deg => format!("{v:.0}"),
-            Unit::Times => format!("{v:.2}x"),
-            Unit::Secs => format!("{v:.2}s"),
-            Unit::Pct => format!("{v:.0}%"),
-            Unit::Hours => format!("{v:.0} h"),
-        };
-        Some((((v - lo) / (hi - lo)) as f32, text))
+        Some((((v - lo) / (hi - lo)) as f32, shown(s, v)))
     }
     /// Sets a slider from a place on its track.
     pub fn slide(&mut self, s: S, f: f64) {
@@ -481,12 +561,13 @@ impl Settings {
     pub fn row_text(&self, s: S) -> String {
         let d = &DEFS[s as usize];
         match d.kind {
-            Kind::Choice(_) => format!("{}: {}", d.label, self.name(s)),
             Kind::Slider { .. } => d.label.to_string(),
-            Kind::Steps { .. } if s == S::UiScale && self.get(s) == 0.0 => format!("{}: Auto", d.label),
-            Kind::Steps { .. } if s == S::UiScale => format!("{}: {:.0}%", d.label, self.get(s) * 100.0),
-            Kind::Steps { .. } => format!("{}: {:.0}", d.label, self.get(s)),
+            _ => format!("{}: {}", d.label, self.value_text(s)),
         }
+    }
+    /// A setting's value as the settings screen shows it.
+    pub fn value_text(&self, s: S) -> String {
+        shown(s, self.get(s))
     }
 
     /// The preset the graphics rows match: 0 to 3, or None for "Custom".
@@ -900,25 +981,37 @@ mod tests {
         assert_eq!(s.binds[Act::RollRight as usize][0], r, "a file written after the move keeps R as chosen");
     }
 
-    /// bugs/2026-11-29_08-09-26: the graphics page opens on its preset rows; the other groups start folded, a
-    /// press opens one, and each group has its own colour.
+    /// bugs/2026-11-29_08-09-26: the graphics page opens on its preset rows, under headings; since the settings
+    /// screen (2026-12-18) no group folds, every heading has rows under it.
     #[test]
-    fn the_pages_group_under_folding_coloured_headings() {
+    fn the_pages_group_under_headings() {
         let g = page_rows(1);
         assert_eq!(&g[..3], [Row::Group("Quality preset"), Row::AutoPreset, Row::Preset]);
-        let mut toggled = std::collections::HashSet::new();
-        let shut = fold(g.clone(), &toggled);
-        assert_eq!(shut.iter().filter(|r| !matches!(r, Row::Group(_))).count(), 2, "only the presets open: {shut:?}");
-        assert_eq!(shut.iter().filter(|r| matches!(r, Row::Group(_))).count(), 5, "every heading stays");
-        toggled.insert("Light and shadow");
-        let open = fold(g.clone(), &toggled);
-        assert!(open.contains(&Row::Set(S::Shadows)) && !open.contains(&Row::Set(S::Clouds)));
-        toggled.insert("Quality preset");
-        assert!(!fold(g.clone(), &toggled).contains(&Row::Preset), "the first group folds too");
-        let t = group_tints(&g);
-        assert_eq!((t[0], t[1], t[3]), (Some(GROUP_TINTS[0]), Some(GROUP_TINTS[0]), Some(GROUP_TINTS[1])));
         for p in [0, 1, 4] {
-            assert!(matches!(page_rows(p)[0], Row::Group(_)), "page {p}");
+            let rows = page_rows(p);
+            assert!(matches!(rows[0], Row::Group(_)), "page {p}");
+            assert!(rows.windows(2).all(|w| !matches!(w, [Row::Group(_), Row::Group(_)])) && !matches!(rows.last(), Some(Row::Group(_))), "page {p}: an empty heading");
         }
+    }
+
+    /// The settings screen's help pane (2026-12-18: "its not clear enough"): every setting says what it is for and
+    /// shows its options, the current one marked, and its default.
+    #[test]
+    fn every_setting_has_help_its_options_and_its_default() {
+        for (i, d) in DEFS.iter().enumerate() {
+            let s: S = ALL_S[i];
+            assert!(help(Row::Set(s)).len() > 20, "{} has no help", d.key);
+            assert!(!help(Row::Set(s)).contains("ADR"), "{}", d.key);
+            if let Kind::Choice(c) = d.kind {
+                assert_eq!(options(s).len(), c.len(), "{}", d.key);
+            }
+        }
+        for r in [Row::Resolution, Row::Preset, Row::AutoPreset, Row::Search, Row::KeyDefaults, Row::Key(Act::Jump)] {
+            assert!(help(r).len() > 20, "{r:?} has no help");
+        }
+        let s = Settings::default();
+        assert_eq!((s.value_text(S::Display), shown(S::Fov, DEFS[S::Fov as usize].default), shown(S::UiScale, 0.0)), ("windowed fullscreen".into(), "70".into(), "Auto".into()));
+        assert_eq!(options(S::Detail), ["3", "4", "5", "6", "8"]);
+        assert!(cost(S::RayTracing).is_some() && cost(S::Fov).is_none());
     }
 }

@@ -43,6 +43,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod settings_ui;
 pub mod sprite;
 mod sim;
 mod sys;
@@ -254,6 +255,8 @@ impl ApplicationHandler for App {
                             KeyCode::ArrowLeft => self.act("nudge-"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("go"),
                             KeyCode::Delete => self.act("remove"),
+                            // the settings screen's tabs
+                            KeyCode::KeyQ | KeyCode::KeyE if matches!(self.menu, Some(Menu::Page(_))) => self.act(if code == KeyCode::KeyQ { "tab:prev" } else { "tab:next" }),
                             // Tab switches what the globe shows (ADR 0241)
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
@@ -1195,7 +1198,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         globe,
         waypoint_file,
         key_query: String::new(),
-        toggled: Default::default(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),

@@ -386,9 +386,8 @@ pub(crate) enum Menu {
     Pick(usize, usize),
     /// F10: set-ups to look at without typing commands (bugs/2026-11-11_13-12-42).
     Playtest,
-    /// The list of the settings' pages, one of them (`settings::PAGES`), and the question after a display
+    /// The settings screen on one of its pages (`settings::PAGES`, settings_ui.rs), and the question after a display
     /// change: keep it?
-    Settings,
     Page(usize),
     Confirm,
     /// The death screen (ADR 0040): how, Respawn, or back to the title. Esc does not close it.
@@ -510,7 +509,7 @@ impl App {
     }
     /// A settings page's rows: the keys page's as its search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::fold(settings::page_rows(p), &self.toggled) }
+        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
@@ -535,19 +534,7 @@ impl App {
         if self.menu == Some(Menu::Drill) {
             return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
-        let Some(Menu::Page(p)) = self.menu else { return Vec::new() };
-        let rows = self.page_rows(p);
-        // a page's groups each in a colour: the heading, and the values under it (bugs/2026-11-29_08-09-26)
-        rows.iter()
-            .zip(settings::group_tints(&rows))
-            .map(|(r, t)| match (r, t) {
-                (Row::Key(a), _) if self.settings.clashes(*a) => 1,
-                (Row::Group(_), Some(t)) => hud::HEAD + t,
-                (Row::Group(_), None) => 2,
-                (Row::Key(_), _) | (Row::Search, _) | (Row::KeyDefaults, _) | (_, None) => 0,
-                (_, Some(t)) => 3 + t,
-            })
-            .collect()
+        Vec::new()
     }
 
     /// The drill's page, each row with its tone: the save button, the ores, the rock, Back; Back alone until the hole is done.
@@ -623,46 +610,19 @@ impl App {
             }
             Some(Menu::Pick(_, row)) => nav::choices(row).into_iter().chain(["Back".into()]).collect(),
             Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::BIG_METEOR_ROW.to_string(), play::DESTROYER_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
-            Some(Menu::Settings) => settings::PAGES.iter().map(|p| p.0.to_string()).chain(["Done".into()]).collect(),
             Some(Menu::Confirm) => {
                 let left = self.revert.as_ref().map_or(0, |r| r.1.saturating_duration_since(Instant::now()).as_secs() + 1);
                 vec!["Keep these display settings".into(), format!("Go back ({left} s)")]
             }
+            // (drawn by `settings_draw`; these are its rows as words, for the menu's keys and checks)
             Some(Menu::Page(p)) => self
                 .page_rows(p)
                 .into_iter()
-                .map(|r| match r {
-                    Row::Resolution if s.name(S::Display) == "windowed fullscreen" => format!("Resolution: {}x{} (native)", w(), h()),
-                    Row::Resolution => format!("Resolution: {}x{}", s.get(S::Width), s.get(S::Height)),
-                    Row::Set(S::SoundDevice) => {
-                        let names = self.audio.stats.devices.lock().unwrap();
-                        match s.at(S::SoundDevice).checked_sub(1).and_then(|k| names.get(k)) {
-                            Some(n) => format!("Sound device: {n}"),
-                            None => "Sound device: the system's default".into(),
-                        }
-                    }
-                    Row::Set(S::Monitor) => match s.at(S::Monitor).min(self.monitors().len()) {
-                        0 => "Monitor: the one the window is on".into(),
-                        k => format!("Monitor: {k} of {}", self.monitors().len()),
-                    },
-                    Row::Set(x) => s.row_text(x),
-                    Row::Preset => format!("Preset: {}", s.preset().map_or("Custom", |i| settings::PRESETS[i])),
-                    Row::AutoPreset => {
-                        let (vram, threads) = crate::sys::pc_specs();
-                        let p = settings::PRESETS[settings::preset_for(vram, threads)];
-                        format!("Best for this PC: {p} ({:.0} GB graphics memory, {threads} threads)", vram / 1024.0)
-                    }
-                    Row::Key(a) if self.rebind.map(|r| r.0) == Some(a) => format!("{}: press a key or a button", settings::ACTS[a as usize].label),
-                    Row::Key(a) => s.key_text(a),
-                    Row::KeyDefaults => "Back to the default keys".into(),
-                    Row::Search if self.edit.is_some() => format!("Search: {}", self.field.label(&self.key_query)),
-                    Row::Search if self.key_query.is_empty() => "Search: click, then type an action or a key".into(),
-                    Row::Search => format!("Search: {}", self.key_query),
-                    // a folding heading: + shut, - open (the keys page's do not fold)
-                    Row::Group(name) if p == 3 => name.into(),
-                    Row::Group(name) => format!("{} {name}", if settings::folded(&settings::page_rows(p), name, &self.toggled) { "+" } else { "-" }),
+                .map(|r| match (r, crate::settings_ui::row_label(r), self.row_value(r)) {
+                    (Row::Key(a), ..) => s.key_text(a),
+                    (_, l, v) if v.is_empty() => l.to_string(),
+                    (_, l, v) => format!("{l}: {v}"),
                 })
-                .chain(["Back".into()])
                 .collect(),
         }
     }
@@ -703,10 +663,11 @@ impl App {
 
     /// How many rows fit under the page's title (a picker's tiles all do).
     pub(crate) fn menu_fit(&self) -> usize {
-        if let Some(Menu::Pick(..)) = self.menu {
-            return usize::MAX;
+        match self.menu {
+            Some(Menu::Pick(..)) => usize::MAX,
+            Some(Menu::Page(_)) => crate::settings_ui::layout(self.ui_size().0, self.ui_size().1).fit,
+            _ => menu_fit(self.ui_size().1),
         }
-        menu_fit(self.ui_size().1)
     }
 
     /// The open page's sliders, row by row.
@@ -745,6 +706,10 @@ impl App {
             }
             return;
         }
+        // the settings screen's tabs and Done
+        if matches!(self.menu, Some(Menu::Page(_))) && self.edit.is_none() && self.settings_head_click() {
+            return;
+        }
         // (the last drawn is on top: the map's Edit and Delete may lie over its other buttons)
         let v = self.menu_boxes.iter().rposition(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         // a click anywhere but on the row typed into keeps what was typed, as Enter does
@@ -762,7 +727,7 @@ impl App {
         };
         let k = v + self.scroll;
         if self.menu_sliders().get(k).is_some_and(|s| s.is_some()) {
-            let (t, n) = hud::slider_parts(self.menu_boxes[v], &self.menu_items()[k]);
+            let (t, n) = self.slider_parts(v, k);
             if x >= n[0] - 12.0 {
                 self.edit = Some((k, String::new()));
                 return;
@@ -773,7 +738,14 @@ impl App {
                 return;
             }
         }
+        // on the settings screen a choice's left arrow and a key row's second key go the other way
+        let back = back || matches!(self.menu, Some(Menu::Page(_))) && self.page_row(k).is_some_and(|r| crate::settings_ui::backward(r, self.menu_boxes[v], x));
         self.menu_press(k, back);
+    }
+
+    /// Shown row `v` (row `k`) of a slider's track and number: the settings screen's, or the other menus'.
+    fn slider_parts(&self, v: usize, k: usize) -> ([f32; 4], [f32; 4]) {
+        if matches!(self.menu, Some(Menu::Page(_))) { crate::settings_ui::slider_parts(self.menu_boxes[v]) } else { hud::slider_parts(self.menu_boxes[v], &self.menu_items()[k]) }
     }
 
     /// The dragged slider follows the pointer along its track.
@@ -790,8 +762,8 @@ impl App {
             return;
         }
         let Some(k) = self.drag else { return };
-        let (Some(Row::Set(s)), Some(b)) = (self.page_row(k), k.checked_sub(self.scroll).and_then(|v| self.menu_boxes.get(v))) else { return };
-        let (t, _) = hud::slider_parts(*b, &self.menu_items()[k]);
+        let (Some(Row::Set(s)), Some(v)) = (self.page_row(k), k.checked_sub(self.scroll).filter(|v| *v < self.menu_boxes.len())) else { return };
+        let (t, _) = self.slider_parts(v, k);
         self.settings.slide(s, ((self.pointer.0 - t[0]) / t[2]) as f64);
     }
 
@@ -897,7 +869,8 @@ impl App {
                 let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
                 self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
             }
-            (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
+            // the settings open straight on their first page (2026-12-18)
+            (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
             (Some(Menu::Title), 3) | (Some(Menu::Pause), 3) => self.finish(),
             // a waypoint's page: the name is typed (Enter or a click away keeps it), the next rows open their picker
             (Some(Menu::Waypoint(j)), 0) if j < self.waypoints.len() => self.edit = Some((0, self.waypoints[j].name.clone())),
@@ -993,8 +966,6 @@ impl App {
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 2) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
-            (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),
-            (Some(Menu::Settings), _) => self.set_menu(Some(self.home())),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1003,7 +974,7 @@ impl App {
             (Some(Menu::Confirm), _) => self.undo_display(),
             (Some(Menu::Page(_)), k) => match self.page_row(k) {
                 Some(row) => self.change(row, back),
-                None => self.set_menu(Some(Menu::Settings)),
+                None => self.set_menu(Some(self.home())),
             },
             _ => {}
         }
@@ -1070,12 +1041,8 @@ impl App {
                 self.edit = Some((0, self.key_query.clone()));
                 return;
             }
-            Row::Group(name) => {
-                if !self.toggled.remove(name) {
-                    self.toggled.insert(name);
-                }
-                return;
-            }
+            // a heading only names its group (no group folds since the settings screen, 2026-12-18)
+            Row::Group(_) => return,
         }
         self.apply_settings(&before);
     }

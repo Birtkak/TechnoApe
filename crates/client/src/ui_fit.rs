@@ -2,7 +2,7 @@
 //! and each screen's text and boxes inside the screen at the UI size that leaves.
 
 use crate::hud::{self, Paint, Rect, Section};
-use crate::settings::{page_rows, ui_scale, Row, Settings, DEFS, Kind, PAGES, S, UI_MIN};
+use crate::settings::{ui_scale, DEFS, Kind, S, UI_MIN};
 
 /// Window sizes: small, the usual, large, ultrawide, tall (a monitor on its side), and under the UI's least.
 pub(crate) const WINDOWS: [(u32, u32); 17] = [
@@ -57,17 +57,8 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
 
 #[test]
 fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
-    let s = Settings::default();
-    let row_text = |r: Row| match r {
-        Row::Set(x) => (s.row_text(x), s.slider(x).map(|(a, t)| (a, t, false))),
-        Row::Key(a) => (s.key_text(a), None),
-        Row::Group(g) => (g.to_string(), None),
-        // the longest of the others' texts (menu.rs `menu_items`)
-        _ => ("Search: click, then type an action or a key".to_string(), None),
-    };
-    let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = (0..PAGES.len())
-        .map(|p| (PAGES[p].0, if p == 3 { s.key_rows("") } else { page_rows(p) }.into_iter().map(row_text).chain([("Back".to_string(), None)]).collect()))
-        .collect();
+    // (the settings' pages are their own screen: settings_ui.rs checks its layout at every size)
+    let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = Vec::new();
     pages.push((hud::GAME_NAME, ["Singleplayer".to_string(), {
         // the longest the row says
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
