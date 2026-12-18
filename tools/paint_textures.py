@@ -2100,6 +2100,27 @@ def build(pal, blocks):
                 put(c, x + s, y + i, pb["d"])
         return c
     tex("pitchblende", 3, pitchblende)
+    fl, fg = R("fluorite"), R("fluorite green", (0.40, 0.66, 0.46))
+
+    def fluorite(g, v):
+        """Purple cubes of fluorspar in the pale limestone, one of each three green: a lit top and left, a dark lower right."""
+        c = limestone_top(g, v)
+        for k in range(3):
+            x, y = int(g.integers(N)), int(g.integers(N))
+            s = 3
+            for dy in range(s):
+                for dx in range(s):
+                    name = fl["m"]
+                    if dy == 0 or dx == 0:
+                        name = fl["L"] if dx + dy == 0 else fl["l"]
+                    elif dx == s - 1 or dy == s - 1:
+                        name = fl["d"]
+                    put(c, x + dx, y + dy, fg["m"] if k == 2 and name == fl["m"] else name)
+            for i in range(s + 1):
+                put(c, x + i, y + s, fl["d"])
+                put(c, x + s, y + i, fl["d"])
+        return c
+    tex("fluorite", 3, fluorite)
     dm = R("diamond")  # small bright crystals in ringwoodite (ADR 0158)
 
     def diamond(g, v):

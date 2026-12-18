@@ -13,7 +13,7 @@ from paint_textures import rich_rgb  # noqa: E402
 
 pc.RAMPS.update({"quartz": rich_rgb(40, 0.08, 0.3), "alumina": rich_rgb(45, 0.05, 0.36), "bauxite": rich_rgb(18, 0.6, 0.06),
                  "bakelite": rich_rgb(22, 0.55, -0.06), "silicon": rich_rgb(220, 0.12, 0.04), "board": rich_rgb(140, 0.5, -0.02),
-                 "acid": rich_rgb(46, 0.8, 0.1), "chip": rich_rgb(230, 0.1, -0.12)})
+                 "acid": rich_rgb(46, 0.8, 0.1), "chip": rich_rgb(230, 0.1, -0.12), "fluorite": rich_rgb(275, 0.45, 0.04)})
 pc.PAL = pc.ramps()
 Model, rock, metal, crystal, glinted, ingot, plate = pc.Model, pc.rock, pc.metal, pc.crystal, pc.glinted, pc.ingot, pc.plate
 
@@ -30,7 +30,8 @@ def make():
     w = []
     for name, ramp, look in [("copper concentrate", "copper nugget", "chalcopyrite"), ("tin concentrate", "tin pebble", "cassiterite"),
                              ("iron concentrate", "iron pebble", "hematite"), ("lead concentrate", "lead pebble", "galena"),
-                             ("crushed bauxite", "bauxite", "bauxite"), ("alumina", "alumina", "gypsum"), ("quartz", "quartz", "quartzite")]:
+                             ("crushed bauxite", "bauxite", "bauxite"), ("alumina", "alumina", "gypsum"), ("quartz", "quartz", "quartzite"),
+                             ("crushed fluorite", "fluorite", "fluorite"), ("cryolite", "alumina", "gypsum")]:
         w += heap(name, ramp, look, "a mound of it")
     w += plate("lead", "lead pebble", "lead")
     w += ingot("aluminium", "tin", "tin") + plate("aluminium", "tin", "tin")

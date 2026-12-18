@@ -270,6 +270,14 @@ physics' own gravity summing cells (a thousandth of the pull, every tick, for no
 Open: an arrow on the compass to the strongest pull (the line says it in words); ore bodies deeper than 64 m do not show; soil
 thicker or thinner than the generator's own does not show (it is the model).
 
+### Fluorite veins [draft, 2026-12-18]
+Fluorite (CaF2), for the aluminium smelter's cryolite (items-and-crafting.md, [draft] Cryolite): 6 hydrothermal veins of 500 blocks,
+10 to 60 m down, in limestone of the basins and folded belts (the Mississippi Valley and Pennine kind beside the lead), a bleached
+and quartz-veined halo 2 m out, no sample; the last kind of the home's before the pressure kinds (the parser's order). Ore bodies are
+placed at load from the seed and the kind's row, not baked: every world, old ones too, gets the veins on its next load (the bake's time
+is unchanged), and the rows after it (the diamonds, Luna's ilmenite, merrillite and meteoritic iron) move one on, so their untouched
+bodies lie elsewhere in an old world (dug cells are edits and stay).
+
 ## Luna's rock and ore
 (also `bodies-and-orbits.md`, `bake-and-landforms.md` for the rock field itself, ADR 0165.)
 - From generation 4 Luna has a rock field and `Body::rock_at` answers there (before 4 it answers `Rock::NONE`).

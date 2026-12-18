@@ -947,6 +947,26 @@ size = 2
 amount = 0.35
 
 
+# Fluorite (fluorspar, CaF2; [draft], the developer 2026-12-18): purple and green banded crystal of hydrothermal veins in
+# limestone. Its fluorine makes the aluminium smelter's cryolite bath (data/recipes.toml).
+[[block]]
+id = 64
+name = "fluorite"
+density = 3180
+hardness = 6.0
+tool = "pick"
+grade = 1
+rubble = 199
+stack = 16
+sound = "stone"
+colour = [0.52, 0.36, 0.66]
+pattern = "speckle"
+colour2 = [0.30, 0.18, 0.44]
+colour3 = [0.66, 0.84, 0.62]
+size = 2
+amount = 0.45
+
+
 [[block]]
 id = 56
 name = "gossan"

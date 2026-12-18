@@ -245,7 +245,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   pipe or tank on its faces takes the heat; a `radiator` in the line gives it to the air; a `cooling tower` (a `cooling tower interface`
   with 26 `tower slat` behind and over it, as the steel boiler is built) piped into the loop cools it by boiling some off into the sky:
   keep a pump on its line. A `vacuum pump` reads `Vacuum` on the panel and seals tubes only under 1 Pa (some 2.5 minutes of pumping);
-  a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. The `chip fab` stands 4 x 4 x 4 (it needs that much air
+  a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. A save keeps each casing's heat and each pump's vacuum
+  ([draft]; `cargo test -p server heat_and_vacuum`). The `chip fab` stands 4 x 4 x 4 (it needs that much air
   ahead of you to place); walled into a sealed room with `air filter`s (64 m3 each, 300 W) it reads `Air ISO 5, Good 100%`, in the open
   `Air ISO 9, Good 3%`. Off-screen, a stand run's `working=1` plays every placed model's `working` state (the tower's plume). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
@@ -452,8 +453,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
 - The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its
   ghost shows the cells still to fill. The smelter: its `aluminium smelter interface` (`["SUS", "TCT", "SSS"]`) in the middle of the front of
-  23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium
-  ingots at 960 C. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
+  23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; 8 alumina, 8 coke and 1 `cryolite` in its window
+  give 32 aluminium ingots at 960 C in 240 s; without cryolite (its bath) it makes nothing ([draft]). Cryolite: dig `fluorite` (purple, in
+  hydrothermal veins in limestone, 10 to 60 m down in basins and folded belts), crush 3 rubble to 4 `crushed fluorite`, and in the
+  chemical reactor 2 crushed fluorite, 2 sulfuric acid and 1 alumina make 2 cryolite at 250 C. `/give cryolite 4`, `/give fluorite 16`.
+  Check: `cargo test -p engine smelters_cryolite`, `cargo test -p server cryolite_bath`. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
   power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
   of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. It needs a cooling loop, as a real one's water-cooled
   walls do: alone it is past 60 C in about 2 minutes, makes no silicon and slows to a tenth of its draw; a copper pipe of water on its

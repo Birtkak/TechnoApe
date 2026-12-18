@@ -190,6 +190,22 @@ halo = ["bleached rock", "iron-stained rock"]
 halo_m = 3.0
 sample = "pitchblende pebble"
 
+# Fluorite ([draft], the developer 2026-12-18): hydrothermal veins in limestone, of the basins and the folded belts (the
+# Mississippi Valley and Pennine kind, with the lead). Few and small: a smelter's cryolite takes little. No sample: found
+# by its bleached, quartz-veined halo and the prospector.
+[[kind]]
+name = "fluorite vein"
+block = "fluorite"
+gives = "fluorite"
+shape = "vein"
+count = 6
+blocks = 500
+depth = [10.0, 60.0]
+provinces = ["basin", "folded belt"]
+host = "limestone"
+halo = ["bleached rock", "quartz-veined rock"]
+halo_m = 2.0
+
 # The kinds that form by pressure and heat (ADR 0158) come last. `pressure` [min, max] MPa
 # and `heat` [min, max] C: a body only where `Body::pressure` and `Body::heat` at its middle lie in both; it may
 # lie in the mantle (depth to 1400 m), on a planet with one. No halo, gossan or gravel.
