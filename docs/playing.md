@@ -145,6 +145,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `clouds_res=full` marches the clouds for every pixel, `clouds_res=half` one ray for each 2 x 2 pixels
   (sky-weather-and-water.md "Clouds at half resolution"); the default marches a quarter of those a frame and takes the rest
   from the last picture (ADR 0400): take a shot of each to compare.
+- Lightning ([draft], `engine::lightning`): in rain of 2 mm an hour or more, more in heavier rain (a strike round you every
+  2.5 minutes in `/weather rain`'s 4 mm, every 40 s at 8 mm, every 13 s in `/weather storm`), the server strikes the tallest
+  thing near where each comes down: a tree, a tower, a pole, a player on a hilltop (rolling sphere: within 32 m, its height
+  less d^2/90). What burns is set alight (the rain may put it out), sand fuses to glass, the breakers of a power network
+  within 2.5 m trip, and a player is hurt 14 of 20 (armour helps; creative players and spectators are never struck). A
+  bolt runs down from the clouds, the land flashes, and the thunder comes a second later for every 343 m. A `lightning
+  rod` (3 copper ingots make 2; stack them into a mast) takes every strike within 4 times its height (32 m at most)
+  into the ground when it is grounded: rods, metal blocks or wires lead from it down or sideways to unedited ground that
+  does not burn (a rod on the soil is; one on a wooden roof needs a copper cable down the wall). Not grounded it is just
+  a tall thing to strike, and sets alight what burns round it. `/strike [m]` (creative or spectator) strikes the ground m
+  metres ahead (40 if left out) now, as a storm's strike would, and says what it met. Film it: `run=play save=0 time=900 seconds=40
+  acts="1:say:/weather storm" gif=out/storm.gif`.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
   the start, `creatures=0` makes the local server keep no animals (no herd is made, live data is off, no save is read or written), so a fixed
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
@@ -233,8 +245,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `compute box` on a network lights while it has power (50 W, the box 30 W); a right click opens its panel: made, drawn and their
   balance, the batteries and the time to empty or full, the five biggest users and sources, and ten minutes of made and drawn,
   once a second; Back or Esc closes it ([draft]). A `weather station` (5 W; dark without power) read with a right click shows the live air where it
-  stands: heat, pressure, wind, rain now and over the last hour, smog, and a forecast from three hours of its glass (falling 1 hPa: rain
-  likely); on a network with a screen and Compute Box its rows show on the screen's panel too. A `drill head` on a turning shaft bores a
+  stands: heat, pressure, wind, rain now and over the last hour, smog, the lightning strikes within 2 km over the last game hour,
+  and a forecast from three hours of its glass (falling 1 hPa: rain likely); on a network with a screen and Compute Box its rows show on the screen's panel too. A `drill head` on a turning shaft bores a
   cased well straight down (about a metre a second and a half, to 512 m or rock of 250 C); swapped for a `well head` with water piped to
   any face, the rock's heat boils it and turns its shaft as an engine (a steel boiler's shaft at 250 C rock, none under 100 C); it
   draws only the heat its shaft's work costs (100 W of heat a watt of shaft), the rock it draws from cools and the rock around warms

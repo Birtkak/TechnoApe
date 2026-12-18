@@ -658,6 +658,8 @@ impl Server {
         }
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
+        // lightning ([draft]) before the fires, which burn on from what it set alight
+        self.lightning(&mut changed);
         self.burn(&mut changed);
         lap.mark("b_burn");
         self.bursts(&mut changed);
@@ -1487,7 +1489,7 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

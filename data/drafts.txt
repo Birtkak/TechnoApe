@@ -1274,3 +1274,5 @@ data/models/porcelain insulator.toml
 data/models/porcelain insulator.png
 data/models/line coil.toml
 data/models/line coil.png
+data/models/lightning rod.toml
+data/models/lightning rod.png

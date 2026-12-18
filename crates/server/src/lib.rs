@@ -62,6 +62,7 @@ mod leaves;
 mod replay;
 mod devtools;
 mod skyfall;
+mod lightning;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -627,6 +628,10 @@ pub struct Server {
     sky: Vec<engine::weather::Cell>,
     sky_at: Option<u64>,
     force: Option<engine::weather::Force>,
+    /// The world time lightning was struck up to (`lightning`; NaN: none yet), and the strikes of the last game hour, each
+    /// its time and the struck cell's middle: what the weather stations count. Not saved.
+    struck: f64,
+    strikes: Vec<(f64, DVec3)>,
     /// The snow stepped on every live column whatever the air, each once a second at its turn (`snow::turn`; the
     /// test's reference): false, the second is passed over while nothing is held and no player's square can snow
     /// (`snow_due`).

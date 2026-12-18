@@ -10,6 +10,7 @@ mod fire;
 mod farm;
 mod devtools;
 mod power;
+mod lightning;
 mod radiation;
 mod machines;
 mod instruments;

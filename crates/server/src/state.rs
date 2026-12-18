@@ -152,6 +152,8 @@ impl Server {
             sky: Vec::new(),
             sky_at: None,
             force: None,
+            struck: f64::NAN,
+            strikes: Vec::new(),
             snow_always: false,
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),

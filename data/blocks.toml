@@ -6580,3 +6580,22 @@ colour = [0.55, 0.57, 0.60]
 colour2 = [0.85, 0.83, 0.78]
 pattern = "frame"
 metal = 0.5
+
+# The lightning rod ([draft], `engine::lightning`): a copper rod, stacked into a mast. Grounded (conductors from it down to the
+# unedited soil or rock: rods, metal blocks, wires), it takes every strike within 4 times its height and sends it into the
+# ground; nothing near it burns or trips. Not grounded it is only a tall thing to strike.
+[[block]]
+id = 1700
+name = "lightning rod"
+decor = true
+model = "lightning rod"
+see = "cutout"
+tip = ["Takes the lightning within 4 times its height", "Ground it: conductors down to the soil"]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.48, 0.30]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.6

@@ -265,7 +265,7 @@ fn wheel_cable_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, wire: &str, n
 
 /// Machines put down at (x, y, z) from a corner in the air over land beside client `l` (in creative, so it stays near),
 /// every flywheel charged: their cells, in order.
-fn machines_at(s: &mut Server, l: &Link<ToServer, ToClient>, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+pub(super) fn machines_at(s: &mut Server, l: &Link<ToServer, ToClient>, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
     let (pole, under) = on_land(s);
     let edits: Vec<(Block, u16)> = put.iter().map(|&(x, y, z, n)| (Block { pos: under.pos + glam::IVec3::new(x + 3, y, z + 5), ..under }, BLOCKS.id(n))).collect();
     for &(b, m) in &edits {

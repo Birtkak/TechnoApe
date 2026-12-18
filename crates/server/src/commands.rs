@@ -1148,6 +1148,26 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.fall_asker = Some(self.clients[i].player.id);
                 "the clock is a second before the next meteorite fall".into()
             }
+            Some("strike") => {
+                // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/strike is for creative players and spectators".into();
+                }
+                let Some(m) = w.get(1).map_or(Some(40.0), |v| v.parse::<f64>().ok().filter(|m| (0.0..=500.0).contains(m))) else {
+                    return "usage: /strike [metres ahead, 0 to 500]".into();
+                };
+                let b0 = &self.world.bodies[0];
+                if self.world.block_at(c.phys.pos).body != 0 || b0.sea.is_none() {
+                    return "no lightning here".into();
+                }
+                let up = phys::up(&self.world, c.phys.pos);
+                let at = c.phys.pos + phys::tangent(c.phys.fwd, up, c.phys.fwd) * m;
+                match self.bolt_at((at - b0.centre).normalize(), changed) {
+                    Some(hit) => format!("lightning struck: {hit:?}"),
+                    None => "the lightning met nothing".into(),
+                }
+            }
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
