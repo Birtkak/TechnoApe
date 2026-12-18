@@ -16,6 +16,9 @@ pub const EYE: f64 = 1.6;
 pub const WALK: f64 = 4.3;
 /// Sprint (ADR 0118): the forward share of a walk this many times as fast.
 pub const SPRINT: f64 = 1.5;
+/// [draft] How many times quicker the walk is on asphalt, a road's firm, even top (taste default).
+pub const ROAD: f64 = 1.3;
+static ASPHALT: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| crate::blocks::BLOCKS.id("asphalt"));
 /// The push of a jump, m/s, the same on every body: 1.25 m high at G stepped at DT (ADR 0037); higher
 /// where gravity is weaker.
 pub const JUMP: f64 = 6.84;
@@ -911,7 +914,9 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         // (ADR 0189, `snow::DRAG`); a full block of it is a block, stood on
         let feet = world.block_at(p.pos + up * 0.05);
         let sunk = world.snow.sunk(World::col(feet), feet.pos.z);
-        let wish = dir * WALK * (1.0 - 0.5 * sub) / (1.0 + (visc - 1.0) * sub / 16.0) * (1.0 - crate::snow::DRAG * sunk);
+        // [draft] a road: on asphalt the walk is quicker (shortcut: one block by name; a row's field once a second road comes)
+        let road = if p.on_ground && world.block(world.block_at(p.pos - up * 0.05)) == *ASPHALT { ROAD } else { 1.0 };
+        let wish = dir * WALK * road * (1.0 - 0.5 * sub) / (1.0 + (visc - 1.0) * sub / 16.0) * (1.0 - crate::snow::DRAG * sunk);
         // climbing OUT: jump held (or a stroke) in real water near the surface, the look not down, against a
         // bank whose top is at or over the surface and within reach; elsewhere a stroke slides along a wall
         // (real water: a third of the body in, or still in with water, not a floor, under the feet; a puddle's
@@ -2441,6 +2446,38 @@ mod tests {
                 assert!(moved > 3.5 && !inside(&w, &p), "walked {moved} m in 1 s, way {k}, at {d:?}");
             }
         }
+    }
+
+    /// [draft] Asphalt is a road: walked on it, the walk is `ROAD` times as fast as on stone.
+    #[test]
+    fn a_road_of_asphalt_is_quicker_to_walk() {
+        let walk = |floor: u16| {
+            let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
+            let d = w.bodies[0].spawn;
+            let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
+            for dx in -12..=12 {
+                for dy in -12..=12 {
+                    for dz in 0..=5 {
+                        w.set_block(Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 }, if dz == 0 { floor } else { 0 });
+                    }
+                }
+            }
+            let start = w.block_centre(b0);
+            let u = up(&w, start);
+            let dir = tangent(DVec3::X, u, DVec3::Z);
+            let mut p = Player::at(start + u * 0.6, dir);
+            let f = dir.as_vec3().to_array();
+            for _ in 0..60 {
+                step(&w, &mut p, &Input { fwd: f, ..Default::default() }, DT);
+            }
+            let s = p.pos;
+            for _ in 0..60 {
+                step(&w, &mut p, &Input { mv: [1.0, 0.0], fwd: f, ..Default::default() }, DT);
+            }
+            (p.pos - s).dot(dir)
+        };
+        let (stone, road) = (walk(3), walk(crate::blocks::BLOCKS.id("asphalt")));
+        assert!((road / stone - ROAD).abs() < 0.02, "stone {stone} m, asphalt {road} m");
     }
 
     /// Sprint (ADR 0118): held, the forward share of the walk is SPRINT times as fast on a level floor; strafe and

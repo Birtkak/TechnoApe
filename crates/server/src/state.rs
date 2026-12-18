@@ -174,6 +174,7 @@ impl Server {
             pipes: Default::default(),
             drills: Default::default(),
             ins: Default::default(),
+            oil: Default::default(),
             cool: Default::default(),
             mills: Vec::new(),
             mills_found: false,

@@ -2786,17 +2786,18 @@ machine = "sawmill"
 [[melt]]
 name = "make chips"
 in = ["silicon wafer", 1]
-with = ["gold nugget", 1]
+with = [["gold nugget", 1], ["plastic", 1]]
 out = ["chip", 16]
 heat = 1
 seconds = 30
 machine = "chip fab"
 
+# ([draft], oil) each chip set in a plastic package, its legs out of the plastic: a plastic a wafer's sixteen.
 # (ADR 0488) the same chips bonded with aluminium wire, as most chips of the 1970s were wired inside
 [[melt]]
 name = "make chips with aluminium"
 in = ["silicon wafer", 1]
-with = ["aluminium wire", 1]
+with = [["aluminium wire", 1], ["plastic", 1]]
 out = ["chip", 16]
 heat = 1
 seconds = 30
@@ -3035,6 +3036,103 @@ grid = ["AFA", "AMA", "AWA"]
 key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", W = "copper wire" }
 out = ["air filter", 1]
 
+# Oil ([draft], the oil derrick and the refinery column). The derrick: a steel mast, its drawworks an electric motor, its pump on a
+# copper pipe. The column: its still's interface heated by an electric heater, a gauge on it; its sections steel shells round copper
+# trays, a bus bar in their skin (data/power.toml).
+[[recipe]]
+name = "oil derrick"
+grid = ["S S", "SMS", "SPS"]
+key = { S = "steel plate", M = "electric motor", P = "copper pipe" }
+out = ["oil derrick", 1]
+
+[[recipe]]
+name = "refinery column interface"
+grid = ["SGS", "PHP", "SSS"]
+key = { S = "steel plate", G = "pressure gauge", P = "copper pipe", H = "electric heater" }
+out = ["refinery column interface", 1]
+
+[[recipe]]
+name = "column section"
+grid = ["SPS", "SBS"]
+key = { S = "steel plate", P = "copper pipe", B = "bus bar" }
+out = ["column section", 2]
+
+# The column to 450 C by wire: crude boils off up to some 370 C (its residue at the foot), reached at 80 % of its power; the residue
+# boiled again under a vacuum at 400 C, near 90 % (taste: rise 15, fall 5; a tall still heats slowly).
+[[furnace]]
+block = "refinery column"
+top = 450
+rise = 15
+fall = 5
+powered = true
+
+# Crude split by boiling range (a light crude's: some quarter naphtha, a third middle distillates, the rest residue), round amounts
+# (ADR 0490): a bucket gives a can each of naphtha, diesel and heavy residue, the bucket back (a work gives no more than it takes).
+[[melt]]
+name = "distil crude"
+in = ["crude oil bucket", 1]
+leaves = "bucket"
+out = [["naphtha", 1], ["diesel", 1], ["heavy residue", 1]]
+heat = 350
+seconds = 30
+machine = "refinery column"
+
+# The residue under a vacuum: lubricating oil boils off, bitumen stays.
+[[melt]]
+name = "distil residue"
+in = ["heavy residue", 1]
+out = [["lubricant", 1], ["bitumen", 1]]
+heat = 400
+seconds = 20
+machine = "refinery column"
+
+# Plastic from oil: naphtha cracked with steam (a bucket of water, the bucket back) at some 850 C into ethylene, set into polythene
+# (shortcut: one step in the chemical reactor). Four sheets a can: oil is the bulk route, Bakelite (planks and coal) the early one.
+[[melt]]
+name = "plastic from naphtha"
+in = ["water bucket", 1]
+with = ["naphtha", 1]
+leaves = "bucket"
+out = ["plastic", 4]
+heat = 850
+seconds = 20
+machine = "chemical reactor"
+
+# Cable insulated in plastic: the same coat as rubber's without a rubber tree (the cable weighs what it takes, so as many).
+[[recipe]]
+name = "copper cable in plastic"
+grid = ["CCC", " P "]
+key = { C = "copper wire", P = "plastic" }
+out = ["copper cable", 3]
+
+# Lubricant as cutting oil on the lathe: the balls and races turned cooler and truer, six from an ingot (charcoal's case gives four).
+[[melt]]
+name = "turn ball bearings with lubricant"
+in = ["steel ingot", 1]
+with = ["lubricant", 1]
+out = ["ball bearing", 6]
+heat = 1
+seconds = 12
+machine = "lathe"
+
+# Asphalt: bitumen binding gravel.
+[[recipe]]
+name = "asphalt"
+grid = ["GBG"]
+key = { G = "gravel", B = "bitumen" }
+out = ["asphalt", 3]
+
+# The fractions as fuel (play amounts, ADR 0490: a can burns as a big jerrycan's 5 kg at 40 to 45 MJ a kg; coal's lump gives 60 MJ); they
+# burn as hot as coal does.
+[[fuel]]
+item = "naphtha"
+energy = 200.0e6
+heat = 1300
+
+[[fuel]]
+item = "diesel"
+energy = 225.0e6
+heat = 1300
 # The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
 [[recipe]]
 name = "lightning rod"

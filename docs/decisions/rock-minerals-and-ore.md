@@ -305,6 +305,23 @@ report loads in 9.5 s against 10.3).
 Replaces: 0160's keep-outs; 0063's and 0158's counts of those kinds (No longer holds).
 Open: banded iron stays rare and far by design (the railway's reason), uranium 1.7 to 5.6 km (the EV age).
 
+### Oil: a lens under the seal, on a fold's crest [0526, 2026-12-18]
+Oil is an ore kind (`data/minerals.toml` `oil field`, gives `oil`): 12 layers of 8,000 blocks of `oil-bearing limestone` (block 1720,
+2,450 kg/m3, rubble 1733) on the 4 km planet, in the basin province only, host limestone. Two new row fields: `seal` (a block) makes a
+placed body rise through its host, a layer at a time, until the rock over its top is not the host, and keeps it only if that rock is the
+seal (shale): crude migrating up until a cap stops it; `trap` (0..1) keeps a body only where its column's fold (`ore::fold`: the layers'
+top over their unfolded datum, a share of the province's fold height) stands at that share or over: an anticline's crest (0.3). It rises no higher than its
+depth band's top (40 m under the ground: never just under a thin skin of shale at the surface, the review). So a
+field lies at the limestone's top, some 40 to 120 m down (real traps at 1 to 4 km, exaggerated as the landforms are). Placed by its rock
+alone: no ring and no keep-out round the spawn (the developer, 2026-12-18: nothing is kept away from the spawn; since 0521's
+round no kind has one). Its sample is `bitumen`, tar seeping up over each field (a clutter pick-up); the
+prospecting drill names `oil`, the gravimeter reads less over it. The row is an `appended` kind, after fluorite's (a kind's
+index seeds its draws and names its bodies, so no other kind moved: the review), so an old world gets its fields in undug rock on
+its next load. `report=1` has an `oil` line (budget
+96,000 blocks) and its kind's. Placement adds no bake: it runs as the planet loads, as every kind's.
+Alternatives rejected: oil as a fluid in the rock's pores (the liquid model holds open cells; a block is the state and the save), pool
+bodies of the oil fluid underground (a cave of liquid oil is not how a reservoir is, and would drain into the first bore).
+
 ## Luna's rock and ore
 (also `bodies-and-orbits.md`, `bake-and-landforms.md` for the rock field itself, ADR 0165.)
 - From generation 4 Luna has a rock field and `Body::rock_at` answers there (before 4 it answers `Rock::NONE`).

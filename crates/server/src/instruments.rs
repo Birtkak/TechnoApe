@@ -8,7 +8,7 @@ use glam::IVec3;
 
 /// How deep a drill head bores at most, m, and the seconds a metre takes at its full rate (taste: 512 m in some 13 minutes).
 pub(super) const DEEPEST: i32 = ins::DEEPEST;
-const BORE_S: f32 = 1.5;
+pub(super) const BORE_S: f32 = 1.5;
 
 
 #[derive(Default)]
@@ -18,7 +18,7 @@ pub(super) struct Instruments {
     /// Each station's samples, oldest first, every `ins::SAMPLE_S`: its pressure, Pa, and the rain, mm an hour (not saved).
     samples: BTreeMap<PileKey, std::collections::VecDeque<(f32, f32)>>,
     /// Each drill head's seconds on its next metre.
-    secs: BTreeMap<PileKey, f32>,
+    pub(super) secs: BTreeMap<PileKey, f32>,
     /// Each well head's last second: the heat its steam could carry (its shaft's torque), W, the share of the water it needed its pipes
     /// gave, and the heat it drew for the work its shaft took, W.
     wells: BTreeMap<PileKey, (f64, f64, f64)>,
@@ -46,7 +46,7 @@ fn kind(m: u16) -> Option<&'static str> {
     // (the well head's turned twin is the well head)
     let name = BLOCKS.get(m)?.name.as_str();
     let name = name.strip_suffix(" 1").unwrap_or(name);
-    ["weather station", "drill head", "well head", "air liquefier"].into_iter().find(|n| *n == name)
+    ["weather station", "drill head", "well head", "air liquefier", "oil derrick"].into_iter().find(|n| *n == name)
 }
 
 /// Whether `m` is a well head: an engine whose steam is its well's (`server::shafts`).
@@ -76,7 +76,7 @@ impl Server {
         self.note_instruments(edits);
         self.note_fabs(edits);
         self.ins.taken = works.0.iter().copied().collect();
-        self.ins.tanks = works.1.iter().copied().filter(|(k, _)| self.ins.at.get(k).is_some_and(|m| is_liquefier(*m))).collect();
+        self.ins.tanks = works.1.iter().copied().filter(|(k, _)| self.ins.at.get(k).is_some_and(|m| is_liquefier(*m) || crate::oil::is_derrick(*m))).collect();
     }
 
     /// The instruments the edits put down or took away (`changed`, or a save's edits): a liquefier taken away lets what it held boil back
@@ -86,11 +86,16 @@ impl Server {
             let k = key(b);
             if kind(m).is_some() {
                 self.ins.at.insert(k, m);
-            } else if self.ins.at.remove(&k).is_some() {
+            } else if let Some(was) = self.ins.at.remove(&k) {
                 self.ins.samples.remove(&k);
                 self.ins.secs.remove(&k);
                 self.ins.wells.remove(&k);
-                if let Some(t) = self.ins.tanks.remove(&k) {
+                // (a derrick taken away pours its crude out where it stood, [draft]; liquid air boils back into the air)
+                if crate::oil::is_derrick(was) {
+                    self.derrick_gone(b);
+                } else if !is_liquefier(was) {
+                    self.ins.tanks.remove(&k);
+                } else if let Some(t) = self.ins.tanks.remove(&k) {
                     for s in 0..3 {
                         self.boil_back(b.body, s, t[s]);
                     }
@@ -136,12 +141,14 @@ impl Server {
     /// Whether the drill head at `b` has rock to bore under its well: not past `DEEPEST`, its bottom's rock not yet hot enough for a
     /// well's full heat, and under it rock (solid, nothing built, no liquid, over the world's floor).
     pub(super) fn bores_now(&self, b: Block) -> bool {
-        if kind(self.world.block(b)) != Some("drill head") {
+        // (an oil derrick bores as a drill head does, to oil rather than to hot rock, [draft])
+        let derrick = crate::oil::is_derrick(self.world.block(b));
+        if kind(self.world.block(b)) != Some("drill head") && !derrick {
             return false;
         }
         let depth = self.bore(b);
         let c = Block { pos: b.pos - IVec3::Z * (depth + 1), ..b };
-        if depth >= DEEPEST || c.pos.z < 0 || self.world.closed_floor(c) || (depth > 0 && self.rock(b, depth).0 >= ins::FULL_AT) {
+        if depth >= DEEPEST || c.pos.z < 0 || self.world.closed_floor(c) || (!derrick && depth > 0 && self.rock(b, depth).0 >= ins::FULL_AT) {
             return false;
         }
         let m = self.world.block(c);
@@ -242,6 +249,7 @@ impl Server {
                     self.book_steam(took);
                     self.ins.wells.insert(k, (q * water, water, used));
                 }
+                Some("oil derrick") => self.derrick(b, work_s, changed),
                 Some("air liquefier") => {
                     let share = self.elec.share(k) as f64;
                     let gases = self.atmos_mut(b.body as usize).map(|a| a.gases());
@@ -383,6 +391,7 @@ impl Server {
             // (a station reads by wire, as the screen: dark without power)
             "weather station" if self.elec.share(k) <= 0.0 => Err("The weather station is dark: it needs power by wire.".into()),
             "weather station" => self.station(b).map(Panel::Station),
+            "oil derrick" => Err(self.derrick_panel(b)),
             "drill head" | "well head" => {
                 let depth = self.bore(b);
                 let (rock, rest) = if depth > 0 { self.rock(b, depth) } else { (f64::NAN, f64::NAN) };

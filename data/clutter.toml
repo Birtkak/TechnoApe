@@ -213,3 +213,10 @@ on = ["grass", "meadow grass", "cold grass", "tundra grass", "dirt"]
 near = "open"
 season = ["spring", "summer", "autumn"]
 regrow = "year"
+
+# ([draft]) Tar seeping up over an oil field (data/minerals.toml `oil field`'s sample).
+[[clutter]]
+name = "bitumen"
+kind = "pickup"
+gives = ["bitumen", 1]
+on = []

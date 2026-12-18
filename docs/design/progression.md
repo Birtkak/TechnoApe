@@ -102,6 +102,7 @@ Side branches, in the pool but on nobody's way to the Compute Box:
 |---|---|---|
 | **Cold store** | a closed room cooled by a compressor | food stops spoiling: the food need becomes a factory |
 | **Railway and locomotive** | steel track, a steam or electric engine | bulk ore from far away |
+| **Oil** ([draft], the developer's pick 2026-12-18) | an electric derrick drills a cased well into a basin's oil field (a lens under the shale, on a fold's crest; tar seeps up over it) and pumps its crude; the refinery column, a six-high multiblock heated by wire, splits it by boiling range into naphtha, diesel and heavy residue, the residue again into lubricant and bitumen | strong fuels for boilers and fires; plastic for better cable and chip packages; cutting oil for the lathe; asphalt roads, quicker to walk |
 | **Chimney, filter, scrubber** | height, then a filter bed, then machines that take dirt out of air and water | the answers to smog (`reactive-world.md` stage 3) |
 
 ### The Compute age

@@ -6557,6 +6557,118 @@ sound = "metal"
 colour = [0.80, 0.81, 0.82]
 pattern = "plain"
 
+# Oil and the refinery ([draft]; ids 1720 to 1759). Oil-bearing limestone: a basin's limestone with crude in its pores, a lens under
+# the shale that seals it (data/minerals.toml `oil field`). An oil derrick's well drains it into plain limestone.
+[[block]]
+id = 1720
+name = "oil-bearing limestone"
+density = 2450
+hardness = 5.0
+tool = "pick"
+grade = 1
+rubble = 1733
+stack = 16
+sound = "stone"
+colour = [0.36, 0.33, 0.27]
+pattern = "speckle"
+colour2 = [0.12, 0.10, 0.08]
+colour3 = [0.55, 0.52, 0.44]
+size = 2
+amount = 0.5
+
+# The oil derrick: a steel lattice mast over a cased well, its electric drive (data/power.toml) bores the well down through the rock
+# as a drill head does and, once in oil-bearing rock, pumps its crude up into its tank; an empty bucket used on it fills with crude.
+# Its well drains the field's rock nearest the bore first, so it pumps slower as the field around it empties (`server::instruments`).
+[[block]]
+id = 1721
+name = "oil derrick"
+model = "oil derrick"
+window = "screen"
+tip = ["Drills a well into an oil field and pumps its crude", "Use an empty bucket on it; 15 kW by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.45, 0.47, 0.50]
+colour2 = [0.85, 0.65, 0.20]
+pattern = "frame"
+metal = 0.4
+
+# The refinery column (data/multiblocks.toml): its interface, the still at its foot that boils the crude, under five column sections.
+[[block]]
+id = 1722
+name = "refinery column interface"
+model = "refinery column interface"
+turns = [1723, 1724, 1725]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.45, 0.47, 0.50]
+colour2 = [0.90, 0.55, 0.20]
+pattern = "plain"
+
+[[block]]
+id = 1726
+name = "refinery column"
+window = "crucible"
+model = "refinery column"
+drops = "refinery column interface"
+alike = "refinery column"
+turns = [1727, 1728, 1729]
+tip = ["Splits crude oil by boiling range", "30 kW by wire into any of its sections"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.45, 0.47, 0.50]
+colour2 = [0.90, 0.55, 0.20]
+pattern = "plain"
+
+# A column section: a steel shell round a stack of bubble-cap trays, with a heater's copper bus in its skin. Formed, a column tray, which
+# carries power as a bus bar does (data/power.toml), so a cable on any section reaches the still.
+[[block]]
+id = 1730
+name = "column section"
+model = "column section"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.66]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1731
+name = "column tray"
+model = "column tray"
+drops = "column section"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.66]
+colour2 = [0.80, 0.50, 0.28]
+pattern = "frame"
+metal = 0.4
+
+# Asphalt: bitumen binding gravel, rolled flat. Walked on it is quicker (engine::phys::ROAD), as a road is.
+[[block]]
+id = 1732
+name = "asphalt"
+tip = ["A road: quicker to walk on"]
+hardness = 2.5
+tool = "pick"
+stack = 16
+sound = "stone"
+colour = [0.17, 0.17, 0.18]
+pattern = "speckle"
+colour2 = [0.10, 0.10, 0.11]
+colour3 = [0.32, 0.32, 0.33]
+size = 1
+amount = 0.25
 # The transformer and the power poles ([draft], data/power.toml `steps`, `high`, `reach`): the transformer steps a network's 240 V up to the
 # line's 11 kV and back down; a pole carries the line on porcelain insulators to the poles strung to it by hand with a line coil, joined by
 # touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).

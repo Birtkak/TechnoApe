@@ -533,3 +533,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0523 | Fluorite veins, appended after the older kinds so old worlds keep their ore | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Fluorite veins | in force |
 | 0524 | Nothing keeps off the spawn (only copper's ring follows it); the needed ores raised so each is findable | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Nothing keeps off the spawn | in force |
 | 0525 | Any liquid in the pipes, one at a time; copper refuses over 250 C, steel over 450 C | [items-and-crafting.md](items-and-crafting.md) - Any liquid in the pipes, one at a time | in force |
+| 0526 | Oil: fields in sedimentary traps, the oil derrick and the refinery column; crude and its cuts are liquids | [items-and-crafting.md](items-and-crafting.md) - The oil derrick and the refinery column | in force |

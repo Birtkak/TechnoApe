@@ -142,7 +142,7 @@ fn a_machine_takes_its_liquid_input_from_a_pipe() {
     let (mut s, _l) = server_with(1);
     let (_, air) = on_land(&s);
     let full = ITEMS.named("water bucket").unwrap();
-    let def = engine::recipes::RECIPES.furnaces.iter().find(|d| !d.driven && !d.powered && Furnace::default().takes(d, &engine::recipes::RECIPES, full) && engine::shaft::SHAFTS.of(d.block).is_none()).expect("a furnace whose work takes a water bucket");
+    let def = engine::recipes::RECIPES.furnaces.iter().find(|d| !d.driven && !d.powered && Furnace::default().takes(d, &engine::recipes::RECIPES, Stack { payload: U as u64, ..Stack::new(full, 1) }) && engine::shaft::SHAFTS.of(d.block).is_none()).expect("a furnace whose work takes a water bucket");
     laid(&mut s, &[(at(air, 1), "pressure tank"), (at(air, 2), "copper pipe")]);
     assert!(s.pipes.net.add(at(air, 1), engine::pipes::TANK));
     let machine = at(air, 3);

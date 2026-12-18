@@ -1,0 +1,122 @@
+# A draft column section (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a round steel column shell a block high, weld bands, a draw-off pipe and a ladder up its back); made by tools/paint_oil.py.
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 10.0]
+size = [28, 32, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.06, 10.0]
+size = [28, 32, 12]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.12, 10.0]
+size = [28, 32, 12]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.18, 10.0]
+size = [28, 32, 12]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.5, 0.5, 9.5]
+size = [31, 2, 13]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 0.56, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 45.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 0.62, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 90.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 0.68, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 135.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 29.5, 9.5]
+size = [31, 2, 13]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 29.56, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 45.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 29.62, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 90.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [0.5, 29.68, 9.5]
+size = [31, 2, 13]
+turn = [0.0, 135.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [-1.0, 12.0, 14.0]
+size = [4, 4, 4]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [-3.0, 6.0, 14.5]
+size = [2, 10, 3]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [10.5, 0.0, 30.5]
+size = [2, 32, 2]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [19.5, 0.0, 30.5]
+size = [2, 32, 2]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [12.5, 3.0, 31.2]
+size = [7, 1, 1]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [12.5, 9.0, 31.2]
+size = [7, 1, 1]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [12.5, 15.0, 31.2]
+size = [7, 1, 1]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [12.5, 21.0, 31.2]
+size = [7, 1, 1]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [12.5, 27.0, 31.2]
+size = [7, 1, 1]
+uv = [202, 0]
