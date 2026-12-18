@@ -305,7 +305,7 @@ report loads in 9.5 s against 10.3).
 Replaces: 0160's keep-outs; 0063's and 0158's counts of those kinds (No longer holds).
 Open: banded iron stays rare and far by design (the railway's reason), uranium 1.7 to 5.6 km (the EV age).
 
-### Oil: a lens under the seal, on a fold's crest [draft, 2026-12-18]
+### Oil: a lens under the seal, on a fold's crest [0526, 2026-12-18]
 Oil is an ore kind (`data/minerals.toml` `oil field`, gives `oil`): 12 layers of 8,000 blocks of `oil-bearing limestone` (block 1720,
 2,450 kg/m3, rubble 1733) on the 4 km planet, in the basin province only, host limestone. Two new row fields: `seal` (a block) makes a
 placed body rise through its host, a layer at a time, until the rock over its top is not the host, and keeps it only if that rock is the
