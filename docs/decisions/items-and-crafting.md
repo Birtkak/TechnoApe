@@ -40,7 +40,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Block patterns: more of them, with coloured parts and sliders, designed on `tools/review/workbench.html` [0039].
 - Q drops one of the stack in hand, Ctrl+Q the stack; food and seeds are never put down by the place button; the
   copper bucket is the one bucket, creative's V bucket tool is gone [draft, the developer 2026-11-29 and 2026-11-30].
-- The arc furnace needs a cooling loop (water-cooled panels); the aluminium smelter is cooled by air [draft, the developer 2026-12-18].
+- The arc furnace needs a cooling loop (water-cooled panels); the aluminium smelter is cooled by air [0515, the developer 2026-12-18].
 
 ## Items, slots and piles [0074]
 
@@ -1788,7 +1788,7 @@ the ground; the bath is taken as part of the built pot); a precision gearbox (an
 Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
 from its walls twice a tick (`docs/perf-debt.md`).
 
-### The arc furnace needs a cooling loop, the smelter is cooled by air [draft, 2026-12-18]
+### The arc furnace needs a cooling loop, the smelter is cooled by air [0515, 2026-12-18]
 The developer's call, settling 0514's open question: a formed arc furnace has water-cooled wall and roof panels, as a real electric arc
 furnace has; the aluminium smelter is air-cooled with no loop, as a real pot is (water is kept away from molten aluminium, its shell is
 cooled by air). In `server::cooling` a machine that needs its loop (`needs_loop`, by name: the arc furnace) has one cell's casing capacity
