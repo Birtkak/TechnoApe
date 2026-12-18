@@ -108,7 +108,12 @@ fn well_site(w: &World) -> (Col, i32, f64) {
 
 /// Seconds of the server's water: `seep` and the heat (once a second, `cool_fluids`) and 60 steps.
 fn second(w: &mut World) {
-    w.cool_fluids(1.0, |_| false);
+    seconds(w, 1.0);
+}
+
+/// `second` with `dt` seconds of ground water in its one `seep` (a well's hours of filling without their steps).
+fn seconds(w: &mut World, dt: f64) {
+    w.cool_fluids(dt, |_| false);
     for _ in 0..60 {
         w.step_water();
     }
@@ -119,8 +124,8 @@ fn in_well(w: &World, c: Col) -> i64 {
     w.water.column(c).map_or(0, |ns| ns.map(|n| n.water).sum())
 }
 
-/// A shaft dug 3 m under the table fills from its cell at the well's rate (Peaceman's index, the rule's, at the
-/// calendar's pace) to the table and no higher; the stored water and the aquifer's own ledger balance every second,
+/// A shaft dug 3 m under the table fills from its cell at the well's rate (Peaceman's index over the shaft's wetted
+/// height, the rule's, on the world's clock) to the table and no higher; the stored water and the aquifer's own ledger balance every second,
 /// and after two and a half blocks are bailed out it fills again, the bucket's water counted out.
 #[test]
 fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
@@ -134,7 +139,8 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     }
     assert!(w.water.column(c).is_some(), "the dug column is stored, dry, to fill");
     assert_eq!(in_well(&w, c), 0);
-    // the first second by hand: Q = 2 pi K b / ln(0.198 dx / 0.198) (h - floor), at the pace, whole units
+    // the first second by hand: Q = 2 pi K b / ln(0.198 dx / 0.198) (h - floor), b the shaft's wetted height, whole
+    // units, on the world's clock (ADR 0527: the calendar's pace is the cells' alone)
     let a = {
         let g = w.ground();
         let mut g = g;
@@ -144,16 +150,16 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     let (aq, pace) = a;
     // the calendar's pace: the real year over the game's
     assert!((pace - 365.25 * 86_400.0 / w.sky.year).abs() < 1e-9 && pace > 1.0, "ground water's pace {pace}, the year {} s", w.sky.year);
-    let wi = 2.0 * std::f64::consts::PI * aq.k * (aq.rest - aq.base) / (aq.dx).ln();
-    let first = (wi * (aq.table - bottom as f64) * pace * (U * SUB) as f64) as i64 / SUB;
+    let wi = 2.0 * std::f64::consts::PI * aq.k * (aq.table - bottom as f64) / (aq.dx).ln();
+    let first = (wi * (aq.table - bottom as f64) * (U * SUB) as f64) as i64 / SUB;
     second(&mut w);
     let got = in_well(&w, c);
     println!("well at ({}, {}): table {t:.3}, floor {bottom}, K {:e}, b {:.1} m, pace {pace:.2}: {got} units in the first second, {first} by hand", c.i(), c.j(), aq.k, aq.rest - aq.base);
-    assert!((got - first).abs() <= 1 && got > 0, "{got} against {first}");
+    assert!((got - first).abs() <= 1, "{got} against {first}");
     let top = |w: &World| bottom as f64 + in_well(w, c) as f64 / U as f64;
     let mut secs = 1;
     while (t - top(&w)) * 64.0 > 1.0 {
-        second(&mut w);
+        seconds(&mut w, 600.0);
         secs += 1;
         assert!(top(&w) <= t + 1.0 / U as f64, "over the table: {} against {t}", top(&w));
         assert_eq!((w.water.counted(), w.water.ground_ledger()), (0, 0), "the ledger at {secs} s");
@@ -176,7 +182,7 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     }
     assert_eq!((took, w.water.counted()), (bail, -bail), "the bucket's");
     for _ in 0..secs + 200 {
-        second(&mut w);
+        seconds(&mut w, 600.0);
         assert_eq!((w.water.counted(), w.water.ground_ledger()), (-bail, 0));
     }
     assert!((top(&w) - t).abs() * 64.0 <= 1.0, "filled again: {} against {t}", top(&w));
@@ -189,6 +195,57 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     }
     assert!(w.water.aquifer.is_empty(), "cells still off rest: {:?}", w.water.aquifer.keys().collect::<Vec<_>>());
     assert_eq!((w.water.counted(), w.water.ground_ledger()), (-bail, 0));
+}
+
+/// The developer's (2026-12-18, a mine 121 m down): "ground water is tad bit too much ... u should be able to clear
+/// it". A gallery six columns long and two high dug 12 m under the table takes in under half a bucket in its first
+/// minute whatever the rock (the fastest of `rocks.toml`, 1e-5 m/s, gives 0.27; it was full, 12 blocks and their
+/// pressure, in seconds); bailed dry, ten seconds later it holds under a sixteenth of a bucket, so a bucket outruns it.
+#[test]
+fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
+    let mut w = world();
+    let site = (0..6u8).find_map(|f| {
+        let g = w.ground();
+        columns(&w, f, 7).find_map(|(c, _, zs, t)| {
+            let t = t?;
+            let ok = (0..6).all(|d| {
+                let c = Col::new(0, f, c.i() + d, c.j());
+                let b = &w.bodies[0];
+                let (Some(a), Some(td)) = (g.aquifer(c), b.table_at(f, c.i(), c.j())) else { return false };
+                b.col_caves(f, c.i(), c.j()).is_empty() && !b.open_water(f, c.i(), c.j()) && (td - t).abs() < 1.0 && a.base < td - 16.0 && a.k >= 1e-6 && b.first_air(b.col_height(f, c.i(), c.j())) as f64 > td + 2.0 && zs as f64 > td + 2.0
+            });
+            ok.then_some((c, t))
+        })
+    });
+    let (c, t) = site.expect("six columns in a row over one table");
+    let floor = t.floor() as i32 - 12;
+    let cols: Vec<Col> = (0..6).map(|d| Col::new(0, c.face(), c.i() + d, c.j())).collect();
+    for &c in &cols {
+        for z in floor..floor + 2 {
+            let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+            w.set_block(b, AIR);
+            w.regap(b);
+        }
+    }
+    let held = |w: &World| cols.iter().map(|&c| in_well(w, c)).sum::<i64>();
+    for _ in 0..60 {
+        second(&mut w);
+    }
+    let minute = held(&w);
+    println!("gallery at {c:?}, floor {floor}, table {t:.2}: {minute} units in a minute ({:.3} buckets)", minute as f64 / U as f64);
+    assert!(minute > 0 && minute < U / 2, "{minute} units in the first minute, a bucket is {U}");
+    for &c in &cols {
+        while in_well(&w, c) > 0 {
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            assert!(water.scoop(&Solid::at(bodies, edits, sky, *time), c, floor, U) > 0, "water the bucket cannot reach");
+        }
+    }
+    assert_eq!(held(&w), 0, "bailed dry");
+    for _ in 0..10 {
+        second(&mut w);
+    }
+    assert!(held(&w) < U / 16, "{} units back in ten seconds", held(&w));
+    assert_eq!(w.water.ground_ledger(), 0);
 }
 
 /// `seep` looks only at the gaps that may be wells, and `relay` only at the tiles whose tide changed: the same water, heat

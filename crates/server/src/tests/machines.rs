@@ -2914,7 +2914,7 @@ fn a_gravimeter_tells_its_reading() {
         }
         assert!(ticks < 40, "answered within two seconds");
     };
-    assert!(line.contains("mm/s2") && line.contains("mean"), "{line}");
+    assert!(line.contains("mm/s2") && line.contains("planet's pull"), "{line}");
     // read again there: its columns are kept, the answer comes on the tick
     l[0].send(ToServer::Use(air));
     s.tick();

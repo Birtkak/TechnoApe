@@ -299,7 +299,7 @@ impl ApplicationHandler for App {
                 self.slide();
                 self.inv_drag_over();
             }
-            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() || self.cutter.as_ref().is_some_and(|c| c.drag.is_some()) => self.inv_release(),
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() || self.inv_sweep.is_some() || self.cutter.as_ref().is_some_and(|c| c.drag.is_some()) => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -324,7 +324,7 @@ impl ApplicationHandler for App {
                 if !f {
                     self.keys.clear();
                     // a press held in the inventory whose release is never seen (the review)
-                    self.inv_drag = None;
+                    (self.inv_drag, self.inv_sweep) = (None, None);
                     self.book.drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
@@ -1092,6 +1092,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         slabs_at: None,
         lifted: None,
         inv_drag: None,
+        inv_sweep: None,
         lift_at: None,
         inv_tab: 0,
         inv_query: String::new(),

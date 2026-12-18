@@ -814,6 +814,9 @@ impl App {
                 self.dock_scroll = (self.dock_scroll as i32 + d).clamp(0, most as i32) as usize;
                 return;
             }
+            if self.inv_wheel(d) {
+                return;
+            }
             self.inv_scroll = (self.inv_scroll as i32 + d).clamp(0, self.inv_scroll_most() as i32) as usize;
             return;
         }
@@ -1302,7 +1305,7 @@ impl App {
         }
         if m != self.menu {
             // a press held in the inventory ends with it, as the journal's map held
-            self.inv_drag = None;
+            (self.inv_drag, self.inv_sweep) = (None, None);
             self.book.drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {

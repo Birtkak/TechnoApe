@@ -541,10 +541,11 @@ impl Bot {
                 Recv::Msg(ToClient::Turning(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. }) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
-                Recv::Msg(ToClient::Prospect(v, way)) => {
+                Recv::Msg(ToClient::Prospect(v, way, far)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
-                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"way\":{said}}}", self.name, heard.join(",")));
+                    let far: Vec<String> = far.iter().map(|(e, w)| format!("[{e:?},{:?}]", w.text())).collect();
+                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"way\":{said},\"far\":[{}]}}", self.name, heard.join(","), far.join(",")));
                     self.way = way.and_then(|b| b.deg());
                     self.asking = None;
                 }

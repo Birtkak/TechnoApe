@@ -2786,3 +2786,13 @@ Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their
 - 0141's four-slot furnace and cast row of copper only: amended by 0142 (five slots, casts by shape).
 - 0141's one clay mould (2 clay side by side) and the cast chosen in the window, 0142's casts offered once a shape:
   a mould a shape, the mould the cast (0323).
+
+### The inventory's mouse is Minecraft's with Mouse Tweaks [0529, 2026-12-18]
+The developer's playtest (2026-12-18, bugs/2026-12-18_19-03-50): crafting felt buggy and irritating; the whole inventory is
+to handle as Minecraft with the Mouse Tweaks mod. Kept: a lifted stack is still a count held against its source slot (no
+cursor slot on the server, no wire change). Added on the client: a whole stack put on another item swaps and the other is
+then held (ape's own slots, where the move is predicted); shift held with the button down sends every slot passed across;
+a right drag gives a slot one more each time it is gone over again; the wheel over a slot sends one across (down) or
+brings one back from there (up; into a crafting cell from the pack; `inventory::wheel_pulls`); the drop key drops from the
+ape's slot under the pointer (Sprint held: the stack). Not done: the output taken onto the cursor (a click still crafts
+into the pack), shift-double-click, a held stack gathering its like while dragged.

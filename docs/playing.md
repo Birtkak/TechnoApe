@@ -199,8 +199,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   or the conduit's wall and the lava runs in, counted.
 - Ground water (generation 12, ADR 0190): under the land stands a water table. A cave whose floor lies under it is
   flooded to it, a spring where it meets the ground starts a stream, and a hole dug under it fills from the rock at the
-  rock's rate, at the calendar's pace (a shaft 3 m under the table on the 1536 planet fills in about 22 game minutes), to the
-  table and no higher; bail it and it fills again, counted. No keys or commands. `technoape-server report=1 seed=
+  rock's rate through the walls it wets (ADR 0527: a shaft 3 m under the table in sandstone is half full in about two hours, a deeper one
+  sooner; a gallery two high 12 m under it takes a twentieth of a bucket a column a minute, 100 m under it a third, in basalt a tenth of that), to the
+  table and no higher; bail it and it seeps back as slowly, counted: a sump bailed now and then keeps a mine dry. No keys or commands. `technoape-server report=1 seed=
   planet=` prints `ground_water`: the table's depth by province, in the wettest and driest quarters, the share of
   tight land (no table), springs and their streams, the flooded caves and the depth at and round the spawn.
 - Hill country (generation 15, ADR 0207): a new world's land is hills and uplands between the ranges, most of all on
@@ -568,3 +569,5 @@ ordinary and `play` builds have no hooks at all.
   threads `frame`, `server`, `worker N`. The stages are listed as `lap` in the statistics (one source location), named in the timeline.
 - **Cost:** none without the feature. With it and no GUI: a connection check (a lap also a small allocation, freed) a zone, about 50 a frame and tick. Connected: well under a
   microsecond a zone, and the GUI's memory grows with the capture.
+- The inventory's mouse (ADR 0529, Minecraft's with Mouse Tweaks): a click lifts a stack and puts it, on another item it swaps and that one is held; right click half, put one; a left drag spreads, a right drag gives one a slot and one more each time over it; shift-click sends a stack across, shift held with the button down every slot passed; the wheel over a slot sends one across (down) or brings one back (up; into a crafting cell from the pack); two quick clicks gather; Q over a slot drops one of it (Sprint held: the stack); a hotbar key over a slot swaps. Off-screen: `point_slot:k`, `press`, `rpress`, `release`, `sclick`, `wheel:1` / `wheel:-1`.
+- Prospecting from afar (ADR 0528): a strike also names up to three ores past its reach, within 50 times it, each with its compass way ("A faint ring from further off: iron to the north-east"); the bot's `prospect` line gains `"far":[["iron","NE"]]`. The gravimeter's line says what its reading means and where to set it down next.

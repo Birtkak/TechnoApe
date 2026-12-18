@@ -367,6 +367,26 @@ Built (2026-11-24), what holds:
   (water poured into a well runs off at the rim); a touched cell trades with its four neighbours only; a layered
   gap (oil on water) takes no part.
 
+### A dug space takes ground water slowly enough to bail [0527, 2026-12-18]
+The developer's, from a mine 121 m down: "ground water is tad bit too much ... u should be able to clear it". A gap under
+the table traded with its cell as a well through the aquifer's whole thickness (b some 100 to 200 m for a gallery two
+blocks high) at the calendar's pace (52 times real): at 100 m of head a column of jointed basalt took some 2 m3 a second,
+so a gallery was full the second it was dug and a bucket did nothing. Two changes to `Liquids::seep`'s well trade, no
+new state:
+- **b is the gap's own wetted height in the aquifer** (the cell's head or the gap's, no higher than its ceiling, over
+  its floor or the aquifer's): partial penetration. A shaft open from the ground still counts all it stands in; a gap
+  wholly under the aquifer's floor takes none.
+- **The well trade runs on the world's clock**, as every other flow into a player's hole does. The calendar's pace
+  stays where the rain sets it: the cells' Darcy trade with their neighbours, and the bake's table.
+What it gives: Q = 2 pi K b / ln(dx / 1 m) times the head, a column. A gallery two high 100 m under the table: basalt
+(1e-6 m/s) 0.6 l/s a column, a block in 28 minutes; andesite a tenth; sandstone and karst limestone 6 l/s, a block in
+under 3 minutes a column (a wet mine: a sump and a pump). A shaft 3 m under the table in sandstone fills in hours, not
+minutes: a well for water is dug deeper (its rate goes as depth squared) or beside open water. The seep never stops
+(the cell's neighbours hold their rest); it is slow enough that a sump bailed now and then keeps a mine workable.
+Shortcut kept: no cone of depression past the cell's four neighbours, so pumping does not dry the rock round a mine.
+No format moved (save, wire, map, `made_hash`); a recording made before replays to other water. Replaces 0190's "at
+the calendar's pace" for wells and its b.
+
 ### The ground water lies deep and stays in the rock [0461, 2026-12-12]
 The developer's, after "still cannot find caves": "ease up on the water table too ... make it less prevalent ... or make it
 so it's kind of stored in the block so it only comes out when you mine it". From generation 32 (`world::DEEP_TABLE`, the

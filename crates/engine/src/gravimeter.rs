@@ -192,19 +192,41 @@ impl Reading {
     /// The line the instrument shows: the pull, its mean, the difference in mm/s2 and which way the ground pulls more.
     pub fn line(&self, p: DVec3, up: DVec3) -> String {
         let mm = |a: f64| a * 1000.0;
-        let way = if mm(self.across.length()) >= 0.005 {
+        let way = if mm(self.across.length()) >= SURE_MM {
             crate::ore::bearing(p, p + self.across.normalize() - up * up.dot(self.across.normalize()), 2).map(|b| Bearing { tilt: None, ..b }.text())
         } else {
             None
         };
-        format!(
-            "Gravimeter: {:.5} m/s2, the planet's mean here {:.5}: {:+.3} mm/s2{}",
-            self.g,
-            self.mean,
-            mm(self.anomaly),
-            way.map_or(String::new(), |w| format!("; pulled most to the {w} ({:.3} mm/s2 across)", mm(self.across.length())))
-        )
+        // in plain words what it means and what to do next (the developer, 2026-12-18: not clear how to use it)
+        let a = mm(self.anomaly);
+        let what = if a >= SURE_MM {
+            "heavier than plain rock, dense ore is near"
+        } else if a <= -SURE_MM {
+            "lighter than plain rock, caves or loose ground under it"
+        } else {
+            "plain rock under it"
+        };
+        let next = match way {
+            Some(w) => format!("the heavy ground lies to the {w}: set it down some 20 steps that way and read again"),
+            None if a >= SURE_MM => "no pull to any side: the ore is right under it, dig here".to_string(),
+            None => "no pull to any side: nothing dense within 64 m, try elsewhere".to_string(),
+        };
+        format!("Gravimeter: {a:+.3} mm/s2 against the planet's pull here ({what}); {next}")
     }
+}
+
+/// The least difference, mm/s2, the instrument's line calls heavier or lighter, and the least pull across it names a way for.
+const SURE_MM: f64 = 0.005;
+
+#[test]
+fn the_line_says_what_the_reading_means_and_what_to_do() {
+    let p = DVec3::new(1000.0, 200.0, 300.0);
+    let up = p.normalize();
+    let r = |anomaly: f64, across: DVec3| Reading { g: 9.81 + anomaly, mean: 9.81, anomaly, across }.line(p, up);
+    let north = (DVec3::Z - up * up.z).normalize();
+    assert_eq!(r(2e-5, DVec3::ZERO), "Gravimeter: +0.020 mm/s2 against the planet's pull here (heavier than plain rock, dense ore is near); no pull to any side: the ore is right under it, dig here");
+    assert_eq!(r(1e-5, north * 1e-5), "Gravimeter: +0.010 mm/s2 against the planet's pull here (heavier than plain rock, dense ore is near); the heavy ground lies to the N: set it down some 20 steps that way and read again");
+    assert_eq!(r(-3e-5, DVec3::ZERO), "Gravimeter: -0.030 mm/s2 against the planet's pull here (lighter than plain rock, caves or loose ground under it); no pull to any side: nothing dense within 64 m, try elsewhere");
 }
 
 #[cfg(test)]
