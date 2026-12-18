@@ -348,15 +348,16 @@ impl Server {
             let body = self.world.rigid.get_mut(m.body).expect("checked above");
             body.rot = (q * body.rot).normalize();
             body.pos = pivot + q * (body.pos - pivot);
-            (body.w, body.v, body.asleep, body.idle) = (m.axis * w, (m.axis * w).cross(body.pos - pivot), false, 0.0);
+            // (its spin is not the solver's, and not kept: a rotor no bearing claims after a load falls from rest, not flung, the review)
+            (body.w, body.v, body.asleep, body.idle) = (DVec3::ZERO, DVec3::ZERO, false, 0.0);
             k += 1;
         }
     }
 
-    /// `/windmill` ([draft]): a modern wind turbine 14 m ahead of player `i`: a white tower of `DEMO_UP` sections, the bearing as its
-    /// nacelle on top with a wooden shaft behind it (in the nacelle's tail), a hub, and two straight blades of `DEMO_ARM`, up and down,
-    /// its disc square to the look; set turning; what was done.
-    pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
+    /// `/windmill`'s turbine for player `i` (`demo_windmill`), as a player builds one from general blocks: its bearing, and every block
+    /// it puts: a tower of white steel down from under the nacelle through the air to the ground (at most `DEMO_UP`), an iron ladder up
+    /// its side to the nacelle, the bearing, a shaft behind it, the hub and the blades.
+    pub(super) fn demo_plan(&self, i: usize) -> (Block, Vec<(Block, u16)>) {
         let c = &self.clients[i];
         let (feet, fwd) = (c.phys.pos, c.phys.fwd);
         let ground = self.world.block_at(feet - phys::up(&self.world, feet) * 0.5);
@@ -367,9 +368,26 @@ impl Server {
         let bearing = Block { pos: ground.pos + ahead * 14 + IVec3::Z * DEMO_UP, ..ground };
         let at = |x: i32, y: i32, z: i32| Block { pos: bearing.pos - ahead * x + across * y + IVec3::Z * z, ..bearing };
         let turn = if ahead.x != 0 { "" } else { " 1" };
-        let mut put: Vec<(Block, u16)> = (1..DEMO_UP + 1).map(|z| (at(0, 0, -z), BLOCKS.id("wind tower"))).collect();
+        // (the tower white steel from under the nacelle through the air to the ground, an iron ladder up its side facing it)
+        let tower: Vec<Block> = (1..DEMO_UP + 1).map(|z| at(0, 0, -z)).take_while(|b| self.world.block(*b) == AIR).collect();
+        let wall = -across;
+        let k = engine::edit::TURNS.iter().position(|t| IVec3::new(t[0], t[1], 0) == wall).unwrap_or(0);
+        let ladder = BLOCKS.placeable().find(|d| d.faces == Some(BLOCKS.id("iron ladder")) && d.turn as usize == k).map_or(BLOCKS.id("iron ladder"), |d| d.id);
+        let mut put: Vec<(Block, u16)> = tower.iter().map(|&b| (b, BLOCKS.id("white steel"))).collect();
+        put.extend((0..=tower.len() as i32).map(|z| at(0, 1, -z)).take_while(|b| self.world.block(*b) == AIR).map(|b| (b, ladder)));
         put.extend([(at(0, 0, 0), format!("windmill bearing{turn}")), (at(-1, 0, 0), format!("wooden shaft{turn}")), (at(1, 0, 0), format!("windmill hub{turn}"))].map(|(b, n)| (b, BLOCKS.id(&n))));
         put.extend((1..=DEMO_ARM).flat_map(|k| [k, -k]).map(|z| (at(1, 0, z), BLOCKS.id(&format!("windmill blade{turn}")))));
+        (bearing, put)
+    }
+
+    /// `/windmill` ([draft]): a modern wind turbine 14 m ahead of player `i`: a white steel tower with an iron ladder, the bearing as its nacelle `DEMO_UP` m up
+    /// with a wooden shaft behind it (in the nacelle's tail), a hub, and two straight blades of `DEMO_ARM`, up and down, its disc square
+    /// to the look; set turning; what was done. Refused where anything stands in its place (it never overwrites, the review).
+    pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
+        let (bearing, put) = self.demo_plan(i);
+        if put.iter().any(|(b, _)| self.world.block(*b) != AIR) {
+            return "no room for a wind turbine 14 m ahead: its nacelle, hub and blades need open air (turn to an open view)".into();
+        }
         for &(b, m) in &put {
             self.world.set_block(b, m);
             changed.push((b, m));
@@ -447,16 +465,21 @@ impl Server {
             let pivot = self.world.block_centre(at);
             let ends = [ax, -ax].map(|o| self.world.block_centre(Block { pos: at.pos + o, ..at }));
             let taken: Vec<u32> = self.mills.iter().map(|m| m.body).chain(self.balloons.iter().map(|b| b.body)).collect();
+            let (rot, flip) = engine::rigid::cell_turn(&self.world, at);
+            let axis = axle(rot, flip, ax);
+            // (its own bearing only: its axle along the body's own x or y, and its middle in an empty cell on the box's end along it, as
+            // a rotor is built in front of its bearing; a bearing inside another's rotor is neither, the review)
             let claims = |r: &engine::rigid::Rigid| {
                 let l = r.to_local(pivot);
                 let c = l.floor().as_ivec3();
                 let mid = (l - l.floor() - 0.5).abs().max_element() < 0.05;
                 let inside = c.cmpge(IVec3::ZERO).all() && c.cmplt(r.dims).all();
-                r.debris && r.loose.is_none() && !taken.contains(&r.id) && mid && inside && r.cell(c) == AIR && ends.iter().any(|p| r.solid(r.to_local(*p).floor().as_ivec3()))
+                let a = r.rot.inverse() * axis;
+                let k = if a.x.abs() > 0.999 { 0 } else if a.y.abs() > 0.999 { 1 } else { return false };
+                let end = c[k] == 0 || c[k] == r.dims[k] - 1;
+                r.debris && r.loose.is_none() && !taken.contains(&r.id) && mid && inside && end && r.cell(c) == AIR && ends.iter().any(|p| r.solid(r.to_local(*p).floor().as_ivec3()))
             };
             let Some(body) = self.world.rigid.list.iter().find(|r| claims(r)) else { continue };
-            let (rot, flip) = engine::rigid::cell_turn(&self.world, at);
-            let axis = axle(rot, flip, ax);
             let (blades, radius, inertia) = rotor_of(body, pivot, axis);
             let id = body.id;
             let wind = self.mill_wind(at, axis);

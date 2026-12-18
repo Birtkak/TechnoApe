@@ -152,8 +152,15 @@ fn a_turning_windmill_is_saved_and_turns_on_after_a_load() {
 fn the_sample_windmill_is_built_ahead_and_turns() {
     let (mut s, _l) = server_with(1);
     blow(&mut s, 10.0);
+    let (_, plan) = s.demo_plan(0);
     let said = s.order(0, "windmill", &mut Vec::new());
     println!("{said}");
+    // (built from general blocks: a white steel tower, an iron ladder up it, climbable)
+    let up = |m: u16| BLOCKS.get(m).map_or(m, |d| d.upright());
+    let (tower, ladder) = (plan.iter().filter(|p| p.1 == BLOCKS.id("white steel")).count(), plan.iter().filter(|p| up(p.1) == BLOCKS.id("iron ladder")).count());
+    assert!(tower > 5 && ladder >= tower, "{tower} {ladder}");
+    assert!(plan.iter().filter(|p| p.1 == BLOCKS.id("white steel") || up(p.1) == BLOCKS.id("iron ladder")).all(|(b, m)| s.world.block(*b) == *m), "standing");
+    assert!(plan.iter().filter(|p| up(p.1) == BLOCKS.id("iron ladder")).all(|p| BLOCKS.get(p.1).unwrap().climb));
     assert!(said.starts_with("a wind turbine 14 m ahead: 18 blades sweep 19.0 m across") && s.mills.len() == 1, "{said}");
 }
 
@@ -239,8 +246,43 @@ fn a_rotor_no_bearing_claims_after_a_load_settles_back_into_blocks() {
     let body = s.mills[0].body;
     let (_tx, rx) = channel();
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), rx);
+    let r = back.world.rigid.get(body).unwrap();
+    assert_eq!((r.w, r.v), (glam::DVec3::ZERO, glam::DVec3::ZERO), "saved at rest: it falls, not flung (the review)");
     back.world.set_block(bearing, AIR);
     wait(&mut back, 20.0);
     assert!(back.mills.is_empty() && back.world.rigid.get(body).is_none(), "settled");
     assert_eq!(count_in(&back, frame(&s, bearing), "windmill blade"), 16);
+}
+
+/// A bearing standing in another rotor's empty cell does not take that rotor after a load: only its own bearing claims it (the review).
+#[test]
+fn a_rotor_is_claimed_only_by_its_own_bearing() {
+    let (mut s, _l) = server_with(1);
+    blow(&mut s, 8.0);
+    let bearing = windmill(&mut s, true, true);
+    let at = frame(&s, bearing);
+    // two blades behind the top arm's first, one layer deeper, and a second bearing in the empty cell in front of them
+    let (blade, other) = (s.world.block(at(1, 0, 1)), s.world.block(bearing));
+    let edits = [(at(2, 0, 1), blade), (at(2, 1, 1), blade), (at(1, 1, 1), other)];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.start_mill(bearing, &mut Vec::new()).unwrap();
+    let (_tx, rx) = channel();
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), rx);
+    back.world.set_block(bearing, AIR);
+    wait(&mut back, 0.1);
+    assert!(back.mills.is_empty(), "taken by the other bearing: {:?}", back.mills.first().map(|m| m.bearing));
+}
+
+/// `/windmill` never builds over what stands in its place: it says so and leaves it.
+#[test]
+fn the_sample_windmill_is_refused_where_its_place_is_taken() {
+    let (mut s, _l) = server_with(1);
+    let (_, put) = s.demo_plan(0);
+    let blade = put.last().unwrap().0;
+    s.world.set_block(blade, BLOCKS.id("granite"));
+    let said = s.order(0, "windmill", &mut Vec::new());
+    assert!(said.starts_with("no room") && s.mills.is_empty() && s.world.block(blade) == BLOCKS.id("granite"), "{said}");
 }

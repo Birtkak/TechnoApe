@@ -350,6 +350,22 @@ pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
     (0.0, Ledger { put: drive * mean * t, used: load * mean * t, friction: friction * mean * t, spin: -0.5 * inertia * omega * omega })
 }
 
+/// Each part's share of a step's work `l` from `omega` to `next` over `dt`, W: an engine's its drive at the step's mean speed, a
+/// rotor's (`Now::Wind`) too, less the drive it gave up within the step (its drive taken at the step's end, `step`), which is its alone;
+/// none for the rest. A step that stopped within it is shared by the drives.
+pub fn shares(omega: f64, next: f64, parts: &[(&Part, Now, f64)], l: &Ledger, dt: f64) -> Vec<f64> {
+    let d = drives(omega, parts);
+    let all: f64 = d.iter().sum();
+    let mean = 0.5 * (omega + next);
+    let wind: f64 = parts.iter().zip(&d).filter(|((_, n, _), _)| matches!(n, Now::Wind { .. })).map(|(_, x)| *x).sum();
+    let rest = l.put / dt - all * mean;
+    let by = if wind > 0.0 && next > 0.0 { wind } else { all };
+    parts.iter().zip(&d).map(|((_, n, _), x)| {
+        let ours = if wind > 0.0 && next > 0.0 { matches!(n, Now::Wind { .. }) } else { true };
+        if all > 0.0 { x * mean + if ours { rest * x / by } else { 0.0 } } else { 0.0 }
+    }).collect()
+}
+
 /// How fast the parts of a network turning at `omega` are shown (ADR 0402), in steps of a doubling: 0 stands, `LEVEL1` is as a model's
 /// clip was made. `parts`: each one's ratio and its level before. One choice for the whole network, so a part that joins turns with it, kept until
 /// the speed is well past the half way to the next, so a line near it does not waver.
@@ -480,6 +496,20 @@ mod tests {
         let (light, heavy) = (climb(0.0), climb(20_000.0));
         assert!(light.1 > 6.5 && heavy.1 > 6.5, "it runs up near its runaway: {light:?} {heavy:?}");
         assert!(heavy.0 < light.0 / 10.0, "a heavy rotor climbs slower: {light:?} {heavy:?}");
+    }
+
+    /// A steam engine beside a windmill on one line is paid for its own drive only: the rotor's drive taken at the step's end is the
+    /// rotor's alone (the review: it was split among the line's engines by their drives).
+    #[test]
+    fn an_engine_beside_a_rotor_is_paid_for_its_own_drive() {
+        let (b, wm) = (part("portable boiler"), part("windmill bearing"));
+        let parts = [(b, Now::Engine { steam: 1.0 }, 1.0), (wm, Now::Wind { torque: 120_000.0, run: 7.0, inertia: 20_000.0 }, 1.0)];
+        let (w0, dt) = (1.0, 1.0 / 20.0);
+        let (w, l) = step(w0, &parts, dt);
+        let got = shares(w0, w, &parts, &l, dt);
+        let d = drives(w0, &parts);
+        assert!((got[0] - d[0] * 0.5 * (w0 + w)).abs() < 1e-9, "the boiler's own: {got:?}");
+        assert!((got.iter().sum::<f64>() - l.put / dt).abs() < 1e-6, "all of the step's work: {got:?} {}", l.put / dt);
     }
 
     /// A step gear's far end turns twice as fast, two of them four times, one set the other way back again; with all the work balanced a

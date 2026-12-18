@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The windmill's models ([draft], progression.md's Big power; `server::wind`), a modern turbine's smooth white look (the developer,
 2026-12-18; not the riveted machine casing): slim tapered blades (alone, and the root, middle and tip pieces a straight row joins into),
-the bearing as a nacelle, a spinner hub and a round tower section. 32 px a metre; a blade lies across the model's z (the grid's i), as a
+the bearing as a nacelle, a spinner hub, and white steel's painting (a general block). 32 px a metre; a blade lies across the model's z (the grid's i), as a
 glass pane does. Every file goes on data/drafts.txt.
 
     python -I tools/paint_wind.py          (writes the model; `check` only checks it)
@@ -104,17 +104,25 @@ def hub():
     return m.write("tin", "a white round spinner")
 
 
-def tower():
-    """A wind tower section: a slim round column of white steel, 0.7 m across, whole up its cell so sections stack into one."""
-    m = Parts("wind tower")
-    rounded(m, (5, 0, 5), (27, 32, 27), 7, along=1)
-    return m.write("tin", "a slim round column of white steel")
+def white_steel():
+    """White steel's painting, 16 px a face (a general block, the developer 2026-12-18): smooth off-white painted plate, a faint lit
+    edge along its top and left and a faint shade along its bottom and right, so stacked blocks read as one clean surface; no rivets,
+    no rungs."""
+    from PIL import Image
+    from paint_clutter import rgb
+    img = Image.new("RGBA", (16, 16))
+    for y in range(16):
+        for x in range(16):
+            t = 7.0 if y == 0 or x == 0 else 6.0 if y == 15 or x == 15 else 6.6 - 0.25 * ((x * 7 + y * 3) % 5 == 0)
+            img.putpixel((x, y), rgb(pc.R("alumina", t)))
+    img.save(DATA / "textures" / "white steel.png")
+    return ["data/textures/white steel.png"]
 
 
 if __name__ == "__main__":
-    names = ["windmill blade", "windmill blade root", "windmill blade middle", "windmill blade tip", "windmill bearing", "windmill hub", "wind tower"]
+    names = ["windmill blade", "windmill blade root", "windmill blade middle", "windmill blade tip", "windmill bearing", "windmill hub"]
     if sys.argv[1:] != ["check"]:
-        files = blade_pieces() + nacelle() + hub() + tower()
+        files = blade_pieces() + nacelle() + hub() + white_steel()
         drafts = DATA / "drafts.txt"
         have = drafts.read_text(encoding="utf-8").splitlines()
         drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

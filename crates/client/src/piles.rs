@@ -20,7 +20,8 @@ const PLAN_SIZE: f32 = 0.8;
 /// about up in radians.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lying {
-    pub name: String,
+    /// (borrowed for a model block's name, made for a stack's)
+    pub name: std::borrow::Cow<'static, str>,
     pub item: bool,
     /// A tool (its item row has `tool`): it lies larger (`models::TOOL_LYING`), in the middle of its quarter.
     pub tool: bool,
@@ -59,7 +60,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 if footprint(&name, s.item >= ITEM_BASE, tool).is_some() {
                     let p = at.p + at.axes[0] * q.y * 2.0 * at.half.x + at.axes[1] * (q.z - 0.5) * 2.0 * at.half.y + at.axes[2] * (q.x - 0.5) * 2.0 * at.half.z;
                     let turn = (d.turn as f32 + k as f32 * 0.08) * std::f32::consts::FRAC_PI_2;
-                    models.push(Lying { name: name.to_string(), item: s.item >= ITEM_BASE, tool, body: b.body, p, axes: at.axes, turn, fit: scale });
+                    models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p, axes: at.axes, turn, fit: scale });
                 } else {
                     let info = fx::block_bits(ITEMS.look(s.item)) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
                     let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
@@ -96,7 +97,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 let fit = ((at.half.y - off.0.abs()).min(at.half.z - off.1.abs()) / half).min(1.0);
                 feet.push((off, half * fit));
                 let turn = (seed.wrapping_mul(2654435761) >> 8) as f32 / (1 << 24) as f32 * std::f32::consts::TAU + k as f32 * 1.9;
-                models.push(Lying { name: name.to_string(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor, axes: at.axes, turn, fit });
+                models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor, axes: at.axes, turn, fit });
                 continue;
             }
             // the block's own cell look (its painting, as the world draws it) shrunk about the cell's middle, moved
@@ -126,7 +127,7 @@ pub(crate) fn planned(world: &World, plan: &[(Block, u16, engine::multiblocks::H
         if let Some((name, s)) = d.model.as_deref().and_then(|n| Some((n, scale(n)?))) {
             let at = fx::At::floor_of(world, b);
             let p = at.p + at.axes[0] * at.half.x * (1.0 - PLAN_SIZE);
-            models.push(Lying { name: name.to_string(), item: false, tool: false, body: b.body, p, axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
+            models.push(Lying { name: name.to_string().into(), item: false, tool: false, body: b.body, p, axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
             continue;
         }
         let info = fx::block_bits(m) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
@@ -340,7 +341,7 @@ mod tests {
     #[test]
     fn a_pile_draws_its_models_and_cubes_for_the_rest() {
         let (models, cubes) = pile(&["flint axe", "flint"], 1.0);
-        assert_eq!(models.iter().map(|m| (m.name.as_str(), m.item, m.tool)).collect::<Vec<_>>(), [("flint axe", true, true), ("flint", true, false)]);
+        assert_eq!(models.iter().map(|m| (&*m.name, m.item, m.tool)).collect::<Vec<_>>(), [("flint axe", true, true), ("flint", true, false)]);
         assert_eq!(cubes.len(), 1, "granite: a block's look is its cube");
         assert_eq!(cubes[0].info & fx::BLOCK_BITS, fx::block_bits(ITEMS.look(ITEMS.named("granite").unwrap())));
         // drawn as the block's own cell look (its painting, as the world has it; ADR 0114 second round), 0.2 m,

@@ -6633,14 +6633,16 @@ colour = [0.90, 0.91, 0.92]
 colour2 = [0.70, 0.72, 0.75]
 pattern = "plain"
 
-# A wind tower section ([draft]): a slim round column of white-painted steel that stacks into a turbine's tower.
+# White steel ([draft], the developer 2026-12-18: general blocks that look good, windmills built freely): smooth off-white painted
+# steel, a building block for anything (a turbine's tower and nacelle among them); the blockcutter cuts it into slabs, stairs and
+# columns as any full block.
 [[block]]
 id = 1626
-name = "wind tower"
-model = "wind tower"
-tip = ["A round steel tower section", "Stack them under a windmill bearing"]
-hardness = 3.0
+name = "white steel"
+tip = ["Smooth white-painted steel plate", "Builds towers, nacelles, anything clean"]
+hardness = 12.0
 tool = "pick"
+grade = 2
 sound = "metal"
 metal = 0.4
 colour = [0.90, 0.91, 0.92]

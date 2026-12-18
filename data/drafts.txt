@@ -1286,5 +1286,4 @@ data/models/windmill bearing.toml
 data/models/windmill bearing.png
 data/models/windmill hub.toml
 data/models/windmill hub.png
-data/models/wind tower.toml
-data/models/wind tower.png
+data/textures/white steel.png

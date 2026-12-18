@@ -1735,7 +1735,7 @@ key = { S = "wooden shaft", C = "boiler casing" }
 out = ["shaft outlet", 1]
 
 # The windmill ([draft], `server::wind`): the bearing a hub on a shaft in iron plates; a blade aluminium plate on a steel spar; the hub
-# aluminium round a steel plate; the tower steel plates rolled (taste defaults).
+# aluminium round a steel plate; white steel four steel plates painted (taste defaults).
 [[recipe]]
 name = "windmill bearing"
 grid = ["PIP", "ISI", "PIP"]
@@ -1755,10 +1755,10 @@ key = { A = "aluminium plate", S = "steel plate" }
 out = ["windmill hub", 1]
 
 [[recipe]]
-name = "wind tower"
-grid = ["S S", "S S", "S S"]
+name = "white steel"
+grid = ["SS", "SS"]
 key = { S = "steel plate" }
-out = ["wind tower", 4]
+out = ["white steel", 4]
 
 # The steel boiler's steam turbine ([draft]): a generator in a steel case with a ring of bronze nozzles (taste default).
 [[recipe]]

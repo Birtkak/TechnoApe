@@ -221,11 +221,10 @@ impl Server {
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
             // each engine's share of the line's work by the drive it gave (a well on a boiler's line pays for its own only)
-            let d = shaft::drives(w0, &parts);
-            let all: f64 = d.iter().sum();
+            let shares = shaft::shares(w0, w, &parts, &l, self.dt);
             for (i, (p, _, _)) in parts.iter().enumerate() {
                 if matches!(p.kind, Kind::Engine { .. }) {
-                    self.shafts.put.insert(keys[i], if all > 0.0 { l.put / self.dt * d[i] / all } else { 0.0 });
+                    self.shafts.put.insert(keys[i], shares[i]);
                 }
             }
             let was: Vec<(f64, u8)> = net.iter().map(|(b, r)| (*r, self.world.turning.get(b).copied().unwrap_or(0))).collect();

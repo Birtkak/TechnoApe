@@ -2551,21 +2551,27 @@ ugly" (the developer's calls, 2026-12-18); a fresh review of the first version.
 Decision:
 - `windmill bearing` (1620, turned twin 1621) is a shaft engine of data/shafts.toml whose axle runs along its turn, drawn as a white
   streamlined nacelle whose tail covers a shaft joined behind it. `windmill blade` (1622, twin 1623) is a slim white blade (decor,
-  model, thin as a pane, its broad face across the axle). `windmill hub` (1624, 1625) is a white spinner; `wind tower` (1626) a slim
-  round white steel column section that stacks (4 from 6 steel plates). The look is a modern turbine's, smooth and white, not the
-  riveted machine casing.
+  model, thin as a pane, its broad face across the axle). `windmill hub` (1624, 1625) is a white spinner. The look is a modern
+  turbine's, smooth and white, not the riveted machine casing.
+- Windmills are free-form (the developer, 2026-12-18: "general blocks that look good to make as parts of the windmill but no fake
+  ladder"): only the bearing, the hub and the blades are the windmill's own; the rest is general blocks. `white steel` (1626, four steel
+  plates make 4) is a smooth off-white full block; the blockcutter cuts it into slabs, stairs and columns as any full block, which is
+  why there is no special round tower block (a `wind tower` model was tried the same day and dropped: one general block and the
+  cutter cover it). The existing `iron ladder` (ADR 0419) climbs it.
 - Blades in a straight row join into one tapered blade (`engine::links::blade`, drawn by the client placed and turning alike): a root
   next to the hub or frame (round, flaring to its widest chord), middles, a tip at the free end; a blade alone is drawn whole. The
-  player still builds any pattern; `/windmill` builds two straight blades of 9 on a hub, the nacelle 18 m up on a wind tower, so
-  nothing staircases.
+  player still builds any pattern; `/windmill` builds what a player could: a white steel tower with an iron ladder up its side, the
+  nacelle 18 m up, a hub and two straight blades of 9, so nothing staircases; it refuses where anything stands in its place.
 - Used, the bearing gathers its rotor from the end of its axle with more blades: only cells 1 to 3 layers out along the axle and within
   12 m of it, the blades and the frame (hub, steel, iron, planks, logs) on the path to them that crosses the fewest frame cells (so a
   tower, a wall or a tree beside the blades stays), at most 256 cells, folded over face seams. Used again, the body turns on to its
   nearest quarter turn; each cell goes back to its place by its grid steps from the bearing, else to the nearest free cell round it or
   up to 8 over it (as `rigid::settle`), else it drops as an item. Nothing is ever deleted.
-- The body is a debris body of `rigid::Bodies`, moved by the server about the axle and taken out of the solver's step while it turns:
-  after a load a bearing claims the body whose own empty cell holds the bearing's middle; one no bearing claims falls and settles back
-  into blocks as debris does (no save format changed). The drawn turn is held to 1 rad a tick so the client's eased pose always turns
+- The body is a debris body of `rigid::Bodies`, moved by the server about the axle and taken out of the solver's step while it turns
+  (its own spin is not kept: saved at rest): after a load a bearing claims the body whose own empty cell, at the end of its box along
+  the axle, holds the bearing's middle, the axle along the body's own x or y; one no bearing claims falls from rest and settles back
+  into blocks as debris does (no save format changed). The line's work is shared by its engines' drives, the rotor's step-end
+  correction its own (`shaft::shares`). The drawn turn is held to 1 rad a tick so the client's eased pose always turns
   forward; the shaft's speed is not.
 - Physics: the blades sweep a disc to the farthest blade's edge (R); Cp = 0.45 x min(1, cover / 0.06) (a modern rotor's solidity).
   The wind along its axle v cos (it never yaws) gives the rotor `shaft::Now::Wind`: torque T0 (1 - omega / omega_run) with

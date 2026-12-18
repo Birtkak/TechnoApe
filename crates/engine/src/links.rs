@@ -80,7 +80,7 @@ pub fn is_blade(m: u16) -> bool {
 /// Whether block `m` is what a windmill's blades hang from: its bearing or a rotor's frame (the hub, steel, iron, planks, any log).
 pub fn rotor_frame(m: u16) -> bool {
     let b = &crate::blocks::BLOCKS;
-    b.get(m).map(|d| b.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill bearing", "windmill hub", "steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
+    b.get(m).map(|d| b.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill bearing", "windmill hub", "steel", "white steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
 }
 
 /// The piece blade `id` is drawn as among its neighbours (`next`, a grid step away), and the grid step its length points along, from
@@ -88,6 +88,9 @@ pub fn rotor_frame(m: u16) -> bool {
 /// its thin way: the grid's i at turn 0, j at turn 1) count, and only blades of its own turn join it: a row of them is a middle with a
 /// blade on both sides, a root with frame on one, a tip with a blade on one side only.
 pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
+    if !is_blade(id) {
+        return None;
+    }
     let turn = crate::blocks::BLOCKS.get(id)?.turn;
     let across = if turn % 2 == 0 { IVec3::Y } else { IVec3::X };
     let ways = [IVec3::Z, across];
@@ -246,6 +249,16 @@ mod tests {
         assert!(linked(id("crusher"), id("wooden shaft 1"), side));
         assert!(!linked(id("wooden shaft"), id("granite"), a));
         assert!(!linked(id("crusher"), id("crusher"), IVec3::Z));
+    }
+
+    /// Only a blade joins into a blade: a column of iron ladders or ladders, and a chest beside planks, stay themselves.
+    #[test]
+    fn only_blades_are_blade_pieces() {
+        let id = |n: &str| BLOCKS.id(n);
+        for n in ["iron ladder", "ladder", "wooden shaft"] {
+            assert_eq!(blade(id(n), |d| if d.z != 0 || d.x != 0 { id(n) } else { crate::blocks::AIR }), None, "{n}");
+        }
+        assert_eq!(blade(id("chest"), |d| if d == IVec3::Y { id("planks") } else { crate::blocks::AIR }), None);
     }
 
     /// A straight row of blades from a hub is one blade: a root by the hub, middles, a tip at the free end, all pointing away from the

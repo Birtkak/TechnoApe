@@ -280,11 +280,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
-- The windmill ([draft], `server::wind`), as Create's, looking like a modern wind turbine: a `windmill bearing` (`["PIP", "ISI", "PIP"]`:
-  planks, iron plates, a wooden shaft; a white nacelle) is a shaft part whose axle runs along the way you look as you place it; a
-  `windmill blade` (`["A", "S", "A"]`: two aluminium plates on a steel plate, makes 2) is a slim white blade; a `windmill hub`
-  (`[" A ", "ASA", " A "]`) a white spinner; a `wind tower` (`["S S", "S S", "S S"]`: steel plates, makes 4) a round white column
-  section to stack under it. Build blades in any pattern in front of the bearing (1 to 3 layers out along its axle), joined to it
+- The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill
+  bearing` (`["PIP", "ISI", "PIP"]`: planks, iron plates, a wooden shaft; a white nacelle) is a shaft part whose axle runs along the
+  way you look as you place it; a `windmill blade` (`["A", "S", "A"]`: two aluminium plates on a steel plate, makes 2) is a slim white
+  blade; a `windmill hub` (`[" A ", "ASA", " A "]`) a white spinner. Build its tower and housing of anything: `white steel`
+  (`["SS", "SS"]`: four steel plates make 4) is a smooth off-white general block, cut into slabs, stairs or a slim column in the
+  blockcutter like any full block, and an `iron ladder` climbs it. Build blades in any pattern in front of the bearing (1 to 3 layers out along its axle), joined to it
   through each other and through a hub, steel, iron, planks or logs, and join a shaft to its back (the nacelle's tail covers it). Blades
   in a straight row are drawn as one tapered blade (root, middles, tip). Right click the bearing: the blades and the frame that joins
   them (up to 256 blocks within 12 m of its axle; never a tower or a wall beside them) become one body that turns about it, driving the
@@ -292,7 +293,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   6 % of the disc its farthest blade sweeps is blade), none under 3 m/s, held at 12 m/s's, furled past 25 m/s; stronger with height
   over the ground (the 1/7 law) and on a hill. A heavy rotor spins up slowly. Right click again: it stops on the nearest quarter turn
   and settles back into blocks; one whose place was taken goes beside it, nothing is lost. A turning one is saved and turns on after a
-  load. `/windmill` builds a turbine 14 m ahead (two blades of 9 on a hub, the nacelle 18 m up on a wind tower) and sets it turning;
+  load. `/windmill` builds a turbine 14 m ahead as a player could (a white steel tower with an iron ladder up its side, the nacelle
+  18 m up, a hub and two blades of 9; refused where anything stands in its place) and sets it turning;
   `/weather windy` forces an 8 m/s breeze. Film: `run=play planet=768 seed=5 save=0 seconds=18
   acts="1:say:/weather windy,2:say:/windmill,3:yaw:180,3.1:walk,5.5:halt,5.6:yaw:180,5.7:pitch:32" gif=out/windmill.gif`.
   Check: `cargo test -p server wind`, `cargo test -p engine links`.
