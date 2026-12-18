@@ -172,3 +172,33 @@ fn a_save_keeps_the_liquid_in_a_line() {
     let back = Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1);
     assert_eq!((back.pipes.net.kind(at(air, 4)), in_line(&back, air)), (Some(engine::fluids::WATER), U), "an old save's pipes hold water");
 }
+
+/// A drag that lays a row over the gap between a line of oil and a line of water is not laid, though no cell of it alone touches
+/// both (the review).
+#[test]
+fn a_drag_does_not_join_two_liquids() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    laid(&mut s, &[(at(air, 1), "copper pipe"), (at(air, 5), "copper pipe")]);
+    s.pipes.net.put(at(air, 1), 10, oil(), 20, i64::MAX / 4);
+    s.pipes.net.add(at(air, 5), 10);
+    let pipe = BLOCKS.id("copper pipe");
+    assert!(s.pipes_join_badly(&[(at(air, 2), pipe), (at(air, 3), pipe), (at(air, 4), pipe)]), "oil and water by a row");
+    assert!(!s.pipes_join_badly(&[(at(air, 2), pipe), (at(air, 3), pipe)]), "only the oil");
+}
+
+/// Two lines of two liquids joined past the placement's check (two players' cells in one tick, a boiler's port formed between them):
+/// the joined line holds one liquid, the other's units pour out where they stood, and the water ledger holds (the review).
+#[test]
+fn two_liquids_joined_anyway_pour_one_out() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    laid(&mut s, &[(at(air, 1), "copper pipe"), (at(air, 3), "copper pipe")]);
+    s.pipes.net.put(at(air, 1), 10, oil(), 20, i64::MAX / 4);
+    s.pipes.net.add(at(air, 3), 10);
+    let ledger = s.water_ledger();
+    laid(&mut s, &[(at(air, 2), "copper pipe")]);
+    assert!(s.pipes.net.kind(at(air, 2)).is_some());
+    assert_eq!((1..=3).filter_map(|j| s.pipes.net.units(at(air, j))).sum::<i64>(), 10, "one line's units stay in it");
+    assert_eq!(s.water_ledger(), ledger, "no water made or lost");
+}

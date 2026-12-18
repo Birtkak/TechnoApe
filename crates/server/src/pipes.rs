@@ -109,6 +109,13 @@ impl Server {
         for (&k, _) in p.cells.iter().filter(|c| pipes::is_lagged(*c.1)) {
             p.net.lag(unkey(k));
         }
+        // two lines of two liquids joined all the same (two players' cells in one tick, a boiler's port formed between them): the
+        // joined line holds one, so a cell that held another pours it out where it stands, as a dug pipe does; none is relabelled
+        let wrong: Vec<(Block, u8)> = cells.iter().filter(|c| c.1 > 0 || c.3 > 0).filter_map(|c| Some((c.0, old.kind(c.0)?))).filter(|&(b, k)| p.net.kind(b).is_some_and(|n| n != k)).collect();
+        for (b, kind) in wrong {
+            let units = self.pipes.net.take(b);
+            self.spill(b, units, kind);
+        }
     }
 
     /// A save's pipes' water, its heat and steam put back (after `note_pipes` of its edits); what was in a pipe no longer there
@@ -192,13 +199,25 @@ impl Server {
     /// Whether a cell of the pipes `m` set at `b` would join two lines holding two liquids, or a line holding a liquid hotter than `m`
     /// takes ([draft]): such a cell is not laid.
     pub(super) fn pipe_joins_badly(&mut self, b: Block, m: u16) -> bool {
-        if !(pipes::is_cell(m) || engine::boiler::pipe_port(m) || crate::cooling::is_tower(m)) {
+        self.pipes_join_badly(&[(b, m)])
+    }
+
+    /// `pipe_joins_badly` for the cells of one placement together (a drag lays a row at once: each end may touch a line of its own).
+    pub(super) fn pipes_join_badly(&mut self, set: &[(Block, u16)]) -> bool {
+        let set: Vec<(Block, u16)> = set.iter().copied().filter(|&(_, m)| pipes::is_cell(m) || engine::boiler::pipe_port(m) || crate::cooling::is_tower(m)).collect();
+        if set.is_empty() {
             return false;
         }
         self.pipe_net();
-        let near: Vec<Block> = FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|n| self.pipes.cells.contains_key(&key(*n))).collect();
-        let kinds: BTreeSet<u8> = near.iter().filter_map(|n| self.pipes.net.kind(*n)).collect();
-        kinds.len() > 1 || near.iter().any(|n| self.pipes.net.temp(*n).is_some_and(|t| t > pipes::hot(m)))
+        let mut kinds = BTreeSet::new();
+        for &(b, m) in &set {
+            let near: Vec<Block> = FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|n| self.pipes.cells.contains_key(&key(*n))).collect();
+            kinds.extend(near.iter().filter_map(|n| self.pipes.net.kind(*n)));
+            if near.iter().any(|n| self.pipes.net.temp(*n).is_some_and(|t| t > pipes::hot(m))) {
+                return true;
+            }
+        }
+        kinds.len() > 1
     }
 
     /// Client i's bucket at the cell `at` beside a pipe or tank ([draft], any liquid in the pipes): a bucket that holds a liquid pours

@@ -2634,7 +2634,7 @@ Known limits (shortcuts): the hydrogen fluoride is no item, made and taken up in
 not followed (as for alumina); the gypsum is not given; a batch waits for 8 alumina.
 Open: aluminium fluoride and hydrogen fluoride as items, when another chain (etching, fluoropolymers) wants them.
 
-### Any liquid in the pipes, one at a time [draft, 2026-12-18]
+### Any liquid in the pipes, one at a time [0525, 2026-12-18]
 The developer's call (2026-12-18): "Make it so any liquid can go through pipes." Decision:
 - A line (pipes and tanks joined face to face, `engine::pipes` network) holds one liquid of `data/fluids.toml` at a time, its kind;
   an empty one takes the first that comes. A different liquid is refused at every way in (a bucket, a machine, a pump: water only),
@@ -2657,6 +2657,12 @@ The developer's call (2026-12-18): "Make it so any liquid can go through pipes."
   each cell's liquid kind, protocol 0x7A_0024. The clear pipe draws a liquid other than water in its row's colour (3-3-2 bits in
   `vs_model`'s piece word), and the look-at panel names it.
 Alternatives rejected: a pipe that softens and bursts under a hot liquid (more code, no play gained over a refusal); mixing in one line.
+Two lines of two liquids joined all the same (a drag's row is checked as one placement, so only two players' cells in one tick or a
+boiler's port formed between them): the joined line holds one liquid and a cell that held the other pours it out where it stands, as a
+dug pipe does (`Server::pipe_net`); nothing is relabelled, the water ledger holds.
+Known limits (shortcuts, the review): a machine's casing heats and a radiator cools any liquid as water (`cooling.rs`); a bucket used
+beside a pipe always goes to the line, refused or not (no pour on the ground there); a line's liquid is found by a pass over every cell
+(`Pipes::kind`), so loops over the cells are quadratic (row in `docs/perf-debt.md`).
 Open: cold limits (carbon steel brittle under about -30 C) and a liquid's own freeze or boil in a pipe; a tap block.
 
 ## No longer holds

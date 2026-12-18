@@ -120,7 +120,7 @@ impl Server {
             return false;
         }
         // a cell of the pipes that would join two lines of two liquids, or a line too hot for it, is not laid ([draft])
-        if m != AIR && cells.iter().any(|&(b, p)| self.pipe_joins_badly(b, p)) {
+        if m != AIR && self.pipes_join_badly(&cells) {
             return false;
         }
         let (world, clients) = (&self.world, &self.clients);
