@@ -185,7 +185,8 @@ impl Minerals {
             }
             // (after the gossan's index: the crust's kinds and the bodies they place are as before the windows; a
             // row's place seeds it, so another body's kinds come after the home's, last)
-            if body == 0 && kinds.iter().any(|k: &Kind| !deep && k.deep() || k.body != 0) || body != 0 && deep {
+            // ([draft] a sealed kind, oil, came after them all: it may stand last, so it moves no kind's seed, the review)
+            if r.seal.is_none() && body == 0 && kinds.iter().any(|k: &Kind| !deep && k.deep() || k.body != 0) || body != 0 && deep {
                 return Err(format!("kind '{}': the kinds with a window come last of the home's, another body's (with none) after them", r.name));
             }
             // the mantle's kinds lie down to its floor; the crust's to 180 m
@@ -480,10 +481,9 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
                     if fold(b, rock) < kind.trap {
                         continue;
                     }
-                    for _ in 0..200 {
-                        if at(z + h + 1.0) != host {
-                            break;
-                        }
+                    // (no higher than its depth band's top: never just under a thin skin of shale at the ground, the review)
+                    let top = b.layer_of(ground - kind.depth[0]) - h;
+                    while z + 1.0 <= top && at(z + h + 1.0) == host {
                         z += 1.0;
                     }
                     if at(z + h + 1.0) != seal {
@@ -863,7 +863,7 @@ mod tests {
         assert_eq!(names, [("ilmenite bed", "titanium"), ("merrillite pocket", "thorium"), ("meteoritic iron", "nickel")]);
         // the gossan's index is the crust's kinds' count, the deep kinds after it
         let m = &*MINERALS;
-        assert!(m.kinds[..m.gossan].iter().all(|k| !k.deep() && k.body == 0) && m.kinds[m.gossan + 1..].iter().all(|k| k.deep() || k.body != 0) && m.kinds.iter().any(Kind::deep));
+        assert!(m.kinds[..m.gossan].iter().all(|k| !k.deep() && k.body == 0) && m.kinds[m.gossan + 1..].iter().all(|k| k.deep() || k.body != 0 || k.seal.is_some()) && m.kinds.iter().any(Kind::deep));
     }
 
     /// [draft] Oil lies in sedimentary traps: every oil field of a baked planet is in a basin, in its reservoir rock (limestone), risen
@@ -884,7 +884,22 @@ mod tests {
             assert_eq!(at(o.at.z), kind.host.unwrap(), "in its reservoir: {o:?}");
             assert_eq!(at(o.at.z + o.h + 1.0), kind.seal.unwrap(), "under its seal: {o:?}");
             assert!(fold(b, rock) >= kind.trap, "on a crest: {o:?}");
+            // (risen, still in its depth band: never just under a thin skin of shale at the ground, the review)
+            let deep = b.ground_r(o.face as usize, o.at.x, o.at.y) - b.layer_r(o.at.z + o.h);
+            assert!(deep >= kind.depth[0] - 1.0, "{deep} m down: {o:?}");
         }
+    }
+
+    /// [draft] The review: a kind's index seeds it and names its bodies, so oil comes after every kind there was (diamond, Luna's
+    /// kinds and the gossan keep theirs) and places last: the file without its row reads the same kinds at the same indices.
+    #[test]
+    fn adding_oil_moves_no_other_kind() {
+        let text = include_str!("../../../data/minerals.toml").replace("\r\n", "\n");
+        let (from, to) = (text.find("[[kind]]\nname = \"oil field\"").unwrap(), text.find("sample = \"bitumen\"\n").unwrap());
+        let without = Minerals::parse(&format!("{}{}", &text[..from], &text[to + "sample = \"bitumen\"\n".len()..])).unwrap();
+        let names = |m: &Minerals| m.kinds.iter().map(|k| k.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&MINERALS)[..without.kinds.len()], names(&without)[..], "the kinds before oil");
+        assert_eq!((MINERALS.kinds.len(), MINERALS.gossan), (without.kinds.len() + 1, without.gossan));
     }
 
     /// [draft] Oil is placed by its rock alone (the developer, 2026-12-18: nothing is kept from the spawn): the spawn moved onto a

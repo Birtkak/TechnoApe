@@ -2,7 +2,8 @@
 //! oil-bearing limestone (an oil field, `engine::ore`); then it pumps the field's crude up into its tank, draining the field's rock nearest
 //! the bore first (each cell drained turns to plain limestone; the one under the bore to casing, the well's foot). It pumps at its full
 //! rate while `FULL_CELLS` or more of the field lie within `REACH` of the foot, and slower in step with what is left as the field empties.
-//! The blocks are the field's state; the tank is kept with the works (the liquefiers' tanks, `<save>.works`), its first tank.
+//! The blocks are the field's state; the tank is kept with the works (the liquefiers' tanks, `<save>.works`): the crude, the crude drawn
+//! out of the next cell so far, and whether its well struck oil (1, else 0), so a load gives it the same field and no free crude.
 use super::*;
 use glam::IVec3;
 
@@ -30,21 +31,44 @@ fn oil() -> u16 {
     *ID
 }
 
-/// What the derrick at a cell knows of its field (not saved: found again from the blocks).
+/// What the derrick at a cell knows of its field (not saved: found again from the blocks and what it struck).
 #[derive(Default)]
 pub(super) struct Derricks {
-    /// Each derrick's oil cells within reach of its well's foot, the farthest first (the next popped is the nearest), once looked for.
+    /// Each derrick's oil cells within reach of its well's foot that no other derrick draws on, the farthest first (the next popped is
+    /// the nearest), once looked for.
     pub(super) field: BTreeMap<PileKey, Vec<Block>>,
-    /// The crude drawn out of its nearest cell so far, units.
-    drawn: BTreeMap<PileKey, f64>,
     /// Its rate at the last second, units a second.
     pub(super) rate: BTreeMap<PileKey, f64>,
 }
 
+/// The tank's slots (`Instruments::tanks`): the crude, units; the crude drawn out of the next cell so far; 1 once its well struck oil.
+const CRUDE: usize = 0;
+const DRAWN: usize = 1;
+const STRUCK: usize = 2;
+
 impl Server {
     /// The crude in the derrick at `k`'s tank, units.
     pub(super) fn crude(&self, k: PileKey) -> f64 {
-        self.ins.tanks.get(&k).map_or(0.0, |t| t[0])
+        self.ins.tanks.get(&k).map_or(0.0, |t| t[CRUDE])
+    }
+
+    fn tank(&mut self, k: PileKey) -> &mut [f64; 3] {
+        self.ins.tanks.entry(k).or_default()
+    }
+
+    /// The derrick at `b` taken away: its crude poured out where it stood (as a pipe's water, `pipe_burst`), what it knew dropped.
+    pub(super) fn derrick_gone(&mut self, b: Block) {
+        let k = key(b);
+        self.oil.field.remove(&k);
+        self.oil.rate.remove(&k);
+        let units = self.ins.tanks.remove(&k).map_or(0, |t| t[CRUDE].round() as i64);
+        let Some(oil) = engine::fluids::FLUIDS.now().kind("oil") else { return };
+        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        // shortcut: crude with nowhere to go (a cell walled in) is lost; crude has no ledger yet, add one when liquids other than water do
+        if units > 0 {
+            water.pour_kind(&g, World::col(b), b.pos.z, units, oil);
+        }
     }
 
     /// The cell under the derrick at `b`'s bore: its well's foot.
@@ -60,22 +84,23 @@ impl Server {
         }
         match self.oil.field.get(&k) {
             Some(f) if !f.is_empty() => true,
-            // (not looked for yet since a load: its next step looks)
-            None if self.bore(b) > 0 => true,
+            // (a struck field not looked for yet since a load: its next step looks)
+            None if self.ins.tanks.get(&k).is_some_and(|t| t[STRUCK] > 0.0) => true,
             _ => self.world.block(self.foot(b)) == oil() || self.bores_now(b) && self.bore(b) < DEEPEST,
         }
     }
 
-    /// Every oil cell within `REACH` of `foot`, the farthest first.
-    fn field_round(&self, foot: Block) -> Vec<Block> {
+    /// Every oil cell within `REACH` of `foot` that no other derrick than `k` draws on, the farthest first.
+    pub(super) fn field_round(&self, k: PileKey, foot: Block) -> Vec<Block> {
         let n = self.world.bodies[foot.body as usize].n;
+        let others: std::collections::HashSet<Block> = self.oil.field.iter().filter(|f| *f.0 != k).flat_map(|f| f.1.iter().copied()).collect();
         let mut out: Vec<(i32, Block)> = Vec::new();
         for z in -REACH..=REACH {
             for y in -REACH..=REACH {
                 for x in -REACH..=REACH {
                     let d = x * x + y * y + z * z;
                     let c = Block { pos: foot.pos + IVec3::new(x, y, z), ..foot };
-                    if d <= REACH * REACH && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y) && c.pos.z >= 0 && self.world.block(c) == oil() {
+                    if d <= REACH * REACH && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y) && c.pos.z >= 0 && !others.contains(&c) && self.world.block(c) == oil() {
                         out.push((d, c));
                     }
                 }
@@ -95,12 +120,15 @@ impl Server {
             return;
         }
         let foot = self.foot(b);
-        // the field round the foot: looked for once it is reached (or after a load), and again when it is drained
-        if !self.oil.field.get(&k).is_some_and(|f| !f.is_empty()) && (self.world.block(foot) == oil() || !self.oil.field.contains_key(&k) && self.bore(b) > 0) {
-            let f = self.field_round(foot);
+        // the field round the foot: looked for when the well strikes oil (or after a load, when it had), and again when it is drained
+        let struck = self.ins.tanks.get(&k).is_some_and(|t| t[STRUCK] > 0.0);
+        if !self.oil.field.get(&k).is_some_and(|f| !f.is_empty()) && (self.world.block(foot) == oil() || struck && !self.oil.field.contains_key(&k)) {
+            let f = self.field_round(k, foot);
             self.oil.field.insert(k, f);
         }
-        if self.oil.field.get(&k).is_none_or(|f| f.is_empty()) {
+        let has = self.oil.field.get(&k).is_some_and(|f| !f.is_empty());
+        self.tank(k)[STRUCK] = has as u8 as f64;
+        if !has {
             // no oil in reach: bore on
             if self.bore(b) >= DEEPEST || !self.bores_now(b) {
                 return;
@@ -112,23 +140,24 @@ impl Server {
                 let casing = BLOCKS.id("well casing");
                 self.world.set_block(foot, casing);
                 changed.push((foot, casing));
-                // (looked at: no field round it; the next cell down is looked at as it is bored into)
-                self.oil.field.insert(k, Vec::new());
             }
             return;
         }
         let cells = self.oil.field[&k].len() as f64;
         let rate = PUMP * (cells / FULL_CELLS).min(1.0) * share;
-        let drawn = self.oil.drawn.get(&k).copied().unwrap_or(0.0);
+        let drawn = self.tank(k)[DRAWN];
         let pumped = (rate * work_s).min(TANK - self.crude(k)).min(cells * CELL_UNITS - drawn).max(0.0);
         self.oil.rate.insert(k, pumped / work_s);
-        self.ins.tanks.entry(k).or_default()[0] += pumped;
+        self.tank(k)[CRUDE] += pumped;
         let mut drawn = drawn + pumped;
         let casing = BLOCKS.id("well casing");
         while drawn >= CELL_UNITS {
             let Some(c) = self.oil.field.get_mut(&k).and_then(|f| f.pop()) else { break };
-            // (a cell dug or built over since is no longer the field's: it gave nothing)
+            // (a cell dug or built over since is no longer the field's: it gave nothing, and the rest are counted again, so the rate is
+            // the real cells')
             if self.world.block(c) != oil() {
+                let world = &self.world;
+                self.oil.field.get_mut(&k).unwrap().retain(|c| world.block(*c) == oil());
                 continue;
             }
             drawn -= CELL_UNITS;
@@ -136,7 +165,7 @@ impl Server {
             self.world.set_block(c, to);
             changed.push((c, to));
         }
-        self.oil.drawn.insert(k, drawn);
+        self.tank(k)[DRAWN] = drawn;
     }
 
     /// The derrick at `b`'s panel: a line of text (shortcut: said as the panel's message, as a dark station's; a panel of its own when the
@@ -170,12 +199,18 @@ impl Server {
             return false;
         }
         let Some(kind) = engine::fluids::FLUIDS.now().kind("oil") else { return false };
-        self.ins.tanks.entry(key(at)).or_default()[0] -= U as f64;
-        // the copper bucket's crude is the crude oil bucket's row (the column's); another bucket holds it as its payload
-        self.clients[i].slots[hand] = Some(match ITEMS.filled(st.item, "oil") {
+        self.tank(key(at))[CRUDE] -= U as f64;
+        // the copper bucket's crude is the crude oil bucket's row; another bucket holds it as its payload (the column takes either)
+        let full = match ITEMS.filled(st.item, "oil") {
             Some(full) => Stack { item: full, n: 1, payload: U as u64 },
             None => Stack { payload: engine::items::bucket_payload(kind, U, 15.0), ..st },
-        });
+        };
+        // (the items' ledger: the empty bucket became the full one, as a scoop from a lake books it)
+        if full.item != st.item {
+            *self.item_made.entry(st.item).or_default() -= 1;
+            *self.item_made.entry(full.item).or_default() += 1;
+        }
+        self.clients[i].slots[hand] = Some(full);
         self.clients[i].inv_dirty = true;
         true
     }

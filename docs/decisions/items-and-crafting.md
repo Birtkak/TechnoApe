@@ -2470,15 +2470,23 @@ does (`well casing`, 1.5 s a metre at full power, to 200 m) until the cell under
 its tank (16 buckets, kept with the works as the liquefiers' tanks, so no save change), U/30 units a second at full power while 256 or
 more oil cells lie within 16 m of the well's foot, that share of it with fewer (the field's pressure falling); each quarter bucket
 drained turns the nearest oil cell to limestone (the foot to casing): the blocks are the field's state. It draws only while it bores or
-pumps with room in its tank. An empty bucket used on it fills with a bucket of crude: the copper bucket's is a row, `crude oil bucket`
-(`full = ["oil", "bucket"]`, as the water bucket); its panel is a line of text (shortcut: said as a panel's message). Pipes carry water
-only (one kind a network, `engine::pipes`): crude goes by bucket. The `refinery column` is a multiblock (`data/multiblocks.toml`): its
+pumps with room in its tank. Its tank holds the crude, the crude drawn from the next cell and whether its well struck oil, so a load gives
+the same field and no free crude; a field's cells are each one derrick's (two on one field split it); dug up, it pours its crude out
+as the `oil` liquid. An empty bucket used on it fills with a bucket of crude: the copper bucket's is a row, `crude oil bucket`
+(`full = ["oil", "bucket"]`, as the water bucket), any other bucket holds `oil` in its payload; its panel is a line of text (shortcut:
+said as a panel's message). Crude is the `oil` liquid and the cuts are liquids too (`data/fluids.toml`: `naphtha` 740 kg/m3,
+`diesel` 840, `lubricant` 880, viscosity 1, 3 and 100), so a bucket or, once pipes carry any liquid, a pipe holds them; the column
+still gives the cuts as cans (items) for crafting and burning (shortcut: no can poured into a bucket yet). A furnace work that takes a
+full bucket's row (the water bucket, the crude oil bucket) whole takes only a full one (or a /give's, its units uncounted), and any
+bucket kind holding a full bucket of that liquid stands for it, emptied where it stands (`furnace::is_input`; the review: a part-full
+bucket gave a whole batch). The `refinery column` is a multiblock (`data/multiblocks.toml`): its
 `refinery column interface` (1722) under five `column section`s (1730), one across and six high, formed into the `refinery column`
 (1726, a powered furnace to 450 C, 30 kW) and `column tray`s (1731, a wire of 600 mm2 as the smelter's walls, so power comes in at any
 section). Its works, round amounts (ADR 0490) on a light crude's cuts: `distil crude` (a crude oil bucket at 350 C, 30 s: a naphtha,
 a diesel, a heavy residue, the bucket back), `distil residue` (a heavy residue at 400 C: a lubricant, a bitumen). A work gives no more
 mass than it takes and a full bucket weighs its empty one (3 kg), so the cans weigh 1 kg, lubricant and bitumen 0.5. Uses: naphtha
-(200 MJ) and diesel (225 MJ, play amounts) are fuels, over three coal lumps; `plastic from naphtha` (chemical reactor, 850 C: a plastic);
+(200 MJ) and diesel (225 MJ, play amounts) are fuels, over three coal lumps; `plastic from naphtha` (chemical reactor, 850 C, a water bucket for its steam, the bucket back: 4 plastic, so oil
+is the bulk route and Bakelite the early one; the water is what lets the 4 kg weigh what it takes);
 `copper cable in plastic` (3 cables, as rubber's: a grid recipe weighs what it takes); both chip works take a plastic (their packages); `turn ball bearings with lubricant`
 (6 from a steel ingot, charcoal's 4); `asphalt` (block 1732, `["GBG"]` gravel and bitumen, 3), walked on `phys::ROAD` (1.3) times as
 fast (shortcut: one block by name). Draft models: tools/paint_oil.py.

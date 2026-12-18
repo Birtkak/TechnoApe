@@ -455,14 +455,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   reads less over it (the rock is lighter). An `oil derrick` (`["S S", "SMS", "SPS"]`: steel plates, an electric motor, a copper pipe;
   15 kW by wire) set over a field bores a cased well straight down (to 200 m), and once in the oil pumps crude into its tank of 16
   buckets, a bucket in 30 s while 256 m3 or more of oil rock lie within 16 m of the well's foot, slower as the field drains (the rock it
-  emptied turns to limestone). Right click it with an empty bucket for a `crude oil bucket`, otherwise its panel reads the well. Pipes
-  carry water only: crude goes by bucket. The `refinery column` is a multiblock: its `refinery column interface` (`["SGS", "PHP", "SSS"]`)
+  emptied turns to limestone; two derricks on one field split it, each drawing only cells the other does not). Right click it with an
+  empty bucket for a bucket of crude (the copper one becomes a `crude oil bucket`, any other holds `oil`), otherwise its panel reads the
+  well; dug up, it pours its crude out where it stood. Crude goes by bucket. The `refinery column` is a multiblock: its `refinery column interface` (`["SGS", "PHP", "SSS"]`)
   under 5 `column section` (`["SPS", "SBS"]` make 2), one block across and six high; 30 kW by wire into any section heats it to 450 C. A
-  crude oil bucket in its window gives a `naphtha`, a `diesel` and a `heavy residue` at 350 C (the bucket back); a heavy residue gives a
-  `lubricant` and a `bitumen` at 400 C. Naphtha and diesel are fuels over three times a coal lump; naphtha makes a `plastic` in the
-  chemical reactor; plastic coats copper wire into cable as rubber does (`["CCC", " P "]`, 3) and every chip now takes one; lubricant on the lathe turns 6
+  full bucket of crude (any bucket; a part-full one is refused) in its window gives a `naphtha`, a `diesel` and a `heavy residue` at 350 C (the bucket back); a heavy residue gives a
+  `lubricant` and a `bitumen` at 400 C. Naphtha and diesel are fuels over three times a coal lump; naphtha with a water bucket makes 4
+  `plastic` in the chemical reactor (steam cracking; Bakelite still makes it early); plastic coats copper wire into cable as rubber does (`["CCC", " P "]`, 3) and every chip now takes one; lubricant on the lathe turns 6
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
-  `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket`. Check: `cargo test -p server tests::oil`,
+  `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
 
 ## Watching the bot play the Steam Age

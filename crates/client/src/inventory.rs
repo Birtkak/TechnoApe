@@ -2159,7 +2159,7 @@ impl App {
             };
             // only what it can work there now (ADR 0325: the server refuses the rest)
             let works = self.furnace_def().is_some_and(|d| match k {
-                IN | IN2 | IN3 => f.takes(d, &RECIPES, st.item),
+                IN | IN2 | IN3 => f.takes(d, &RECIPES, st),
                 MOULD => f.casts(d, &RECIPES, st.item),
                 _ => true,
             });

@@ -183,3 +183,24 @@ viscosity = 1
 colour = [0.86, 0.82, 0.92]
 boil = { at = -185.8, into = "argon" }
 heat = { pour = -186.0, capacity = 1120.0, latent = 29500.0, conduct = 0.12, emissivity = 0.9, vaporise = 161000.0 }
+
+# [draft] The refinery column's liquid cuts (the oil derrick): what a bucket carries, and a pipe once pipes carry any liquid (one kind
+# a network). Real densities; viscosity times water's (petrol under 1 rounds to 1, diesel some 3, a machine oil some 100). They
+# neither freeze, boil nor burn yet, as crude (`oil`). The column still gives them as cans (items) for crafting and burning.
+[[fluid]]
+name = "naphtha"
+density = 740.0
+viscosity = 1
+colour = [0.62, 0.48, 0.2]
+
+[[fluid]]
+name = "diesel"
+density = 840.0
+viscosity = 3
+colour = [0.55, 0.42, 0.12]
+
+[[fluid]]
+name = "lubricant"
+density = 880.0
+viscosity = 100
+colour = [0.42, 0.3, 0.08]

@@ -40,6 +40,10 @@ fn field(s: &mut Server, l: &Link<ToServer, ToClient>, w: i32, wheels: usize) ->
 fn a_derrick_on_a_field_pumps_crude_while_powered_and_stops_without() {
     let (mut s, l) = server_with(1);
     let (d, lens) = field(&mut s, &l[0], 8, 2);
+    // (what a scan of its reach costs, once: docs/perf-debt.md)
+    let t = std::time::Instant::now();
+    let n = s.field_round(key(d), Block { pos: d.pos - glam::IVec3::Z * 8, ..d }).len();
+    eprintln!("field scan: {n} cells in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
     wait(&mut s, 30.0);
     assert_eq!(s.bore(d), 7, "bored down to the field: {}", s.derrick_panel(d));
     let pumped = |s: &mut Server, secs: f32| {
@@ -80,7 +84,8 @@ fn a_derrick_on_a_field_pumps_crude_while_powered_and_stops_without() {
 /// naphtha, diesel and heavy residue and gives the bucket back; short of power it stands warm and splits nothing.
 #[test]
 fn the_refinery_column_splits_crude_while_heated() {
-    let run = |wheels: i32| {
+    let crude = Stack { payload: U as u64, ..Stack::new(ITEMS.named("crude oil bucket").unwrap(), 1) };
+    let run = |wheels: i32, st: Stack| {
         let (mut s, l) = server_with(1);
         let p = engine::multiblocks::MULTIBLOCKS.named("refinery column").unwrap();
         let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(c, _)| (c.x, c.y, c.z, if c == glam::IVec3::ZERO { "refinery column interface" } else { "column section" })).collect();
@@ -91,15 +96,90 @@ fn the_refinery_column_splits_crude_while_heated() {
         s.note_power(&changed);
         assert_eq!(s.world.block(b[0]), BLOCKS.id("refinery column"), "formed");
         let mut f = Furnace::default();
-        f.slots[IN] = Some(Stack { payload: U as u64, ..Stack::new(ITEMS.named("crude oil bucket").unwrap(), 1) });
+        f.slots[IN] = Some(st);
         s.furnaces.insert(key(b[0]), f);
         wait(&mut s, 120.0);
         s.furnaces.get(&key(b[0])).cloned().unwrap_or_default()
     };
-    let on = run(4);
+    let on = run(4, crude);
     let got = |f: &Furnace, k: usize| f.slots[k].map(|st| (ITEMS.name(st.item).to_string(), st.n));
     assert_eq!([got(&on, OUT), got(&on, OUT2), got(&on, OUT3)], [Some(("naphtha".into(), 1)), Some(("diesel".into(), 1)), Some(("heavy residue".into(), 1))], "{on:?}");
     assert_eq!(on.slots[IN].map(|st| st.item), ITEMS.named("bucket"), "the bucket back");
-    let off = run(0);
+    let off = run(0, crude);
     assert!(off.slots[OUT].is_none() && off.heat < 350.0, "no power: {off:?}");
+    // [draft] the review: a part-full bucket of crude gives no batch (pour one bucket, scoop it back with two: not twice the products)
+    let half = run(4, Stack { payload: U as u64 / 2, ..crude });
+    assert!(half.slots[OUT].is_none() && half.slots[IN] == Some(Stack { payload: U as u64 / 2, ..crude }), "{half:?}");
+    // any bucket holding a full bucket of crude is taken (crude is a liquid, `oil`), and comes back empty where it stood
+    let oil = engine::fluids::FLUIDS.now().kind("oil").unwrap();
+    let steel = Stack { payload: engine::items::bucket_payload(oil, U, 15.0), ..Stack::new(ITEMS.named("steel bucket").unwrap(), 1) };
+    let by_steel = run(4, steel);
+    assert_eq!(got(&by_steel, OUT), Some(("naphtha".into(), 1)), "{by_steel:?}");
+    assert_eq!(by_steel.slots[IN], Some(Stack::new(ITEMS.named("steel bucket").unwrap(), 1)), "the steel bucket back, empty");
+}
+
+/// [draft] The review: a bucket filled at a derrick is booked in the items' ledger, as one scooped from a lake is.
+#[test]
+fn a_bucket_filled_at_a_derrick_keeps_the_items_ledger() {
+    let (mut s, l) = server_with(1);
+    let (d, _) = field(&mut s, &l[0], 4, 0);
+    s.clients[0].slots = items::ape();
+    s.clients[0].hand = 0;
+    s.clients[0].slots[0] = None;
+    l[0].send(ToServer::Chat("/give bucket".into()));
+    wait(&mut s, 0.2);
+    let hand = s.clients[0].slots.iter().position(|st| st.is_some_and(|st| st.item == ITEMS.named("bucket").unwrap())).unwrap();
+    s.clients[0].hand = hand as u8;
+    let ledger = s.item_ledger();
+    s.ins.tanks.entry(key(d)).or_default()[0] = 2.0 * U as f64;
+    l[0].send(ToServer::Use(d));
+    wait(&mut s, 0.2);
+    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("crude oil bucket"));
+    assert_eq!(s.item_ledger(), ledger, "the bucket booked as filled");
+}
+
+/// [draft] The review: a derrick whose well went past a lens it never struck does not start pumping it after a load (what it struck
+/// is kept with its tank), and two derricks on one field share it: the second takes no cell the first draws on.
+#[test]
+fn a_derrick_pumps_the_same_across_a_load_and_two_share_a_field() {
+    // a lens 6 m beside the well, never under it: bored past, nothing struck
+    let (mut s, l) = server_with(1);
+    let (d, lens) = field(&mut s, &l[0], 8, 2);
+    for c in &lens {
+        s.world.set_block(*c, BLOCKS.id("limestone"));
+        s.world.set_block(Block { pos: c.pos + glam::IVec3::new(12, 0, 0), ..*c }, BLOCKS.id("oil-bearing limestone"));
+    }
+    wait(&mut s, 30.0);
+    assert!(s.bore(d) > 9 && s.crude(key(d)) == 0.0, "bored past: {}", s.derrick_panel(d));
+    // the load: what the derrick knew of its field is gone, its works kept
+    s.oil = Default::default();
+    wait(&mut s, 10.0);
+    assert_eq!(s.crude(key(d)), 0.0, "nothing pumped after the load: {}", s.derrick_panel(d));
+    // two derricks side by side over one lens (the second on the first's flywheel): together they pump as one does
+    let (mut s, l) = server_with(1);
+    let (d, _) = field(&mut s, &l[0], 8, 3);
+    let e = Block { pos: d.pos + glam::IVec3::new(-1, -1, 0), ..d };
+    s.world.set_block(e, BLOCKS.id("oil derrick"));
+    s.note_power(&[(e, BLOCKS.id("oil derrick"))]);
+    s.note_instruments(&[(e, BLOCKS.id("oil derrick"))]);
+    wait(&mut s, 30.0);
+    let was = s.crude(key(d)) + s.crude(key(e));
+    wait(&mut s, 60.0);
+    let both = s.crude(key(d)) + s.crude(key(e)) - was;
+    let full = crate::oil::PUMP * 60.0;
+    assert!(both > 0.25 * full && both < 0.4 * full, "{both} units a minute of {full} from both: {} / {}", s.derrick_panel(d), s.derrick_panel(e));
+}
+
+/// [draft] The review: a derrick dug up pours the crude in its tank out where it stood, none lost.
+#[test]
+fn a_derrick_dug_up_pours_its_crude_out() {
+    let (mut s, l) = server_with(1);
+    let (d, _) = field(&mut s, &l[0], 4, 0);
+    let oil = engine::fluids::FLUIDS.now().kind("oil").unwrap();
+    s.ins.tanks.entry(key(d)).or_default()[0] = 3.0 * U as f64;
+    let was = s.world.water.total_of(oil);
+    s.world.set_block(d, AIR);
+    s.note_instruments(&[(d, AIR)]);
+    assert_eq!(s.world.water.total_of(oil) - was, 3 * U, "its crude poured out");
+    assert!(s.ins.tanks.get(&key(d)).is_none() && s.oil.rate.get(&key(d)).is_none());
 }

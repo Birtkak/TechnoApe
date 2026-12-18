@@ -2992,12 +2992,14 @@ heat = 400
 seconds = 20
 machine = "refinery column"
 
-# Plastic from oil: naphtha cracked with steam at some 850 C into ethylene, set into polythene (shortcut: one step in the chemical
-# reactor, no steam or catalyst of its own). A sheet a can.
+# Plastic from oil: naphtha cracked with steam (a bucket of water, the bucket back) at some 850 C into ethylene, set into polythene
+# (shortcut: one step in the chemical reactor). Four sheets a can: oil is the bulk route, Bakelite (planks and coal) the early one.
 [[melt]]
 name = "plastic from naphtha"
-in = ["naphtha", 1]
-out = ["plastic", 1]
+in = ["water bucket", 1]
+with = ["naphtha", 1]
+leaves = "bucket"
+out = ["plastic", 4]
 heat = 850
 seconds = 20
 machine = "chemical reactor"

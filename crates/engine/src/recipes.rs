@@ -1372,7 +1372,10 @@ seconds=8
             assert!(RECIPES.fuel(id(f)).is_some_and(|f| f.energy > 3.0 * coal), "{f} burns strong");
         }
         let plastic = work("plastic from naphtha");
-        assert_eq!((plastic.input.0, plastic.out.0), (id("naphtha"), id("plastic")));
+        // (the review: oil is the bulk route to plastic, more a can than Bakelite gives a plank)
+        let bakelite = work("plastic");
+        assert_eq!((plastic.with.map(|w| w.0), plastic.out), (Some(id("naphtha")), (id("plastic"), 4)));
+        assert!(plastic.out.1 >= bakelite.out.1, "{plastic:?} against {bakelite:?}");
         let takes = |r: &str, n: &str| RECIPES.named(r).unwrap().cells.iter().flatten().any(|c| c.contains(&id(n)));
         assert!(takes("copper cable in plastic", "plastic") && RECIPES.named("copper cable in plastic").unwrap().out == (id("copper cable"), 3));
         for chips in ["make chips", "make chips with aluminium"] {

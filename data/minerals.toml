@@ -192,24 +192,6 @@ halo = ["bleached rock", "iron-stained rock"]
 halo_m = 3.0
 sample = "pitchblende pebble"
 
-# Oil ([draft], the oil derrick): crude in the pores of a basin's limestone (a carbonate reservoir), which rose through it until the
-# shale over it sealed it in (`seal`), and gathered under the crest of a fold, an anticline (`trap`: the share of the fold's height
-# its middle must stand at). A lens 3 m thick under the seal; a few tar lumps seep up over each (`sample`). Real traps lie at 1 to
-# 4 km; here at the limestone's top, some 40 to 120 m down, as the landforms are exaggerated. Nothing draws it to the spawn.
-[[kind]]
-name = "oil field"
-block = "oil-bearing limestone"
-gives = "oil"
-shape = "layer"
-count = 12
-blocks = 8000
-depth = [40.0, 150.0]
-provinces = ["basin"]
-host = "limestone"
-seal = "shale"
-trap = 0.3
-sample = "bitumen"
-
 # The kinds that form by pressure and heat (ADR 0158) come last. `pressure` [min, max] MPa
 # and `heat` [min, max] C: a body only where `Body::pressure` and `Body::heat` at its middle lie in both; it may
 # lie in the mantle (depth to 1400 m), on a planet with one. No halo, gossan or gravel.
@@ -269,3 +251,22 @@ blocks = 300
 depth = [6.0, 9.0]
 provinces = ["highland crust"]
 biomes = ["metal crater"]
+
+# Oil ([draft], the oil derrick): crude in the pores of a basin's limestone (a carbonate reservoir), which rose through it until the
+# shale over it sealed it in (`seal`), and gathered under the crest of a fold, an anticline (`trap`: the share of the fold's height
+# its middle must stand at). A lens 3 m thick under the seal; a few tar lumps seep up over each (`sample`). Real traps lie at 1 to
+# 4 km; here at the limestone's top, some 40 to 120 m down, as the landforms are exaggerated. Nothing draws it to the spawn. It comes
+# last of all the kinds (a row's place seeds it): added, it moved no other kind.
+[[kind]]
+name = "oil field"
+block = "oil-bearing limestone"
+gives = "oil"
+shape = "layer"
+count = 12
+blocks = 8000
+depth = [40.0, 150.0]
+provinces = ["basin"]
+host = "limestone"
+seal = "shale"
+trap = 0.3
+sample = "bitumen"

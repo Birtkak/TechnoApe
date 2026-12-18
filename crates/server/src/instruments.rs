@@ -90,10 +90,11 @@ impl Server {
                 self.ins.samples.remove(&k);
                 self.ins.secs.remove(&k);
                 self.ins.wells.remove(&k);
-                // (a derrick taken away loses its crude, as a tank broken open, [draft]; only liquid air boils back into the air)
-                if !is_liquefier(was) {
+                // (a derrick taken away pours its crude out where it stood, [draft]; liquid air boils back into the air)
+                if crate::oil::is_derrick(was) {
+                    self.derrick_gone(b);
+                } else if !is_liquefier(was) {
                     self.ins.tanks.remove(&k);
-                    self.oil.field.remove(&k);
                 } else if let Some(t) = self.ins.tanks.remove(&k) {
                     for s in 0..3 {
                         self.boil_back(b.body, s, t[s]);
