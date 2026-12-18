@@ -2599,7 +2599,7 @@ Alternatives rejected: a fixed turbine model on a tower that yaws (the developer
 Open: blades pass through what is in their way; no wake or shelter; a three-bladed rotor needs diagonals, which staircase; a turning
 mill's output follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
 
-### Battery hand tools: a drill, a chainsaw, an angle grinder and the pack they share [draft, 2026-12-18]
+### Battery hand tools: a drill, a chainsaw, an angle grinder and the pack they share [0520, 2026-12-18]
 The developer's pick (2026-12-18); the numbers are taste defaults.
 - A tool material may name `watts` (W drawn while it digs) and `metal` (it fits only blocks whose `sound` is `metal`: machines, metal
   blocks, cables, rails; whatever `tool` they name). A battery tool is a tool only while a `battery pack` with charge left is carried
